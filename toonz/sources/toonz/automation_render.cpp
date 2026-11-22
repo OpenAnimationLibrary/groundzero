@@ -3,6 +3,7 @@
 #include "automation_audio.h"
 #include "automation_compare.h"
 #include "automation_curve_data.h"
+#include "automation_resources.h"
 #include "automation_delivery.h"
 #include "automation_files.h"
 #include "automation_expression.h"
@@ -1514,6 +1515,13 @@ private:
   // snapshot re-reads every sound source from its private copy. A read-only
   // document's loader reports the level files it could not load.
   void dependencies(Check& check) {
+    if (!m_document.readOnly) {
+      try {
+        verifyAutomationResources(m_document);
+      } catch (const Error& error) {
+        return check.fail(error.code, error.message, error.details);
+      }
+    }
     QJsonArray missing;
     if (m_document.readOnly) {
       for (const ContentRow& row : readOnlyBlockers(true))

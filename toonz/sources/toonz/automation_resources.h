@@ -1,0 +1,151 @@
+#pragma once
+
+// The content-addressed resource store (contract w8-resources): every file an
+// effect reads enters through resource.import, is copied read-only into
+// <workspace>/.groundzero-resources/, parsed in the helper process, hashed,
+// carried by packages and checked again before every render.
+
+#include "automation.h"
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QString>
+
+#include <vector>
+
+class ToonzScene;
+
+namespace GroundzeroAutomation {
+
+constexpr int MaxResourcesPerDocument       = 64;
+constexpr qint64 MaxResourceStoreBytes      = 4LL * 1024 * 1024 * 1024;
+constexpr qint64 MaxLutBytes                = 8LL * 1024 * 1024;
+constexpr qint64 MaxImageBytes              = 64LL * 1024 * 1024;
+constexpr qint64 MaxImagePixels             = 16LL * 1024 * 1024;
+constexpr qint64 MaxExrFrameBytes           = 256LL * 1024 * 1024;
+constexpr int MaxExrFrames                  = 240;
+constexpr qint64 MaxSequenceBytes           = 2LL * 1024 * 1024 * 1024;
+constexpr int MaxExrWindowSide              = 8192;
+constexpr int MaxParticleCacheFrames        = 1000;
+constexpr int MaxParticleCacheFiles         = 2048;
+constexpr const char* ResourceStoreName     = ".groundzero-resources";
+constexpr const char* ResourcePackageFolder = "resources";
+
+// One file of a stored resource: its path inside the store entry ("" for a
+// single-file entry), size and lower-case hex SHA-256.
+struct ResourceFile final {
+  QString path;
+  qint64 bytes = 0;
+  QString sha256;
+};
+
+// One resource of a document.
+struct Resource final {
+  QString id;
+  // lut, exr_sequence, particle_cache or reference_image.
+  QString kind;
+  QString name;
+  // The SHA-256 of a single file, or of the canonical listing of an entry's
+  // files for sequences and caches.
+  QString sha256;
+  qint64 bytes = 0;
+  int frames   = 0;
+  // The store entry: <sha256>.<ext> for one file, <sha256> for a folder.
+  QString entry;
+  // The frame file pattern inside an EXR sequence entry (frame.####.exr),
+  // empty otherwise.
+  QString pattern;
+  int firstFrame = 0;
+  int lastFrame  = 0;
+  std::vector<ResourceFile> files;
+  // What the helper read at admission (resource.list detail full).
+  QJsonObject summary;
+  // Where it came from: source_root, source_path, imported_at_revision.
+  QJsonObject provenance;
+};
+
+// A document's resources in import order.
+struct ResourceRegistry final {
+  // The worker's store folder, <workspace>/.groundzero-resources.
+  QString store;
+  std::vector<Resource> resources;
+
+  const Resource* byId(const QString& id) const {
+    for (const Resource& resource : resources)
+      if (resource.id == id) return &resource;
+    return nullptr;
+  }
+};
+
+// The helper side of the four resource parse kinds (lut, exr, image,
+// particle_cache): the copy is the single entry under <workspace>/input.
+QJsonObject resourceHelperSummary(Context& context, const QString& kind);
+
+// The manifest entries of a document's resources; empty when it has none.
+// `inStore` marks them as left in the worker's store (render snapshots), not
+// copied into the package.
+QJsonArray automationResourceManifest(const Document& document,
+                                      bool inStore = false);
+
+// Copies the store entry of every manifest entry copied into the package to
+// `directory/resources/<entry>` and checks that every effect file parameter
+// of `scene` names a listed resource.
+//
+// Throws:
+//   Error: package_write_failed when an entry cannot be copied or changed,
+//   or an effect names a file the document does not hold.
+void writeAutomationResources(const Context& context, ToonzScene& scene,
+                              const QJsonArray& entries,
+                              const QString& directory);
+
+// While alive, every effect file parameter of the scene names
+// `$scenefolder/resources/<entry>...`, the package copy.
+class AutomationResourcePaths final {
+public:
+  AutomationResourcePaths(const Context& context, ToonzScene& scene);
+  ~AutomationResourcePaths();
+  AutomationResourcePaths(const AutomationResourcePaths&)            = delete;
+  AutomationResourcePaths& operator=(const AutomationResourcePaths&) = delete;
+
+private:
+  struct Saved;
+  std::vector<Saved> m_saved;
+};
+
+// The details of a refused package file: the file, a cause (missing or
+// changed) and, for a file of a resource, its resource_id.
+QJsonObject automationResourceFileDetails(const QJsonObject& manifest,
+                                          const QString& relative,
+                                          const QString& cause);
+
+// Verifies every resource of a reopened package (full SHA-256 of a package
+// copy, or the store entry this worker verified), admits each into the
+// store, and points every effect file parameter at its store entry.
+//
+// Throws:
+//   Error: invalid_package with details resource_id, file and cause.
+void reopenAutomationResources(Context& context, ToonzScene& scene,
+                               const QJsonObject& manifest,
+                               const QString& directory);
+
+// Gives a reopened document the resources its manifest lists.
+void adoptAutomationResources(Context& context, Document& document,
+                              const QJsonObject& manifest);
+
+// Before a render: the stat identity of every file a referenced resource
+// holds, and the SHA-256 of the files the render reads.
+//
+// Throws:
+//   Error: fx_preflight_failed with details.reason dependency_changed and
+//   the resource, file and fx_id.
+void verifyAutomationResources(Document& document);
+
+QJsonArray resourceOperations();
+QJsonValue executeResources(Context& context, const QString& method,
+                            const QJsonObject& params);
+
+#ifdef BUILD_UI_PORT_TESTS
+void runAutomationResourceTests(Context& context);
+#endif
+
+}  // namespace GroundzeroAutomation

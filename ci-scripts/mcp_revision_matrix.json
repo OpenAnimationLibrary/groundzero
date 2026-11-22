@@ -2494,6 +2494,31 @@
      }
     }
    ]
+  },
+  "lut_file": {
+   "extends": "scene",
+   "steps": [
+    {
+     "file": "grade.cube",
+     "text": "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+    }
+   ]
+  },
+  "lut_resource": {
+   "extends": "lut_file",
+   "steps": [
+    {
+     "tool": "resource.import",
+     "args": {
+      "kind": "lut",
+      "path": "${inputs}/grade.cube",
+      "name": "Grade"
+     },
+     "save": {
+      "resource": "resource.resource_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -15543,6 +15568,73 @@
     }
    ],
    "no_noop": "every commit removes the instance column; dry_run keeps the revision"
+  },
+  "resource.import": {
+   "group": "fx",
+   "kind": "document",
+   "fixture": "lut_file",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "adds a resource (a hashed, helper-parsed, read-only store copy of a file effects read) to the document",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "resource.list"
+    }
+   ],
+   "success": {
+    "args": {
+     "kind": "lut",
+     "path": "${inputs}/grade.cube",
+     "name": "Grade"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "kind": "lut",
+      "path": "${inputs}/missing.cube",
+      "name": "Grade"
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "The same bytes, kind and name return the existing row; nothing changes and the revision stays."
+   }
+  },
+  "resource.remove": {
+   "group": "fx",
+   "kind": "document",
+   "fixture": "lut_resource",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "removes a resource no effect uses",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "resource.list"
+    }
+   ],
+   "success": {
+    "args": {
+     "resource_id": "$resource"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "resource_id": "res_00000000000000000000000000000000"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "invalid_handle",
+    "documented": "The removed handle names nothing; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
   }
  },
  "known_violations": []

@@ -1,5 +1,6 @@
 #include "automation_intake.h"
 #include "automation_shared_parse.h"
+#include "automation_resources.h"
 #include "automation_brush_preset.h"
 #include "automation_media_decode.h"
 #include "automation_meta_model.h"
@@ -25,6 +26,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QRegularExpression>
@@ -41,6 +43,7 @@
 #include <psapi.h>
 #elif defined(__APPLE__)
 #include <libproc.h>
+#include <sys/clonefile.h>
 #include <sys/resource.h>
 #else
 #include <unistd.h>
@@ -272,6 +275,10 @@ QJsonObject summarize(Context& context, const QString& kind) {
     return brushPresetEdit(context, kind.mid(18));
   if (kind == "brush_resource:mypaint") return brushResourceSummary(context);
   if (kind == "abr_tips") return abrTipsSummary(context);
+  if (kind == "lut") return resourceHelperSummary(context, kind);
+  if (kind == "exr") return resourceHelperSummary(context, kind);
+  if (kind == "image") return resourceHelperSummary(context, kind);
+  if (kind == "particle_cache") return resourceHelperSummary(context, kind);
   static const QRegularExpression shape(QRegularExpression::anchoredPattern(
       "(studio_palette|pli_palette|template|project|tzm|pose_set|"
       "pose_thumbnail:([0-9]{1,4}))"));
@@ -425,6 +432,28 @@ QJsonObject interpret(const HelperRun& run, const QString& failureCode) {
               {{"cause", "rejected"}, {"native_message", message}});
 }
 
+// A copy of a file or a folder tree of regular files, cloned where the
+// volume can; links and other entries are not copied.
+bool copyEntryTree(const QString& from, const QString& to) {
+  const QFileInfo source(from);
+  if (source.isSymLink()) return false;
+  if (source.isFile()) {
+#ifdef __APPLE__
+    if (clonefile(QFile::encodeName(from).constData(),
+                  QFile::encodeName(to).constData(), CLONE_NOFOLLOW) == 0)
+      return true;
+#endif
+    return QFile::copy(from, to);
+  }
+  if (!source.isDir() || !QDir().mkdir(to)) return false;
+  for (const QFileInfo& child :
+       QDir(from).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot |
+                                QDir::Hidden | QDir::System))
+    if (!copyEntryTree(child.filePath(), QDir(to).filePath(child.fileName())))
+      return false;
+  return true;
+}
+
 }  // namespace
 
 ParseHelperRun::ParseHelperRun(Context& context, const QString& directory,
@@ -494,6 +523,22 @@ QJsonObject parseSharedFile(Context& context, const QString& kind,
   configureHelper(helper, context, directory.path(), kind);
   return interpret(superviseHelper(helper, helperDeadlineMs(kind)),
                    failureCode);
+}
+
+QJsonObject parseResourceEntry(Context& context, const QString& kind,
+                               const QString& entry) {
+  if (context.runtimeDirectory.isEmpty())
+    throw Error("io_error", "The worker has no private runtime directory.");
+  QTemporaryDir directory(
+      QDir(context.runtimeDirectory).filePath("resource-parse-XXXXXX"));
+  const QString input = QDir(directory.path()).filePath("input");
+  if (!directory.isValid() || !QDir().mkpath(input) ||
+      !copyEntryTree(entry, QDir(input).filePath(QFileInfo(entry).fileName())))
+    throw Error("io_error", "Cannot write the private parse copy.");
+  QProcess helper;
+  configureHelper(helper, context, directory.path(), kind);
+  return interpret(superviseHelper(helper, helperDeadlineMs(kind)),
+                   "invalid_asset");
 }
 
 HelperProbeRun runProbeHelper(Context& context, const QString& kind) {

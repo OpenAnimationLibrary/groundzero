@@ -17,6 +17,7 @@
 #include "automation_brush.h"
 #include "automation_brush_preset.h"
 #include "automation_curve_data.h"
+#include "automation_resources.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
 #include "automation_tracker.h"
@@ -234,7 +235,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "dependencies and thumbnails."},
       {"fx-finishing",
        "Static FX finishing recipes whose steps compose light, blur, "
-       "stylize, grade and transition effects with the core FX tools."},
+       "stylize, grade and transition effects with the core FX tools, and "
+       "the effect resources (LUTs, EXR files, particle caches, reference "
+       "images) effects read."},
       {"storyboard",
        "Storyboard panels: spans, captions, notes, colors and the drawing "
        "each panel shows."},
@@ -419,6 +422,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(sceneInventoryOperations(), executeSceneInventory, "core");
   add(fxOperations(), executeFx, "core");
   add(fxRecipeOperations(), executeFx, "fx-finishing");
+  add(resourceOperations(), executeResources, "fx-finishing");
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(withoutVectorWrites(drawingOperations()), executeDrawing, "core");
   add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");

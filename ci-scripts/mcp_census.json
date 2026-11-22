@@ -1887,6 +1887,21 @@
    "toolset": "core",
    "writes": true
   },
+  "resource.import": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": true
+  },
+  "resource.list": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": false
+  },
+  "resource.remove": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": true
+  },
   "retarget.apply": {
    "origin": "worker",
    "toolset": "poses",
@@ -4181,6 +4196,20 @@
     "ci-scripts/mcp_acceptance.py::test_recipe_exposure_grade_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_cross_dissolve_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_iris_wipe_runs_literally"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "fx.effect_resources",
+   "domain": "Effects",
+   "outcome": "Bring LUTs, EXR files and sequences, particle caches and reference images into a document as hashed, helper-parsed resources that packages carry and renders check again.",
+   "classification": "exposed",
+   "tools": [
+    "resource.import",
+    "resource.list",
+    "resource.remove"
    ],
    "disposition": {
     "kind": "implemented"

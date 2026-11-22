@@ -548,7 +548,6 @@ QJsonArray packageNotContained() {
   static const QList<QPair<QString, QString>> rows{
       {"reference_images", "not_admitted_in_editable_profile"},
       {"cast_collections", "conversion_production_c1"},
-      {"fx_external_resources", "not_admitted"},
       {"models", "never_packaged"},
       {"fonts", "not_used_by_worker_scenes"},
       {"plugins", "builtin_only"},

@@ -226,6 +226,25 @@ bool identityAt(int directory, const QString& name, FileIdentity* identity);
 // A new file under a directory descriptor, never an existing name or a link:
 // an open write descriptor, or -1 with errno.
 int createExclusive(int directory, const QString& name);
+// What an open descriptor is, as identityAt reads an entry.
+bool identityOf(int descriptor, FileIdentity* identity);
+// An entry a caller named for a content-addressed import (contract
+// w8-resources §2), opened so that no alias, ".." or link can redirect it.
+// `given` must be absolute and spelled exactly as `approved`, the path
+// Context::resolvePath returned for it, which lies under one of `roots`.
+// Below that root every component is read with lstat and none may be a
+// link; the last is opened with O_NOFOLLOW (O_DIRECTORY for `directory`) and
+// must be the entry the walk saw (device and inode).
+//
+// Returns:
+//   An open read-only descriptor; *identity describes the opened entry.
+// Throws:
+//   Error: path_denied with details.reason alias, parent_reference, link or
+//   changed; not_found when the entry is absent; invalid_asset with
+//   details.reason not_regular or not_directory for the wrong kind.
+int openUnaliasedEntry(const QString& given, const QString& approved,
+                       const QStringList& roots, bool directory,
+                       FileIdentity* identity);
 // A new directory under a directory descriptor, opened: a descriptor, or -1.
 int makeDirectoryAt(int directory, const QString& name);
 // Rename between two pinned directories without ever replacing: Exists when

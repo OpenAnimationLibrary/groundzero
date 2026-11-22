@@ -124,6 +124,12 @@ struct PackageExtras final {
   // The manifest entries of the document's curve data (automation_curve_data.h
   // automationCurveManifest), written as "curves"; empty for none.
   QJsonArray curveData;
+  // The manifest entries of the document's resources
+  // (automationResourceManifest), written as "resources"; empty for none.
+  QJsonArray resources;
+  // Whether the resources stay in the worker's store instead of being copied
+  // into the package (a render snapshot, reopened by the same worker).
+  bool resourcesInStore = false;
 };
 
 // A package written and verified in private storage.

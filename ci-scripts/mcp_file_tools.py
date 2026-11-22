@@ -176,6 +176,14 @@ def _csv(_case: NativeAcceptance, _state: State, path: Path) -> None:
     path.write_bytes(b"0,1\n2,3\n")
 
 
+def _cube(_case: NativeAcceptance, _state: State, path: Path) -> None:
+    """A LUT whose title, a digest of its path, makes its bytes and its resource unique."""
+    title = f'TITLE "{hashlib.sha256(str(path).encode()).hexdigest()}"\n'.encode()
+    path.write_bytes(
+        title + b"LUT_3D_SIZE 2\n" + b"0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+    )
+
+
 def _timing(_case: NativeAcceptance, _state: State, path: Path) -> None:
     path.write_bytes(tsv_file([Cue(0, "A"), Cue(500_000, "B")]))
 
@@ -468,6 +476,12 @@ def _curve_import(case: NativeAcceptance, state: State, path: str) -> dict[str, 
     )
 
 
+def _effect_resource_import(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    return invoke(
+        case, "resource.import", state["document"], kind="lut", path=path, name=_name(case, "Lut")
+    )
+
+
 def _lipsync_import(case: NativeAcceptance, _state: State, path: str) -> dict[str, Any]:
     return invoke(
         case,
@@ -689,6 +703,16 @@ PATH_TOOLS: dict[str, PathTool] = {
             _document,
             _curve_import,
             _csv,
+        ),
+        PathTool(
+            "resource.import",
+            ("path",),
+            "read",
+            ".cube",
+            INPUT_MISSING | {"not_found", "unsupported_format"},
+            _document,
+            _effect_resource_import,
+            _cube,
         ),
         PathTool(
             "intake.preflight",

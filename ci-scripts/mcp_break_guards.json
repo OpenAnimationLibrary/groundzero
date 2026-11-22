@@ -7108,5 +7108,149 @@
     ]
    }
   ]
+ },
+ {
+  "id": "resource-walk-refuses-links",
+  "file": "toonz/sources/toonz/automation_files.cpp",
+  "find": "  if (S_ISLNK(status.st_mode))\n    deniedEntry(\"link\", \"A component of the path is a symbolic link.\");\n",
+  "replace": "",
+  "why": "The strict walk of a resource path refuses a symbolic link in any folder component.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationResourceTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-early-link-reason",
+  "file": "toonz/sources/toonz/automation_resources.cpp",
+  "find": "    if (QFileInfo(prefix).isSymLink())\n",
+  "replace": "    if (false)\n",
+  "why": "A resource path with a link in any component is refused with reason link.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resource_import_refuses_unsafe_paths"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-helper-parses-every-import",
+  "file": "toonz/sources/toonz/automation_resources.cpp",
+  "find": "    resource.summary =\n        parseResourceEntry(context, helperKind(request.kind), entry);\n",
+  "replace": "    resource.summary = QJsonObject();\n",
+  "why": "Every imported resource is parsed in the helper before the document admits it.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resource_helper_refuses_malformed_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-store-copy-read-only",
+  "file": "toonz/sources/toonz/automation_resources.cpp",
+  "find": "  if (::fchmod(out.get(), 0444) != 0 || !fullSync(out.get()))",
+  "replace": "  if (::fchmod(out.get(), 0644) != 0 || !fullSync(out.get()))",
+  "why": "A resource store copy is read-only.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resource_import_list_and_remove"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-same-bytes-same-row",
+  "file": "toonz/sources/toonz/automation_resources.cpp",
+  "find": "    if (same && resource.name == name) return &resource;\n",
+  "replace": "",
+  "why": "Importing the same bytes, kind and name again returns the existing row unchanged.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resource_import_list_and_remove"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-remove-refuses-in-use",
+  "file": "toonz/sources/toonz/automation_resources.cpp",
+  "find": "  if (!users.isEmpty())\n    throw Error(\"in_use\", \"Effects use this resource; change them first.\",",
+  "replace": "  if (false)\n    throw Error(\"in_use\", \"Effects use this resource; change them first.\",",
+  "why": "resource.remove refuses a resource an effect uses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationResourceTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-render-check-compares",
+  "file": "toonz/sources/toonz/automation_resources.cpp",
+  "find": "    if (state != \"ok\")\n      throw Error(\"fx_preflight_failed\",",
+  "replace": "    if (false)\n      throw Error(\"fx_preflight_failed\",",
+  "why": "A render refuses a resource whose store copy changed (dependency_changed).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationResourceTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-package-carries-copies",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "find": "  writeAutomationResources(context, scene, extras.resources, directory);\n",
+  "replace": "",
+  "why": "A saved package carries a copy of every resource of the document.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resource_packages_carry_and_verify_resources"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-package-error-names-resource",
+  "file": "toonz/sources/toonz/automation_resources.cpp",
+  "find": "      details.insert(\"resource_id\", value.toObject().value(\"resource_id\"));\n",
+  "replace": "",
+  "why": "A damaged package resource is refused with the resource it belongs to.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resource_packages_carry_and_verify_resources"
+    ]
+   }
+  ]
  }
 ]
