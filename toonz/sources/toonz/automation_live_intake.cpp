@@ -234,7 +234,24 @@ struct ImportRequest final {
   Located source;
 };
 
+// The detached intake.import's reference columns and PureRef snapshots are
+// refused by name: the editor's own Load makes neither, and one undo step
+// cannot set the column's flags and opacity (W7 LC-2 and LC-6).
+void refuseDetachedOnly(const QJsonObject& params) {
+  if (params.value("exposure").toString() == "reference_column")
+    throw Error("invalid_params",
+                "A reference column is made by the detached intake.import; "
+                "the editor's Load makes ordinary columns only.",
+                {{"reason", "reference_column_not_live"}});
+  if (params.value("source_kind").toString() == "pureref_snapshot")
+    throw Error("invalid_params",
+                "A PureRef snapshot is imported by the detached "
+                "intake.import, not through the editor's Load.",
+                {{"reason", "pureref_snapshot_not_live"}});
+}
+
 ImportRequest importRequest(SceneState& state, const QJsonObject& params) {
+  refuseDetachedOnly(params);
   const QList<LiveRoot> roots = liveRoots(state);
   if (roots.isEmpty())
     throw Error("permission_denied",

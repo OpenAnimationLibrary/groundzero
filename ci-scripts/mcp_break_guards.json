@@ -8821,5 +8821,102 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "reference-column-never-previews",
+  "file": "toonz/sources/toonz/automation_intake.cpp",
+  "find": "  column->setPreviewVisible(!reference);\n",
+  "replace": "  column->setPreviewVisible(true);\n",
+  "why": "A reference column is the native flag state preview off, camera stand on, so it never renders.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reference_column_import_and_list",
+     "reference_column_never_renders"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "reference-list-reads-the-flags",
+  "file": "toonz/sources/toonz/automation_reference.cpp",
+  "find": "         !column->isPreviewVisible() && column->isCamstandVisible();\n",
+  "replace": "         column->isCamstandVisible();\n",
+  "why": "reference.list lists exactly the columns whose native flags are preview off and camera stand on.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reference_column_import_and_list"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "snapshot-member-path-grammar",
+  "file": "toonz/sources/toonz/automation_intake_snapshot.cpp",
+  "find": "  if (!file.startsWith(\"images/\")) return false;\n",
+  "replace": "  if (false) return false;\n",
+  "why": "A snapshot manifest member is the board overview or a PNG directly under images/, as the editor's reader requires.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "snapshot_path_grammar"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "snapshot-manifest-read-twice",
+  "file": "toonz/sources/toonz/automation_intake_snapshot.cpp",
+  "find": "    if (!moving && first.sha256 == second.sha256) return first;\n",
+  "replace": "    return first;\n",
+  "why": "A snapshot manifest is read twice and a difference is revision_conflict after one retry.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "snapshot_moving_manifest_conflict"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "refresh-keeps-exposed-member",
+  "file": "toonz/sources/toonz/automation_intake_refresh.cpp",
+  "find": "    else if (exposed.count(TFrameId(member.number)))\n      member.kept = \"in_use\";\n",
+  "replace": "    else if (false)\n      member.kept = \"in_use\";\n",
+  "why": "A member the source dropped is never dropped from the level while a sheet exposes its drawing.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "refresh_replaces_adds_and_keeps_what_is_exposed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "refresh-policy-keep",
+  "file": "toonz/sources/toonz/automation_intake_refresh.cpp",
+  "find": "    if (policy == \"keep\")\n      member.kept = \"policy_keep\";\n",
+  "replace": "    if (false)\n      member.kept = \"policy_keep\";\n",
+  "why": "removed_policy keep leaves every member the source dropped in the level.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "refresh_drops_an_unexposed_member_under_drop_only"
+    ]
+   }
+  ]
  }
 ]

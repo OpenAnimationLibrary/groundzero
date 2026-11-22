@@ -227,7 +227,7 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "morph hints a level saves for the editor's Inbetween."},
       {"cast",
        "Cast organization: folders, level tags and covers, collections and "
-       "each level's role."},
+       "each level's role, and the reference columns that never render."},
       {"poses",
        "The scene's pose library: a base pose, named poses captured as "
        "offsets from it, and their application as keys or offset layers."},
@@ -261,8 +261,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Cell ranges of level columns: set, clear, remove, insert, copy, "
        "retime and replace exposures."},
       {"intake",
-       "Image intake: preflight of PNG files and sequences, import with an "
-       "explicit copy or link choice, and import provenance."},
+       "Image intake: preflight of PNG files, sequences and PureRef snapshot "
+       "folders, import with an explicit copy or link choice (also as a "
+       "reference column), refresh from the source, and import provenance."},
       {"vector",
        "Vector artwork: regions and fills, gap tolerance, shapes, stroke "
        "split and join, art roles and stroke copy between drawings."},

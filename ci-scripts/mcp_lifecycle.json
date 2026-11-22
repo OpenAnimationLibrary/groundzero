@@ -198,7 +198,8 @@
       "level.settings.set",
       "level.rename",
       "live.level.settings.set",
-      "level.canvas.resize"
+      "level.canvas.resize",
+      "intake.refresh"
      ]
     },
     "duplicate": {

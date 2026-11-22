@@ -1443,6 +1443,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "cast.usage": _pinned_with("stale_revision"),
     "cast.organization": _pinned_with("stale_revision"),
     "cast.removal.plan": _pinned_with("stale_revision"),
+    "reference.list": _pinned_with("stale_revision"),
     "cast.consolidation.plan": _consolidation,
     "scene.dependencies": _pinned_with("stale_revision"),
     "scene.validate": _pinned_with("stale_revision"),
