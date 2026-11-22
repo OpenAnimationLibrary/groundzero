@@ -9177,7 +9177,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -17991,7 +17991,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -18453,7 +18453,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -21391,7 +21391,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -21853,7 +21853,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -22315,7 +22315,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -22777,7 +22777,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -23239,7 +23239,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -24743,7 +24743,8 @@
             "role": {
               "enum": [
                 "frame",
-                "movie"
+                "movie",
+                "audio"
               ],
               "type": "string"
             },
@@ -25669,7 +25670,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -52577,7 +52578,6 @@
                 "type": "object"
               },
               "audio": {
-                "const": false,
                 "type": "boolean"
               },
               "camera": {
@@ -53170,7 +53170,7 @@
             "additionalProperties": false,
             "properties": {
               "artifact_count": {
-                "maximum": 120,
+                "maximum": 121,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -53944,7 +53944,7 @@
             "additionalProperties": false,
             "properties": {
               "artifact_count": {
-                "maximum": 120,
+                "maximum": 121,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -54562,7 +54562,7 @@
             "additionalProperties": false,
             "properties": {
               "artifact_count": {
-                "maximum": 120,
+                "maximum": 121,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -55405,7 +55405,7 @@
             "items": {
               "type": "object"
             },
-            "maxItems": 120,
+            "maxItems": 121,
             "minItems": 0,
             "type": "array"
           },
@@ -55512,7 +55512,6 @@
                         "type": "object"
                       },
                       "audio": {
-                        "const": false,
                         "type": "boolean"
                       },
                       "camera": {
@@ -56099,7 +56098,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "artifact_count": {
-                        "maximum": 120,
+                        "maximum": 121,
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -56816,7 +56815,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "artifact_count": {
-                        "maximum": 120,
+                        "maximum": 121,
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -57262,7 +57261,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "artifact_count": {
-                        "maximum": 120,
+                        "maximum": 121,
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -58819,7 +58818,6 @@
                 "type": "object"
               },
               "audio": {
-                "const": false,
                 "type": "boolean"
               },
               "camera": {
@@ -59427,7 +59425,7 @@
             "additionalProperties": false,
             "properties": {
               "artifact_count": {
-                "maximum": 120,
+                "maximum": 121,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -60222,7 +60220,7 @@
             "additionalProperties": false,
             "properties": {
               "artifact_count": {
-                "maximum": 120,
+                "maximum": 121,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -60861,7 +60859,7 @@
             "additionalProperties": false,
             "properties": {
               "artifact_count": {
-                "maximum": 120,
+                "maximum": 121,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -81215,6 +81213,28 @@
           "audio": {
             "type": "boolean"
           },
+          "audio_encoder": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audio_encoder_available": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "codec_verified_per_artifact": {
             "type": "boolean"
           },
@@ -81250,6 +81270,18 @@
           },
           "media_tools_configured": {
             "type": "boolean"
+          },
+          "muxer_default_audio_codec": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "muxer_default_video_codec": {
             "oneOf": [
@@ -81434,6 +81466,7 @@
                 "writer",
                 "media_tools",
                 "encoder",
+                "audio",
                 "conversions",
                 "dependencies",
                 "storage",
@@ -81457,8 +81490,8 @@
           "required": [],
           "type": "object"
         },
-        "maxItems": 17,
-        "minItems": 17,
+        "maxItems": 18,
+        "minItems": 18,
         "type": "array"
       },
       "document_id": {
@@ -81510,7 +81543,6 @@
                 "type": "object"
               },
               "audio": {
-                "const": false,
                 "type": "boolean"
               },
               "camera": {
@@ -81924,6 +81956,7 @@
               "writer",
               "media_tools",
               "encoder",
+              "audio",
               "conversions",
               "dependencies",
               "storage",
@@ -82069,7 +82102,6 @@
             "type": "object"
           },
           "audio": {
-            "const": false,
             "type": "boolean"
           },
           "camera": {
@@ -82672,7 +82704,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -83022,7 +83054,6 @@
             "type": "object"
           },
           "audio": {
-            "const": false,
             "type": "boolean"
           },
           "camera": {
@@ -83625,7 +83656,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -84440,7 +84471,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -86665,6 +86696,28 @@
           "mp4": {
             "additionalProperties": false,
             "properties": {
+              "audio_encoder": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64,
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "audio_encoder_available": {
+                "oneOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "encoder": {
                 "oneOf": [
                   {
@@ -86681,6 +86734,18 @@
                 "oneOf": [
                   {
                     "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "muxer_default_audio_codec": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 32,
+                    "minLength": 1
                   },
                   {
                     "type": "null"
@@ -87575,7 +87640,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -88747,7 +88812,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -118117,7 +118182,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },
@@ -123823,7 +123888,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_count": {
-            "maximum": 120,
+            "maximum": 121,
             "minimum": 0,
             "type": "integer"
           },

@@ -100,9 +100,10 @@ struct Conversion final {
 constexpr int EffectRowLimit = 16;
 
 // Scene output settings the request does not apply, each {setting, scene};
-// `requestAspectMode` and `requestAspectRatio` are the explicit aspect export.
+// `requestAspectMode` and `requestAspectRatio` are the explicit aspect export,
+// and `audioMixed` says the request renders the scene's sound.
 QJsonArray outputOmissions(const SceneOutputFacts& scene, int requestAspectMode,
-                           double requestAspectRatio);
+                           double requestAspectRatio, bool audioMixed = false);
 
 // Every conversion a render of `profile` through `pipeline` makes, inherent
 // first, then avoidable ones marked accepted when `accepted` names their kind.

@@ -72,13 +72,23 @@ struct Plan final {
   qint64 bytes = 0;
 };
 
-// What a delivery never contains (amendment PB-11).
-QJsonArray notIncluded() {
-  static const QList<QPair<QString, QString>> rows{
+// Whether a render job's files carry the scene's sound: an audio.wav, or a
+// movie with an audio stream.
+bool carriesAudio(const RenderedOutput& output) {
+  return !output.audio.isEmpty() || output.movie.value("audio").isObject();
+}
+
+// What a delivery never contains (amendment PB-11). Sound is listed only
+// when no item carries it (amendment AM-W7A-7).
+QJsonArray notIncluded(const Plan& plan) {
+  bool audio = false;
+  for (const Item& item : plan.items) audio = audio || carriesAudio(item.output);
+  QList<QPair<QString, QString>> rows{
       {"render_snapshot", "private_to_job"},
-      {"scene_package", "publish_with_scene_save_copy"},
-      {"audio", "renders_are_video_only"},
-      {"job_records", "in_the_journal"}};
+      {"scene_package", "publish_with_scene_save_copy"}};
+  if (!audio)
+    rows.append(qMakePair(QString("audio"), QString("renders_are_video_only")));
+  rows.append(qMakePair(QString("job_records"), QString("in_the_journal")));
   QJsonArray result;
   for (const auto& row : rows)
     result.append(QJsonObject{{"class", row.first}, {"reason", row.second}});
@@ -268,6 +278,9 @@ QJsonObject folderRecord(const Item& item) {
           {"omissions", orNull(effective.value("omissions"))},
           {"fx_provenance", orNull(record.value("fx_provenance"))},
           {"movie", movie.isEmpty() ? QJsonValue() : QJsonValue(movie)},
+          {"audio", item.output.audio.isEmpty()
+                        ? QJsonValue()
+                        : QJsonValue(item.output.audio)},
           {"files", int(item.output.files.size())},
           {"bytes", double(bytes)}};
 }
@@ -314,7 +327,7 @@ QByteArray manifestBytes(Context& context, const Plan& plan,
       {"producer", producer},
       {"folders", folders},
       {"files", fileRows(plan)},
-      {"not_included", notIncluded()},
+      {"not_included", notIncluded(plan)},
       {"totals", QJsonObject{{"files", int(plan.files.size())},
                              {"bytes", double(plan.bytes)}}}};
   return QJsonDocument(manifest).toJson(QJsonDocument::Compact);
@@ -383,7 +396,7 @@ QJsonObject preflight(Context& context, const QJsonObject& params) {
           {"files", page},
           {"files_total", int(rows.size())},
           {"next_offset", end < rows.size() ? QJsonValue(end) : QJsonValue()},
-          {"not_included", notIncluded()}};
+          {"not_included", notIncluded(plan)}};
 }
 
 // A publication refuses on the first failed check, before anything is
@@ -503,7 +516,7 @@ QJsonObject publish(Context& context, const QJsonObject& params) {
           {"files", entries.size()},
           {"bytes", double(bytes)},
           {"folders", folderSummaries(plan)},
-          {"not_included", notIncluded()}};
+          {"not_included", notIncluded(plan)}};
 }
 
 QJsonObject destinationSchema() {

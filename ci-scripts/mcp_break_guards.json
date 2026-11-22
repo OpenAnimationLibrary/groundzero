@@ -8693,5 +8693,133 @@
     ]
    }
   ]
+ },
+ {
+  "id": "movie-audio-encoder-input-reported",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "find": "    audio.insert(\"encoder_input_pcm_sha256\", encoderInputSha256);\n",
+  "replace": "",
+  "why": "A movie with audio reports the digest of the samples the encoder was given (AM-W7A-7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_equals_mixdown"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "movie-audio-sound-kept-for-movies",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "find": "  if (!job.request.movie() || job.request.audio == RenderAudio::None)\n    muteAutomationSound(*job.snapshot);",
+  "replace": "  if (true)\n    muteAutomationSound(*job.snapshot);",
+  "why": "A movie render with scene_mix keeps the snapshot's sound columns audible for the offline mix.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_equals_mixdown"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "movie-audio-stream-reported",
+  "file": "toonz/sources/toonz/automation_media.cpp",
+  "find": "  metadata.insert(\"audio\", audio);\n",
+  "replace": "  metadata.insert(\"audio\", false);\n",
+  "why": "The movie probe reports the verified audio stream's codec, rate and channels.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_equals_mixdown"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "movie-audio-stable-rate",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "find": "AutomationMixPlan automationPlanOfflineMix(Document& document, int start,\n                                           int end) {\n  requireStableRate(*document.scene);\n",
+  "replace": "AutomationMixPlan automationPlanOfflineMix(Document& document, int start,\n                                           int end) {\n",
+  "why": "Movie audio at a frame rate the scene file does not store exactly is timing_conflict, decided in preflight.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_refuses_unstable_rate"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "render-audio-omission-dropped",
+  "file": "toonz/sources/toonz/automation_render_profile.cpp",
+  "find": "  if (scene.sound && !audioMixed) result.append(omission(\"audio\", true));",
+  "replace": "  if (scene.sound) result.append(omission(\"audio\", true));",
+  "why": "A render that mixes the scene's sound does not report it as an omitted output setting.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRenderProfileTests"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "delivery-audio-row-conditional",
+  "file": "toonz/sources/toonz/automation_delivery.cpp",
+  "find": "  if (!audio)\n    rows.append(qMakePair(QString(\"audio\"), QString(\"renders_are_video_only\")));\n",
+  "replace": "  if (true)\n    rows.append(qMakePair(QString(\"audio\"), QString(\"renders_are_video_only\")));\n",
+  "why": "A delivery lists audio as not included only when no item carries it (AM-W7A-7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "delivery_lists_audio_items"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "delivery-folder-audio-record",
+  "file": "toonz/sources/toonz/automation_delivery.cpp",
+  "find": "          {\"audio\", item.output.audio.isEmpty()\n                        ? QJsonValue()\n                        : QJsonValue(item.output.audio)},\n",
+  "replace": "          {\"audio\", QJsonValue()},\n",
+  "why": "delivery.json records each folder's audio.wav beside the movie's audio stream.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "delivery_lists_audio_items"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "render-audio-check-before-storage",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "find": "      m_plan.request.audioBytes = plan.wavBytes;\n",
+  "replace": "",
+  "why": "audio.wav's size joins the job's storage reservation.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_sequence_profiles_write_audio_wav"
+    ]
+   }
+  ],
+  "native": true
  }
 ]

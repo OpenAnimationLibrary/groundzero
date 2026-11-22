@@ -86,6 +86,11 @@ struct MediaProbe final {
   MediaFile ffprobe;
   QString muxerCodec;
   QString encoder;
+  // The mp4 muxer's default audio codec and the first non-experimental
+  // encoder for it. Unlike the video encoder, their absence leaves the mp4
+  // capability as it is and refuses only movie audio.
+  QString muxerAudioCodec;
+  QString audioEncoder;
   // Every name `ffmpeg -decoders` and `-demuxers` list; empty when the
   // command failed.
   QStringList decoders;
@@ -95,6 +100,7 @@ struct MediaProbe final {
   qint64 elapsedMs = 0;
 
   bool encoderAvailable() const { return !encoder.isEmpty(); }
+  bool audioEncoderAvailable() const { return !audioEncoder.isEmpty(); }
 };
 
 // Per-worker cache of probe results; probes run lazily and are cached for
@@ -128,6 +134,10 @@ VersionReport parseVersionOutput(const QByteArray& output);
 QString parseMuxerDefaultVideoCodec(const QByteArray& output);
 // The first non-experimental video encoder `-encoders` lists for codec.
 QString parseEncoder(const QByteArray& output, const QString& codec);
+// The codec named by "Default audio codec:" in `-h muxer=mp4`, or empty.
+QString parseMuxerDefaultAudioCodec(const QByteArray& output);
+// The first non-experimental audio encoder `-encoders` lists for codec.
+QString parseAudioEncoder(const QByteArray& output, const QString& codec);
 // Every name `-decoders` or `-demuxers` lists after its "------" line; a
 // demuxer row naming several formats ("mov,mp4,m4a") gives each of them.
 QStringList parseFfmpegList(const QByteArray& output);

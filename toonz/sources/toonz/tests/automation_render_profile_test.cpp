@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_render_audio.h"
 #include "automation_render_profile.h"
 
 #include "toutputproperties.h"
@@ -135,6 +136,8 @@ void omissionsAndSceneSettings() {
   require(outputOmissions(scene, TOutputProperties::AspectCrop, 2.0).size() ==
               omissions.size() - 1,
           "A requested aspect equal to the scene's was reported");
+  require(outputOmissions(scene, 0, 1.0, true).size() == omissions.size() - 1,
+          "The scene's sound was reported as omitted by a render that mixes it");
   const std::vector<Conversion> scenePipeline = renderConversions(
       RenderProfile::Rgba8Png, pipeline(32, "scene"), {}, omissions, {});
   require(kinds(scenePipeline, true).count("output_setting_ignored") == 8,
@@ -235,6 +238,28 @@ void exrFacts() {
           "A non-EXR file was accepted");
 }
 
+void renderAudioModes() {
+  require(renderAudioFromText("none") == RenderAudio::None &&
+              renderAudioFromText("scene_mix") == RenderAudio::SceneMix,
+          "A named audio mode was not read");
+  require(QString(renderAudioName(RenderAudio::None)) == "none" &&
+              QString(renderAudioName(RenderAudio::SceneMix)) == "scene_mix",
+          "An audio mode lost its name");
+  for (const char* text : {"", "loud", "Scene_Mix", "scene_mix "}) {
+    bool refused = false;
+    try {
+      renderAudioFromText(text);
+    } catch (const Error& error) {
+      refused = error.code == "invalid_params";
+    }
+    require(refused, "An unknown audio mode was accepted");
+  }
+  const QJsonObject schema = renderAudioSchema();
+  require(schema.value("enum").toArray() == QJsonArray({"none", "scene_mix"}) &&
+              schema.value("default") == "none",
+          "The audio input does not offer exactly its two modes");
+}
+
 }  // namespace
 
 void runAutomationRenderProfileTests() {
@@ -243,6 +268,7 @@ void runAutomationRenderProfileTests() {
   avoidableConversions();
   omissionsAndSceneSettings();
   exrFacts();
+  renderAudioModes();
 }
 
 }  // namespace GroundzeroAutomation

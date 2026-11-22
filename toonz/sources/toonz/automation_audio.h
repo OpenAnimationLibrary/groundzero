@@ -194,6 +194,22 @@ struct AutomationOfflineMix final {
   QJsonArray excluded;
 };
 
+// What automationOfflineMix would mix, decided without mixing: the columns it
+// includes and excludes, the mix's format and its sample count.
+struct AutomationMixPlan final {
+  QJsonArray included;
+  QJsonArray excluded;
+  QJsonObject format;
+  qint64 sampleCount = 0;
+};
+
+// Plan the mix of frames [start, end] as automationOfflineMix checks it.
+//
+// Throws:
+//   Error: the refusals of automationOfflineMix before it mixes.
+AutomationMixPlan automationPlanOfflineMix(Document& document, int start,
+                                           int end);
+
 // Mix frames [start, end] as audio.mixdown does, without writing a file.
 //
 // Throws:

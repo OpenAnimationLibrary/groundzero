@@ -1016,6 +1016,13 @@ std::function<void()> MovieRenderer::getCancelCallback() {
 
 //---------------------------------------------------------
 
+TSoundTrackP MovieRenderer::getSoundTrack() const {
+  QMutexLocker locker(&m_imp->m_mutex);
+  return m_imp->m_st;
+}
+
+//---------------------------------------------------------
+
 TRenderer *MovieRenderer::getTRenderer() {
   // Again, this is somewhat BAD. The pointed-to object dies together with the
   // MovieRenderer instance.
