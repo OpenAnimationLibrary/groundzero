@@ -72,9 +72,13 @@ QVector<HelperPolicy> registeredPolicies() {
       selfHelper(SceneHost, "scene_host", true, SceneHostOpenDeadlineMs,
                  SceneHostMemoryBytes, 9 * MiB);
   host.reads.append("input_roots");
+  // A project file is read where it lies, named by the parse that needs it.
+  HelperPolicy parse = selfHelper(ParseHelper, "parse_helper", false,
+                                  SharedParseDeadlineMs, SharedParseMemoryBytes,
+                                  8 * MiB);
+  parse.reads.append("named_files");
   QVector<HelperPolicy> policies{
-      selfHelper(ParseHelper, "parse_helper", false, SharedParseDeadlineMs,
-                 SharedParseMemoryBytes, 8 * MiB),
+      parse,
       selfHelper(GraphicsProbe, "parse_helper", true, GraphicsProbeDeadlineMs,
                  SharedParseMemoryBytes, 8 * MiB),
       // The decoder's reply is one line beside the PNG it writes; its

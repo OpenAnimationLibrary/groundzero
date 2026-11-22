@@ -669,10 +669,13 @@ QJsonObject parseSharedFile(Context& context, const QString& kind,
       copy.write(bytes) != bytes.size() || !copy.flush())
     throw Error("io_error", "Cannot write the private parse copy.");
   copy.close();
+  HelperLaunch launch = helperLaunch(context, directory.path(), kind);
+  // The helper reads the project file where it lies (the copy holds its path),
+  // so the folders it names resolve against the folder that holds it.
+  if (kind == "project")
+    launch.readPaths = QStringList{QString::fromUtf8(bytes)};
   QProcess helper;
-  return interpret(
-      superviseHelper(helper, helperLaunch(context, directory.path(), kind)),
-      failureCode);
+  return interpret(superviseHelper(helper, launch), failureCode);
 }
 
 QJsonObject parseHelperInputs(Context& context, const QString& kind,
