@@ -491,9 +491,10 @@ private:
 
   void fail(const QString& code, const QString& message,
             const QJsonObject& details = {}) {
-    common.failure = QJsonObject{
+    QJsonObject failure{
         {"code", code}, {"phase", "executor"}, {"message", message.left(2048)}};
-    if (!details.isEmpty()) common.failure.insert("details", details);
+    if (!details.isEmpty()) failure.insert("details", details);
+    common.failure = failure;
     end(State::Failed);
   }
 
