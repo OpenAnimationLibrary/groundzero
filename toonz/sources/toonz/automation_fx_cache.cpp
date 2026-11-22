@@ -869,6 +869,9 @@ QJsonValue submitBake(Context& context, const QJsonObject& params) {
     throw;
   }
   jobRegistry(context).add(job);
+  // The job runs on the application thread and answers no request meanwhile;
+  // its record is published now so that a poll or a cancel is answered from it.
+  jobRegistry(context).publish();
   job->start();
   return job->record();
 }
@@ -928,6 +931,9 @@ QJsonValue submitExport(Context& context, const QJsonObject& params) {
     throw;
   }
   jobRegistry(context).add(job);
+  // The job runs on the application thread and answers no request meanwhile;
+  // its record is published now so that a poll or a cancel is answered from it.
+  jobRegistry(context).publish();
   job->start();
   return job->record();
 }
