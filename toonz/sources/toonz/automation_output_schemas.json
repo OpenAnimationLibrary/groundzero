@@ -28484,16 +28484,77 @@
                       },
                       {
                         "items": {
-                          "maximum": 1.7976931348623157e+308,
-                          "minimum": -1.7976931348623157e+308,
-                          "type": "number"
+                          "oneOf": [
+                            {
+                              "maximum": 1.7976931348623157e+308,
+                              "minimum": -1.7976931348623157e+308,
+                              "type": "number"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "color": {
+                                  "items": {
+                                    "maximum": 255,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "maxItems": 4,
+                                  "minItems": 4,
+                                  "type": "array"
+                                },
+                                "position": {
+                                  "maximum": 1,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "items": {
+                                "maximum": 4095,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "maxItems": 2,
+                              "minItems": 2,
+                              "type": "array"
+                            }
+                          ]
                         },
-                        "maxItems": 4,
-                        "minItems": 2,
+                        "maxItems": 1048576,
+                        "minItems": 1,
                         "type": "array"
                       },
                       {
                         "type": "null"
+                      },
+                      {
+                        "maxLength": 1000,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "family": {
+                            "maxLength": 65536,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "pixel_size": {
+                            "maximum": 2147483647,
+                            "minimum": -2147483648,
+                            "type": "integer"
+                          },
+                          "style": {
+                            "maxLength": 65536,
+                            "minLength": 0,
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
                       }
                     ]
                   },
@@ -28511,6 +28572,11 @@
                       "boolean",
                       "color",
                       "point",
+                      "range",
+                      "spectrum",
+                      "text",
+                      "font",
+                      "style_index_list",
                       "unsupported"
                     ],
                     "type": "string"
@@ -28557,9 +28623,44 @@
                     "oneOf": [
                       {
                         "items": {
-                          "maximum": 1.7976931348623157e+308,
-                          "minimum": -1.7976931348623157e+308,
-                          "type": "number"
+                          "oneOf": [
+                            {
+                              "maximum": 1.7976931348623157e+308,
+                              "minimum": -1.7976931348623157e+308,
+                              "type": "number"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "color": {
+                                  "items": {
+                                    "maximum": 255,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "maxItems": 4,
+                                  "minItems": 4,
+                                  "type": "array"
+                                },
+                                "position": {
+                                  "maximum": 1,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "items": {
+                                "maximum": 4095,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "maxItems": 2,
+                              "minItems": 2,
+                              "type": "array"
+                            }
+                          ]
                         },
                         "maxItems": 1048576,
                         "minItems": 0,
@@ -28572,6 +28673,32 @@
                         "maximum": 1.7976931348623157e+308,
                         "minimum": -1.7976931348623157e+308,
                         "type": "number"
+                      },
+                      {
+                        "maxLength": 1000,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "family": {
+                            "maxLength": 65536,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "pixel_size": {
+                            "maximum": 2147483647,
+                            "minimum": -2147483648,
+                            "type": "integer"
+                          },
+                          "style": {
+                            "maxLength": 65536,
+                            "minLength": 0,
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
                       }
                     ]
                   }
@@ -42755,16 +42882,77 @@
                 },
                 {
                   "items": {
-                    "maximum": 1.7976931348623157e+308,
-                    "minimum": -1.7976931348623157e+308,
-                    "type": "number"
+                    "oneOf": [
+                      {
+                        "maximum": 1.7976931348623157e+308,
+                        "minimum": -1.7976931348623157e+308,
+                        "type": "number"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "color": {
+                            "items": {
+                              "maximum": 255,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "maxItems": 4,
+                            "minItems": 4,
+                            "type": "array"
+                          },
+                          "position": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "items": {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      }
+                    ]
                   },
-                  "maxItems": 4,
-                  "minItems": 2,
+                  "maxItems": 1048576,
+                  "minItems": 1,
                   "type": "array"
                 },
                 {
                   "type": "null"
+                },
+                {
+                  "maxLength": 1000,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "family": {
+                      "maxLength": 65536,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    "pixel_size": {
+                      "maximum": 2147483647,
+                      "minimum": -2147483648,
+                      "type": "integer"
+                    },
+                    "style": {
+                      "maxLength": 65536,
+                      "minLength": 0,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               ]
             },
@@ -42825,6 +43013,11 @@
                 "boolean",
                 "color",
                 "point",
+                "range",
+                "spectrum",
+                "text",
+                "font",
+                "style_index_list",
                 "unsupported"
               ],
               "type": "string"
@@ -42894,9 +43087,44 @@
               "oneOf": [
                 {
                   "items": {
-                    "maximum": 1.7976931348623157e+308,
-                    "minimum": -1.7976931348623157e+308,
-                    "type": "number"
+                    "oneOf": [
+                      {
+                        "maximum": 1.7976931348623157e+308,
+                        "minimum": -1.7976931348623157e+308,
+                        "type": "number"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "color": {
+                            "items": {
+                              "maximum": 255,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "maxItems": 4,
+                            "minItems": 4,
+                            "type": "array"
+                          },
+                          "position": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "items": {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      }
+                    ]
                   },
                   "maxItems": 1048576,
                   "minItems": 0,
@@ -42909,6 +43137,32 @@
                   "maximum": 1.7976931348623157e+308,
                   "minimum": -1.7976931348623157e+308,
                   "type": "number"
+                },
+                {
+                  "maxLength": 1000,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "family": {
+                      "maxLength": 65536,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    "pixel_size": {
+                      "maximum": 2147483647,
+                      "minimum": -2147483648,
+                      "type": "integer"
+                    },
+                    "style": {
+                      "maxLength": 65536,
+                      "minLength": 0,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               ]
             }
@@ -43147,16 +43401,77 @@
           },
           {
             "items": {
-              "maximum": 1.7976931348623157e+308,
-              "minimum": -1.7976931348623157e+308,
-              "type": "number"
+              "oneOf": [
+                {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "items": {
+                        "maximum": 255,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "maxItems": 4,
+                      "minItems": 4,
+                      "type": "array"
+                    },
+                    "position": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "maximum": 4095,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              ]
             },
-            "maxItems": 4,
-            "minItems": 2,
+            "maxItems": 1048576,
+            "minItems": 1,
             "type": "array"
           },
           {
             "type": "null"
+          },
+          {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "family": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
+              },
+              "pixel_size": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "style": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         ]
       },
@@ -43831,6 +44146,11 @@
           "boolean",
           "color",
           "point",
+          "range",
+          "spectrum",
+          "text",
+          "font",
+          "style_index_list",
           "unsupported"
         ],
         "type": "string"
@@ -43900,9 +44220,44 @@
         "oneOf": [
           {
             "items": {
-              "maximum": 1.7976931348623157e+308,
-              "minimum": -1.7976931348623157e+308,
-              "type": "number"
+              "oneOf": [
+                {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "items": {
+                        "maximum": 255,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "maxItems": 4,
+                      "minItems": 4,
+                      "type": "array"
+                    },
+                    "position": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "maximum": 4095,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              ]
             },
             "maxItems": 1048576,
             "minItems": 0,
@@ -43915,6 +44270,32 @@
           },
           {
             "type": "boolean"
+          },
+          {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "family": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
+              },
+              "pixel_size": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "style": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         ]
       }
@@ -44123,16 +44504,77 @@
           },
           {
             "items": {
-              "maximum": 1.7976931348623157e+308,
-              "minimum": -1.7976931348623157e+308,
-              "type": "number"
+              "oneOf": [
+                {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "items": {
+                        "maximum": 255,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "maxItems": 4,
+                      "minItems": 4,
+                      "type": "array"
+                    },
+                    "position": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "maximum": 4095,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              ]
             },
-            "maxItems": 4,
-            "minItems": 2,
+            "maxItems": 1048576,
+            "minItems": 1,
             "type": "array"
           },
           {
             "type": "null"
+          },
+          {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "family": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
+              },
+              "pixel_size": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "style": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         ]
       },
@@ -44812,6 +45254,11 @@
           "boolean",
           "color",
           "point",
+          "range",
+          "spectrum",
+          "text",
+          "font",
+          "style_index_list",
           "unsupported"
         ],
         "type": "string"
@@ -44881,9 +45328,44 @@
         "oneOf": [
           {
             "items": {
-              "maximum": 1.7976931348623157e+308,
-              "minimum": -1.7976931348623157e+308,
-              "type": "number"
+              "oneOf": [
+                {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "items": {
+                        "maximum": 255,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "maxItems": 4,
+                      "minItems": 4,
+                      "type": "array"
+                    },
+                    "position": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "maximum": 4095,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              ]
             },
             "maxItems": 1048576,
             "minItems": 0,
@@ -44896,6 +45378,32 @@
           },
           {
             "type": "boolean"
+          },
+          {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "family": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
+              },
+              "pixel_size": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "style": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         ]
       }

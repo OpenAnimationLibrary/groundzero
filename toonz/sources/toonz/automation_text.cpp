@@ -300,19 +300,13 @@ TypeToolText::TypeToolTextEntry entryFor(const QJsonObject& params) {
   entry.font.size =
       QString::number(integerParam(font, "size_points", 1, 256, 32));
   validateText(entry.source);
-  const QFontDatabase database;
-  const auto families = sortedNames(database.families(), MaxNames);
-  const QJsonObject requested{{"family", entry.font.family},
-                              {"style", entry.font.style}};
-  if (!families.contains(entry.font.family))
+  const QString missing =
+      automationFontUnavailable(entry.font.family, entry.font.style);
+  if (!missing.isEmpty())
     throw Error("font_not_found",
-                "Requested font family is not installed; inspect text.fonts.",
-                requested);
-  const auto styles = sortedNames(database.styles(entry.font.family), 128);
-  if (!styles.contains(entry.font.style))
-    throw Error("font_not_found",
-                "Requested font style is not installed; inspect text.fonts.",
-                requested);
+                "Requested font " + missing +
+                    " is not installed; inspect text.fonts.",
+                {{"family", entry.font.family}, {"style", entry.font.style}});
   return entry;
 }
 
@@ -1195,6 +1189,15 @@ QJsonValue executeText(Context& context, const QString& method,
   if (method == "text.fonts") return fonts(params);
   if (method == "vector.text.create") return createText(context, params);
   throw Error("method_not_found", "Unknown text operation: " + method);
+}
+
+QString automationFontUnavailable(const QString& family, const QString& style) {
+  const QFontDatabase database;
+  if (!sortedNames(database.families(), MaxNames).contains(family))
+    return "family";
+  if (!sortedNames(database.styles(family), 128).contains(style))
+    return "style";
+  return QString();
 }
 
 }  // namespace GroundzeroAutomation

@@ -846,6 +846,7 @@ int domainTestResult(Context& context) {
       // First: the registry holds only the application's own types.
       {"AutomationFxAdmissionTests", [] { runAutomationFxAdmissionTests(); }},
       {"AutomationFxRegistryTests", [] { runAutomationFxRegistryTests(); }},
+      {"AutomationFxTitleKindsTests", [] { runAutomationFxTitleKindsTests(); }},
       {"AutomationFxTests", [&context] { runAutomationFxTests(context); }},
       {"AutomationFxAuthoringTests",
        [&context] { runAutomationFxAuthoringTests(context); }},
