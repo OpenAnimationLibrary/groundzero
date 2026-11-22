@@ -8502,6 +8502,424 @@
   ]
  },
  {
+  "id": "storyboard-move-plan-digest-recompute",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if (plan.digest != plan.request.digest)\n",
+  "replace": "  if (false)\n",
+  "why": "A move applies only for the digest of the plan recomputed now, so curves are baked only as the caller reviewed them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_refusals_change_nothing"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-locks-refuse",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if (locked) refuseLocked(plan);\n",
+  "replace": "  if (locked && false) refuseLocked(plan);\n",
+  "why": "A locked column, object or channel refuses the whole move with its targets.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_refusals_change_nothing"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-inadmissible-plan-refused",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if (!plan.admissible)\n",
+  "replace": "  if (false)\n",
+  "why": "A plan with a blocking item (a curve to bake, a clip across a cut) is not applied.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_sound_clips_split_or_reject",
+     "storyboard_move_reports_reasons_and_bakes_reviewed_curves"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-clip-policy-reject",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "      if (!plan.request.split)\n",
+  "replace": "      if (false)\n",
+  "why": "sound_clip_policy reject blocks a clip that crosses a cut.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_sound_clips_split_or_reject"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-locked-object",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "    if (!object || !object->isLocked() || seen.contains(object)) continue;\n",
+  "replace": "    if (true) continue;\n",
+  "why": "A locked stage object, the camera included, blocks the move of its curves, which the editor command does not check.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-core-bake-opt-in",
+  "file": "toonz/sources/toonz/storyboardtimingcore.cpp",
+  "native": true,
+  "find": "    if (entry.baked && !allowBake)\n",
+  "replace": "    if (false)\n",
+  "why": "A curve that cannot move exactly blocks the plan unless the caller chose to bake.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_reports_reasons_and_bakes_reviewed_curves"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-core-cut-representable",
+  "file": "toonz/sources/toonz/storyboardtimingcore.cpp",
+  "native": true,
+  "find": "      if (!canCut(curve, frame)) {\n",
+  "replace": "      if (false) {\n",
+  "why": "A curve whose interpolation a cut would change is not moved exactly.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_reports_reasons_and_bakes_reviewed_curves"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-annotation-policy-required",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if ((plan.notesInRange > 0 || plan.marksInRange > 0) &&\n      !plan.request.hasAnnotationPolicy)\n",
+  "replace": "  if (false)\n",
+  "why": "A move over sticky notes or cell marks needs an explicit annotation_policy.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_annotation_policy_is_required_and_followed"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-notes-follow-rows",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "    if (plan.request.moveNotes && moved != row) {\n",
+  "replace": "    if (false) {\n",
+  "why": "Under move_with_rows a sticky note in the moved rows goes where its row goes.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_annotation_policy_is_required_and_followed"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "movie-audio-encoder-input-reported",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "find": "    audio.insert(\"encoder_input_pcm_sha256\", encoderInputSha256);\n",
+  "replace": "",
+  "why": "A movie with audio reports the digest of the samples the encoder was given (AM-W7A-7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_equals_mixdown"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "movie-audio-sound-kept-for-movies",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "find": "  if (!job.request.movie() || job.request.audio == RenderAudio::None)\n    muteAutomationSound(*job.snapshot);",
+  "replace": "  if (true)\n    muteAutomationSound(*job.snapshot);",
+  "why": "A movie render with scene_mix keeps the snapshot's sound columns audible for the offline mix.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_equals_mixdown"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "movie-audio-stream-reported",
+  "file": "toonz/sources/toonz/automation_media.cpp",
+  "find": "  metadata.insert(\"audio\", audio);\n",
+  "replace": "  metadata.insert(\"audio\", false);\n",
+  "why": "The movie probe reports the verified audio stream's codec, rate and channels.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_equals_mixdown"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "movie-audio-stable-rate",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "find": "AutomationMixPlan automationPlanOfflineMix(Document& document, int start,\n                                           int end) {\n  requireStableRate(*document.scene);\n",
+  "replace": "AutomationMixPlan automationPlanOfflineMix(Document& document, int start,\n                                           int end) {\n",
+  "why": "Movie audio at a frame rate the scene file does not store exactly is timing_conflict, decided in preflight.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_refuses_unstable_rate"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "render-audio-omission-dropped",
+  "file": "toonz/sources/toonz/automation_render_profile.cpp",
+  "find": "  if (scene.sound && !audioMixed) result.append(omission(\"audio\", true));",
+  "replace": "  if (scene.sound) result.append(omission(\"audio\", true));",
+  "why": "A render that mixes the scene's sound does not report it as an omitted output setting.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRenderProfileTests"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "delivery-audio-row-conditional",
+  "file": "toonz/sources/toonz/automation_delivery.cpp",
+  "find": "  if (!audio)\n    rows.append(qMakePair(QString(\"audio\"), QString(\"renders_are_video_only\")));\n",
+  "replace": "  if (true)\n    rows.append(qMakePair(QString(\"audio\"), QString(\"renders_are_video_only\")));\n",
+  "why": "A delivery lists audio as not included only when no item carries it (AM-W7A-7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "delivery_lists_audio_items"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "delivery-folder-audio-record",
+  "file": "toonz/sources/toonz/automation_delivery.cpp",
+  "find": "          {\"audio\", item.output.audio.isEmpty()\n                        ? QJsonValue()\n                        : QJsonValue(item.output.audio)},\n",
+  "replace": "          {\"audio\", QJsonValue()},\n",
+  "why": "delivery.json records each folder's audio.wav beside the movie's audio stream.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "delivery_lists_audio_items"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "render-audio-check-before-storage",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "find": "      m_plan.request.audioBytes = plan.wavBytes;\n",
+  "replace": "",
+  "why": "audio.wav's size joins the job's storage reservation.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "movie_audio_sequence_profiles_write_audio_wav"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "reference-column-never-previews",
+  "file": "toonz/sources/toonz/automation_intake.cpp",
+  "find": "  column->setPreviewVisible(!reference);\n",
+  "replace": "  column->setPreviewVisible(true);\n",
+  "why": "A reference column is the native flag state preview off, camera stand on, so it never renders.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reference_column_import_and_list",
+     "reference_column_never_renders"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "reference-list-reads-the-flags",
+  "file": "toonz/sources/toonz/automation_reference.cpp",
+  "find": "         !column->isPreviewVisible() && column->isCamstandVisible();\n",
+  "replace": "         column->isCamstandVisible();\n",
+  "why": "reference.list lists exactly the columns whose native flags are preview off and camera stand on.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reference_column_import_and_list"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "snapshot-member-path-grammar",
+  "file": "toonz/sources/toonz/automation_intake_snapshot.cpp",
+  "find": "  if (!file.startsWith(\"images/\")) return false;\n",
+  "replace": "  if (false) return false;\n",
+  "why": "A snapshot manifest member is the board overview or a PNG directly under images/, as the editor's reader requires.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "snapshot_path_grammar"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "snapshot-manifest-read-twice",
+  "file": "toonz/sources/toonz/automation_intake_snapshot.cpp",
+  "find": "    if (!moving && first.sha256 == second.sha256) return first;\n",
+  "replace": "    return first;\n",
+  "why": "A snapshot manifest is read twice and a difference is revision_conflict after one retry.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "snapshot_moving_manifest_conflict"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "refresh-keeps-exposed-member",
+  "file": "toonz/sources/toonz/automation_intake_refresh.cpp",
+  "find": "    else if (exposed.count(TFrameId(member.number)))\n      member.kept = \"in_use\";\n",
+  "replace": "    else if (false)\n      member.kept = \"in_use\";\n",
+  "why": "A member the source dropped is never dropped from the level while a sheet exposes its drawing.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "refresh_replaces_adds_and_keeps_what_is_exposed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "refresh-policy-keep",
+  "file": "toonz/sources/toonz/automation_intake_refresh.cpp",
+  "find": "    if (policy == \"keep\")\n      member.kept = \"policy_keep\";\n",
+  "replace": "    if (false)\n      member.kept = \"policy_keep\";\n",
+  "why": "removed_policy keep leaves every member the source dropped in the level.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "refresh_drops_an_unexposed_member_under_drop_only"
+    ]
+   }
+  ]
+ },
+ {
   "id": "sandbox-network-allowed",
   "file": "toonz/sources/toonz/automation_sandbox.cpp",
   "native": true,

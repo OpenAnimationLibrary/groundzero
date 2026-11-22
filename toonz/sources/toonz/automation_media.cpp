@@ -49,7 +49,20 @@ bool validDuration(double duration, double expected) {
          std::abs(duration - expected) <= std::max(0.0011, expected * 0.000006);
 }
 
-QJsonObject movieTiming(const QJsonObject& stream, const QJsonObject& format,
+// The one stream of `type`, or an empty object when there is none or more.
+QJsonObject onlyStream(const QJsonArray& streams, const char* type) {
+  QJsonObject found;
+  int count = 0;
+  for (const QJsonValue& value : streams) {
+    const QJsonObject stream = value.toObject();
+    if (stream.value("codec_type").toString() != type) continue;
+    found = stream;
+    ++count;
+  }
+  return count == 1 ? found : QJsonObject();
+}
+
+QJsonObject movieTiming(const QJsonObject& stream, const QString& durationText,
                         const MovieVerificationConfig& config) {
   bool validCount = false, durationParsed = false;
   const int count =
@@ -58,12 +71,35 @@ QJsonObject movieTiming(const QJsonObject& stream, const QJsonObject& format,
   if (!validCount || count != config.frameCount ||
       !ratesMatch(fps, config.frameRate))
     return {};
-  const double duration =
-      format.value("duration").toString().toDouble(&durationParsed);
+  const double duration = durationText.toDouble(&durationParsed);
   if (!durationParsed || !validDuration(duration, double(count) / fps))
     return {};
   return {{"frame_count", count},
           {"frame_rate", fps},
+          {"duration_seconds", duration}};
+}
+
+// The audio stream of a movie that must carry one: the muxer's default
+// codec, the mix's rate and channels, and a duration within one AAC frame
+// and one video frame of the video's.
+QJsonObject audioMetadata(const QJsonObject& stream, double videoDuration,
+                          const MovieVerificationConfig& config) {
+  bool rateParsed = false, durationParsed = false;
+  const int sampleRate =
+      stream.value("sample_rate").toString().toInt(&rateParsed);
+  const double duration =
+      stream.value("duration").toString().toDouble(&durationParsed);
+  const double tolerance =
+      1024.0 / config.audioSampleRate + 1.0 / config.frameRate;
+  if (stream.value("codec_name").toString() != config.audioCodec ||
+      !rateParsed || sampleRate != config.audioSampleRate ||
+      stream.value("channels").toInt() != config.audioChannels ||
+      !durationParsed || !std::isfinite(duration) || duration <= 0 ||
+      std::abs(duration - videoDuration) > tolerance)
+    return {};
+  return {{"codec", config.audioCodec},
+          {"sample_rate", sampleRate},
+          {"channels", config.audioChannels},
           {"duration_seconds", duration}};
 }
 
@@ -83,18 +119,32 @@ QJsonObject movieMetadata(const QByteArray& bytes,
     return {};
   const QJsonObject object = document.object();
   const QJsonArray streams = object.value("streams").toArray();
-  if (streams.size() != 1) return {};
-  const QJsonObject stream = streams[0].toObject();
-  if (!validStream(stream, config)) return {};
+  // Exactly one video stream, and one audio stream only when expected.
+  if (streams.size() != (config.expectsAudio() ? 2 : 1)) return {};
+  const QJsonObject stream = onlyStream(streams, "video");
+  if (stream.isEmpty() || !validStream(stream, config)) return {};
   const QJsonObject format = object.value("format").toObject();
   if (!validContainer(format)) return {};
-  QJsonObject metadata = movieTiming(stream, format, config);
+  // An audio stream can outlast the video, so the video's own duration
+  // is checked then, not the container's.
+  QJsonObject metadata = movieTiming(
+      stream,
+      (config.expectsAudio() ? stream : format).value("duration").toString(),
+      config);
   if (metadata.isEmpty()) return {};
+  QJsonValue audio(false);
+  if (config.expectsAudio()) {
+    const QJsonObject track = audioMetadata(
+        onlyStream(streams, "audio"),
+        metadata.value("duration_seconds").toDouble(), config);
+    if (track.isEmpty()) return {};
+    audio = track;
+  }
   metadata.insert("width", config.width);
   metadata.insert("height", config.height);
   metadata.insert("codec", stream.value("codec_name"));
   metadata.insert("pixel_format", "yuv420p");
-  metadata.insert("audio", false);
+  metadata.insert("audio", audio);
   metadata.insert("alpha", "opaque");
   metadata.insert("matte", "black");
   metadata.insert("container", "mp4");
@@ -220,7 +270,8 @@ private:
         "-count_frames",
         "-show_entries",
         "stream=codec_type,codec_name,pix_fmt,width,height,nb_read_frames,avg_"
-        "frame_rate:format=format_name,duration:format_tags=major_brand",
+        "frame_rate,sample_rate,channels,duration:format=format_name,duration:"
+        "format_tags=major_brand",
         "-of",
         "json",
         m_config.moviePath};

@@ -15,6 +15,7 @@
 #include "automation_plastic.h"
 #include "automation_scene_host.h"
 #include "automation_conversion.h"
+#include "automation_render_audio.h"
 #include "automation_render_profile.h"
 #include "automation_runtime.h"
 #include "stdfx/neuralstyleworker.h"
@@ -106,6 +107,10 @@ struct Request final {
   int aspectMode       = TOutputProperties::NoAspectExport;
   double aspectRatio   = 1.0;
   TPixel32 aspectColor = TPixel32::Black;
+  // The scene's sound mix and the audio.wav it is written to, which the
+  // audio check sizes.
+  RenderAudio audio = RenderAudio::None;
+  qint64 audioBytes = 0;
 
   int count() const { return (end - start) / step + 1; }
   // The written frame size: crop reduces the rendered size to the ratio.
@@ -119,7 +124,8 @@ struct Request final {
   qint64 reserveBytes() const {
     return (qint64(width) * height * profileInfo(profile).reserveBytesPerPixel +
             65536) *
-           count();
+               count() +
+           audioBytes;
   }
 };
 
@@ -226,11 +232,14 @@ static Plan readPlan(const QJsonObject& params, ToonzScene& scene, Kind kind) {
     request.start    = integerParam(params, "start_frame", 0, 1000000, 0);
     request.end  = integerParam(params, "end_frame", 0, 1000000, request.start);
     request.step = integerParam(params, "step", 1, 1000000, 1);
+    if (params.contains("audio"))
+      request.audio = renderAudioFromText(requiredString(params, "audio"));
   }
   plan.pipeline =
       resolvePipeline(request.profile, request.pipelineSource, plan.scene);
   plan.omissions =
-      outputOmissions(plan.scene, request.aspectMode, request.aspectRatio);
+      outputOmissions(plan.scene, request.aspectMode, request.aspectRatio,
+                      request.audio == RenderAudio::SceneMix);
   return plan;
 }
 
@@ -258,7 +267,7 @@ static QJsonObject effectiveOutput(const Plan& plan) {
       {"conversions", conversionRows(plan)},
       {"omissions", plan.omissions},
       {"alpha", info.alpha},
-      {"audio", false},
+      {"audio", request.audio == RenderAudio::SceneMix},
       {"camera",
        QJsonObject{{"resolution", QJsonObject{{"width", plan.camera.lx},
                                               {"height", plan.camera.ly}}},
@@ -500,6 +509,14 @@ public:
   std::set<int> completed;
   std::set<int> failed;
   std::vector<Artifact> artifacts;
+  // The scene mix written to audio.wav at submission, whether it has joined
+  // the artifacts, the movie's audio codec and the digest of the soundtrack
+  // the renderer handed to the encoder.
+  std::optional<RenderAudioFile> audioFile;
+  QString audioArtifactId;
+  bool audioPublished = false;
+  QString audioCodec;
+  QString encoderInputSha256;
   int nextFrame        = 0;
   int nextVerification = 0;
   qint64 bytes         = 0;
@@ -535,6 +552,7 @@ public:
   QStringList artifactIds() const override {
     QStringList ids;
     for (const Artifact& artifact : artifacts) ids.append(artifact.id);
+    if (audioPublished) ids.append(audioArtifactId);
     return ids;
   }
 
@@ -659,7 +677,7 @@ public:
                                {"total", request.count()}};
     const QJsonObject outputs{
         {"directory", QDir(workspace).relativeFilePath(directory)},
-        {"artifact_count", int(artifacts.size())},
+        {"artifact_count", int(artifacts.size()) + (audioPublished ? 1 : 0)},
         {"result_rows", 0}};
     JobCommon current  = common;
     current.stalled    = stalledNow();
@@ -736,7 +754,8 @@ public:
     common.failure = QJsonObject{
         {"code", code}, {"phase", phase}, {"message", message.left(2048)}};
     artifacts.clear();
-    status = JobStatus::Failed;
+    audioPublished = false;
+    status         = JobStatus::Failed;
     ended();
     releaseNativeState();
     releaseOutput(false);
@@ -747,6 +766,7 @@ public:
   // native writers must already be closed.
   void stop() {
     artifacts.clear();
+    audioPublished = false;
     status =
         deadlineExceeded ? JobStatus::DeadlineExceeded : JobStatus::Canceled;
     ended();
@@ -952,11 +972,67 @@ public:
         [self, result, diagnostic]() { self->finish(result, diagnostic); });
   }
 
+  // The soundtrack the renderer handed to the movie writer, as the digest of
+  // its samples; read before the renderer is released.
+  void captureEncoderInput() {
+    if (!request.movie() || request.audio != RenderAudio::SceneMix ||
+        !renderer)
+      return;
+    const TSoundTrackP handed = renderer->getSoundTrack();
+    if (handed)
+      encoderInputSha256 =
+          QString::fromLatin1(automationTrackSha256(handed));
+  }
+
+  // A movie with the scene's sound carries the mix written as audio.wav: the
+  // encoder was given exactly its samples, which the movie's audio object
+  // then reports.
+  void checkMovieAudio(QJsonObject& metadata) const {
+    if (request.audio != RenderAudio::SceneMix) return;
+    if (encoderInputSha256.isEmpty() ||
+        encoderInputSha256 != audioFile->pcmSha256)
+      throw Error("verification_failed",
+                  "The soundtrack handed to the encoder is not the scene mix "
+                  "written as audio.wav.");
+    QJsonObject audio = metadata.value("audio").toObject();
+    audio.insert("encoder_input_pcm_sha256", encoderInputSha256);
+    metadata.insert("audio", audio);
+  }
+
+  // audio.wav joins the artifacts once the output beside it is verified; its
+  // file is still the owned regular file written at submission.
+  void publishAudio() {
+    if (!audioFile) return;
+    const QFileInfo info(audioFile->path);
+    if (!info.isFile() || info.isSymLink() || info.size() != audioFile->bytes ||
+        info.lastModified() != audioFile->lastModified ||
+        info.canonicalFilePath() != QDir::cleanPath(audioFile->path))
+      throw Error("verification_failed",
+                  "audio.wav changed after it was written.");
+    audioArtifactId = jobRegistry(*context).newArtifactId();
+    audioPublished  = true;
+  }
+
+  QJsonObject audioMetadata() const {
+    QJsonObject result = audioFile->metadata();
+    result.insert("artifact_id", audioArtifactId);
+    result.insert("workspace_relative_path",
+                  QDir(workspace).relativeFilePath(audioFile->path));
+    result.insert("job_id", common.id);
+    result.insert("document_id", common.documentId);
+    result.insert("source_revision", common.revision);
+    result.insert("frame_rate", frameRate);
+    result.insert("start_frame", request.start);
+    result.insert("end_frame", request.end);
+    return result;
+  }
+
   void finish(MovieRenderer::CompletionStatus result,
               const QString& diagnostic) {
     if (terminal()) return;
     expireNeural();
     writersClosed = true;
+    captureEncoderInput();
     // The native terminal callback and render-end cleanup run on this thread.
     // This queued continuation runs after they return. Drop graphs before the
     // snapshot scene; artifact verification only needs the closed output files.
@@ -1026,6 +1102,12 @@ public:
     config.frameCount   = request.count();
     config.frameRate    = frameRate;
     config.maximumBytes = request.reserveBytes();
+    if (request.audio == RenderAudio::SceneMix) {
+      const QJsonObject mix  = audioFile->format;
+      config.audioCodec      = audioCodec;
+      config.audioSampleRate = int(mix.value("sample_rate").toDouble());
+      config.audioChannels   = mix.value("channels").toInt();
+    }
     const auto self     = shared_from_this();
     verification        = startMovieVerification(
         config, [self](QJsonObject metadata, QString failure) {
@@ -1045,6 +1127,11 @@ public:
     }
     if (!failure.isEmpty())
       return fail("verification_failed", "verify", failure);
+    try {
+      checkMovieAudio(metadata);
+    } catch (const Error& error) {
+      return fail(error.code, "verify", error.message);
+    }
     Artifact artifact;
     artifact.profile = request.profile;
     artifact.id     = jobRegistry(*context).newArtifactId();
@@ -1064,6 +1151,11 @@ public:
     artifact.movieMetadata = std::move(metadata);
     bytes                  = artifact.bytes;
     artifacts.push_back(std::move(artifact));
+    try {
+      publishAudio();
+    } catch (const Error& error) {
+      return fail(error.code, "verify", error.message);
+    }
     complete();
   }
 
@@ -1101,6 +1193,7 @@ public:
           publicationCheck ? publicationCheck() : QString();
       if (!diagnostic.isEmpty())
         return fail("source_changed", "verify", diagnostic);
+      publishAudio();
       complete();
     } catch (const Error& exception) {
       fail(failureCode(exception.code, "verification_failed"), "verify",
@@ -1171,8 +1264,10 @@ static void configureMovie(RenderJob& job, TOutputProperties& output) {
 }
 
 static void configureSnapshot(RenderJob& job) {
-  // Renders carry no audio, so the native writer never builds a device mix.
-  muteAutomationSound(*job.snapshot);
+  // Only a movie with the scene's sound mixes it, offline, in the native
+  // writer; every other render mutes the sound so no mix is ever built.
+  if (!job.request.movie() || job.request.audio == RenderAudio::None)
+    muteAutomationSound(*job.snapshot);
   job.snapshot->getCurrentCamera()->setRes(
       TDimension(job.request.width, job.request.height));
   TOutputProperties* output =
@@ -1226,9 +1321,9 @@ static const QStringList CheckIds{
     "frame_range",      "dimensions",  "scene_numbering",
     "fx_graph",         "fx_extent",   "expression_evaluation",
     "graphics",         "writer",      "media_tools",
-    "encoder",          "conversions", "dependencies",
-    "storage",          "lane",        "retention",
-    "render_admission", "source_pins"};
+    "encoder",          "audio",       "conversions",
+    "dependencies",     "storage",     "lane",
+    "retention",        "render_admission", "source_pins"};
 
 struct Check final {
   QString id;
@@ -1331,6 +1426,7 @@ private:
         {"writer", &RenderChecks::writer},
         {"media_tools", &RenderChecks::mediaTools},
         {"encoder", &RenderChecks::encoder},
+        {"audio", &RenderChecks::audio},
         {"conversions", &RenderChecks::conversions},
         {"dependencies", &RenderChecks::dependencies},
         {"storage", &RenderChecks::storage},
@@ -1519,6 +1615,42 @@ private:
         {{"reason", probe.failure},
          {"codec", probe.muxerCodec.isEmpty() ? QJsonValue(QJsonValue::Null)
                                               : QJsonValue(probe.muxerCodec)}});
+  }
+
+  // The scene's sound mix: the audible columns at a frame rate the scene file
+  // stores exactly, within the mixdown limits, and for a movie an encoder for
+  // the muxer's default audio codec. Sizing audio.wav lets the storage check
+  // reserve it.
+  void audio(Check& check) {
+    const Request& request = m_plan.request;
+    if (request.audio == RenderAudio::None)
+      return check.skip("not_applicable", "audio_none");
+    if (m_document.readOnly)
+      return check.unavailable(
+          "read_only_no_audio",
+          "A read-only document's sound is not loaded; render audio from an "
+          "editable document.");
+    if (!m_plan.framesValid()) return check.skip("not_run", "request_invalid");
+    if (movie()) {
+      if (!passed("encoder")) return check.skip("not_run", "encoder_failed");
+      const MediaProbe& probe = *m_context.runtimeState->media;
+      if (!probe.audioEncoderAvailable())
+        return check.unavailable(
+            "audio_encoder_unavailable",
+            "The configured ffmpeg offers no encoder for the mp4 muxer's "
+            "default audio codec.",
+            {{"codec", probe.muxerAudioCodec.isEmpty()
+                           ? QJsonValue(QJsonValue::Null)
+                           : QJsonValue(probe.muxerAudioCodec)}});
+    }
+    try {
+      const RenderAudioPlan plan =
+          planRenderAudio(m_document, request.start, request.end);
+      m_plan.request.audioBytes = plan.wavBytes;
+      check.details             = plan.details;
+    } catch (const Error& error) {
+      check.fail(error.code, error.message, error.details);
+    }
   }
 
   // Levels and palettes of an editable document render from memory; the
@@ -1718,6 +1850,7 @@ static QJsonObject admittedRequest(const QJsonObject& params,
   result.insert("pipeline", request.pipelineSource);
   result.insert("accept_conversions",
                 QJsonArray::fromStringList(request.accepted));
+  result.insert("audio", renderAudioName(request.audio));
   return result;
 }
 
@@ -1734,6 +1867,8 @@ static std::shared_ptr<RenderJob> newJob(Context& context, Document& document,
   job->common.submittedMs = registry.elapsedMs();
   job->common.request     = admittedRequest(params, plan);
   job->request            = plan.request;
+  if (plan.request.movie() && plan.request.audio == RenderAudio::SceneMix)
+    job->audioCodec = context.runtimeState->media->muxerAudioCodec;
   job->pipeline           = plan.pipeline;
   job->effective          = effectiveOutput(plan);
   job->workspace          = context.workspace();
@@ -1795,6 +1930,12 @@ static QJsonValue submit(Context& context, const QJsonObject& params,
       // File keys fill their native table here, on the application thread,
       // before any render thread can evaluate them (contract §4.2).
       preReadAutomationFileCurves(*job->snapshot);
+      // The mix of the revision the snapshot was taken from, mixed before
+      // any later edit can change it.
+      if (job->request.audio == RenderAudio::SceneMix)
+        job->audioFile =
+            writeRenderAudio(document, job->request.start, job->request.end,
+                             job->directory + "/audio.wav");
     }
     configureSnapshot(*job);
   } catch (...) {
@@ -1811,7 +1952,8 @@ static QJsonValue submit(Context& context, const QJsonObject& params,
 static void requirePreflightFields(const QJsonObject& params,
                                    const QString& kind) {
   const QStringList sequence{"start_frame", "end_frame",          "step",
-                             "profile",     "accept_conversions", "pipeline"};
+                             "profile",     "accept_conversions", "pipeline",
+                             "audio"};
   const bool preview = kind == "preview";
   bool valid         = params.contains("frame") == preview;
   for (const QString& field : sequence)
@@ -1823,7 +1965,7 @@ static void requirePreflightFields(const QJsonObject& params,
     throw Error("invalid_params",
                 "kind preview takes frame only; kind sequence takes "
                 "start_frame, end_frame and optional step, profile, "
-                "pipeline and accept_conversions.");
+                "pipeline, accept_conversions and audio.");
 }
 
 static QJsonValue preflight(Context& context, const QJsonObject& params) {
@@ -1929,6 +2071,18 @@ static void validateFileArtifact(Context& context, const Artifact& artifact) {
                 "The artifact file changed after verified publication.");
 }
 
+// audio.wav is still the file written and verified for the job, at its size.
+static void validateAudioArtifact(Context& context, const RenderJob& job) {
+  const RenderAudioFile& audio = *job.audioFile;
+  const QString path           = context.resolvePath(audio.path, false);
+  const QFileInfo info(path);
+  validateOutputFile(info, audio.path, audio.bytes);
+  if (path != audio.path || info.size() != audio.bytes ||
+      info.lastModified() != audio.lastModified)
+    throw Error("invalid_artifact",
+                "The artifact file changed after verified publication.");
+}
+
 static QJsonValue artifactList(Context& context, const RenderJob& job) {
   if (job.status != JobStatus::Completed)
     throw Error("artifacts_unavailable",
@@ -1938,6 +2092,10 @@ static QJsonValue artifactList(Context& context, const RenderJob& job) {
   for (const Artifact& artifact : job.artifacts) {
     validateFileArtifact(context, artifact);
     artifacts.append(artifact.metadata());
+  }
+  if (job.audioPublished) {
+    validateAudioArtifact(context, job);
+    artifacts.append(job.audioMetadata());
   }
   return QJsonObject{{"job", job.record()}, {"artifacts", artifacts}};
 }
@@ -1970,6 +2128,18 @@ std::optional<RenderedOutput> exportOutput(const Job& job) {
     file.sha256    = artifact.sha256;
     file.mediaType = metadata.value("mime_type").toString();
     if (movie) output.movie = metadata;
+    output.files.push_back(file);
+  }
+  if (render->audioPublished) {
+    RenderedFile file;
+    file.path      = render->audioFile->path;
+    file.name      = QFileInfo(file.path).fileName();
+    file.role      = "audio";
+    file.frame     = -1;
+    file.bytes     = render->audioFile->bytes;
+    file.sha256    = render->audioFile->sha256;
+    file.mediaType = "audio/wav";
+    output.audio   = render->audioFile->metadata();
     output.files.push_back(file);
   }
   return output;
@@ -2012,6 +2182,11 @@ static QJsonValue artifactRead(Context& context, const QString& id) {
     if (!job || job->status != JobStatus::Completed) continue;
     for (const Artifact& artifact : job->artifacts)
       if (artifact.id == id) return readImageArtifact(context, *job, artifact);
+    if (job->audioPublished && job->audioArtifactId == id)
+      throw Error("unsupported_artifact_kind",
+                  "Audio artifacts are served as verified file metadata by "
+                  "job.result, not inline.",
+                  {{"kind", "audio"}, {"hint", "job.result"}});
   }
   refuseDiscardedArtifact(context, id);
   const bool ours =
@@ -2054,7 +2229,8 @@ static QJsonObject renderCapabilities(Context& context) {
   movie.insert("step", 1);
   movie.insert("quality", 90);
   movie.insert("scale", 100);
-  movie.insert("audio", false);
+  // Whether audio: scene_mix can mux the scene's sound into an MP4 here
+  movie.insert("audio", movie.value("audio_encoder_available").toBool(false));
   movie.insert("alpha", "opaque");
   movie.insert("matte", "black");
   return {{"profiles", profiles},
@@ -2120,7 +2296,7 @@ static QJsonObject aspectExportSchema() {
   return {{"oneOf", QJsonArray{none, fitted}}};
 }
 
-// profile, pipeline and accept_conversions of render.submit and
+// profile, pipeline, accept_conversions and audio of render.submit and
 // render.preflight.
 static std::vector<std::pair<QString, QJsonObject>> fidelitySchemas() {
   return {
@@ -2131,6 +2307,7 @@ static std::vector<std::pair<QString, QJsonObject>> fidelitySchemas() {
       {"pipeline", QJsonObject{{"type", "string"},
                                {"enum", QJsonArray{"profile_default", "scene"}},
                                {"default", "profile_default"}}},
+      {"audio", renderAudioSchema()},
       {"accept_conversions",
        QJsonObject{
            {"type", "array"},

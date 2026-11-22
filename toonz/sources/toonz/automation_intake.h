@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "tfilepath.h"
+#include "trasterimage.h"
 
 class QIODevice;
 
@@ -145,7 +146,80 @@ TFilePath linkedIntakeLevelPath(const StagedIntake& staged);
 QStringList publishStagedCopies(const StagedIntake& staged,
                                 const TFilePath& path);
 
-/// The intake toolset: intake.preflight, intake.import, intake.provenance.
+/// One member of an intake source as it is on disk now (intake.refresh).
+struct IntakeMember final {
+  /// The file name, or a snapshot member's export file name.
+  QString name;
+  /// A snapshot member's manifest label; empty otherwise.
+  QString label;
+  /// The native frame number of the drawing the member becomes.
+  int number = 0;
+  int digits = 4;
+  qint64 bytes      = 0;
+  qint64 modifiedMs = 0;
+  ImageHeader header;
+  /// supported, or the code an import answers for this member.
+  QString status;
+  QString reason;
+};
+
+/// The source an intake record names, listed again.
+struct IntakeSource final {
+  /// files, sequence or snapshot.
+  QString selection;
+  /// The folder the record names (a snapshot's own folder).
+  QString directory;
+  /// The folder the members are read from (a snapshot's generation folder).
+  QString readDirectory;
+  /// A snapshot's generation, image flag and manifest digest; empty otherwise.
+  QJsonObject snapshot;
+  /// In the order the source gives them: sequence numbers ascending, the
+  /// record's file names, or the manifest's items.
+  std::vector<IntakeMember> members;
+  /// The plan digest intake.preflight gives for this source with the level's
+  /// name.
+  QString digest;
+};
+
+/// One member read, hashed, decoded and copied to a staging folder.
+struct IntakeCopy final {
+  QString sha256;
+  qint64 bytes = 0;
+  QString stagedCopy;
+  TRasterImageP raster;
+  QString decoder;
+  QStringList conversion;
+};
+
+/// List the source a copy-storage intake record names, as intake.preflight
+/// would read it now (headers only; nothing is decoded).
+///
+/// Throws:
+///   Error: not_found (the folder, or every file of a sequence, is absent),
+///     invalid_path, path_denied, resource_limit, and a snapshot's refusals.
+IntakeSource readIntakeSource(Context& context, const QJsonObject& record,
+                              const QString& levelName);
+
+/// Read, hash, decode and stage one member in `staging`, as intake.import
+/// does for each file.
+///
+/// Throws:
+///   Error: source_changed, invalid_asset, resource_limit, io_error.
+IntakeCopy stageIntakeMember(Context& context, const IntakeSource& source,
+                             const IntakeMember& member, double dpi,
+                             const QString& staging);
+
+/// The source row an intake record keeps for a member and its copy.
+QJsonObject intakeSourceRecord(const IntakeSource& source,
+                               const IntakeMember& member,
+                               const IntakeCopy& copy);
+
+/// intake.refresh (automation_intake_refresh.cpp).
+QJsonArray intakeRefreshOperations();
+QJsonValue executeIntakeRefresh(Context& context, const QJsonObject& params);
+
+/// The intake toolset: intake.preflight, intake.import, intake.provenance,
+/// intake.refresh.
 QJsonArray intakeOperations();
 QJsonValue executeIntake(Context& context, const QString& method,
                          const QJsonObject& params);

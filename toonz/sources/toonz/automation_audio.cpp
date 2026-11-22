@@ -1220,6 +1220,15 @@ AutomationOfflineMix automationOfflineMix(Document& document, int start,
   return {computeMix(plan, request), plan.included, plan.excluded};
 }
 
+AutomationMixPlan automationPlanOfflineMix(Document& document, int start,
+                                           int end) {
+  requireStableRate(*document.scene);
+  const MixPlan plan       = planMix(document);
+  const MixRequest request = planRange(document, start, end, plan);
+  return {plan.included, plan.excluded, formatJson(plan.output),
+          request.samples};
+}
+
 QString automationSoundPcmSha256(Document& document, TXshLevel* level) {
   TXshSoundLevel* sound = level->getSoundLevel();
   if (!sound) invalid("level_id must name an imported sound source.");

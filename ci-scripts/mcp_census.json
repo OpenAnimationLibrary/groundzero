@@ -1088,6 +1088,11 @@
    "toolset": "intake",
    "writes": false
   },
+  "intake.refresh": {
+   "origin": "worker",
+   "toolset": "intake",
+   "writes": true
+  },
   "job.cancel": {
    "origin": "worker",
    "toolset": "core",
@@ -1978,6 +1983,11 @@
    "toolset": "core",
    "writes": false
   },
+  "reference.list": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": false
+  },
   "render.capabilities": {
    "origin": "worker",
    "toolset": "core",
@@ -2172,6 +2182,16 @@
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "storyboard.move_plan": {
+   "origin": "worker",
+   "toolset": "storyboard",
+   "writes": false
+  },
+  "storyboard.move_range": {
+   "origin": "worker",
+   "toolset": "storyboard",
+   "writes": true
   },
   "storyboard.panel.create": {
    "origin": "worker",
@@ -4825,6 +4845,21 @@
    }
   },
   {
+   "id": "audio.movie_mix",
+   "domain": "Production assets and timing",
+   "outcome": "Render the scene's audible sound with its frames: muxed into an MP4 and written as audio.wav, equal to the offline mixdown of the range, and published with the render.",
+   "classification": "optional",
+   "tools": [
+    "delivery.publish",
+    "render.preflight",
+    "render.submit"
+   ],
+   "requires": "ffmpeg and ffprobe granted at launch, with an encoder for the mp4 muxer's default audio codec, for the MP4",
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "lipsync.run_analysis",
    "domain": "Production assets and timing",
    "outcome": "Run a mouth-shape analysis on sound and review it before applying.",
@@ -4839,11 +4874,13 @@
    "id": "storyboard.reorder_and_retime",
    "domain": "Production assets and timing",
    "outcome": "Reorder storyboard sections with explicit synchronized timing.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "storyboard.move_plan",
+    "storyboard.move_range"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -4878,12 +4915,16 @@
   {
    "id": "reference.images",
    "domain": "Production assets and timing",
-   "outcome": "Manage reference images and external reference viewers.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Import reference images and PureRef board snapshots as reference columns that never render, list them with the operations that change their view, and refresh copied sources from their files.",
+   "classification": "exposed",
+   "tools": [
+    "intake.preflight",
+    "intake.import",
+    "intake.refresh",
+    "reference.list"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -5014,12 +5055,13 @@
   {
    "id": "level.intake_png_sequences",
    "domain": "Levels, cast and drawings",
-   "outcome": "Preflight PNG files or a numbered sequence (formats, sizes, gaps, alpha, DPI, collisions), import them as one level with an explicit copy or link choice, and read the import's provenance.",
+   "outcome": "Preflight PNG files or a numbered sequence (formats, sizes, gaps, alpha, DPI, collisions), import them as one level with an explicit copy or link choice, read the import's provenance and refresh a copied level from its source.",
    "classification": "exposed",
    "tools": [
     "intake.preflight",
     "intake.import",
-    "intake.provenance"
+    "intake.provenance",
+    "intake.refresh"
    ],
    "disposition": {
     "kind": "implemented"

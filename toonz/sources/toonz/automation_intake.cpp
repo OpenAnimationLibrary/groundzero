@@ -5,6 +5,7 @@
 #include "automation_drawing.h"
 #include "automation_files.h"
 #include "automation_helper_launch.h"
+#include "automation_intake_snapshot.h"
 #include "automation_jobs.h"
 #include "automation_path.h"
 #include "automation_sandbox.h"
@@ -80,6 +81,7 @@ constexpr int MaxChunks         = 1024;
 constexpr int DefaultPage       = 64;
 constexpr double InchesPerMeter = 0.0254;
 constexpr int LastRow           = 999999;
+constexpr int MaxReferenceFrames = 100000;
 
 }  // namespace
 
@@ -116,17 +118,31 @@ struct SourceFile final {
   // supported, or the error code the import answers for this file.
   QString status;
   QString reason;
+  // A snapshot member's label from its manifest; empty otherwise.
+  QString label;
 };
 
 struct SourcePlan final {
+  // The folder the files are read from.
   QString directory;
+  // files, sequence or snapshot.
   QString selection;
   QString prefix;
   QString extension;
   std::vector<SourceFile> files;
   QList<int> duplicates;
   bool mixedPadding = false;
+  // A snapshot's folder as the request named it (`directory` is then its
+  // generation folder), and the generation, image flag and manifest digest;
+  // both empty for any other selection.
+  QString namedDirectory;
+  QJsonObject snapshot;
 };
+
+// The folder a record and a result name as the source.
+QString recordedDirectory(const SourcePlan& plan) {
+  return plan.namedDirectory.isEmpty() ? plan.directory : plan.namedDirectory;
+}
 
 QJsonValue nullable(bool present, const QJsonValue& value) {
   return present ? value : QJsonValue();
@@ -313,10 +329,58 @@ SourcePlan collectSourcesIn(const QString& directory,
   return plan;
 }
 
+QString sourceKind(const QJsonObject& params) {
+  if (!params.contains("source_kind")) return "files";
+  const QString kind = requiredString(params, "source_kind");
+  if (kind != "files" && kind != "pureref_snapshot")
+    throw Error("invalid_params", "source_kind is not one of the listed choices.");
+  return kind;
+}
+
+// The members a snapshot manifest lists, numbered from 1 in manifest order,
+// with their headers read from the generation folder.
+SourcePlan planFromSnapshot(const QString& directory,
+                            const SnapshotListing& listing) {
+  SourcePlan plan;
+  plan.directory      = listing.generationDirectory;
+  plan.namedDirectory = directory;
+  plan.selection      = "snapshot";
+  plan.snapshot       = QJsonObject{
+      {"generation", listing.manifest.generation},
+      {"include_images", listing.manifest.includeImages},
+      {"manifest_sha256", listing.manifest.sha256}};
+  for (const SnapshotMember& member : listing.manifest.members) {
+    SourceFile file;
+    file.name   = member.file;
+    file.label  = member.label;
+    file.number = int(plan.files.size()) + 1;
+    plan.files.push_back(file);
+  }
+  for (SourceFile& file : plan.files) readHeader(plan, file, listing.entries);
+  return plan;
+}
+
+SourcePlan collectSnapshot(Context& context, const QString& directory) {
+  const QFileInfo target(directory);
+  if (!target.exists())
+    throw Error("not_found", "The source directory does not exist.");
+  if (target.isSymLink() || !target.isDir())
+    throw Error("invalid_path", "source_directory must name a directory.");
+  return planFromSnapshot(directory, listSnapshot(context, directory));
+}
+
 SourcePlan collectSources(Context& context, const QJsonObject& params) {
-  return collectSourcesIn(
-      context.resolvePath(requiredString(params, "source_directory"), false),
-      params);
+  const QString directory =
+      context.resolvePath(requiredString(params, "source_directory"), false);
+  if (sourceKind(params) != "pureref_snapshot")
+    return collectSourcesIn(directory, params);
+  if (params.contains("file_names") || params.contains("sequence_prefix") ||
+      params.contains("sequence_extension"))
+    throw Error("invalid_params",
+                "A snapshot import names no files: its manifest lists the "
+                "members.",
+                {{"reason", "selection"}});
+  return collectSnapshot(context, directory);
 }
 
 QJsonObject headerJson(const ImageHeader& header) {
@@ -383,6 +447,8 @@ struct Uniformity final {
   int withAlpha  = 0;
   qint64 pixels  = 0;
   qint64 bytes   = 0;
+  // The decoded size of every supported file, as the cast will hold it.
+  qint64 rasterBytes = 0;
   int supported  = 0;
   bool format    = true;
   // Whether every file is an 8-bit PNG the worker decodes itself.
@@ -398,6 +464,7 @@ Uniformity uniformity(const SourcePlan& plan) {
     const ImageHeader& header = file.header;
     ++result.supported;
     result.pixels += qint64(header.width) * header.height;
+    result.rasterBytes += automationRasterBytes(header.width, header.height);
     if (header.alpha != "none") ++result.withAlpha;
     if (!header.dpiKnown) ++result.withoutDpi;
     result.inWorker =
@@ -482,16 +549,14 @@ void fileBlockers(const SourcePlan& plan, Blockers& blockers) {
 
 void capacityBlockers(Document& document, const SourcePlan& plan,
                       const Uniformity& shape, Blockers& blockers) {
-  if (!shape.size) blockers.add("invalid_params", "mixed_size");
+  // A snapshot's overview and images keep the sizes they were exported at.
+  if (!shape.size && plan.selection != "snapshot")
+    blockers.add("invalid_params", "mixed_size");
   if (!shape.dpi) blockers.add("invalid_params", "mixed_dpi");
   if (!shape.format) blockers.add("invalid_params", "mixed_formats");
   try {
-    const qint64 bytes =
-        shape.first
-            ? automationRasterBytes(shape.first->width, shape.first->height) *
-                  qint64(plan.files.size())
-            : 0;
-    requireAssetGrowth(*document.scene, bytes, int(plan.files.size()), 1);
+    requireAssetGrowth(*document.scene, shape.rasterBytes,
+                       int(plan.files.size()), 1);
   } catch (const Error& error) {
     blockers.add(error.code, "document_capacity");
   }
@@ -510,6 +575,7 @@ QByteArray planDigest(const SourcePlan& plan, const QJsonObject& params) {
   const QJsonObject key{
       {"directory", plan.directory},  {"selection", plan.selection},
       {"prefix", plan.prefix},        {"extension", plan.extension},
+      {"snapshot", plan.snapshot},
       {"name", params.value("name")}, {"files", files}};
   return QCryptographicHash::hash(
              QJsonDocument(key).toJson(QJsonDocument::Compact),
@@ -580,7 +646,11 @@ QJsonValue preflight(Context& context, const QJsonObject& params) {
   return QJsonObject{
       {"document_id", document.id},
       {"revision", document.revisionText()},
-      {"source_directory", plan.directory},
+      {"source_directory", recordedDirectory(plan)},
+      {"source_kind", plan.selection == "snapshot" ? "pureref_snapshot"
+                                                    : "files"},
+      {"snapshot", plan.selection == "snapshot" ? QJsonValue(plan.snapshot)
+                                                 : QJsonValue()},
       {"selection", plan.selection},
       {"files", rows},
       {"offset", offset},
@@ -611,6 +681,10 @@ struct ImportOptions final {
   QString onGap;
   QString exposure;
   int startFrame = 0;
+  // With exposure reference_column: the column's camera-stand opacity byte
+  // and how many frames the first member is shown.
+  int referenceOpacity = 0;
+  int frameCount       = 0;
 };
 
 QString choiceParam(const QJsonObject& params, const QString& key,
@@ -632,9 +706,27 @@ ImportOptions readOptions(const QJsonObject& params) {
       choiceParam(params, "dpi_policy", {"source", "value"}, {});
   options.onGap =
       choiceParam(params, "on_gap", {"refuse", "hold", "blank"}, "refuse");
-  options.exposure =
-      choiceParam(params, "exposure", {"none", "new_column"}, {});
+  options.exposure = choiceParam(
+      params, "exposure", {"none", "new_column", "reference_column"}, {});
   options.startFrame = integerParam(params, "start_frame", 0, LastRow, 0);
+  const bool reference = options.exposure == "reference_column";
+  if (reference != params.contains("reference_opacity") ||
+      reference != params.contains("frame_count"))
+    throw Error("invalid_params",
+                "reference_opacity and frame_count are required with exposure "
+                "reference_column and refused otherwise.",
+                {{"reason", "reference_fields"}});
+  if (reference) {
+    options.referenceOpacity =
+        integerParam(params, "reference_opacity", 0, 255, 255);
+    options.frameCount =
+        integerParam(params, "frame_count", 1, MaxReferenceFrames, 1);
+    if (options.storage != "copy")
+      throw Error("invalid_params",
+                  "A reference column keeps private copies so a package "
+                  "carries it; storage link is refused.",
+                  {{"reason", "reference_requires_copy"}});
+  }
   if ((options.dpiPolicy == "value") != params.contains("dpi"))
     throw Error("invalid_params",
                 "dpi is required with dpi_policy value and refused otherwise.",
@@ -668,7 +760,8 @@ void requireFrames(const SourcePlan& plan, const ImportOptions& options) {
                   plan.mixedPadding ? "mixed_padding" : "duplicate_numbers"}});
   int missing           = 0;
   const QJsonArray gaps = gapRanges(plan, missing);
-  if (missing > 0 && options.onGap == "refuse")
+  if (missing > 0 && options.onGap == "refuse" &&
+      options.exposure != "reference_column")
     throw Error(
         "invalid_params",
         "The sequence has missing frames; choose on_gap hold or blank.",
@@ -677,7 +770,7 @@ void requireFrames(const SourcePlan& plan, const ImportOptions& options) {
 
 void requireShape(const SourcePlan& plan, const ImportOptions& options,
                   const Uniformity& shape) {
-  if (!shape.size)
+  if (!shape.size && plan.selection != "snapshot")
     throw Error("invalid_params", "Every drawing of a level has one size.",
                 {{"reason", "mixed_size"}});
   if (options.dpiPolicy == "source" && (!shape.dpi || shape.withoutDpi > 0))
@@ -973,30 +1066,38 @@ void insertSourceReport(QJsonObject& row, const ImageHeader& header) {
                  : QJsonValue());
 }
 
+// One source row of an intake record; a snapshot member also keeps its label.
+QJsonObject sourceRow(const SourceFile& file, bool snapshot, qint64 bytes,
+                      const QString& sha256, const QString& decoder,
+                      const QStringList& conversion) {
+  QJsonObject row{
+      {"drawing_id", drawingId(TFrameId(file.number))},
+      {"name", file.name},
+      {"bytes", double(bytes)},
+      {"modified_ms", double(file.modifiedMs)},
+      {"sha256", sha256},
+      {"width", file.header.width},
+      {"height", file.header.height},
+      {"pixel_format", file.header.pixelFormat()},
+      {"alpha", file.header.alpha},
+      {"stored_as", "rgba8_premultiplied"},
+      {"decoder", decoder},
+      {"conversion", QJsonArray::fromStringList(conversion)},
+      {"color_metadata",
+       QJsonArray::fromStringList(file.header.colorMetadata)}};
+  if (snapshot) row.insert("label", file.label);
+  insertSourceReport(row, file.header);
+  return row;
+}
+
 QJsonArray sourceRecords(const SourcePlan& plan,
                          const std::vector<LoadedFile>& loaded) {
   QJsonArray sources;
-  for (size_t index = 0; index < plan.files.size(); ++index) {
-    const SourceFile& file = plan.files[index];
-    sources.append(QJsonObject{
-        {"drawing_id", drawingId(TFrameId(file.number))},
-        {"name", file.name},
-        {"bytes", double(loaded[index].bytes)},
-        {"modified_ms", double(file.modifiedMs)},
-        {"sha256", QString::fromLatin1(loaded[index].sha256)},
-        {"width", file.header.width},
-        {"height", file.header.height},
-        {"pixel_format", file.header.pixelFormat()},
-        {"alpha", file.header.alpha},
-        {"stored_as", "rgba8_premultiplied"},
-        {"decoder", loaded[index].decoder},
-        {"conversion", QJsonArray::fromStringList(loaded[index].conversion)},
-        {"color_metadata",
-         QJsonArray::fromStringList(file.header.colorMetadata)}});
-    QJsonObject row = sources.last().toObject();
-    insertSourceReport(row, file.header);
-    sources.replace(sources.size() - 1, row);
-  }
+  for (size_t index = 0; index < plan.files.size(); ++index)
+    sources.append(sourceRow(plan.files[index], plan.selection == "snapshot",
+                             loaded[index].bytes,
+                             QString::fromLatin1(loaded[index].sha256),
+                             loaded[index].decoder, loaded[index].conversion));
   return sources;
 }
 
@@ -1123,18 +1224,25 @@ std::vector<TXshCell> exposureCells(const SourcePlan& plan,
   return cells;
 }
 
-int exposureLength(const SourcePlan& plan) {
+// The first member shown for every frame of a reference column's span.
+std::vector<TXshCell> referenceCells(TXshSimpleLevel* level, int count) {
+  return std::vector<TXshCell>(size_t(count),
+                               TXshCell(level, level->getFids().front()));
+}
+
+int exposureLength(const SourcePlan& plan, const ImportOptions& options) {
+  if (options.exposure == "reference_column") return options.frameCount;
   if (plan.selection != "sequence") return int(plan.files.size());
   return plan.files.back().number - plan.files.front().number + 1;
 }
 
 void requireExposureRoom(Document& document, const SourcePlan& plan,
                          const ImportOptions& options) {
-  if (options.exposure != "new_column") return;
+  if (options.exposure == "none") return;
   requireAutomationPathObjectGrowth(*document.scene);
   if (document.scene->getXsheet()->getColumnCount() >= MaxEntities)
     throw Error("resource_limit", "The document already has 4096 columns.");
-  if (options.startFrame + exposureLength(plan) - 1 > LastRow)
+  if (options.startFrame + exposureLength(plan, options) - 1 > LastRow)
     throw Error("invalid_params",
                 "The exposure ends past frame 999999, the last native row.",
                 {{"reason", "frame_range"}});
@@ -1143,19 +1251,26 @@ void requireExposureRoom(Document& document, const SourcePlan& plan,
 QJsonValue exposeLevel(Context& context, Document& document,
                        const SourcePlan& plan, const ImportOptions& options,
                        TXshSimpleLevel* level) {
-  if (options.exposure != "new_column") return QJsonValue();
-  TXsheet* sheet  = document.scene->getXsheet();
-  const int index = sheet->getColumnCount();
+  if (options.exposure == "none") return QJsonValue();
+  const bool reference = options.exposure == "reference_column";
+  TXsheet* sheet       = document.scene->getXsheet();
+  const int index      = sheet->getColumnCount();
   const auto rewrites =
       planColumnRenumbering(&document, *sheet, columnInsertRenumbering(index));
   sheet->insertColumn(index, new TXshLevelColumn());
   applyExpressionTextRewrites(rewrites);
   TXshColumn* column = sheet->getColumn(index);
-  column->setPreviewVisible(true);
+  // A reference column is the native flag state preview off, camera stand on:
+  // it shows in the viewer and never renders.
+  column->setPreviewVisible(!reference);
   column->setCamstandVisible(true);
+  if (reference)
+    column->setOpacity(static_cast<UCHAR>(options.referenceOpacity));
   // The editor's own Load leaves the column its default name (D-LI-7).
   sheet->getStageObject(TStageObjectId::ColumnId(index));
-  const std::vector<TXshCell> cells = exposureCells(plan, level, options.onGap);
+  const std::vector<TXshCell> cells =
+      reference ? referenceCells(level, options.frameCount)
+                : exposureCells(plan, level, options.onGap);
   CellPlan cellPlan;
   cellPlan.column   = column;
   cellPlan.index    = index;
@@ -1167,12 +1282,16 @@ QJsonValue exposeLevel(Context& context, Document& document,
   std::vector<CellPlan> plans{cellPlan};
   applyCellPlans(context, document, plans);
   int missing = 0;
-  gapRanges(plan, missing);
+  if (!reference) gapRanges(plan, missing);
   return QJsonObject{{"column_id", cellPlan.columnId},
+                     {"kind", options.exposure},
                      {"start_frame", options.startFrame},
                      {"length", int(cells.size())},
                      {"gap_rows", missing},
-                     {"on_gap", options.onGap}};
+                     {"on_gap", options.onGap},
+                     {"opacity", int(column->getOpacity())},
+                     {"preview_visible", column->isPreviewVisible()},
+                     {"camstand_visible", column->isCamstandVisible()}};
 }
 
 QJsonObject wantedRecord(const SourcePlan& plan, const ImportOptions& options,
@@ -1180,7 +1299,11 @@ QJsonObject wantedRecord(const SourcePlan& plan, const ImportOptions& options,
   const double dpi = importDpi(options, plan.files.front().header);
   return {
       {"storage", options.storage},
-      {"source_directory", plan.directory},
+      {"source_directory", recordedDirectory(plan)},
+      {"source_kind", plan.selection == "snapshot" ? "pureref_snapshot"
+                                                    : "files"},
+      {"snapshot", plan.selection == "snapshot" ? QJsonValue(plan.snapshot)
+                                                 : QJsonValue()},
       {"selection", plan.selection},
       {"sequence_prefix", nullable(plan.selection == "sequence", plan.prefix)},
       {"sequence_extension",
@@ -1273,10 +1396,7 @@ ImportPlan planImport(Context& context, Document& document,
   plan.copy         = plan.options.storage == "copy" && !plan.exists;
   plan.publishFault = context.writeFaultArmed("intake:publish");
   if (plan.exists) return plan;
-  const ImageHeader& first = *plan.shape.first;
-  requireAssetGrowth(*document.scene,
-                     automationRasterBytes(first.width, first.height) *
-                         qint64(plan.sources.files.size()),
+  requireAssetGrowth(*document.scene, plan.shape.rasterBytes,
                      int(plan.sources.files.size()), 1);
   requireExposureRoom(document, plan.sources, plan.options);
   return plan;
@@ -1721,19 +1841,24 @@ QString levelPathKind(Context& context, Document& document,
 
 QJsonArray sourceStatus(Context& context, const QJsonObject& record,
                         QJsonObject& counts) {
-  QVector<EntryInfo> entries;
   QHash<QString, EntryInfo> listing;
   bool listed = false;
   try {
     const QString directory =
         context.resolvePath(record.value("source_directory").toString(), false);
-    listed = listApprovedDirectory(directory, entries, MaxListing) ==
-             ListResult::Listed;
+    if (record.value("source_kind").toString() == "pureref_snapshot") {
+      listing = listSnapshot(context, directory).entries;
+      listed  = true;
+    } else {
+      QVector<EntryInfo> entries;
+      listed = listApprovedDirectory(directory, entries, MaxListing) ==
+               ListResult::Listed;
+      for (const EntryInfo& entry : entries)
+        listing.insert(entry.fileName(), entry);
+    }
   } catch (const Error&) {
     listed = false;
   }
-  for (const EntryInfo& entry : entries)
-    listing.insert(entry.fileName(), entry);
   QJsonArray rows;
   QMap<QString, int> totals;
   for (const QJsonValue& value : record.value("sources").toArray()) {
@@ -1788,6 +1913,12 @@ QJsonValue provenance(Context& context, const QJsonObject& params) {
        {"storage", "source_directory", "selection", "sequence_prefix",
         "sequence_extension", "dpi_policy", "dpi_x", "dpi_y"})
     result.insert(key, record.value(key));
+  result.insert("source_kind", record.value("source_kind").isString()
+                                   ? record.value("source_kind")
+                                   : QJsonValue("files"));
+  result.insert("snapshot", record.value("snapshot").isObject()
+                                ? record.value("snapshot")
+                                : QJsonValue());
   result.insert("level_path", levelPathKind(context, document, simple, record));
   result.insert(
       "source_check",
@@ -1812,20 +1943,21 @@ QJsonObject stringArray(int maximum) {
        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 255}}}};
 }
 
+QJsonObject choiceSchema(const QStringList& values) {
+  return {{"type", "string"}, {"enum", QJsonArray::fromStringList(values)}};
+}
+
 QJsonObject sourceProperties() {
   return {
       {"document_id", textSchema()},
       {"source_directory", textSchema()},
+      {"source_kind", choiceSchema({"files", "pureref_snapshot"})},
       {"file_names", stringArray(MaxIntakeFiles)},
       {"sequence_prefix",
        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 128}}},
       {"sequence_extension",
        QJsonObject{{"type", "string"}, {"pattern", "^[A-Za-z0-9]{1,8}$"}}},
       {"name", boundedNameSchema(128)}};
-}
-
-QJsonObject choiceSchema(const QStringList& values) {
-  return {{"type", "string"}, {"enum", QJsonArray::fromStringList(values)}};
 }
 
 QJsonObject importProperties() {
@@ -1835,8 +1967,11 @@ QJsonObject importProperties() {
   properties.insert("dpi_policy", choiceSchema({"source", "value"}));
   properties.insert("dpi", numberSchema(1, 2400));
   properties.insert("on_gap", choiceSchema({"refuse", "hold", "blank"}));
-  properties.insert("exposure", choiceSchema({"none", "new_column"}));
+  properties.insert(
+      "exposure", choiceSchema({"none", "new_column", "reference_column"}));
   properties.insert("start_frame", integerSchema(0, LastRow));
+  properties.insert("reference_opacity", integerSchema(0, 255));
+  properties.insert("frame_count", integerSchema(1, MaxReferenceFrames));
   properties.insert("plan_digest", QJsonObject{{"type", "string"},
                                                {"pattern", "^[0-9a-f]{64}$"}});
   return properties;
@@ -1849,16 +1984,19 @@ QJsonArray intakeOperations() {
   preflightProperties.insert("expected_revision", textSchema());
   preflightProperties.insert("offset", integerSchema(0, MaxIntakeFiles));
   preflightProperties.insert("limit", integerSchema(1, MaxIntakeFiles));
-  return {
+  QJsonArray catalog{
       operation("intake.preflight",
-                "Check PNG files or a dotted sequence in one granted directory "
-                "before import: formats, sizes, frames and gaps, alpha, DPI, "
-                "frame rate and name collisions; reads headers only.",
+                "Check PNG files, a dotted sequence or a PureRef snapshot "
+                "folder in one granted directory before import: formats, "
+                "sizes, frames and gaps, alpha, DPI, frame rate and name "
+                "collisions; reads headers only.",
                 preflightProperties, {"document_id", "source_directory"}),
       operation("intake.import",
-                "Import up to 64 PNG files or sequence frames as one RGBA8 "
-                "level with explicit copy or link, DPI, gap, collision and "
-                "exposure choices; returns the copied-file manifest.",
+                "Import up to 64 PNG files, sequence frames or snapshot members "
+                "as one RGBA8 level with explicit copy or link, DPI, gap, "
+                "collision and exposure choices; exposure reference_column "
+                "makes a column that never renders. Returns the copied-file "
+                "manifest.",
                 importProperties(),
                 {"document_id", "source_directory", "name", "storage",
                  "on_existing", "dpi_policy", "exposure"},
@@ -1871,6 +2009,8 @@ QJsonArray intakeOperations() {
                        {"offset", integerSchema(0, MaxIntakeFiles)},
                        {"limit", integerSchema(1, MaxIntakeFiles)}}),
                 {"document_id", "level_id"})};
+  for (const QJsonValue& tool : intakeRefreshOperations()) catalog.append(tool);
+  return catalog;
 }
 
 QJsonValue executeIntake(Context& context, const QString& method,
@@ -1878,6 +2018,7 @@ QJsonValue executeIntake(Context& context, const QString& method,
   if (method == "intake.preflight") return preflight(context, params);
   if (method == "intake.import") return importIntake(context, params);
   if (method == "intake.provenance") return provenance(context, params);
+  if (method == "intake.refresh") return executeIntakeRefresh(context, params);
   throw Error("method_not_found", "The intake operation is not available.");
 }
 
@@ -2100,6 +2241,109 @@ void adoptIntakeManifest(Document& document, const QJsonObject& manifest) {
     if (level)
       document.intake.insert(document.idForLevel(level), it.value().toObject());
   }
+}
+
+// ----------------------------------------------- the source of a refresh --
+
+namespace {
+
+// The source a record names, listed with the same readers intake.preflight
+// uses, so a refresh sees what a new import would.
+SourcePlan recordedPlan(Context& context, const QJsonObject& record) {
+  const QString directory =
+      context.resolvePath(record.value("source_directory").toString(), false);
+  if (record.value("source_kind").toString() == "pureref_snapshot")
+    return collectSnapshot(context, directory);
+  QJsonObject selection;
+  if (record.value("selection").toString() == "sequence") {
+    selection.insert("sequence_prefix", record.value("sequence_prefix"));
+    selection.insert("sequence_extension", record.value("sequence_extension"));
+  } else {
+    QJsonArray names;
+    for (const QJsonValue& source : record.value("sources").toArray())
+      names.append(source.toObject().value("name"));
+    selection.insert("file_names", names);
+  }
+  return collectSourcesIn(directory, selection);
+}
+
+IntakeMember memberOf(const SourceFile& file) {
+  IntakeMember member;
+  member.name       = file.name;
+  member.label      = file.label;
+  member.number     = file.number;
+  member.digits     = file.digits;
+  member.bytes      = file.bytes;
+  member.modifiedMs = file.modifiedMs;
+  member.header     = file.header;
+  member.status     = file.status;
+  member.reason     = file.reason;
+  return member;
+}
+
+SourceFile fileOf(const IntakeMember& member) {
+  SourceFile file;
+  file.name       = member.name;
+  file.label      = member.label;
+  file.number     = member.number;
+  file.digits     = member.digits;
+  file.entry      = "regular";
+  file.bytes      = member.bytes;
+  file.modifiedMs = member.modifiedMs;
+  file.header     = member.header;
+  file.status     = member.status;
+  file.reason     = member.reason;
+  return file;
+}
+
+}  // namespace
+
+IntakeSource readIntakeSource(Context& context, const QJsonObject& record,
+                              const QString& levelName) {
+  const SourcePlan plan = recordedPlan(context, record);
+  IntakeSource source;
+  source.selection     = plan.selection;
+  source.directory     = recordedDirectory(plan);
+  source.readDirectory = plan.directory;
+  source.snapshot      = plan.snapshot;
+  for (const SourceFile& file : plan.files)
+    source.members.push_back(memberOf(file));
+  source.digest = QString::fromLatin1(
+      planDigest(plan, QJsonObject{{"name", levelName}}));
+  return source;
+}
+
+IntakeCopy stageIntakeMember(Context& context, const IntakeSource& source,
+                             const IntakeMember& member, double dpi,
+                             const QString& staging) {
+  DecodeTask task;
+  task.directory        = source.readDirectory;
+  task.file             = fileOf(member);
+  task.dpi              = dpi;
+  task.stagingDirectory = staging;
+  task.scratchDirectory = context.scratchDirectory();
+  // Test-only write fault intake:refresh_copy: the copy fails half written.
+  task.copyFault = context.writeFaultArmed("intake:refresh_copy");
+#ifdef BUILD_UI_PORT_TESTS
+  task.childFault = context.childFault;
+#endif
+  const std::atomic<bool> never{false};
+  const LoadedFile loaded = decodeFile(task, never);
+  IntakeCopy copy;
+  copy.sha256     = QString::fromLatin1(loaded.sha256);
+  copy.bytes      = loaded.bytes;
+  copy.stagedCopy = loaded.stagedCopy;
+  copy.raster     = loaded.raster;
+  copy.decoder    = loaded.decoder;
+  copy.conversion = loaded.conversion;
+  return copy;
+}
+
+QJsonObject intakeSourceRecord(const IntakeSource& source,
+                               const IntakeMember& member,
+                               const IntakeCopy& copy) {
+  return sourceRow(fileOf(member), source.selection == "snapshot", copy.bytes,
+                   copy.sha256, copy.decoder, copy.conversion);
 }
 
 }  // namespace GroundzeroAutomation

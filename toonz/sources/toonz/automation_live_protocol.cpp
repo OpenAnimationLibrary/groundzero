@@ -590,7 +590,9 @@ QJsonObject intakeImportOperation() {
       "publishes hashed copies into the scene's import folder (which must be "
       "granted too), link keeps the sequence where it is; start_frame is "
       "required with exposure new_column. A level of that name or file is "
-      "name_conflict. Edit mode only.",
+      "name_conflict. Exposure reference_column and source_kind "
+      "pureref_snapshot are invalid_params (reference_column_not_live, "
+      "pureref_snapshot_not_live); intake.import makes them. Edit mode only.",
       {{"root", stringSchema(64)},
        {"source_directory", stringSchema(4096)},
        {"file_names", names},
@@ -602,7 +604,8 @@ QJsonObject intakeImportOperation() {
        {"dpi_policy", choices({"source", "value"})},
        {"dpi", numberSchema(1, 2400)},
        {"on_gap", choices({"refuse"})},
-       {"exposure", choices({"none", "new_column"})},
+       {"exposure", choices({"none", "new_column", "reference_column"})},
+       {"source_kind", choices({"files", "pureref_snapshot"})},
        {"start_frame", numberSchema(0, 999999, true)},
        {"instance_id", common.value("instance_id")},
        {"scene_epoch", common.value("scene_epoch")},

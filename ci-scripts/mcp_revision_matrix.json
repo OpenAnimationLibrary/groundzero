@@ -2605,6 +2605,37 @@
      }
     }
    ]
+  },
+  "storyboard_move": {
+   "extends": "audio_clip",
+   "steps": [
+    {
+     "tool": "storyboard.panel.create",
+     "args": {
+      "panel_frame": 0,
+      "caption": "Open",
+      "notes": "",
+      "color": {
+       "r": 10,
+       "g": 20,
+       "b": 30
+      }
+     }
+    },
+    {
+     "tool": "storyboard.move_plan",
+     "args": {
+      "first_frame": 0,
+      "last_frame": 5,
+      "insertion_frame": 12,
+      "timing_policy": "exact",
+      "sound_clip_policy": "split_at_cuts"
+     },
+     "save": {
+      "move_digest": "plan_digest"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -10275,6 +10306,48 @@
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
   },
+  "storyboard.move_range": {
+   "group": "production",
+   "kind": "document",
+   "fixture": "storyboard_move",
+   "domain": "Audio, storyboard and lip-sync",
+   "class": "content",
+   "changes": "exposures, sound clips, panels and animation curves of a frame range",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "storyboard.panels"
+    }
+   ],
+   "success": {
+    "args": {
+     "first_frame": 0,
+     "last_frame": 5,
+     "insertion_frame": 12,
+     "timing_policy": "exact",
+     "sound_clip_policy": "split_at_cuts",
+     "plan_digest": "$move_digest"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "first_frame": 0,
+      "last_frame": 5,
+      "insertion_frame": 12,
+      "timing_policy": "exact",
+      "sound_clip_policy": "split_at_cuts",
+      "plan_digest": "0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "revision_conflict"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "revision_conflict",
+    "documented": "Stated: the repeat quotes the digest of the sheet before the move (scope plan) and is rejected; a rejected call changes nothing."
+   }
+  },
   "vector.edit": {
    "group": "drawing",
    "kind": "document",
@@ -11125,6 +11198,32 @@
     "code": "name_conflict",
     "documented": "on_existing refuse: a repeat under a new operation_id is refused and changes nothing; reuse_identical returns the level without a revision change."
    }
+  },
+  "intake.refresh": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "scene",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "replaces, adds and drops the drawings of a level imported with copy storage from its source folder",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a level imported by intake.import and a source file changed afterwards, which a fixture cannot arrange; mcp_reference_cases.py runs it",
+   "no_noop": "a refresh whose source matches the record returns outcome unchanged and keeps the revision; every other refresh changes a drawing",
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_absent",
+      "removed_policy": "keep"
+     },
+     "code": "invalid_handle"
+    }
+   ]
   },
   "vector.export_svg": {
    "group": "lifecycle",

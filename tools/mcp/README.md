@@ -333,8 +333,9 @@ the save is named where the package went): `package_directory`, `scene_path` and
 `manifest_sha256`, `files`, `bytes`, `save_mode` and `staging` (`private_rename` in
 the workspace, `private_then_copy` in an output root), and every manifest states
 `save_mode: self_contained` and `not_contained`, the fixed list of what a package
-never holds (reference images, FX external resources, models, fonts, plugins, project
-settings and editor view state, each with its reason). Cast folders, level tags and covers
+never holds (models, fonts, plugins, project settings and editor view state, each with
+its reason). Reference columns are in the package: their flags, opacity and cells are
+scene content that a reopen compares. Cast folders, level tags and covers
 and collections are in the package: its manifest records them under `cast_organization`
 when they differ from the native default, and a reopen that reads them back differently is
 `invalid_package`.
@@ -417,7 +418,10 @@ one `folders` row per job as its record states it (`job_id`, `kind`, `profile`,
 folder, role, frame, size_bytes, sha256, media_type}`, `not_included` and `totals`.
 `not_included` names what a delivery never holds: the render snapshot
 (`private_to_job`), the scene package (`publish_with_scene_save_copy`), audio
-(`renders_are_video_only`) and the job records (`in_the_journal`).
+(`renders_are_video_only`, listed only when no item carries audio) and the job
+records (`in_the_journal`). A job that mixed the scene's sound adds its `audio.wav`
+(role `audio`, `media_type` `audio/wav`) to its folder, and its folder row an `audio`
+record; a movie's `movie.audio` names its codec, rate and channels.
 
 The `conversion` toolset converts levels as jobs on their own lane (one active
 conversion job, 32 retained, busy answer `conversion_busy`, beside the render and
@@ -1096,6 +1100,42 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   Passing the preflight's `plan_digest`
   refuses the import with `source_changed` when a file changed since. Nothing is ever
   overwritten.
+- `exposure: reference_column` makes the level's column a reference: native preview off,
+  camera stand on, so it shows in the viewer and never renders. It needs `reference_opacity`
+  (0 to 255, the native camera-stand opacity byte) and `frame_count` (1 to 100,000 frames
+  from `start_frame`) and refuses them otherwise; the column shows the first member (the
+  lowest drawing number) over the span, and `storage: link` is refused
+  (`reference_requires_copy`) so a package always carries the copies. The result's
+  `exposure` gives `kind`, `opacity`, `preview_visible` and `camstand_visible`. Which member
+  shows, the span, opacity, lock, viewer visibility and placement are the ordinary
+  `cells.*`, `column.update` and `object.*` tools; `reference.list` reads them back. Text,
+  layout, groups and pan, zoom, rotate and flip of a board stay in PureRef.
+- `source_kind: pureref_snapshot` reads a folder the editor's PureRef import saved:
+  `source_directory` holds `manifest.json` (version 1, at most 16 MiB; `generation` named
+  `import-<letters or digits>`, `includeImages`, and `items` of 1 to 4096 `{file, label}`
+  with the board `overview.png` first and PNG files directly under `images/`) beside the
+  generation folder it names. The reader is strict: an unsafe member path, a repeated
+  member, a missing overview or a label with control characters is `invalid_asset` with a
+  `reason`; another version is `unsupported_format`; a manifest that still differs after
+  two readings and one retry is `revision_conflict` (`manifest_moving`). Members are
+  numbered from 1 in manifest order and keep the sizes they were exported at (the one-size
+  rule of other imports does not apply); each label and export name goes into the level's
+  intake record (`source_kind`, `snapshot`: `generation`, `include_images`,
+  `manifest_sha256`). PureRef is never started and no `.pur` file is read.
+- `intake.refresh` (`level_id`, `removed_policy` `keep` or `drop`, optional
+  `expected_source_digest` from `intake.preflight` with the level's name) re-reads the
+  source a copy-storage record names. A member whose size and modified time match the
+  record is not read; the others are hashed, and a changed one replaces its drawing, a new
+  one is added (sequence members keep their frame number, others take the next free one).
+  Members the source no longer lists are dropped under `drop` unless a sheet still exposes
+  the drawing (`kept`, reason `in_use`; `policy_keep` under `keep`). Every changed or added
+  copy is staged first (at most 64, 8 decoded by the helper, 64 megapixels); then the
+  level's files move to a new private store path and the drawings change as one document
+  change, so a failure before it leaves the document and its files as they were. An absent
+  source folder is `not_found` and changes nothing; a level that links its source is
+  `invalid_params` (`storage_link`). The result lists `members_changed`, `added`,
+  `removed`, `kept` and the `source_digest`; a refresh that finds nothing to change is
+  `outcome: unchanged` and keeps the revision. The live twin has no refresh.
 - Up to 64 8-bit PNG files and 64 megapixels import in the call. Anything longer, and
   every helper-decoded format, returns `outcome: job_started` with the job record: a job
   of kind `intake_import` on the analysis lane (`analysis_busy` while another runs),
@@ -1106,7 +1146,8 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   still at the submitted revision; otherwise it fails with `revision_changed`. A canceled
   or failed job leaves no level, copy or staging folder. `job.result` pages the drawing
   rows (`copy_name` included) and returns the import result as `summary`.
-- `intake.provenance` reads a level's import record: storage, source directory, each
+- `intake.provenance` reads a level's import record (with `source_kind` and a
+  snapshot's `snapshot` facts, each member's `label`): storage, source directory, each
   drawing's source name, size, SHA-256, decoder and conversion, and whether each source
   still has the size and modification time it had (`unchanged`, `modified`, `missing`,
   `unreachable`). The drawings are decoded at import, so a later change of a source never
@@ -1773,6 +1814,20 @@ its column's reference and lock state, its keep tag and its collections; `blocke
 each blocker with the first exposing top-sheet column and frame. An inventory stopped by
 its budget or a cycle gives no removable level and null digests; `plan_digest` covers the
 levels' digests. It never changes the document.
+
+`reference.list` (`expected_revision`, optional `offset`, `limit`) lists the top sheet's
+reference columns, those whose native flags are preview off and camera stand on, with the
+column's name, lock, `opacity` and `opacity_byte`, `render_excluded` (read back from the
+flag: always true), the first and last frame and cell count, the runs of cells it shows
+(`shown`: frame range, level and drawing; 64 at most), and for each level it shows the
+level's intake record (`recorded`, `storage`, `source_kind`, `source_directory` and up to 64
+`members` with their SHA-256 and label). It states `scope: scene`,
+`user_profile_reference_panel: not_accessible_from_worker`,
+`board_editing: external_pureref_only`, the `view_operations` that change a reference
+(`cells.set` for the member, `cells.*` for the span, `column.update` for opacity, viewer
+visibility and lock, `object.*` for placement) and `external_only` (text, layout, groups,
+board editing, pan, zoom, rotate and flip). There is no registry: `column.update` turning
+preview on makes the column ordinary artwork and `reference.list` stops listing it.
 
 `level.remove` takes the plan's per-level `removal_digest` (optional): it is recomputed for
 that level, and a change in its exposures, column locks or reference flags, keep tag or
@@ -2960,7 +3015,8 @@ Packages store each sound source as a byte-exact copy, and `scene.open` checks
 every source, clip, volume, mute and lock state and the frame rate. Saving refuses
 an empty sound column that is locked or muted, and a last sound column whose clips
 span a single frame, since native scene files drop them. Trailing empty columns
-are not saved. Renders mute sound columns, so movies stay video-only.
+are not saved. Renders mute sound columns, so movies stay video-only, unless
+`render.submit` asks for `audio: "scene_mix"`.
 
 The `subxsheets` toolset makes and times sub-xsheets. `subxsheet.create` adds an empty
 definition (its camera matches the parent sheet's current camera) and one instance
@@ -3069,6 +3125,36 @@ Panel colors are stored per panel and do not change the editor's default tag
 color. Notes need a newer reader: `older_reader_compatible` is false whenever any
 panel has notes. Packages record a digest of the panels and `scene.open` compares
 it.
+
+`storyboard.move_plan` and `storyboard.move_range` move the frames `first_frame` to
+`last_frame` before `insertion_frame` on the root sheet with everything that keeps time:
+cells (a sub-xsheet instance is cells, its local time never changes), sound clips, pinned
+ranges, panels and every animated curve the Function Editor lists (stage channels, offset
+layers, Plastic, sound gain, FX parameters). `move_plan` reads the plan under one
+`plan_digest`: `admissible`, `blocking` items (locked columns, objects and channels,
+budgets, a clip across a cut under `sound_clip_policy: reject`, curves that need a bake),
+the permutation as runs, the columns, each clip split with its `cut_frame`, the panels that
+move, the budgets, the `inverse` move and the curves in pages (`offset`, `limit` up to 512).
+Each curve names its owner (`stage_object`, `fx_parameter`, `sound_gain`, `other_native`),
+its treatment (`exact`, `bake`, `blocked`) and the reasons it cannot move exactly
+(`expression`, `cycle`, `time_remap`, `non_keyframe_segment`, `step_not_one`,
+`unrepresentable_cut`, `offset_layer`). A curve moves exactly when every cut keeps its
+interpolation; `timing_policy: bake` samples the others at every integer frame and reports
+what that loses (`loss`: expression, cycle, time remap, subframe keys). `move_range` takes
+the same inputs and the `plan_digest`, recomputes the plan and applies it only for the same
+digest (`revision_conflict` with `details.scope: plan` otherwise), so a bake touches only
+the curves the caller reviewed. A locked column, object (the camera included) or channel
+refuses the call as `locked` with its targets; a plan that is not admissible, as
+`timing_conflict`; a budget (2,000,000 exposure snapshots or bake samples, 4096 clip
+splits), as `resource_limit`. The result returns the `inverse` move: moving again with it
+restores the rows, the clips, the panels and every curve value at every integer frame;
+baked curves keep their sampled keys, and notes and marks follow only when the same
+`annotation_policy` is given again. A request that leaves every row in place changes
+nothing. `annotation_policy` `{notes, cell_marks}`, each `move_with_rows` or `keep_rows`, is
+required (`invalid_params`, `details.reason: annotation_policy_required`) when the moved rows
+hold sticky notes or cell marks; the plan counts both under `annotations`. Panels always move
+with their rows. A block move permutes rows, so two panels never land on one frame: the plan
+lists `tag_collisions` (empty) and a collision would refuse the call as `already_exists`.
 
 The `lipsync` toolset applies mouth timing to a drawing column. `lipsync.import`
 reads a Papagayo `.dat` file (`MohoSwitch1` header, `<frame> <shape>` lines with
@@ -3248,8 +3334,24 @@ retains 32 (`resource_limit`, `details.limit: retained_analysis_jobs`).
 alpha), `opaque8-mp4` when the configured media tools and native movie writer are
 available, `rgba-half-exr` or `rgba-float-exr` (OpenEXR scanline files, ZIP, RGBA,
 premultiplied alpha, linear light). MP4 requires even dimensions up to 2048 pixels,
-`step: 1`, and at most 120 frames. Its output has no audio or alpha; transparent areas
-use a black matte. `job.result` returns a movie's or an EXR frame's
+`step: 1`, and at most 120 frames. Its output has no alpha; transparent areas
+use a black matte. It has no audio unless the request says `audio: "scene_mix"`.
+
+`render.submit` and `render.preflight` take `audio`: `none` (the default) or
+`scene_mix`. `scene_mix` mixes the audible sound columns of the submitted revision over
+frames `start_frame` to `end_frame` (continuous whatever the `step`), as `audio.mixdown`
+does, and the job writes the mix as `audio.wav`, the last artifact of `job.result`
+(`kind: "audio"`, `pcm_sha256`, `sample_count`, `format`). An `opaque8-mp4` movie also
+carries the mix as its audio stream, in the media tools' default audio codec for the mp4
+muxer; the movie's `audio` then reports `{codec, sample_rate, channels, duration_seconds,
+encoder_input_pcm_sha256}`, the digest of the samples the encoder was given, which equals
+`audio.mixdown`'s `pcm_sha256` for the range (a movie without audio reports `audio:
+false`). The `audio` check refuses a frame rate the scene file does not store exactly
+(`timing_conflict`), a scene with no audible sound column (`invalid_params`,
+`details.reason: no_audible_columns`), a mix beyond the mixdown limits (`render_limit`,
+`details.reason: audio_mix_limit`), a read-only document (`render_unavailable`) and, for
+MP4, media tools with no encoder for the muxer's audio codec (`render_unavailable`,
+`details.cause: audio_encoder_unavailable`). `job.result` returns a movie's or an EXR frame's
 `workspace_relative_path`, SHA-256, size and dimensions after verification (an EXR
 frame's header, channels, sample type, compression and chunk table are checked).
 Those bytes stay in the workspace file; `artifact.read` serves PNG images only and
@@ -3336,11 +3438,12 @@ Every render requires usable graphics. `render.preflight` takes the arguments of
 (`kind: "sequence"`, `start_frame`, `end_frame`, `step`, `profile`, `pipeline`,
 `accept_conversions`), plus `expected_revision`, and runs all 17 checks the job tools
 apply, in order: `frame_range`, `dimensions`, `scene_numbering`, `fx_graph`,
-`fx_extent`, `expression_evaluation`, `graphics`, `writer`, `media_tools`, `encoder`, `conversions`,
-`dependencies`, `storage`, `lane`, `retention`, `render_admission` and `source_pins`.
+`fx_extent`, `expression_evaluation`, `graphics`, `writer`, `media_tools`, `encoder`, `audio`,
+`conversions`, `dependencies`, `storage`, `lane`, `retention`, `render_admission` and
+`source_pins`.
 Every check runs and reports its status, code and details, so one call lists every
 problem; `effective` describes the output (size, preview fit scale, frames, rate,
-profile, color pipeline and output, conversions, omissions, alpha, no audio, camera
+profile, color pipeline and output, conversions, omissions, alpha, audio, camera
 resolution, size and DPI, and a full-camera crop). `render.preview`, `render.submit` and
 `assistance.neural.preview` refuse with the first failing check's code and
 `details.check` before any job, directory or snapshot exists; an `end_frame`
@@ -3676,7 +3779,8 @@ into the scene's import folder, which must also be granted, never replacing a fi
 `start_frame` and appends one column; `none` adds the level to the cast only. A level of
 that name (dirty or not) or of that file is `name_conflict` (details `level_id`,
 `dirty`); other formats are `unsupported_format` (reason `live_format`: use
-`intake.import`). The result gives `level_id`, `exposure` (`column_id`, `start_frame`,
+`intake.import`). `exposure: reference_column` and `source_kind: pureref_snapshot` are
+`invalid_params` (reasons `reference_column_not_live`, `pureref_snapshot_not_live`). The result gives `level_id`, `exposure` (`column_id`, `start_frame`,
 `length`), for a copy `copied_files` (`root`, `directory` relative to it, `entries` of
 `number` and `sha256`), `drawings`, `conversion` and `files_kept_on_undo` (Undo removes the
 level and its column; copied files stay). The editor's own History and recent-files
@@ -3776,11 +3880,11 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
-- `cast` toolset (12):
+- `cast` toolset (13):
   `cast.collection.create`, `cast.collection.delete`, `cast.collection.update`,
   `cast.consolidate`, `cast.consolidation.plan`, `cast.duplicates.submit`, `cast.folder.create`,
   `cast.folder.remove`, `cast.folder.rename`, `cast.levels.update`, `cast.organization`,
-  `cast.removal.plan`
+  `cast.removal.plan`, `reference.list`
 - `conversion` toolset (9):
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
@@ -3802,8 +3906,8 @@ the adapter and the live editor bridge add the rest.
   `fx.link.remove`, `fx.port_group.set`
 - `inbetween` toolset (4):
   `inbetween.generate`, `inbetween.hints.list`, `inbetween.hints.set`, `inbetween.review`
-- `intake` toolset (3):
-  `intake.import`, `intake.preflight`, `intake.provenance`
+- `intake` toolset (4):
+  `intake.import`, `intake.preflight`, `intake.provenance`, `intake.refresh`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
 - `poses` toolset (8):
@@ -3837,9 +3941,9 @@ the adapter and the live editor bridge add the rest.
   `drawing.merge`, `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
   `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`,
   `timeline.retime`
-- `storyboard` toolset (4):
-  `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
-  `storyboard.panels`
+- `storyboard` toolset (6):
+  `storyboard.move_plan`, `storyboard.move_range`, `storyboard.panel.create`,
+  `storyboard.panel.delete`, `storyboard.panel.update`, `storyboard.panels`
 - `styles` toolset (11):
   `palette.gradient.set`, `palette.keys.copy`, `palette.keys.delete`, `palette.keys.retime`,
   `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,

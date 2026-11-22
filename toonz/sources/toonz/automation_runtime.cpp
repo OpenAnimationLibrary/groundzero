@@ -163,9 +163,20 @@ QString parseMuxerDefaultVideoCodec(const QByteArray& output) {
   return match.hasMatch() ? match.captured(1) : QString();
 }
 
-QString parseEncoder(const QByteArray& output, const QString& codec) {
-  static const QRegularExpression row(
-      "^ V([.F])([.S])([.X])[.B][.D] ([A-Za-z0-9_-]{1,64}) +(.*)$");
+QString parseMuxerDefaultAudioCodec(const QByteArray& output) {
+  static const QRegularExpression codec(
+      "^\\s*Default audio codec:\\s*([A-Za-z0-9_]{1,32})\\.?\\s*$",
+      QRegularExpression::MultilineOption);
+  const auto match = codec.match(QString::fromUtf8(output));
+  return match.hasMatch() ? match.captured(1) : QString();
+}
+
+namespace {
+
+// The first encoder row of `-encoders` that `row` matches, is not
+// experimental and encodes `codec`.
+QString firstEncoder(const QByteArray& output, const QString& codec,
+                     const QRegularExpression& row) {
   static const QRegularExpression named(
       "\\(codec ([A-Za-z0-9_]{1,32})\\)\\s*$");
   if (codec.isEmpty()) return {};
@@ -179,6 +190,20 @@ QString parseEncoder(const QByteArray& output, const QString& codec) {
     if (rowCodec == codec) return encoder;
   }
   return {};
+}
+
+}  // namespace
+
+QString parseEncoder(const QByteArray& output, const QString& codec) {
+  static const QRegularExpression row(
+      "^ V([.F])([.S])([.X])[.B][.D] ([A-Za-z0-9_-]{1,64}) +(.*)$");
+  return firstEncoder(output, codec, row);
+}
+
+QString parseAudioEncoder(const QByteArray& output, const QString& codec) {
+  static const QRegularExpression row(
+      "^ A([.F])([.S])([.X])[.B][.D] ([A-Za-z0-9_-]{1,64}) +(.*)$");
+  return firstEncoder(output, codec, row);
 }
 
 QStringList parseFfmpegList(const QByteArray& output) {
@@ -450,12 +475,15 @@ QString probeEncoder(MediaProbe& probe, const QString& directory) {
   const CommandRun muxer =
       runMediaCommand(ffmpeg, {"-hide_banner", "-h", "muxer=mp4"});
   if (!muxer.failure.isEmpty()) return muxer.failure;
-  probe.muxerCodec = parseMuxerDefaultVideoCodec(muxer.output);
+  probe.muxerCodec      = parseMuxerDefaultVideoCodec(muxer.output);
+  probe.muxerAudioCodec = parseMuxerDefaultAudioCodec(muxer.output);
   if (probe.muxerCodec.isEmpty()) return "probe_failed";
   const CommandRun encoders =
       runMediaCommand(ffmpeg, {"-hide_banner", "-encoders"});
   if (!encoders.failure.isEmpty()) return encoders.failure;
-  probe.encoder = parseEncoder(encoders.output, probe.muxerCodec);
+  probe.encoder      = parseEncoder(encoders.output, probe.muxerCodec);
+  probe.audioEncoder =
+      parseAudioEncoder(encoders.output, probe.muxerAudioCodec);
   return probe.encoder.isEmpty() ? "codec_unavailable" : QString();
 }
 
@@ -589,7 +617,16 @@ QJsonObject mp4Report(Context& context) {
                          : QJsonValue(QJsonValue::Null)},
       {"encoder_available", probed && !state.media->muxerCodec.isEmpty()
                                 ? QJsonValue(state.media->encoderAvailable())
-                                : QJsonValue(QJsonValue::Null)}};
+                                : QJsonValue(QJsonValue::Null)},
+      {"muxer_default_audio_codec",
+       probed ? optionalText(state.media->muxerAudioCodec)
+              : QJsonValue(QJsonValue::Null)},
+      {"audio_encoder", probed ? optionalText(state.media->audioEncoder)
+                               : QJsonValue(QJsonValue::Null)},
+      {"audio_encoder_available",
+       probed && !state.media->muxerAudioCodec.isEmpty()
+           ? QJsonValue(state.media->audioEncoderAvailable())
+           : QJsonValue(QJsonValue::Null)}};
 }
 
 QJsonValue mediaToolIdentity(Context& context) {

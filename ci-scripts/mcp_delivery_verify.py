@@ -4,7 +4,9 @@ Reads delivery.json (at most 4 MiB, duplicate keys refused), checks its format a
 and, when given, its SHA-256; walks the directory without following links and requires
 every listed file present, regular, single-link and equal in size and SHA-256, and nothing
 unlisted; decodes every PNG frame and reads every EXR header against the folder's size and
-sample type; with --ffprobe, probes every movie's video stream. Standard library only.
+sample type; reads every audio.wav's samples against the folder's audio record; with
+--ffprobe, probes every movie's video stream and its audio stream against the folder's movie
+record. Standard library only.
 """
 
 from __future__ import annotations
@@ -128,8 +130,43 @@ def _check_media(
             width, height, samples = exr_header(path.read_bytes())
             require((width, height) == size, f"{row['path']} header says {width}x{height}")
             require(samples == {EXR_SAMPLES[folder["profile"]]}, f"{row['path']} samples")
+        elif row["media_type"] == "audio/wav":
+            _check_audio(path.read_bytes(), folder)
         elif row["media_type"] == "video/mp4" and ffprobe is not None:
             _probe_movie(ffprobe, path, folder)
+
+
+def wav_samples(data: bytes) -> tuple[bytes, int, int, int]:
+    """The samples, channel count, rate and block size of a RIFF WAVE file's data chunk."""
+    require(data[:4] == b"RIFF" and data[8:12] == b"WAVE", "not a WAVE file")
+    offset, layout = 12, None
+    while offset + 8 <= len(data):
+        name, size = data[offset : offset + 4], struct.unpack_from("<I", data, offset + 4)[0]
+        body = offset + 8
+        if name == b"fmt ":
+            _tag, channels, rate, _bytes_per_second, block, _bits = struct.unpack_from(
+                "<HHIIHH", data, body
+            )
+            layout = (channels, rate, block)
+        elif name == b"data":
+            require(layout is not None, "a data chunk before the format chunk")
+            require(body + size <= len(data), "the data chunk is cut short")
+            return (data[body : body + size], *layout)
+        offset = body + size + (size & 1)
+    raise DeliveryError("no data chunk")
+
+
+def _check_audio(data: bytes, folder: dict[str, Any]) -> None:
+    """audio.wav holds exactly the samples, rate and channels the folder's record names."""
+    record = folder.get("audio")
+    require(isinstance(record, dict), f"folder {folder['folder']} has audio.wav but no record")
+    samples, channels, rate, block = wav_samples(data)
+    require(hashlib.sha256(samples).hexdigest() == record["pcm_sha256"], "audio.wav samples differ")
+    require(len(samples) // block == record["sample_count"], "audio.wav sample count differs")
+    require(
+        (rate, channels) == (record["format"]["sample_rate"], record["format"]["channels"]),
+        "audio.wav rate or channels differ",
+    )
 
 
 def _probe_movie(ffprobe: Path, path: Path, folder: dict[str, Any]) -> None:
@@ -145,6 +182,17 @@ def _probe_movie(ffprobe: Path, path: Path, folder: dict[str, Any]) -> None:
     require(
         (video[0]["width"], video[0]["height"]) == (folder["width"], folder["height"]),
         f"{path.name} video size differs",
+    )
+    audio = [stream for stream in streams if stream["codec_type"] == "audio"]
+    record = (folder.get("movie") or {}).get("audio")
+    if not isinstance(record, dict):
+        require(not audio, f"{path.name} has an audio stream its record does not name")
+        return
+    require(len(audio) == 1, f"{path.name} has {len(audio)} audio streams")
+    stream = (audio[0]["codec_name"], int(audio[0]["sample_rate"]), audio[0]["channels"])
+    require(
+        stream == (record["codec"], record["sample_rate"], record["channels"]),
+        f"{path.name} audio stream differs from its record",
     )
 
 

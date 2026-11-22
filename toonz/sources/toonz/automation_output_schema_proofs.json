@@ -2998,6 +2998,7 @@
       "alpha",
       "bit_depth",
       "bytes",
+      "camstand_visible",
       "color_metadata",
       "column_id",
       "container",
@@ -3028,10 +3029,12 @@
       "name",
       "number",
       "on_gap",
+      "opacity",
       "operation_id",
       "outcome",
       "palette_mapping",
       "pixel_format",
+      "preview_visible",
       "revision",
       "scene_frame_rate",
       "sha256",
@@ -3057,16 +3060,21 @@
       "execution",
       "files",
       "frame_rate",
+      "generation",
       "importable",
+      "include_images",
       "inline_limits",
       "link_available",
+      "manifest_sha256",
       "next_offset",
       "offset",
       "plan_digest",
       "revision",
       "selection",
       "sequence",
+      "snapshot",
       "source_directory",
+      "source_kind",
       "summary"
     ],
     "carried": {
@@ -3088,8 +3096,11 @@
       "entries",
       "frame_selected",
       "frames_in_source",
+      "generation",
       "height",
+      "include_images",
       "kind",
+      "manifest_sha256",
       "method",
       "missing",
       "modified",
@@ -4424,21 +4435,19 @@
   },
   "render.preview": {
     "handler": "submit",
-    "read": [],
-    "carried": {
-      "code": "lambda_or_virtual",
-      "message": "lambda_or_virtual",
-      "phase": "lambda_or_virtual"
-    }
+    "read": [
+      "code",
+      "message",
+      "phase"
+    ]
   },
   "render.submit": {
     "handler": "submit",
-    "read": [],
-    "carried": {
-      "code": "lambda_or_virtual",
-      "message": "lambda_or_virtual",
-      "phase": "lambda_or_virtual"
-    }
+    "read": [
+      "code",
+      "message",
+      "phase"
+    ]
   },
   "retarget.apply": {
     "handler": "retargetApply",
@@ -4868,6 +4877,44 @@
   "storyboard.panels": {
     "handler": "listPanels",
     "read": []
+  },
+  "storyboard.move_plan": {
+    "handler": "storyboardMovePlan",
+    "read": [
+      "admissible",
+      "annotation_policy",
+      "annotations",
+      "blocking",
+      "budgets",
+      "clip_splits",
+      "columns",
+      "curve_count",
+      "curve_counts",
+      "curves",
+      "document_id",
+      "in_place",
+      "inverse",
+      "next_offset",
+      "offset",
+      "panels",
+      "permutation",
+      "plan_digest",
+      "range",
+      "revision",
+      "sound_clip_policy",
+      "tag_collisions",
+      "timing_policy"
+    ]
+  },
+  "storyboard.move_range": {
+    "handler": "storyboardMoveRange",
+    "read": [
+      "changed",
+      "counts",
+      "curves_baked",
+      "inverse",
+      "plan_digest"
+    ]
   },
   "studio_palette.delete": {
     "handler": "deletePalette",
@@ -6339,6 +6386,65 @@
       "height",
       "mean",
       "width"
+    ]
+  },
+  "reference.list": {
+    "handler": "executeCastReference",
+    "read": [
+      "bytes",
+      "camstand_visible",
+      "cell_count",
+      "column_id",
+      "drawing_id",
+      "first_frame",
+      "label",
+      "last_frame",
+      "level_id",
+      "levels",
+      "lock",
+      "locked",
+      "member",
+      "member_total",
+      "members",
+      "name",
+      "number",
+      "opacity",
+      "opacity_byte",
+      "placement",
+      "position",
+      "preview_visible",
+      "recorded",
+      "render_excluded",
+      "sha256",
+      "shown",
+      "shown_truncated",
+      "source_directory",
+      "source_kind",
+      "span",
+      "storage",
+      "suffix",
+      "viewer_visibility"
+    ]
+  },
+  "intake.refresh": {
+    "handler": "executeIntakeRefresh",
+    "read": [
+      "bytes",
+      "document_id",
+      "drawing_id",
+      "drawings",
+      "format",
+      "kept",
+      "level_id",
+      "name",
+      "number",
+      "operation_id",
+      "outcome",
+      "previous_sha256",
+      "reason",
+      "revision",
+      "sha256",
+      "suffix"
     ]
   }
 }

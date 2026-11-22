@@ -220,6 +220,8 @@ def runtime_media_identity(case: NativeAcceptance) -> None:
     mp4 = report["mp4"]
     case.assertTrue(mp4["muxer_default_video_codec"], mp4)
     case.assertIs(mp4["encoder_available"], True, mp4)
+    case.assertTrue(mp4["muxer_default_audio_codec"], mp4)
+    case.assertIs(mp4["audio_encoder_available"], True, mp4)
     case.assertIsInstance(report["probed_ms"], int)
     restarted = _worker(case, "restarted", media_tools=directory)
     case.assertEqual(_inspect(case, restarted)["media"]["state"]["verified"], "not_run")
@@ -272,6 +274,9 @@ def runtime_media_without_encoder_is_not_usable(case: NativeAcceptance) -> None:
             "muxer_default_video_codec": "h264",
             "encoder": None,
             "encoder_available": False,
+            "muxer_default_audio_codec": None,
+            "audio_encoder": None,
+            "audio_encoder_available": None,
         },
     )
     case.assertEqual(media["ffmpeg"]["version_line"], "ffmpeg version stub-1")
@@ -288,6 +293,7 @@ CHECK_ORDER = [
     "writer",
     "media_tools",
     "encoder",
+    "audio",
     "conversions",
     "dependencies",
     "storage",

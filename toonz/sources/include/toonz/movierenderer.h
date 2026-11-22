@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include "trenderer.h"
+#include "tsound.h"
 
 #undef DVAPI
 #undef DVVAR
@@ -88,6 +89,11 @@ public:
   void addFrame(double frame, const TFxPair &fx);
 
   void start();
+
+  //! The soundtrack handed to the movie writers: the scene's sound mix of the
+  //! rendered frames. Null before the first frame completes, and for a
+  //! sequence or a scene without sound switched on for rendering.
+  TSoundTrackP getSoundTrack() const;
 
 public slots:
 
