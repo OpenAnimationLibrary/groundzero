@@ -175,6 +175,33 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_outBorderFx": {"Thickness": 12},
     "STD_calligraphicFx": {"Thickness": 12, "Color_Index": [1]},
     "STD_paletteFilterFx": {"keep": 1, "indexes": [1, [2, 3]]},
+    # Procedural backgrounds, distortion and cel motion blur (w8-fx-families S3a).
+    "checkBoardFx": {"color1": [24, 72, 192, 255], "color2": [200, 40, 16, 255], "size": 8},
+    "STD_iwa_SpinGradientFx": {
+        "startColor": [24, 72, 192, 255],
+        "endColor": [200, 40, 16, 255],
+        "endAngle": 200,
+    },
+    "STD_fourPointsGradientFx": {"Color_1": [24, 72, 192, 255], "Point_1": [4, 4]},
+    "STD_inopnCloudsFx": {"size": 20, "z": 3},
+    "STD_iwa_FractalNoiseFx": {"fractalType": 1, "scale": 200, "evolution": 20},
+    "STD_kaleidoFx": {"count": 6, "angle": 15},
+    "STD_alphaDistanceGradientFx": {
+        "insideThreshold": 6,
+        "gradationColor": [24, 72, 192, 255],
+    },
+    "STD_warpFx": {"intensity": 60, "sensitivity": 4},
+    "STD_rippleFx": {"period": 8, "count": 6, "intensity": 40},
+    "STD_randomWaveFx": {"intensity": 40, "evolution": 3},
+    "STD_linearWaveFx": {"intensity": 30, "period": 12, "amplitude": 20},
+    "STD_perlinNoiseFx": {"size": 20, "intensity": 100, "evolution": 3},
+    "STD_celDirectionalBlurFx": {
+        "angle": 30,
+        "frontStrength": 6,
+        "backStrength": 6,
+        "noiseSeed": 9,
+    },
+    "STD_celRadialBlurFx": {"outerStrength": 20, "innerStrength": 10, "seed": 9},
     # Text and Time Code (w8-fx-families S4b).
     "STD_iwa_TextFx": {"text": "GZ", "textColor": [255, 255, 255, 255], "showBorder": True},
     "STD_iwa_TimeCodeFx": {"size": 40, "showBox": True},

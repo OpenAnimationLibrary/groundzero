@@ -9063,5 +9063,121 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-fractal-noise-subset",
+  "file": "toonz/sources/toonz/automation_fx_family_procedural.cpp",
+  "native": true,
+  "find": "  return row.enumSubset(\"fractalType\", {0, 1, 2, 3, 6, 7})\n",
+  "replace": "  return row.enumSubset(\"fractalType\", {0, 1, 2, 3, 4, 5, 6, 7})\n",
+  "why": "Fractal noise admits the fractal types 0, 1, 2, 3, 6 and 7: Dynamic and Dynamic Twist clamp their neighbours at tile edges.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_fractal_noise_subset_and_pins"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-fractal-noise-conical-pinned",
+  "file": "toonz/sources/toonz/automation_fx_family_procedural.cpp",
+  "native": true,
+  "find": "      .pin(\"doConical\", 0)\n",
+  "replace": "",
+  "why": "Fractal noise keeps its conical option off: with offsets it can take the square root of a negative discriminant.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_fractal_noise_subset_and_pins"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-warp-warper-required",
+  "file": "toonz/sources/toonz/automation_fx_family_procedural.cpp",
+  "native": true,
+  "find": "          .requiredInput(\"warper\"),\n",
+  "replace": "          .bound(\"intensity\", -100, 100),\n",
+  "why": "fx.graph reports REQUIRED_INPUT_MISSING on a warp whose warper input is open.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_warp_reports_its_missing_warper",
+     "procedural_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-cel-directional-seed-listed",
+  "file": "toonz/sources/toonz/automation_fx_family_procedural.cpp",
+  "native": true,
+  "find": "          .seed(\"noiseSeed\")\n",
+  "replace": "",
+  "why": "Cel directional blur's noiseSeed is a listed seed: constant keys only and recorded in every render's provenance.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_directional_blur_seed_is_recorded_and_replayed",
+     "procedural_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-cel-radial-seed-listed",
+  "file": "toonz/sources/toonz/automation_fx_family_procedural.cpp",
+  "native": true,
+  "find": "          .seed(\"seed\")\n",
+  "replace": "",
+  "why": "Cel radial blur's seed is a listed seed: constant keys only and recorded in every render's provenance.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_radial_blur_seed_is_recorded_and_replayed",
+     "procedural_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-cel-blur-seeded-replay-class",
+  "file": "toonz/sources/toonz/automation_fx_family_procedural.cpp",
+  "native": true,
+  "find": "  return row.replay(\"seeded_stateless\").dependsOn(\"whole_source_domain\");\n",
+  "replace": "  return row.dependsOn(\"whole_source_domain\");\n",
+  "why": "The two cel motion blurs are seeded_stateless: their render provenance names the replay class.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_directional_blur_seed_is_recorded_and_replayed",
+     "procedural_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-displacement-extent",
+  "file": "toonz/sources/toonz/automation_fx_family_procedural.cpp",
+  "native": true,
+  "find": "  return row.extent(\"intensity\", -100, 100, 5.74, 1024);\n",
+  "replace": "  return row.bound(\"intensity\", -100, 100);\n",
+  "why": "Warp, ripple and the waves pad their input by 5.74 times their intensity: a render past 1,024 px is refused.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_extent_refuses_a_wide_displacement"
+    ]
+   }
+  ]
  }
 ]

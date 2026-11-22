@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 120 | 0 | 12 | 0 | 140 | 28 | macOS-20261121-210101 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 272 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 272 | 0 | none |
+| macOS | incomplete | 120 | 0 | 12 | 0 | 196 | 28 | macOS-20261121-210101 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 328 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 328 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -113,6 +113,20 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_lut3DBakeFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_openExrAovFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_referenceColorMatchFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `checkBoardFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_SpinGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_fourPointsGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inopnCloudsFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_FractalNoiseFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_kaleidoFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_alphaDistanceGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_warpFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rippleFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_randomWaveFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_linearWaveFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_perlinNoiseFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celDirectionalBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celRadialBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -255,18 +269,18 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 68 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 68 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 68 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 68 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 68 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 68 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 68 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 68 | added to the grid; no run has covered it yet |
-| not tested | mp4 | macOS | 2 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 68 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 68 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | macOS | 2 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 82 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 82 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 82 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 82 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 82 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 82 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 82 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 82 | added to the grid; no run has covered it yet |
+| not tested | mp4 | macOS | 16 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 82 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 82 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | macOS | 16 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_dotScreenFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
