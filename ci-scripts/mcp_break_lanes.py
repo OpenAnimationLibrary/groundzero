@@ -386,6 +386,7 @@ def judge_baseline(
 
 def run_ready(ready: list[dict[str, Any]], options: Any, store: Store, commit: str) -> Shared:
     """Prepare lanes, run the baseline, then break every ready guard; return the shared state."""
+    STOP.clear()  # a stop requested during an earlier run in this process is over
     durations = load_durations(options.durations)
     native = any(guard.get("native") for guard in ready)
     count = lane_count(options, len(make_units(ready, durations)), native)

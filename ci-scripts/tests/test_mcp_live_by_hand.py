@@ -16,6 +16,8 @@ from mcp_live import (
     DRAWING_TOOLS,
     FX_TOOLS,
     INTAKE_TOOLS,
+    RECOVERY_TOOLS,
+    REFUSED_RECOVERY_TOOL,
     SHEET_TOOLS,
     require_by_hand_cases,
     validate_catalog,
@@ -56,10 +58,25 @@ class ByHandCasesTest(unittest.TestCase):
 
 def journey() -> dict[str, Any]:
     catalog = sorted(
-        {*CORE_TOOLS, *FX_TOOLS, *SHEET_TOOLS, *INTAKE_TOOLS, *DRAWING_TOOLS, *DOCUMENT_TOOLS}
+        {
+            *CORE_TOOLS,
+            *FX_TOOLS,
+            *SHEET_TOOLS,
+            *INTAKE_TOOLS,
+            *DRAWING_TOOLS,
+            *DOCUMENT_TOOLS,
+            *RECOVERY_TOOLS,
+        }
     )
     edits = sorted({*FX_TOOLS, *SHEET_TOOLS, *INTAKE_TOOLS, *DRAWING_TOOLS})
-    calls = [{"tool": tool, "result": {"state": "completed"}} for tool in catalog]
+    refused = {"error": {"code": "unsupported_target"}}
+    calls = [
+        {
+            "tool": tool,
+            "result": refused if tool == REFUSED_RECOVERY_TOOL else {"state": "completed"},
+        }
+        for tool in catalog
+    ]
     return {"catalog": catalog, "calls": calls, "round_trips": edits}
 
 
@@ -85,6 +102,14 @@ class ExactCatalogTest(unittest.TestCase):
             if call["tool"] == "live.cells.set":
                 call["result"] = {"error": {"code": "TOOLSET_DISABLED"}}
         with self.assertRaisesRegex(AssertionError, "exercise the exact live catalog"):
+            validate_catalog(sdk)
+
+    def test_the_recovery_retry_must_be_refused_by_name(self) -> None:
+        sdk = journey()
+        for call in sdk["calls"]:
+            if call["tool"] == REFUSED_RECOVERY_TOOL:
+                call["result"] = {"error": {"code": "invalid_params"}}
+        with self.assertRaisesRegex(AssertionError, "refused by name"):
             validate_catalog(sdk)
 
     def test_an_edit_without_a_round_trip_fails(self) -> None:
