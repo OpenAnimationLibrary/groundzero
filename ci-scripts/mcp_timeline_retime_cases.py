@@ -15,6 +15,8 @@ from mcp_animation_cases import _pixels_match, _render
 from mcp_audio_model import constant, wav_file
 from mcp_case import acceptance_case
 from mcp_remap_cases import _cells, _scene
+from mcp_subxsheet_cases import _definition, _fill, _path
+from mcp_subxsheet_cases import _scene as _nest_scene
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -24,6 +26,7 @@ ROTATION = {"channel": "rotation", "unit": "degree"}
 ROWS = [1, 2, 3, 4, 1, 2, 3, 4]
 SPAN_2 = {"start_row": 2, "length": 2}
 SPAN_3 = {"start_row": 2, "length": 3}
+SPAN_2_AT_3 = {"start_row": 3, "length": 2}
 
 
 def _params(interval: dict[str, int], operation: dict[str, Any], **extra: Any) -> dict[str, Any]:
@@ -337,3 +340,103 @@ def remap_moves_with_its_rows_or_blocks(case: NativeAcceptance) -> None:
         )
         [track] = [t for t in error["details"]["plan"]["tracks"] if t["kind"] == "remap"]
         case.assertEqual((track["treatment"], track["reasons"]), ("blocked", ["time_remap"]))
+
+
+def _instance_frames(
+    case: NativeAcceptance, document: str, column: str, length: int
+) -> list[int | None]:
+    """The zero-based frame of its definition that each row of an instance column shows."""
+    params = {"document_id": document, "column_id": column, "start_frame": 0, "length": length}
+    cells = case.success("column.cells", params)["cells"]
+    return [None if cell["empty"] else cell["subxsheet_frame"] for cell in cells]
+
+
+def _definition_of(case: NativeAcceptance, document: str, level: str) -> dict[str, Any]:
+    params = {"document_id": document, "expected_revision": case.revisions[document]}
+    return case.success("subxsheet.inspect", {**params, "level_id": level})["definition"]
+
+
+@acceptance_case(shared_worker=True)
+def shift_over_a_sub_xsheet_instance_moves_it_as_cells_and_keeps_local_time(
+    case: NativeAcceptance,
+) -> None:
+    """A retime over a sheet that holds a sub-xsheet instance lists the instance column as a
+    `nested_instance` track that moves exactly with its parent rows: it shows the same frame of
+    its definition on each moved row, the definition itself is untouched, and the inverse
+    restores the instance (SCN-08 #5, F5)."""
+    document, level = _nest_scene(case)
+    created = _definition(case, document, "Walk")
+    definition = created["definition"]["level_id"]
+    _fill(case, document, _path(created), level, 3)
+    case.mutate(
+        "subxsheet.instance.set",
+        document,
+        level_id=definition,
+        target={"kind": "new_column", "column_position": 1, "name": "Loop"},
+        start_row=0,
+        length=12,
+        timing={"mode": "loop", "start_frame": 0},
+    )
+    summary = case.success("scene.summary", {"document_id": document})
+    loop = next(item["column_id"] for item in summary["columns"] if item["name"] == "Loop")
+    before = _instance_frames(case, document, loop, 12)
+    case.assertEqual(before, [row % 3 for row in range(12)])
+    inside = _definition_of(case, document, definition)
+    result = case.mutate("timeline.retime", document, **_insert(2, 3))
+    tracks = [item for item in result["plan"]["tracks"] if item["track"].get("column_id") == loop]
+    case.assertEqual(
+        [(item["kind"], item["treatment"], item["reasons"]) for item in tracks],
+        [("nested_instance", "exact", ["nested_definition"])],
+    )
+    shifted = _instance_frames(case, document, loop, 15)
+    case.assertEqual(shifted, before[:2] + [None] * 3 + before[2:])
+    case.assertEqual(_definition_of(case, document, definition), inside)
+    checks = case.success(
+        "scene.validate", {"document_id": document, "expected_revision": case.revisions[document]}
+    )["items"]
+    case.assertEqual([row for row in checks if row["severity"] == "error"], [])
+    inverse = result["plan"]["inverse"]
+    case.mutate("timeline.retime", document, **_params(inverse["interval"], inverse["operation"]))
+    case.assertEqual(_instance_frames(case, document, loop, 12), before)
+    case.assertEqual(_definition_of(case, document, definition), inside)
+
+
+def _panel_frames(case: NativeAcceptance, document: str) -> list[int]:
+    params = {"document_id": document, "expected_revision": case.revisions[document]}
+    return [panel["panel_frame"] for panel in case.success("storyboard.panels", params)["panels"]]
+
+
+@acceptance_case(shared_worker=True)
+def a_removal_that_puts_two_tags_on_one_row_is_refused_until_the_tags_are_kept(
+    case: NativeAcceptance,
+) -> None:
+    """Removing rows 3 and 4 would land the tag on row 3 and the tag on row 5 on one row: the
+    whole retime is refused `already_exists` naming the row and nothing changes; with the tags
+    kept on their rows and that exclusion accepted, the rows go and both tags stay
+    (SCN-17 #3, SCN-08 F4)."""
+    document, _level, column = _scene(case, ROWS)
+    for frame, caption in ((3, "Removed"), (5, "Later")):
+        case.mutate(
+            "storyboard.panel.create",
+            document,
+            panel_frame=frame,
+            caption=caption,
+            notes="",
+            color={"r": frame, "g": 20, "b": 30},
+        )
+    removal = _params(SPAN_2_AT_3, {"kind": "shift", "rows": -2})
+    error = case.handler_failure(
+        "timeline.retime", case.write_params(document, removal), "already_exists"
+    )
+    case.assertEqual(error["details"]["frames"], [3])
+    case.assertEqual(_panel_frames(case, document), [3, 5])
+    case.assertEqual(_cells(case, document, column, "raw")[:8], ROWS)
+    kept = dict(removal, annotation_policy=dict(MOVE, tags="keep_rows"))
+    refused = case.handler_failure(
+        "timeline.retime", case.write_params(document, kept), "losses_not_accepted"
+    )
+    case.assertEqual(refused["details"]["missing"], ["excluded_tracks"])
+    kept.update(plan_digest=refused["details"]["plan_digest"], accept_losses=["excluded_tracks"])
+    case.assertTrue(case.mutate("timeline.retime", document, **kept)["applied"])
+    case.assertEqual(_panel_frames(case, document), [3, 5])
+    case.assertEqual(_cells(case, document, column, "raw")[:6], [1, 2, 3, 2, 3, 4])

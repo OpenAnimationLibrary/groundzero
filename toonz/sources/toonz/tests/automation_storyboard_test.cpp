@@ -4,6 +4,8 @@
 
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
+#include "tfx.h"
+#include "tparamcontainer.h"
 #include "toonz/navigationtags.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
@@ -15,6 +17,7 @@
 
 #include <QDir>
 #include <QJsonDocument>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -506,6 +509,108 @@ void refusalsChangeNothing(Context& context) {
 }
 
 
+// The kinds of the plan's blocking items, in the order the plan lists them.
+QStringList blockingKinds(const QJsonObject& plan) {
+  QStringList kinds;
+  for (const QJsonValue& item : plan.value("blocking").toArray())
+    kinds.append(item.toObject().value("kind").toString());
+  return kinds;
+}
+
+QJsonObject curveOf(const QJsonObject& plan, const QString& channel) {
+  for (const QJsonValue& item : plan.value("curves").toArray())
+    if (item.toObject().value("channel").toString() == channel)
+      return item.toObject();
+  throw std::runtime_error("The plan does not list the curve");
+}
+
+// PRD-11 F2: a locked Function Editor channel, a camera's or an effect's,
+// blocks the plan as locked_channel and refuses the move as locked, and
+// unlocking it admits the plan again. The lock is editor session state, so
+// the test sets it on the curve itself.
+void lockedChannelsRefuseTheMove(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document = createDocument(context, dispatcher);
+  constexpr int frames = 12;
+  distinctColumn(dispatcher, document, "Drawings", frames);
+  TXsheet* sheet = document.scene->getTopXsheet();
+  TDoubleParam* camera =
+      sheet->getStageObject(TStageObjectId::CameraId(0))->getParam(TStageObject::T_Y);
+  keyCurve(camera, {{0, 0}, {11, 110}}, TDoubleKeyframe::Linear);
+  const QString effect =
+      result(dispatcher, "fx.create",
+             addressed(document, {{"type", "STD_blurFx"}, {"name", "Blur"}}))
+          .value("fx_id")
+          .toString();
+  QJsonArray keys;
+  for (const auto& [frame, value] :
+       std::vector<std::pair<int, double>>{{0, 2}, {11, 13}})
+    keys.append(QJsonObject{
+        {"frame", frame}, {"value", value}, {"interpolation", "linear"}});
+  result(dispatcher, "animation.set_keys",
+         addressed(document, {{"fx_id", effect},
+                              {"channel", "value"},
+                              {"unit", "native_fxLength"},
+                              {"keys", keys}}));
+  auto* blur = dynamic_cast<TDoubleParam*>(
+      document.fx(effect)->getParams()->getParam("value"));
+  require(blur != nullptr, "The blur effect has no value curve");
+
+  const QJsonObject move = moveParams(2, 4, 9, "exact");
+  require(planOf(dispatcher, document, move).value("admissible").toBool(),
+          "An unlocked sheet was not admissible");
+  for (TDoubleParam* locked : {camera, blur}) {
+    locked->setEditorLocked(true);
+    const auto plan = planOf(dispatcher, document, move);
+    require(!plan.value("admissible").toBool() &&
+                blockingKinds(plan) == QStringList{"locked_channel"},
+            "A locked channel did not block the plan");
+    require(rejected(dispatcher, document, "storyboard.move_range",
+                     addressed(document, [&] {
+                       QJsonObject call = move;
+                       call.insert("plan_digest", plan.value("plan_digest"));
+                       return call;
+                     }())) == "locked",
+            "A locked channel did not refuse the move");
+    locked->setEditorLocked(false);
+  }
+  require(planOf(dispatcher, document, move).value("admissible").toBool(),
+          "Unlocking the channels did not admit the plan again");
+  context.removeDocument(document.id);
+}
+
+// PRD-11 #3: the loss record of a baked curve names a key between two integer
+// frames, and does not for a curve whose keys are on integer frames.
+void subframeKeysAreNamedInTheLoss(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document = createDocument(context, dispatcher);
+  constexpr int frames = 12;
+  distinctColumn(dispatcher, document, "Drawings", frames);
+  TXsheet* sheet = document.scene->getTopXsheet();
+  TStageObject* camera = sheet->getStageObject(TStageObjectId::CameraId(0));
+  TDoubleParam* between = camera->getParam(TStageObject::T_X);
+  keyCurve(between, {{0, 0}, {11, 110}}, TDoubleKeyframe::SpeedInOut);
+  TDoubleKeyframe half(5.5, 55);
+  half.m_type     = TDoubleKeyframe::SpeedInOut;
+  half.m_speedIn  = TPointD(-3, -30);
+  half.m_speedOut = TPointD(3, 30);
+  between->setKeyframe(half);
+  keyCurve(camera->getParam(TStageObject::T_Y), {{0, 0}, {11, 110}},
+           TDoubleKeyframe::SpeedInOut);
+
+  const auto plan = planOf(dispatcher, document, moveParams(2, 4, 9, "bake"));
+  const auto x    = curveOf(plan, "x");
+  const auto y    = curveOf(plan, "y");
+  require(plan.value("admissible").toBool() &&
+              x.value("treatment").toString() == "bake" &&
+              y.value("treatment").toString() == "bake",
+          "The bake plan did not list both curves as baked");
+  require(x.value("loss").toObject().value("subframe_keys").toBool() &&
+              !y.value("loss").toObject().value("subframe_keys").toBool(),
+          "The loss record did not name the key between two frames");
+  context.removeDocument(document.id);
+}
+
 // AU-7b (SCN-17 #3): sticky notes and cell marks in the moved rows follow their
 // rows or stay by policy, the policy is required when the rows hold any, and
 // the plan names how many of each it moves.
@@ -591,6 +696,8 @@ void runAutomationStoryboardTests(Context& context) {
   bakeNeedsTheSecondPolicy(context);
   refusalsChangeNothing(context);
   annotationsFollowOrStay(context);
+  lockedChannelsRefuseTheMove(context);
+  subframeKeysAreNamedInTheLoss(context);
   std::cout << "automation-storyboard-test: spans, edits, limits, packages "
                "moves and annotations PASS\n";
 }
