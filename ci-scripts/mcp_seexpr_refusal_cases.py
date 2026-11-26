@@ -328,7 +328,9 @@ def seexpr_types_are_unavailable_under_a_changed_registry(case: NativeAcceptance
     for kind in SEEXPR_TYPES:
         with case.subTest(type=kind):
             params = case.write_params(document, {"type": kind, "frame_count": 4})
-            case.failure("fx.create", params)
+            error = case.failure("fx.create", params)
+            case.assertEqual(error["code"], "UNAVAILABLE_FX", error)
+            case.assertEqual(error["details"]["cause"], "registry_changed")
             case.assertEqual(
                 case.success("scene.summary", {"document_id": document})["revision"], revision
             )
@@ -337,6 +339,7 @@ def seexpr_types_are_unavailable_under_a_changed_registry(case: NativeAcceptance
         [(row["type"], row["available"]) for row in listed],
         [(kind, False) for kind in SEEXPR_TYPES],
     )
+    case.assertTrue(all("registry" in row["reason"] for row in listed), listed)
     recipes = case.success("fx.recipe.list", {"recipe_id": "procedural-texture"})["recipes"]
     case.assertEqual([row["available"] for row in recipes], [False])
     case.assertEqual(recipes[0]["missing_types"], [GENERATOR_TYPE])

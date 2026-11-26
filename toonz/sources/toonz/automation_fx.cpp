@@ -237,6 +237,23 @@ auto constraintForFx(Document& document, TFx* node, Action action) {
   }
 }
 
+// A SeExpr effect cannot exist while the worker's function registry is not
+// the pinned one (its profile refuses it), so the type is unavailable here,
+// as a catalog and a recipe report one that is not registered.
+void validateNewEffect(TFx* fx, const QString& type) {
+  try {
+    validateAutomationFxProfile(fx);
+  } catch (const Error& error) {
+    if (error.code != "PARAMETER_CONSTRAINT" ||
+        error.details.value("reason").toString() != "registry_changed")
+      throw;
+    throw Error("UNAVAILABLE_FX",
+                "The worker's SeExpr function registry is not the one "
+                "procedure policy 1 pins, so this effect is not available.",
+                {{"type", type}, {"cause", "registry_changed"}});
+  }
+}
+
 TFxP makeEffect(const QString& type) {
   if (!allowedTypes().contains(type))
     throw Error("UNSUPPORTED_FX",
@@ -258,7 +275,7 @@ TFxP makeEffect(const QString& type) {
   if (!fx || fx->getFxType() != name)
     throw Error("NATIVE_FAILURE",
                 "Builtin factory returned an unexpected effect.");
-  validateAutomationFxProfile(fx);
+  validateNewEffect(fx, type);
   object.release();
   return TFxP(fx);
 }
