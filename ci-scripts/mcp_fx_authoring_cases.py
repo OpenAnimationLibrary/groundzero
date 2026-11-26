@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import struct
 import zlib
 from collections.abc import Callable, Mapping, Sequence
@@ -938,4 +939,49 @@ def preset_file_and_revision_are_separate(case: NativeAcceptance) -> None:
     case.assertNotEqual(later["manifest"]["source_revision"], revision)
     first = json.loads((directory / "manifest.json").read_text())
     case.assertEqual(first["source_revision"], revision)
+    _close_worker(case)
+
+
+def _blur_value(case: NativeAcceptance, document: str, effect: str) -> Any:
+    parameters = case.success("fx.parameter.get", {"document_id": document, "fx_id": effect})
+    return next(row["value"] for row in parameters["parameters"] if row["name"] == "value")
+
+
+@acceptance_case
+def preset_apply_inverse_is_detached(case: NativeAcceptance) -> None:
+    """The worker keeps no undo and no tool offers one (W8 decision 4); the inverse of a preset
+    apply is the earlier value set again or the package saved before it reopened, neither of
+    which touches the preset file, and the preset applies again afterwards."""
+    tools = {tool["name"]: tool["effects"] for tool in case.capabilities()["tools"]}
+    for name in ("fx.preset.apply", "fx.preset.save", "fx.parameter.set", "fx.macro.expand"):
+        case.assertEqual((tools[name]["undo"], tools[name]["rollback"]), ("none", "never_claimed"))
+    case.assertEqual([name for name in tools if re.search(r"(^|\.)(undo|redo)(\.|$)", name)], [])
+    document, artwork, blur = _blur_fixture(case)
+    case.mutate("fx.parameter.set", document, fx_id=blur, parameter="value", value=3)
+    preset = _save(case, document, blur, "inverse-look")
+    stored = (Path(preset["preset_directory"]) / "effect.preset").read_bytes()
+    target = case.mutate("fx.create", document, type="STD_blurFx", name="Target")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=target, port="Source", source_fx_id=artwork)
+    case.mutate("fx.parameter.set", document, fx_id=target, parameter="value", value=1)
+    _output(case, document, target)
+    earlier = _pixels(case, document, 0)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "pre-apply"))
+    directory = preset["preset_directory"]
+    case.mutate("fx.preset.apply", document, fx_id=target, directory=directory)
+    case.assertEqual(_blur_value(case, document, target), 3)
+    case.assertNotEqual(_pixels(case, document, 0), earlier)
+    applied = case.revisions[document]
+    case.mutate("fx.parameter.set", document, fx_id=target, parameter="value", value=1)
+    case.assertEqual(_blur_value(case, document, target), 1)
+    case.assertEqual(_pixels(case, document, 0), earlier)
+    case.assertNotEqual(case.revisions[document], applied)
+    case.assertEqual((Path(directory) / "effect.preset").read_bytes(), stored)
+    again = case.mutate("fx.preset.apply", document, fx_id=target, directory=directory)
+    case.assertTrue(again["changed"])
+    case.assertEqual(_blur_value(case, document, target), 3)
+    case.mutate("scene.discard", document)
+    restored = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    names = {node["name"]: node["fx_id"] for node in _graph(case, restored)["effects"]}
+    case.assertEqual(_blur_value(case, restored, names["Target"]), 1)
+    case.assertEqual(_pixels(case, restored, 0), earlier)
     _close_worker(case)
