@@ -2,12 +2,18 @@
 #include "automation_render_audio.h"
 #include "automation_render_profile.h"
 
+#include "tfilepath.h"
+#include "toonz/sceneproperties.h"
 #include "toutputproperties.h"
 #include "trasterfx.h"
+#include "tstream.h"
 
+#include <QFile>
+#include <QTemporaryDir>
 #include <QtEndian>
 
 #include <stdexcept>
+#include <string>
 
 namespace GroundzeroAutomation {
 namespace {
@@ -260,6 +266,89 @@ void renderAudioModes() {
           "The audio input does not offer exactly its two modes");
 }
 
+void saveProperties(const TSceneProperties& properties, const QString& file) {
+  TOStream out(TFilePath(file.toStdWString()));
+  out.openChild("properties");
+  properties.saveData(out);
+  out.closeChild();
+}
+
+void loadProperties(TSceneProperties& properties, const QString& file) {
+  TIStream in(TFilePath(file.toStdWString()));
+  std::string tag;
+  require(in.matchTag(tag) && tag == "properties",
+          "A saved properties file has no root tag");
+  properties.loadData(in, false);
+}
+
+QByteArray fileText(const QString& file) {
+  QFile text(file);
+  require(text.open(QIODevice::ReadOnly),
+          "A saved properties file cannot be read");
+  return text.readAll();
+}
+
+// The options this fork added to a scene, each stored only when it is in use
+// so that builds without it still load the scene.
+const char* const kOptionTags[] = {"aspectExport", "multiplaneDepth",
+                                   "activeChecks"};
+
+bool aspectExportOn(const TSceneProperties& properties) {
+  return properties.getOutputProperties()->getAspectMode() !=
+             TOutputProperties::NoAspectExport ||
+         properties.getPreviewProperties()->getAspectMode() !=
+             TOutputProperties::NoAspectExport;
+}
+
+bool activeChecksOn(const TSceneProperties& properties) {
+  return properties.getOutputProperties()
+             ->getRenderSettings()
+             .m_activeChecks.m_enabled ||
+         properties.getPreviewProperties()
+             ->getRenderSettings()
+             .m_activeChecks.m_enabled;
+}
+
+// A scene saved before an option existed has no tag for it. It loads with the
+// option off, and saving it without turning the option on adds no tag, which
+// is what an old scene looks like to the build that reads it next.
+void oldScenesLoadNewOptionsOff() {
+  QTemporaryDir scratch;
+  require(scratch.isValid(), "No scratch directory for scene properties");
+  const QString old = scratch.filePath("old.xml");
+  saveProperties(TSceneProperties(), old);
+  const QByteArray oldText = fileText(old);
+  for (const char* tag : kOptionTags)
+    require(!oldText.contains(tag),
+            "A scene that uses no new option wrote one of their tags");
+  TSceneProperties loaded;
+  loadProperties(loaded, old);
+  require(!aspectExportOn(loaded) && !activeChecksOn(loaded) &&
+              !loaded.getMultiplaneDepth().enabled,
+          "A scene without the new option tags loads with one of them on");
+
+  TSceneProperties used;
+  used.getOutputProperties()->setAspectMode(TOutputProperties::AspectCrop);
+  used.getOutputProperties()->setAspectRatio(2.0);
+  TRenderSettings checks = used.getPreviewProperties()->getRenderSettings();
+  checks.m_activeChecks.m_enabled = true;
+  used.getPreviewProperties()->setRenderSettings(checks);
+  MultiplaneDepth::Settings depth;
+  depth.enabled = true;
+  used.setMultiplaneDepth(depth);
+  const QString current = scratch.filePath("used.xml");
+  saveProperties(used, current);
+  const QByteArray usedText = fileText(current);
+  for (const char* tag : kOptionTags)
+    require(usedText.contains(tag), "A new option in use was not saved");
+  TSceneProperties reloaded;
+  loadProperties(reloaded, current);
+  require(reloaded.getOutputProperties()->getAspectMode() ==
+                  TOutputProperties::AspectCrop &&
+              activeChecksOn(reloaded) && reloaded.getMultiplaneDepth().enabled,
+          "A new option in use did not load back on");
+}
+
 }  // namespace
 
 void runAutomationRenderProfileTests() {
@@ -269,6 +358,7 @@ void runAutomationRenderProfileTests() {
   omissionsAndSceneSettings();
   exrFacts();
   renderAudioModes();
+  oldScenesLoadNewOptionsOff();
 }
 
 }  // namespace GroundzeroAutomation
