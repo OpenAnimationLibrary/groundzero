@@ -45,6 +45,8 @@ LOSS_CODES = {
     "opacity_envelope_uniform",
 }
 FAULT = "export-raster-failure"
+# What a plan's digest covers besides the revision it was made for.
+PLAN_CONTENT = ("options", "composition", "camera", "representation", "losses", "estimate")
 
 
 def _square(half: int) -> dict[str, Any]:
@@ -514,3 +516,23 @@ def export_refuses_what_it_cannot_plan(case: NativeAcceptance) -> None:
         {**_request(case, document), "expected_revision": "0"},
     )
     case.assertEqual(error["code"], "stale_revision", error)
+    _revision_alone_makes_a_plan_stale(case, scene)
+
+
+def _revision_alone_makes_a_plan_stale(case: NativeAcceptance, scene: dict[str, Any]) -> None:
+    """An edit the export does not show still moves the revision, and the plan names it."""
+    document = scene["document"]
+    plan = _plan(case, document)
+    case.mutate("cast.levels.update", document, level_ids=[scene["ink"]], tags=["Hero"])
+    again = _plan(case, document)
+    case.assertNotEqual(again["source_revision"], plan["source_revision"])
+    for key in PLAN_CONTENT:
+        case.assertEqual(again[key], plan[key], key)
+    stale = case.failure(
+        "export.submit",
+        case.write_params(
+            document,
+            {**_request(case, document), "plan_digest": plan["plan_digest"], "accept_losses": []},
+        ),
+    )
+    case.assertEqual(stale["code"], "plan_changed", stale)

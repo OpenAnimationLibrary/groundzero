@@ -145,6 +145,18 @@ def _probe_folders(case: NativeAcceptance) -> list[Path]:
     return sorted(case.workspace.rglob("relink-probe-*"))
 
 
+def _pli_source(case: NativeAcceptance, name: str) -> Path:
+    """A folder holding ink.pli, a two-drawing vector level another document saved."""
+    maker = case.create(f"Maker {name}")
+    ink = _level(case, maker, "Ink", 2)
+    _square(case, maker, ink, (0, 0))
+    saved = case.mutate("scene.save_copy", maker, directory=str(case.workspace / f"{name}-maker"))
+    source = case.inputs / f"{name}-source"
+    source.mkdir()
+    shutil.copy(Path(saved["package_directory"]) / "assets" / "level-0.pli", source / "ink.pli")
+    return source
+
+
 @acceptance_case
 def relink_probe_then_relink(case: NativeAcceptance) -> None:
     """Probe a replacement sequence, then relink: covered, dropped and added drawings (PRD-07 #1).
@@ -226,13 +238,7 @@ def relink_vector_level_from_pli(case: NativeAcceptance) -> None:
     Args:
         case: A fresh native-worker acceptance fixture.
     """
-    maker = case.create("Maker")
-    ink = _level(case, maker, "Ink", 2)
-    _square(case, maker, ink, (0, 0))
-    saved = case.mutate("scene.save_copy", maker, directory=str(case.workspace / "pli-maker"))
-    source = case.inputs / "pli-source"
-    source.mkdir()
-    shutil.copy(Path(saved["package_directory"]) / "assets" / "level-0.pli", source / "ink.pli")
+    source = _pli_source(case, "pli")
     document = case.create("Target")
     target = _level(case, document, "Target", 3)
     _column(case, document, "Col", target, [1, 2])
@@ -313,6 +319,28 @@ def relink_refuses_changed_copy_and_document(case: NativeAcceptance) -> None:
     error = _relink_refused(case, document, "revision_conflict", level, job, report["probe_digest"])
     case.assertEqual(error["details"]["scope"], "plan")
     case.assertEqual(_numbers(case, document, level), [1, 2])
+    _relink_refuses_changed_level_copy(case)
+
+
+def _relink_refuses_changed_level_copy(case: NativeAcceptance) -> None:
+    """A .pli copy that still decodes but no longer matches its hash is not relinked."""
+    document = case.create("Changed level")
+    target = _level(case, document, "Target", 2)
+    job, report = _probe(
+        case, document, target, _pli_source(case, "changed"), file_names=["ink.pli"]
+    )
+    copies = [path for folder in _probe_folders(case) for path in folder.glob("ink.pli")]
+    case.assertEqual(len(copies), 1)
+    kept = copies[0].read_bytes()
+    changed = kept.replace(b"Marker", b"Marked")
+    case.assertNotEqual(changed, kept, "the palette's style name is in the copy")
+    copies[0].write_bytes(changed)
+    error = _relink_refused(
+        case, document, "artifacts_unavailable", target, job, report["probe_digest"]
+    )
+    case.assertEqual(error["details"]["reason"], "copy_changed")
+    copies[0].write_bytes(kept)
+    _relink(case, document, target, job, report)
 
 
 @acceptance_case

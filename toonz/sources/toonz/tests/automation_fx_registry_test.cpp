@@ -358,6 +358,22 @@ void refusedPortsAreRefusedByName() {
           "A port of another type is refused");
 }
 
+// A stored effect at another native version than its row states is refused,
+// never admitted under the row's bounds.
+void profileVersionIsPinned() {
+  const TFxP blur   = create("STD_blurFx");
+  const int version = blur->getFxVersion();
+  validateAutomationFxProfile(blur.getPointer());
+  for (const int other : {version - 1, version + 1}) {
+    blur->setFxVersion(other);
+    requireCode([&] { validateAutomationFxProfile(blur.getPointer()); },
+                "UNSUPPORTED_FX",
+                "An effect at native version " + std::to_string(other));
+  }
+  blur->setFxVersion(version);
+  validateAutomationFxProfile(blur.getPointer());
+}
+
 void runAutomationFxRegistryTests() {
   productTableIsSound();
   floatKindsMatchNative();
@@ -368,6 +384,7 @@ void runAutomationFxRegistryTests() {
   recipesNameUnavailableTypes();
   boundaryBlurSupport();
   refusedPortsAreRefusedByName();
+  profileVersionIsPinned();
   productTableIsSound();
   std::cout << "automation-fx-registry-test: table, float kinds, readers, "
                "registry problems, recipe factory and recipe availability PASS\n";
