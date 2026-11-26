@@ -22,7 +22,7 @@ ADAPTER_PREFIX = "tools/mcp/"
 # Seconds, used where evidence/durations.json has no recorded duration. Medians of the W7 close's
 # full run (682 guards, 8 lanes, 414ed6bf6): a guard's tests by kind, a one-case acceptance
 # guard (27 s) less the worker start, a native rebuild with a warm cache and a lane's first
-# (seed) build. live was not measured there (its baseline failed under load); it stays a guess.
+# (seed) build. live is the mean of the 70 live guards run alone on one lane (19647ec88).
 ESTIMATES = {
     "unit": 1.5,
     "static": 14.0,
@@ -30,7 +30,7 @@ ESTIMATES = {
     "acceptance_case": 19.0,
     "domain": 15.5,
     "gui": 15.0,
-    "live": 300.0,
+    "live": 120.0,
     "build": 11.0,
     "seed": 90.0,
 }
