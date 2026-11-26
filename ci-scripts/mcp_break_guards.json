@@ -2938,6 +2938,12 @@
   "native": true,
   "tests": [
    {
+    "kind": "domain",
+    "names": [
+     "AutomationDrawingDigestTests"
+    ]
+   },
+   {
     "kind": "acceptance",
     "names": [
      "drawing_digest_is_recorded_and_read_back_by_every_loader",
@@ -3689,6 +3695,12 @@
   "native": true,
   "tests": [
    {
+    "kind": "domain",
+    "names": [
+     "AutomationGroupTests"
+    ]
+   },
+   {
     "kind": "acceptance",
     "names": [
      "native_domain_regressions"
@@ -4108,6 +4120,12 @@
   "why": "Masks select pixels by their centres.",
   "native": true,
   "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRasterTests"
+    ]
+   },
    {
     "kind": "acceptance",
     "names": [
