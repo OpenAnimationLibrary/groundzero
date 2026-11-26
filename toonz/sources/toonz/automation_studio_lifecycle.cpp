@@ -527,6 +527,15 @@ QJsonObject effects(const QJsonArray& files, const QJsonArray& recovered) {
 // to the plan's revision; its bytes are kept at `kept` before the swap.
 void replaceKeepingRecovery(Context& context, const Plan& plan,
                             const QString& staged, const QString& kept) {
+  // Test-only (--test-write-fault studio:replace): the replace fails before it
+  // touches the target.
+  if (writeFaultFires(context, "studio:replace")) {
+    QDir().rmpath(QFileInfo(kept).absolutePath());
+    context.markMutationStarted();
+    throw Error("io_error", "Cannot replace the studio palette.",
+                {{"stage", "publish"},
+                 {"recovery_path", QDir(plan.root).relativeFilePath(kept)}});
+  }
   const ReplaceResult result =
       replaceApproved(staged, plan.absolute, kept, plan.expected);
   if (result != ReplaceResult::Replaced && !QFileInfo::exists(kept))

@@ -1425,6 +1425,19 @@ QJsonObject applyImport(Context& context, Document& document,
           store.filePath(copied.toObject().value("copy_name").toString()));
     throw;
   }
+#ifdef BUILD_UI_PORT_TESTS
+  // Test-only (--test-write-fault intake:library_origin): the level records a
+  // native Library origin, as a level inserted from the Library does.
+  if (context.writeFaultArmed("intake:library_origin")) {
+    TXshLevel::LibraryProvenance origin;
+    origin.itemId       = "test-library-item";
+    origin.itemPath     = "templates/Origin.tnz";
+    origin.kind         = "rig";
+    origin.revision     = 3;
+    origin.relationship = TXshLevel::LibraryProvenance::LocalCopy;
+    level->setLibraryProvenance(origin);
+  }
+#endif
   changed();
   QJsonObject record = wanted;
   record.insert("copies", copies);

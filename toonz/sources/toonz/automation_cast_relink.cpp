@@ -785,6 +785,11 @@ int RelinkProbeJob::step() {
   try {
     if (common.startedMs < 0) common.startedMs = now();
     if (common.cancelRequested) return -1;
+#ifdef BUILD_UI_PORT_TESTS
+    // Test-only (--test-write-fault cast:relink_hold): the probe waits before
+    // its first copy until it is canceled.
+    if (context->writeFaultArmed("cast:relink_hold")) return HelperPollMs;
+#endif
     if (now() - common.startedMs > ProbeDeadlineMs) {
       finish(State::DeadlineExceeded);
       return -1;

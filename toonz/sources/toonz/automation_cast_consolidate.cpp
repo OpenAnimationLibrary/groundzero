@@ -26,6 +26,10 @@
 
 #include <map>
 #include <memory>
+#ifdef BUILD_UI_PORT_TESTS
+#include <chrono>
+#include <thread>
+#endif
 
 namespace GroundzeroAutomation {
 namespace {
@@ -290,6 +294,14 @@ bool DuplicatesJob::step() {
       finish(State::Canceled);
       return false;
     }
+#ifdef BUILD_UI_PORT_TESTS
+    // Test-only (--test-write-fault cast:duplicates_hold): the search waits,
+    // 5 ms a step, until it is canceled.
+    if (context->writeFaultArmed("cast:duplicates_hold")) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      return true;
+    }
+#endif
     if (now() - common.startedMs > deadlineMs) {
       finish(State::Deadline);
       return false;

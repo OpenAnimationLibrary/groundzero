@@ -272,6 +272,11 @@ void publishNewFile(Context& context, const QString& staged,
                 "Cannot flush the staged file; nothing was written.",
                 {{"stage", "flush"}});
   context.markMutationStarted();
+  // Test-only (--test-write-fault studio:publish): the publish fails before
+  // the staged file moves.
+  if (writeFaultFires(context, "studio:publish"))
+    throw Error("io_error", "Cannot publish the staged file.",
+                {{"stage", "publish"}, {"published", false}});
   bool flushed = true;
   switch (publishApproved(staged, target, &flushed)) {
   case PublishResult::Published:
