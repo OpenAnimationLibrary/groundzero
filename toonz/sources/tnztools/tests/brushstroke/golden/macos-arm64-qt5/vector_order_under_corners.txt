@@ -1,17 +1,5 @@
 frame1 strokes=4 regions=6 insideGroup=0
-frame1 stroke 0 style=4 loop=0 cap=1 join=1 miter=0/4 group=0 points=3
-frame1 point -44 -20 1.5
-frame1 point 0 0 1.5
-frame1 point 44 20 1.5
-frame1 stroke 1 style=1 loop=0 cap=1 join=1 miter=0/4 group=0 points=3
-frame1 point -44 20 1.5
-frame1 point 0 0 1.5
-frame1 point 44 -20 1.5
-frame1 stroke 2 style=2 loop=0 cap=1 join=1 miter=0/4 group=0 points=3
-frame1 point -44 0 1.5
-frame1 point 0 1 1.5
-frame1 point 44 2 1.5
-frame1 stroke 3 style=4 loop=0 cap=1 join=1 miter=0/4 group=0 points=25
+frame1 stroke 0 style=4 loop=0 cap=1 join=1 miter=0/4 group=0 points=25
 frame1 point -45 -18 0.74933328649999997
 frame1 point -30 -15.9921875 0.74933328650000008
 frame1 point -15 -14 0.74933328649999997
@@ -37,6 +25,18 @@ frame1 point -22.5 9 0.74933328650000008
 frame1 point 0 12 0.74933328649999997
 frame1 point 22.5 14.9921875 0.74933328650000008
 frame1 point 45 18 0.74933328649999997
+frame1 stroke 1 style=4 loop=0 cap=1 join=1 miter=0/4 group=0 points=3
+frame1 point -44 -20 1.5
+frame1 point 0 0 1.5
+frame1 point 44 20 1.5
+frame1 stroke 2 style=1 loop=0 cap=1 join=1 miter=0/4 group=0 points=3
+frame1 point -44 20 1.5
+frame1 point 0 0 1.5
+frame1 point 44 -20 1.5
+frame1 stroke 3 style=2 loop=0 cap=1 join=1 miter=0/4 group=0 points=3
+frame1 point -44 0 1.5
+frame1 point 0 1 1.5
+frame1 point 44 2 1.5
 frame1 region depth=0 style=0 subregions=0 box -7.9313796629023887 -1.5027749489784492 1.5000000000000011 2.4523809523809526
 frame1 region depth=0 style=0 subregions=0 box -3.5952380952380967 -1.5000000000000009 3.8157894736842088 2.5526315789473681
 frame1 region depth=0 style=0 subregions=0 box -21.912371134020621 -0.54761904761904756 38.851628077878672 18.478012762672126

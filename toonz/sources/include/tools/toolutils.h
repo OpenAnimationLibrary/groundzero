@@ -317,6 +317,10 @@ class UndoPencil final : public TToolUndo {
   int m_strokeId;
   TStroke *m_stroke;
   std::vector<TFilledRegionInf> *m_fillInformation;
+  // The stroke as the tool placed it, with its group, and its place in the
+  // drawing: redo puts it back there. Null if the drawing was not found.
+  VIStroke* m_placedStroke;
+  int m_placedIndex;
 
   bool m_autogroup;
   bool m_autofill;

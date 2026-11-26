@@ -111,6 +111,7 @@ bool Raster32PMyPaintSurface::getColor(float x, float y, float radius,
 }
 
 bool Raster32PMyPaintSurface::drawDab(const mypaint::Dab &dab) {
+  ++dabCount;
   if (tip) return drawTipDab(dab);
   return internal->drawDab(dab);
 }
@@ -317,7 +318,8 @@ MyPaintToonzBrush::MyPaintToonzBrush(const TRaster32P &ras,
     , m_mypaintSurface(ras, controller)
     , m_brush(brush)
     , m_reset(true)
-    , m_interpolation(interpolation) {
+    , m_interpolation(interpolation)
+    , m_dabsBeforeStroke(0) {
   // read brush antialiasing settings
   float aa = this->m_brush.getBaseValue(MYPAINT_BRUSH_SETTING_ANTI_ALIASING);
   m_mypaintSurface.setAntialiasing(aa > 0.5f);
@@ -332,21 +334,50 @@ MyPaintToonzBrush::MyPaintToonzBrush(const TRaster32P &ras,
 void MyPaintToonzBrush::beginStroke() {
   m_brush.reset();
   m_brush.newStroke();
-  m_reset = true;
+  m_reset            = true;
+  m_rest             = Params();
+  m_dabsBeforeStroke = m_mypaintSurface.getDabCount();
 }
 
-void MyPaintToonzBrush::endStroke() {
+void MyPaintToonzBrush::endStroke(bool dabIfNone) {
   if (!m_reset) {
     if (m_interpolation)
       strokeTo(TPointD(m_current.x, m_current.y), m_current.pressure,
                TPointD(m_current.tx, m_current.ty), 0.f);
+    if (dabIfNone && m_mypaintSurface.getDabCount() == m_dabsBeforeStroke)
+      layDabInPlace();
     beginStroke();
   }
+}
+
+// The engine places dabs by the distance the pointer covers, so a stroke
+// that covers too little draws none. For this one step the engine is told to
+// place dabs by time, at a rate that gives a step of 50 ms a single dab. The
+// first step after a new stroke may only place the brush, so steps are given
+// until a dab is drawn.
+void MyPaintToonzBrush::layDabInPlace() {
+  const double stepTime = 0.05;
+  const int maxSteps    = 3;
+  const float perSecond =
+      m_brush.getBaseValue(MYPAINT_BRUSH_SETTING_DABS_PER_SECOND);
+  const float carried = m_brush.getState(MYPAINT_BRUSH_STATE_PARTIAL_DABS);
+  m_brush.setBaseValue(MYPAINT_BRUSH_SETTING_DABS_PER_SECOND,
+                       float((1.001 - carried) / stepTime));
+  for (int step = 0;
+       step < maxSteps && m_mypaintSurface.getDabCount() == m_dabsBeforeStroke;
+       ++step)
+    m_brush.strokeTo(m_mypaintSurface, m_rest.x, m_rest.y, m_rest.pressure,
+                     m_rest.tx, m_rest.ty, stepTime);
+  m_brush.setBaseValue(MYPAINT_BRUSH_SETTING_DABS_PER_SECOND, perSecond);
 }
 
 void MyPaintToonzBrush::strokeTo(const TPointD &position, double pressure,
                                  const TPointD &tilt, double dtime) {
   Params next(position.x, position.y, pressure, tilt.x, tilt.y, 0.0);
+  // A lifted pen reports no pressure: the dab of a click takes the last one.
+  const double touchPressure = pressure > 0.0 ? pressure : m_rest.pressure;
+  m_rest                     = next;
+  m_rest.pressure            = touchPressure;
 
   if (m_reset) {
     m_current  = next;

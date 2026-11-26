@@ -789,7 +789,7 @@ void VectorBrush::insertStroke(const TVectorImageP& vi, TStroke* stroke,
         vi->addStroke(str, true, false);
         break;
       case UnderAll:
-        vi->addStroke(str, true, false);
+        vi->addStroke(str, true, true);
         break;
       case PaletteOrder:
         QSet<int> aboveStyles;

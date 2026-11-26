@@ -446,7 +446,8 @@ void FullColorBrush::Gesture::inputPaintTrackPoint(const TTrackPoint& point,
   s.strokeSegmentRect.empty();
   handler->brush.strokeTo(point.position + rasCenter, pressure, point.tilt,
                           point.time - track.previous().time);
-  if (track.pointsAdded == 1 && track.finished()) handler->brush.endStroke();
+  if (track.pointsAdded == 1 && track.finished())
+    handler->brush.endStroke(true);
 
   // update affected area
   TRect updateRect = s.strokeSegmentRect * ras->getBounds();

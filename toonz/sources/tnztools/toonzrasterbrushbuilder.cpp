@@ -419,7 +419,7 @@ void ToonzRasterBrush::Gesture::inputPaintTrackPoint(const TTrackPoint& point,
     s.strokeSegmentRect.empty();
     handler->brush.strokeTo(fixedPosition + rasCenter, pressure, point.tilt,
                             point.time - track.previous().time);
-    if (lastPoint) handler->brush.endStroke();
+    if (lastPoint) handler->brush.endStroke(true);
 
     // update affected area
     TRect updateRect = s.strokeSegmentRect * ras->getBounds();

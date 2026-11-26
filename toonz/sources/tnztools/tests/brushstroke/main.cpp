@@ -205,6 +205,19 @@ int run(const Options& options) {
       builderFailed = true;
     }
   }
+  bool clickFailed = false;
+  if (QString("raster_click_dab").contains(options.filter)) {
+    ++ran;
+    try {
+      checkRasterClickLaysOneDab(fixture);
+      std::cout << "brushstroke: a click with the raster Brushes lays one dab"
+                << std::endl;
+    } catch (const std::exception& error) {
+      std::cout << "brushstroke: raster_click_dab FAIL: " << error.what()
+                << std::endl;
+      clickFailed = true;
+    }
+  }
   fixture.begin();
   require(ran > 0, "no case matches the filter");
   if (totals.numbersOff)
@@ -215,7 +228,7 @@ int run(const Options& options) {
   std::cout << "brushstroke: " << (caseCount - totals.failed) << " of "
             << caseCount << " cases passed on " << platformKey().toStdString()
             << std::endl;
-  return totals.failed || builderFailed ? 1 : 0;
+  return totals.failed || builderFailed || clickFailed ? 1 : 0;
 }
 
 }  // namespace

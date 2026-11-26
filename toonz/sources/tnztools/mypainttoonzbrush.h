@@ -80,6 +80,7 @@ private:
   RasterController *controller;
   Internal *internal;
   std::shared_ptr<const MyPaintTip> tip;
+  int dabCount = 0;
 
   inline static void readPixel(const void *pixelPtr, float &colorR,
                                float &colorG, float &colorB, float &colorA) {
@@ -127,6 +128,9 @@ public:
                 float &colorB, float &colorA) override;
 
   bool drawDab(const mypaint::Dab &dab) override;
+
+  //! The dabs the brush engine has asked this surface to draw.
+  int getDabCount() const { return dabCount; }
 
   //! Makes the dabs stamp \b tip instead of the round dab. A null tip
   //! restores the round dab.
@@ -181,6 +185,11 @@ private:
   bool m_reset;
   Params m_previous, m_current;
   bool m_interpolation;
+  //! Where the pointer was last, with the last pressure above zero.
+  Params m_rest;
+  int m_dabsBeforeStroke;
+
+  void layDabInPlace();
 
 public:
   MyPaintToonzBrush(const TRaster32P &ras, RasterController &controller,
@@ -188,7 +197,11 @@ public:
   void beginStroke();
   void strokeTo(const TPointD &position, double pressure, const TPointD &tilt,
                 double dtime);
-  void endStroke();
+  //! Ends the stroke. The engine places dabs by the distance the pointer
+  //! covers, so a click, or a move shorter than the spacing of the dabs,
+  //! draws none. With \b dabIfNone such a stroke gets one dab, where the
+  //! pointer came to rest.
+  void endStroke(bool dabIfNone = false);
 
   // colormapped
   void updateDrawing(

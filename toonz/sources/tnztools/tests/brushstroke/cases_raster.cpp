@@ -7,9 +7,13 @@
 #include "toonz/ttileset.h"
 #include "trasterimage.h"
 #include "ttoonzimage.h"
+#include "tundo.h"
 
 #include <QDir>
 #include <QImage>
+#include <QRect>
+
+#include <cstdlib>
 
 namespace brushstroke {
 
@@ -483,6 +487,93 @@ void checkRasterBrushBuildersAlone(Fixture& f) {
       feed(caller.gesture.manager(), samples);
     });
     requireSamePixels(f.image(), TImageP(image.getPointer()), "raster Brush");
+  }
+}
+
+namespace {
+
+// The pixels of a drawing that a click changed, and the box around them.
+struct Mark {
+  int pixels = 0;
+  QRect box;
+};
+
+Mark markOf(const QImage& before, const QImage& after) {
+  require(before.size() == after.size(), "the drawing changed its size");
+  Mark mark;
+  for (int y = 0; y < after.height(); ++y) {
+    const QRgb* a = reinterpret_cast<const QRgb*>(before.constScanLine(y));
+    const QRgb* b = reinterpret_cast<const QRgb*>(after.constScanLine(y));
+    for (int x = 0; x < after.width(); ++x) {
+      if (a[x] == b[x]) continue;
+      ++mark.pixels;
+      mark.box = mark.box.united(QRect(x, y, 1, 1));
+    }
+  }
+  return mark;
+}
+
+struct ClickVariant {
+  const char* name;
+  bool fullColor;
+  double hardness;  // of the Toonz raster Brush
+  bool myPaint;
+};
+
+void setUpClick(Fixture& f, const ClickVariant& variant) {
+  f.begin();
+  if (variant.fullColor) {
+    fullColorBrush(f);
+  } else {
+    toonzBrush(f);
+    f.setNumber("Hardness:", variant.hardness);
+  }
+  if (variant.myPaint) f.setStyle(addMyPaintStyle(f));
+}
+
+std::string sizeOf(const QRect& box) {
+  return std::to_string(box.width()) + "x" + std::to_string(box.height());
+}
+
+}  // namespace
+
+void checkRasterClickLaysOneDab(Fixture& f) {
+  const ClickVariant variants[] = {
+      {"Toonz raster, pencil engine", false, 100, false},
+      {"Toonz raster, blurred engine", false, 50, false},
+      {"Toonz raster, MyPaint style", false, 100, true},
+      {"raster, classic brush", true, 100, false},
+      {"raster, MyPaint style", true, 100, true}};
+  for (const ClickVariant& variant : variants) {
+    const std::string name = variant.name;
+    setUpClick(f, variant);
+    const Record before = snapshot(f);
+    TUndoManager* undo  = TUndoManager::manager();
+    undo->reset();
+    f.play("dot");
+    const Record after = snapshot(f);
+    require(before.images.size() == 1 && after.images.size() == 1,
+            name + ": the level should have one raster drawing");
+
+    const Mark mark = markOf(before.images[0], after.images[0]);
+    require(mark.pixels > 0, name + ": a click paints nothing");
+    // The dot gesture presses and releases at (5, -3): pixel (101, 61) of the
+    // 192 x 128 drawing. One dab is no wider than the largest Size plus the
+    // soft edge or the radius of the MyPaint style.
+    require(mark.box.width() <= 14 && mark.box.height() <= 14,
+            name + ": a click paints more than one dab, " + sizeOf(mark.box));
+    require(std::abs(mark.box.center().x() - 101) <= 3 &&
+                std::abs(mark.box.center().y() - 61) <= 3,
+            name + ": the dab is not where the click was, around (" +
+                std::to_string(mark.box.center().x()) + ", " +
+                std::to_string(mark.box.center().y()) + ")");
+
+    require(undo->getHistoryCount() == 1,
+            name + ": a click should make one undo step");
+    require(undo->undo() && snapshot(f).images == before.images,
+            name + ": undo does not remove the dab");
+    require(undo->redo() && snapshot(f).images == after.images,
+            name + ": redo does not give the dab again");
   }
 }
 
