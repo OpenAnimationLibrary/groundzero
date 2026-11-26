@@ -1195,7 +1195,7 @@
  {
   "id": "fx-matrix-tolerance-margin",
   "file": "ci-scripts/mcp_fx_matrix_cases.py",
-  "find": "return float(math.ceil(value * MARGIN) + 1)",
+  "find": "return min(float(math.ceil(value * MARGIN) + 1), cap)",
   "replace": "return 1000.0",
   "why": "A movie cell states a tolerance from its observed error with a margin, not a broad one.",
   "tests": [

@@ -7,7 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
 from queue import Empty, Queue
@@ -216,6 +216,8 @@ class Worker:
     """
 
     declarations: ClassVar[dict[Path, dict[str, dict[str, Any]]]] = {}
+    # Seconds a call waits for its answer; `patient` raises it for a block of slow calls.
+    call_timeout: float = 30.0
 
     def __init__(
         self,
@@ -232,7 +234,6 @@ class Worker:
         domains: str = "all",
     ) -> None:
         self.sequence = 0
-        self.call_timeout = 30.0
         self.executable = executable
         self.log_path = log
         # The native worker ends itself within 3 s of its input ending; the adapter in front
@@ -283,7 +284,7 @@ class Worker:
             self.responses.put(error)
 
     @contextmanager
-    def patient(self, seconds: float) -> Iterator[None]:
+    def patient(self, seconds: float) -> Generator[None]:
         """Wait up to `seconds` for each call inside the block, for a step that is slow by
         nature (a drawing of 1,600 strokes filled, a 65,536-row inventory) on a busy machine."""
         held, self.call_timeout = self.call_timeout, seconds

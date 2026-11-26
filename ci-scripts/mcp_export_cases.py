@@ -70,9 +70,7 @@ def _expose(
     )
 
 
-def _scene(
-    case: NativeAcceptance, raster: bool = True, frame_rate: float = 24
-) -> dict[str, Any]:
+def _scene(case: NativeAcceptance, raster: bool = True, frame_rate: float = 24) -> dict[str, Any]:
     """A 32 x 32 scene at 24 frames per second: a vector column showing drawing 1 (two
     strokes) on frames 0 and 1 and drawing 2 (one stroke) on frames 2 and 3, its x position
     keyed 0 to 1 inch over the four frames, and a raster column of an imported PNG."""
