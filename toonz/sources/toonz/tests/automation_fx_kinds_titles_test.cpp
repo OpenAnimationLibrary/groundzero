@@ -336,6 +336,9 @@ void styleIndexKind() {
   stored->setValue(L"1,abc");
   requireCode([&] { indexes.stored(); }, "OUT_OF_RANGE",
               "An item the native parser would skip");
+  stored->setValue(L"9-4");
+  requireCode([&] { indexes.stored(); }, "OUT_OF_RANGE",
+              "A stored range that runs downwards");
 }
 
 // Values written through the kinds survive the native preset stream (the

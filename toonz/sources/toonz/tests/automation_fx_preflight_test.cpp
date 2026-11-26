@@ -394,6 +394,46 @@ void macroMemberExtent(Context& context) {
   output(document, nullptr);
   context.removeDocument(document.id);
 }
+// The ino blur's Reference is not admitted (w8-fx-families S9b): fx.connect
+// refuses a link to it before the graph changes, and a render of a graph that
+// holds one anyway (a scene written elsewhere) is refused before any job.
+void refusedReferencePort(Context& context) {
+  auto& document = scene(context, 64, 48);
+  TFx* card      = create(context, document, "colorCardFx");
+  TFx* blur      = create(context, document, "STD_inoBlurFx");
+  call(context, document, "fx.connect",
+       {{"fx_id", document.idForFx(blur)},
+        {"port", "Source"},
+        {"source_fx_id", document.idForFx(card)}});
+  output(document, blur);
+  preflightAutomationRender(document, 64, 48, 0, 0, 1);
+  QJsonObject details;
+  rejects(
+      context,
+      [&] {
+        call(context, document, "fx.connect",
+             {{"fx_id", document.idForFx(blur)},
+              {"port", "Reference"},
+              {"source_fx_id", document.idForFx(card)}});
+      },
+      "PORT_NOT_ADMITTED", &details);
+  require(details.value("port") == "Reference" &&
+              !blur->getInputPort("Reference")->isConnected(),
+          "fx.connect must refuse the Reference port and leave it open");
+  blur->getInputPort("Reference")->setFx(card);
+  rejects(
+      context, [&] { preflightAutomationRender(document, 64, 48, 0, 0, 1); },
+      "fx_preflight_failed", &details);
+  require(details.value("reason") == "port_not_admitted" &&
+              details.value("port") == "Reference" &&
+              details.value("fx_id") == document.idForFx(blur),
+          "A render must name the connected Reference port and refuse it");
+  blur->getInputPort("Reference")->setFx(nullptr);
+  preflightAutomationRender(document, 64, 48, 0, 0, 1);
+  output(document, nullptr);
+  context.removeDocument(document.id);
+}
+
 QJsonObject waitForJob(Context& context, const QString& job) {
   QJsonObject status;
   QEventLoop loop;
@@ -465,5 +505,6 @@ void runAutomationFxPreflightTests(Context& context) {
   flippedPlacement(context);
   extentPreflight(context);
   macroMemberExtent(context);
+  refusedReferencePort(context);
 }
 }  // namespace GroundzeroAutomation

@@ -8402,7 +8402,7 @@
   "id": "colour-exr-selection-subsampled",
   "file": "toonz/sources/toonz/automation_fx_family_colour.cpp",
   "find": "    selectionRefused(parameter, value, \"subsampled\");\n",
-  "replace": "",
+  "replace": "    (void)0;\n",
   "why": "A subsampled EXR channel is refused as a selection.",
   "native": true,
   "tests": [
@@ -9976,7 +9976,8 @@
     "kind": "acceptance",
     "names": [
      "recognizer_unavailable_reasons"
-    ]
+    ],
+    "client": "sdk"
    }
   ]
  },
@@ -10274,6 +10275,12 @@
     "names": [
      "filters_ino_blur_does_not_admit_a_reference"
     ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
    }
   ]
  },
@@ -10385,6 +10392,12 @@
     "kind": "domain",
     "names": [
      "AutomationFxRegistryTests"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
     ]
    }
   ]
@@ -10745,6 +10758,12 @@
     "kind": "acceptance",
     "names": [
      "compositing_catalog_bounds_and_refusals"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
     ]
    }
   ]
