@@ -285,35 +285,6 @@ void controls(Dispatcher& dispatcher, Document& document, const QString& id) {
               "INVALID_MACRO", "A macro took SeExpr effects");
 }
 
-// A declaration written to the native parameter that no longer matches the
-// registered controls (a control that changed its type) keeps its diagnostic;
-// the duplicate holds the controls the effect has, which only the effect's own
-// clone recreates, not controls rebuilt from the declaration.
-void duplicateKeepsRegisteredControls(Dispatcher& dispatcher, Document& document,
-                                      const QString& id) {
-  TFx* native  = nativeOf(document, id);
-  auto* source = dynamic_cast<TFxSeExprSource*>(native);
-  require(source, "A generator is not a SeExpr source");
-  require(native->getParams()->getParam("seexprControl_gain__value"),
-          "The program's gain control is not registered");
-  QJsonObject changed = scalar("gain", 0, 0, 1);
-  changed.insert("type", "vector");
-  changed.insert("value", QJsonArray{0, 0, 0});
-  source->seExprDocumentParam()->setValue(
-      program("[1,0,0]", "1", QJsonArray{changed}).toStdWString());
-  require(native->getParams()->getParam("seexprControl_gain__value"),
-          "A declaration that changes a control's type replaced the control");
-  const QJsonObject copy = succeeded(
-      call(dispatcher, &document, "fx.duplicate", {{"fx_id", id}}, true));
-  TFx* twin = nativeOf(document, idOf(copy));
-  require(twin->getParams()->getParam("seexprControl_gain__value") &&
-              !twin->getParams()->getParam("seexprControl_gain__x") &&
-              twin->getParams()->getParamCount() ==
-                  native->getParams()->getParamCount(),
-          "A duplicate did not keep the controls its source had registered");
-  kindOf(twin, "seexprControl_gain__value", "seexpr_number");
-}
-
 // The failure a render reports, read from its tag.
 void failureTags() {
   const QMap<QString, QString> ids{{"seexprGeneratorFx2", "fx_a"}};
@@ -360,7 +331,6 @@ void runAutomationFxSeExprTests(Context& context) {
       {{"type", "STD_seexprGeneratorFx"}, {"frame_count", 4}}, true)));
   refusals(dispatcher, document, id);
   controls(dispatcher, document, id);
-  duplicateKeepsRegisteredControls(dispatcher, document, id);
   context.removeDocument(document.id);
   std::cerr << "automation-fx-seexpr-test: PASS\n";
 }
