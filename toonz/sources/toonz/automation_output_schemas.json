@@ -122608,7 +122608,8 @@
                         "pli_palettes_not_scanned",
                         "unopened_scenes_outside_scanned_roots",
                         "unconfigured_projects",
-                        "other_machines"
+                        "other_machines",
+                        "identity_not_recorded"
                       ],
                       "type": "string"
                     },
@@ -123050,7 +123051,8 @@
                     "pli_palettes_not_scanned",
                     "unopened_scenes_outside_scanned_roots",
                     "unconfigured_projects",
-                    "other_machines"
+                    "other_machines",
+                    "identity_not_recorded"
                   ],
                   "type": "string"
                 },
@@ -123512,7 +123514,8 @@
                     "pli_palettes_not_scanned",
                     "unopened_scenes_outside_scanned_roots",
                     "unconfigured_projects",
-                    "other_machines"
+                    "other_machines",
+                    "identity_not_recorded"
                   ],
                   "type": "string"
                 },
@@ -123849,7 +123852,8 @@
                     "pli_palettes_not_scanned",
                     "unopened_scenes_outside_scanned_roots",
                     "unconfigured_projects",
-                    "other_machines"
+                    "other_machines",
+                    "identity_not_recorded"
                   ],
                   "type": "string"
                 },
@@ -125801,7 +125805,8 @@
                     "pli_palettes_not_scanned",
                     "unopened_scenes_outside_scanned_roots",
                     "unconfigured_projects",
-                    "other_machines"
+                    "other_machines",
+                    "identity_not_recorded"
                   ],
                   "type": "string"
                 },
