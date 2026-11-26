@@ -81,6 +81,13 @@ void requireQuickStartLines() {
               "startup_timeout_sec = 30\n"
               "tool_timeout_sec = 120",
           "The Codex config block differs from the quick start's");
+  const auto plain = LiveAutomationPanel::setupLines(
+      "groundzero", "/usr/bin/node", {"/opt/gz/cli.js", "--note", "take+2,50%"},
+      false);
+  require(plain.claude ==
+              "claude mcp add --scope user groundzero -- /usr/bin/node "
+              "/opt/gz/cli.js --note take+2,50%",
+          "A word of the quick start's plain characters (, % +) was quoted");
   const auto windows = LiveAutomationPanel::setupLines(
       "groundzero", "C:\\Program Files\\nodejs\\node.exe",
       {"C:\\GZ\\mcp\\dist\\cli.js", "--folder", "D:\\Art \"B\""}, true);
