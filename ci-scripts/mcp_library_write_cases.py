@@ -655,6 +655,49 @@ def library_pose_set_load_refuses_changed_and_damaged_files(case: NativeAcceptan
     case.assertNotEqual(published["file_revision"], file_revision(root / "poses" / "Moves.tposes"))
 
 
+@acceptance_case
+def library_pose_set_naming_a_missing_object_is_refused_and_other_poses_stay(
+    case: NativeAcceptance,
+) -> None:
+    """A pose set that names a stage object the scene lacks is refused by the pose library's
+    admission and the scene's library is restored; a set whose objects exist adds its poses
+    and leaves the scene's other poses as they were (DRW-21 F3)."""
+    root = library_root(case)
+    writer(case, root)
+    source = _poses(case)
+    document = source["document"]
+    case.mutate("pose.capture", document, name="Reach", frame=5)
+    new_set = {"mode": "new", "on_collision": "reject"}
+    narrow = case.mutate("library.pose_set.publish", document, name="Moves", target=new_set)
+    extra = case.mutate("object.create", document, name="Extra", kind="pegbar")["object_id"]
+    _keys(case, document, extra, "x", "inch", f0=0, f5=2)
+    objects = [source["peg"], source["arm"], extra]
+    case.mutate("pose.base.set", document, object_ids=objects, frame=0)
+    case.mutate("pose.capture", document, name="Spread", frame=5)
+    wide = case.mutate("library.pose_set.publish", document, name="Wide", target=new_set)
+    target = _poses(case)
+    mine = target["document"]
+    case.mutate("pose.capture", mine, name="Mine", frame=3)
+    before = _offsets(case, mine)
+    revision = case.success("scene.summary", {"document_id": mine})["revision"]
+    params = {"name": "Wide", "expected_file_revision": wide["file_revision"]}
+    refused = case.failure(
+        "library.pose_set.load",
+        case.write_params(
+            mine, {**params, "collision_policy": "refuse", "base_policy": "keep_scene_base"}
+        ),
+    )
+    case.assertEqual(refused["code"], "invalid_params")
+    case.assertIsInstance(refused["details"]["object"], str)
+    case.assertEqual(_offsets(case, mine), before)
+    case.assertEqual(case.success("scene.summary", {"document_id": mine})["revision"], revision)
+    loaded = _load(case, mine, narrow["file_revision"], collision_policy="refuse")
+    case.assertEqual((loaded["added"], loaded["replaced"], loaded["kept"]), (["Reach"], [], []))
+    after = _offsets(case, mine)
+    case.assertEqual(sorted(after), ["Mine", "Reach"])
+    case.assertEqual(after["Mine"], before["Mine"])
+
+
 def _open_item(case: NativeAcceptance, name: str, pins: dict[str, Any]) -> dict[str, Any]:
     item = {"kind": "template", "name": name, **pins}
     params = {"library_item": item, "project_id": "standalone"}
