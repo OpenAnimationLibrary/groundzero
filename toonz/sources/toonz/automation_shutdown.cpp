@@ -30,10 +30,8 @@ void announceDeadline() {
 #endif
 }
 
-// The OpenMP runtime, which the process loads through OpenCV's OpenBLAS,
-// registers every process in this file to detect a second copy of itself and
-// removes it in its library destructor; ending without destructors would
-// leave it behind in the shared temporary directory.
+}  // namespace
+
 void removeOpenMpRegistration() {
 #ifndef _WIN32
   char path[64];
@@ -42,8 +40,6 @@ void removeOpenMpRegistration() {
   (void)::unlink(path);
 #endif
 }
-
-}  // namespace
 
 void armShutdownDeadline() {
   Clock::rep expected = 0;

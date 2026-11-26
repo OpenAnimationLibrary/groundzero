@@ -6,6 +6,7 @@
 #include "automation_sandbox.h"
 
 #include "automation_helper_launch.h"
+#include "automation_shutdown.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -284,6 +285,8 @@ void enterHelperSandbox() {
     failClosed(SandboxMissingExit, "no sandbox profile was given to this helper");
   const std::string text = profile;
   unsetenv(SandboxProfileVariable);
+  // The profile denies /tmp, so the runtime could not remove it at exit.
+  removeOpenMpRegistration();
   const std::string failure = applyProfile(text.c_str());
   if (!failure.empty())
     failClosed(SandboxFailedExit, QString::fromStdString(failure));
@@ -295,6 +298,8 @@ int runSandboxTrampoline(int argc, char* argv[]) {
   if (!profile || !*profile) trampolineFailure("no sandbox profile was given");
   const std::string text = profile;
   unsetenv(SandboxProfileVariable);
+  // execve() runs no destructors, and the profile denies /tmp afterwards.
+  removeOpenMpRegistration();
   const std::string failure = applyProfile(text.c_str());
   if (!failure.empty()) trampolineFailure(failure);
   std::vector<std::string> entries = fixedEnvironment();
