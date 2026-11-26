@@ -16,10 +16,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_finishing_cases import _preflight_failure
+from mcp_finishing_cases import _artwork, _preflight_failure, _scale_keys
 from mcp_fx_authoring_cases import _close_worker, _graph, _node, _output, _pixels, _reject_unchanged
 from mcp_output_root_cases import _flags, _granted, _roots
 from mcp_particles_cases import PARTICLES, RANDOM_ACCESS, SIZE, _scene, _set
+from mcp_png import decode_png
+from mcp_render_cases import _artifacts, _read
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -29,6 +31,16 @@ ROOT = "particles"
 STALE = "PARTICLE_CACHE_STALE"
 RANGE = {"start_frame": 0, "end_frame": 5}
 SHOWN = 3
+INT32_MAX = 2**31 - 1
+# The formats the installed writers write, which the export's schema offers (Partio's classic
+# binary, ASCII and point cloud writers, with RenderMan points that only write).
+WRITABLE = ("bgeo", "geo", "pdb", "ptc", "prt", "pda", "pdc", "bin", "rib")
+# How long the source's exposure is in the placement case, and the placement it is given.
+EXPOSED = 9
+PLACEMENT = (
+    ("x", "inch", ((0, 0.04), (8, -0.02))),
+    ("rotation", "degree", ((0, 0), (8, 30))),
+)
 
 
 def _bake(case: NativeAcceptance, document: str, node: str, **extra: Any) -> dict[str, Any]:
@@ -251,4 +263,290 @@ def particles_export_lossy_refused_and_published(case: NativeAcceptance) -> None
             digest = hashlib.sha256((root / "take" / row["path"]).read_bytes()).hexdigest()
             case.assertEqual(row["sha256"], digest, row["path"])
             case.assertEqual(row["role"], "particles", row["path"])
+    _close_worker(case)
+
+
+def _package(case: NativeAcceptance, record: dict[str, Any]) -> Path:
+    """The package folder in the private directory of a finished bake or export job."""
+    return case.workspace / record["outputs"]["directory"] / "package"
+
+
+def _baked_ids(case: NativeAcceptance, bake: dict[str, Any]) -> dict[int, list[int]]:
+    """The ids of the particles each baked frame drew, from the frame's own draw record."""
+    frames = _package(case, bake) / "frames"
+    ids = {}
+    for frame in range(RANGE["start_frame"], RANGE["end_frame"] + 1):
+        record = json.loads((frames / f"{frame:08d}.draws.json").read_text(encoding="utf-8"))
+        ids[frame] = sorted(int(draw["id"]) for draw in record["draws"])
+    return ids
+
+
+def _pda(case: NativeAcceptance, path: Path) -> tuple[list[str], list[int]]:
+    """The attribute names of an exported ASCII particle frame and the ids of its particles."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    names = lines[lines.index("ATTRIBUTES") + 1].split()
+    kinds = lines[lines.index("TYPES") + 1].split()
+    case.assertIn("id", names, path.name)
+    column = sum(3 if kind == "V" else 1 for kind in kinds[: names.index("id")])
+    rows = [row.split() for row in lines[lines.index("BEGIN DATA") + 1 :] if row.strip()]
+    return names, sorted(int(float(row[column])) for row in rows)
+
+
+def _column_of(case: NativeAcceptance, document: str, effect: str) -> str:
+    graph = _graph(case, document)["effects"]
+    return next(entry["column_id"] for entry in graph if entry["fx_id"] == effect)
+
+
+def _exposure(case: NativeAcceptance, document: str, column: str) -> list[bool]:
+    """Whether each of the first rows of a column is empty."""
+    window = {"document_id": document, "column_id": column, "start_frame": 0}
+    cells = case.success("column.cells", {**window, "length": EXPOSED + 3})["cells"]
+    return [cell["empty"] for cell in cells]
+
+
+def _sample(
+    case: NativeAcceptance, document: str, object_id: str, channel: str, unit: str
+) -> list[float]:
+    """A placement channel at a few frames."""
+    target = {"object_id": object_id, "channel": channel, "unit": unit}
+    result = case.success(
+        "animation.sample", {"document_id": document, **target, "frames": [0, 2, 4, 8]}
+    )
+    return [value["value"] for value in result["values"]]
+
+
+@acceptance_case
+def particles_export_keeps_particle_ids_and_motion(case: NativeAcceptance) -> None:
+    """The ids a bake drew are the ids of the exported frames, and an export holds no artwork.
+
+    Each baked frame records the birth id of every particle it drew; the export of the cache as
+    an ASCII particle database must list the same ids, unique and inside the 32-bit range its
+    format keeps, with the velocity attribute (C1, C4).
+    """
+    document, node, _artwork = _ready(case)
+    bake = _bake(case, document, node)
+    baked = _baked_ids(case, bake)
+    case.assertTrue(baked[RANGE["end_frame"]], "The bake recorded no particle")
+    for frame, ids in baked.items():
+        case.assertEqual(len(set(ids)), len(ids), frame)
+        case.assertTrue(all(0 <= identity <= INT32_MAX for identity in ids), frame)
+    resource = _replaced(case, document, node, bake["job_id"])["resource_id"]
+    started = case.mutate(
+        "particles.cache.export", document, resource_id=resource, format="pda", allow_lossy=True
+    )
+    exported = case.wait_job(started["job_id"])
+    case.assertEqual(exported["status"], "completed", exported)
+    package = _package(case, exported)
+    for frame, ids in baked.items():
+        names, found = _pda(case, package / "frames" / f"{frame:06d}.pda")
+        case.assertEqual(found, ids, frame)
+        case.assertIn("velocity", names, frame)
+    manifest = json.loads((package / "cache.otpc").read_text(encoding="utf-8"))
+    case.assertEqual(manifest["artwork"], [])
+    case.assertNotIn("native", manifest["extra"])
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_export_offers_only_formats_the_writers_write(case: NativeAcceptance) -> None:
+    """A read-only, a modern BGEO or an unknown format and any compression never start a job.
+
+    The export's schema lists the formats the installed writers write and has no compression
+    field, so the handler's own unsupported_format never needs to answer: the schema refuses
+    first, through the worker and the client alike (C1, F2).
+    """
+    document, node, _artwork = _ready(case)
+    resource = _replaced(case, document, node, _bake(case, document, node)["job_id"])["resource_id"]
+    tools = {tool["name"]: tool for tool in case.capabilities()["tools"]}
+    offered = tools["particles.cache.export"]["inputSchema"]["properties"]["format"]["enum"]
+    case.assertEqual(sorted(offered), sorted(WRITABLE))
+    for format_name in ("mc", "pts", "bgeo.sc", "bgeo.gz", "xyz"):
+        request = {"resource_id": resource, "format": format_name}
+        with case.subTest(format=format_name):
+            case.schema_failure("particles.cache.export", case.write_params(document, request))
+    request = {"resource_id": resource, "format": "pda", "compression": "gzip"}
+    case.schema_failure("particles.cache.export", case.write_params(document, request))
+    case.assertEqual(case.success("job.list", {"kind": "particle_export"})["total"], 0)
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_replace_keeps_exposure_and_placement(case: NativeAcceptance) -> None:
+    """The cache has the source's exposure and the source's placement animation (C3)."""
+    document, _object, artwork = _artwork(case)
+    node = case.mutate("fx.create", document, type=PARTICLES, frame_count=EXPOSED)["fx_id"]
+    case.mutate("fx.connect", document, fx_id=node, port="Texture1", source_fx_id=artwork)
+    _output(case, document, node)
+    _set(case, document, node, RANDOM_ACCESS)
+    source = _column_of(case, document, node)
+    placed = case.mutate("column.update", document, column_id=source, preview_visible=True)
+    for channel, unit, keys in PLACEMENT:
+        frames = [
+            {"frame": frame, "value": value, "interpolation": "linear"} for frame, value in keys
+        ]
+        case.mutate(
+            "animation.set_keys",
+            document,
+            object_id=placed["object_id"],
+            channel=channel,
+            unit=unit,
+            keys=frames,
+        )
+    replaced = _replaced(case, document, node, _bake(case, document, node)["job_id"])
+    cache = _column_of(case, document, replaced["cache_fx_id"])
+    moved = case.mutate("column.update", document, column_id=cache, preview_visible=True)
+    expected = [False] * EXPOSED + [True] * 3
+    case.assertEqual(_exposure(case, document, source), expected)
+    case.assertEqual(_exposure(case, document, cache), expected)
+    for channel, unit, _keys in PLACEMENT:
+        mine = _sample(case, document, placed["object_id"], channel, unit)
+        case.assertTrue(any(mine), channel)
+        case.assertEqual(_sample(case, document, moved["object_id"], channel, unit), mine, channel)
+    _close_worker(case)
+
+
+def _shape(case: NativeAcceptance, document: str) -> dict[str, Any]:
+    """Each effect's type, switches and connections, without the handles' revision."""
+    shape = {}
+    for entry in _graph(case, document)["effects"]:
+        ports = [(port["name"], port["source_fx_id"]) for port in entry["ports"]]
+        shape[entry["fx_id"]] = (entry["type"], entry["enabled"], entry["terminal"], ports)
+    return shape
+
+
+@acceptance_case
+def particles_replace_is_undone_by_inverse_operations(case: NativeAcceptance) -> None:
+    """Enable the node, route the output to it, delete the cache and its resource: as before.
+
+    The detached worker keeps no history, so the way back from a replacement is a sequence of
+    operations; it must restore the graph and the pixels the node gave (C3).
+    """
+    document, node, _artwork, _column = _scene(case, RANDOM_ACCESS)
+    before = _shape(case, document)
+    shown = _pixels(case, document, SHOWN)
+    case.assertTrue(any(pixel[3] for pixel in shown), "The node drew no particles")
+    replaced = _replaced(case, document, node, _bake(case, document, node)["job_id"])
+    case.assertNotEqual(_shape(case, document), before)
+    case.mutate("fx.enabled.set", document, fx_id=node, enabled=True)
+    _output(case, document, node)
+    case.mutate("fx.delete", document, fx_id=replaced["cache_fx_id"])
+    wanted = before[node][2]
+    if _node(case, document, node)["terminal"] != wanted:
+        case.mutate("fx.terminal.set", document, fx_id=node, enabled=wanted)
+    removed = case.mutate("resource.remove", document, resource_id=replaced["resource_id"])
+    case.assertEqual(removed["removed"], replaced["resource_id"])
+    case.assertEqual(_shape(case, document), before)
+    case.assertEqual(case.success("resource.list", {"document_id": document})["resources"], [])
+    case.assertEqual(_pixels(case, document, SHOWN), shown)
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_cache_summary_reports_motion_appearance_and_artwork(case: NativeAcceptance) -> None:
+    """A baked cache lists its frames and says it holds motion, baked appearance and artwork.
+
+    The resource's summary reads the package: every frame ok, the velocity attribute, the native
+    draw records and the sprites and records the manifest names, the digest of the node it was
+    baked from. A package saved with it reopens with the resource verified (C4).
+    """
+    document, node, _artwork = _ready(case)
+    bake = _bake(case, document, node)
+    replaced = _replaced(case, document, node, bake["job_id"])
+    full = {"document_id": document, "resource_id": replaced["resource_id"], "detail": "full"}
+    summary = case.success("resource.list", full)["detail"]["summary"]
+    frames = [(entry["frame"], entry["status"]) for entry in summary["frames"]]
+    case.assertEqual(frames, [(frame, "ok") for frame in range(RANGE["end_frame"] + 1)])
+    case.assertEqual((summary["first_frame"], summary["last_frame"]), (0, RANGE["end_frame"]))
+    case.assertEqual(summary["fps"], 24)
+    case.assertIs(summary["motion"], True)
+    case.assertIs(summary["baked_appearance"], True)
+    sprites = list((_package(case, bake) / "artwork").glob("*.otsprite"))
+    case.assertTrue(sprites, "The bake wrote no sprite")
+    case.assertEqual(summary["artwork"], len(sprites) + len(frames))
+    case.assertEqual(summary["source"]["digest"], bake["particle_cache"]["source_digest"])
+    case.assertTrue(summary["source"]["fx_id"])
+    rows = case.success("resource.list", {"document_id": document})["resources"]
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "cache-pkg"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    checked = case.success("resource.list", {"document_id": reopened, "verify": True})
+    case.assertEqual(
+        [(row["resource_id"], row["sha256"], row["status"]) for row in checked["resources"]],
+        [(row["resource_id"], row["sha256"], "ok") for row in rows],
+    )
+    case.assertIn(CACHE, {entry["type"] for entry in _graph(case, reopened)["effects"]})
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_bake_refuses_a_singular_transform(case: NativeAcceptance) -> None:
+    """A node whose placement is singular is refused before a job; at scale 1 it bakes (F4)."""
+    document, node, _artwork = _ready(case)
+    column = _column_of(case, document, node)
+    placed = case.mutate("column.update", document, column_id=column, preview_visible=True)
+    _scale_keys(case, document, placed["object_id"], "scale", ((0, 0),))
+    request = {"fx_id": node, "width": SIZE, "height": SIZE, **RANGE}
+    details = _preflight_failure(case, document, "particles.bake.submit", request)
+    case.assertEqual(
+        (details["reason"], details["fx_id"], details["frame"]), ("singular_transform", node, 0)
+    )
+    case.assertLess(abs(details["determinant"]), 1e-6)
+    _scale_keys(case, document, placed["object_id"], "scale", ((0, 1),))
+    case.assertEqual(_bake(case, document, node)["status"], "completed")
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_bake_and_replace_refuse_macro_sources(case: NativeAcceptance) -> None:
+    """A particle node cannot join a macro, and a macro or its member is no source (F4).
+
+    Macros hold over, Blur and Glow effects only, so no particle node is ever macro-internal;
+    the macro itself is not a particle node and its members' handles are retired.
+    """
+    document, node, artwork, _column = _scene(case, RANDOM_ACCESS)
+    blur = case.mutate("fx.create", document, type="STD_blurFx", name="Blur")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=blur, port="Source", source_fx_id=artwork)
+    glow = case.mutate("fx.create", document, type="STD_glowFx", name="Glow")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=glow, port="Source", source_fx_id=blur)
+    over = case.mutate("fx.create", document, type="overFx", name="Over")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=over, port="Source1", source_fx_id=node)
+    members = case.write_params(document, {"fx_ids": [node, over], "name": "Particles"})
+    case.assertEqual(case.failure("fx.macro.create", members)["code"], "INVALID_MACRO")
+    macro = case.mutate("fx.macro.create", document, fx_ids=[blur, glow], name="Grouped")
+    macro_id = macro["node"]["fx_id"]
+    graph = _graph(case, document)
+    revision = case.revisions[document]
+    bake = {"width": SIZE, "height": SIZE, **RANGE}
+    for source, code in ((macro_id, "UNSUPPORTED_FX"), (blur, "invalid_handle")):
+        with case.subTest(source=source, code=code):
+            request = case.write_params(document, {"fx_id": source, **bake})
+            case.assertEqual(case.failure("particles.bake.submit", request)["code"], code)
+            request = case.write_params(document, {"fx_id": source, "job_id": "job_unused"})
+            case.assertEqual(case.failure("particles.cache.replace", request)["code"], code)
+    case.assertEqual(_graph(case, document), graph)
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_cache_replays_on_another_viewport(case: NativeAcceptance) -> None:
+    """A cache baked for a 32 pixel camera renders at 16 and at 64 pixels and draws particles (F4).
+
+    The bake records camera bounds only; the replay is placed by the render's own affine, so
+    a viewport of another size is neither refused nor empty.
+    """
+    document, node, _artwork = _ready(case)
+    _replaced(case, document, node, _bake(case, document, node)["job_id"])
+    for side in (SIZE // 2, SIZE * 2):
+        job = case.mutate(
+            "render.submit",
+            document,
+            start_frame=SHOWN,
+            end_frame=SHOWN,
+            step=1,
+            width=side,
+            height=side,
+        )
+        width, height, pixels = decode_png(_read(case, _artifacts(case, job)[0])[1])
+        case.assertEqual((width, height), (side, side))
+        case.assertTrue(any(pixel[3] for pixel in pixels), f"No particle at {side} pixels")
     _close_worker(case)

@@ -555,6 +555,113 @@ def refresh_failure_keeps_previous(case: NativeAcceptance) -> None:
 
 
 @acceptance_case
+def refresh_failure_leaves_the_shown_member_unchanged(case: NativeAcceptance) -> None:
+    """A refresh that fails changes nothing reference.list shows (PRD-14 #3).
+
+    There is no cancel: intake.refresh is one synchronous call, applied whole or refused whole,
+    so the failure is the only way a refresh ends without a new manifest.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("Shown")
+    source = case.inputs / "refresh-shown"
+    _files(source, {"shot.0001.png": 10, "shot.0002.png": 20, "shot.0003.png": 30})
+    imported = _reference(
+        case,
+        document,
+        source_directory=str(source),
+        sequence_prefix="shot",
+        sequence_extension="png",
+        name="Shot",
+    )
+    level = imported["level"]["level_id"]
+    before = _references(case, document)
+    row = before["references"][0]
+    case.assertEqual(row["column_id"], imported["exposure"]["column_id"])
+    case.assertEqual(row["shown"][0]["drawing_id"], FIRST)
+    good = png(size=(4, 4), shade=99, density=None)
+    _write(source / "shot.0001.png", good)
+    _write(source / "shot.0002.png", good[: len(good) * 6 // 10])
+    request = case.write_params(document, {"level_id": level, "removed_policy": "drop"})
+    case.handler_failure("intake.refresh", request, "invalid_asset")
+    after = _references(case, document)
+    case.assertEqual(after["references"], before["references"])
+    case.assertEqual(after["total"], before["total"])
+
+
+@acceptance_case
+def refresh_from_a_stale_revision_is_refused_after_a_first_refresh(case: NativeAcceptance) -> None:
+    """Two refreshes of one level from one reading: the second is revision_conflict (PRD-14 F4).
+
+    The first refresh moves the revision; the second quotes the revision both read, is refused
+    and leaves the level as the first made it.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("Twice")
+    source = case.inputs / "refresh-twice"
+    level = _sequence_level(case, document, source)
+    changed = _write(source / "shot.0002.png", png(size=(4, 4), shade=99, density=None))
+    read = case.revisions[document]
+    first = _refresh(case, document, level, "drop")
+    case.assertEqual(first["outcome"], "refreshed")
+    case.assertNotEqual(case.revisions[document], read)
+    second = {
+        "document_id": document,
+        "expected_revision": read,
+        "operation_id": "refresh-from-the-same-reading",
+        "level_id": level,
+        "removed_policy": "drop",
+    }
+    case.handler_failure("intake.refresh", second, "revision_conflict")
+    record = _provenance(case, document, level)
+    case.assertEqual(record["copies"], 3)
+    sha = {row["name"]: row["sha256"] for row in record["sources"]}
+    case.assertEqual(sha["shot.0002.png"], changed)
+    case.assertEqual(_refresh(case, document, level, "drop")["outcome"], "unchanged")
+
+
+@acceptance_case(
+    worker_only="needs --test-write-fault intake:manifest_moving, which the adapter never passes"
+)
+def refresh_moving_manifest_conflict(case: NativeAcceptance) -> None:
+    """A manifest that never holds still makes intake.refresh revision_conflict (PRD-14 F4).
+
+    The fault is armed for the write named refresh-moving only, so the import that made the
+    level read its manifest once and a refresh under another name finds it unchanged.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    from mcp_failure_cases import _fault_worker
+
+    _fault_worker(
+        case,
+        "refresh-moving",
+        "--test-write-fault",
+        "intake:manifest_moving",
+        "--test-fault-operation",
+        "refresh-moving",
+    )
+    document = case.create("Moving refresh")
+    source = case.inputs / "moving-refresh"
+    _snapshot(source, BOARD)
+    level = _board_import(case, document, source)["level"]["level_id"]
+    case.assertEqual(_refresh(case, document, level, "drop")["outcome"], "unchanged")
+    request = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        "operation_id": "refresh-moving",
+        "level_id": level,
+        "removed_policy": "drop",
+    }
+    error = case.handler_failure("intake.refresh", request, "revision_conflict")
+    case.assertEqual(error["details"]["reason"], "manifest_moving")
+
+
+@acceptance_case
 def absent_source_changes_nothing(case: NativeAcceptance) -> None:
     """A source folder that is gone is not_found; a linked level has nothing to refresh (F5).
 

@@ -232,6 +232,10 @@ when the user play a single level and hence the audio behind..*/
 #ifdef BUILD_UI_PORT_TESTS
   //! Cells allocated by getCell(), so tests can show a caller never uses it.
   static int allocatedCellCount();
+
+  //! While hidden, the sound columns find no audio output device, as on a
+  //! machine without one: getOverallSoundTrack() throws the NoDevice error.
+  static void hideOutputDevice(bool hidden);
 #endif
 
 protected:
