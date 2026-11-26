@@ -38,7 +38,7 @@ from mcp_fx_authoring_cases import (
     _wired_effect,
     preset_value,
 )
-from mcp_fx_matrix import admitted_types, load_data
+from mcp_fx_matrix import TOLERANCE_CAPS, admitted_types, load_data
 from mcp_movie_cases import _binary, _frame_sync_args
 from mcp_png import Pixel, decode_png
 from mcp_titles_palette_cases import PALETTE, _toonz_source
@@ -68,8 +68,9 @@ HOST = {"darwin": "macOS", "linux": "Linux", "win32": "Windows"}
 PNG_TOLERANCE = {"max_color": 0, "max_alpha": 0, "differing_pixels": 0, "why": ""}
 MP4_WHY = (
     "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code "
-    "value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error "
-    "the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+    "value, never above the format's cap; the largest of 16 pixel blocks bounds a misplaced or "
+    "missing effect, the mean error the whole frame; the decoded bytes must equal the stored "
+    "decode (determinism only)"
 )
 
 
@@ -332,14 +333,16 @@ def measure(
 
 
 def movie_tolerance(measured: dict[str, Any]) -> dict[str, Any]:
-    """The tolerance a recorded movie cell states: the observed error with its margin."""
+    """The tolerance a recorded movie cell states: the observed error with its margin, at most the
+    format's cap (an error above the cap makes the cell fail instead of widening it)."""
+    caps = TOLERANCE_CAPS["mp4"]
 
-    def bound(value: float) -> float:
-        return float(math.ceil(value * MARGIN) + 1)
+    def bound(value: float, cap: float) -> float:
+        return min(float(math.ceil(value * MARGIN) + 1), cap)
 
     return {
-        "block_error": bound(measured["block_error"]),
-        "mean_error": bound(measured["mean_error"]),
+        "block_error": bound(measured["block_error"], caps["block_error"]),
+        "mean_error": bound(measured["mean_error"], caps["mean_error"]),
         "decoded_differing_bytes": 0,
         "why": MP4_WHY,
     }

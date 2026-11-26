@@ -28,7 +28,7 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 120 | 0 | 12 | 0 | 460 | 28 | macOS-20261121-210101 |
+| macOS | incomplete | 247 | 0 | 49 | 0 | 296 | 0 | macOS-20261126-003313 |
 | Linux | incomplete | 0 | 0 | 0 | 0 | 592 | 0 | none |
 | Windows | incomplete | 0 | 0 | 0 | 0 | 592 | 0 | none |
 
@@ -46,7 +46,7 @@ otherwise. A run on one platform is no evidence about another.
 | FX type | png_sequence / macOS | png_sequence / Linux | png_sequence / Windows | mp4 / macOS | mp4 / Linux | mp4 / Windows | exr_half / macOS | exr_half / Linux | exr_half / Windows | exr_float / macOS | exr_float / Linux | exr_float / Windows |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `colorCardFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `overFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `overFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_iwa_LinearGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_radialGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_blurFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -54,7 +54,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_brightContFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_hsvScaleFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `multFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `screenFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `screenFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `inFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `outFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `invertFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -97,8 +97,8 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_dotScreenFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_motionLinesFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_burstLinesFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_iwa_TextFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_iwa_TimeCodeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_TextFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_TimeCodeFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_diamondGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_squareGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_multiLinearGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -112,87 +112,87 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_paletteFilterFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_lut3DBakeFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_openExrAovFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_referenceColorMatchFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `checkBoardFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_fourPointsGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inopnCloudsFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_iwa_FractalNoiseFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_kaleidoFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_alphaDistanceGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_warpFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_rippleFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_randomWaveFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_linearWaveFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_perlinNoiseFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celDirectionalBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celRadialBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoAddFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoColorBurnFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoColorDodgeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoCrossDissolveFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoDarkenFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoDarkerColorFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoDivideFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoHardLightFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoHardMixFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoLightenFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoLighterColorFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoLinearBurnFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoLinearDodgeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoLinearLightFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoMultiplyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoOverFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoOverlayFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoPinLightFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoScreenFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoSoftLightFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoSubtractFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoVividLightFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `addFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `atopFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `colorBurnFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `colorDodgeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `maxFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `minFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `subFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_seexprGeneratorFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_seexprColorFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoChannelSelectorFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoDensityFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoLevelMasterFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoLevelrgbaFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoMaxMinFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoMedianFilterFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoMedianFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoMotionBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoNegateFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inoWarphvFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inohlsAddFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inohlsAdjustFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inohsvAddFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_inohsvAdjustFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_autoMatteFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_colorEmbossFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_colourScriptFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_cornerPinFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_edgeExtendFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_fadeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_hsvKeyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_iwa_DirectionalBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_iwa_RainbowFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_iwa_SpectrumFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_localTransparencyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_multiToneFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_nothingFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_rgbKeyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_rgbmCutFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_rgbmFadeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_rgbmScaleFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_tileFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_toneHighlightFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_particlesFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_particleCacheFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_referenceColorMatchFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `checkBoardFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_fourPointsGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inopnCloudsFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_FractalNoiseFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_kaleidoFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_alphaDistanceGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_warpFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rippleFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_randomWaveFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_linearWaveFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_perlinNoiseFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celDirectionalBlurFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celRadialBlurFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoAddFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoColorBurnFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoColorDodgeFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoCrossDissolveFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoDarkenFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoDarkerColorFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoDivideFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoHardLightFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoHardMixFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLightenFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLighterColorFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLinearBurnFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLinearDodgeFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLinearLightFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMultiplyFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoOverFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoOverlayFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoPinLightFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoScreenFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoSoftLightFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoSubtractFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoVividLightFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `addFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `atopFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `colorBurnFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `colorDodgeFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `maxFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `minFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `subFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_seexprGeneratorFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_seexprColorFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoBlurFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoChannelSelectorFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoDensityFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLevelMasterFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLevelrgbaFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMaxMinFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMedianFilterFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMedianFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMotionBlurFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoNegateFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoWarphvFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inohlsAddFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inohlsAdjustFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inohsvAddFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inohsvAdjustFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_autoMatteFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_colorEmbossFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_colourScriptFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_cornerPinFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_edgeExtendFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_fadeFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_hsvKeyFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_DirectionalBlurFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_RainbowFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_SpectrumFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_localTransparencyFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_multiToneFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_nothingFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rgbKeyFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rgbmCutFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rgbmFadeFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rgbmScaleFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_tileFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_toneHighlightFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_particlesFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_particleCacheFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -201,7 +201,7 @@ otherwise. A run on one platform is no evidence about another.
 | `colorCardFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `colorCardFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.667, block_error 0.667, max_error 1, decoded_differing_bytes 0 |
 | `overFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `overFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.38, block_error 3.416, max_error 51, decoded_differing_bytes 0 |
+| `overFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.38, block_error 3.416, max_error 51, decoded_differing_bytes 0 |
 | `STD_iwa_LinearGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_iwa_LinearGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.78, block_error 1.348, max_error 6, decoded_differing_bytes 0 |
 | `STD_radialGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -217,7 +217,7 @@ otherwise. A run on one platform is no evidence about another.
 | `multFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `multFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.086, block_error 3.812, max_error 48, decoded_differing_bytes 0 |
 | `screenFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `screenFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.207, block_error 3.368, max_error 54, decoded_differing_bytes 0 |
+| `screenFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.207, block_error 3.368, max_error 54, decoded_differing_bytes 0 |
 | `inFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `inFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.703, block_error 3.666, max_error 71, decoded_differing_bytes 0 |
 | `outFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -302,6 +302,10 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_motionLinesFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
 | `STD_burstLinesFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_burstLinesFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_iwa_TextFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_iwa_TextFx` | mp4 | macOS | passed | block_error 4.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.324, block_error 1.852, max_error 62, decoded_differing_bytes 0 |
+| `STD_iwa_TimeCodeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_iwa_TimeCodeFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
 | `STD_diamondGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_diamondGradientFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.512, block_error 0.715, max_error 3, decoded_differing_bytes 0 |
 | `STD_squareGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -329,7 +333,167 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_openExrAovFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_openExrAovFx` | mp4 | macOS | passed | block_error 5.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.708, block_error 2.677, max_error 50, decoded_differing_bytes 0 |
 | `STD_referenceColorMatchFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_referenceColorMatchFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.548, block_error 3.494, max_error 55, decoded_differing_bytes 0 |
+| `STD_referenceColorMatchFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.548, block_error 3.494, max_error 55, decoded_differing_bytes 0 |
+| `checkBoardFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `checkBoardFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.698, block_error 1.41, max_error 17, decoded_differing_bytes 0 |
+| `STD_fourPointsGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_fourPointsGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.524, block_error 0.914, max_error 4, decoded_differing_bytes 0 |
+| `STD_inopnCloudsFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inopnCloudsFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.463, block_error 0.645, max_error 3, decoded_differing_bytes 0 |
+| `STD_iwa_FractalNoiseFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_iwa_FractalNoiseFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.343, block_error 0.977, max_error 2, decoded_differing_bytes 0 |
+| `STD_kaleidoFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_kaleidoFx` | mp4 | macOS | passed | block_error 5.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.695, block_error 3.178, max_error 55, decoded_differing_bytes 0 |
+| `STD_alphaDistanceGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_alphaDistanceGradientFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.37, block_error 2.934, max_error 28, decoded_differing_bytes 0 |
+| `STD_warpFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_warpFx` | mp4 | macOS | passed | block_error 8.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.425, block_error 5.213, max_error 101, decoded_differing_bytes 0 |
+| `STD_rippleFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_rippleFx` | mp4 | macOS | passed | block_error 7.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 2.059, block_error 4.74, max_error 84, decoded_differing_bytes 0 |
+| `STD_randomWaveFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_randomWaveFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.731, block_error 3.91, max_error 72, decoded_differing_bytes 0 |
+| `STD_linearWaveFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_linearWaveFx` | mp4 | macOS | unverified | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.595, block_error 4.177, max_error 72, decoded_differing_bytes 0 |
+| `STD_perlinNoiseFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_perlinNoiseFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.929, block_error 4.2, max_error 87, decoded_differing_bytes 0 |
+| `STD_celDirectionalBlurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celDirectionalBlurFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.237, block_error 3.298, max_error 37, decoded_differing_bytes 0 |
+| `STD_celRadialBlurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celRadialBlurFx` | mp4 | macOS | passed | block_error 7.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.887, block_error 4.228, max_error 42, decoded_differing_bytes 0 |
+| `STD_inoAddFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoAddFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.507, block_error 3.603, max_error 71, decoded_differing_bytes 0 |
+| `STD_inoColorBurnFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoColorBurnFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.545, block_error 3.54, max_error 63, decoded_differing_bytes 0 |
+| `STD_inoColorDodgeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoColorDodgeFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.516, block_error 3.711, max_error 67, decoded_differing_bytes 0 |
+| `STD_inoCrossDissolveFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoCrossDissolveFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.399, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
+| `STD_inoDarkenFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoDarkenFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.371, block_error 3.394, max_error 46, decoded_differing_bytes 0 |
+| `STD_inoDarkerColorFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoDarkerColorFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.371, block_error 3.394, max_error 46, decoded_differing_bytes 0 |
+| `STD_inoDivideFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoDivideFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.386, block_error 2.773, max_error 39, decoded_differing_bytes 0 |
+| `STD_inoHardLightFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoHardLightFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.428, block_error 3.467, max_error 72, decoded_differing_bytes 0 |
+| `STD_inoHardMixFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoHardMixFx` | mp4 | macOS | unverified | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.185, block_error 2.704, max_error 111, decoded_differing_bytes 0 |
+| `STD_inoLightenFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoLightenFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.371, block_error 3.394, max_error 46, decoded_differing_bytes 0 |
+| `STD_inoLighterColorFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoLighterColorFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.371, block_error 3.394, max_error 46, decoded_differing_bytes 0 |
+| `STD_inoLinearBurnFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoLinearBurnFx` | mp4 | macOS | unverified | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.537, block_error 4.149, max_error 58, decoded_differing_bytes 0 |
+| `STD_inoLinearDodgeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoLinearDodgeFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.509, block_error 3.733, max_error 80, decoded_differing_bytes 0 |
+| `STD_inoLinearLightFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoLinearLightFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.505, block_error 3.688, max_error 77, decoded_differing_bytes 0 |
+| `STD_inoMultiplyFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoMultiplyFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.53, block_error 3.371, max_error 57, decoded_differing_bytes 0 |
+| `STD_inoOverFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoOverFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.371, block_error 3.394, max_error 46, decoded_differing_bytes 0 |
+| `STD_inoOverlayFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoOverlayFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.428, block_error 3.467, max_error 72, decoded_differing_bytes 0 |
+| `STD_inoPinLightFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoPinLightFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.515, block_error 3.482, max_error 51, decoded_differing_bytes 0 |
+| `STD_inoScreenFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoScreenFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.481, block_error 3.417, max_error 68, decoded_differing_bytes 0 |
+| `STD_inoSoftLightFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoSoftLightFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.498, block_error 3.585, max_error 54, decoded_differing_bytes 0 |
+| `STD_inoSubtractFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoSubtractFx` | mp4 | macOS | passed | block_error 4.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.799, block_error 2.187, max_error 41, decoded_differing_bytes 0 |
+| `STD_inoVividLightFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoVividLightFx` | mp4 | macOS | unverified | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.58, block_error 4.074, max_error 69, decoded_differing_bytes 0 |
+| `addFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `addFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.386, block_error 3.571, max_error 75, decoded_differing_bytes 0 |
+| `atopFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `atopFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.519, block_error 3.432, max_error 50, decoded_differing_bytes 0 |
+| `colorBurnFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `colorBurnFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.504, block_error 3.185, max_error 72, decoded_differing_bytes 0 |
+| `colorDodgeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `colorDodgeFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.042, block_error 3.36, max_error 121, decoded_differing_bytes 0 |
+| `maxFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `maxFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.399, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
+| `minFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `minFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.399, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
+| `subFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `subFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_seexprGeneratorFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_seexprGeneratorFx` | mp4 | macOS | passed | block_error 3.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.957, block_error 1.269, max_error 5, decoded_differing_bytes 0 |
+| `STD_seexprColorFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_seexprColorFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.399, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
+| `STD_inoBlurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoBlurFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.573, block_error 3.531, max_error 31, decoded_differing_bytes 0 |
+| `STD_inoChannelSelectorFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoChannelSelectorFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.434, block_error 3.446, max_error 49, decoded_differing_bytes 0 |
+| `STD_inoDensityFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoDensityFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.224, block_error 3.296, max_error 48, decoded_differing_bytes 0 |
+| `STD_inoLevelMasterFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoLevelMasterFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.509, block_error 3.539, max_error 47, decoded_differing_bytes 0 |
+| `STD_inoLevelrgbaFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoLevelrgbaFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.349, block_error 3.51, max_error 48, decoded_differing_bytes 0 |
+| `STD_inoMaxMinFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoMaxMinFx` | mp4 | macOS | passed | block_error 9.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.54, block_error 5.664, max_error 112, decoded_differing_bytes 0 |
+| `STD_inoMedianFilterFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoMedianFilterFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.381, block_error 1.234, max_error 30, decoded_differing_bytes 0 |
+| `STD_inoMedianFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoMedianFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.589, block_error 3.609, max_error 73, decoded_differing_bytes 0 |
+| `STD_inoMotionBlurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoMotionBlurFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.574, block_error 3.29, max_error 33, decoded_differing_bytes 0 |
+| `STD_inoNegateFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoNegateFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.331, block_error 3.578, max_error 51, decoded_differing_bytes 0 |
+| `STD_inoWarphvFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inoWarphvFx` | mp4 | macOS | passed | block_error 11.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.888, block_error 7.921, max_error 212, decoded_differing_bytes 0 |
+| `STD_inohlsAddFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inohlsAddFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.364, block_error 3.979, max_error 53, decoded_differing_bytes 0 |
+| `STD_inohlsAdjustFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inohlsAdjustFx` | mp4 | macOS | passed | block_error 7.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.903, block_error 4.794, max_error 68, decoded_differing_bytes 0 |
+| `STD_inohsvAddFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inohsvAddFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.285, block_error 3.449, max_error 57, decoded_differing_bytes 0 |
+| `STD_inohsvAdjustFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_inohsvAdjustFx` | mp4 | macOS | passed | block_error 7.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.903, block_error 4.794, max_error 68, decoded_differing_bytes 0 |
+| `STD_autoMatteFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_autoMatteFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.333, block_error 0.333, max_error 1, decoded_differing_bytes 0 |
+| `STD_colorEmbossFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_colorEmbossFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.177, block_error 3.445, max_error 158, decoded_differing_bytes 0 |
+| `STD_colourScriptFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_colourScriptFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.226, block_error 1.073, max_error 18, decoded_differing_bytes 0 |
+| `STD_cornerPinFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_cornerPinFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_edgeExtendFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_edgeExtendFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.089, block_error 3.409, max_error 54, decoded_differing_bytes 0 |
+| `STD_fadeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_fadeFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.303, block_error 2.945, max_error 42, decoded_differing_bytes 0 |
+| `STD_hsvKeyFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_hsvKeyFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_iwa_DirectionalBlurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_iwa_DirectionalBlurFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.534, block_error 3.262, max_error 46, decoded_differing_bytes 0 |
+| `STD_iwa_RainbowFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_iwa_RainbowFx` | mp4 | macOS | passed | block_error 13.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.992, block_error 9.155, max_error 177, decoded_differing_bytes 0 |
+| `STD_iwa_SpectrumFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_iwa_SpectrumFx` | mp4 | macOS | passed | block_error 16.0, mean_error 6.0, decoded_differing_bytes 0 | mean_error 4.629, block_error 15.62, max_error 181, decoded_differing_bytes 0 |
+| `STD_localTransparencyFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_localTransparencyFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.348, block_error 3.4, max_error 48, decoded_differing_bytes 0 |
+| `STD_multiToneFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_multiToneFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.188, block_error 3.335, max_error 34, decoded_differing_bytes 0 |
+| `STD_nothingFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_nothingFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.399, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
+| `STD_rgbKeyFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_rgbKeyFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_rgbmCutFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_rgbmCutFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.237, block_error 3.071, max_error 51, decoded_differing_bytes 0 |
+| `STD_rgbmFadeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_rgbmFadeFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.153, block_error 2.728, max_error 43, decoded_differing_bytes 0 |
+| `STD_rgbmScaleFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_rgbmScaleFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.41, block_error 3.819, max_error 89, decoded_differing_bytes 0 |
+| `STD_tileFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_tileFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.554, block_error 3.912, max_error 74, decoded_differing_bytes 0 |
+| `STD_toneHighlightFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_toneHighlightFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.436, block_error 3.405, max_error 48, decoded_differing_bytes 0 |
+| `STD_particlesFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_particlesFx` | mp4 | macOS | passed | block_error 9.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.896, block_error 5.824, max_error 91, decoded_differing_bytes 0 |
+| `STD_particleCacheFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_particleCacheFx` | mp4 | macOS | passed | block_error 15.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.438, block_error 11.142, max_error 179, decoded_differing_bytes 0 |
 
 ## Cells that did not pass
 
@@ -343,20 +507,38 @@ otherwise. A run on one platform is no evidence about another.
 | not tested | exr_half | macOS | 148 | added to the grid; no run has covered it yet |
 | not tested | mp4 | Linux | 148 | added to the grid; no run has covered it yet |
 | not tested | mp4 | Windows | 148 | added to the grid; no run has covered it yet |
-| not tested | mp4 | macOS | 82 | added to the grid; no run has covered it yet |
 | not tested | png_sequence | Linux | 148 | added to the grid; no run has covered it yet |
 | not tested | png_sequence | Windows | 148 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | macOS | 82 | added to the grid; no run has covered it yet |
-| unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_dotScreenFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_outBorderFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 10 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 10.0 does not separate this picture from STD_burstLinesFx's (block error 9.938); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.505); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 1 | the block tolerance 8.0 does not separate this picture from screenFx's (block error 5.716); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from colorDodgeFx's (block error 5.391); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 5.0 does not separate this picture from STD_inoLinearLightFx's (block error 4.018); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 6 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 4.19); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoAddFx's (block error 3.571); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoColorBurnFx's (block error 4.02); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoColorDodgeFx's (block error 3.996); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoCrossDissolveFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoCrossDissolveFx's (block error 3.505); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoDarkenFx's (block error 3.416); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoDarkenFx's (block error 4.141); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoHardLightFx's (block error 3.643); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoHardMixFx's (block error 3.45); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoLinearBurnFx's (block error 4.038); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoLinearDodgeFx's (block error 4.071); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoPinLightFx's (block error 3.48); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_inoScreenFx's (block error 3.725); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 2 | the block tolerance 6.0 does not separate this picture from STD_inoSoftLightFx's (block error 3.436); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from addFx's (block error 3.896); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from addFx's (block error 3.924); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from addFx's (block error 4.035); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from atopFx's (block error 3.436); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 5 | the block tolerance 6.0 does not separate this picture from overFx's (block error 3.394); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 7.0 does not separate this picture from STD_backlitFx's (block error 6.438); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 7.0 does not separate this picture from STD_inoLinearLightFx's (block error 3.802); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 7.0 does not separate this picture from STD_inoMultiplyFx's (block error 4.563); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 8.0 does not separate this picture from STD_inoLinearDodgeFx's (block error 5.215); the movie cannot confirm it, the PNG cell of the type is the check |
 
 ## Agreement between platforms
 
@@ -486,6 +668,22 @@ References are kept per platform and compared exactly on that platform. Fewer th
 - cpu: `arm64 (built for arm64)`
 - qt: `built 5.15.19, running 5.15.19`
 - graphics_backend: `cocoa, probe {'elapsed_ms': 832, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
+- plugins: `policy builtin_only`
+- fonts: `usable True`
+- media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
+- codec: `mp4 encoder libx264, available True`
+- render_profiles: `rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr`
+
+### Run `macOS-20261126-003313` on macOS
+
+- recorded: 2026-11-26 00:33:13
+- reason: W7 close phase B3: 148 admitted types after the three removals and the corner pin preset change, on the close build
+- covered: 148 of 148 types
+- build: `groundzero 1.8 digest 4f95473902b6c486b95147281cdfb025909b2350c8cf981d5f23b3089662eb00`
+- operating_system: `macos 27.2`
+- cpu: `arm64 (built for arm64)`
+- qt: `built 5.15.19, running 5.15.19`
+- graphics_backend: `cocoa, probe {'elapsed_ms': 517, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
 - plugins: `policy builtin_only`
 - fonts: `usable True`
 - media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
