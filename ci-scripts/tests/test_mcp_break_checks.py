@@ -118,6 +118,27 @@ class QuietTest(unittest.TestCase):
         self.assertRaises(StopIteration, next, loads)
 
 
+class NativeFailureTest(unittest.TestCase):
+    def test_a_failed_journey_keeps_its_failing_lines_and_drops_its_scratch(self) -> None:
+        import mcp_break_tests as tests
+
+        root = Path(tempfile.mkdtemp(prefix="gzq-bt-", dir="/tmp"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        scratch, log = root / "scratch", root / "journey.log"
+        (scratch / "run").mkdir(parents=True)
+        (scratch / "run" / "native-output.txt").write_text(
+            "step one: PASS\nstep two: FAIL (18 ms)\n"
+        )
+        script = "import sys; sys.exit(3)"
+        step = tests.Step([sys.executable, "-c", script], 0, 60, {}, scratch)
+        setting = argparse.Namespace(options=argparse.Namespace(gate=""), tree=root)
+        code, _text = tests.run_step(step, setting, log)
+        self.assertEqual(code, 3)
+        self.assertIn("step two: FAIL (18 ms)", log.read_text())
+        self.assertNotIn("step one: PASS", log.read_text())
+        self.assertFalse(scratch.exists())
+
+
 class RunTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = Path(tempfile.mkdtemp(prefix="gzq-bt-", dir="/tmp"))

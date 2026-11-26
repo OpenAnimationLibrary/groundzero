@@ -39,6 +39,7 @@ QUIET_WAIT_SECONDS = 1800
 QUIET_POLL_SECONDS = 15
 TERM_GRACE_SECONDS = 15
 TAIL_BYTES = 400_000
+NATIVE_FAILURE_LINES = 40
 BASELINE_CASES = 10
 TIMEOUTS = {
     "unit": 900,
@@ -293,16 +294,31 @@ def wait_for_quiet(log: Path) -> None:
             handle.write(f"\n[load gate: 1-minute load {load:.1f}, {state}]\n")
 
 
+def keep_native_failures(scratch: Path, log: Path) -> None:
+    """Copy the failing lines of a journey's native-output.txt into the log before cleanup."""
+    lines = []
+    for output in sorted(scratch.rglob("native-output.txt")):
+        text = output.read_text(encoding="utf-8", errors="replace")
+        lines += [line for line in text.splitlines() if "FAIL" in line][:NATIVE_FAILURE_LINES]
+    if lines:
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write("\n[native-output.txt failures]\n" + "\n".join(lines) + "\n")
+
+
 def run_step(step: Step, setting: Setting, log: Path) -> tuple[int, str]:
     """Run one step through the slot gate; remove its scratch folder afterwards."""
     if step.quiet:
         wait_for_quiet(log)
     env = {**os.environ, **step.env}
     argv = gated(step.argv, step.weight, setting.options)
+    code = 0
     try:
-        return run_command(argv, setting.tree, log, step.timeout, env)
+        code, text = run_command(argv, setting.tree, log, step.timeout, env)
+        return code, text
     finally:
         if step.scratch is not None:
+            if code not in (0, SKIPPED_EXIT):
+                keep_native_failures(step.scratch, log)
             shutil.rmtree(step.scratch, ignore_errors=True)
 
 
