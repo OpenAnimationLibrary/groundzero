@@ -253,3 +253,21 @@ def check_references(
         if found:
             problems[guard["id"]] = "; ".join(found)
     return problems
+
+
+NATIVE_SOURCES = "toonz/sources/"
+# Tests that run the built app: a guard of native code they judge must rebuild it first.
+APP_KINDS = ("acceptance", "domain", "gui", "live")
+
+
+def native_problem(guard: dict[str, Any]) -> str:
+    """Why a guard of native code would be judged on the unpatched app, or the empty string."""
+    if not guard["file"].startswith(NATIVE_SOURCES) or guard.get("native"):
+        return ""
+    kinds = sorted({test["kind"] for test in guard["tests"] if test["kind"] in APP_KINDS})
+    if not kinds:
+        return ""
+    return (
+        f"{guard['file']} is native code and its {', '.join(kinds)} tests run the app, "
+        'but the guard has no "native": true, so they would run on the unpatched build'
+    )

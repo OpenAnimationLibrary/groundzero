@@ -216,6 +216,25 @@ class RunTest(unittest.TestCase):
         outcomes = breaks.check_anchors(self.repo, [good, stale])
         self.assertEqual([o.status for o in outcomes], ["applies", "invalid"])
 
+    def test_anchors_match_the_bytes_and_require_native_for_app_tests(self) -> None:
+        source = self.repo / "toonz" / "sources" / "x.cpp"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"int a() {\r\n  return 1;\r\n}\r\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "native file")
+        app_test = [{"kind": "acceptance", "names": ["limit"]}]
+        native = {"file": "toonz/sources/x.cpp", "tests": app_test}
+        guards = [
+            {**guard("crlf", "{\n  return 1;", "{\n  return 0;"), **native, "native": True},
+            {**guard("flagless", "return 1;", "return 0;"), **native},
+            {**guard("source-scan", "return 1;", "return 0;"), "file": "toonz/sources/x.cpp"},
+            {**guard("native", "return 1;", "return 0;"), **native, "native": True},
+        ]
+        problems = {item["id"]: breaks.anchor_problem(self.repo, item) for item in guards}
+        self.assertIn("occurs 0 times", problems["crlf"])
+        self.assertIn('no "native": true', problems["flagless"])
+        self.assertEqual((problems["source-scan"], problems["native"]), ("", ""))
+
     def test_anchors_report_a_test_that_does_not_exist(self) -> None:
         orphan = guard("limit", "if value > 10:", "if value > 1000:")
         orphan["tests"] = [{"kind": "unit", "pattern": "test_nothing.py"}]

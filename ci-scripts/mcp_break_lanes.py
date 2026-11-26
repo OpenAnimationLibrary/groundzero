@@ -42,6 +42,7 @@ from mcp_break_units import (
     choose_lanes,
     estimate,
     make_units,
+    native_problem,
 )
 
 STOP = threading.Event()
@@ -147,7 +148,9 @@ def judge(guard: dict[str, Any], lane: Lane, shared: Shared, log: Path) -> Outco
     options = shared.options
     started = time.monotonic()
     setting = Setting(lane.tree, options.app, options, options.adapter)
-    problem = ""
+    problem = native_problem(guard)
+    if problem:
+        return Outcome(guard["id"], "invalid", problem)
     if guard.get("native"):
         setting.app = lane_app(lane, options)
         problem = rebuild(lane, options, setting.app, log)

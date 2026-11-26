@@ -71,6 +71,7 @@ from mcp_break_units import (
     blocked_reason,
     check_references,
     guard_kinds,
+    native_problem,
     select_guards,
 )
 
@@ -79,14 +80,17 @@ __all__ = ["GUARDS", "Outcome", "apply_patch", "break_all", "check_anchors", "wr
 
 
 def anchor_problem(repo: Path, guard: dict[str, Any]) -> str:
-    """Why a guard's patch does not apply to the text of HEAD, or the empty string."""
+    """Why a guard's patch does not apply to HEAD's bytes, as break_one reads them, or ''."""
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "show", f"HEAD:{guard['file']}"], capture_output=True, check=False
+    )
+    if shown.returncode != 0:
+        return f"{guard['file']} is not in HEAD"
     try:
-        apply_patch(git(repo, "show", f"HEAD:{guard['file']}"), guard)
+        apply_patch(shown.stdout.decode("utf-8"), guard)
     except ValueError as problem:
         return str(problem)
-    except subprocess.CalledProcessError:
-        return f"{guard['file']} is not in HEAD"
-    return ""
+    return native_problem(guard)
 
 
 def check_anchors(repo: Path, guards: list[dict[str, Any]]) -> list[Outcome]:
