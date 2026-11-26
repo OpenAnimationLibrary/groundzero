@@ -379,6 +379,31 @@ def pose_offsets_stay_when_the_base_changes_and_later_captures_use_it(
     case.assertEqual((written[(arm, "rot")]["before"], written[(arm, "rot")]["after"]), (30, 60))
 
 
+@acceptance_case(shared_worker=True)
+def pose_apply_ignores_a_base_that_names_other_objects(case: NativeAcceptance) -> None:
+    """The offset rule holds when the base is set again on fewer objects: the stored pose still
+    names the object the base dropped, pose.apply still adds weight x offset to the current
+    value of every entry and refuses nothing, and a later capture measures only the objects of
+    the new base (DRW-21 F1, BUGS W7CL-65)."""
+    rig = _pose_rig(case, "Pose offset rule")
+    document, peg, arm = rig["document"], rig["peg"], rig["arm"]
+    pose = _pose(case, document, "Reach", 5)
+    stored = _offsets(pose)
+    case.mutate("pose.base.set", document, object_ids=[peg], frame=5)
+    case.assertEqual({object_id for object_id, _ in _base_values(case, document)}, {peg})
+    kept = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])["pose"]
+    case.assertEqual(_offsets(kept), stored)
+    back = _pose(case, document, "Peg back", 0)
+    case.assertEqual(_offsets(back), {(peg, "x"): -1})
+    applied = case.mutate(
+        "pose.apply", document, pose_id=pose["pose_id"], frame=10, weight=1, mode=KEYS_MODE
+    )
+    written = {(item["object_id"], item["channel"]): item for item in applied["written"]}
+    case.assertEqual(sorted(written), sorted([(peg, "x"), (arm, "rot")]))
+    case.assertEqual((written[(peg, "x")]["before"], written[(peg, "x")]["after"]), (1, 2))
+    case.assertEqual((written[(arm, "rot")]["before"], written[(arm, "rot")]["after"]), (30, 60))
+
+
 SKIPPED_PARTS = ("Arm", "Leg", "Head", "Tail", "Wing", "Fin")
 SIMILAR_SCALE = [
     {
