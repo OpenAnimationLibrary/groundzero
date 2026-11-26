@@ -626,18 +626,22 @@ COMPARISONS: dict[str, dict[str, Any]] = {
     "bridge_enabled": {
         "status": "not_built",
         "reason": (
-            "The live bridge belongs to the editor and has no tool that opens or renders a scene "
-            "file: its tools edit the scene already open. A corpus scene cannot be rendered in a "
-            "bridge-enabled editor from a script; it needs a GUI session driven by mcp_live.py "
-            "and a scene-open step that does not exist before W4."
+            "The live bridge belongs to the packaged editor and has no tool that opens or "
+            "renders a scene file: its tools edit the scene already open. A corpus scene can be "
+            "compared in a bridge-enabled editor only in a GUI session that opens it by hand "
+            "(W8 Release); the structure of each scene is compared before and after an import "
+            "and a save through the worker instead."
         ),
     },
     "assisted_save_reopen": {
-        "status": "not_built",
-        "reason": (
-            "Saving and reopening a corpus scene through the tools needs the editable import of "
-            "a user scene (W2 intake, items 11 and 15), which this base does not have: a user "
-            "scene opens read-only and cannot be saved."
+        "status": "compared",
+        "cases": ["corpus_scene_structure_survives_import_save_reopen"],
+        "what": (
+            "every scene is imported through the editable import, saved as a package and "
+            "reopened; its columns, cells, levels, effect graph, camera, stage objects and "
+            "options read the same before and after (the scene without the lost items where the "
+            "plan reported any), and the frames of that package equal the baselines "
+            "(corpus_scenes_import_save_reopen_and_render_the_same)"
         ),
     },
 }
