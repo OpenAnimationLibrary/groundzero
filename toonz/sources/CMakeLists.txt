@@ -1216,6 +1216,12 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME spingradient COMMAND spingradient_test)
     set_tests_properties(spingradient PROPERTIES TIMEOUT 120)
+    # Cast Shadow gives the same pixels on any tiling of a frame
+    add_executable(castshadow_test stdfx/tests/castshadow_test.cpp)
+    target_link_libraries(castshadow_test PRIVATE tnzstdfx toonzlib tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME castshadow COMMAND castshadow_test)
+    set_tests_properties(castshadow PROPERTIES TIMEOUT 120)
 endif()
 
 add_subdirectory(${SDKROOT}/lzo/driver lzodriver)
