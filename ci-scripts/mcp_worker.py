@@ -129,16 +129,16 @@ def check_revision_effect(
         )
 
 
-def require_declared_error(tool: dict[str, Any], code: Any) -> None:
+def require_declared_error(tool: dict[str, Any], code: Any, message: str = "") -> None:
     """Require a raw worker's error code to be one the tool declares.
 
     Raises:
-        AssertionError: Naming the code and where to declare it.
+        AssertionError: Naming the code, the worker's message and where to declare the code.
     """
     if code not in tool["errors"]:
         raise AssertionError(
-            f"{tool['name']} returned undeclared error code {code!r}: add it to the tool's "
-            "row in toolDeclarations (automation_effects.cpp)"
+            f"{tool['name']} returned undeclared error code {code!r} ({message[:600]}): add it "
+            "to the tool's row in toolDeclarations (automation_effects.cpp)"
         )
 
 
@@ -361,7 +361,8 @@ class Worker:
         method = tool["name"]
         if "error" in response:
             content = {"error": response["error"]}
-            require_declared_error(tool, response["error"].get("code"))
+            error = response["error"]
+            require_declared_error(tool, error.get("code"), str(error.get("message", "")))
         else:
             content = {key: value for key, value in response["result"].items() if key != "image"}
         if "outputSchema" in tool:
