@@ -140,6 +140,17 @@ int entryCount(const PoseLibrary& library) {
   return count;
 }
 
+// The stage object a pose names: one of the top sheet's pegbars, columns and
+// cameras, never the table.
+TStageObject* poseObject(Document& document, const QString& handle) {
+  TStageObject* object = document.object(handle);
+  if (object->getId().isTable() ||
+      topObject(*document.scene, object->getId()) != object)
+    throw Error("unsupported_target",
+                "Poses name the top sheet's pegbars, columns and cameras.");
+  return object;
+}
+
 std::vector<TStageObjectId> requestedObjects(Document& document,
                                              const QJsonArray& ids) {
   std::vector<TStageObjectId> objects;
@@ -147,12 +158,7 @@ std::vector<TStageObjectId> requestedObjects(Document& document,
   for (const QJsonValue& value : ids) {
     if (seen.contains(value.toString())) invalid("object_ids must be unique.");
     seen.insert(value.toString());
-    TStageObject* object = document.object(value.toString());
-    if (object->getId().isTable() ||
-        topObject(*document.scene, object->getId()) != object)
-      throw Error("unsupported_target",
-                  "Poses name the top sheet's pegbars, columns and cameras.");
-    objects.push_back(object->getId());
+    objects.push_back(poseObject(document, value.toString())->getId());
   }
   return objects;
 }
@@ -278,14 +284,11 @@ Entries requestedEntries(Document& document, const QJsonArray& values) {
   Entries entries;
   std::set<std::pair<TStageObjectId, std::string>> seen;
   for (const QJsonValue& value : values) {
-    const auto item      = value.toObject();
-    TStageObject* object = document.object(item.value("object_id").toString());
-    const Entry entry(object->getId(),
-                      item.value("channel").toString().toStdString(),
-                      item.value("offset").toDouble());
-    if (topObject(*document.scene, entry.m_objectId) != object)
-      throw Error("unsupported_target",
-                  "Poses name the top sheet's stage objects.");
+    const auto item = value.toObject();
+    const Entry entry(
+        poseObject(document, item.value("object_id").toString())->getId(),
+        item.value("channel").toString().toStdString(),
+        item.value("offset").toDouble());
     requireEntry(*document.scene, entry);
     if (!seen.insert({entry.m_objectId, entry.m_channel}).second)
       invalid("A pose names one object channel once.");

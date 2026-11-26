@@ -333,6 +333,36 @@ void posesOnDroppedColumns(Context& context) {
   context.removeDocument(document.id);
 }
 
+// W7CL-57: pose.update names the top sheet's pegbars, columns and cameras as
+// pose.base.set does; an entry on the table refuses the whole update.
+void poseTableIsNotATarget(Context& context) {
+  Dispatcher dispatcher(context);
+  Rig rig             = createRig(context, dispatcher);
+  Document& document  = *rig.document;
+  const auto pose     = capture(dispatcher, document, "Reach", 5);
+  const QString table = document.idForObject(
+      document.scene->getTopXsheet()->getStageObjectTree()->getStageObject(
+          TStageObjectId::TableId));
+  const QJsonObject onPeg{
+      {"object_id", rig.peg}, {"channel", "x"}, {"offset", 1}};
+  const QJsonObject onTable{
+      {"object_id", table}, {"channel", "x"}, {"offset", 1}};
+  require(
+      errorOf(request(dispatcher, "pose.update",
+                      at(document, {{"pose_id", pose.value("pose_id")},
+                                    {"entries", QJsonArray{onPeg, onTable}}})))
+              .value("code") == "unsupported_target",
+      "pose.update accepted an entry on the table");
+  require(errorOf(request(dispatcher, "pose.base.set",
+                          at(document, {{"object_ids", QJsonArray{table}},
+                                        {"frame", 0}})))
+                  .value("code") == "unsupported_target",
+          "pose.base.set accepted the table");
+  require(document.scene->getPoseLibrary()->getPose(0).m_entries.size() == 2,
+          "A refused pose.update changed the pose");
+  context.removeDocument(document.id);
+}
+
 // ------------------------------------------------------------ retarget
 
 // A part of a fixture rig: a column with its own name, the name of the only
@@ -711,11 +741,14 @@ void runAutomationPoseTests(Context& context) {
   captureAndApply(context);
   posesReopenAndRemap(context);
   posesOnDroppedColumns(context);
+  poseTableIsNotATarget(context);
   poseAdmission(context);
   retargetFixtures(context);
   retargetApplyRules(context);
-  std::cout << "automation-pose-test: capture, apply, retry, reopen, remap, "
-               "dropped columns, admission and retargeting (P-RT-1) PASS\n";
+  std::cout
+      << "automation-pose-test: capture, apply, retry, reopen, remap, "
+         "dropped columns, table refusal, admission and retargeting (P-RT-1) "
+         "PASS\n";
 }
 
 }  // namespace GroundzeroAutomation
