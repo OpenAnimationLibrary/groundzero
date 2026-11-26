@@ -765,6 +765,14 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME soundrate COMMAND soundrate_test)
     set_tests_properties(soundrate PROPERTIES TIMEOUT 60)
+
+    # Ruler guides and aspect ratios are saved at full precision, not six
+    # digits, so they reopen unchanged
+    add_executable(sceneprecision_test tests/sceneprecision_test.cpp)
+    target_link_libraries(sceneprecision_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME sceneprecision COMMAND sceneprecision_test)
+    set_tests_properties(sceneprecision PROPERTIES TIMEOUT 60)
 endif()
 
 # Renders movies with sound through MovieRenderer and compares the audio that
