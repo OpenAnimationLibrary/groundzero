@@ -1071,6 +1071,24 @@ void rewire(Document& document, TZeraryColumnFx* source, TZeraryColumnFx* cache)
                 "A consumer of the particle node still reads it.");
 }
 
+// The refusals a bake of the same frames would meet (artwork, ticks, sprite
+// size and a singular placement), for a cache resource that came without a
+// bake job: the camera size is the scene's own.
+void preflightResourceReplacement(Document& document, const Node& node,
+                                  const ParticleCache::Sequence& sequence,
+                                  int start) {
+  TCamera* camera =
+      document.scene->getXsheet()->getStageObjectTree()->getCurrentCamera();
+  if (!camera)
+    throw Error("NATIVE_FAILURE", "The scene has no camera.");
+  const int frames = std::clamp(
+      sequence.metadata.lastFrame - sequence.metadata.firstFrame + 1, 1,
+      MaxParticleCacheFrames);
+  preflightAutomationParticleNode(document, node.wrapper, camera->getRes().lx,
+                                  camera->getRes().ly, start,
+                                  start + frames - 1);
+}
+
 QJsonValue replaceCache(Context& context, const QJsonObject& params) {
   Document& document = context.document(requiredString(params, "document_id"));
   const bool hasJob      = params.contains("job_id");
@@ -1086,6 +1104,9 @@ QJsonValue replaceCache(Context& context, const QJsonObject& params) {
     const QString digest = automationParticleSourceDigest(sheet, node.effect);
     const auto job =
         completedBake(context, document, requiredString(params, "job_id"), digest);
+    preflightAutomationParticleNode(document, node.wrapper, job->bake.width,
+                                    job->bake.height, job->bake.start,
+                                    job->bake.end);
     QJsonObject request{{"document_id", document.id},
                         {"kind", "particle_cache"},
                         {"path", job->package()},
@@ -1107,8 +1128,10 @@ QJsonValue replaceCache(Context& context, const QJsonObject& params) {
                                    sequence, error))
     throw Error("invalid_package", "The cache package does not open: " + error,
                 {{"resource_id", resourceId}});
-  if (!hasJob)
+  if (!hasJob) {
     start = sequence.metadata.extra.value("sceneStartFrame").toInt(0);
+    preflightResourceReplacement(document, node, sequence, start);
+  }
   const Created cache = createCache(
       context, document, node,
       "Cache of " + QString::fromStdWString(node.effect->getName()).left(200));
@@ -1236,7 +1259,9 @@ QJsonArray particleOperations() {
   catalog.append(operation(
       "particles.cache.replace",
       "Insert a particle cache effect in place of a particle node: from a "
-      "completed bake job or a particle_cache resource. One revision.",
+      "completed bake job or a particle_cache resource. One revision. Refused "
+      "with fx_preflight_failed where a bake of the node would be, as when "
+      "its placement is singular.",
       {{"document_id", handle},
        {"fx_id", handle},
        {"job_id", handle},

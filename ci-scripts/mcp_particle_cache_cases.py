@@ -518,6 +518,50 @@ def particles_bake_refuses_a_singular_transform(case: NativeAcceptance) -> None:
     _close_worker(case)
 
 
+def _resources(case: NativeAcceptance, document: str) -> list[dict[str, Any]]:
+    return case.success("resource.list", {"document_id": document})["resources"]
+
+
+@acceptance_case
+def particles_replace_refuses_a_singular_transform(case: NativeAcceptance) -> None:
+    """A replace is refused where a bake would be, from a job and from a resource (F4).
+
+    The source digest holds the node's parameters and artwork, not the placement of the node's
+    own column, so a bake that completed can be followed by a placement no bake would take. The
+    refusal creates no effect and no resource; at scale 1 both replaces go through.
+    """
+    document, node, _artwork = _ready(case)
+    column = _column_of(case, document, node)
+    placed = case.mutate("column.update", document, column_id=column, preview_visible=True)
+    job = _bake(case, document, node)["job_id"]
+    _scale_keys(case, document, placed["object_id"], "scale", ((0, 0),))
+    details = _preflight_failure(
+        case, document, "particles.cache.replace", {"fx_id": node, "job_id": job}
+    )
+    case.assertEqual(
+        (details["reason"], details["fx_id"], details["frame"]),
+        ("singular_transform", node, RANGE["start_frame"]),
+    )
+    case.assertLess(abs(details["determinant"]), 1e-6)
+    case.assertNotIn(CACHE, {entry["type"] for entry in _graph(case, document)["effects"]})
+    case.assertEqual(_resources(case, document), [])
+    _scale_keys(case, document, placed["object_id"], "scale", ((0, 1),))
+    replaced = _replaced(case, document, node, job)
+    _scale_keys(case, document, placed["object_id"], "scale", ((0, 0),))
+    graph, resources = _graph(case, document), _resources(case, document)
+    again = {"fx_id": node, "resource_id": replaced["resource_id"]}
+    details = _preflight_failure(case, document, "particles.cache.replace", again)
+    case.assertEqual((details["reason"], details["fx_id"]), ("singular_transform", node))
+    case.assertEqual(_graph(case, document), graph)
+    case.assertEqual(_resources(case, document), resources)
+    _scale_keys(case, document, placed["object_id"], "scale", ((0, 1),))
+    before = int(case.revisions[document])
+    second = case.mutate("particles.cache.replace", document, **again)
+    case.assertEqual(int(second["revision"]), before + 1, second)
+    case.assertNotEqual(second["cache_fx_id"], replaced["cache_fx_id"])
+    _close_worker(case)
+
+
 @acceptance_case
 def particles_bake_and_replace_refuse_macro_sources(case: NativeAcceptance) -> None:
     """A particle node cannot join a macro, and a macro or its member is no source (F4).
