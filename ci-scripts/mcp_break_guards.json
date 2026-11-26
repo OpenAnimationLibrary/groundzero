@@ -2607,6 +2607,7 @@
  {
   "id": "animation-keys-cycle-policy",
   "file": "toonz/sources/toonz/automation_animation_keys.cpp",
+  "native": true,
   "find": "             ? stageChannelCyclePolicy(target.channel.native)\n             : CyclePolicy::Refuse;",
   "replace": "             ? CyclePolicy::Refuse\n             : CyclePolicy::Refuse;",
   "why": "Stage base channels admit cyclic curves in the split key service, as before the split.",
@@ -6234,6 +6235,12 @@
     "names": [
      "file_curve_import_units_diagnostics"
     ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationExpressionTests"
+    ]
    }
   ]
  },
@@ -6456,7 +6463,8 @@
    {
     "kind": "acceptance",
     "names": [
-     "rig_parent_policy_and_refusals"
+     "rig_parent_policy_and_refusals",
+     "native_domain_regressions"
     ]
    }
   ]

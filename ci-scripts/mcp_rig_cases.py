@@ -447,6 +447,7 @@ def rig_handles_and_pivot_report_world_changes(case: NativeAcceptance) -> None:
         report_frames=frames,
     )
     case.assertFalse(handles["world_placement_preserved"])
+    case.assertTrue(handles["pivot_reset"]["occurred"])
     renders = [_render(case, document, frame) for frame in frames]
     moved = [_centroid(case, pixels) for pixels in renders]
     for change, first, second in zip(handles["world_changes"], before, moved, strict=True):
