@@ -178,6 +178,11 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_paletteFilterFx": {"keep": 1, "indexes": [1, [2, 3]]},
     # Procedural backgrounds, distortion and cel motion blur (w8-fx-families S3a).
     "checkBoardFx": {"color1": [24, 72, 192, 255], "color2": [200, 40, 16, 255], "size": 8},
+    "STD_iwa_SpinGradientFx": {
+        "startColor": [24, 72, 192, 255],
+        "endColor": [200, 40, 16, 255],
+        "endAngle": 200,
+    },
     "STD_fourPointsGradientFx": {"Color_1": [24, 72, 192, 255], "Point_1": [4, 4]},
     "STD_inopnCloudsFx": {"size": 20, "z": 3},
     "STD_iwa_FractalNoiseFx": {"fractalType": 1, "scale": 200, "evolution": 20},
@@ -253,6 +258,7 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_inohsvAddFx": {"value": 0.6},
     "STD_inohsvAdjustFx": {"shift_hue": 90},
     "STD_autoMatteFx": {"color": [255, 0, 0, 255], "threshold": 0.3},
+    "STD_castShadowFx": {"color": [0, 0, 255, 255], "fade": 20},
     "STD_colorEmbossFx": {"intensity": 1, "radius": 2},
     "STD_colourScriptFx": {"hue": 90, "lightness": 40},
     "STD_cornerPinFx": {"distort_type": 1, "value": 50},

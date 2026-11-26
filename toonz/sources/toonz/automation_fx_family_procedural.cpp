@@ -3,12 +3,10 @@
 #include <iterator>
 
 // The procedural backgrounds, distortion and cel motion blur family
-// (w8-fx-families S3a, fx-finishing S3): thirteen types and three recipes.
+// (w8-fx-families S3a, fx-finishing S3): fourteen types and four recipes.
 // STD_iwa_TileFx (S3b) is not admitted: its camera box is placed from the tile
 // centre and the native fix does not cover the Shrink case (BUGS E17,
-// records/w7-probes/procedural.md). STD_iwa_SpinGradientFx is not admitted: the
-// pixel at its centre differs between tilings of one frame (probe P-W8-1 at the
-// W7 close). None is live (rule 16 of the W7 file map).
+// records/w7-probes/procedural.md). None is live (rule 16 of the W7 file map).
 
 namespace GroundzeroAutomation {
 namespace {
@@ -50,6 +48,8 @@ Row fractalNoise(Row row) {
 std::vector<Row> rows() {
   return {
       Row("checkBoardFx", 1, Float::Wrapper, Platform::Arith),
+      Row("STD_iwa_SpinGradientFx", 1, Float::Wrapper, Platform::Libm)
+          .bound("center", -1e5, 1e5),
       fourPoints(
           Row("STD_fourPointsGradientFx", 1, Float::Wrapper, Platform::Arith)),
       Row("STD_inopnCloudsFx", 1, Float::Wrapper, Platform::Arith)
@@ -898,6 +898,259 @@ const char* const kRecipes[] = {
  },
  "limits": [
   "The gradient's four colours and points are the effect's own; edit them with fx.parameter.set.",
+  "Pixels are exact within one platform identity; nothing is claimed across platforms, sizes or tilings (w8-fx-families section 2).",
+  "A generator computes in float exactly when its effect does (N-W8-1); the render reports every conversion to 16 bits it still makes."
+ ]
+})json",
+    R"json({
+ "id": "spin-gradient-backdrop",
+ "version": 1,
+ "title": "Spin gradient backdrop",
+ "outcome": "The subject stands over a two-colour gradient that sweeps around a centre.",
+ "category": "procedural",
+ "brief": "Adds a spin gradient generator that sweeps between two colours around its centre, turns its start angle over the shot, and puts the subject over it. The subject effect already exists; the recipe adds a generator and an over effect and rewires the current output to the over.",
+ "required_types": [
+  "STD_iwa_SpinGradientFx",
+  "overFx"
+ ],
+ "required_sources": [],
+ "required_capabilities": {
+  "tools": [
+   "fx.connect",
+   "fx.create",
+   "fx.graph",
+   "fx.parameter.set",
+   "fx.parameter.set_key"
+  ],
+  "toolsets": [
+   "core"
+  ],
+  "grants": [
+   "draft",
+   "inspect"
+  ]
+ },
+ "preconditions": [
+  "document_id names an open draft document at its current revision.",
+  "source_fx_id names an effect in that document."
+ ],
+ "ownership": {
+  "creates": [
+   "spin",
+   "over"
+  ],
+  "edits": [
+   "document_id"
+  ],
+  "leaves_alone": "The subject effect keeps its own parameters; only the current output is reconnected to the over."
+ },
+ "inputs": [
+  {
+   "name": "document_id",
+   "schema": {
+    "type": "string",
+    "minLength": 1
+   }
+  },
+  {
+   "name": "source_fx_id",
+   "schema": {
+    "type": "string",
+    "minLength": 1
+   }
+  },
+  {
+   "name": "frame_count",
+   "schema": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 10000,
+    "default": 13
+   }
+  }
+ ],
+ "steps": [
+  {
+   "id": "graph",
+   "tool": "fx.graph",
+   "arguments": {
+    "document_id": "${input.document_id}"
+   }
+  },
+  {
+   "id": "spin",
+   "tool": "fx.create",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "type": "STD_iwa_SpinGradientFx",
+    "name": "Spin gradient",
+    "frame_count": "${input.frame_count}"
+   }
+  },
+  {
+   "id": "start_colour",
+   "tool": "fx.parameter.set",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.spin.fx_id}",
+    "parameter": "startColor",
+    "value": [
+     255,
+     214,
+     140,
+     255
+    ]
+   }
+  },
+  {
+   "id": "end_colour",
+   "tool": "fx.parameter.set",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.spin.fx_id}",
+    "parameter": "endColor",
+    "value": [
+     40,
+     36,
+     96,
+     255
+    ]
+   }
+  },
+  {
+   "id": "end_angle",
+   "tool": "fx.parameter.set",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.spin.fx_id}",
+    "parameter": "endAngle",
+    "value": 360
+   }
+  },
+  {
+   "id": "turn_start",
+   "tool": "fx.parameter.set_key",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.spin.fx_id}",
+    "parameter": "startAngle",
+    "value": 0,
+    "frame": 0
+   }
+  },
+  {
+   "id": "turn_end",
+   "tool": "fx.parameter.set_key",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.spin.fx_id}",
+    "parameter": "startAngle",
+    "value": 90,
+    "frame": 12
+   }
+  },
+  {
+   "id": "over",
+   "tool": "fx.create",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "type": "overFx",
+    "name": "Subject over gradient"
+   }
+  },
+  {
+   "id": "subject",
+   "tool": "fx.connect",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.over.fx_id}",
+    "port": "Source1",
+    "source_fx_id": "${input.source_fx_id}"
+   }
+  },
+  {
+   "id": "behind",
+   "tool": "fx.connect",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.over.fx_id}",
+    "port": "Source2",
+    "source_fx_id": "${steps.spin.fx_id}"
+   }
+  },
+  {
+   "id": "output",
+   "tool": "fx.connect",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.graph.current_output_fx_id}",
+    "port": "source",
+    "source_fx_id": "${steps.over.fx_id}"
+   }
+  }
+ ],
+ "controls": [
+  {
+   "name": "start_colour",
+   "step": "spin",
+   "parameter": "startColor"
+  },
+  {
+   "name": "end_colour",
+   "step": "spin",
+   "parameter": "endColor"
+  },
+  {
+   "name": "turn",
+   "step": "spin",
+   "parameter": "startAngle"
+  }
+ ],
+ "seeds": [],
+ "checks": [
+  {
+   "kind": "diagnostics_clean"
+  },
+  {
+   "kind": "render_alpha_nonempty",
+   "frames": [
+    0
+   ]
+  },
+  {
+   "kind": "frames_differ",
+   "frames": [
+    0,
+    6
+   ]
+  },
+  {
+   "kind": "reopen_pixels_equal",
+   "frames": [
+    0,
+    6
+   ]
+  }
+ ],
+ "units": {
+  "frame_origin": 0,
+  "frames": "zero-based scene frames; frame_count is the length of the generator column in frames; the start angle turns from frame 0 to frame 12; the check frames are 0 and 6",
+  "lengths": "native fxLength units where a parameter has that measure",
+  "frame_rate": "the scene's, unchanged"
+ },
+ "deliverables": [
+  {
+   "id": "effect",
+   "label": "editable",
+   "from": "steps.spin.fx_id",
+   "note": "The spin gradient generator, a native effect the client can keep editing; its start angle is keyed."
+  }
+ ],
+ "review": {
+  "kind": "checks"
+ },
+ "limits": [
+  "The sweep's centre defaults to the origin; move it with fx.parameter.set on center.",
   "Pixels are exact within one platform identity; nothing is claimed across platforms, sizes or tilings (w8-fx-families section 2).",
   "A generator computes in float exactly when its effect does (N-W8-1); the render reports every conversion to 16 bits it still makes."
  ]

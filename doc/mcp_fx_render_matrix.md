@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 247 | 0 | 49 | 0 | 296 | 0 | macOS-20261126-003313 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 592 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 592 | 0 | none |
+| macOS | incomplete | 247 | 0 | 49 | 0 | 304 | 0 | macOS-20261126-003313 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 600 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 600 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -114,6 +114,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_openExrAovFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_referenceColorMatchFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `checkBoardFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_SpinGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_fourPointsGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_inopnCloudsFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_iwa_FractalNoiseFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -173,6 +174,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_inohsvAddFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_inohsvAdjustFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_autoMatteFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_castShadowFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_colorEmbossFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_colourScriptFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_cornerPinFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -499,16 +501,18 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 148 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 148 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 148 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 148 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 148 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 148 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 148 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 148 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 148 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 148 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 150 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 150 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 150 | added to the grid; no run has covered it yet |
+| not tested | mp4 | macOS | 2 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 150 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 150 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | macOS | 2 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 10 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 10.0 does not separate this picture from STD_burstLinesFx's (block error 9.938); the movie cannot confirm it, the PNG cell of the type is the check |
