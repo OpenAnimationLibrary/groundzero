@@ -1,5 +1,6 @@
 #include "automation.h"
 #include "automation_dispatch.h"
+#include "automation_fx_cache.h"
 #include "automation_fx_profile_types.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
@@ -10,9 +11,16 @@
 #include "tnotanimatableparam.h"
 #include "tparamcontainer.h"
 #include "tparamset.h"
+#include "trasterimage.h"
 #include "toonz/fxdag.h"
+#include "toonz/stage.h"
 #include "toonz/tcolumnfx.h"
 #include "toonz/toonzscene.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshcell.h"
+#include "toonz/txshleveltypes.h"
+#include "toonz/txshlevelcolumn.h"
+#include "toonz/txshsimplelevel.h"
 
 #include <QRegularExpression>
 #include <QSet>
@@ -665,6 +673,36 @@ void requireSeeds(const QJsonObject& recipe) {
   }
 }
 
+// The particle source digest names an artwork drawing by its content, never by
+// the file path of its level, which a package rebases to
+// $scenefolder/assets/level-N (W7CL-63).
+void particleDigestIgnoresTheLevelPath(Context& context) {
+  auto& document = context.addDocument(std::make_unique<ToonzScene>());
+  TFx* node      = create(context, document, "STD_particlesFx");
+  TXsheet* sheet = document.scene->getXsheet();
+  auto* level = document.scene
+                    ->createNewLevel(OVL_XSHLEVEL, L"Artwork", TDimension(8, 8),
+                                     Stage::inch)
+                    ->getSimpleLevel();
+  TRaster32P pixels(8, 8);
+  pixels->clear();
+  level->setFrame(TFrameId(1), TRasterImageP(pixels));
+  const int index = sheet->getColumnCount();
+  sheet->setCell(0, index, TXshCell(level, TFrameId(1)));
+  auto* artwork = dynamic_cast<TXshLevelColumn*>(sheet->getColumn(index));
+  require(artwork, "The artwork column was not made");
+  native(node)->getInputPort("Texture1")->setFx(artwork->getLevelColumnFx());
+  const QString digest = automationParticleSourceDigest(sheet, native(node));
+  level->setPath(TFilePath(L"$scenefolder/assets/level-0..png"), true);
+  require(automationParticleSourceDigest(sheet, native(node)) == digest,
+          "Moving the artwork level changed the particle source digest");
+  pixels->pixels(0)[0] = TPixel32(255, 0, 0, 255);
+  require(
+      automationParticleSourceDigest(sheet, native(node)) != digest,
+      "Changing an artwork drawing left the particle source digest unchanged");
+  context.removeDocument(document.id);
+}
+
 void recipeCatalog(Context& context) {
   const QJsonObject listed = listAutomationFxRecipes({}).toObject();
   require(listed.value("profile") == "builtin-2d-v2",
@@ -751,6 +789,7 @@ void runAutomationFxFinishingTests(Context& context) {
   editBounds(context);
   gradientSeparation(context);
   requiredInputs(context);
+  particleDigestIgnoresTheLevelPath(context);
   recipeCatalog(context);
 }
 }  // namespace GroundzeroAutomation

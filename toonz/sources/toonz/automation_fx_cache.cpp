@@ -1,6 +1,7 @@
 #include "automation_fx_cache.h"
 
 #include "automation_curve_data.h"
+#include "automation_drawing_digest.h"
 #include "automation_fx.h"
 #include "automation_fx_parameter.h"
 #include "automation_fx_particles.h"
@@ -55,9 +56,11 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <set>
 #include <thread>
+#include <utility>
 #include <vector>
 
 // Particle caches (w8-particles S7). A bake job records a particle node's
@@ -131,6 +134,22 @@ void addParameter(QCryptographicHash& hash, TParam* param, int depth) {
   }
 }
 
+// What a drawing holds, never where its file is: a package rebases a level to
+// $scenefolder/assets/level-N, and a reopened drawing digests as it did when
+// it was saved. A drawing the digest cannot read (a missing frame, or a kind
+// without a content digest) is named by that, so its level's name and frame
+// still count.
+QString drawingIdentity(TXshSimpleLevel* level, const TFrameId& frame) {
+  const TImageP image = level->getFrame(frame, false);
+  if (!image) return "missing";
+  try {
+    return drawingContentDigest(image);
+  } catch (const Error& error) {
+    if (error.code != "unsupported_type") throw;
+    return "unsupported";
+  }
+}
+
 // The texture column's exposure and placement: the level and drawing of each
 // row, and the column's placement there.
 void addArtwork(QCryptographicHash& hash, TXsheet* sheet,
@@ -140,14 +159,22 @@ void addArtwork(QCryptographicHash& hash, TXsheet* sheet,
   TStageObject* object = sheet->getStageObjectTree()->getStageObject(
       TStageObjectId::ColumnId(artwork.column->getColumnIndex()), false);
   const int last = artwork.firstRow + std::min(artwork.rowCount, kMaximumDigestRows) - 1;
+  std::map<std::pair<TXshSimpleLevel*, TFrameId>, QString> identities;
   for (int row = artwork.firstRow; row <= last; ++row) {
     const TXshCell& cell = artwork.column->getColumn()->getCell(row);
     if (cell.isEmpty()) {
       addText(hash, "-");
     } else {
       addText(hash, QString::fromStdWString(cell.m_level->getName()));
-      if (TXshSimpleLevel* level = cell.getSimpleLevel())
-        addText(hash, QString::fromStdWString(level->getPath().getWideString()));
+      if (TXshSimpleLevel* level = cell.getSimpleLevel()) {
+        const auto key = std::make_pair(level, cell.m_frameId);
+        auto found     = identities.find(key);
+        if (found == identities.end())
+          found =
+              identities.emplace(key, drawingIdentity(level, cell.m_frameId))
+                  .first;
+        addText(hash, found->second);
+      }
       addNumber(hash, cell.m_frameId.getNumber());
       addText(hash, cell.m_frameId.getLetter());
     }
