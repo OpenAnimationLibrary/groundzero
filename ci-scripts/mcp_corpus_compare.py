@@ -13,6 +13,10 @@ The default command checks the corpus without a worker and is part of the static
 - a baseline rendered from scene files that have since changed fails;
 - baselines whose set hash has no matching entry in `history` fail, so they cannot be replaced
   quietly;
+- a `history` entry that changed a frame of an existing baseline needs a `review` record that
+  names the person's role, what they looked at and the exact frames and baseline set they
+  approved; a regeneration writes it as pending, which fails until `mcp_corpus_build.py review`
+  records the approval, and a later change to the baselines needs a new one;
 - a comparison policy must be valid (see `mcp_native_oracle.Policy`);
 - the effects a scene declares must be the effects its scene file holds;
 - every probe (a pixel the construction of the scene says must hold a value, or an effect that
@@ -47,6 +51,10 @@ MANIFEST = CORPUS / "manifest.json"
 BASELINES = CORPUS / "baselines"
 SCHEMA_VERSION = 1
 MINIMUM_REASON = 20
+MINIMUM_REVIEW_NOTE = 40
+UNREVIEWED_BEFORE_THE_GATE = frozenset(
+    {"b2775847cbe696bbd9695efcc99867e9296eaf2e7084ad2d50d535cf94ece504"}
+)
 PROVENANCE_KINDS = {"generated_by_script"}
 PROBE_KINDS = ("vector", "toonz_raster", "png", "background", "effect")
 REQUIRED_PROBE_KINDS = ("vector", "toonz_raster", "png", "effect")
@@ -101,6 +109,16 @@ def baseline_set(manifest: dict[str, Any]) -> str:
         f"{name}/{frame}": value
         for name, scene in manifest["scenes"].items()
         for frame, value in scene["baseline"]["files"].items()
+    }
+    return digest(pairs)
+
+
+def disk_baseline_set(root: Path, manifest: dict[str, Any]) -> str:
+    """The hash of the baseline frames on disk for every scene the manifest lists."""
+    pairs = {
+        f"{name}/{frame}": value
+        for name in manifest["scenes"]
+        for frame, value in baseline_files(root, name).items()
     }
     return digest(pairs)
 
@@ -249,6 +267,51 @@ def _baseline_problems(root: Path, name: str, scene: dict[str, Any], frames: int
     return found
 
 
+def changed_frames(entry: dict[str, Any]) -> dict[str, str | None]:
+    """The frames of existing baselines that a history entry changed, with their new hash.
+
+    A scene whose baselines the entry created has nothing to compare and is not listed; a frame
+    the entry removed is listed with `None`.
+    """
+    changed: dict[str, str | None] = {}
+    for change in entry.get("changes", []):
+        before, after = change["before"], change["after"]
+        if not before:
+            continue
+        for frame in sorted(set(before) | set(after)):
+            if before.get(frame) != after.get(frame):
+                changed[f"{change['scene']}/{frame}"] = after.get(frame)
+    return changed
+
+
+def _review_problems(entry: dict[str, Any]) -> list[str]:
+    """A regeneration that changed an existing reference needs a person's recorded approval."""
+    changed = changed_frames(entry)
+    if not changed or entry["baseline_set_sha256"] in UNREVIEWED_BEFORE_THE_GATE:
+        return []
+    where = f"history entry {entry.get('when')}"
+    review = entry.get("review")
+    if not isinstance(review, dict):
+        return [
+            f"{where}: changed {len(changed)} existing baseline frames and has no review record"
+        ]
+    if review.get("status") != "approved":
+        return [
+            f"{where}: its review is {review.get('status')}; a person must look at the changed "
+            "frames and record the approval with mcp_corpus_build.py review"
+        ]
+    found = []
+    if review.get("baseline_set_sha256") != entry["baseline_set_sha256"]:
+        found.append(f"{where}: the review approved another baseline set than this entry's")
+    if review.get("frames") != changed:
+        found.append(f"{where}: the review does not name exactly the frames the entry changed")
+    if not str(review.get("reviewer", "")).strip():
+        found.append(f"{where}: the review does not say who looked")
+    if len(str(review.get("note", "")).strip()) < MINIMUM_REVIEW_NOTE:
+        found.append(f"{where}: the review note is missing or shorter than {MINIMUM_REVIEW_NOTE}")
+    return found
+
+
 def _history_problems(manifest: dict[str, Any]) -> list[str]:
     history = manifest.get("history", [])
     if not history:
@@ -263,6 +326,7 @@ def _history_problems(manifest: dict[str, Any]) -> list[str]:
     for entry in history:
         if len(entry.get("reason", "").strip()) < MINIMUM_REASON:
             found.append(f"history entry {entry.get('when')}: the reason is missing or too short")
+        found += _review_problems(entry)
     return found
 
 

@@ -11094,5 +11094,31 @@
     ]
    }
   ]
+ },
+ {
+  "id": "corpus-review-required",
+  "file": "ci-scripts/mcp_corpus_compare.py",
+  "find": "    if not changed or entry[\"baseline_set_sha256\"] in UNREVIEWED_BEFORE_THE_GATE:",
+  "replace": "    if True:",
+  "why": "A regeneration that changed an existing baseline frame needs a recorded review.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_corpus.py"
+   }
+  ]
+ },
+ {
+  "id": "corpus-review-names-the-frames",
+  "file": "ci-scripts/mcp_corpus_compare.py",
+  "find": "    if review.get(\"frames\") != changed:",
+  "replace": "    if False:",
+  "why": "A review approves exactly the frames the regeneration changed.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_corpus.py"
+   }
+  ]
  }
 ]
