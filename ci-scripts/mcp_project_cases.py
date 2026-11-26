@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_scene_access_cases import _project, kept_base_package, project_id
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -76,3 +78,37 @@ def project_inspect_refuses_arguments(case: NativeAcceptance) -> None:
         case.schema_failure("project.inspect", params)
         case.assertEqual(case.success("project.inspect", {}), before)
     case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], "1")
+
+
+@acceptance_case
+def project_deleted_under_a_worker_is_reported_gone(case: NativeAcceptance) -> None:
+    """A project whose file is deleted after project.list is gone: inspecting it is not_found,
+    listing its scenes and opening one of them name the missing project file, a new listing no
+    longer shows it, and the worker's documents stay as they were. Deleting the whole folder
+    leaves the same answers."""
+    scene = _project(kept_base_package(case), case.inputs, "Gone", "drawings")
+    identity = project_id(case, case.worker, "Gone")
+    case.assertEqual(case.success("project.inspect", {"project_id": identity})["name"], "Gone")
+    case.assertTrue(case.success("project.scenes", {"project_id": identity})["items"])
+    documents = case.success("automation.list_documents", {})
+    (case.inputs / "Gone" / "Gone_otprj.xml").unlink()
+    error = case.failure("project.inspect", {"project_id": identity})
+    case.assertEqual((error["code"], error["details"]["hint"]), ("not_found", "project.list"))
+    opening = case.write_params(None, {"path": str(scene), "project_id": identity})
+    for method, params in (
+        ("project.scenes", {"project_id": identity}),
+        ("scene.open_read_only", opening),
+    ):
+        with case.subTest(method=method):
+            error = case.failure(method, params)
+            case.assertEqual(
+                (error["code"], error["details"]["cause"]), ("invalid_project", "missing")
+            )
+    case.assertEqual(case.success("automation.list_documents", {}), documents)
+    shutil.rmtree(case.inputs / "Gone")
+    names = [row["name"] for row in case.success("project.list", {"limit": 64})["projects"]]
+    case.assertNotIn("Gone", names)
+    case.assertEqual(case.failure("project.inspect", {"project_id": identity})["code"], "not_found")
+    reopening = case.write_params(None, {"path": str(scene), "project_id": identity})
+    case.assertEqual(case.failure("scene.open_read_only", reopening)["code"], "not_found")
+    case.assertEqual(case.success("automation.list_documents", {}), documents)
