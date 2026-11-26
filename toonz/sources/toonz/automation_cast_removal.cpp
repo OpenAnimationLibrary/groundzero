@@ -16,6 +16,7 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
+#include <algorithm>
 #include <map>
 #include <set>
 
@@ -213,7 +214,7 @@ QList<TXshLevel*> plannedLevels(Document& document, const QJsonObject& params) {
 QJsonObject inventoryJson(const Inventory& inventory) {
   return {{"complete", inventory.complete},
           {"cycle", inventory.cycle},
-          {"cells_scanned", double(inventory.cells)},
+          {"cells_scanned", double(std::min(inventory.cells, MaxCells))},
           {"reasons", QJsonArray::fromStringList(inventory.reasons)}};
 }
 
