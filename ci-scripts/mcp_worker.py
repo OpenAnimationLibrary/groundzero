@@ -7,7 +7,8 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
@@ -231,6 +232,7 @@ class Worker:
         domains: str = "all",
     ) -> None:
         self.sequence = 0
+        self.call_timeout = 30.0
         self.executable = executable
         self.log_path = log
         # The native worker ends itself within 3 s of its input ending; the adapter in front
@@ -280,6 +282,16 @@ class Worker:
         except (OSError, ValueError, EOFError) as error:
             self.responses.put(error)
 
+    @contextmanager
+    def patient(self, seconds: float) -> Iterator[None]:
+        """Wait up to `seconds` for each call inside the block, for a step that is slow by
+        nature (a drawing of 1,600 strokes filled, a 65,536-row inventory) on a busy machine."""
+        held, self.call_timeout = self.call_timeout, seconds
+        try:
+            yield
+        finally:
+            self.call_timeout = held
+
     def exchange(self, payload: bytes, *, timeout: float = 30) -> dict[str, Any]:
         """Send one line and require one bounded JSON object within the deadline."""
         assert self.process.stdin is not None
@@ -313,7 +325,7 @@ class Worker:
         payload = json.dumps({"id": identifier, "method": method, "params": params}).encode()
         tool = self._catalog().get(method)
         ticket = self.guard.before(method, tool) if self.guard else None
-        response = self.exchange(payload)
+        response = self.exchange(payload, timeout=self.call_timeout)
         if response.get("id") != identifier:
             raise AssertionError(f"Worker returned an unrelated request id: {response!r}")
         if self.guard and ticket is not None:

@@ -34,6 +34,10 @@ def _square(x: int, y: int, style: int) -> dict[str, Any]:
     }
 
 
+# A drawing of 1,600 strokes takes about 20 s to fill: the setup waits longer than a call does.
+SETUP_SECONDS = 180
+
+
 def _number(index: int) -> dict[str, Any]:
     return {"number": index, "suffix": ""}
 
@@ -42,6 +46,11 @@ def _heavy_level(
     case: NativeAcceptance, drawings: int = DRAWINGS, strokes: int = STROKES
 ) -> tuple[str, str]:
     """A level of identical overlapping-square drawings whose region rebuild takes time."""
+    with case.worker.patient(SETUP_SECONDS):
+        return _heavy_level_steps(case, drawings, strokes)
+
+
+def _heavy_level_steps(case: NativeAcceptance, drawings: int, strokes: int) -> tuple[str, str]:
     document = case.mutate("scene.create", None, name="Analysis")["document_id"]
     level = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
     case.mutate(

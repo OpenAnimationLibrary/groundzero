@@ -386,7 +386,8 @@ def read_only_inventory_bounds_its_rows(case: NativeAcceptance) -> None:
     base = access.kept_base_package(case)
     path = _many_objects(base, case.inputs / "objects")
     document = access.open_scene(case, case.worker, path, "standalone")["document_id"]
-    rows = inventory(case, document, "stage_objects", offset=65536 - 128)
+    with case.worker.patient(180):
+        rows = inventory(case, document, "stage_objects", offset=65536 - 128)
     case.assertEqual(rows["discovered"], 65536)
     case.assertFalse(rows["traversal_complete"])
     case.assertEqual(rows["reasons"], ["row_limit"])
