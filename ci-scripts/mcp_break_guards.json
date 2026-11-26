@@ -3514,6 +3514,7 @@
  {
   "id": "meta-jitter-creatable",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "  if (name == \"replicatorJitter\")\n",
   "replace": "  if (false)\n",
   "why": "The jitter replicator seeds from a process-global counter; it is listed, never created (D-SR-24).",
@@ -3529,8 +3530,9 @@
  {
   "id": "meta-tzm-writer-finalize",
   "file": "toonz/sources/image/tzm/tiio_tzm.cpp",
-  "find": "    void finalize() override {\n      if (!m_stream) return;",
-  "replace": "    void finalize() override {\n      return;",
+  "native": true,
+  "find": "      if (!m_stream) return;",
+  "replace": "      return;",
   "why": "The tzm writer writes and reports failures in finalize(), never by throwing from its destructor (N-M1).",
   "tests": [
    {
@@ -3544,6 +3546,7 @@
  {
   "id": "meta-digest-untagged-numbers",
   "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+  "native": true,
   "find": "    return \"n:\" + decimal(value.getDouble());",
   "replace": "    return decimal(value.getDouble());",
   "why": "META digest scalars are tagged, so a string and a number never share a record.",
@@ -3559,6 +3562,7 @@
  {
   "id": "meta-digest-no-round-trip",
   "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+  "native": true,
   "find": "  if (dynamic_cast<const TMetaImage*>(image.getPointer())) return \"drawing.tzm\";",
   "replace": "",
   "why": "A META drawing is made canonical by the native tzm round trip, which keeps 12 digits.",
@@ -3574,6 +3578,7 @@
  {
   "id": "meta-publish-without-round-trip",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "  setDrawing(context, level, frame, canonical.image);",
   "replace": "  setDrawing(context, level, frame, image);",
   "why": "A META drawing is published as its tzm file reopens it, so a saved package reopens to the same digest.",
@@ -3589,6 +3594,7 @@
  {
   "id": "meta-object-digest-check",
   "file": "toonz/sources/toonz/automation_meta.cpp",
+  "native": true,
   "find": "    if (digest != reference.value(\"object_digest\").toString())",
   "replace": "    if (digest.isEmpty())",
   "why": "An object reference is valid only while the object at that index is unchanged (D-SR-22, DRW-03 F5).",
@@ -3604,6 +3610,7 @@
  {
   "id": "meta-chain-over-limit",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "    if (refuseOverLimit)\n",
   "replace": "    if (false)\n",
   "why": "A replication chain past 256 emitted copies is refused, not skipped silently (D-SR-25).",
@@ -3620,6 +3627,7 @@
  {
   "id": "meta-scene-host-preparse",
   "file": "toonz/sources/toonz/automation_scene_host.cpp",
+  "native": true,
   "find": "  if (state.loadStatus.isEmpty() && state.kind == \"meta\")\n",
   "replace": "  if (false)\n",
   "why": "A .tzm file of a user scene goes through the helper pre-parse before any native reader (D-SR-26).",
@@ -3635,6 +3643,7 @@
  {
   "id": "meta-preparse-finite-numbers",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "      if (!ok || !std::isfinite(value))",
   "replace": "      if (!ok)",
   "why": "A number the editor's reader would read as NaN or infinity is refused before the native load.",
@@ -3651,6 +3660,7 @@
  {
   "id": "meta-preview-paths",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "      path.push_back(link.index);\n",
   "replace": "",
   "why": "Each preview copy names the replicators that made it.",
