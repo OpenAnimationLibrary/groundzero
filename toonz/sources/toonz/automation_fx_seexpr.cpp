@@ -120,6 +120,13 @@ const Registry& registry() {
     for (const BuiltinFamily& family : builtinFamilies())
       for (const char* name : family.names) result.pinned.append(name);
     for (const char* name : hostFunctions()) result.pinned.append(name);
+#ifdef BUILD_UI_PORT_TESTS
+    // Test-only: the variable names one more function in the live registry, as
+    // a build that defines one would show it; the pin never lists it.
+    const QString extra =
+        qEnvironmentVariable("GROUNDZERO_TEST_SEEXPR_EXTRA_FUNCTION");
+    if (!extra.isEmpty()) result.live.append(extra);
+#endif
     result.live      = sortedUnique(result.live);
     result.pinned    = sortedUnique(result.pinned);
     result.liveSha   = registryDigest(result.live);

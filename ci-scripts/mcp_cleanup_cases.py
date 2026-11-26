@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_delivery_cases import ROOT, _items, _preflight, _publish_params, _render, _states
+from mcp_delivery_verify import verify
 from mcp_journal_cases import restart
 from mcp_output_root_cases import _flags, _granted, _roots
 from mcp_worker import Worker
@@ -161,3 +163,55 @@ def other_copies_stay_admissible_after_removal(case: NativeAcceptance) -> None:
     case.assertEqual(case.success("package.remove", request)["package_id"], package_id)
     opened = case.mutate("scene.open", None, path=str(copy))
     case.assertEqual((opened["package_id"], opened["relocated"]), (package_id, True))
+
+
+def _fingerprint(root: Path) -> dict[str, tuple[int, str]]:
+    """Every file below `root` with its inode and SHA-256."""
+    return {
+        str(path.relative_to(root)): (
+            path.stat().st_ino,
+            hashlib.sha256(path.read_bytes()).hexdigest(),
+        )
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def _source_state(path: Path) -> tuple[int, int, str]:
+    status = path.stat()
+    return status.st_ino, status.st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@acceptance_case
+def cleanup_leaves_input_sources_and_published_deliveries_unchanged(
+    case: NativeAcceptance,
+) -> None:
+    """Removing a saved package, discarding the job that was delivered and restarting the
+    worker over its workspace (the sweep) leave the input-root file the scene was imported from
+    and the published delivery byte for byte and inode for inode as they were."""
+    root = _roots(case, ROOT)[ROOT]
+    _granted(case, _flags({ROOT: root}))
+    document, _level, _column = case.populated_scene()
+    job = _render(case, document, frames=2)
+    items = _items((job, "frames"))
+    published = case.success("delivery.publish", _publish_params(case, "take", items))
+    delivery, source = root / "take", case.fixture
+    kept, original = _fingerprint(delivery), _source_state(source)
+
+    def unchanged(step: str) -> None:
+        with case.subTest(after=step):
+            case.assertEqual(_fingerprint(delivery), kept)
+            case.assertEqual(_source_state(source), original)
+            verify(delivery, published["manifest_sha256"])
+
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "doomed"))
+    package = Path(saved["package_directory"])
+    removal = case.success("package.remove", _remove(case, str(package), saved["package_id"]))
+    case.assertTrue(removal["removed"])
+    case.assertFalse(package.exists())
+    unchanged("package removal")
+    case.success("job.discard", case.write_params(None, {"job_id": job}))
+    case.assertEqual(_states(_preflight(case, "again", items))["jobs"], ("fail", "job_discarded"))
+    unchanged("job discard")
+    _granted(case, _flags({ROOT: root}))
+    unchanged("restart sweep")
