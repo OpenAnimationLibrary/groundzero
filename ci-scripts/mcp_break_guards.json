@@ -8360,7 +8360,7 @@
   "id": "colour-exr-selection-subsampled",
   "file": "toonz/sources/toonz/automation_fx_family_colour.cpp",
   "find": "    selectionRefused(parameter, value, \"subsampled\");\n",
-  "replace": "",
+  "replace": "    (void)0;\n",
   "why": "A subsampled EXR channel is refused as a selection.",
   "native": true,
   "tests": [
