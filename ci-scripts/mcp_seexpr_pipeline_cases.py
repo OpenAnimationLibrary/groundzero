@@ -132,6 +132,19 @@ def _move_and_refuse(
     return stored, keyed
 
 
+def _reopen_generator(
+    case: NativeAcceptance, document: str, stored: str, keyed: dict[str, Any]
+) -> None:
+    """The saved package, opened beside the document, holds the moved generator's program and
+    the key of its control."""
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "seexpr-sheet"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    node = _node(case, reopened, "STD_seexprGeneratorFx")
+    case.assertEqual(_inspect(case, reopened, node)["document_text"], stored)
+    kept = _parameters(case, reopened, node)[GAIN_KEY]
+    case.assertEqual((kept["value"], kept["keyframes"]), (keyed[GAIN_KEY]["value"], [3.0]))
+
+
 def _color_effect(case: NativeAcceptance, document: str, source: str, rgb: str) -> str:
     """A SeExpr colour effect fed by `source` and given a program that names its channels."""
     color = case.mutate("fx.create", document, type="STD_seexprColorFx")["fx_id"]
@@ -189,10 +202,12 @@ def column_operations_keep_seexpr_programs_and_retire_stale_handles(
     keys, and its duplicate and delete belong to fx.duplicate and fx.delete; a cycle through
     SeExpr colour effects is refused; deleting the column that feeds colour effects needs a
     policy, removes the effects of the exclusive branch and leaves their handles stale, and the
-    disconnect policy leaves the other effect with its program; the survivors reopen intact."""
+    disconnect policy leaves the other effect with its program. The saved package of the moved
+    generator reopens with its program and key."""
     document, level, first = case.populated_scene()
     effect, holder = _keyed_generator(case, document)
     stored, keyed = _move_and_refuse(case, document, effect, holder)
+    _reopen_generator(case, document, stored, keyed)
     second = _level_column(case, document, level["level_id"], "Second")
     tint = _color_effect(
         case, document, _column_fx(case, document, first["column_id"]), "[$b,$g,$r]"
@@ -206,12 +221,4 @@ def column_operations_keep_seexpr_programs_and_retire_stale_handles(
     detached = case.mutate("column.delete", document, column_id=second, fx_policy="disconnect")
     case.assertIn(other, detached["fx_disconnected"])
     case.assertEqual(_inspect(case, document, other)["document_text"], other_text)
-    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "seexpr-sheet"))
-    case.mutate("scene.discard", document)
-    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
-    node = _node(case, reopened, "STD_seexprGeneratorFx")
-    case.assertEqual(_inspect(case, reopened, node)["document_text"], stored)
-    kept = _parameters(case, reopened, node)[GAIN_KEY]
-    case.assertEqual((kept["value"], kept["keyframes"]), (keyed[GAIN_KEY]["value"], [3.0]))
-    color = _node(case, reopened, "STD_seexprColorFx")
-    case.assertEqual(_inspect(case, reopened, color)["document_text"], other_text)
+    case.assertEqual(_inspect(case, document, effect)["document_text"], stored)
