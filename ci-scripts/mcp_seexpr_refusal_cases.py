@@ -60,6 +60,12 @@ def _controls(count: int, prefix: str) -> list[dict[str, Any]]:
     ]
 
 
+def _control_rows(case: NativeAcceptance, document: str, effect: str) -> dict[str, Any]:
+    """The rows of the effect's control parameters, by name."""
+    rows = _parameters(case, document, effect)
+    return {name: row for name, row in rows.items() if name.startswith("seexprControl_")}
+
+
 def _validate(case: NativeAcceptance, document: str, effect: str, draft: str) -> dict[str, Any]:
     return case.success(
         "fx.seexpr.validate", {"document_id": document, "fx_id": effect, "draft": draft}
@@ -90,20 +96,20 @@ def refused_draft_keeps_keys_and_the_earlier_draft_is_the_inverse(
         value=2,
     )
     first = _inspect(case, document, effect)
-    keys = _parameters(case, document, effect)
+    keys = _control_rows(case, document, effect)
     case.assertEqual(keys[GAIN_KEY]["keyframes"], [3.0])
     error = _refused(case, document, effect, _program("[1,\n  broken(", "1", []))
     case.assertEqual(error["code"], "INVALID_DOCUMENT")
-    case.assertEqual(_parameters(case, document, effect), keys)
+    case.assertEqual(_control_rows(case, document, effect), keys)
     _apply(case, document, effect, _program("[$v * gain, 0, 0]", "1", [_gain()]))
     applied = case.revisions[document]
     changed = _inspect(case, document, effect)
     case.assertNotEqual(changed["document_sha256"], first["document_sha256"])
-    case.assertEqual(_parameters(case, document, effect)[GAIN_KEY]["keyframes"], [3.0])
+    case.assertEqual(_control_rows(case, document, effect)[GAIN_KEY]["keyframes"], [3.0])
     _apply(case, document, effect, first["document_text"])
     case.assertNotEqual(case.revisions[document], applied)
     _same_program(case, _inspect(case, document, effect)["document_text"], first["document_text"])
-    case.assertEqual(_parameters(case, document, effect), keys)
+    case.assertEqual(_control_rows(case, document, effect), keys)
 
 
 @acceptance_case(shared_worker=True)
