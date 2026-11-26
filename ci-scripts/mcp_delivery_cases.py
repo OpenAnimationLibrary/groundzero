@@ -17,6 +17,7 @@ from mcp_case import acceptance_case
 from mcp_delivery_verify import verify
 from mcp_journal_cases import restart, status
 from mcp_output_root_cases import _flags, _granted, _roots
+from mcp_worker import Worker
 from mcp_write_fault_cases import CRASH_EXIT_CODE, FAULT_FLAG
 
 if TYPE_CHECKING:
@@ -508,3 +509,90 @@ def delivery_to_other_volumes(case: NativeAcceptance) -> None:
     case.assertEqual(
         (refused["code"], refused["details"]["check"]), ("publication_unsupported", "filesystem")
     )
+
+
+def _published(case: NativeAcceptance, root: Path, name: str) -> tuple[dict[str, Any], str]:
+    """Render three frames of a populated scene, publish them as `name` below the root, and
+    return the delivery's manifest and the job."""
+    document, _level, _column = case.populated_scene()
+    job = _render(case, document, frames=3)
+    case.success("delivery.publish", _publish_params(case, name, _items((job, "frames"))))
+    return json.loads((root / name / "delivery.json").read_bytes()), job
+
+
+def _require_rate_and_platform(
+    case: NativeAcceptance, manifest: dict[str, Any], record: dict[str, Any]
+) -> None:
+    """The manifest records the frame rate and range the job recorded, the build and the
+    platform the worker reports."""
+    capabilities = case.success("automation.capabilities", {})
+    build = capabilities["worker"]["build"]
+    producer = manifest["producer"]
+    case.assertEqual({key: producer[key] for key in build}, build)
+    case.assertEqual(producer["platform"], capabilities["platform"])
+    folder = manifest["folders"][0]
+    case.assertEqual((folder["frame_rate"], record["frame_rate"]), (24, 24))
+    case.assertEqual((folder["width"], folder["height"]), (32, 32))
+    frames = {"start": 0, "end": 2, "step": 1, "count": 3, "numbering": "scene_frame_plus_one"}
+    case.assertEqual(folder["frames"], frames)
+
+
+@acceptance_case
+def delivery_manifest_records_rate_platform_and_media_identity(case: NativeAcceptance) -> None:
+    """delivery.json records the job's frame rate and range, the worker's build and platform,
+    and, once the granted ffmpeg and ffprobe are probed, their version lines and SHA-256 as
+    runtime.inspect reports them; a worker without media tools records none."""
+    if case.media_tools is None:
+        case.fail("Manifest identity qualification requires --media-tools with real binaries")
+    root = _roots(case, ROOT)[ROOT]
+    flags = _flags({ROOT: root})
+    _granted(case, flags)
+    manifest, job = _published(case, root, "plain")
+    _require_rate_and_platform(case, manifest, case.success("job.status", {"job_id": job}))
+    case.assertIsNone(manifest["producer"]["media_tools"])
+    case.worker.close()
+    case.worker = Worker(
+        case.executable,
+        case.workspace,
+        case.inputs,
+        case.directory / "media-roots.stderr.log",
+        media_tools=case.media_tools,
+        test_arguments=flags,
+    )
+    case.addCleanup(case.worker.close)
+    inspected = case.success("runtime.inspect", {"probes": ["media"]})["media"]
+    manifest, job = _published(case, root, "granted")
+    _require_rate_and_platform(case, manifest, case.success("job.status", {"job_id": job}))
+    for tool in ("ffmpeg", "ffprobe"):
+        identity = {
+            "version_line": inspected[tool]["version_line"][:256],
+            "sha256": inspected[tool]["sha256"],
+        }
+        case.assertEqual(manifest["producer"]["media_tools"][tool], identity)
+
+
+@acceptance_case
+def delivery_to_an_unwritable_root_is_refused_before_any_write(case: NativeAcceptance) -> None:
+    """A root the worker cannot write fails the parent check of the preflight and refuses the
+    publication as destination_unwritable before anything is staged or written; once the root
+    is writable again the same files publish and verify."""
+    if os.geteuid() == 0:
+        case.skipTest("a superuser writes into any directory")
+    root = _roots(case, ROOT)[ROOT]
+    _granted(case, _flags({ROOT: root}))
+    document, _level, _column = case.populated_scene()
+    items = _items((_render(case, document, frames=2), "frames"))
+    root.chmod(0o555)
+    case.addCleanup(root.chmod, 0o755)
+    planned = _preflight(case, "take", items)
+    case.assertEqual((planned["ready"], planned["first_failure"]), (False, "parent"))
+    case.assertEqual(_states(planned)["parent"], ("fail", "destination_unwritable"))
+    error = case.failure("delivery.publish", _publish_params(case, "take", items))
+    case.assertEqual(
+        (error["code"], error["details"]["check"]), ("destination_unwritable", "parent")
+    )
+    case.assertEqual(_visible(root), [])
+    root.chmod(0o755)
+    published = case.success("delivery.publish", _publish_params(case, "take", items))
+    verify(root / "take", published["manifest_sha256"])
+    case.assertEqual(_visible(root), ["take"])
