@@ -45,14 +45,21 @@ struct SeExprProblem final {
 };
 
 // The function registry the worker holds against the one policy 1 pins:
-// SHA-256 of the sorted names of the live builtins, animCurve, sample_rgb and
-// sample_alpha, computed once. The pin lists the 99 builtins of the contract;
-// arities join the pin when probe P-SE-4 records them.
+// SHA-256 of the sorted "name/min/max" lines of the live builtins, animCurve,
+// sample_rgb and sample_alpha (min and max the fewest and most arguments, -1
+// for any number), computed once. The pin lists the 99 builtins of the
+// contract with their arities, so a function that changes its arity under the
+// same name is a changed registry too.
 bool automationSeExprRegistryPinned();
 QString automationSeExprRegistrySha256();
-// Throws UNAVAILABLE_BACKEND (details.cause registry_changed, with the names
+// Throws UNAVAILABLE_BACKEND (details.cause registry_changed, with the lines
 // added and removed) unless the registry is the pinned one.
 void automationRequireSeExprRegistry();
+#ifdef BUILD_UI_PORT_TESTS
+// The same check against the registry as it would be with testFunction
+// defined, "name" or "name/min/max" (empty: the live registry as it is).
+void automationRequireSeExprRegistryWith(const QString& testFunction);
+#endif
 
 // What is wrong with a document's text under the policy, without running it
 // (size, JSON, version, engine, backend, bounds, string controls naming a file
@@ -63,6 +70,11 @@ std::vector<SeExprProblem> automationSeExprDocumentProblems(
 // control rules. native is a SeExpr effect (TFxSeExprSource).
 std::vector<SeExprProblem> automationSeExprPolicyProblems(TFx* native,
                                                           const QString& text);
+// Whether the text is a document of a version, engine or function policy this
+// worker cannot run (UNSUPPORTED_DOCUMENT_VERSION). The effect keeps such a
+// program as written, shown as not evaluable, render preflight refuses it and
+// applying a program policy 1 runs repairs it (FXR-14 #5).
+bool automationSeExprIsFutureDocument(const QString& text);
 // The problems as the diagnostics of the tool results, at most 64.
 QJsonArray automationSeExprDiagnostics(
     const std::vector<SeExprProblem>& problems);

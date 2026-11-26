@@ -16,6 +16,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QStringList>
 
 #include <iostream>
 #include <stdexcept>
@@ -101,10 +102,50 @@ void classesAndRegistry() {
             std::string(type) + " is not classed as a procedure");
   }
   require(automationSeExprRegistryPinned(),
-          "The live SeExpr registry is not the one procedure policy 1 pins "
-          "(probe P-SE-4 owes the pin's arities)");
+          "The live SeExpr registry, names and arities, is not the one "
+          "procedure policy 1 pins");
   require(automationSeExprRegistrySha256().size() == 64,
           "The registry digest is not a SHA-256");
+}
+
+QStringList textsOf(const QJsonValue& value) {
+  QStringList texts;
+  for (const QJsonValue& item : value.toArray()) texts.append(item.toString());
+  return texts;
+}
+
+// The refusal a registry with testFunction defined gets, naming the lines
+// added to and removed from the pin.
+void requireRegistryRefusal(const QString& testFunction,
+                            const QStringList& added,
+                            const QStringList& removed) {
+  const std::string what = testFunction.toStdString();
+  try {
+    automationRequireSeExprRegistryWith(testFunction);
+  } catch (const Error& error) {
+    const QJsonObject& details = error.details;
+    require(error.code == "UNAVAILABLE_BACKEND" &&
+                details.value("cause") == "registry_changed" &&
+                details.value("registry_sha256") !=
+                    details.value("pinned_registry_sha256") &&
+                textsOf(details.value("added")) == added &&
+                textsOf(details.value("removed")) == removed,
+            "The refusal of a registry with " + what + " is not as declared");
+    return;
+  }
+  throw std::runtime_error("A registry with " + what + " was not refused");
+}
+
+// A function added to the registry, or one that changes its arity under the
+// same name, is a changed registry; the live registry and a function defined
+// as it already is are not.
+void registryChanges() {
+  automationRequireSeExprRegistryWith(QString());
+  automationRequireSeExprRegistryWith("hsi/4/5");
+  requireRegistryRefusal("host_only_function", {"host_only_function/1/1"}, {});
+  requireRegistryRefusal("pow/1/2", {"pow/1/2"}, {"pow/2/2"});
+  requireRegistryRefusal("sample_rgb/3/3", {"sample_rgb/3/3"},
+                         {"sample_rgb/2/2"});
 }
 
 // The structural checks and the compile positions, without a document.
@@ -285,6 +326,74 @@ void controls(Dispatcher& dispatcher, Document& document, const QString& id) {
               "INVALID_MACRO", "A macro took SeExpr effects");
 }
 
+QJsonObject futureVersion() {
+  QJsonObject extra;
+  extra.insert("version", 2);
+  return extra;
+}
+
+// A document of a version, engine or function policy the worker cannot run
+// is told from every other problem, and the profile admits it as written.
+void futureDocuments() {
+  for (const char* field : {"version", "engine", "functionPolicy"}) {
+    QJsonObject extra;
+    extra.insert(QString::fromLatin1(field),
+                 std::string(field) == "engine" ? QJsonValue("SeExpr9")
+                                                : QJsonValue(2));
+    require(automationSeExprIsFutureDocument(
+                program("[1,0,0]", "1", {}, extra)),
+            std::string("A document with another ") + field +
+                " is not told as one the worker cannot run");
+  }
+  require(!automationSeExprIsFutureDocument(program("[1,0,0]")) &&
+              !automationSeExprIsFutureDocument(
+                  program("[1,0,0]", "1", {}, {{"backend", "llvm"}})) &&
+              !automationSeExprIsFutureDocument("{not json"),
+          "A document the worker can run or one that is no document was told "
+          "as one of a version it cannot run");
+  const TFxP held = TFx::create("STD_seexprGeneratorFx");
+  auto* source    = dynamic_cast<TFxSeExprSource*>(held.getPointer());
+  require(source != nullptr, "The generator is not a SeExpr effect");
+  source->seExprDocumentParam()->setValue(
+      program("[1,0,0]", "1", {}, futureVersion()).toStdWString());
+  validateAutomationFxProfile(held.getPointer());
+  QStringList violations;
+  require(automationFxProfileViolations(held.getPointer(), violations) &&
+              violations.isEmpty(),
+          "The profile refuses a program of a version the worker cannot run");
+}
+
+// A program of a version the worker cannot run stays as written, shown as
+// not evaluable; applying it again is refused and a program policy 1 runs
+// repairs it.
+void repair(Dispatcher& dispatcher, Document& document) {
+  const QString id = idOf(succeeded(call(
+      dispatcher, &document, "fx.create",
+      {{"type", "STD_seexprGeneratorFx"}, {"frame_count", 4}}, true)));
+  const QString future = program("[1,0,0]", "1", {}, futureVersion());
+  dynamic_cast<TFxSeExprSource*>(nativeOf(document, id))
+      ->seExprDocumentParam()
+      ->setValue(future.toStdWString());
+  const QJsonObject held = inspect(dispatcher, document, id);
+  require(held.value("document_text") == future &&
+              held.value("version") == 2 && !held.value("evaluable").toBool() &&
+              !held.value("admitted").toBool(),
+          "A program of a version the worker cannot run is not shown as "
+          "written and unevaluable");
+  const QString sha = held.value("document_sha256").toString();
+  requireCode(apply(dispatcher, document, id, sha, future),
+              "UNSUPPORTED_DOCUMENT_VERSION",
+              "apply took a program of a version the worker cannot run");
+  require(inspect(dispatcher, document, id).value("document_sha256") == sha,
+          "A refused apply changed the program");
+  succeeded(apply(dispatcher, document, id, sha, program("[0,1,0]")));
+  const QJsonObject repaired = inspect(dispatcher, document, id);
+  require(repaired.value("version") == 1 &&
+              repaired.value("evaluable").toBool() &&
+              repaired.value("admitted").toBool(),
+          "A valid program did not repair a program of another version");
+}
+
 // The failure a render reports, read from its tag.
 void failureTags() {
   const QMap<QString, QString> ids{{"seexprGeneratorFx2", "fx_a"}};
@@ -314,7 +423,9 @@ void failureTags() {
 
 void runAutomationFxSeExprTests(Context& context) {
   classesAndRegistry();
+  registryChanges();
   documentPolicy();
+  futureDocuments();
   failureTags();
   Dispatcher dispatcher(context);
   const QJsonObject created =
@@ -331,6 +442,7 @@ void runAutomationFxSeExprTests(Context& context) {
       {{"type", "STD_seexprGeneratorFx"}, {"frame_count", 4}}, true)));
   refusals(dispatcher, document, id);
   controls(dispatcher, document, id);
+  repair(dispatcher, document);
   context.removeDocument(document.id);
   std::cerr << "automation-fx-seexpr-test: PASS\n";
 }

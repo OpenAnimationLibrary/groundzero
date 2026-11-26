@@ -1040,8 +1040,11 @@ validates under procedure policy 1, and not live. A program is a JSON document t
 as `seexprDocument` (a private parameter: only `fx.seexpr.apply` writes it). Policy 1 runs the
 interpreter only (`backend: llvm` is `UNAVAILABLE_BACKEND`), takes the 99 builtins of the pinned
 function registry plus `animCurve`, `sample_rgb` and `sample_alpha` (the worker hashes its live
-registry at first use; a changed registry answers `UNAVAILABLE_BACKEND` with
-`details.cause: "registry_changed"` and admits no SeExpr effect), refuses `printf` (`sprintf` is
+registry, each function with its fewest and most arguments, at first use, so a function that
+changes its arity is a changed registry too; a changed registry answers `UNAVAILABLE_BACKEND` with
+`details.cause: "registry_changed"` and admits no SeExpr effect: `fx.create` of either type
+answers `UNAVAILABLE_FX` with the same cause, and `fx.catalog` and `fx.recipe.list` report the
+types unavailable), refuses `printf` (`sprintf` is
 allowed), and bounds the document to 256 KiB, a channel's source to 64 KiB, 128 active and 512
 stored controls, and a string control that names a file or a directory is refused. `width` and
 `height` are 1 to 4096, `fps` 1 to 240, `samplingRadius` 0 to 256 and `seed` an integer with
@@ -1049,7 +1052,10 @@ constant keys (replay class `seeded_stateless`). `fx.seexpr.inspect` returns the
 whole with its SHA-256, version, backend, the registry hash, the active and archived controls,
 the limits and the builtins by family, on a read-only scene too (`read_only_render:
 "blocked_external_code"`: a read-only scene's SeExpr effect blocks renders as external code until
-it is imported, and the import keeps the effect only when its program validates).
+it is imported, and the import keeps the effect when its program validates; a program of a
+version, engine or function policy the worker cannot run is kept as written too, shown with
+`evaluable: false`, refused by render preflight (`fx_preflight_failed`, `details.reason:
+"program_unsupported_version"`) and replaced by applying a program policy 1 runs).
 `fx.seexpr.validate` runs exactly apply's checks without storing anything and may evaluate the
 draft at up to 64 frames with u = v = 0.5 and no source pixels; a draft that fails is `valid:
 false` with positioned diagnostics (field, begin, end, line, column). `fx.seexpr.apply` checks
@@ -3709,8 +3715,9 @@ reduced by one integer factor to fit 2048 pixels). Images are job artifacts read
 `runtime.inspect` reports what this worker can actually run: its identity (the
 `instance_id` and build that job records carry) and platform (operating system and version, the machine's and the build's CPU
 architecture, whether the process runs translated, Qt versions), graphics readiness, the granted media tools, native and admitted
-formats, the built-in-only plugin policy, the private empty stuff folder, fonts and
-toolsets. Each capability has `compiled`, `installed`, `configured`, `loaded`,
+formats, the built-in-only plugin policy, the private empty stuff folder (`stuff.state` is
+`present`, or `missing` with `stuff.missing` naming the folders the worker made at start that
+are gone), fonts and toolsets. Each capability has `compiled`, `installed`, `configured`, `loaded`,
 `verified` and `usable` states, an `activation` that names what enables it
 (`--media-tools` for MP4, `toolsets.enable` for a disabled toolset) and short
 `reasons`. Without `probes` it starts no process and never-run probes report
@@ -3773,7 +3780,9 @@ before `start_frame` is `invalid_params` with `details.reason:
 "end_before_start"`. Unavailable graphics, writer, media tools and encoder are
 `render_unavailable` with `details.cause` `gl_unavailable`,
 `png_writer_unavailable`, `exr_writer_unavailable`, `mp4_writer_unregistered`,
-`media_tools_not_configured`, `media_tools_changed` or `codec_unavailable`. A
+`media_tools_not_configured`, `media_tools_changed`, `codec_unavailable` or
+`runtime_folder_missing` (the `writer` check, with `details.missing`, when a folder the worker
+made in its private runtime directory at start is gone). A
 granted media tool replaced after its first probe refuses MP4 with
 `media_tools_changed`. A sound source whose private copy is missing or changed
 fails `dependencies` with `missing_dependency`. Job records carry the same

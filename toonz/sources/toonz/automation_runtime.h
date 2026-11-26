@@ -267,6 +267,12 @@ bool graphicsProbeDiskFull(Context& context);
 // Record that a render job found no GL although the helper probe passed.
 void markGraphicsFailedInWorker(Context& context);
 
+// The folders of the worker's private runtime ("stuff") directory that it made
+// at start and that are gone now, as paths below the runtime directory ("."
+// for the directory itself); empty when all are there. The worker reads and
+// writes its settings, cache and stuff folders there for its whole life.
+QStringList missingRuntimeFolders(const Context& context);
+
 // {os, os_version, cpu_architecture, build_cpu_architecture, ...}.
 QJsonObject runtimePlatform();
 

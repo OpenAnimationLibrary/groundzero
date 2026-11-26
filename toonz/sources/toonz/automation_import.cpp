@@ -215,7 +215,9 @@ private:
 
   // A SeExpr effect of an admitted type keeps its effect here: effect() checks
   // its program under procedure policy 1, and a program the policy refuses
-  // drops the effect there (w8-procedures D-SE-4).
+  // drops the effect there (w8-procedures D-SE-4). A program of a version the
+  // worker cannot run is kept as written, unevaluable, for fx.seexpr.apply to
+  // replace.
   static bool procedureRow(const ContentRow& row) {
     return row.reason == "external_code" && row.fx &&
            automationIsProcedure(row.fx);

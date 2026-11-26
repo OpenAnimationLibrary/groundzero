@@ -304,8 +304,10 @@ const AutomationFxParameterKind kString{
 // --- the program: a private parameter and two constraints -----------------------
 
 // What the writer tool makes of the document, without running it: the size,
-// version, backend and control rules of policy 1.
+// version, backend and control rules of policy 1. A document of a version the
+// worker cannot run is kept as written, not refused (FXR-14 #5).
 void validateStoredDocument(TParam* param, const QString& name) {
+  if (automationSeExprIsFutureDocument(textOf(param))) return;
   const std::vector<SeExprProblem> problems =
       automationSeExprDocumentProblems(textOf(param));
   if (problems.empty()) return;
@@ -318,7 +320,9 @@ void validateStoredDocument(TParam* param, const QString& name) {
 
 // The program compiles under the policy with the registry the policy pins.
 // A scene that holds one that does not is not admitted: renders and edits
-// refuse it, and fx.seexpr.inspect says why.
+// refuse it, and fx.seexpr.inspect says why. A program of a version the worker
+// cannot run is the exception: it stays, unevaluable, until fx.seexpr.apply
+// replaces it, and render preflight refuses it.
 void requirePolicy(TFx* fx) {
   if (!automationSeExprRegistryPinned())
     throw Error("PARAMETER_CONSTRAINT",
@@ -327,8 +331,10 @@ void requirePolicy(TFx* fx) {
                 {{"constraint", kPolicy},
                  {"parameters", QJsonArray{kDocumentName}},
                  {"reason", "registry_changed"}});
+  const QString text = automationSeExprText(fx);
+  if (automationSeExprIsFutureDocument(text)) return;
   const std::vector<SeExprProblem> problems =
-      automationSeExprPolicyProblems(fx, automationSeExprText(fx));
+      automationSeExprPolicyProblems(fx, text);
   if (problems.empty()) return;
   throw Error("PARAMETER_CONSTRAINT", problems.front().message,
               {{"constraint", kPolicy},
@@ -423,6 +429,7 @@ Row procedure(Row row) {
       .privateParameter(kDocumentName, kDocument, "fx.seexpr.apply")
       .constraint(kPolicy)
       .constraint(kCurveStops)
+      .preflightCheck("seexpr_program")
       .dependsOn("time");
 }
 
@@ -670,7 +677,8 @@ const AutomationFxFamily& automationFxFamilyProcedures() {
       rows(),
       {{kPolicy,
         "seexprDocument validates under procedure policy 1 with the pinned "
-        "function registry.",
+        "function registry; a document of a version the worker cannot run "
+        "is kept as written and refused only by render preflight.",
         {kDocumentName},
         {},
         requirePolicy},
@@ -682,7 +690,8 @@ const AutomationFxFamily& automationFxFamilyProcedures() {
         requireCurveStops}},
       {{kDocument,
         "seexprDocument is a document fx.seexpr.apply would accept: within "
-        "its size, version, backend and control limits.",
+        "its size, version, backend and control limits, or a document of a "
+        "version the worker cannot run, kept as written.",
         validateStoredDocument}},
       {&kNumber, &kRgb, &kString},
       {std::begin(kRecipes), std::end(kRecipes)}};

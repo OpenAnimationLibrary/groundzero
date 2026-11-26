@@ -447,6 +447,31 @@ void preflightOrderAndCodes(Context& context) {
   context.removeDocument(document.id);
 }
 
+// The folders a worker makes in its private runtime directory at start: a
+// worker without the directory has none to miss, one that lost a folder names
+// it.
+void runtimeFolders(Context& context) {
+  const QString kept = context.runtimeDirectory;
+  QTemporaryDir directory;
+  require(directory.isValid(), "No temporary runtime directory");
+  context.runtimeDirectory = QString();
+  require(missingRuntimeFolders(context).isEmpty(),
+          "A context without a runtime directory reported missing folders");
+  context.runtimeDirectory = directory.path();
+  const QStringList all    = missingRuntimeFolders(context);
+  require(all.contains("settings") && all.contains("cache/ffmpeg") &&
+              all.contains("portablestuff") && all.contains("config") &&
+              !all.contains("."),
+          "An empty runtime directory did not report the folders of the start");
+  for (const QString& folder : all) QDir().mkpath(directory.filePath(folder));
+  require(missingRuntimeFolders(context).isEmpty(),
+          "A complete runtime directory reported missing folders");
+  QDir(directory.filePath("config")).removeRecursively();
+  require(missingRuntimeFolders(context) == QStringList{"config"},
+          "A removed folder was not named");
+  context.runtimeDirectory = kept;
+}
+
 }  // namespace
 
 void runAutomationRuntimeTests(Context& context) {
@@ -461,6 +486,7 @@ void runAutomationRuntimeTests(Context& context) {
   mediaTreeRuleIsRepinned(context);
 #endif
   preflightOrderAndCodes(context);
+  runtimeFolders(context);
   std::cout << "automation-runtime-test: capability states, probes, parsers "
                "and preflight PASS\n";
 }

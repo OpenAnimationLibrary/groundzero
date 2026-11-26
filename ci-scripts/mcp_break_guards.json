@@ -9913,7 +9913,7 @@
    {
     "kind": "acceptance",
     "names": [
-     "unknown_version_repairable_not_evaluable"
+     "program_the_policy_refuses_is_dropped_by_import"
     ]
    }
   ]
@@ -11091,6 +11091,98 @@
     "kind": "acceptance",
     "names": [
      "audio_offline_mixdown_with_no_output_device"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-future-version-dropped-by-import",
+  "file": "toonz/sources/toonz/automation_fx_family_procedures.cpp",
+  "native": true,
+  "find": "  if (automationSeExprIsFutureDocument(text)) return;\n  const std::vector<SeExprProblem> problems =\n      automationSeExprPolicyProblems(fx, text);",
+  "replace": "  const std::vector<SeExprProblem> problems =\n      automationSeExprPolicyProblems(fx, text);",
+  "why": "A SeExpr program of a version the worker cannot run stays in an editable document, unevaluable, so fx.seexpr.apply can replace it (FXR-14 #5); the policy constraint does not refuse it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unknown_version_program_is_kept_by_import_and_repaired_by_apply"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-future-version-renders",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "    if (!automationSeExprIsFutureDocument(text)) return;\n    QJsonObject details = identity;",
+  "replace": "    return;\n    QJsonObject details = identity;",
+  "why": "A render of a SeExpr program of a version the worker cannot run is refused by preflight, not failed frame by frame.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unknown_version_program_is_kept_by_import_and_repaired_by_apply"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-registry-pin-ignores-arity",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "  return QString(\"%1/%2/%3\").arg(name).arg(minArgs).arg(maxArgs);",
+  "replace": "  return QString(\"%1/%2/%3\").arg(name).arg(minArgs * 0).arg(maxArgs * 0);",
+  "why": "The registry digest hashes each function with its fewest and most arguments, so a function that keeps its name and changes its arity is a changed registry.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "registry_arity_change_is_disclosed_by_inspect"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-registry-change-fails-creation",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "        error.details.value(\"reason\").toString() != \"registry_changed\")\n      throw;",
+  "replace": "        error.details.value(\"reason\").toString() != \"registry_changed\" ||\n        true)\n      throw;",
+  "why": "A SeExpr type is unavailable, not a failed catalog or recipe list, while the worker's function registry differs from the pin.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "seexpr_types_are_unavailable_under_a_changed_registry"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "runtime-folder-loss-unseen",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "    if (!QFileInfo(runtime.filePath(folder)).isDir()) missing.append(folder);",
+  "replace": "    if (false) missing.append(folder);",
+  "why": "A folder the worker made in its private runtime directory at start and that is gone is named by runtime.inspect and refuses renders at preflight (FXR-10 F3).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRuntimeTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "stuff_folder_removed_under_a_worker_is_reported_and_refuses_renders"
     ]
    }
   ]

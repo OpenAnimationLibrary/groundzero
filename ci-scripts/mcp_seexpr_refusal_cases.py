@@ -35,6 +35,8 @@ GAIN_KEY = "seexprControl_gain__value"
 EXTRA_FUNCTION = "GROUNDZERO_TEST_SEEXPR_EXTRA_FUNCTION"
 ACTIVE_LIMIT = 128
 STORED_LIMIT = 512
+GENERATOR_TYPE = "STD_seexprGeneratorFx"
+SEEXPR_TYPES = [GENERATOR_TYPE, "STD_seexprColorFx"]
 
 
 def _gain() -> dict[str, Any]:
@@ -64,6 +66,24 @@ def _control_rows(case: NativeAcceptance, document: str, effect: str) -> dict[st
     """The rows of the effect's control parameters, by name."""
     rows = _parameters(case, document, effect)
     return {name: row for name, row in rows.items() if name.startswith("seexprControl_")}
+
+
+def _changed_registry_worker(case: NativeAcceptance, function: str) -> None:
+    """Replace the case's worker with a test build told to hold one more function in its SeExpr
+    registry (the test hook of automation_fx_seexpr.cpp), on the same workspace and inputs."""
+    case.worker.close()
+    os.environ[EXTRA_FUNCTION] = function
+    try:
+        case.worker = Worker(
+            case.executable,
+            case.workspace,
+            case.inputs,
+            case.directory / "registry.stderr.log",
+        )
+        case.worker.call("automation.capabilities", {})
+    finally:
+        del os.environ[EXTRA_FUNCTION]
+    case.addCleanup(case.worker.close)
 
 
 def _validate(case: NativeAcceptance, document: str, effect: str, draft: str) -> dict[str, Any]:
@@ -226,15 +246,17 @@ def unknown_types_backends_versions_and_host_functions_are_refused(
 
 
 @acceptance_case
-def unknown_version_program_is_kept_as_written_and_dropped_by_import(
+def unknown_version_program_is_kept_by_import_and_repaired_by_apply(
     case: NativeAcceptance,
 ) -> None:
     """FXR-14 #5: a program of a version this worker cannot run is shown exactly as stored with
-    its reason, opening it never writes its scene file, no tool applies another program over it,
-    and the editable import names it a loss and drops it. A version 1 program then applies to a
-    new generator, and the version 2 text is refused there."""
+    its reason, opening it never writes its scene file, and the editable import keeps it as
+    written: no loss is listed, it stays unevaluable, a render of it is refused by preflight
+    naming the program, applying the same text again is refused, and a version 1 program applied
+    over it repairs it so that the effect is admitted and renders."""
     document = _scene(case)
     effect = _generator(case, document)
+    case.mutate("fx.terminal.set", document, fx_id=effect, enabled=True)
     program = _program("[$v,$u,0.25]")
     _apply(case, document, effect, program)
     opened = _read_only(case, document, "seexpr-keep", future=True)
@@ -250,6 +272,58 @@ def unknown_version_program_is_kept_as_written_and_dropped_by_import(
     case.assertEqual((shown["evaluable"], shown["admitted"]), (False, False))
     case.assertIn("version 2", shown["diagnostics"][0]["message"])
     plan = case.success("scene.import_plan", {"document_id": read_only})
+    case.assertNotIn("fx_not_admitted", [loss["kind"] for loss in plan["losses"]])
+    request = {
+        "document_id": read_only,
+        "expected_revision": opened["revision"],
+        "plan_digest": plan["plan_digest"],
+        "accept_losses": sorted({loss["kind"] for loss in plan["losses"]}),
+    }
+    job = case.success("scene.import_editable", case.write_params(None, request))
+    case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
+    imported = case.mutate("scene.open", None, import_job_id=job["job_id"])["document_id"]
+    kept = _node(case, imported, "STD_seexprGeneratorFx")
+    held = _inspect(case, imported, kept)
+    case.assertEqual(held["document_sha256"], shown["document_sha256"])
+    case.assertEqual((held["version"], held["evaluable"], held["admitted"]), (2, False, False))
+    frames = {"start_frame": 0, "end_frame": 0, "width": 32, "height": 32}
+    report = case.success("render.preflight", {"document_id": imported, **frames})
+    case.assertEqual((report["ready"], report["first_failure"]), (False, "fx_extent"), report)
+    check = next(item for item in report["checks"] if item["id"] == "fx_extent")
+    case.assertEqual(
+        (check["code"], check["details"]["reason"]),
+        ("fx_preflight_failed", "program_unsupported_version"),
+        check,
+    )
+    graph = case.success("fx.graph", {"document_id": imported})
+    case.assertIn(check["details"]["fx_id"], [entry["fx_id"] for entry in graph["effects"]])
+    refused = _refused(case, imported, kept, shown["document_text"])
+    case.assertEqual(refused["code"], "UNSUPPORTED_DOCUMENT_VERSION")
+    _apply(case, imported, kept, program)
+    repaired = _inspect(case, imported, kept)
+    _same_program(case, repaired["document_text"], program)
+    case.assertEqual((repaired["version"], repaired["evaluable"]), (1, True))
+    job = case.mutate("render.preview", imported, frame=0, width=32, height=32)
+    case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
+    case.assertEqual(scene_file.read_bytes(), written)
+
+
+@acceptance_case
+def program_the_policy_refuses_is_dropped_by_import(case: NativeAcceptance) -> None:
+    """FXR-14 #5 and D-SE-4: only a program of another version is kept as written; one the policy
+    refuses for any other reason (here it does not compile) is an fx_not_admitted loss, the
+    editable import drops its effect and the imported document holds none."""
+    document = _scene(case)
+    effect = _generator(case, document)
+    _apply(case, document, effect, _program("[$v,$u,0.2501]"))
+    broken = ("0.2501]", "0.2501")
+    opened = _read_only(case, document, "seexpr-refused", replace=broken)
+    read_only = opened["document_id"]
+    node = _node(case, read_only, GENERATOR_TYPE)
+    shown = case.success("fx.seexpr.inspect", {"document_id": read_only, "fx_id": node})
+    case.assertFalse(shown["evaluable"])
+    case.assertEqual(shown["diagnostics"][0]["field"], "rgb")
+    plan = case.success("scene.import_plan", {"document_id": read_only})
     dropped = [loss for loss in plan["losses"] if loss["kind"] == "fx_not_admitted"]
     case.assertEqual(len(dropped), 1, plan["losses"])
     request = {
@@ -262,13 +336,37 @@ def unknown_version_program_is_kept_as_written_and_dropped_by_import(
     case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
     imported = case.mutate("scene.open", None, import_job_id=job["job_id"])["document_id"]
     graph = case.success("fx.graph", {"document_id": imported})
-    case.assertNotIn("STD_seexprGeneratorFx", [entry["type"] for entry in graph["effects"]])
-    repaired = _generator(case, imported)
-    refused = _refused(case, imported, repaired, shown["document_text"])
-    case.assertEqual(refused["code"], "UNSUPPORTED_DOCUMENT_VERSION")
-    _apply(case, imported, repaired, program)
-    _same_program(case, _inspect(case, imported, repaired)["document_text"], program)
-    case.assertEqual(scene_file.read_bytes(), written)
+    case.assertNotIn(GENERATOR_TYPE, [entry["type"] for entry in graph["effects"]])
+
+
+def _inspect_saved_generator(case: NativeAcceptance, name: str) -> dict[str, Any]:
+    """Inspect the generator of the scene saved as `name`, opened read-only in the case's worker."""
+    scene = case.inputs / name / "scene.tnz"
+    opened = case.mutate("scene.open_read_only", None, path=str(scene), project_id="standalone")
+    node = _node(case, opened["document_id"], GENERATOR_TYPE)
+    return case.success("fx.seexpr.inspect", {"document_id": opened["document_id"], "fx_id": node})
+
+
+def _pinned_inspect(case: NativeAcceptance, name: str) -> dict[str, Any]:
+    """In the pinned worker: apply a program, save the scene as `name` for a later worker to open
+    read-only, and return the program's inspection."""
+    document = _scene(case)
+    effect = _generator(case, document)
+    _apply(case, document, effect, _program("[$v,$u,0.25]"))
+    pinned = _inspect(case, document, effect)
+    case.assertTrue(pinned["admitted"])
+    case.assertEqual([row for row in pinned["diagnostics"] if "registry" in row["message"]], [])
+    _read_only(case, document, name)
+    return pinned
+
+
+def _require_registry_disclosed(
+    case: NativeAcceptance, pinned: dict[str, Any], changed: dict[str, Any]
+) -> None:
+    case.assertNotEqual(changed["registry_sha256"], pinned["registry_sha256"])
+    case.assertFalse(changed["admitted"])
+    named = [row for row in changed["diagnostics"] if "registry_changed" in row["message"]]
+    case.assertEqual([row["field"] for row in named], ["document"])
 
 
 @acceptance_case
@@ -276,33 +374,51 @@ def registry_change_is_disclosed_by_inspect(case: NativeAcceptance) -> None:
     """FXR-14 F2: in a worker whose function registry differs from the pin (a test build told of
     one more function), inspect names the change in its diagnostics and reports another registry
     digest, and the program is not admitted. The pinned worker admits the same program."""
-    document = _scene(case)
-    effect = _generator(case, document)
-    _apply(case, document, effect, _program("[$v,$u,0.25]"))
-    pinned = _inspect(case, document, effect)
-    case.assertTrue(pinned["admitted"])
-    case.assertEqual([row for row in pinned["diagnostics"] if "registry" in row["message"]], [])
-    _read_only(case, document, "seexpr-registry")
-    case.worker.close()
-    os.environ[EXTRA_FUNCTION] = "host_only_function"
-    try:
-        case.worker = Worker(
-            case.executable,
-            case.workspace,
-            case.inputs,
-            case.directory / "registry.stderr.log",
-        )
-        case.worker.call("automation.capabilities", {})
-    finally:
-        del os.environ[EXTRA_FUNCTION]
-    case.addCleanup(case.worker.close)
-    scene = case.inputs / "seexpr-registry" / "scene.tnz"
-    opened = case.mutate("scene.open_read_only", None, path=str(scene), project_id="standalone")
-    node = _node(case, opened["document_id"], "STD_seexprGeneratorFx")
-    changed = case.success(
-        "fx.seexpr.inspect", {"document_id": opened["document_id"], "fx_id": node}
+    pinned = _pinned_inspect(case, "seexpr-registry")
+    _changed_registry_worker(case, "host_only_function")
+    _require_registry_disclosed(case, pinned, _inspect_saved_generator(case, "seexpr-registry"))
+
+
+@acceptance_case
+def registry_arity_change_is_disclosed_by_inspect(case: NativeAcceptance) -> None:
+    """FXR-14 F2: the pin holds each builtin's fewest and most arguments, so a worker where one
+    keeps its name and changes its arity (pow takes one to two arguments, not two) is a changed
+    registry like one with a function more: another digest, a diagnostic, not admitted. A function
+    defined exactly as the pin has it (hsi, four to five) changes nothing."""
+    pinned = _pinned_inspect(case, "seexpr-arity")
+    _changed_registry_worker(case, "hsi/4/5")
+    same = _inspect_saved_generator(case, "seexpr-arity")
+    case.assertEqual(same["registry_sha256"], pinned["registry_sha256"])
+    case.assertEqual([row for row in same["diagnostics"] if "registry" in row["message"]], [])
+    _changed_registry_worker(case, "pow/1/2")
+    _require_registry_disclosed(case, pinned, _inspect_saved_generator(case, "seexpr-arity"))
+
+
+@acceptance_case
+def seexpr_types_are_unavailable_under_a_changed_registry(case: NativeAcceptance) -> None:
+    """FXR-14 F2: in a worker whose function registry differs from the pin no SeExpr effect can be
+    held, so fx.create of either type is refused with a code fx.create declares and the revision
+    is unchanged, while the catalog and the recipe list report the types unavailable instead of
+    failing. Other effects are created as before."""
+    _changed_registry_worker(case, "host_only_function")
+    document = case.create("Changed registry")
+    revision = case.revisions[document]
+    for kind in SEEXPR_TYPES:
+        with case.subTest(type=kind):
+            params = case.write_params(document, {"type": kind, "frame_count": 4})
+            error = case.failure("fx.create", params)
+            case.assertEqual(error["code"], "UNAVAILABLE_FX", error)
+            case.assertEqual(error["details"]["cause"], "registry_changed")
+            case.assertEqual(
+                case.success("scene.summary", {"document_id": document})["revision"], revision
+            )
+    listed = case.success("fx.catalog", {"types": SEEXPR_TYPES})["effects"]
+    case.assertEqual(
+        [(row["type"], row["available"]) for row in listed],
+        [(kind, False) for kind in SEEXPR_TYPES],
     )
-    case.assertNotEqual(changed["registry_sha256"], pinned["registry_sha256"])
-    case.assertFalse(changed["admitted"])
-    named = [row for row in changed["diagnostics"] if "registry_changed" in row["message"]]
-    case.assertEqual([row["field"] for row in named], ["document"])
+    case.assertTrue(all("registry" in row["reason"] for row in listed), listed)
+    recipes = case.success("fx.recipe.list", {"recipe_id": "procedural-texture"})["recipes"]
+    case.assertEqual([row["available"] for row in recipes], [False])
+    case.assertEqual(recipes[0]["missing_types"], [GENERATOR_TYPE])
+    case.mutate("fx.create", document, type="colorCardFx", frame_count=4)

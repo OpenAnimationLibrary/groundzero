@@ -252,11 +252,50 @@ def runtime_reports_private_stuff_and_plugin_policy(case: NativeAcceptance) -> N
     """Report built-in-only plugins, the empty private stuff folder and fonts."""
     report = _inspect(case, case.worker)
     case.assertEqual(report["plugins"], {"policy": "builtin_only", "plugin_fx": 0, "shader_fx": 0})
-    case.assertEqual(report["stuff"], {"kind": "private_runtime", "library": "empty"})
+    case.assertEqual(
+        report["stuff"],
+        {"kind": "private_runtime", "library": "empty", "state": "present", "missing": []},
+    )
     case.assertEqual(report["components"], {"see": "assistance.inspect"})
     fonts = report["fonts"]
     case.assertGreater(fonts["families"], 0)
     _require_state(case, fonts["state"], installed=True, verified="not_applicable", usable=True)
+
+
+@acceptance_case
+def stuff_folder_removed_under_a_worker_is_reported_and_refuses_renders(
+    case: NativeAcceptance,
+) -> None:
+    """FXR-10 F3: removing a folder the worker made in its private runtime (stuff) directory at
+    start makes runtime.inspect report the stuff folder missing and name it, render.preflight fail
+    the writer check as render_unavailable with cause runtime_folder_missing, and the render tools
+    refuse before any job; the same request is ready before the removal and scene tools still
+    answer."""
+    _use_worker(case, "stuff-removed")
+    document = case.create("Stuff removed")
+    request = {"kind": "sequence", "start_frame": 0, "end_frame": 0}
+    before = _preflight(case, document, **request)
+    case.assertEqual((before["ready"], before["first_failure"]), (True, None), before)
+    case.assertEqual(_inspect(case, case.worker)["stuff"]["state"], "present")
+    runtime = next(case.workspace.glob("runtime_*"))
+    shutil.rmtree(runtime / "config")
+    stuff = _inspect(case, case.worker)["stuff"]
+    case.assertEqual((stuff["state"], stuff["missing"]), ("missing", ["config"]))
+    report = _preflight(case, document, **request)
+    case.assertEqual((report["ready"], report["first_failure"]), (False, "writer"), report)
+    check = next(item for item in report["checks"] if item["id"] == "writer")
+    case.assertEqual(
+        (check["code"], check["details"]["cause"], check["details"]["missing"]),
+        ("render_unavailable", "runtime_folder_missing", ["config"]),
+        check,
+    )
+    error = _refused(case, "render.preview", document, frame=0)
+    case.assertEqual(
+        (error["code"], error["details"]["cause"], error["details"]["check"]),
+        ("render_unavailable", "runtime_folder_missing", "writer"),
+    )
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(summary["revision"], case.revisions[document])
 
 
 @acceptance_case

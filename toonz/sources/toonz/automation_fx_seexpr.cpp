@@ -40,56 +40,96 @@ using SceneShared::integerSchema;
 
 // --- the pinned registry ------------------------------------------------------
 
-struct BuiltinFamily final {
+// A function of the registry: its name and the fewest and most arguments it
+// takes (-1: any number).
+struct Signature final {
   const char* name;
-  std::vector<const char*> names;
+  int minArgs;
+  int maxArgs;
 };
 
-// The 99 builtins of procedure policy 1, by the families of the contract.
+struct BuiltinFamily final {
+  const char* name;
+  std::vector<Signature> functions;
+};
+
+// The 99 builtins of procedure policy 1, by the families of the contract,
+// with the fewest and most arguments each takes (-1: any number), as the
+// registry reports them.
 const std::vector<BuiltinFamily>& builtinFamilies() {
   static const std::vector<BuiltinFamily> families = {
       {"libm",
-       {"abs",   "acos", "asin", "atan", "atan2", "ceil",  "cos",   "cosh",
-        "exp",   "floor", "fmod", "log",  "log10", "pow",   "sin",   "sinh",
-        "sqrt",  "tan",  "tanh", "cbrt", "asinh", "acosh", "atanh", "trunc"}},
+       {{"abs", 1, 1}, {"acos", 1, 1}, {"asin", 1, 1},
+        {"atan", 1, 1}, {"atan2", 2, 2}, {"ceil", 1, 1},
+        {"cos", 1, 1}, {"cosh", 1, 1}, {"exp", 1, 1},
+        {"floor", 1, 1}, {"fmod", 2, 2}, {"log", 1, 1},
+        {"log10", 1, 1}, {"pow", 2, 2}, {"sin", 1, 1},
+        {"sinh", 1, 1}, {"sqrt", 1, 1}, {"tan", 1, 1},
+        {"tanh", 1, 1}, {"cbrt", 1, 1}, {"asinh", 1, 1},
+        {"acosh", 1, 1}, {"atanh", 1, 1}, {"trunc", 1, 1}}},
       {"degree_trig",
-       {"deg", "rad", "cosd", "sind", "tand", "acosd", "asind", "atand",
-        "atan2d"}},
-      {"clamping", {"clamp", "round", "max", "min"}},
+       {{"deg", 1, 1}, {"rad", 1, 1}, {"cosd", 1, 1},
+        {"sind", 1, 1}, {"tand", 1, 1}, {"acosd", 1, 1},
+        {"asind", 1, 1}, {"atand", 1, 1}, {"atan2d", 2, 2}}},
+      {"clamping",
+       {{"clamp", 3, 3}, {"round", 1, 1}, {"max", 2, 2},
+        {"min", 2, 2}}},
       {"remap_and_colour",
-       {"invert", "compress", "expand", "fit", "gamma", "bias", "contrast",
-        "boxstep", "linearstep", "smoothstep", "gaussstep", "remap", "mix",
-        "hsi", "midhsi", "hsltorgb", "rgbtohsl", "saturate"}},
+       {{"invert", 1, 1}, {"compress", 3, 3}, {"expand", 3, 3},
+        {"fit", 5, 5}, {"gamma", 2, 2}, {"bias", 2, 2},
+        {"contrast", 2, 2}, {"boxstep", 2, 2},
+        {"linearstep", 3, 3}, {"smoothstep", 3, 3},
+        {"gaussstep", 3, 3}, {"remap", 5, 5}, {"mix", 3, 3},
+        {"hsi", 4, 5}, {"midhsi", 5, 7}, {"hsltorgb", 1, 1},
+        {"rgbtohsl", 1, 1}, {"saturate", 2, 2}}},
       {"noise",
-       {"hash",       "noise",     "snoise",     "vnoise",   "cnoise",
-        "snoise4",    "vnoise4",   "cnoise4",    "turbulence", "vturbulence",
-        "cturbulence", "fbm",      "vfbm",       "cfbm",     "cellnoise",
-        "ccellnoise", "pnoise",    "fbm4",       "vfbm4",    "cfbm4"}},
+       {{"hash", 1, -1}, {"noise", 1, 4}, {"snoise", 1, 1},
+        {"vnoise", 1, 1}, {"cnoise", 1, 1}, {"snoise4", 2, 2},
+        {"vnoise4", 2, 2}, {"cnoise4", 2, 2}, {"turbulence", 1, 4},
+        {"vturbulence", 1, 4}, {"cturbulence", 1, 4},
+        {"fbm", 1, 4}, {"vfbm", 1, 4}, {"cfbm", 1, 4},
+        {"cellnoise", 1, 1}, {"ccellnoise", 1, 1},
+        {"pnoise", 2, 2}, {"fbm4", 2, 5}, {"vfbm4", 2, 5},
+        {"cfbm4", 2, 5}}},
       {"vectors",
-       {"dist", "length", "hypot", "dot", "norm", "cross", "angle", "ortho",
-        "rotate", "up"}},
-      {"variations", {"cycle", "pick", "choose", "wchoose", "swatch", "spline"}},
+       {{"dist", 6, 6}, {"length", 1, 1}, {"hypot", 2, 2},
+        {"dot", 2, 2}, {"norm", 1, 1}, {"cross", 2, 2},
+        {"angle", 2, 2}, {"ortho", 2, 2}, {"rotate", 3, 3},
+        {"up", 2, 2}}},
+      {"variations",
+       {{"cycle", 3, 3}, {"pick", 3, -1}, {"choose", 3, -1},
+        {"wchoose", 4, -1}, {"swatch", 3, -1}, {"spline", 5, -1}}},
       {"other",
-       {"voronoi", "cvoronoi", "pvoronoi", "curve", "ccurve", "getVar",
-        "printf", "sprintf"}}};
+       {{"voronoi", 1, 7}, {"cvoronoi", 1, 7}, {"pvoronoi", 1, 6},
+        {"curve", 1, -1}, {"ccurve", 1, -1}, {"getVar", 2, 2},
+        {"printf", 1, -1}, {"sprintf", 1, -1}}}};
   return families;
 }
 
 // The functions the worker adds to the registry: the native animation curve
-// and the two samplers; one function per curve control joins them per
-// document and is not part of the pin.
-const std::vector<const char*>& hostFunctions() {
-  static const std::vector<const char*> names = {"animCurve", "sample_alpha",
-                                                 "sample_rgb"};
-  return names;
+// (a sample time, three flags, a link and up to 512 keys of nine fields) and
+// the two samplers; one function per curve control joins them per document
+// and is not part of the pin.
+const std::vector<Signature>& hostFunctions() {
+  static const std::vector<Signature> functions = {
+      {"animCurve", 5, 4613}, {"sample_alpha", 2, 2}, {"sample_rgb", 2, 2}};
+  return functions;
 }
 
-QString registryDigest(const QStringList& names) {
-  const QByteArray bytes = (names.join('\n') + '\n').toUtf8();
+// One line of a registry's digest and of its added and removed lists.
+QString registryLine(const QString& name, int minArgs, int maxArgs) {
+  return QString("%1/%2/%3").arg(name).arg(minArgs).arg(maxArgs);
+}
+
+QString registryDigest(const QStringList& lines) {
+  const QByteArray bytes = (lines.join('\n') + '\n').toUtf8();
   return QString::fromLatin1(
       QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
+// The registry of this worker against the one policy 1 pins. Both are lists
+// of "name/min/max" lines, sorted, so that a function that keeps its name
+// and changes its arity is a removed line and an added one.
 struct Registry final {
   QStringList live;
   QStringList pinned;
@@ -100,43 +140,81 @@ struct Registry final {
   bool matches = false;
 };
 
-QStringList sortedUnique(QStringList names) {
-  names.sort();
-  names.removeDuplicates();
-  return names;
+QStringList sortedUnique(QStringList lines) {
+  lines.sort();
+  lines.removeDuplicates();
+  return lines;
+}
+
+// What the test hook defines: "name" (one argument) or "name/min/max". A live
+// function of that name is replaced, as a build that changes one's arity
+// would show it.
+QStringList withTestFunction(QStringList lines, const QString& definition) {
+  const QString name = definition.section('/', 0, 0);
+  lines.erase(std::remove_if(lines.begin(), lines.end(),
+                             [&name](const QString& line) {
+                               return line.section('/', 0, 0) == name;
+                             }),
+              lines.end());
+  lines.append(definition.contains('/') ? definition
+                                        : registryLine(name, 1, 1));
+  return lines;
+}
+
+QStringList liveRegistry(const QString& testFunction) {
+  QStringList lines;
+  for (const TSeExpr::FunctionInfo& info :
+       TSeExpr::Program::builtinFunctions())
+    lines.append(registryLine(QString::fromStdString(info.name), info.minArgs,
+                              info.maxArgs));
+  for (const TSeExpr::FunctionInfo& info :
+       TSeExpr::Program::nativeFunctions())
+    lines.append(registryLine(QString::fromStdString(info.name), info.minArgs,
+                              info.maxArgs));
+  for (const Signature& function : hostFunctions())
+    lines.append(
+        registryLine(function.name, function.minArgs, function.maxArgs));
+  return testFunction.isEmpty() ? lines
+                                : withTestFunction(lines, testFunction);
+}
+
+QStringList pinnedRegistry() {
+  QStringList lines;
+  for (const BuiltinFamily& family : builtinFamilies())
+    for (const Signature& function : family.functions)
+      lines.append(
+          registryLine(function.name, function.minArgs, function.maxArgs));
+  for (const Signature& function : hostFunctions())
+    lines.append(
+        registryLine(function.name, function.minArgs, function.maxArgs));
+  return lines;
+}
+
+Registry buildRegistry(const QString& testFunction) {
+  Registry result;
+  result.live      = sortedUnique(liveRegistry(testFunction));
+  result.pinned    = sortedUnique(pinnedRegistry());
+  result.liveSha   = registryDigest(result.live);
+  result.pinnedSha = registryDigest(result.pinned);
+  for (const QString& line : result.live)
+    if (!result.pinned.contains(line)) result.added.append(line);
+  for (const QString& line : result.pinned)
+    if (!result.live.contains(line)) result.removed.append(line);
+  result.matches = result.liveSha == result.pinnedSha;
+  return result;
 }
 
 // Computed at first use and kept: the registry is fixed for the process.
 const Registry& registry() {
   static const Registry value = [] {
-    Registry result;
-    for (const TSeExpr::FunctionInfo& info :
-         TSeExpr::Program::builtinFunctions())
-      result.live.append(QString::fromStdString(info.name));
-    for (const TSeExpr::FunctionInfo& info :
-         TSeExpr::Program::nativeFunctions())
-      result.live.append(QString::fromStdString(info.name));
-    for (const char* name : hostFunctions()) result.live.append(name);
-    for (const BuiltinFamily& family : builtinFamilies())
-      for (const char* name : family.names) result.pinned.append(name);
-    for (const char* name : hostFunctions()) result.pinned.append(name);
+    QString testFunction;
 #ifdef BUILD_UI_PORT_TESTS
-    // Test-only: the variable names one more function in the live registry, as
-    // a build that defines one would show it; the pin never lists it.
-    const QString extra =
+    // Test-only: the variable defines one more function in the live registry,
+    // as a build that defines one would show it; the pin never lists it.
+    testFunction =
         qEnvironmentVariable("GROUNDZERO_TEST_SEEXPR_EXTRA_FUNCTION");
-    if (!extra.isEmpty()) result.live.append(extra);
 #endif
-    result.live      = sortedUnique(result.live);
-    result.pinned    = sortedUnique(result.pinned);
-    result.liveSha   = registryDigest(result.live);
-    result.pinnedSha = registryDigest(result.pinned);
-    for (const QString& name : result.live)
-      if (!result.pinned.contains(name)) result.added.append(name);
-    for (const QString& name : result.pinned)
-      if (!result.live.contains(name)) result.removed.append(name);
-    result.matches = result.liveSha == result.pinnedSha;
-    return result;
+    return buildRegistry(testFunction);
   }();
   return value;
 }
@@ -373,11 +451,13 @@ QJsonObject capabilities() {
   QJsonObject builtins;
   for (const BuiltinFamily& family : builtinFamilies()) {
     QJsonArray names;
-    for (const char* name : family.names) names.append(name);
+    for (const Signature& function : family.functions)
+      names.append(function.name);
     builtins.insert(family.name, names);
   }
   QJsonArray functions;
-  for (const char* name : hostFunctions()) functions.append(name);
+  for (const Signature& function : hostFunctions())
+    functions.append(function.name);
   const QJsonArray variables{"x",     "y",   "u",    "v",   "width",
                              "height", "frame", "time", "fps", "seed",
                              "src",   "r",   "g",    "b",   "a"};
@@ -605,14 +685,7 @@ QJsonObject draftSchema() {
   return {{"type", "string"}, {"minLength", 2}, {"maxLength", kMaxDocumentBytes}};
 }
 
-}  // namespace
-
-bool automationSeExprRegistryPinned() { return registry().matches; }
-
-QString automationSeExprRegistrySha256() { return registry().liveSha; }
-
-void automationRequireSeExprRegistry() {
-  const Registry& value = registry();
+void requireRegistry(const Registry& value) {
   if (value.matches) return;
   throw Error("UNAVAILABLE_BACKEND",
               "The worker's SeExpr function registry is not the one "
@@ -623,6 +696,20 @@ void automationRequireSeExprRegistry() {
                {"added", firstNames(value.added)},
                {"removed", firstNames(value.removed)}});
 }
+
+}  // namespace
+
+bool automationSeExprRegistryPinned() { return registry().matches; }
+
+QString automationSeExprRegistrySha256() { return registry().liveSha; }
+
+void automationRequireSeExprRegistry() { requireRegistry(registry()); }
+
+#ifdef BUILD_UI_PORT_TESTS
+void automationRequireSeExprRegistryWith(const QString& testFunction) {
+  requireRegistry(buildRegistry(testFunction));
+}
+#endif
 
 std::vector<SeExprProblem> automationSeExprDocumentProblems(
     const QString& text) {
@@ -656,6 +743,13 @@ std::vector<SeExprProblem> automationSeExprPolicyProblems(
                                                &diagnostics))
     return {};
   return compileProblems(error, diagnostics, documentObject(text));
+}
+
+bool automationSeExprIsFutureDocument(const QString& text) {
+  const std::vector<SeExprProblem> problems =
+      automationSeExprDocumentProblems(text);
+  return !problems.empty() &&
+         problems.front().code == "UNSUPPORTED_DOCUMENT_VERSION";
 }
 
 QJsonArray automationSeExprDiagnostics(
