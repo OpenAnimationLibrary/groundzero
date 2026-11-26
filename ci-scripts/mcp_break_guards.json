@@ -3588,6 +3588,12 @@
     "names": [
      "perspective_line_mirror_grid_reopen"
     ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMetaTests"
+    ]
    }
   ]
  },
