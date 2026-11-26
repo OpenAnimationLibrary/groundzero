@@ -6201,6 +6201,12 @@
     "names": [
      "file_curve_import_units_diagnostics"
     ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationExpressionTests"
+    ]
    }
   ]
  },
