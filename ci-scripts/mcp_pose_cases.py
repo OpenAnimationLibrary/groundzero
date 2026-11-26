@@ -317,6 +317,34 @@ def pose_objects_are_top_sheet_and_the_library_has_limits(case: NativeAcceptance
     case.assertEqual(len(_read(case, "pose.inspect", document)["poses"]), POSE_LIMIT)
 
 
+@acceptance_case(shared_worker=True)
+def pose_update_refuses_the_table_as_pose_base_set_does(case: NativeAcceptance) -> None:
+    """pose.update names the top sheet's pegbars, columns and cameras like pose.base.set: an
+    entry on the table refuses the whole update, the pose keeps its entries and a later
+    pose.apply writes only the objects the pose named (DRW-21 #1, BUGS W7CL-57)."""
+    rig = _pose_rig(case, "Pose table")
+    document, peg, arm = rig["document"], rig["peg"], rig["arm"]
+    pose = _pose(case, document, "Reach", 5)
+    stored = _offsets(pose)
+    case.assertEqual(stored, {(peg, "x"): 1, (arm, "rot"): 30})
+    on_peg = {"object_id": peg, "channel": "x", "offset": 1}
+    on_table = {"object_id": _table(case, document), "channel": "x", "offset": 1}
+    _refused(
+        case,
+        "pose.update",
+        document,
+        "unsupported_target",
+        pose_id=pose["pose_id"],
+        entries=[on_peg, on_table],
+    )
+    kept = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])["pose"]
+    case.assertEqual(_offsets(kept), stored)
+    applied = case.mutate(
+        "pose.apply", document, pose_id=pose["pose_id"], frame=10, weight=1, mode=KEYS_MODE
+    )
+    case.assertEqual(sorted(item["object_id"] for item in applied["written"]), sorted([peg, arm]))
+
+
 def _base_values(case: NativeAcceptance, document: str) -> dict[tuple[str, str], float]:
     base = _read(case, "pose.inspect", document)["base"]
     return {(item["object_id"], item["channel"]): item["value"] for item in base}
