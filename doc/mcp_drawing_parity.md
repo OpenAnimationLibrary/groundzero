@@ -31,28 +31,28 @@ no run says so. A run on one platform is no evidence about another.
 
 | Platform | Label | Latest run | Commit | Cited cases passed in both modes |
 | --- | --- | --- | --- | --- |
-| macOS | incomplete | macOS-20261121-175122 | e45011ec1 | 89 of 93 |
+| macOS | complete | macOS-20261126-062558 | 5ec3ddb9c | 93 of 93 |
 | Linux | no run | none | none | 0 |
 | Windows | no run | none | none | 0 |
 
 ## Identity of the latest runs
 
-### macOS, macOS-20261121-175122
+### macOS, macOS-20261126-062558
 
-Recorded 2026-11-21 17:51:22: W6 closing run: every acceptance case the matrix cites, in worker and SDK mode on macOS
+Recorded 2026-11-26 06:25:58: W7 close phase B3: the 89 acceptance cases the drawing matrix cites in worker and SDK mode on the close build, with the live journey of the same build
 
 | Field | Reported by `runtime.inspect` |
 | --- | --- |
-| build | groundzero 1.8 digest f679d9d593bb3045673c4ae3c0bf59b054e137bd4a69b8c8dfe4085de31714d4 |
+| build | groundzero 1.8 digest 09f8f26a0fdea85b9f97097821bba2adfe5d064b54dfedbc591c22a74d821a70 |
 | operating_system | macos 27.2 |
 | cpu | arm64 (built for arm64) |
 | qt | built 5.15.19, running 5.15.19 |
-| graphics_backend | cocoa, probe {'elapsed_ms': 457, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'} |
+| graphics_backend | cocoa, probe {'elapsed_ms': 498, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'} |
 | fonts | usable True |
 | codec | mp4 media tools configured False, encoder None, writer registered False |
 
-- worker: 191 passed, 0 failed, 0 skipped, binary `7978a5cafbd7`
-- sdk: 188 passed, 0 failed, 3 skipped, binary `7978a5cafbd7`
+- worker: 247 passed, 0 failed, 5 skipped, binary `f312b961533c`
+- sdk: 245 passed, 0 failed, 7 skipped, binary `f312b961533c`
 
 ## Totals
 

@@ -32,13 +32,28 @@ no run says so. A run on one platform is no evidence about another.
 
 | Platform | Label | Latest run | Commit | Cited cases passed in both modes |
 | --- | --- | --- | --- | --- |
-| macOS | no run | none | none | 0 |
+| macOS | incomplete | macOS-20261126-062617 | 5ec3ddb9c | 58 of 63 |
 | Linux | no run | none | none | 0 |
 | Windows | no run | none | none | 0 |
 
 ## Identity of the latest runs
 
-No run is recorded.
+### macOS, macOS-20261126-062617
+
+Recorded 2026-11-26 06:26:17: W7 close phase B3: the 62 acceptance cases the W7 matrix cites in worker and SDK mode on the close build
+
+| Field | Reported by `runtime.inspect` |
+| --- | --- |
+| build | groundzero 1.8 digest 09f8f26a0fdea85b9f97097821bba2adfe5d064b54dfedbc591c22a74d821a70 |
+| operating_system | macos 27.2 |
+| cpu | arm64 (built for arm64) |
+| qt | built 5.15.19, running 5.15.19 |
+| graphics_backend | cocoa, probe {'elapsed_ms': 492, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'} |
+| fonts | usable True |
+| codec | mp4 media tools configured False, encoder None, writer registered False |
+
+- worker: 247 passed, 0 failed, 5 skipped, binary `f312b961533c`
+- sdk: 245 passed, 0 failed, 7 skipped, binary `f312b961533c`
 
 ## Totals
 
