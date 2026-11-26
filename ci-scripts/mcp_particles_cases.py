@@ -34,6 +34,13 @@ PARTICLES = "STD_particlesFx"
 SIZE = 32
 FRAME = 6
 HALF_EXR = "rgba-half-exr"
+DEFAULT_FAR_SCALE = 0.3
+DEFAULT_FAR_OPACITY = 0.5
+# The "Column" choice of the animation parameter: a particle shows the artwork row that equals
+# the number of ticks it has lived, modulo the artwork's length.
+COLUMN_CYCLE = 2
+GAP_ROWS = 9
+LATER = 12
 INTERMEDIATE = "fx_integer_intermediate"
 SEQUENTIAL = "PARTICLE_SEQUENTIAL_REPLAY"
 # A node that meets every random_access condition: Older on top, no trail, one static scale, no
@@ -388,6 +395,37 @@ def particles_frame_fields_are_integers(case: NativeAcceptance) -> None:
 
 
 @acceptance_case
+def particles_exposure_gap_renders_without_particles(case: NativeAcceptance) -> None:
+    """A gap in the artwork's exposure is no error: the frame has no particles and the run goes on.
+
+    With the Column animation a particle shows the artwork row that equals the number of ticks it
+    has lived. Particles that stand still and an artwork cleared at rows 0 to 8 leave nothing to
+    draw until the first particles are nine ticks old (F3).
+    """
+    values = dict(RANDOM_ACCESS, gravity=0, speed=[0, 0], animation=COLUMN_CYCLE)
+    document, node, _artwork, column = _scene(case, values)
+    drawn, _status = _preview(case, document, FRAME)
+    case.assertTrue(any(pixel[3] for pixel in drawn), "The whole exposure drew no particles")
+    case.mutate("cells.clear", document, column_ids=[column], start_frame=0, length=GAP_ROWS)
+    empty, status = _preview(case, document, FRAME)
+    case.assertEqual(set(empty), {(0, 0, 0, 0)})
+    block = _particle_blocks(status)[0]
+    case.assertEqual(block["fx_id"], node)
+    artwork = block["artwork"]
+    case.assertEqual(artwork["column_id"], column)
+    case.assertEqual((artwork["first_row"], artwork["row_count"]), (GAP_ROWS, 13 - GAP_ROWS))
+    case.assertEqual(block["simulated_ticks"], FRAME)
+    later, _status = _preview(case, document, LATER)
+    case.assertTrue(any(pixel[3] for pixel in later), "The simulation did not go on")
+    frames, record = _job(case, document, 0, LATER)
+    for frame in range(GAP_ROWS):
+        case.assertEqual(set(frames[frame]), {(0, 0, 0, 0)}, frame)
+    case.assertEqual(frames[LATER], later)
+    case.assertEqual(_particle_blocks(record)[0]["artwork"]["first_row"], GAP_ROWS)
+    _close_worker(case)
+
+
+@acceptance_case
 def particles_depth_and_keys_survive_reopen(case: NativeAcceptance) -> None:
     """Depth layers, animated parameters, spectra and the seed survive a save and a reopen."""
     document, node, _artwork, _column = _scene(case, {"depth_layers": 3, "random_seed": 9})
@@ -413,6 +451,45 @@ def particles_depth_and_keys_survive_reopen(case: NativeAcceptance) -> None:
     for name in ("depth_layers", "random_seed", "gravity", "birth_color", "starting_frame"):
         case.assertEqual(after[name]["value"], before[name]["value"], name)
     case.assertEqual(after["gravity"]["keyframes"], before["gravity"]["keyframes"])
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_depth_size_and_opacity_survive_reopen(case: NativeAcceptance) -> None:
+    """Far size held and far opacity keyed, both off their defaults, survive a reopen (C3)."""
+    values = dict(RANDOM_ACCESS, depth_layers=4, depth_far_scale=0.25)
+    document, node, _artwork, _column = _scene(case, values)
+    for frame, value in ((0, 0.75), (8, 0.125)):
+        case.mutate(
+            "fx.parameter.set_key",
+            document,
+            fx_id=node,
+            parameter="depth_far_opacity",
+            frame=frame,
+            value=value,
+        )
+    before = _parameters(case, document, node, 4)
+    case.assertEqual(before["depth_far_scale"]["value"], 0.25)
+    case.assertNotEqual(before["depth_far_scale"]["value"], DEFAULT_FAR_SCALE)
+    keyed = [_parameters(case, document, node, frame)["depth_far_opacity"] for frame in (0, 8)]
+    case.assertEqual([entry["value"] for entry in keyed], [0.75, 0.125])
+    case.assertNotIn(DEFAULT_FAR_OPACITY, [entry["value"] for entry in keyed])
+    shown = _pixels(case, document, 4)
+    case.assertTrue(any(pixel[3] for pixel in shown), "The preview drew no particles")
+    restored, _names = _reopen(case, document)
+    effects = _graph(case, restored)["effects"]
+    again = next(entry["fx_id"] for entry in effects if entry["type"] == PARTICLES)
+    after = _parameters(case, restored, again, 4)
+    for name in ("depth_layers", "depth_far_scale", "depth_far_opacity"):
+        case.assertEqual(after[name]["value"], before[name]["value"], name)
+    case.assertEqual(after["depth_far_scale"]["value"], 0.25)
+    case.assertEqual(
+        after["depth_far_opacity"]["keyframes"], before["depth_far_opacity"]["keyframes"]
+    )
+    for frame, expected in zip((0, 8), keyed, strict=True):
+        found = _parameters(case, restored, again, frame)["depth_far_opacity"]
+        case.assertEqual(found["value"], expected["value"], frame)
+    case.assertEqual(_pixels(case, restored, 4), shown)
     _close_worker(case)
 
 
