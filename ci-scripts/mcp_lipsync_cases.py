@@ -250,6 +250,56 @@ def lipsync_dat_import_inspect_and_apply(case: NativeAcceptance) -> None:
     )
 
 
+SHORT_CUES = [Cue(1, "mbp"), Cue(3, "ai"), Cue(5, "etc")]
+
+
+def _dat(case: NativeAcceptance, name: str, cues: list[Cue]) -> str:
+    imported = _import(
+        case,
+        name,
+        dat_file(cues),
+        format="papagayo_dat",
+        shape_set="preston_blair",
+        frame_rate=24,
+    )
+    return imported["analysis_id"]
+
+
+@acceptance_case
+def lipsync_apply_is_undone_by_applying_the_earlier_analysis_or_a_package(
+    case: NativeAcceptance,
+) -> None:
+    """The cells an apply replaced come back by applying the earlier analysis again (PRD-13 #4).
+
+    lipsync.apply returns no inverse and the worker keeps no history (D-AU7-13), but an analysis
+    is immutable: a shorter one written over a longer one is undone by applying the longer one
+    again, and a package saved before the second apply holds the same cells.
+    """
+    document, level, column = _drawing_scene(case, 24, 5)
+    longer = _dat(case, "longer.dat", DAT_CUES)
+    shorter = _dat(case, "shorter.dat", SHORT_CUES)
+    first = case.mutate(
+        "lipsync.apply", document, **_apply_params(level, column, longer, 24, 10, DAT_MAPPING)
+    )
+    before = _cell_runs(case, document, column, 9, 25)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "lips-before"))
+    second = case.mutate(
+        "lipsync.apply", document, **_apply_params(level, column, shorter, 24, 10, DAT_MAPPING)
+    )
+    case.assertTrue(second["changed"])
+    case.assertNotEqual(second["runs_sha256"], first["runs_sha256"])
+    case.assertNotEqual(_cell_runs(case, document, column, 9, 25), before)
+    undone = case.mutate(
+        "lipsync.apply", document, **_apply_params(level, column, longer, 24, 10, DAT_MAPPING)
+    )
+    case.assertTrue(undone["changed"])
+    case.assertEqual(undone["runs_sha256"], first["runs_sha256"])
+    case.assertEqual(_cell_runs(case, document, column, 9, 25), before)
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    columns = case.success("scene.summary", {"document_id": reopened})["columns"]
+    case.assertEqual(_cell_runs(case, reopened, columns[0]["column_id"], 9, 25), before)
+
+
 def _boundary_cues(fps: Fraction, frames: int) -> list[Cue]:
     starts: list[int] = [0]
     for frame in range(1, frames):
