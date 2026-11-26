@@ -317,6 +317,34 @@ def pose_objects_are_top_sheet_and_the_library_has_limits(case: NativeAcceptance
     case.assertEqual(len(_read(case, "pose.inspect", document)["poses"]), POSE_LIMIT)
 
 
+@acceptance_case(shared_worker=True)
+def pose_update_refuses_the_table_as_pose_base_set_does(case: NativeAcceptance) -> None:
+    """pose.update names the top sheet's pegbars, columns and cameras like pose.base.set: an
+    entry on the table refuses the whole update, the pose keeps its entries and a later
+    pose.apply writes only the objects the pose named (DRW-21 #1)."""
+    rig = _pose_rig(case, "Pose table")
+    document, peg, arm = rig["document"], rig["peg"], rig["arm"]
+    pose = _pose(case, document, "Reach", 5)
+    stored = _offsets(pose)
+    case.assertEqual(stored, {(peg, "x"): 1, (arm, "rot"): 30})
+    on_peg = {"object_id": peg, "channel": "x", "offset": 1}
+    on_table = {"object_id": _table(case, document), "channel": "x", "offset": 1}
+    _refused(
+        case,
+        "pose.update",
+        document,
+        "unsupported_target",
+        pose_id=pose["pose_id"],
+        entries=[on_peg, on_table],
+    )
+    kept = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])["pose"]
+    case.assertEqual(_offsets(kept), stored)
+    applied = case.mutate(
+        "pose.apply", document, pose_id=pose["pose_id"], frame=10, weight=1, mode=KEYS_MODE
+    )
+    case.assertEqual(sorted(item["object_id"] for item in applied["written"]), sorted([peg, arm]))
+
+
 def _base_values(case: NativeAcceptance, document: str) -> dict[tuple[str, str], float]:
     base = _read(case, "pose.inspect", document)["base"]
     return {(item["object_id"], item["channel"]): item["value"] for item in base}
@@ -347,6 +375,31 @@ def pose_offsets_stay_when_the_base_changes_and_later_captures_use_it(
         "pose.apply", document, pose_id=pose["pose_id"], frame=10, weight=1, mode=KEYS_MODE
     )
     written = {(item["object_id"], item["channel"]): item for item in applied["written"]}
+    case.assertEqual((written[(peg, "x")]["before"], written[(peg, "x")]["after"]), (1, 2))
+    case.assertEqual((written[(arm, "rot")]["before"], written[(arm, "rot")]["after"]), (30, 60))
+
+
+@acceptance_case(shared_worker=True)
+def pose_apply_ignores_a_base_that_names_other_objects(case: NativeAcceptance) -> None:
+    """The offset rule holds when the base is set again on fewer objects: the stored pose still
+    names the object the base dropped, pose.apply still adds weight x offset to the current
+    value of every entry and refuses nothing, and a later capture measures only the objects of
+    the new base (DRW-21 F1)."""
+    rig = _pose_rig(case, "Pose offset rule")
+    document, peg, arm = rig["document"], rig["peg"], rig["arm"]
+    pose = _pose(case, document, "Reach", 5)
+    stored = _offsets(pose)
+    case.mutate("pose.base.set", document, object_ids=[peg], frame=5)
+    case.assertEqual({object_id for object_id, _ in _base_values(case, document)}, {peg})
+    kept = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])["pose"]
+    case.assertEqual(_offsets(kept), stored)
+    back = _pose(case, document, "Peg back", 0)
+    case.assertEqual(_offsets(back), {(peg, "x"): -1})
+    applied = case.mutate(
+        "pose.apply", document, pose_id=pose["pose_id"], frame=10, weight=1, mode=KEYS_MODE
+    )
+    written = {(item["object_id"], item["channel"]): item for item in applied["written"]}
+    case.assertEqual(sorted(written), sorted([(peg, "x"), (arm, "rot")]))
     case.assertEqual((written[(peg, "x")]["before"], written[(peg, "x")]["after"]), (1, 2))
     case.assertEqual((written[(arm, "rot")]["before"], written[(arm, "rot")]["after"]), (30, 60))
 

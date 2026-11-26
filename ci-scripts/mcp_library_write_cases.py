@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_rig_cases import _column, _keys, _level, _scene
+from mcp_rig_cases import _column, _keys, _level, _read, _refused, _scene
 from mcp_studio_palette_cases import call, refuse, shared_worker, tree_digest
 from mcp_worker import Worker
 
@@ -653,6 +653,71 @@ def library_pose_set_load_refuses_changed_and_damaged_files(case: NativeAcceptan
     case.assertEqual(_offsets(case, target["document"]), {})
     case.assertEqual(case.revisions[target["document"]], before)
     case.assertNotEqual(published["file_revision"], file_revision(root / "poses" / "Moves.tposes"))
+
+
+@acceptance_case
+def library_pose_set_merge_needs_a_draft_and_is_undone_by_inverse_calls(
+    case: NativeAcceptance,
+) -> None:
+    """A pose merge changes a draft in memory and no file: a read-only document is refused
+    (read_only_document), a package saved before the merge reopens as the library was, and the
+    inverse calls (pose.update with the replaced pose's entries, pose.delete of the added pose)
+    restore the merged draft to the same poses and base (PRD-08 #4, D-LC7-14)."""
+    root = library_root(case)
+    writer(case, root)
+    source = _poses(case)
+    case.mutate("pose.capture", source["document"], name="Reach", frame=5)
+    wave = case.mutate("pose.capture", source["document"], name="Wave", frame=5)["pose"]
+    only = [{"object_id": source["peg"], "channel": "x", "offset": 2}]
+    case.mutate("pose.update", source["document"], pose_id=wave["pose_id"], entries=only)
+    new_set = {"mode": "new", "on_collision": "reject"}
+    published = case.mutate(
+        "library.pose_set.publish", source["document"], name="Moves", target=new_set
+    )
+    revision = published["file_revision"]
+    target = _poses(case)
+    document = target["document"]
+    reach = case.mutate("pose.capture", document, name="Reach", frame=5)["pose"]
+    only = [{"object_id": target["peg"], "channel": "x", "offset": 3}]
+    case.mutate("pose.update", document, pose_id=reach["pose_id"], entries=only)
+    case.mutate("pose.capture", document, name="Mine", frame=5)
+    before = _offsets(case, document)
+    case.assertEqual(before, {"Reach": [3], "Mine": [1, 30]})
+    previous = _read(case, "pose.inspect", document, pose_id=reach["pose_id"])["pose"]
+    base = _read(case, "pose.inspect", document)["base"]
+    checkpoint = case.mutate(
+        "scene.save_copy", document, directory=str(case.workspace / "pose-checkpoint")
+    )
+    scene = Path(checkpoint["package_directory"]) / "scene.tnz"
+    opened = case.mutate("scene.open_read_only", None, path=str(scene), project_id="standalone")
+    read_only = opened["document_id"]
+    case.revisions[read_only] = "0"
+    error = _refused(
+        case,
+        "library.pose_set.load",
+        read_only,
+        "read_only_document",
+        name="Moves",
+        expected_file_revision=revision,
+        collision_policy="replace_same_name",
+        base_policy="keep_scene_base",
+    )
+    case.assertEqual(error["details"]["reason"], "mutation")
+    merged = _load(case, document, revision, collision_policy="replace_same_name")
+    case.assertEqual(
+        (merged["added"], merged["replaced"], merged["kept"], merged["changed"]),
+        (["Wave"], ["Reach"], [], True),
+    )
+    after = _offsets(case, document)
+    case.assertEqual(after, {"Reach": [1, 30], "Mine": [1, 30], "Wave": [2]})
+    reopened = case.mutate("scene.open", None, path=checkpoint["package_directory"])
+    case.assertEqual(_offsets(case, reopened["document_id"]), before)
+    case.mutate("pose.update", document, pose_id=reach["pose_id"], entries=previous["entries"])
+    listed = _read(case, "pose.inspect", document)["poses"]
+    added = next(item for item in listed if item["name"] == "Wave")
+    case.mutate("pose.delete", document, pose_id=added["pose_id"])
+    case.assertEqual(_offsets(case, document), before)
+    case.assertEqual(_read(case, "pose.inspect", document)["base"], base)
 
 
 @acceptance_case
