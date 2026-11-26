@@ -2177,8 +2177,117 @@ std::optional<RenderedOutput> exportOutput(const Job& job) {
   return output;
 }
 
+// A rendition of a PNG artifact: the region cropped first, then scaled down so
+// that its longer edge is at most max_edge. It is made only from bytes whose
+// digest was just verified against the artifact's own record.
+struct Rendition final {
+  bool requested = false;
+  bool cropped   = false;
+  QRect region;
+  int maxEdge = 0;
+};
+
+static Rendition readRendition(const QJsonObject& params) {
+  Rendition rendition;
+  if (params.contains("max_edge")) {
+    rendition.maxEdge =
+        integerParam(params, "max_edge", 16, kPreviewDimension, 0);
+    rendition.requested = true;
+  }
+  if (!params.contains("region")) return rendition;
+  if (!params.value("region").isObject())
+    throw Error("invalid_params", "region must be an object.");
+  const QJsonObject region = params.value("region").toObject();
+  for (const QString& key : QStringList{"x", "y", "width", "height"})
+    if (!region.contains(key))
+      throw Error("invalid_params", "region needs " + key + ".");
+  rendition.region = QRect(integerParam(region, "x", 0, kMaxDimension - 1, 0),
+                           integerParam(region, "y", 0, kMaxDimension - 1, 0),
+                           integerParam(region, "width", 1, kMaxDimension, 1),
+                           integerParam(region, "height", 1, kMaxDimension, 1));
+  rendition.cropped   = true;
+  rendition.requested = true;
+  return rendition;
+}
+
+static QImage decodePng(const QByteArray& png) {
+  QBuffer buffer;
+  buffer.setData(png);
+  if (!buffer.open(QIODevice::ReadOnly))
+    throw Error("artifact_read_failed",
+                "The PNG decoder buffer could not be opened.");
+  QImageReader reader(&buffer, "png");
+  const QImage image = reader.read();
+  if (image.isNull())
+    throw Error("invalid_artifact",
+                "The artifact cannot be decoded for a rendition.");
+  return image;
+}
+
+static QImage scaledToEdge(const QImage& image, int maxEdge) {
+  const int longer = std::max(image.width(), image.height());
+  if (maxEdge <= 0 || longer <= maxEdge) return image;
+  const double scale = double(maxEdge) / longer;
+  return image.convertToFormat(QImage::Format_ARGB32_Premultiplied)
+      .scaled(std::max(1, qRound(image.width() * scale)),
+              std::max(1, qRound(image.height() * scale)),
+              Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+      .convertToFormat(QImage::Format_ARGB32);
+}
+
+// The result of artifact.read with the rendition in place of the whole image:
+// the artifact's own fields still describe the artifact, and `rendition`
+// describes the PNG that is delivered.
+static QJsonObject renditionResult(QJsonObject result, const QByteArray& png,
+                                   const Rendition& rendition) {
+  const QImage source = decodePng(png);
+  const QRect whole(0, 0, source.width(), source.height());
+  const QRect region = rendition.cropped ? rendition.region : whole;
+  if (!whole.contains(region))
+    throw Error("invalid_params", "region lies outside the artifact's image.",
+                {{"width", whole.width()}, {"height", whole.height()}});
+  const QImage image = scaledToEdge(source.copy(region), rendition.maxEdge);
+  QByteArray encoded;
+  QBuffer sink(&encoded);
+  if (!sink.open(QIODevice::WriteOnly) || !image.save(&sink, "PNG"))
+    throw Error("artifact_read_failed", "The rendition could not be encoded.");
+  if (encoded.size() > kInlineBytes)
+    throw Error("invalid_params",
+                "The rendition exceeds the inline limit; ask for a smaller "
+                "region or max_edge.",
+                {{"size_bytes", double(encoded.size())},
+                 {"limit_bytes", double(kInlineBytes)}});
+  result.insert(
+      "rendition",
+      QJsonObject{{"region", QJsonObject{{"x", region.x()},
+                                         {"y", region.y()},
+                                         {"width", region.width()},
+                                         {"height", region.height()}}},
+                  {"width", image.width()},
+                  {"height", image.height()},
+                  {"source_width", whole.width()},
+                  {"source_height", whole.height()},
+                  {"size_bytes", double(encoded.size())},
+                  {"sha256", sha256Hex(encoded)}});
+  result.insert("image",
+                QJsonObject{{"mimeType", "image/png"},
+                            {"data", QString::fromLatin1(encoded.toBase64())}});
+  return result;
+}
+
+// A review or conversion artifact arrives already read, verified and inline.
+static QJsonValue renditionOfInline(const QJsonValue& value,
+                                    const Rendition& rendition) {
+  if (!rendition.requested) return value;
+  const QJsonObject artifact = value.toObject();
+  const QByteArray png       = QByteArray::fromBase64(
+      artifact.value("image").toObject().value("data").toString().toLatin1());
+  return renditionResult(artifact, png, rendition);
+}
+
 static QJsonValue readImageArtifact(Context& context, const RenderJob& job,
-                                    const Artifact& artifact) {
+                                    const Artifact& artifact,
+                                    const Rendition& rendition) {
   if (artifact.profile != RenderProfile::Rgba8Png)
     throw Error(
         "unsupported_artifact_kind",
@@ -2189,8 +2298,11 @@ static QJsonValue readImageArtifact(Context& context, const RenderJob& job,
   if (path != artifact.path)
     throw Error("invalid_artifact",
                 "The artifact path no longer matches its owned output.");
-  const QByteArray data = readOutput(path, kInlineBytes);
-  const QString digest  = QString::fromLatin1(
+  // A rendition may come from a frame larger than the inline limit, up to the
+  // size the frame was verified at when it was published.
+  const QByteArray data =
+      readOutput(path, rendition.requested ? kFrameBytes : kInlineBytes);
+  const QString digest = QString::fromLatin1(
       QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
   if (digest != artifact.sha256)
     throw Error("invalid_artifact",
@@ -2199,21 +2311,27 @@ static QJsonValue readImageArtifact(Context& context, const RenderJob& job,
   result.insert("job_id", job.common.id);
   result.insert("document_id", job.common.documentId);
   result.insert("source_revision", job.common.revision);
+  if (rendition.requested) return renditionResult(result, data, rendition);
   result.insert("image",
                 QJsonObject{{"mimeType", "image/png"},
                             {"data", QString::fromLatin1(data.toBase64())}});
   return result;
 }
 
-static QJsonValue artifactRead(Context& context, const QString& id) {
-  if (const auto review = readReviewArtifact(context, id)) return *review;
-  if (const auto preview = readConversionArtifact(context, id)) return *preview;
+static QJsonValue artifactRead(Context& context, const QJsonObject& params) {
+  const QString id          = requiredString(params, "artifact_id");
+  const Rendition rendition = readRendition(params);
+  if (const auto review = readReviewArtifact(context, id))
+    return renditionOfInline(*review, rendition);
+  if (const auto preview = readConversionArtifact(context, id))
+    return renditionOfInline(*preview, rendition);
   JobRegistry& registry = jobRegistry(context);
   for (const auto& entry : registry.jobs()) {
     const auto* job = dynamic_cast<const RenderJob*>(entry.get());
     if (!job || job->status != JobStatus::Completed) continue;
     for (const Artifact& artifact : job->artifacts)
-      if (artifact.id == id) return readImageArtifact(context, *job, artifact);
+      if (artifact.id == id)
+        return readImageArtifact(context, *job, artifact, rendition);
     if (job->audioPublished && job->audioArtifactId == id)
       throw Error("unsupported_artifact_kind",
                   "Audio artifacts are served as verified file metadata by "
@@ -2300,6 +2418,20 @@ std::optional<RenderedOutput> renderedOutput(const Job& job) {
 
 // An explicit aspect export for one render: none, or letterbox or crop to a
 // ratio with an optional fill color.
+static QJsonObject renditionRegionSchema() {
+  const auto edge = [](int minimum, int maximum) {
+    return RenderDetail::integerSchema(minimum, maximum);
+  };
+  const int last = RenderDetail::kMaxDimension;
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties", QJsonObject{{"x", edge(0, last - 1)},
+                                     {"y", edge(0, last - 1)},
+                                     {"width", edge(1, last)},
+                                     {"height", edge(1, last)}}},
+          {"required", QJsonArray{"x", "y", "width", "height"}}};
+}
+
 static QJsonObject aspectExportSchema() {
   const auto channel = [] { return RenderDetail::integerSchema(0, 255); };
   const QJsonObject color{{"type", "object"},
@@ -2412,10 +2544,19 @@ QJsonArray renderOperations() {
                    "accepted by name. MP4 requires even dimensions and step "
                    "1.",
                    sequence, {"document_id", "start_frame", "end_frame"}),
-      operation("artifact.read",
-                "Read an owned PNG artifact (a render frame, review "
-                "difference image or review sheet) as a bounded inline image.",
-                {{"artifact_id", stringSchema()}}, {"artifact_id"}),
+      operation(
+          "artifact.read",
+          "Read an owned PNG artifact (a render frame, review "
+          "difference image or review sheet) as a bounded inline image. "
+          "region crops it, then max_edge scales that down to at most "
+          "that many pixels on the longer side (never up); the "
+          "rendition field then describes the delivered PNG, and a "
+          "render frame larger than the inline limit can be read this "
+          "way.",
+          {{"artifact_id", stringSchema()},
+           {"max_edge", integerSchema(16, RenderDetail::kPreviewDimension)},
+           {"region", renditionRegionSchema()}},
+          {"artifact_id"}),
       compareOperations().first().toObject()};
 }
 
@@ -2436,8 +2577,7 @@ QJsonValue executeRender(Context& context, const QString& method,
   if (method == "review.compare.submit")
     return executeCompare(context, method, params);
   if (method == "artifact.read")
-    return RenderDetail::artifactRead(context,
-                                      requiredString(params, "artifact_id"));
+    return RenderDetail::artifactRead(context, params);
   throw Error("unknown_operation", "Unknown native render operation.");
 }
 

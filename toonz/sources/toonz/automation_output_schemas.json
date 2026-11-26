@@ -8375,6 +8375,69 @@
         "minLength": 0,
         "type": "string"
       },
+      "rendition": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "maximum": 2048,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "region": {
+            "additionalProperties": false,
+            "properties": {
+              "height": {
+                "maximum": 2048,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "width": {
+                "maximum": 2048,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "x": {
+                "maximum": 2047,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "y": {
+                "maximum": 2047,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "size_bytes": {
+            "maximum": 4194304,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source_height": {
+            "maximum": 2048,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source_width": {
+            "maximum": 2048,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "width": {
+            "maximum": 2048,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "sha256": {
         "maxLength": 65536,
         "minLength": 0,
