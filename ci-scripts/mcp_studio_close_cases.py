@@ -268,7 +268,9 @@ def studio_palette_publish_step_failure_leaves_nothing(case: NativeAcceptance) -
     )
     params["operation_id"] = "publish-fails"
     failed = case.failure("studio_palette.publish", params)
-    case.assertEqual(failed["code"], "io_error")
+    case.assertEqual(
+        (failed["code"], failed["details"]["cause_code"]), ("partially_applied", "io_error")
+    )
     case.assertEqual(
         (failed["details"]["stage"], failed["details"]["published"]), ("publish", False)
     )
@@ -312,7 +314,10 @@ def studio_palette_update_step_failure_keeps_the_palette(case: NativeAcceptance)
     )
     params["operation_id"] = "replace-fails"
     failed = case.failure("studio_palette.update", params)
-    case.assertEqual((failed["code"], failed["details"]["stage"]), ("io_error", "publish"))
+    case.assertEqual(
+        (failed["code"], failed["details"]["cause_code"], failed["details"]["stage"]),
+        ("partially_applied", "io_error", "publish"),
+    )
     case.assertTrue(failed["details"]["recovery_path"].startswith(".groundzero-recovery/"))
     case.assertEqual(revision(root / WARM), before)
     case.assertEqual(list(root.rglob("*.gzrecovery")), [])

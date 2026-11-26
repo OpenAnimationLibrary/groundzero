@@ -409,7 +409,7 @@ def _shape(case: NativeAcceptance, document: str) -> dict[str, Any]:
     """Each effect's type, switches and connections, without the handles' revision."""
     shape = {}
     for entry in _graph(case, document)["effects"]:
-        ports = [(port["name"], port["source_fx_id"]) for port in entry["ports"]]
+        ports = [(port["name"], port.get("source_fx_id")) for port in entry["ports"]]
         shape[entry["fx_id"]] = (entry["type"], entry["enabled"], entry["terminal"], ports)
     return shape
 
