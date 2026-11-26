@@ -1210,6 +1210,12 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME textplacement COMMAND textplacement_test)
     set_tests_properties(textplacement PROPERTIES TIMEOUT 60)
+    # Spin Gradient gives the same pixels on any tiling of a frame
+    add_executable(spingradient_test stdfx/tests/spingradient_test.cpp)
+    target_link_libraries(spingradient_test PRIVATE tnzstdfx tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME spingradient COMMAND spingradient_test)
+    set_tests_properties(spingradient PROPERTIES TIMEOUT 120)
 endif()
 
 add_subdirectory(${SDKROOT}/lzo/driver lzodriver)

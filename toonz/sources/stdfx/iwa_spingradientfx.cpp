@@ -52,8 +52,12 @@ bool Iwa_SpinGradientFx::doGetBBox(double frame, TRectD &bBox,
 
 //------------------------------------------------------------
 namespace {
+// The angle of a pixel is taken from its position in render coordinates, the
+// tile's origin plus its index, minus the center: the pixel gets the same angle
+// on any tile, and the pixel on the center has dx = dy = +0 (atan2 gives 0) on
+// every tile.
 template <typename RASTER, typename PIXEL>
-void doSpinGradientT(RASTER ras, TDimensionI dim, TPointD centerPos,
+void doSpinGradientT(RASTER ras, TPointD tilePos, TPointD centerPos,
                      double startAngle, double endAngle,
                      const TSpectrumT<PIXEL> &spectrum,
                      GradientCurveType type) {
@@ -94,13 +98,12 @@ void doSpinGradientT(RASTER ras, TDimensionI dim, TPointD centerPos,
   for (int j = 0; j < ras->getLy(); j++) {
     PIXEL *pix    = ras->pixels(j);
     PIXEL *endPix = pix + ras->getLx();
-    double dy     = (double)j - centerPos.y;
-    double dx     = -centerPos.x;
-    while (pix < endPix) {
+    double dy     = (tilePos.y + j) - centerPos.y;
+    for (int i = 0; pix < endPix; ++i) {
+      double dx     = (tilePos.x + i) - centerPos.x;
       double angle  = std::atan2(dy, dx);
       double factor = getFactor(angle);
       *pix++        = spectrum.getPremultipliedValue(factor);
-      dx += 1.0;
     }
   }
   ras->unlock();
@@ -116,12 +119,8 @@ void Iwa_SpinGradientFx::doCompute(TTile &tile, double frame,
     throw TRopException("unsupported input pixel type");
   }
 
-  // convert shape position to render region coordinate
-  TAffine aff = ri.m_affine;
-  TDimensionI dimOut(tile.getRaster()->getLx(), tile.getRaster()->getLy());
-  TPointD dimOffset((float)dimOut.lx / 2.0f, (float)dimOut.ly / 2.0f);
-  TPointD centerPos = aff * m_center->getValue(frame) -
-                      (tile.m_pos + tile.getRaster()->getCenterD()) + dimOffset;
+  // the center in render coordinates, the same for every tile
+  TPointD centerPos = ri.m_affine * m_center->getValue(frame);
 
   std::vector<TSpectrum::ColorKey> colors = {
       TSpectrum::ColorKey(0, m_startColor->getValue(frame)),
@@ -148,16 +147,16 @@ void Iwa_SpinGradientFx::doCompute(TTile &tile, double frame,
   TRasterFP outRasF   = (TRasterFP)tile.getRaster();
   if (outRas32)
     doSpinGradientT<TRaster32P, TPixel32>(
-        outRas32, dimOut, centerPos, startAngle, endAngle,
+        outRas32, tile.m_pos, centerPos, startAngle, endAngle,
         m_colors->getValue(frame), (GradientCurveType)m_curveType->getValue());
   else if (outRas64)
     doSpinGradientT<TRaster64P, TPixel64>(
-        outRas64, dimOut, centerPos, startAngle, endAngle,
+        outRas64, tile.m_pos, centerPos, startAngle, endAngle,
         m_colors->getValue64(frame),
         (GradientCurveType)m_curveType->getValue());
   else if (outRasF)
     doSpinGradientT<TRasterFP, TPixelF>(
-        outRasF, dimOut, centerPos, startAngle, endAngle,
+        outRasF, tile.m_pos, centerPos, startAngle, endAngle,
         m_colors->getValueF(frame), (GradientCurveType)m_curveType->getValue());
 }
 
