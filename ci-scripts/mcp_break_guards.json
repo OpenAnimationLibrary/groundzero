@@ -1779,7 +1779,8 @@
     "kind": "live",
     "names": [
      "setFrameAndSelection",
-     "lazyStageObjectsKeepDocument"
+     "lazyStageObjectsKeepDocument",
+     "columnWithoutObjectKeepsDocument"
     ]
    }
   ],
@@ -2446,7 +2447,7 @@
  {
   "id": "live-level-properties-in-snapshot",
   "file": "toonz/sources/toonz/automation_live_scene.cpp",
-  "find": "          writeLiveLevelProperties(writer, *simple);\n",
+  "find": "        if (TXshSimpleLevel* simple = level->getSimpleLevel())\n          writeLiveLevelProperties(writer, *simple);\n",
   "replace": "",
   "why": "The document fingerprint covers the level settings the live tool reads and writes (R-S3).",
   "tests": [

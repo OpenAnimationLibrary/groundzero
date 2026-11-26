@@ -749,6 +749,33 @@ void lazyStageObjectsKeepDocument() {
   sheet()->removeColumn(column);
 }
 
+// P-LC-7: an existing column can have no stage object yet (the editor makes it
+// the first time anything asks). The inspection makes it up front, so the
+// editor's later request for it leaves the document and its handles as they
+// were.
+void columnWithoutObjectKeepsDocument() {
+  auto* level             = scene()->getLevelSet()->getLevel(0);
+  const int column        = sheet()->getColumnCount();
+  const TStageObjectId id = TStageObjectId::ColumnId(column);
+  sheet()->setCell(0, column, TXshCell(level, TFrameId(1)));
+  if (tree()->getStageObject(id, false)) tree()->removeStageObject(id);
+  require(!tree()->getStageObject(id, false),
+          "The test column still has a stage object");
+  TUndoManager::manager()->reset();
+  TApp::instance()->getCurrentScene()->setDirtyFlag(false);
+  Session session;
+  const QJsonObject before = session.inspect();
+  sheet()->getStageObject(id);
+  const QJsonObject after = session.inspect();
+  require(after.value("document_fingerprint") ==
+              before.value("document_fingerprint"),
+          "The editor's late stage object moved the document fingerprint");
+  require(after.value("stage_objects") == before.value("stage_objects") &&
+              after.value("columns") == before.value("columns"),
+          "The editor's late stage object retired the handles");
+  sheet()->removeColumn(column);
+}
+
 QJsonObject cameraRecord(const QJsonObject& inspected) {
   for (const QJsonValue& item : inspected.value("stage_objects").toArray())
     if (item.toObject().value("kind") == "camera") return item.toObject();
@@ -997,6 +1024,7 @@ void named(const char* name, void (*test)()) {
 void runNativeLiveSceneTests() {
   named("compactCurvesStayCovered", compactCurvesStayCovered);
   named("lazyStageObjectsKeepDocument", lazyStageObjectsKeepDocument);
+  named("columnWithoutObjectKeepsDocument", columnWithoutObjectKeepsDocument);
   named("cyclesFollowTheDetachedPolicy", cyclesFollowTheDetachedPolicy);
   named("scopeCheckCatchesUndeclared", scopeCheckCatchesUndeclared);
   named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
