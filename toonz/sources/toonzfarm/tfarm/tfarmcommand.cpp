@@ -160,9 +160,9 @@ QString shown(const QString& token) {
   return "\"" + token.left(64) + (token.size() > 64 ? "..." : "") + "\"";
 }
 
-// Fills the result's reason and clears all else
-Result refuse(const QString& reason) {
-  Result result;
+// A result that refuses the command line for a reason and runs nothing
+TFarmCommand::Result refuse(const QString& reason) {
+  TFarmCommand::Result result;
   result.reason = reason;
   return result;
 }
