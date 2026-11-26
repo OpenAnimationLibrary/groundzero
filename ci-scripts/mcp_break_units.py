@@ -19,17 +19,20 @@ ALL_KINDS = ("unit", "static", "acceptance", "domain", "gui", "live")
 EXCLUSIVE_KINDS = ("gui", "live")
 APP_KINDS = ("acceptance", "domain", "gui", "live")
 ADAPTER_PREFIX = "tools/mcp/"
-# Guesses in seconds, used until a recorded duration replaces them.
+# Seconds, used where evidence/durations.json has no recorded duration. Medians of the W7 close's
+# full run (682 guards, 8 lanes, 414ed6bf6): a guard's tests by kind, a one-case acceptance
+# guard (27 s) less the worker start, a native rebuild with a warm cache and a lane's first
+# (seed) build. live was not measured there (its baseline failed under load); it stays a guess.
 ESTIMATES = {
-    "unit": 20.0,
-    "static": 10.0,
+    "unit": 1.5,
+    "static": 14.0,
     "acceptance_start": 8.0,
-    "acceptance_case": 6.0,
-    "domain": 150.0,
-    "gui": 300.0,
+    "acceptance_case": 19.0,
+    "domain": 15.5,
+    "gui": 15.0,
     "live": 300.0,
-    "build": 150.0,
-    "seed": 480.0,
+    "build": 11.0,
+    "seed": 90.0,
 }
 # Guards of one file that one lane breaks in turn, so its objects are rebuilt once per run of
 # patches; a larger file is split so that several lanes share it (ccache makes that cheap).
