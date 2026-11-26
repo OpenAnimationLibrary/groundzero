@@ -97,8 +97,8 @@ def relink(case: JourneyCase, document: str, cast: Cast) -> list[str]:
     """Probe a new source on a private copy, relink the intake level, keep the input root."""
     old = case.inputs / "relink-old"
     _images(old, {"a.png": 10, "b.png": 20, "c.png": 30})
-    art = _import(case, document, old, "Art", file_names=["a.png", "b.png", "c.png"])
-    cast.levels["Art"] = art
+    art = _import(case, document, old, "Scans", file_names=["a.png", "b.png", "c.png"])
+    cast.levels["Scans"] = art
     _column(case, document, "Art column", art, [1, 2])
     new = case.inputs / "relink-new"
     digests = _sequence(new, "scan", {1: 110, 2: 120, 4: 140})

@@ -110,7 +110,10 @@ def read_state(case: JourneyCase, dialogue: Dialogue, section: Section) -> dict[
         "samples": [_samples(case, document, peg) for peg in section.pegs],
         "panels": _panels(case, document),
         "notes": sorted(_note_rows(case, document)),
-        "marks": sorted(shown["columns"][0]["marks"], key=lambda mark: mark["row"]),
+        "marks": sorted(
+            next(c for c in shown["columns"] if c["column_id"] == section.column)["marks"],
+            key=lambda mark: mark["row"],
+        ),
         "clicks": _click_column(case, dialogue),
     }
 

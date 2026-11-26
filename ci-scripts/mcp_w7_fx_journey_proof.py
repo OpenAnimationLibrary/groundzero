@@ -117,11 +117,13 @@ def missing_font(case: JourneyCase, look: Look) -> str:
     codes = [item["code"] for item in _node(case, restored, node)["diagnostics"]]
     case.assertEqual(codes, ["FONT_UNAVAILABLE"])
     request = {"kind": "sequence", "start_frame": 0, "end_frame": 0, "width": 32, "height": 32}
-    error = case.failure(
+    report = case.success(
         "render.preflight", {"document_id": restored, "expected_revision": "0", **request}
     )
+    case.assertFalse(report["ready"])
+    check = next(item for item in report["checks"] if item["id"] == report["first_failure"])
     case.assertEqual(
-        (error["code"], error["details"]["reason"]), ("fx_preflight_failed", "missing_font")
+        (check["code"], check["details"]["reason"]), ("fx_preflight_failed", "missing_font")
     )
     return (
         f"a scene whose font {family!r} is not installed opens, is diagnosed and refuses to "

@@ -74,6 +74,7 @@ def delivery(case: JourneyCase, root: Path, job: str, mix: Mix) -> list[str]:
     """`delivery.publish` writes `movie.mp4` and `audio.wav`; the delivery verifies."""
     items = [{"job_id": job, "folder": "movie"}]
     request = {"destination": {"root": DELIVERIES, "path": "shots/take1"}, "items": items}
+    (root / "shots").mkdir(exist_ok=True)
     planned = case.success("delivery.preflight", request)
     case.assertEqual((planned["ready"], planned["first_failure"]), (True, None), planned)
     rows = {row["path"]: row for row in planned["files"]}

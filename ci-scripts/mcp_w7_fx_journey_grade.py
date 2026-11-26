@@ -23,6 +23,7 @@ from mcp_seexpr_cases import (
     _inspect,
     _program,
     _refused,
+    _same_program,
 )
 from mcp_w7_fx_journey_look import Look, node_of_type, output_source, reopen
 
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
 GENERATOR = "STD_seexprGeneratorFx"
 RAW = "raw_data_as_display"
+QUANTIZED = "hdr_source_quantized"
 NORMALS = {"R": -1.0, "G": 0.5, "B": 1.0, "A": 1.0}
 
 
@@ -65,7 +67,7 @@ def procedure(case: JourneyCase) -> list[str]:
     )
     case.assertTrue(checked["valid"])
     _apply(case, document, effect, good)
-    case.assertEqual(_inspect(case, document, effect)["document_text"], good)
+    _same_program(case, _inspect(case, document, effect)["document_text"], good)
     before = _pixels(case, document, 0)
     case.assertEqual(_pixels(case, document, 0), before)
     restored = reopen(case, document, "procedure-reopen")
@@ -141,7 +143,8 @@ def lut_and_match(case: JourneyCase, look: Look) -> list[str]:
 
 
 def raw_aov(case: JourneyCase) -> list[str]:
-    """Raw data in an EXR AOV is refused to an 8-bit PNG until the conversion is accepted."""
+    """Raw data in an EXR AOV is refused to an 8-bit PNG until the conversions are accepted: the
+    raw data shown as display colour and the HDR source quantized to 8 bits."""
     document = case.create("Grade")
     path = _write(case.inputs / "aov" / "normals.exr", exr_bytes(4, 4, NORMALS))
     resource = _import(case, document, "exr_sequence", path)
@@ -155,9 +158,10 @@ def raw_aov(case: JourneyCase) -> list[str]:
     error = case.failure("render.submit", case.write_params(document, request))
     case.assertEqual(error["code"], "unaccepted_conversion", error)
     case.assertIn(RAW, error["details"]["conversions"])
-    accepted = _preflight(case, document, "rgba8-png", accept_conversions=[RAW])
+    both = [RAW, QUANTIZED]
+    accepted = _preflight(case, document, "rgba8-png", accept_conversions=both)
     case.assertEqual([row["accepted"] for row in _conversions(accepted, RAW)], [True])
-    _job, frame, *_rest = _render(case, document, "rgba8-png", accept_conversions=[RAW])
+    _job, frame, *_rest = _render(case, document, "rgba8-png", accept_conversions=both)
     case.assertTrue(frame["sha256"])
     return [
         "an EXR AOV of raw data is refused to rgba8-png (unaccepted_conversion, "

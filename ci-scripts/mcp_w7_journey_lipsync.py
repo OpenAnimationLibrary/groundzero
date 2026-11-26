@@ -125,7 +125,7 @@ def stale_analysis(case: JourneyCase, dialogue: Dialogue) -> str:
         "audio.column.set_volume",
         document,
         column_id=dialogue.columns["Voice"],
-        volume_permille=800,
+        volume_permille=750,
     )
     level, column = mouth(case, document, "Mouth three", 1)
     stale = _apply_params(level, column, result["analysis_id"], FPS, 0, dict.fromkeys("ABCDEF", 1))

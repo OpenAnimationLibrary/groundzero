@@ -2,7 +2,7 @@
 
 Step 8 saves the scene as a package into an output root (`scene.save_preflight`, then
 `scene.save_copy` with a root), moves the package inside the root and opens it from a new worker
-on another workspace. The pixels of four frames, the offline mix byte for byte, the sound sheet,
+on the workspace. The pixels of four frames, the offline mix byte for byte, the sound sheet,
 the panels, the remapped cells, the sampled curves and the lip runs must equal the original's.
 
 Step 9 interrupts: a relink probe canceled mid-job; a save stopped by a fault point (a raw
@@ -108,6 +108,7 @@ def state(case: JourneyCase, document: str) -> dict[str, Any]:
 def collect(case: JourneyCase, document: str, root: Path) -> tuple[Collected, list[str]]:
     """Save the scene into the collections root; return the state it had and the package."""
     before = state(case, document)
+    (root / "journey").mkdir(exist_ok=True)
     planned = _preflight(case, document, PACKAGE, root=COLLECTIONS)
     case.assertEqual((planned["ready"], planned["first_failure"]), (True, None), planned)
     saved = case.mutate("scene.save_copy", document, directory=PACKAGE, root=COLLECTIONS)
@@ -129,10 +130,9 @@ def collect(case: JourneyCase, document: str, root: Path) -> tuple[Collected, li
 
 
 def reopen(case: JourneyCase, found: Collected) -> list[str]:
-    """A new worker on another workspace opens the moved package; every part of the state equals."""
-    workspace = case.directory / "second-workspace"
-    workspace.mkdir()
-    case.start(workspace)
+    """A new worker on the same workspace opens the moved package by its registered content (a
+    workspace that never saved it refuses it as unregistered); every part of the state equals."""
+    case.start()
     case.revisions = {}
     opened = case.mutate("scene.open", None, path=MOVED, root=COLLECTIONS)
     case.assertEqual(opened["package_id"], found.originals["package_id"])
@@ -142,7 +142,7 @@ def reopen(case: JourneyCase, found: Collected) -> list[str]:
     for name, value in found.before.items():
         case.assertEqual(after[name], value, f"{name} differs after the reopen")
     return [
-        "a new worker on another workspace opens the moved package: four frames' pixels, the "
+        "a new worker on the workspace opens the moved package: four frames' pixels, the "
         "offline mix byte for byte, the sound sheet, panels, raw and remapped cells, sampled "
         "curves and lip runs equal the original's"
     ]
@@ -193,7 +193,13 @@ def _fault(case: JourneyCase, found: Collected, root: Path) -> str:
         extra=FAULT,
     )
     before = tree_digest(root)
-    with case.private(launch):
+    # The workspace that saved the package is the one that opens it (a registry entry is the
+    # workspace's own), so the worker with the fault point takes this workspace.
+    original = case.launch
+    case.launch = launch
+    case.start()
+    case.revisions = {}
+    try:
         document = case.mutate("scene.open", None, path=MOVED, root=COLLECTIONS)["document_id"]
         params = case.write_params(document, {"directory": "journey/faulted", "root": COLLECTIONS})
         error = case.failure("scene.save_copy", params)
@@ -201,6 +207,12 @@ def _fault(case: JourneyCase, found: Collected, root: Path) -> str:
         case.assertEqual(error["code"], "package_write_failed", error)
         case.assertEqual((details["stage"], details["published"]), ("sounds", False))
         case.assertEqual(staging_left(case.workspace), [])
+    finally:
+        case.launch = original
+        case.start()
+        case.revisions = {}
+    # The restart dropped the document the journey carried; the same package opens again.
+    found.document = case.mutate("scene.open", None, path=MOVED, root=COLLECTIONS)["document_id"]
     case.assertEqual(tree_digest(root), before)
     case.assertEqual(tree_digest(found.package), found.originals["package"])
     return "a save stopped at the sounds step publishes nothing: the output root is unchanged"

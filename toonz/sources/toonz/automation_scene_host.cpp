@@ -22,6 +22,7 @@
 #include "toonz/txsheet.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonz/txshsoundlevel.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -558,7 +559,16 @@ LevelState loadLevel(Loader& loader, TXshLevel* level) {
     const TFilePath path = loader.scene.decodeFilePath(level->getPath());
     const QString allowed =
         authorized(loader.context, loader.request, path.getQString());
-    if (!allowed.isEmpty() && QFileInfo(allowed).isFile()) loader.pin(allowed);
+    if (!allowed.isEmpty() && QFileInfo(allowed).isFile()) {
+      loader.pin(allowed);
+      if (TXshSoundLevel* sound = level->getSoundLevel()) {
+        // Loading renames the level to its file; the level set keeps the name
+        // the scene gave it.
+        const std::wstring name = sound->getName();
+        sound->load();
+        sound->setName(name);
+      }
+    }
     return state;
   }
   TXshSimpleLevel* simple = level->getSimpleLevel();

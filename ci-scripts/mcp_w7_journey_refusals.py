@@ -36,7 +36,6 @@ if TYPE_CHECKING:
 
 QUARANTINE = "0081;00000000;Safari;"
 GROUP_WRITABLE = 0o775
-OWNER_ONLY = 0o600
 
 
 def busy(case: JourneyCase, document: str) -> list[str]:
@@ -84,8 +83,8 @@ def quarantined_tools(case: JourneyCase) -> Path:
         subprocess.run(
             ["xattr", "-w", "com.apple.quarantine", QUARANTINE, str(program)], check=True
         )
-        # A fixture that a missed check could start must fail to exec instead of running.
-        program.chmod(OWNER_ONLY)
+        # The worker refuses a tool that is not executable when it starts (--media-tools), so
+        # the fixture stays executable: a missed quarantine check would decode, not refuse.
     else:
         program.chmod(GROUP_WRITABLE)
     return marked
