@@ -741,7 +741,18 @@ private:
 
   // ------------------------------------------------------------ verification
 
+  // Test-only (--test-write-fault particles:verify): the written package loses
+  // a frame file, so the verification that follows meets a damaged package.
+  void damagePackage() const {
+    const QDir frames(m_package + "/frames");
+    const QStringList names =
+        frames.entryList({"*.bgeo"}, QDir::Files, QDir::Name);
+    if (!names.isEmpty()) QFile::remove(frames.filePath(names.first()));
+  }
+
   void complete() {
+    if (!exportsFiles() && writeFaultFires(m_context, "particles:verify"))
+      damagePackage();
     std::vector<OutputFile> files = listFiles(m_package);
     if (files.empty())
       throw Error("verification_failed", "The job wrote no file.");

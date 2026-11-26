@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_failure_cases import _fault_worker
 from mcp_finishing_cases import _artwork, _preflight_failure, _scale_keys
 from mcp_fx_authoring_cases import _close_worker, _graph, _node, _output, _pixels, _reject_unchanged
 from mcp_output_root_cases import _flags, _granted, _roots
@@ -616,4 +617,58 @@ def particles_cache_replays_on_another_viewport(case: NativeAcceptance) -> None:
         width, height, pixels = decode_png(_read(case, _artifacts(case, job)[0])[1])
         case.assertEqual((width, height), (side, side))
         case.assertTrue(any(pixel[3] for pixel in pixels), f"No particle at {side} pixels")
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_bake_records_the_camera_size_it_was_given(case: NativeAcceptance) -> None:
+    """The job result and every baked frame carry the camera size the bake was asked for (#2).
+
+    The bake takes the camera's width and height as its bounds and nothing else: the record
+    states them, the package says it captured the camera framing, and each frame's pixel
+    domain is that size (24 pixels, not the scene's 32).
+    """
+    document, node, _artwork = _ready(case)
+    side = SIZE * 3 // 4
+    bake = _bake(case, document, node, width=side, height=side)
+    block = bake["particle_cache"]
+    case.assertEqual((block["width"], block["height"]), (side, side))
+    manifest = json.loads((_package(case, bake) / "cache.otpc").read_text(encoding="utf-8"))
+    case.assertEqual(manifest["extra"]["captureFraming"], "camera")
+    frames = _package(case, bake) / "frames"
+    for frame in range(RANGE["start_frame"], RANGE["end_frame"] + 1):
+        record = json.loads((frames / f"{frame:08d}.draws.json").read_text(encoding="utf-8"))
+        x0, y0, x1, y1 = record["pixelDomain"]
+        case.assertEqual((x1 - x0, y1 - y0), (side, side), frame)
+    _close_worker(case)
+
+
+@acceptance_case(
+    worker_only="needs --test-write-fault particles:verify, which the adapter never passes"
+)
+def particles_bake_whose_package_fails_validation_is_not_kept(case: NativeAcceptance) -> None:
+    """A baked package that fails its validation never completes the job or stays on disk (#2).
+
+    The fault removes a frame file after the package is written; the job fails with
+    verification_failed, its folder is gone, it has no result and no replace can use it, and
+    the document is as it was.
+    """
+    _fault_worker(case, "bake-verify", "--test-write-fault", "particles:verify")
+    document, node, _artwork, _column = _scene(case, RANDOM_ACCESS)
+    revision = case.success("scene.summary", {"document_id": document})["revision"]
+    started = case.mutate(
+        "particles.bake.submit", document, fx_id=node, width=SIZE, height=SIZE, **RANGE
+    )
+    record = case.wait_job(started["job_id"])
+    case.assertEqual(record["status"], "failed", record)
+    case.assertEqual(
+        (record["failure"]["code"], record["failure"]["phase"]), ("verification_failed", "bake")
+    )
+    case.assertFalse((case.workspace / "renders" / started["job_id"]).exists())
+    error = case.failure("job.result", {"job_id": started["job_id"]})
+    case.assertEqual(error["code"], "result_unavailable", error)
+    replace = case.write_params(document, {"fx_id": node, "job_id": started["job_id"]})
+    case.assertEqual(case.failure("particles.cache.replace", replace)["code"], "job_not_completed")
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    case.assertNotIn(CACHE, {entry["type"] for entry in _graph(case, document)["effects"]})
     _close_worker(case)
