@@ -522,6 +522,32 @@ void preparseRefusesWhatNativeDrops(Context& context) {
           "A file over 4 MiB passes the pre-parse");
 }
 
+// A META drawing is published as its tzm file reopens it: the clone of a
+// drawing holding a 17-digit number holds the 12 digits the file keeps, so a
+// saved package reopens to the clone as it was.
+void clonesAreCanonicalAsTheFileReopens(Dispatcher& dispatcher,
+                                        const MetaFixture& fixture) {
+  TMetaObjectP object(new TMetaObject("futureAssistantType"));
+  object->data()["anything"].setDouble(0.12345678901234567);
+  fixture.native->setFrame(TFrameId(1), Meta::drawingOf({object}));
+  require(firstObject(fixture.native->getFrame(TFrameId(1), false))
+                  .data()["anything"]
+                  .getDouble() == 0.12345678901234567,
+          "The 17-digit number was shortened before the clone");
+  const QJsonObject cloned = request(
+      dispatcher, "drawing.clone",
+      {{"level_id", fixture.level},
+       {"drawing_id", one()},
+       {"destination_drawing_id", QJsonObject{{"number", 2}, {"suffix", ""}}}},
+      *fixture.document);
+  require(cloned.contains("result"),
+          "drawing.clone failed: " +
+              QString::fromUtf8(QJsonDocument(cloned).toJson()));
+  const TImageP copy = fixture.native->getFrame(TFrameId(2), false);
+  require(firstObject(copy).data()["anything"].getDouble() == 0.123456789012,
+          "A cloned META drawing was published with digits its file loses");
+}
+
 }  // namespace
 
 void runAutomationMetaTests(Context& context) {
@@ -536,6 +562,7 @@ void runAutomationMetaTests(Context& context) {
   MetaFixture fixture = metaFixture(context, dispatcher);
   foreignObjectsArePreserved(dispatcher, fixture);
   chainIsBounded(dispatcher, fixture);
+  clonesAreCanonicalAsTheFileReopens(dispatcher, fixture);
   context.removeDocument(fixture.document->id);
 }
 

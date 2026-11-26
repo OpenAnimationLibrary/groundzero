@@ -2607,6 +2607,7 @@
  {
   "id": "animation-keys-cycle-policy",
   "file": "toonz/sources/toonz/automation_animation_keys.cpp",
+  "native": true,
   "find": "             ? stageChannelCyclePolicy(target.channel.native)\n             : CyclePolicy::Refuse;",
   "replace": "             ? CyclePolicy::Refuse\n             : CyclePolicy::Refuse;",
   "why": "Stage base channels admit cyclic curves in the split key service, as before the split.",
@@ -2937,6 +2938,12 @@
   "why": "Every vector drawing is published as its native file reopens it (D-VW-4).",
   "native": true,
   "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationDrawingDigestTests"
+    ]
+   },
    {
     "kind": "acceptance",
     "names": [
@@ -3514,6 +3521,7 @@
  {
   "id": "meta-jitter-creatable",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "  if (name == \"replicatorJitter\")\n",
   "replace": "  if (false)\n",
   "why": "The jitter replicator seeds from a process-global counter; it is listed, never created (D-SR-24).",
@@ -3529,8 +3537,9 @@
  {
   "id": "meta-tzm-writer-finalize",
   "file": "toonz/sources/image/tzm/tiio_tzm.cpp",
-  "find": "    void finalize() override {\n      if (!m_stream) return;",
-  "replace": "    void finalize() override {\n      return;",
+  "native": true,
+  "find": "      if (!m_stream) return;",
+  "replace": "      return;",
   "why": "The tzm writer writes and reports failures in finalize(), never by throwing from its destructor (N-M1).",
   "tests": [
    {
@@ -3544,6 +3553,7 @@
  {
   "id": "meta-digest-untagged-numbers",
   "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+  "native": true,
   "find": "    return \"n:\" + decimal(value.getDouble());",
   "replace": "    return decimal(value.getDouble());",
   "why": "META digest scalars are tagged, so a string and a number never share a record.",
@@ -3559,6 +3569,7 @@
  {
   "id": "meta-digest-no-round-trip",
   "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+  "native": true,
   "find": "  if (dynamic_cast<const TMetaImage*>(image.getPointer())) return \"drawing.tzm\";",
   "replace": "",
   "why": "A META drawing is made canonical by the native tzm round trip, which keeps 12 digits.",
@@ -3574,6 +3585,7 @@
  {
   "id": "meta-publish-without-round-trip",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "  setDrawing(context, level, frame, canonical.image);",
   "replace": "  setDrawing(context, level, frame, image);",
   "why": "A META drawing is published as its tzm file reopens it, so a saved package reopens to the same digest.",
@@ -3583,12 +3595,19 @@
     "names": [
      "perspective_line_mirror_grid_reopen"
     ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMetaTests"
+    ]
    }
   ]
  },
  {
   "id": "meta-object-digest-check",
   "file": "toonz/sources/toonz/automation_meta.cpp",
+  "native": true,
   "find": "    if (digest != reference.value(\"object_digest\").toString())",
   "replace": "    if (digest.isEmpty())",
   "why": "An object reference is valid only while the object at that index is unchanged (D-SR-22, DRW-03 F5).",
@@ -3604,6 +3623,7 @@
  {
   "id": "meta-chain-over-limit",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "    if (refuseOverLimit)\n",
   "replace": "    if (false)\n",
   "why": "A replication chain past 256 emitted copies is refused, not skipped silently (D-SR-25).",
@@ -3620,6 +3640,7 @@
  {
   "id": "meta-scene-host-preparse",
   "file": "toonz/sources/toonz/automation_scene_host.cpp",
+  "native": true,
   "find": "  if (state.loadStatus.isEmpty() && state.kind == \"meta\")\n",
   "replace": "  if (false)\n",
   "why": "A .tzm file of a user scene goes through the helper pre-parse before any native reader (D-SR-26).",
@@ -3635,6 +3656,7 @@
  {
   "id": "meta-preparse-finite-numbers",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "      if (!ok || !std::isfinite(value))",
   "replace": "      if (!ok)",
   "why": "A number the editor's reader would read as NaN or infinity is refused before the native load.",
@@ -3651,6 +3673,7 @@
  {
   "id": "meta-preview-paths",
   "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "native": true,
   "find": "      path.push_back(link.index);\n",
   "replace": "",
   "why": "Each preview copy names the replicators that made it.",
@@ -3688,6 +3711,12 @@
   "why": "Role writes refuse nested and entered content.",
   "native": true,
   "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationGroupTests"
+    ]
+   },
    {
     "kind": "acceptance",
     "names": [
@@ -4007,8 +4036,8 @@
  {
   "id": "renumber-stay-keeps-cells",
   "file": "toonz/sources/toonz/automation_drawing_renumber.cpp",
-  "find": "    if (cellsFollow && !exposure.column->setCell(exposure.row, exposure.cell))",
-  "replace": "    if (!exposure.column->setCell(exposure.row, exposure.cell))",
+  "find": "    if (follow)\n      prepareRenumberExposures(scan, mapping);\n    else\n      requireReorderExposures(scan);\n    applyRenumber(context, level, frames, scan, hooks, follow);",
+  "replace": "    prepareRenumberExposures(scan, mapping);\n    if (!follow)\n      requireReorderExposures(scan);\n    applyRenumber(context, level, frames, scan, hooks, true);",
   "why": "A reorder keeps every cell's drawing id.",
   "native": true,
   "tests": [
@@ -4108,6 +4137,12 @@
   "why": "Masks select pixels by their centres.",
   "native": true,
   "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRasterTests"
+    ]
+   },
    {
     "kind": "acceptance",
     "names": [
@@ -5490,8 +5525,8 @@
  {
   "id": "expression-fx-channel-admitted",
   "file": "toonz/sources/toonz/automation_animation_keys.cpp",
-  "find": "  if (target.effect || target.layer >= 0 || isAnimationWeight(target) ||",
-  "replace": "  if (target.layer >= 0 || isAnimationWeight(target) ||",
+  "find": "  if (target.effect || target.layer >= 0 || isAnimationWeight(target) ||\n      !expressionChannel(target.channel.native))\n    return {};",
+  "replace": "  if (!target.effect && (target.layer >= 0 || isAnimationWeight(target) ||\n                         !expressionChannel(target.channel.native)))\n    return {};",
   "why": "Expression keys stay refused on effect channels (SA-8).",
   "native": true,
   "tests": [
@@ -6200,6 +6235,12 @@
     "names": [
      "file_curve_import_units_diagnostics"
     ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationExpressionTests"
+    ]
    }
   ]
  },
@@ -6422,7 +6463,8 @@
    {
     "kind": "acceptance",
     "names": [
-     "rig_parent_policy_and_refusals"
+     "rig_parent_policy_and_refusals",
+     "native_domain_regressions"
     ]
    }
   ]
@@ -6532,8 +6574,8 @@
   "id": "timing-plan-removed-key-is-a-cut",
   "file": "toonz/sources/toonz/automation_timing_planner.cpp",
   "native": true,
-  "find": "    } else if (map.removes(qint64(frame))) {\n",
-  "replace": "    } else if (false) {\n",
+  "find": "  if (images.cut || images.inexact)",
+  "replace": "  if (images.inexact && !images.cut)",
   "why": "A key in a removed span is an unrepresentable cut: baked or blocked, never silently dropped.",
   "tests": [
    {

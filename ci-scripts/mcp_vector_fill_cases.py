@@ -218,6 +218,12 @@ def region_handles_expire_on_boundary_change(case: NativeAcceptance) -> None:
     case.assertEqual(again["filled"][0]["previous_style_ids"], [paint], "paint kept the handle")
     topology = first["topology_digest"]
     case.assertEqual(_regions(case, document, target)["topology_digest"], topology)
+    apart = _edit(target, [_add(_square(1, 0.25, (20, 0)))])
+    case.mutate("vector.edit", document, **apart)
+    case.assertNotEqual(_regions(case, document, target)["topology_digest"], topology)
+    ringed = _fill_params(target, paint, [{"region_id": rows[1]["region_id"]}])
+    error = _refused(case, document, ringed, "stale_handle")
+    case.assertEqual(error["details"]["reason"], "boundary_changed", "a boundary far from it")
     crossing = _path([(-5, 0), (0, 0), (5, 0)], 0.25)
     edit = _edit(target, [_add(crossing, closed=False)])
     plan = case.mutate("vector.edit", document, **edit, dry_run=True)

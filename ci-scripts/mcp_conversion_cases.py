@@ -483,6 +483,21 @@ def conversion_publish_checks_the_source_and_the_name(case: NativeAcceptance) ->
         exposures="none",
         failed_drawings="refuse",
     )
+    staged = case.workspace / "conversions" / whole["job_id"] / "output"
+    stray = staged / "added-after-verification.txt"
+    stray.write_text("not one of the verified files")
+    error = _refused(
+        case,
+        "conversion.publish",
+        document,
+        "invalid_artifact",
+        job_id=whole["job_id"],
+        name="Tampered",
+        exposures="none",
+        failed_drawings="refuse",
+    )
+    case.assertIn("no longer matches", error["message"])
+    stray.unlink()
     first = _publish(case, document, whole["job_id"], "Copy one")["level"]
     second = _publish(case, document, whole["job_id"], "Copy two")["level"]
     case.assertNotEqual(first["level_id"], second["level_id"])

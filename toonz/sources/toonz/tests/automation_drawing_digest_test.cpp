@@ -1,3 +1,4 @@
+#include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
 #include "automation_vector_opacity.h"
 #include "automation_vector_regions.h"
@@ -132,6 +133,30 @@ void canonicalDrawingKeepsItsDigest(Context& context, TPalette* palette) {
           "A canonical drawing's digest changed in its native round trip");
 }
 
+// The generic publish makes a vector drawing canonical: a drawing built off
+// the PLI grid is stored as its native file reopens it, never as built.
+void publishStoresTheCanonicalDrawing(Context& context, TXshSimpleLevel& level,
+                                      TPalette* palette) {
+  TVectorImageP built = new TVectorImage();
+  built->setPalette(palette);
+  std::vector<TThickPoint> points;
+  for (int index = 0; index < 7; ++index)
+    points.emplace_back(0.1 + index * 1.37, (index % 2) * 0.731,
+                        0.5 + index / 7.0);
+  auto* stroke = new TStroke(points);
+  stroke->setStyle(1);
+  built->addStroke(stroke);
+  const auto canonical =
+      VectorBase::canonicalVector(context, built, palette, TFrameId(1));
+  require(digestOf(canonical.image) != digestOf(built),
+          "The publish fixture is already on the PLI grid");
+  DrawingCommon::publish(context, &level, TFrameId(1),
+                         TImageP(built.getPointer()));
+  const TVectorImageP stored = level.getFrame(TFrameId(1), false);
+  require(stored && digestOf(stored) == digestOf(canonical.image),
+          "A published vector drawing is not the one its file reopens to");
+}
+
 void rasterDigests() {
   TRaster32P pixels(4, 3);
   pixels->fill(TPixel32(10, 20, 30, 255));
@@ -255,6 +280,10 @@ void runAutomationDrawingDigestTests(Context& context) {
     palette->addStyle(TPixel32(200, 10, 10, 255));
   vectorDigestCoversTheRecord(palette);
   canonicalDrawingKeepsItsDigest(context, palette);
+  publishStoresTheCanonicalDrawing(
+      context,
+      *document.level(level.value("level_id").toString())->getSimpleLevel(),
+      palette);
   rasterDigests();
   existingDigestsArePinned(palette);
   coloursAreLimitedToAlpha();

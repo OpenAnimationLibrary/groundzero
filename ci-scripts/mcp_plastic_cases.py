@@ -665,6 +665,8 @@ def skeleton_vertex_handles_hang_and_retarget(case: NativeAcceptance) -> None:
     elbow = {**hang, "parent_handle": {"kind": "skeleton_vertex", "vertex_name": "Elbow"}}
     error = _refused(case, document, "object.handles.set", elbow, "invalid_params")
     case.assertEqual(error["details"]["vertex_name"], "Elbow", error)
+    aside = {"kind": "move_rest", "name": "Root", "position": {"x": 0.06, "y": -0.08}}
+    _edit(case, document, column, aside)
     case.mutate(
         "animation.set_keys",
         document,
@@ -676,11 +678,13 @@ def skeleton_vertex_handles_hang_and_retarget(case: NativeAcceptance) -> None:
     )
     placed = _read(case, document, "rig.evaluate", object_ids=[peg], frames=[0, 1])["samples"]
     rest, turned = (sample["placement"] for sample in placed)
-    # Hanging does not move the column at rest. Mid turning 90 degrees about Root turns the
-    # Mid-Tip bone with it: the column's origin, 0.08 below Tip, goes to (-0.08, -0.08).
-    case.assertEqual((rest["dx_inch"], rest["dy_inch"]), (0, 0))
-    case.assertAlmostEqual(turned["dx_inch"], -0.08, places=6)
-    case.assertAlmostEqual(turned["dy_inch"], -0.08, places=6)
+    # Hanging does not move the column at rest. Mid turning 90 degrees about Root, which is
+    # 0.06 inch right of the column's origin and 0.08 below it, turns the Mid-Tip bone with it
+    # and the column's origin from (0, 0) to (-0.02, -0.14).
+    case.assertAlmostEqual(rest["dx_inch"], 0, places=9)
+    case.assertAlmostEqual(rest["dy_inch"], 0, places=9)
+    case.assertAlmostEqual(turned["dx_inch"], -0.02, places=6)
+    case.assertAlmostEqual(turned["dy_inch"], -0.14, places=6)
     _hanging_refusals(case, document, column, peg)
     retarget = {**_rename("Tip", "End"), "handle_policy": "retarget_child_handles"}
     renamed = _edit(case, document, column, retarget)

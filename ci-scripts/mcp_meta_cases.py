@@ -422,6 +422,7 @@ MALFORMED = {
     "nesting": lambda text: text.replace(
         '"objects":', '"deep": ' + "[" * 20 + "]" * 20 + ', "objects":', 1
     ),
+    "infinity": lambda text: text.replace('"objects":', '"note": -inf, "objects":', 1),
 }
 
 

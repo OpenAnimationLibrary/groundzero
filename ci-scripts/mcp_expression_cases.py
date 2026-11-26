@@ -210,6 +210,7 @@ def expression_cycles_are_refused_with_their_path(case: NativeAcceptance) -> Non
         bindings=[{"name": "other", "object_id": first}],
     )
     case.assertEqual(error["code"], "cycle")
+    case.assertEqual(error["details"]["reason"], "cycle")
     path = [(step["object_id"], step["channel"]) for step in error["details"]["path"]]
     case.assertEqual(path[0], path[-1])
     case.assertEqual({item[0] for item in path}, {first, second})
@@ -221,6 +222,7 @@ def expression_cycles_are_refused_with_their_path(case: NativeAcceptance) -> Non
         bindings=[{"name": "me", "object_id": first}],
     )
     case.assertEqual(itself["code"], "cycle")
+    case.assertEqual(itself["details"]["reason"], "cycle")
 
 
 @acceptance_case(shared_worker=True)
