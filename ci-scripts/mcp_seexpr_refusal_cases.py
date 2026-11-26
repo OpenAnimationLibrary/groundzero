@@ -35,6 +35,8 @@ GAIN_KEY = "seexprControl_gain__value"
 EXTRA_FUNCTION = "GROUNDZERO_TEST_SEEXPR_EXTRA_FUNCTION"
 ACTIVE_LIMIT = 128
 STORED_LIMIT = 512
+GENERATOR_TYPE = "STD_seexprGeneratorFx"
+SEEXPR_TYPES = [GENERATOR_TYPE, "STD_seexprColorFx"]
 
 
 def _gain() -> dict[str, Any]:
@@ -64,6 +66,24 @@ def _control_rows(case: NativeAcceptance, document: str, effect: str) -> dict[st
     """The rows of the effect's control parameters, by name."""
     rows = _parameters(case, document, effect)
     return {name: row for name, row in rows.items() if name.startswith("seexprControl_")}
+
+
+def _changed_registry_worker(case: NativeAcceptance, function: str) -> None:
+    """Replace the case's worker with a test build told to hold one more function in its SeExpr
+    registry (the test hook of automation_fx_seexpr.cpp), on the same workspace and inputs."""
+    case.worker.close()
+    os.environ[EXTRA_FUNCTION] = function
+    try:
+        case.worker = Worker(
+            case.executable,
+            case.workspace,
+            case.inputs,
+            case.directory / "registry.stderr.log",
+        )
+        case.worker.call("automation.capabilities", {})
+    finally:
+        del os.environ[EXTRA_FUNCTION]
+    case.addCleanup(case.worker.close)
 
 
 def _validate(case: NativeAcceptance, document: str, effect: str, draft: str) -> dict[str, Any]:
@@ -283,19 +303,7 @@ def registry_change_is_disclosed_by_inspect(case: NativeAcceptance) -> None:
     case.assertTrue(pinned["admitted"])
     case.assertEqual([row for row in pinned["diagnostics"] if "registry" in row["message"]], [])
     _read_only(case, document, "seexpr-registry")
-    case.worker.close()
-    os.environ[EXTRA_FUNCTION] = "host_only_function"
-    try:
-        case.worker = Worker(
-            case.executable,
-            case.workspace,
-            case.inputs,
-            case.directory / "registry.stderr.log",
-        )
-        case.worker.call("automation.capabilities", {})
-    finally:
-        del os.environ[EXTRA_FUNCTION]
-    case.addCleanup(case.worker.close)
+    _changed_registry_worker(case, "host_only_function")
     scene = case.inputs / "seexpr-registry" / "scene.tnz"
     opened = case.mutate("scene.open_read_only", None, path=str(scene), project_id="standalone")
     node = _node(case, opened["document_id"], "STD_seexprGeneratorFx")
@@ -306,3 +314,30 @@ def registry_change_is_disclosed_by_inspect(case: NativeAcceptance) -> None:
     case.assertFalse(changed["admitted"])
     named = [row for row in changed["diagnostics"] if "registry_changed" in row["message"]]
     case.assertEqual([row["field"] for row in named], ["document"])
+
+
+@acceptance_case
+def seexpr_types_are_unavailable_under_a_changed_registry(case: NativeAcceptance) -> None:
+    """FXR-14 F2: in a worker whose function registry differs from the pin no SeExpr effect can be
+    held, so fx.create of either type is refused with a code fx.create declares and the revision
+    is unchanged, while the catalog and the recipe list report the types unavailable instead of
+    failing. Other effects are created as before."""
+    _changed_registry_worker(case, "host_only_function")
+    document = case.create("Changed registry")
+    revision = case.revisions[document]
+    for kind in SEEXPR_TYPES:
+        with case.subTest(type=kind):
+            params = case.write_params(document, {"type": kind, "frame_count": 4})
+            case.failure("fx.create", params)
+            case.assertEqual(
+                case.success("scene.summary", {"document_id": document})["revision"], revision
+            )
+    listed = case.success("fx.catalog", {"types": SEEXPR_TYPES})["effects"]
+    case.assertEqual(
+        [(row["type"], row["available"]) for row in listed],
+        [(kind, False) for kind in SEEXPR_TYPES],
+    )
+    recipes = case.success("fx.recipe.list", {"recipe_id": "procedural-texture"})["recipes"]
+    case.assertEqual([row["available"] for row in recipes], [False])
+    case.assertEqual(recipes[0]["missing_types"], [GENERATOR_TYPE])
+    case.mutate("fx.create", document, type="colorCardFx", frame_count=4)
