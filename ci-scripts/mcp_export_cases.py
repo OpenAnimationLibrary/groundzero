@@ -70,11 +70,26 @@ def _expose(
     )
 
 
-def _scene(case: NativeAcceptance, raster: bool = True) -> dict[str, Any]:
+def _scene(
+    case: NativeAcceptance, raster: bool = True, frame_rate: float = 24
+) -> dict[str, Any]:
     """A 32 x 32 scene at 24 frames per second: a vector column showing drawing 1 (two
     strokes) on frames 0 and 1 and drawing 2 (one stroke) on frames 2 and 3, its x position
     keyed 0 to 1 inch over the four frames, and a raster column of an imported PNG."""
-    document = case.create("Export")
+    document = (
+        case.create("Export")
+        if frame_rate == 24
+        else case.mutate(
+            "scene.create",
+            None,
+            name="Export",
+            width_px=32,
+            height_px=32,
+            width_in=32 / 120,
+            height_in=32 / 120,
+            frame_rate=frame_rate,
+        )["document_id"]
+    )
     ink = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
     for drawing, strokes in ((FIRST, 2), (SECOND, 1)):
         target = {"level_id": ink, "drawing_id": drawing}
@@ -153,10 +168,12 @@ def _publish(case: NativeAcceptance, root: Path, job: str, path: str = "take") -
     return case.success("delivery.publish", params)
 
 
-def _granted_scene(case: NativeAcceptance, raster: bool = True) -> tuple[Path, dict[str, Any]]:
+def _granted_scene(
+    case: NativeAcceptance, raster: bool = True, frame_rate: float = 24
+) -> tuple[Path, dict[str, Any]]:
     root = _roots(case, ROOT)[ROOT]
     _granted(case, _flags({ROOT: root}))
-    return root, _scene(case, raster)
+    return root, _scene(case, raster, frame_rate)
 
 
 def _losses(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -296,6 +313,22 @@ def export_runs_verifies_and_matches_the_structure(case: NativeAcceptance) -> No
         _check_structure(case, scene, _animation(root / f"take{index}"), bool(index))
         record = case.success("job.status", {"job_id": started["job_id"]})
         case.assertEqual(record["export"]["editable_layers"], 2)
+
+
+@acceptance_case
+def export_keeps_a_fractional_frame_rate(case: NativeAcceptance) -> None:
+    """A 23.976 frames per second scene exports with that rate and the frames its range names."""
+    root, scene = _granted_scene(case, raster=False, frame_rate=23.976)
+    document = scene["document"]
+    plan = _plan(case, document)
+    started = _submit(case, document, plan)
+    record = _finished(case, started)
+    case.assertEqual((record["status"], record["failure"]), ("completed", None), record)
+    _publish(case, root, started["job_id"], "fractional")
+    animation = _animation(root / "fractional")
+    case.assertAlmostEqual(animation["fr"], 23.976, places=3)
+    case.assertEqual((animation["ip"], animation["op"]), (0, 4))
+    case.assertEqual(sorted(s["ip"] for s in _layers(animation, 4)), [0, 2])
 
 
 @acceptance_case

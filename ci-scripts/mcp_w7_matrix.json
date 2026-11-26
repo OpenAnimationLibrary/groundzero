@@ -289,12 +289,12 @@
   },
   "audio.decode": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "not_applicable",
+    "reason": "decoding reads one file and writes a private WAV in its job folder: no document changes, so there is nothing to save and reopen; `audio.import` of the decoded job changes a document and carries its own reopen proof"
    },
    "stale_revision": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "not_applicable",
+    "reason": "the tool takes no document and no revision (a file tool); a decoded WAV that changed after its job verified it is refused at import, which `decode_import_refuses_a_changed_file` shows"
    },
    "cancellation": {
     "status": "proven",
@@ -1126,8 +1126,8 @@
   },
   "export.submit": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "not_applicable",
+    "reason": "an export reads the submitted revision and writes files in a private job folder; it changes no document, so there is nothing to save and reopen"
    },
    "stale_revision": {
     "status": "proven",
@@ -1149,8 +1149,10 @@
     ]
    },
    "fractional_rate": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_keeps_a_fractional_frame_rate"
+    ]
    },
    "mix_no_device": {
     "status": "not_applicable",
@@ -1496,12 +1498,12 @@
   },
   "lipsync.analyze": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "not_applicable",
+    "reason": "an analysis lives in the worker and its job folder, not in the document; `lipsync.apply` writes the cells into the document and carries the reopen proof"
    },
    "stale_revision": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "not_applicable",
+    "reason": "the tool takes no revision (a file tool); a changed mix makes the analysis `stale_analysis` when `lipsync.apply` uses it, which `analysis_job_with_fake_rhubarb` shows"
    },
    "cancellation": {
     "status": "proven",

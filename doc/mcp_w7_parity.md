@@ -44,11 +44,11 @@ No run is recorded.
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen | an edit saved to a package and reopened, compared with the state before | 25 | 12 | 19 | 0 |
-| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 31 | 6 | 19 | 0 |
+| Reopen | an edit saved to a package and reopened, compared with the state before | 25 | 9 | 22 | 0 |
+| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 31 | 4 | 21 | 0 |
 | Cancellation | a running job is cancelled and leaves the document and the files as they were | 5 | 1 | 50 | 0 |
 | Whole on refusal | a refused or interrupted call leaves the document and the files whole | 36 | 1 | 19 | 0 |
-| Fractional rate | a scene at 23.976, 29.97 or 12.5 frames per second gives the exact result | 6 | 9 | 41 | 0 |
+| Fractional rate | a scene at 23.976, 29.97 or 12.5 frames per second gives the exact result | 7 | 8 | 41 | 0 |
 | Mix without a device | the offline mix is made and compared with no audio output device in use | 6 | 1 | 49 | 0 |
 | Undo | undo is not offered: the detached worker keeps no history | 0 | 0 | 19 | 37 |
 
@@ -61,7 +61,7 @@ No run is recorded.
 | `audio.clip.update` | audio | proven (1) | proven (1) | n/a | proven (2) | proven (2) | proven (2) | none |
 | `audio.column.create` | audio | proven (2) | proven (1) | n/a | proven (2) | n/a | n/a | none |
 | `audio.column.set_volume` | audio | gap | proven (1) | n/a | proven (2) | n/a | proven (1) | none |
-| `audio.decode` | audio | gap | gap | proven (1) | proven (2) | n/a | n/a | none |
+| `audio.decode` | audio | n/a | n/a | proven (1) | proven (2) | n/a | n/a | none |
 | `audio.gain.set` | audio | proven (1) | proven (1) | n/a | proven (2) | proven (2) | proven (2) | none |
 | `audio.import` | audio | proven (2) | proven (1) | n/a | proven (2) | proven (2) | n/a | none |
 | `audio.inspect` | audio | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -85,7 +85,7 @@ No run is recorded.
 | `cast.removal.plan` | cast | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `cast.usage` | core | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `export.preflight` | delivery | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| `export.submit` | delivery | gap | proven (1) | proven (1) | proven (2) | gap | n/a | none |
+| `export.submit` | delivery | n/a | proven (1) | proven (1) | proven (2) | proven (1) | n/a | none |
 | `library.delete` | shared-library | gap | proven (1) | n/a | proven (2) | n/a | n/a | none |
 | `library.insert` | shared-library | proven (1) | gap | n/a | proven (2) | gap | n/a | none |
 | `library.inspect` | shared-library | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -96,7 +96,7 @@ No run is recorded.
 | `library.publish` | shared-library | proven (1) | proven (2) | n/a | proven (2) | gap | n/a | none |
 | `library.rename` | shared-library | gap | proven (1) | n/a | proven (2) | n/a | n/a | none |
 | `library.thumbnail` | shared-library | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| `lipsync.analyze` | lipsync | gap | gap | proven (2) | proven (2) | gap | n/a | none |
+| `lipsync.analyze` | lipsync | n/a | n/a | proven (2) | proven (2) | gap | n/a | none |
 | `lipsync.apply` | lipsync | proven (2) | proven (1) | n/a | proven (2) | gap | n/a | none |
 | `lipsync.import` | lipsync | proven (2) | gap | n/a | proven (2) | gap | n/a | none |
 | `lipsync.inspect` | lipsync | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -117,11 +117,11 @@ No run is recorded.
 
 The tools whose proof is still missing, by proof.
 
-- **Reopen** (12): `audio.column.set_volume`, `audio.decode`, `cast.collection.delete`, `cast.collection.update`, `cast.folder.remove`, `cast.folder.rename`, `export.submit`, `library.delete`, `library.pose_set.load`, `library.pose_set.publish`, `library.rename`, `lipsync.analyze`
-- **Stale revision, retry** (6): `audio.decode`, `cast.level.make_local`, `library.insert`, `lipsync.analyze`, `lipsync.import`, `scene.import_editable`
+- **Reopen** (9): `audio.column.set_volume`, `cast.collection.delete`, `cast.collection.update`, `cast.folder.remove`, `cast.folder.rename`, `library.delete`, `library.pose_set.load`, `library.pose_set.publish`, `library.rename`
+- **Stale revision, retry** (4): `cast.level.make_local`, `library.insert`, `lipsync.import`, `scene.import_editable`
 - **Cancellation** (1): `cast.duplicates.submit`
 - **Whole on refusal** (1): `cast.collection.delete`
-- **Fractional rate** (9): `export.submit`, `library.insert`, `library.publish`, `lipsync.analyze`, `lipsync.apply`, `lipsync.import`, `scene.import_editable`, `scene.open_read_only`, `storyboard.move_range`
+- **Fractional rate** (8): `library.insert`, `library.publish`, `lipsync.analyze`, `lipsync.apply`, `lipsync.import`, `scene.import_editable`, `scene.open_read_only`, `storyboard.move_range`
 - **Mix without a device** (1): `storyboard.move_range`
 
 ## Cases cited
@@ -154,6 +154,7 @@ The tools whose proof is still missing, by proof.
 | `test_decode_import_takes_only_a_completed_job` | mcp_audio_decode_cases | `audio.import` refuses an unknown or unfinished job, both arguments and neither. | 1 |
 | `test_different_palettes_not_identical` | mcp_cast_cases | Equal drawings with another palette are no duplicate and cannot be merged (F5). | 1 |
 | `test_duplicates_are_candidates_only` | mcp_cast_cases | Equal native serializations form a group; the search changes nothing (PRD-07 #3). | 1 |
+| `test_export_keeps_a_fractional_frame_rate` | mcp_export_cases | A 23.976 frames per second scene exports with that rate and the frames its range names. | 1 |
 | `test_export_publishes_only_through_delivery` | mcp_export_cases | FXR-20 #4: an export exists only in its private job directory until delivery | 1 |
 | `test_export_refuses_what_it_cannot_plan` | mcp_export_cases | A range outside the scene fails its check and is refused before any job exists; a | 2 |
 | `test_export_reports_unrenderable_raster` | mcp_export_cases | FXR-20 F3: a raster drawing the renderer cannot make is raster_render_failed, never a | 1 |
