@@ -196,6 +196,8 @@ public:
   void addRegion(TRegion *region);
   void regroupGhosts(std::vector<int> &changedStrokes);
   bool inCurrentGroup(int strokeIndex) const;
+  int lastIndexInEnteredGroup() const;
+  int enteredGroupInsertIndex(int lastIndex, int atIndex) const;
   bool canMoveStrokes(int strokeIndex, int count, int moveBefore) const;
 #ifdef _DEBUG
   void checkIntersections();

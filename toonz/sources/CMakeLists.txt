@@ -1106,6 +1106,12 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib image tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME malformed_palette COMMAND malformed_palette_test)
     set_tests_properties(malformed_palette PROPERTIES TIMEOUT 120 LABELS regression)
+    # A vector drawing keeps its stroke order and group tree through a PLI
+    # save and load, also after a merge into an entered group
+    add_executable(groupstrokeorder_test image/tests/groupstrokeorder_test.cpp)
+    target_link_libraries(groupstrokeorder_test PRIVATE image tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME groupstrokeorder COMMAND groupstrokeorder_test)
+    set_tests_properties(groupstrokeorder PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 if(BUILD_TGL_BATCH_TESTS)
     add_subdirectory(common/tgl/tests tglbatchtests)
@@ -1232,6 +1238,22 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME textplacement COMMAND textplacement_test)
     set_tests_properties(textplacement PROPERTIES TIMEOUT 60 LABELS regression)
+    # Group and Ungroup inside an entered group of a vector drawing act at
+    # that group's level and keep it entered
+    add_executable(enteredgroup_test tnztools/tests/enteredgroup_test.cpp)
+    target_link_libraries(enteredgroup_test PRIVATE tnztools toonzqt toonzlib image tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME enteredgroup COMMAND enteredgroup_test)
+    set_tests_properties(enteredgroup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Undo and redo of the Type and Geometric tools on a vector drawing remove
+    # and restore exactly the strokes the tool added
+    add_executable(enteredgroupundo_test tnztools/tests/enteredgroupundo_test.cpp)
+    target_link_libraries(enteredgroupundo_test PRIVATE tnztools toonzqt toonzlib tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME enteredgroupundo COMMAND enteredgroupundo_test)
+    set_tests_properties(enteredgroupundo PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
 endif()
 
 add_subdirectory(${SDKROOT}/lzo/driver lzodriver)
