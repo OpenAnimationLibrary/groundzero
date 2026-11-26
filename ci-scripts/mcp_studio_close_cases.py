@@ -117,7 +117,7 @@ def studio_palette_import_and_move_receipts_carry_the_files_revision(
         {
             "root": ROOT,
             "path": imported["path"],
-            "destination_folder": "",
+            "destination_folder": GLOBAL,
             "new_name": "Receipt Moved.tpl",
             "expected_revision": imported["file_revision"],
         },
