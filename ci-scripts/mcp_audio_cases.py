@@ -446,6 +446,30 @@ def audio_mixdown_matches_independent_model(case: NativeAcceptance) -> None:
         case.mutate("scene.discard", document)
 
 
+@acceptance_case(
+    worker_only="needs --test-write-fault audio:no_device, which the adapter never passes"
+)
+def audio_offline_mixdown_with_no_output_device(case: NativeAcceptance) -> None:
+    """Match the independent model on a worker whose sound columns find no audio output device.
+
+    The worker is started with the device hidden: a sound column asked for the device's format
+    answers NoDevice, as on a machine without one. A mix that needed the device would fail
+    here instead of equalling the model, so the case says which condition it ran in (PRD-12 #4).
+    """
+    from mcp_failure_cases import _fault_worker
+
+    _fault_worker(case, "no-audio-device", "--test-write-fault", "audio:no_device")
+    for fps, rate in ((23.976, 44100), (29.97, 48000)):
+        document, columns, ids = _model_scene(case, fps, rate)
+        for start, end in ((1, 9), (0, 12), (3, 3)):
+            with case.subTest(fps=fps, rate=rate, start=start, end=end):
+                expected = offline_mix(columns, start, end, fps)
+                result = _mixdown(case, document, start, end)
+                _assert_mix(case, result, expected)
+                case.assertEqual(result["included_columns"], [ids[i] for i in expected.included])
+        case.mutate("scene.discard", document)
+
+
 def _format_case(
     case: NativeAcceptance, columns: list[Column], start: int, end: int, fps: float = 24
 ) -> None:

@@ -11077,5 +11077,21 @@
     "pattern": "test_mcp_carried_cases.py"
    }
   ]
+ },
+ {
+  "id": "audio-offline-mix-needs-no-device",
+  "file": "toonz/sources/toonzlib/txshsoundcolumn.cpp",
+  "native": true,
+  "find": "        offline ? column->getOfflineSoundTrack(fromFrame, toFrame, fps, format)\n                : column->getOverallSoundTrack(fromFrame, toFrame, fps, format);",
+  "replace": "        column->getOverallSoundTrack(fromFrame, toFrame, fps, format);",
+  "why": "The offline mix builds each column in its source's format; asking the output device for the format makes it need a device.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_offline_mixdown_with_no_output_device"
+    ]
+   }
+  ]
  }
 ]

@@ -153,7 +153,8 @@ namespace {
 //-----------------------------------------------------------------------------
 
 #ifdef BUILD_UI_PORT_TESTS
-int allocatedCells = 0;
+int allocatedCells      = 0;
+bool outputDeviceHidden = false;
 #endif
 
 //-----------------------------------------------------------------------------
@@ -997,6 +998,9 @@ const ColumnLevel* TXshSoundColumn::getClip(int index) const {
 
 #ifdef BUILD_UI_PORT_TESTS
 int TXshSoundColumn::allocatedCellCount() { return allocatedCells; }
+void TXshSoundColumn::hideOutputDevice(bool hidden) {
+  outputDeviceHidden = hidden;
+}
 #endif
 
 //-----------------------------------------------------------------------------
@@ -1096,6 +1100,11 @@ TSoundTrackP TXshSoundColumn::getOverallSoundTrack(int fromFrame, int toFrame,
     format.m_sampleType   = TSound::INT;
   }
 
+#ifdef BUILD_UI_PORT_TESTS
+  if (outputDeviceHidden)
+    throw TSoundDeviceException(TSoundDeviceException::NoDevice,
+                                "No device found, check QAudio backends");
+#endif
 #ifdef _WIN32
   if (format.m_sampleRate > 48000) format.m_sampleRate = 48000;
 #elif QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)

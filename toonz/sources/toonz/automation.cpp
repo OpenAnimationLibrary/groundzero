@@ -48,6 +48,7 @@
 #include "toonz/preferences.h"
 #include "toonz/studiopalette.h"
 #include "toonz/toonzfolders.h"
+#include "toonz/txshsoundcolumn.h"
 #include "tw/stringtable.h"
 
 #include <QAbstractEventDispatcher>
@@ -1203,6 +1204,9 @@ int executeWorker(QApplication& application, QFile& output,
   context.pathSwap    = options.pathSwap;
   armPublishFaults(options.publishFaults);
   setMacroVerifyCrash(options.writeFault == "macro_verify_crash");
+  // --test-write-fault audio:no_device: the sound columns find no audio output
+  // device, as on a machine without one.
+  TXshSoundColumn::hideOutputDevice(options.writeFault == "audio:no_device");
   if (!options.pathSwap.isEmpty())
     armPathSwap(options.pathSwap[0], options.pathSwap[1], options.pathSwap[2]);
 #endif
