@@ -30,7 +30,7 @@ namespace GroundzeroAutomation {
 /// A stage channel the key tools name, with the unit it requires.
 /// T_ChannelCount stands for an offset layer's weight.
 struct AnimationChannel final {
-  TStageObject::Channel native;
+  TStageObject::Channel native = TStageObject::T_ChannelCount;
   QString unit;
 };
 
