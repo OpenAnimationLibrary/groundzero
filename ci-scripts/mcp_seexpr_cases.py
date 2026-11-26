@@ -337,10 +337,15 @@ def budget_nonfinite_radius_end_in_expression_failed(case: NativeAcceptance) -> 
 
 
 def _read_only(
-    case: NativeAcceptance, document: str, name: str, future: bool = False
+    case: NativeAcceptance,
+    document: str,
+    name: str,
+    future: bool = False,
+    replace: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
     """The saved scene of document, opened read-only; `future` first changes the program's
-    document version to 2, however the scene file spells the quotes around it."""
+    document version to 2, however the scene file spells the quotes around it, and `replace`
+    swaps one text of the scene file (which it must hold) for another."""
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / name))
     text = (Path(saved["package_directory"]) / "scene.tnz").read_text(encoding="utf-8")
     if future:
@@ -348,6 +353,9 @@ def _read_only(
         old = next((spelling for spelling in spellings if spelling in text), "")
         case.assertTrue(old, "the scene file does not hold the program's version")
         text = text.replace(old, old[:-1] + "2")
+    if replace:
+        case.assertIn(replace[0], text)
+        text = text.replace(*replace)
     folder = case.inputs / name
     folder.mkdir(parents=True, exist_ok=True)
     scene = folder / "scene.tnz"
@@ -401,7 +409,8 @@ def read_only_scene_blocked_but_inspectable(case: NativeAcceptance) -> None:
 @acceptance_case(shared_worker=True)
 def unknown_version_repairable_not_evaluable(case: NativeAcceptance) -> None:
     """FXR-14 #5: a document of a version this build cannot run is kept as it is and shown, not
-    evaluable, and its effect is not admitted by an import."""
+    evaluable, and an import keeps it as written instead of dropping its effect (the repair is
+    shown by seexpr_refusal_cases)."""
     document = _scene(case)
     _generator(case, document)
     opened = _read_only(case, document, "seexpr-future", future=True)
@@ -413,7 +422,7 @@ def unknown_version_repairable_not_evaluable(case: NativeAcceptance) -> None:
     case.assertFalse(shown["admitted"])
     case.assertTrue(shown["diagnostics"])
     plan = case.success("scene.import_plan", {"document_id": read_only})
-    case.assertIn("fx_not_admitted", [loss["kind"] for loss in plan["losses"]])
+    case.assertNotIn("fx_not_admitted", [loss["kind"] for loss in plan["losses"]])
 
 
 @acceptance_case(shared_worker=True)

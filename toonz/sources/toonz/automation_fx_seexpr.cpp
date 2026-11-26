@@ -745,6 +745,13 @@ std::vector<SeExprProblem> automationSeExprPolicyProblems(
   return compileProblems(error, diagnostics, documentObject(text));
 }
 
+bool automationSeExprIsFutureDocument(const QString& text) {
+  const std::vector<SeExprProblem> problems =
+      automationSeExprDocumentProblems(text);
+  return !problems.empty() &&
+         problems.front().code == "UNSUPPORTED_DOCUMENT_VERSION";
+}
+
 QJsonArray automationSeExprDiagnostics(
     const std::vector<SeExprProblem>& problems) {
   QJsonArray rows;

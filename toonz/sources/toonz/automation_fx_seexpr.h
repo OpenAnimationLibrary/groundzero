@@ -70,6 +70,11 @@ std::vector<SeExprProblem> automationSeExprDocumentProblems(
 // control rules. native is a SeExpr effect (TFxSeExprSource).
 std::vector<SeExprProblem> automationSeExprPolicyProblems(TFx* native,
                                                           const QString& text);
+// Whether the text is a document of a version, engine or function policy this
+// worker cannot run (UNSUPPORTED_DOCUMENT_VERSION). The effect keeps such a
+// program as written, shown as not evaluable, render preflight refuses it and
+// applying a program policy 1 runs repairs it (FXR-14 #5).
+bool automationSeExprIsFutureDocument(const QString& text);
 // The problems as the diagnostics of the tool results, at most 64.
 QJsonArray automationSeExprDiagnostics(
     const std::vector<SeExprProblem>& problems);

@@ -326,6 +326,74 @@ void controls(Dispatcher& dispatcher, Document& document, const QString& id) {
               "INVALID_MACRO", "A macro took SeExpr effects");
 }
 
+QJsonObject futureVersion() {
+  QJsonObject extra;
+  extra.insert("version", 2);
+  return extra;
+}
+
+// A document of a version, engine or function policy the worker cannot run
+// is told from every other problem, and the profile admits it as written.
+void futureDocuments() {
+  for (const char* field : {"version", "engine", "functionPolicy"}) {
+    QJsonObject extra;
+    extra.insert(QString::fromLatin1(field),
+                 std::string(field) == "engine" ? QJsonValue("SeExpr9")
+                                                : QJsonValue(2));
+    require(automationSeExprIsFutureDocument(
+                program("[1,0,0]", "1", {}, extra)),
+            std::string("A document with another ") + field +
+                " is not told as one the worker cannot run");
+  }
+  require(!automationSeExprIsFutureDocument(program("[1,0,0]")) &&
+              !automationSeExprIsFutureDocument(
+                  program("[1,0,0]", "1", {}, {{"backend", "llvm"}})) &&
+              !automationSeExprIsFutureDocument("{not json"),
+          "A document the worker can run or one that is no document was told "
+          "as one of a version it cannot run");
+  const TFxP held = TFx::create("STD_seexprGeneratorFx");
+  auto* source    = dynamic_cast<TFxSeExprSource*>(held.getPointer());
+  require(source != nullptr, "The generator is not a SeExpr effect");
+  source->seExprDocumentParam()->setValue(
+      program("[1,0,0]", "1", {}, futureVersion()).toStdWString());
+  validateAutomationFxProfile(held.getPointer());
+  QStringList violations;
+  require(automationFxProfileViolations(held.getPointer(), violations) &&
+              violations.isEmpty(),
+          "The profile refuses a program of a version the worker cannot run");
+}
+
+// A program of a version the worker cannot run stays as written, shown as
+// not evaluable; applying it again is refused and a program policy 1 runs
+// repairs it.
+void repair(Dispatcher& dispatcher, Document& document) {
+  const QString id = idOf(succeeded(call(
+      dispatcher, &document, "fx.create",
+      {{"type", "STD_seexprGeneratorFx"}, {"frame_count", 4}}, true)));
+  const QString future = program("[1,0,0]", "1", {}, futureVersion());
+  dynamic_cast<TFxSeExprSource*>(nativeOf(document, id))
+      ->seExprDocumentParam()
+      ->setValue(future.toStdWString());
+  const QJsonObject held = inspect(dispatcher, document, id);
+  require(held.value("document_text") == future &&
+              held.value("version") == 2 && !held.value("evaluable").toBool() &&
+              !held.value("admitted").toBool(),
+          "A program of a version the worker cannot run is not shown as "
+          "written and unevaluable");
+  const QString sha = held.value("document_sha256").toString();
+  requireCode(apply(dispatcher, document, id, sha, future),
+              "UNSUPPORTED_DOCUMENT_VERSION",
+              "apply took a program of a version the worker cannot run");
+  require(inspect(dispatcher, document, id).value("document_sha256") == sha,
+          "A refused apply changed the program");
+  succeeded(apply(dispatcher, document, id, sha, program("[0,1,0]")));
+  const QJsonObject repaired = inspect(dispatcher, document, id);
+  require(repaired.value("version") == 1 &&
+              repaired.value("evaluable").toBool() &&
+              repaired.value("admitted").toBool(),
+          "A valid program did not repair a program of another version");
+}
+
 // The failure a render reports, read from its tag.
 void failureTags() {
   const QMap<QString, QString> ids{{"seexprGeneratorFx2", "fx_a"}};
@@ -357,6 +425,7 @@ void runAutomationFxSeExprTests(Context& context) {
   classesAndRegistry();
   registryChanges();
   documentPolicy();
+  futureDocuments();
   failureTags();
   Dispatcher dispatcher(context);
   const QJsonObject created =
@@ -373,6 +442,7 @@ void runAutomationFxSeExprTests(Context& context) {
       {{"type", "STD_seexprGeneratorFx"}, {"frame_count", 4}}, true)));
   refusals(dispatcher, document, id);
   controls(dispatcher, document, id);
+  repair(dispatcher, document);
   context.removeDocument(document.id);
   std::cerr << "automation-fx-seexpr-test: PASS\n";
 }

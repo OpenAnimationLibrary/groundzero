@@ -1052,7 +1052,10 @@ constant keys (replay class `seeded_stateless`). `fx.seexpr.inspect` returns the
 whole with its SHA-256, version, backend, the registry hash, the active and archived controls,
 the limits and the builtins by family, on a read-only scene too (`read_only_render:
 "blocked_external_code"`: a read-only scene's SeExpr effect blocks renders as external code until
-it is imported, and the import keeps the effect only when its program validates).
+it is imported, and the import keeps the effect when its program validates; a program of a
+version, engine or function policy the worker cannot run is kept as written too, shown with
+`evaluable: false`, refused by render preflight (`fx_preflight_failed`, `details.reason:
+"program_unsupported_version"`) and replaced by applying a program policy 1 runs).
 `fx.seexpr.validate` runs exactly apply's checks without storing anything and may evaluate the
 draft at up to 64 frames with u = v = 0.5 and no source pixels; a draft that fails is `valid:
 false` with positioned diagnostics (field, begin, end, line, column). `fx.seexpr.apply` checks

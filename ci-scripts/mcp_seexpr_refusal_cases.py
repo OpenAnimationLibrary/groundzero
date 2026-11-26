@@ -246,15 +246,17 @@ def unknown_types_backends_versions_and_host_functions_are_refused(
 
 
 @acceptance_case
-def unknown_version_program_is_kept_as_written_and_dropped_by_import(
+def unknown_version_program_is_kept_by_import_and_repaired_by_apply(
     case: NativeAcceptance,
 ) -> None:
     """FXR-14 #5: a program of a version this worker cannot run is shown exactly as stored with
-    its reason, opening it never writes its scene file, no tool applies another program over it,
-    and the editable import names it a loss and drops it. A version 1 program then applies to a
-    new generator, and the version 2 text is refused there."""
+    its reason, opening it never writes its scene file, and the editable import keeps it as
+    written: no loss is listed, it stays unevaluable, a render of it is refused by preflight
+    naming the program, applying the same text again is refused, and a version 1 program applied
+    over it repairs it so that the effect is admitted and renders."""
     document = _scene(case)
     effect = _generator(case, document)
+    case.mutate("fx.terminal.set", document, fx_id=effect, enabled=True)
     program = _program("[$v,$u,0.25]")
     _apply(case, document, effect, program)
     opened = _read_only(case, document, "seexpr-keep", future=True)
@@ -270,6 +272,58 @@ def unknown_version_program_is_kept_as_written_and_dropped_by_import(
     case.assertEqual((shown["evaluable"], shown["admitted"]), (False, False))
     case.assertIn("version 2", shown["diagnostics"][0]["message"])
     plan = case.success("scene.import_plan", {"document_id": read_only})
+    case.assertNotIn("fx_not_admitted", [loss["kind"] for loss in plan["losses"]])
+    request = {
+        "document_id": read_only,
+        "expected_revision": opened["revision"],
+        "plan_digest": plan["plan_digest"],
+        "accept_losses": sorted({loss["kind"] for loss in plan["losses"]}),
+    }
+    job = case.success("scene.import_editable", case.write_params(None, request))
+    case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
+    imported = case.mutate("scene.open", None, import_job_id=job["job_id"])["document_id"]
+    kept = _node(case, imported, "STD_seexprGeneratorFx")
+    held = _inspect(case, imported, kept)
+    case.assertEqual(held["document_sha256"], shown["document_sha256"])
+    case.assertEqual((held["version"], held["evaluable"], held["admitted"]), (2, False, False))
+    frames = {"start_frame": 0, "end_frame": 0, "width": 32, "height": 32}
+    report = case.success("render.preflight", {"document_id": imported, **frames})
+    case.assertEqual((report["ready"], report["first_failure"]), (False, "fx_extent"), report)
+    check = next(item for item in report["checks"] if item["id"] == "fx_extent")
+    case.assertEqual(
+        (check["code"], check["details"]["reason"]),
+        ("fx_preflight_failed", "program_unsupported_version"),
+        check,
+    )
+    graph = case.success("fx.graph", {"document_id": imported})
+    case.assertIn(check["details"]["fx_id"], [entry["fx_id"] for entry in graph["effects"]])
+    refused = _refused(case, imported, kept, shown["document_text"])
+    case.assertEqual(refused["code"], "UNSUPPORTED_DOCUMENT_VERSION")
+    _apply(case, imported, kept, program)
+    repaired = _inspect(case, imported, kept)
+    _same_program(case, repaired["document_text"], program)
+    case.assertEqual((repaired["version"], repaired["evaluable"]), (1, True))
+    job = case.mutate("render.preview", imported, frame=0, width=32, height=32)
+    case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
+    case.assertEqual(scene_file.read_bytes(), written)
+
+
+@acceptance_case
+def program_the_policy_refuses_is_dropped_by_import(case: NativeAcceptance) -> None:
+    """FXR-14 #5 and D-SE-4: only a program of another version is kept as written; one the policy
+    refuses for any other reason (here it does not compile) is an fx_not_admitted loss, the
+    editable import drops its effect and the imported document holds none."""
+    document = _scene(case)
+    effect = _generator(case, document)
+    _apply(case, document, effect, _program("[$v,$u,0.2501]"))
+    broken = ("0.2501]", "0.2501")
+    opened = _read_only(case, document, "seexpr-refused", replace=broken)
+    read_only = opened["document_id"]
+    node = _node(case, read_only, GENERATOR_TYPE)
+    shown = case.success("fx.seexpr.inspect", {"document_id": read_only, "fx_id": node})
+    case.assertFalse(shown["evaluable"])
+    case.assertEqual(shown["diagnostics"][0]["field"], "rgb")
+    plan = case.success("scene.import_plan", {"document_id": read_only})
     dropped = [loss for loss in plan["losses"] if loss["kind"] == "fx_not_admitted"]
     case.assertEqual(len(dropped), 1, plan["losses"])
     request = {
@@ -282,13 +336,7 @@ def unknown_version_program_is_kept_as_written_and_dropped_by_import(
     case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
     imported = case.mutate("scene.open", None, import_job_id=job["job_id"])["document_id"]
     graph = case.success("fx.graph", {"document_id": imported})
-    case.assertNotIn("STD_seexprGeneratorFx", [entry["type"] for entry in graph["effects"]])
-    repaired = _generator(case, imported)
-    refused = _refused(case, imported, repaired, shown["document_text"])
-    case.assertEqual(refused["code"], "UNSUPPORTED_DOCUMENT_VERSION")
-    _apply(case, imported, repaired, program)
-    _same_program(case, _inspect(case, imported, repaired)["document_text"], program)
-    case.assertEqual(scene_file.read_bytes(), written)
+    case.assertNotIn(GENERATOR_TYPE, [entry["type"] for entry in graph["effects"]])
 
 
 def _inspect_saved_generator(case: NativeAcceptance, name: str) -> dict[str, Any]:

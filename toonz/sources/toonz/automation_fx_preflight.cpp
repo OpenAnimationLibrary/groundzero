@@ -344,7 +344,8 @@ private:
         {"missing_font", &Preflight::requireInstalledFont},
         {"particles", &Preflight::requireParticles},
         {"particle_cache", &Preflight::requireParticleCache},
-        {"resource_frame_missing", &Preflight::requireResourceFrame}};
+        {"resource_frame_missing", &Preflight::requireResourceFrame},
+        {"seexpr_program", &Preflight::requireRunnableProgram}};
     return named;
   }
 
@@ -630,6 +631,24 @@ private:
                 "This effect renders its whole Source box and the box is "
                 "larger than 4 megapixels; crop the Source, lower the output "
                 "size or the camera zoom.",
+                details);
+  }
+
+  // A SeExpr program of a version this worker cannot run stays in the document
+  // until fx.seexpr.apply replaces it; a render of it is refused here rather
+  // than failed on its first frame (FXR-14 #5).
+  void requireRunnableProgram(TFx*, TFx* effect, int frame,
+                              const QJsonObject& identity) {
+    const QString text = automationSeExprText(effect);
+    if (!automationSeExprIsFutureDocument(text)) return;
+    QJsonObject details = identity;
+    details.insert("reason", "program_unsupported_version");
+    details.insert("frame", frame);
+    details.insert("document_sha256", automationSeExprSha256(text));
+    throw Error("fx_preflight_failed",
+                "The effect's SeExpr program is of a version this worker "
+                "cannot run; replace it with fx.seexpr.apply before "
+                "rendering.",
                 details);
   }
 
