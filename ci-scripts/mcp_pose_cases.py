@@ -271,7 +271,7 @@ def _table(case: NativeAcceptance, document: str) -> str:
     return next(item["object_id"] for item in objects if item["kind"] == "table")
 
 
-@acceptance_case(shared_worker=True)
+@acceptance_case
 def pose_objects_are_top_sheet_and_the_library_has_limits(case: NativeAcceptance) -> None:
     """The table is not a pose target, a sub-xsheet's object is not an object of the document,
     a base names at most 256 objects and a library holds at most 1024 poses; each refusal
