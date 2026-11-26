@@ -17,6 +17,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QSet>
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -51,13 +52,17 @@ Node g(std::vector<Node> children) {
   return node;
 }
 
+TStroke* makeStroke(int name) {
+  const double x = name;
+  auto* stroke   = new TStroke(std::vector<TThickPoint>{
+      {x, 0, 1}, {x + 0.25, 0.5, 1}, {x + 0.5, 0, 1}});
+  stroke->setStyle(1);
+  return stroke;
+}
+
 void add(TVectorImage& image, const Node& node) {
   if (node.children.empty()) {
-    const double x = node.name;
-    auto* stroke   = new TStroke(std::vector<TThickPoint>{
-        {x, 0, 1}, {x + 0.25, 0.5, 1}, {x + 0.5, 0, 1}});
-    stroke->setStyle(1);
-    image.addStroke(stroke);
+    image.addStroke(makeStroke(node.name));
     return;
   }
   const int first = image.getStrokeCount();
@@ -186,6 +191,76 @@ void mergeIntoEnteredGroup(Files& files, int depth) {
   std::cout << "groupstrokeorder-test: " << what << " PASS" << std::endl;
 }
 
+// How a stroke is drawn into the entered group
+enum class Draw { OverAll, UnderAll, Below };
+
+// A group with the stroke tree `inner`, entered toward stroke `toward`, and
+// the tree it must have after stroke 15 is drawn into it. Below puts the new
+// stroke under the strokes of style 1, and `unlike` are the strokes it does
+// not put it under.
+struct DrawCase {
+  std::string what;
+  Node inner;
+  int toward;
+  Draw how;
+  std::vector<int> unlike;
+  Node wanted;
+};
+
+// Checks that stroke 15 joins the group entered at `depth` itself, not one of
+// its subgroups, and that the drawing keeps its order through a save and a
+// load
+void drawIntoEnteredGroup(Files& files, int depth, const DrawCase& draw) {
+  const std::string at = draw.what + " at depth " + std::to_string(depth);
+  TVectorImageP image  = build(files.palette, nest(depth, draw.inner));
+  for (int name : draw.unlike)
+    image->getStroke(indexOf(image, name))->setStyle(0);
+  for (int i = 0; i < depth; i++)
+    require(image->enterGroup(indexOf(image, draw.toward)), "enter the group");
+  require(image->isInsideGroup() == depth, at + ": the group is not entered");
+
+  TStroke* stroke = makeStroke(15);
+  int index       = -1;
+  if (draw.how == Draw::Below)
+    index = image->addStrokeBelow(stroke, QSet<int>{1});
+  else
+    index = image->addStroke(stroke, true, draw.how == Draw::UnderAll);
+  require(index >= 0 && index < (int)image->getStrokeCount() &&
+              indexOf(image, 15) == index,
+          at + ": addStroke returned another place than the stroke's");
+
+  requireStructure(image, build(files.palette, nest(depth, draw.wanted)), at);
+  require(image->isInsideGroup() == depth, at + " left the entered group");
+  require(image->isEnteredGroupStroke(index),
+          at + ": the stroke is outside the entered group");
+  requireStructure(saveAndLoad(files, image), image, at + ", saved and loaded");
+  std::cout << "groupstrokeorder-test: " << at << " PASS" << std::endl;
+}
+
+void drawIntoGroupWithSubgroups(Files& files, int depth) {
+  const Node sub  = g({s(11), s(12)});
+  const Node tail = g({s(13)});
+  const Node cut  = g({s(13), s(14), s(16)});
+  const std::vector<DrawCase> cases = {
+      {"over all, own stroke then subgroup", g({s(10), sub}), 10, Draw::OverAll,
+       {}, g({s(10), s(15), sub})},
+      {"over all, only subgroups", g({sub, tail}), 11, Draw::OverAll, {},
+       g({sub, tail, s(15)})},
+      {"over all, subgroup then own stroke", g({sub, s(10)}), 10,
+       Draw::OverAll, {}, g({sub, s(10), s(15)})},
+      {"under all, own stroke then subgroup", g({s(10), sub}), 10,
+       Draw::UnderAll, {}, g({s(15), s(10), sub})},
+      {"under all, only subgroups", g({sub, tail}), 11, Draw::UnderAll, {},
+       g({s(15), sub, tail})},
+      {"below, a subgroup cut in two", g({sub, cut}), 11, Draw::Below, {14},
+       g({sub, s(15), cut})},
+      {"below, own strokes between subgroups",
+       g({g({s(11)}), s(10), s(17), g({s(12)})}), 11, Draw::Below, {},
+       g({g({s(11)}), s(15), s(10), s(17), g({s(12)})})},
+  };
+  for (const DrawCase& draw : cases) drawIntoEnteredGroup(files, depth, draw);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -202,8 +277,10 @@ int main(int argc, char** argv) {
     initImageIo();
     Files files{directory.path()};
     unchangedRoundTrips(files);
-    for (int depth = 1; depth <= 3; depth++)
+    for (int depth = 1; depth <= 3; depth++) {
       mergeIntoEnteredGroup(files, depth);
+      drawIntoGroupWithSubgroups(files, depth);
+    }
     return 0;
   } catch (const std::exception& error) {
     std::cerr << "groupstrokeorder-test: " << error.what() << '\n';

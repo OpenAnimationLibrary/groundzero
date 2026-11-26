@@ -156,23 +156,13 @@ int TVectorImage::addStroke(TStroke *stroke, bool discardPoints, bool underAll) 
   }
 
   if (m_imp->m_insideGroup != TGroupId()) {
-    int i;
-    for (i = m_imp->m_strokes.size() - 1; i >= 0; i--)
-      if (m_imp->m_insideGroup.isParentOf(m_imp->m_strokes[i]->m_groupId)) {
-        if (underAll) {
-          int j = 0;
-          for (j = i - 1; j >= 0 && m_imp->m_insideGroup.isParentOf(
-                                        m_imp->m_strokes[j]->m_groupId);
-               j--);
-          m_imp->insertStrokeAt(
-              new VIStroke(stroke, m_imp->m_strokes[j + 1]->m_groupId), j + 1);
-          return j + 1;
-        } else {
-          m_imp->insertStrokeAt(
-              new VIStroke(stroke, m_imp->m_strokes[i]->m_groupId), i + 1);
-          return i + 1;
-        }
-      }
+    const int last = m_imp->lastIndexInEnteredGroup();
+    if (last >= 0) {
+      const int index =
+          m_imp->enteredGroupInsertIndex(last, underAll ? 0 : last + 1);
+      m_imp->insertStrokeAt(new VIStroke(stroke, m_imp->m_insideGroup), index);
+      return index;
+    }
   }
 
   TGroupId gid;
@@ -181,7 +171,7 @@ int TVectorImage::addStroke(TStroke *stroke, bool discardPoints, bool underAll) 
     gid = TGroupId(this, true);
   else
     gid = m_imp->m_strokes.back()->m_groupId;
-  
+
   if (underAll) {
     m_imp->insertStrokeAt(new VIStroke(stroke, gid), 0);
     m_imp->m_areValidRegions = false;
@@ -204,19 +194,18 @@ int TVectorImage::addStrokeBelow(TStroke *stroke, const QSet<int> &aboveStyles,
   }
 
   if (m_imp->m_insideGroup != TGroupId()) {
-    int i;
-    for (i = m_imp->m_strokes.size() - 1; i >= 0; i--)
-      if (m_imp->m_insideGroup.isParentOf(m_imp->m_strokes[i]->m_groupId)) {
-        int j = 0;
-        for (j = i - 1;
-             j >= 0 &&
-             m_imp->m_insideGroup.isParentOf(m_imp->m_strokes[j]->m_groupId) &&
-             aboveStyles.contains(m_imp->m_strokes[j]->m_s->getStyle());
-             j--);
-        m_imp->insertStrokeAt(
-            new VIStroke(stroke, m_imp->m_strokes[j + 1]->m_groupId), j + 1);
-        return j + 1;
-      }
+    const int last = m_imp->lastIndexInEnteredGroup();
+    if (last >= 0) {
+      int j = 0;
+      for (j = last - 1;
+           j >= 0 &&
+           m_imp->m_insideGroup.isParentOf(m_imp->m_strokes[j]->m_groupId) &&
+           aboveStyles.contains(m_imp->m_strokes[j]->m_s->getStyle());
+           j--);
+      const int index = m_imp->enteredGroupInsertIndex(last, j + 1);
+      m_imp->insertStrokeAt(new VIStroke(stroke, m_imp->m_insideGroup), index);
+      return index;
+    }
   }
 
   TGroupId gid;
@@ -3218,6 +3207,54 @@ bool TVectorImage::inCurrentGroup(int strokeIndex) const {
 bool TVectorImage::Imp::inCurrentGroup(int strokeIndex) const {
   return m_insideGroup == TGroupId() ||
          m_insideGroup.isParentOf(m_strokes[strokeIndex]->m_groupId);
+}
+
+//----------------------------------------------------------------------------------
+
+// The last stroke of the entered group or of its subgroups, -1 if it has none
+int TVectorImage::Imp::lastIndexInEnteredGroup() const {
+  int last = (int)m_strokes.size() - 1;
+  while (last >= 0 && !m_insideGroup.isParentOf(m_strokes[last]->m_groupId))
+    last--;
+  return last;
+}
+
+//----------------------------------------------------------------------------------
+
+// Where a new stroke of the entered group's own id goes, as near to atIndex as
+// the group's structure allows: the group's own strokes form one run, and a
+// subgroup is never split, or the drawing changes order when it is saved and
+// loaded (see rearrangeMultiGroup). lastIndex is lastIndexInEnteredGroup().
+int TVectorImage::Imp::enteredGroupInsertIndex(int lastIndex,
+                                               int atIndex) const {
+  if (atIndex > lastIndex &&
+      m_strokes[lastIndex]->m_groupId == m_insideGroup)
+    return lastIndex + 1;
+
+  int first = lastIndex, firstOwn = -1, lastOwn = -1;
+  for (int i = lastIndex;
+       i >= 0 && m_insideGroup.isParentOf(m_strokes[i]->m_groupId); i--) {
+    first = i;
+    if (m_strokes[i]->m_groupId != m_insideGroup) continue;
+    if (lastOwn < 0) lastOwn = i;
+    firstOwn = i;
+  }
+
+  int index = std::max(first, std::min(atIndex, lastIndex + 1));
+  if (firstOwn >= 0)
+    return std::max(firstOwn, std::min(index, lastOwn + 1));
+
+  // The group holds only subgroups: stay between two of them, below the one
+  // that index falls into
+  const size_t depth = m_insideGroup.getDepth();
+  while (index > first && index <= lastIndex) {
+    const std::vector<int> &before = m_strokes[index - 1]->m_groupId.m_id;
+    const std::vector<int> &after  = m_strokes[index]->m_groupId.m_id;
+    if (before[before.size() - depth - 1] != after[after.size() - depth - 1])
+      break;
+    index--;
+  }
+  return index;
 }
 
 //--------------------------------------------------------------------------------------------------
