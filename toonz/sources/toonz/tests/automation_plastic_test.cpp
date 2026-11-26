@@ -228,6 +228,11 @@ void saveRefusesAMeshTheFileCannotKeep(Context& context) {
   require(created.contains("result"), "The mesh test scene was not created");
   Document& document = context.document(
       created.value("result").toObject().value("document_id").toString());
+  struct Remove {
+    Context& context;
+    QString id;
+    ~Remove() { context.removeDocument(id); }
+  } remove{context, document.id};
   auto* level =
       document.scene->createNewLevel(MESH_XSHLEVEL, L"Mesh")->getSimpleLevel();
   level->getProperties()->setDpiPolicy(LevelProperties::DP_CustomDpi);
@@ -254,7 +259,6 @@ void saveRefusesAMeshTheFileCannotKeep(Context& context) {
               error.value("message").toString().contains("reopened mesh") &&
               !QDir(context.workspace() + "/mesh-lost").exists(),
           "A mesh the file cannot keep was published");
-  context.removeDocument(document.id);
 }
 
 }  // namespace
