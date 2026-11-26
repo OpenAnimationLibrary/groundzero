@@ -255,6 +255,69 @@ def reference_column_pages_and_refuses_what_it_cannot_keep(case: NativeAcceptanc
     case.assertEqual(sorted(_level_names(case, document)), ["one", "two"])
 
 
+def _shown(row: dict[str, Any]) -> list[tuple[int, int, dict[str, Any]]]:
+    return [(run["first_frame"], run["last_frame"], run["drawing_id"]) for run in row["shown"]]
+
+
+@acceptance_case
+def reference_column_opacity_shown_member_and_removal(case: NativeAcceptance) -> None:
+    """Adjust a reference's opacity and shown member, read both back, and remove it (SCN-17 #4).
+
+    reference.list names column.update for the opacity and cells.set for the member shown over
+    a frame range; each is read back from the column, a package keeps them, the column stays a
+    reference and column.delete removes it while its images stay in the cast.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("References")
+    source = case.inputs / "refs-adjust"
+    _files(source, {"front.png": 20, "side.png": 60})
+    imported = _reference(
+        case,
+        document,
+        source_directory=str(source),
+        file_names=["front.png", "side.png"],
+        name="Turnaround",
+        start_frame=4,
+    )
+    column = imported["exposure"]["column_id"]
+    row = _references(case, document)["references"][0]
+    level = row["levels"][0]["level_id"]
+    front, side = (member["drawing_id"] for member in row["levels"][0]["members"])
+    case.assertNotEqual(front, side)
+    case.assertEqual(_shown(row), [(4, 27, front)])
+    case.mutate("column.update", document, column_id=column, opacity=0.2)
+    row = _references(case, document)["references"][0]
+    case.assertEqual((row["opacity_byte"], row["locked"]), (51, False))
+    case.assertEqual(_shown(row), [(4, 27, front)])
+    run = {"level_id": level, "drawing_id": side, "length": 6}
+    case.mutate(
+        "cells.set",
+        document,
+        columns=[{"column_id": column, "start_frame": 4, "runs": [run]}],
+        overwrite=True,
+    )
+    listed = _references(case, document)
+    case.assertEqual(listed["total"], 1)
+    row = listed["references"][0]
+    case.assertEqual(_shown(row), [(4, 9, side), (10, 27, front)])
+    case.assertEqual((row["cell_count"], row["opacity_byte"]), (24, 51))
+    case.assertEqual(
+        (row["preview_visible"], row["camstand_visible"], row["render_excluded"]),
+        (False, True, True),
+    )
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "refs-adjust"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    again = _references(case, reopened)["references"][0]
+    case.assertEqual((again["opacity_byte"], _shown(again)), (51, _shown(row)))
+    case.mutate("column.delete", document, column_id=column)
+    case.assertEqual(_references(case, document)["total"], 0)
+    columns = case.success("scene.summary", {"document_id": document})["columns"]
+    case.assertNotIn(column, [item["column_id"] for item in columns])
+    case.assertIn("Turnaround", _level_names(case, document))
+
+
 @acceptance_case
 def reference_list_refuses_a_stale_revision_an_unknown_document_and_a_bad_page(
     case: NativeAcceptance,
