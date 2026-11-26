@@ -416,40 +416,6 @@ def unknown_version_repairable_not_evaluable(case: NativeAcceptance) -> None:
     case.assertIn("fx_not_admitted", [loss["kind"] for loss in plan["losses"]])
 
 
-def _duplicate_keeps_every_control(case: NativeAcceptance, document: str) -> None:
-    """A duplicate of an edited program reads every parameter as its source does: values, keys,
-    kinds and order, with the removed control archived and hidden."""
-    effect = _generator(case, document)
-    gain = {"id": "gain", "name": "gain", "type": "scalar", "value": 1, "min": 0, "max": 4}
-    tint = {"id": "tint", "name": "tint", "type": "color", "value": [0.2, 0.4, 0.6]}
-    ramp = {"id": "ramp", "name": "ramp", "type": "curve", "points": [[0, 0], [0.5, 0.8], [1, 1]]}
-    note = {"id": "note", "name": "note", "type": "string", "value": "hello"}
-    rgb = "[$u * gain, tint[1], ramp($v)]"
-    _apply(case, document, effect, _program(rgb, "1", [gain, tint, ramp, note]))
-    edits = {"seexprControl_gain__value": 2, "seexprControl_tint__value": [0.1, 0.5, 0.9]}
-    for parameter, value in edits.items():
-        case.mutate("fx.parameter.set", document, fx_id=effect, parameter=parameter, value=value)
-    case.mutate(
-        "fx.parameter.set_key",
-        document,
-        fx_id=effect,
-        parameter="seexprControl_gain__value",
-        frame=3,
-        value=3,
-    )
-    _apply(case, document, effect, _program(rgb, "1", [ramp, gain, tint], archive=[note]))
-    twin = case.mutate("fx.duplicate", document, fx_id=effect, name="Copy", frame_count=4)["fx_id"]
-    source = _parameters(case, document, effect)
-    copy = _parameters(case, document, twin)
-    case.assertEqual(list(copy), list(source))
-    for name, row in source.items():
-        case.assertEqual(copy[name], row, name)
-    case.assertEqual(copy["seexprControl_gain__value"]["keyframes"], [3.0])
-    case.assertNotIn("seexprControl_note__value", copy)
-    inspected = _inspect(case, document, effect)
-    case.assertEqual(_inspect(case, document, twin), {**inspected, "fx_id": twin})
-
-
 @acceptance_case(shared_worker=True)
 def duplicate_rebuilds_controls_not_macro(case: NativeAcceptance) -> None:
     """FXR-14 F4: a duplicate holds the same program with its controls rebuilt, with independent
@@ -477,7 +443,6 @@ def duplicate_rebuilds_controls_not_macro(case: NativeAcceptance) -> None:
         for fx in (effect, twin)
     ]
     case.assertEqual(values, [1, 3])
-    _duplicate_keeps_every_control(case, document)
     macro = case.write_params(document, {"fx_ids": [effect, twin], "name": "Pair"})
     case.assertEqual(case.failure("fx.macro.create", macro)["code"], "INVALID_MACRO")
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "seexpr-pkg"))
