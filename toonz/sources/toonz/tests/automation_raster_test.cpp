@@ -91,6 +91,33 @@ void polygonMaskUsesCentresEvenOdd(Context& context, Document& document) {
   require(raster->pixels(1)[4].m == 0, "the base is cleared");
 }
 
+// A diagonal edge shows where the scan runs: on the row through each pixel's
+// centre, not on its lower edge. The right triangle (0,0) (8,0) (0,8) covers
+// 7 - y pixels of row y, and a pixel whose centre lies on the diagonal stays
+// outside.
+void polygonMaskScansTheRowThroughPixelCentres(Context& context,
+                                               Document& document) {
+  auto clear        = request(document, "rgba8");
+  TRaster32P raster = current(document, "rgba8")->raster();
+  raster->fill(TPixel32(10, 20, 30, 255));
+  const QJsonArray triangle{QJsonObject{{"x", 0}, {"y", 0}},
+                            QJsonObject{{"x", 8}, {"y", 0}},
+                            QJsonObject{{"x", 0}, {"y", 8}}};
+  clear.insert("mask", QJsonObject{{"kind", "polygon"}, {"points", triangle}});
+  clear.insert("channels", "all");
+  const auto result =
+      executeDrawing(context, "raster.area.clear", clear).toObject();
+  require(result.value("changed_pixels").toDouble() == 28,
+          "the triangle selects the pixels whose centres are inside it");
+  raster = current(document, "rgba8")->raster();
+  require(raster->pixels(6)[0].m == 0,
+          "a centre inside the diagonal is cleared");
+  require(raster->pixels(6)[1].m == 255,
+          "a centre on the diagonal stays outside");
+  require(raster->pixels(7)[0].m == 255,
+          "the top row has no centre inside the triangle");
+}
+
 // The Toonz raster area rule: paint on pixels that are not pure ink, ink on
 // inked pixels; style masks select by ink or paint.
 void toonzAreaFillAndChannelClear(Context& context, Document& document) {
@@ -198,6 +225,7 @@ void toonzTriangleKeepsNearestIds(Context& context, Document& document) {
 void runAutomationRasterTests(Context& context) {
   auto& document = context.addDocument(std::make_unique<ToonzScene>());
   polygonMaskUsesCentresEvenOdd(context, document);
+  polygonMaskScansTheRowThroughPixelCentres(context, document);
   toonzAreaFillAndChannelClear(context, document);
   toonzTriangleKeepsNearestIds(context, document);
   context.removeDocument(document.id);

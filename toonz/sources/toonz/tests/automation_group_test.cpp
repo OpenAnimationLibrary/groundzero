@@ -830,6 +830,45 @@ void testEnteredContextRestoredByMember(Context& context) {
   context.removeDocument(document.id);
 }
 
+// Role writes take root and flat-group content only: a target whose group
+// holds a nested group, and any target of a drawing inside an entered group,
+// are refused before anything is written.
+void testRoleWritesRefuseNestedAndEnteredContent(Context& context) {
+  auto& document    = context.addDocument(std::make_unique<ToonzScene>());
+  const auto target = makeDrawing(context, document);
+  const auto image  = nativeImage(document, target);
+  for (double y : {-10.0, 0.0, 10.0}) image->addStroke(lineStroke(y, 1));
+  image->group(0, 2);
+  image->group(0, 3);
+  auto params = sharedWrite(target);
+  params.insert("action", "to_colour_art");
+  params.insert("stroke_indices", QJsonArray{0});
+  const auto before = inspect(context, target);
+  require(refusalReason(context, "vector.role.set", params,
+                        "unsupported_grouping") == "nested_content",
+          "A role write in a group that holds a nested group must be refused");
+  require(inspect(context, target) == before &&
+              strokeRoles(context, target) ==
+                  QStringList({"line_art", "line_art", "line_art"}),
+          "A refused role write changed the drawing");
+  context.removeDocument(document.id);
+  auto& open        = context.addDocument(std::make_unique<ToonzScene>());
+  const auto flat   = makeDrawing(context, open);
+  const auto shown  = nativeImage(open, flat);
+  for (double y : {-10.0, 0.0}) shown->addStroke(lineStroke(y, 1));
+  shown->group(0, 2);
+  require(shown->enterGroup(0), "Could not enter the flat fixture group");
+  auto inside = sharedWrite(flat);
+  inside.insert("action", "to_colour_art");
+  inside.insert("stroke_indices", QJsonArray{0});
+  require(refusalReason(context, "vector.role.set", inside,
+                        "unsupported_grouping") == "nested_content",
+          "A role write inside an entered group must be refused");
+  require(strokeRoles(context, flat) == QStringList({"line_art", "line_art"}),
+          "A refused role write inside an entered group changed the drawing");
+  context.removeDocument(open.id);
+}
+
 // G {square 0, H {squares 1, 2}}, every square filled: regions form within
 // one group, so square 0 paints alone and H's squares paint a ring and a
 // centre.
@@ -919,6 +958,7 @@ void runAutomationGroupTests(Context& context) {
   testWriteDepthLimit(context);
   testNestedPaintedBoundary(context);
   testEnteredContextRestoredByMember(context);
+  testRoleWritesRefuseNestedAndEnteredContent(context);
   testStepwiseRedoMatchesRegionsOnce(context);
 }
 

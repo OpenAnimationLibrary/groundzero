@@ -140,7 +140,7 @@ def _reject_unserializable_geometry(
     ):
         points = [dict(point) for point in stroke["points"]]
         points[1] = bad_point
-        test.failure(
+        error = test.failure(
             "vector.edit",
             test.write_params(
                 document,
@@ -152,6 +152,9 @@ def _reject_unserializable_geometry(
                 },
             ),
         )
+        # The admitted range is the PLI one: a radius PLI cannot store is refused as a request
+        # outside the advertised range, not later by the native file writer.
+        test.assertEqual(error["code"], test.schema_code(), bad_point)
         test.assertEqual(_geometry(test, document, target), original)
         test.assertEqual(
             test.success("scene.summary", {"document_id": document})["revision"],
