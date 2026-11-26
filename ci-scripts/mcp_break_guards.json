@@ -4036,8 +4036,8 @@
  {
   "id": "renumber-stay-keeps-cells",
   "file": "toonz/sources/toonz/automation_drawing_renumber.cpp",
-  "find": "    if (cellsFollow && !exposure.column->setCell(exposure.row, exposure.cell))",
-  "replace": "    if (!exposure.column->setCell(exposure.row, exposure.cell))",
+  "find": "    if (follow)\n      prepareRenumberExposures(scan, mapping);\n    else\n      requireReorderExposures(scan);\n    applyRenumber(context, level, frames, scan, hooks, follow);",
+  "replace": "    prepareRenumberExposures(scan, mapping);\n    if (!follow)\n      requireReorderExposures(scan);\n    applyRenumber(context, level, frames, scan, hooks, true);",
   "why": "A reorder keeps every cell's drawing id.",
   "native": true,
   "tests": [
@@ -5525,8 +5525,8 @@
  {
   "id": "expression-fx-channel-admitted",
   "file": "toonz/sources/toonz/automation_animation_keys.cpp",
-  "find": "  if (target.effect || target.layer >= 0 || isAnimationWeight(target) ||",
-  "replace": "  if (target.layer >= 0 || isAnimationWeight(target) ||",
+  "find": "  if (target.effect || target.layer >= 0 || isAnimationWeight(target) ||\n      !expressionChannel(target.channel.native))\n    return {};",
+  "replace": "  if (!target.effect && (target.layer >= 0 || isAnimationWeight(target) ||\n                         !expressionChannel(target.channel.native)))\n    return {};",
   "why": "Expression keys stay refused on effect channels (SA-8).",
   "native": true,
   "tests": [
@@ -6574,8 +6574,8 @@
   "id": "timing-plan-removed-key-is-a-cut",
   "file": "toonz/sources/toonz/automation_timing_planner.cpp",
   "native": true,
-  "find": "    } else if (map.removes(qint64(frame))) {\n",
-  "replace": "    } else if (false) {\n",
+  "find": "  if (images.cut || images.inexact)",
+  "replace": "  if (images.inexact && !images.cut)",
   "why": "A key in a removed span is an unrepresentable cut: baked or blocked, never silently dropped.",
   "tests": [
    {
