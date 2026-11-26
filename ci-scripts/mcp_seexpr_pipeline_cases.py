@@ -29,8 +29,11 @@ if TYPE_CHECKING:
 SIZE = {"width": 32, "height": 32}
 ONE = {"number": 1, "suffix": ""}
 GAIN_KEY = "seexprControl_gain__value"
-# Premultiplied by alpha 0.5: red 4 reaches 2.0, above 1.
-HDR_PIXEL = (2.0, 0.25, 0.125, 0.5)
+# The EXR writer linearizes with the native colour-space gamma 2.2, then premultiplies by alpha
+# 0.5: straight red 4 reaches 4 ** 2.2 * 0.5, about 10.56, above 1.
+EXR_GAMMA = 2.2
+STRAIGHT = (4.0, 0.5, 0.25)
+HDR_PIXEL = (*(value**EXR_GAMMA * 0.5 for value in STRAIGHT), 0.5)
 
 
 def _center(pixels: list[Any]) -> Any:
@@ -63,9 +66,9 @@ def _float_pixel(case: NativeAcceptance, document: str, profile: str, sample: st
 def float_profiles_keep_values_above_one_and_the_preview_clamps_them(
     case: NativeAcceptance,
 ) -> None:
-    """FXR-14 #4: a program whose red is 4 at alpha 0.5 reaches a half and a float EXR as red 2,
-    green 0.25, blue 0.125 and alpha 0.5, premultiplied and unclamped; the 8-bit preview of the
-    same revision clamps the red to the alpha, so its straight red is 255."""
+    """FXR-14 #4: a program whose red is 4 at alpha 0.5 reaches a half and a float EXR
+    unclamped, linearized with gamma 2.2 and premultiplied (red about 10.56, above 1); the 8-bit
+    preview of the same revision clamps the red to the alpha, so its straight red is 255."""
     document = _scene(case)
     effect = _generator(case, document)
     case.mutate("fx.terminal.set", document, fx_id=effect, enabled=True)
@@ -79,9 +82,10 @@ def float_profiles_keep_values_above_one_and_the_preview_clamps_them(
         with case.subTest(profile=profile):
             pixel = _float_pixel(case, document, profile, sample)
             for got, wanted in zip(pixel, HDR_PIXEL, strict=True):
-                case.assertAlmostEqual(got, wanted, places=3, msg=pixel)
+                case.assertAlmostEqual(got, wanted, delta=max(1e-4, wanted * 1e-3), msg=pixel)
             case.assertGreater(pixel[0], 1.0)
-            case.assertAlmostEqual(pixel[0] / pixel[3], 4.0, places=3)
+            straight_red = 4.0**EXR_GAMMA
+            case.assertAlmostEqual(pixel[0] / pixel[3], straight_red, delta=straight_red * 1e-3)
 
 
 def _column_fx(case: NativeAcceptance, document: str, column: str) -> str:
