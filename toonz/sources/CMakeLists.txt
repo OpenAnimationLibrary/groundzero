@@ -1222,6 +1222,12 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME castshadow COMMAND castshadow_test)
     set_tests_properties(castshadow PROPERTIES TIMEOUT 120)
+    # Tile in Camera Box mode tiles from the camera box on any tiling of a frame
+    add_executable(tilecamerabox_test stdfx/tests/tilecamerabox_test.cpp)
+    target_link_libraries(tilecamerabox_test PRIVATE tnzstdfx tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME tilecamerabox COMMAND tilecamerabox_test)
+    set_tests_properties(tilecamerabox PROPERTIES TIMEOUT 120)
 endif()
 
 add_subdirectory(${SDKROOT}/lzo/driver lzodriver)
