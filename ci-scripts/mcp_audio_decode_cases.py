@@ -132,11 +132,13 @@ def decoded_pcm_equals_native_reader(case: NativeAcceptance) -> None:
             case.assertEqual(result["source"]["container"], container)
             case.assertEqual(result["source"]["codec"], codec)
             case.assertIs(result["lossy_source"], lossy)
+            case.assertEqual(result["label"], "externally_generated")
             imported = case.mutate(
                 "audio.import", document, decoded_job_id=record["job_id"], name=f"Tone {extension}"
             )["source"]
             case.assertEqual(imported["pcm_sha256"], digest)
             case.assertEqual(imported["decoded_by"], "ffmpeg")
+            case.assertEqual(imported["label"], "externally_generated")
             case.assertIs(imported["lossy_source"], lossy)
             origin = imported["origin"]
             case.assertEqual(origin["kind"], "decoded")

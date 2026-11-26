@@ -492,7 +492,6 @@ void requireOutputs(const QJsonObject& recipe, const QSet<QString>& steps,
                 !ids.contains(item.value("id").toString()),
             "A deliverable has the wrong fields or repeats an id");
     ids.insert(item.value("id").toString());
-    // externally_generated is not a label: this server has no such output.
     require(
         QStringList({"editable", "approximated", "baked"})
             .contains(item.value("label").toString()),

@@ -126,7 +126,9 @@ def _drawing_scene(case: NativeAcceptance, fps: float, drawings: int) -> tuple[s
 def _import(case: NativeAcceptance, name: str, data: bytes, **params: Any) -> dict[str, Any]:
     path = case.inputs / name
     path.write_bytes(data)
-    return case.mutate("lipsync.import", None, path=str(path), **params)
+    imported = case.mutate("lipsync.import", None, path=str(path), **params)
+    case.assertNotIn("label", imported, "the worker only parsed this file; no recognizer ran")
+    return imported
 
 
 def _apply_params(
@@ -592,6 +594,7 @@ def analysis_job_with_fake_rhubarb(case: NativeAcceptance) -> None:
     case.assertTrue((directory / "input.wav").exists() and (directory / "output.json").exists())
     result = case.success("job.result", {"job_id": started["job_id"]})
     case.assertEqual(result["recognizer"], "phonetic")
+    case.assertEqual(result["label"], "externally_generated")
     case.assertEqual(result["link"]["level_id"], level)
     case.assertEqual(result["rhubarb"]["version"], "1.13.0")
     case.assertEqual(result["dialog_sha256"], hashlib.sha256(b"hello there").hexdigest(), result)
@@ -599,6 +602,7 @@ def analysis_job_with_fake_rhubarb(case: NativeAcceptance) -> None:
         "lipsync.inspect", {"analysis_id": result["analysis_id"], "offset": 0, "limit": 4}
     )
     case.assertEqual(inspected["recognizer"], "phonetic")
+    case.assertEqual(inspected["label"], "externally_generated")
     case.assertEqual([cue["shape"] for cue in inspected["cues"]], ["A", "B", "C", "D"])
     _apply_analysis(case, document, result["analysis_id"])
     _mix_analysis_goes_stale(case, document, level)

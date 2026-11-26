@@ -61,7 +61,9 @@ def _write(case: NativeAcceptance, name: str, data: bytes) -> str:
 
 def _import(case: NativeAcceptance, document: str, name: str, data: bytes) -> dict[str, Any]:
     path = _write(case, name + ".audio", data)
-    return case.mutate("audio.import", document, path=path, name=name)["source"]
+    source = case.mutate("audio.import", document, path=path, name=name)["source"]
+    case.assertNotIn("label", source, "the worker parsed this file itself; no program made it")
+    return source
 
 
 def _column(case: NativeAcceptance, document: str, volume: int = 1000) -> str:
