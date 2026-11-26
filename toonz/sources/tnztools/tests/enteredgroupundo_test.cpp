@@ -5,6 +5,8 @@
 // ones. Redo of the Type tool also added the text's strokes back one by one,
 // without the groups of characters drawn with several strokes. Undo now
 // removes the strokes the tool added and Redo puts them back as they were.
+// The Geometric tool's Auto Group also grouped the drawing's last stroke, not
+// the new one, and made the group outside the entered group.
 
 #include "tools/tool.h"
 #include "tproperty.h"
@@ -28,6 +30,7 @@
 #include "tenv.h"
 #include "timagecache.h"
 #include "tpalette.h"
+#include "tregion.h"
 #include "tsimplecolorstyles.h"
 #include "tstroke.h"
 #include "tthread.h"
@@ -251,6 +254,63 @@ void drawRectangle(TTool* tool) {
   tool->leftButtonUp(TPointD(260, 240), TMouseEvent());
 }
 
+void setBool(TTool* tool, const char* name, bool value) {
+  auto* option =
+      dynamic_cast<TBoolProperty*>(tool->getProperties(0)->getProperty(name));
+  require(option, std::string("the Geometric tool has no option ") + name);
+  option->setValue(value);
+}
+
+std::set<int> strokeIds(const TVectorImageP& image) {
+  std::set<int> ids;
+  for (int i = 0; i < (int)image->getStrokeCount(); i++)
+    ids.insert(image->getStroke(i)->getId());
+  return ids;
+}
+
+// The one stroke the gesture added: its id was not in the drawing before
+int addedStroke(const TVectorImageP& image, const std::set<int>& known,
+                const std::string& what) {
+  int added = -1;
+  for (int i = 0; i < (int)image->getStrokeCount(); i++) {
+    if (known.count(image->getStroke(i)->getId())) continue;
+    require(added < 0, what + ": the gesture added more than one stroke");
+    added = i;
+  }
+  require(added >= 0, what + ": the gesture added no stroke");
+  return added;
+}
+
+// Auto Group puts the new stroke alone in a group inside the entered group,
+// leaves the strokes outside the entered group ungrouped and the group
+// entered, and Auto Fill fills the new stroke's region
+void requireAutoGrouped(const TVectorImageP& image, const std::set<int>& known,
+                        int depth, bool filled, const std::string& what) {
+  const int added = addedStroke(image, known, what);
+  require(image->isInsideGroup() == depth, what + ": the entered group changed");
+  require(image->getGroupDepth(added) == depth + 1,
+          what + ": the new stroke is not in a group of its own inside the "
+                 "entered group");
+  const int inside = indexOf(image, 10);
+  require(std::min(image->getCommonGroupDepth(added, inside),
+                   image->getGroupDepth(inside)) == depth,
+          what + ": the new group is not in the group of stroke 10");
+  for (int name : {0, 20, 21})
+    require(image->getGroupDepth(indexOf(image, name)) == 0,
+            what + ": stroke " + std::to_string(name) + " was grouped");
+  for (int i = 0; i < (int)image->getStrokeCount(); i++)
+    require(i == added || image->getGroupDepth(i) <= depth ||
+                image->getCommonGroupDepth(added, i) <= depth,
+            what + ": the new group holds another stroke");
+  const int style   = image->getStroke(added)->getStyle();
+  bool regionFilled = false;
+  for (UINT i = 0; i < image->getRegionCount(); i++)
+    regionFilled = regionFilled || image->getRegion(i)->getStyle() == style;
+  require(regionFilled == filled,
+          what + (filled ? ": Auto Fill left the region empty"
+                         : ": the region was filled"));
+}
+
 // Runs the gesture with the tool on the drawing entered `depth` times
 // toward stroke 10, and checks that Undo removes exactly what it added and
 // Redo puts it back as it was
@@ -288,6 +348,46 @@ std::vector<Node> drawing(int depth) {
   return {s(0), node, s(20), s(21)};
 }
 
+// Drags a rectangle with the Geometric tool's Auto Group, and Auto Fill when
+// `fill`, on the drawing entered `depth` times toward stroke 10, and checks
+// the group Auto Group makes, and that Undo and Redo, which makes it again,
+// give the same
+void autoGroupCase(Fixture& f, int depth, bool fill) {
+  const std::string what =
+      std::string("Geometric rectangle with Auto Group") +
+      (fill ? " and Auto Fill" : "") +
+      (depth ? " inside a group entered at depth " + std::to_string(depth)
+             : std::string(" without an entered group"));
+  const TVectorImageP image = show(f, drawing(depth), depth, 10);
+  f.app.tool.setTool("T_Geometric");
+  TTool* tool = f.app.tool.getTool();
+  require(tool && tool->getName() == "T_Geometric", what + ": no T_Geometric");
+  tool->onActivate();
+  setBool(tool, "Auto Group", true);
+  setBool(tool, "Auto Fill", fill);
+  const std::set<int> known = strokeIds(image);
+  const std::string before  = structure(image);
+  TUndoManager::manager()->reset();
+  drawRectangle(tool);
+  require(TUndoManager::manager()->getHistoryCount() == 1,
+          what + ": the gesture made one undo step");
+  requireAutoGrouped(image, known, depth, fill, what);
+  const std::string after = structure(image);
+  for (int pass = 0; pass < 2; pass++) {
+    TUndoManager::manager()->undo();
+    requireEqual(structure(image), before, what + ", undone");
+    require(image->isInsideGroup() == depth, what + ": undo left the group");
+    TUndoManager::manager()->redo();
+    requireEqual(structure(image), after, what + ", redone");
+    requireAutoGrouped(image, known, depth, fill, what + ", redone");
+  }
+  setBool(tool, "Auto Group", false);
+  setBool(tool, "Auto Fill", false);
+  tool->onDeactivate();
+  f.app.tool.setTool("T_UndoRegression");
+  std::cout << "enteredgroupundo-test: " << what << " PASS" << std::endl;
+}
+
 void cases(Fixture& f) {
   for (int depth = 0; depth <= 2; depth++) {
     const std::string at =
@@ -296,6 +396,8 @@ void cases(Fixture& f) {
     undoCase(f, "Type" + at, "T_Type", type, drawing(depth), depth);
     undoCase(f, "Geometric rectangle" + at, "T_Geometric", drawRectangle,
              drawing(depth), depth);
+    autoGroupCase(f, depth, false);
+    autoGroupCase(f, depth, true);
   }
 }
 

@@ -499,6 +499,13 @@ void DVAPI updateSaveBox();
 
 bool DVAPI isJustCreatedSpline(TImage *image);
 
+//! Auto Group of the vector tools: the \b count strokes added from \b index,
+//! which are next to each other, form a new group inside the group they are
+//! in. The entered group stays entered. With \b autoFill, the regions of
+//! \b shape get its style, in the new group only.
+void autoGroupStrokes(TVectorImage *image, int index, int count,
+                      const TStroke *shape, bool autoFill);
+
 TRectD DVAPI interpolateRect(const TRectD &rect1, const TRectD &rect2,
                              double t);
 

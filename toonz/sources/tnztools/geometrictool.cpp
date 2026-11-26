@@ -1774,21 +1774,10 @@ void GeometricTool::addStroke() {
         }
       }
     }
-    if (m_param.m_autogroup.getValue() && stroke->isSelfLoop()) {
-      int index = vi->getStrokeCount() - 1;
-      vi->group(index, 1);
-      if (m_param.m_autofill.getValue()) {
-        // to avoid filling other strokes, I enter into the new stroke group
-        int currentGroup = vi->exitGroup();
-        vi->enterGroup(index);
-        vi->selectFill(stroke->getBBox().enlarge(1, 1), 0, stroke->getStyle(),
-                       false, true, false);
-        if (currentGroup != -1)
-          vi->enterGroup(currentGroup);
-        else
-          vi->exitGroup();
-      }
-    }
+    if (m_param.m_autogroup.getValue() && stroke->isSelfLoop())
+      ToolUtils::autoGroupStrokes(vi.getPointer(),
+                                  vi->getStrokeIndexById(stroke->getId()), 1,
+                                  stroke, m_param.m_autofill.getValue());
   }
   /*-- RasterImage case --*/
   else if (ri) {
