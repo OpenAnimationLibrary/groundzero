@@ -256,6 +256,13 @@ def validate_clients(sdk: dict[str, Any]) -> None:
         raise AssertionError("No --toolsets core client was refused the tools outside core")
 
 
+def _refusal(result: dict[str, Any]) -> dict[str, Any]:
+    """The refusal a tool result carries, or empty: a success may hold an `error` field (the
+    recovery status names the last copy's error, null when there is none)."""
+    error = result.get("error")
+    return error if isinstance(error, dict) else {}
+
+
 def validate_catalog(sdk: dict[str, Any]) -> None:
     """Require the advertised catalog to be exactly the qualified edits, each one exercised.
 
@@ -273,14 +280,14 @@ def validate_catalog(sdk: dict[str, Any]) -> None:
     }
     if set(sdk.get("catalog", [])) != expected:
         raise AssertionError("The editor must advertise the exact live catalog")
-    succeeded = {call["tool"] for call in sdk["calls"] if "error" not in call["result"]}
+    succeeded = {call["tool"] for call in sdk["calls"] if not _refusal(call["result"])}
     if succeeded - {"live.attach"} != expected - {REFUSED_RECOVERY_TOOL}:
         raise AssertionError("The SDK journey must exercise the exact live catalog")
     refused = [
         call
         for call in sdk["calls"]
         if call["tool"] == REFUSED_RECOVERY_TOOL
-        and call["result"].get("error", {}).get("code") == "unsupported_target"
+        and _refusal(call["result"]).get("code") == "unsupported_target"
     ]
     if not refused:
         raise AssertionError("The SDK journey must see live.recovery.retry refused by name")
