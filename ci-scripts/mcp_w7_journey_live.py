@@ -123,13 +123,21 @@ def _named(error: dict[str, Any], reason: str, field: str) -> bool:
     return error.get("code") == "INVALID_ARGUMENTS" and any(field in issue for issue in issues)
 
 
-def refusals(scene: LiveScene) -> list[str]:
-    """The twins refuse the W7 inputs by name and change nothing."""
+def refusals(scene: LiveScene, effects: bool = False) -> list[str]:
+    """The twins refuse the W7 inputs by name and change nothing.
+
+    On the effects journey's scene the root graph holds detached-only effects, which the live
+    profile refuses as a whole (`unsupported_target`) before it looks at the type; the type
+    itself is refused by name on the production journey's scene.
+    """
     reference = scene.refused(
         "live.intake.import",
         {
             "name": "Reference",
             "storage": "copy",
+            "on_existing": "refuse",
+            "dpi_policy": "value",
+            "dpi": 120,
             "exposure": "reference_column",
             "start_frame": 0,
             "root": scene.root.name,
@@ -139,7 +147,14 @@ def refusals(scene: LiveScene) -> list[str]:
     )
     require(_named(reference, "reference_column_not_live", "exposure"), f"{reference}")
     admitted = scene.refused("live.fx.create", {"type": W7_FX_TYPE, "frame_count": 1})
-    require(_named(admitted, "type_not_live", "type"), f"{admitted}")
+    if effects:
+        reasons = " ".join(admitted.get("details", {}).get("reasons", []))
+        require(
+            admitted.get("code") == "unsupported_target" and "global FX control" in reasons,
+            f"{admitted}",
+        )
+    else:
+        require(_named(admitted, "type_not_live", "type"), f"{admitted}")
     return [
         "live.intake.import with a reference column is refused by name "
         f"({reference.get('code')}), changing nothing",
@@ -183,7 +198,11 @@ SOUND_NAMES = {"Clicks", "Voice", "Aifc", "Wide", "Narration"}
 
 
 def live_checks(
-    arguments: argparse.Namespace, package: Path, output: Path, names: dict[str, Any]
+    arguments: argparse.Namespace,
+    package: Path,
+    output: Path,
+    names: dict[str, Any],
+    effects: bool = False,
 ) -> list[str]:
     """Launch the editor, attach, open the package, compare, read and refuse; stop the editor."""
     root = Path(tempfile.mkdtemp(prefix="gzw7-", dir="/tmp")).resolve()
@@ -204,7 +223,7 @@ def live_checks(
             proved = [f"live session listed {len(bridge.tools)} tools ({LIVE_TOOLSETS})"]
             proved += compare(scene.inspect(), names)
             proved += recovery(scene)
-            proved += refusals(scene)
+            proved += refusals(scene, effects)
             require(bridge.close() == 0, "the live bridge did not exit cleanly; see bridge.log")
             return proved
         finally:
@@ -213,7 +232,9 @@ def live_checks(
         shutil.rmtree(root, ignore_errors=True)
 
 
-def run_live(arguments: argparse.Namespace, worker: dict[str, Any]) -> dict[str, Any]:
+def run_live(
+    arguments: argparse.Namespace, worker: dict[str, Any], effects: bool = False
+) -> dict[str, Any]:
     """Open the worker mode's saved package in the packaged editor; the live mode's report."""
     output = arguments.output / "live"
     output.mkdir()
@@ -221,7 +242,9 @@ def run_live(arguments: argparse.Namespace, worker: dict[str, Any]) -> dict[str,
     try:
         facts = worker.get("facts", {})
         require(bool(facts.get("package")), "the worker mode saved no package")
-        report["proved"] = live_checks(arguments, Path(facts["package"]), output, facts["names"])
+        report["proved"] = live_checks(
+            arguments, Path(facts["package"]), output, facts["names"], effects
+        )
         report["status"] = "passed"
     except Exception as error:  # noqa: BLE001 (the report keeps the failure and its traceback)
         report.update(status="failed", failures=[f"{type(error).__name__}: {error}"])

@@ -24,6 +24,8 @@ Usage: python3 ci-scripts/mcp_w7_fx_journey.py --executable APP --node NODE --ad
 
 from __future__ import annotations
 
+from functools import partial
+
 import mcp_w7_fx_journey_grade as grade_step
 import mcp_w7_fx_journey_look as look_step
 import mcp_w7_fx_journey_proof as proof_step
@@ -70,4 +72,4 @@ def compose(journey: Journey) -> None:
 
 
 if __name__ == "__main__":
-    main(NAME, __doc__.splitlines()[0], compose, run_live, prepare_plain)
+    main(NAME, __doc__.splitlines()[0], compose, partial(run_live, effects=True), prepare_plain)
