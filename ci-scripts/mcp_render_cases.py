@@ -172,6 +172,74 @@ def changed_artifact_is_rejected(case: NativeAcceptance) -> None:
     case.assertEqual(error["code"], "invalid_artifact")
 
 
+def _rendition(
+    case: NativeAcceptance, artifact: dict[str, Any], **window: Any
+) -> tuple[dict[str, Any], tuple[int, int, list[Any]]]:
+    """Read a rendition of an artifact; check its bytes are the PNG the result describes."""
+    result = case.success("artifact.read", {"artifact_id": artifact["artifact_id"], **window})
+    data = base64.b64decode(result["image"]["data"], validate=True)
+    rendition = result["rendition"]
+    case.assertEqual(hashlib.sha256(data).hexdigest(), rendition["sha256"])
+    case.assertEqual(len(data), rendition["size_bytes"])
+    case.assertEqual(result["sha256"], artifact["sha256"], "the artifact's own digest")
+    decoded = decode_png(data)
+    case.assertEqual(decoded[:2], (rendition["width"], rendition["height"]))
+    return result, decoded
+
+
+def _near(case: NativeAcceptance, pixel: tuple[int, ...], expected: tuple[int, ...]) -> None:
+    case.assertTrue(
+        all(abs(got - want) <= 2 for got, want in zip(pixel, expected, strict=True)),
+        f"{pixel} is not {expected}",
+    )
+
+
+@acceptance_case
+def artifact_read_serves_renditions(case: NativeAcceptance) -> None:
+    """A region and a max_edge cut and shrink an owned frame, from bytes verified first.
+
+    The cut is exact, the shrink never enlarges, the result says what it delivers and keeps the
+    artifact's own digest, a request outside the image or the admitted range is refused, and a
+    frame whose bytes changed is refused for a rendition as it is for a whole read.
+    """
+    document, _level, _column = case.populated_scene()
+    job = case.mutate("render.preview", document, frame=0, width=32, height=32)
+    artifact = _artifacts(case, job)[0]
+    _result, whole = _read(case, artifact)
+    full = decode_png(whole)
+    case.assertEqual(full[:2], (32, 32))
+    region = {"x": 4, "y": 20, "width": 16, "height": 8}
+    result, cut = _rendition(case, artifact, region=region)
+    case.assertEqual(cut[:2], (16, 8))
+    case.assertEqual(result["rendition"]["region"], region)
+    case.assertEqual((result["rendition"]["source_width"], result["width"]), (32, 32))
+    expected = [full[2][(20 + row) * 32 + 4 + column] for row in range(8) for column in range(16)]
+    case.assertEqual(cut[2], expected, "the cut is not the frame's own pixels")
+    result, small = _rendition(case, artifact, max_edge=16)
+    case.assertEqual(small[:2], (16, 16))
+    for x, y in ((2, 2), (13, 2), (2, 13), (13, 13)):
+        _near(case, small[2][y * 16 + x], full[2][2 * y * 32 + 2 * x])
+    _result, both = _rendition(case, artifact, region={**region, "width": 32, "x": 0}, max_edge=16)
+    case.assertEqual(both[:2], (16, 4))
+    _result, same = _rendition(case, artifact, max_edge=1024)
+    case.assertEqual(same[:2], (32, 32), "a rendition never enlarges")
+    case.assertEqual(same[2], full[2])
+    outside = {"x": 20, "y": 0, "width": 16, "height": 8}
+    error = case.failure(
+        "artifact.read", {"artifact_id": artifact["artifact_id"], "region": outside}
+    )
+    case.assertEqual(error["code"], "invalid_params")
+    for window in ({"region": {"x": 0}}, {"max_edge": 8}, {"max_edge": 2000}):
+        error = case.failure("artifact.read", {"artifact_id": artifact["artifact_id"], **window})
+        case.assertEqual(error["code"], case.schema_code(), window)
+    path = case.workspace / "renders" / job["job_id"] / "frames" / "frame.0001.png"
+    path.write_bytes(whole[:-1] + bytes([whole[-1] ^ 1]))
+    error = case.failure("artifact.read", {"artifact_id": artifact["artifact_id"], "max_edge": 16})
+    case.assertEqual(error["code"], "invalid_artifact")
+    unknown = case.failure("artifact.read", {"artifact_id": "artifact_missing", "max_edge": 16})
+    case.assertEqual(unknown["code"], "unknown_artifact")
+
+
 @acceptance_case(name="eof_cancels_render_without_forced_kill")
 def eof_cancels_without_forced_kill(case: NativeAcceptance) -> None:
     """Close input during a render and require cooperative worker termination.

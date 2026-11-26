@@ -2,6 +2,7 @@
 
     mcp_corpus_build.py scenes --executable APP
     mcp_corpus_build.py baselines --tcomposer PATH --reason "why the baselines change"
+    mcp_corpus_build.py review --reviewer ROLE --note "what was looked at and why it is right"
 
 Both commands take `--only NAME ...` to touch just those scenes. `declare` rewrites the effects
 and probes of every scene in the manifest from this file, without touching scenes or baselines.
@@ -16,6 +17,13 @@ fails until the baselines are regenerated on purpose.
 frames. It refuses without a reason of at least 20 characters, refuses when the `CI` environment
 variable is set, and appends the reason, the renderer's hash and the old and new hash of every
 baseline to the manifest's `history`. Nothing else in the repository writes a baseline.
+
+A regeneration that changes a frame of an existing baseline writes its history entry with a
+pending review, and the corpus check fails until a person has looked at the changed frames and
+runs `review`. `review` records who looked (a role, not a name), what they saw and the frames and
+baseline set they approved, in the entry. It refuses in CI and when the baselines have changed
+since the regeneration. The script cannot tell who runs it: the gate makes a change visible and
+specific, and leaves the looking to a person.
 
 The scenes come from this script and the baselines from the same build's renderer: no artist's
 scene and no earlier build exists to use. The manifest records that.
@@ -37,9 +45,12 @@ from mcp_acceptance import NativeAcceptance
 from mcp_corpus_compare import (
     CORPUS,
     MINIMUM_REASON,
+    MINIMUM_REVIEW_NOTE,
     baseline_files,
     baseline_set,
+    changed_frames,
     digest,
+    disk_baseline_set,
     dump_manifest,
     load_manifest,
     scene_effects,
@@ -615,18 +626,22 @@ COMPARISONS: dict[str, dict[str, Any]] = {
     "bridge_enabled": {
         "status": "not_built",
         "reason": (
-            "The live bridge belongs to the editor and has no tool that opens or renders a scene "
-            "file: its tools edit the scene already open. A corpus scene cannot be rendered in a "
-            "bridge-enabled editor from a script; it needs a GUI session driven by mcp_live.py "
-            "and a scene-open step that does not exist before W4."
+            "The live bridge belongs to the packaged editor and has no tool that opens or "
+            "renders a scene file: its tools edit the scene already open. A corpus scene can be "
+            "compared in a bridge-enabled editor only in a GUI session that opens it by hand "
+            "(W8 Release); the structure of each scene is compared before and after an import "
+            "and a save through the worker instead."
         ),
     },
     "assisted_save_reopen": {
-        "status": "not_built",
-        "reason": (
-            "Saving and reopening a corpus scene through the tools needs the editable import of "
-            "a user scene (W2 intake, items 11 and 15), which this base does not have: a user "
-            "scene opens read-only and cannot be saved."
+        "status": "compared",
+        "cases": ["corpus_scene_structure_survives_import_save_reopen"],
+        "what": (
+            "every scene is imported through the editable import, saved as a package and "
+            "reopened; its columns, cells, levels, effect graph, camera, stage objects and "
+            "options read the same before and after (the scene without the lost items where the "
+            "plan reported any), and the frames of that package equal the baselines "
+            "(corpus_scenes_import_save_reopen_and_render_the_same)"
         ),
     },
 }
@@ -753,6 +768,11 @@ def build_baselines(
     """Replace the baselines (all, or those of the scenes named) and record why."""
     refuse_unless_deliberate(reason)
     manifest = load_manifest(root / "manifest.json")
+    if manifest["history"] and manifest["history"][-1].get("review", {}).get("status") == "pending":
+        raise SystemExit(
+            "the last regeneration still awaits its review; look at the frames it changed and "
+            "run the review command before regenerating again"
+        )
     scratch = Path(tempfile.mkdtemp(prefix="corpus-baselines-"))
     changes = []
     for name, scene in manifest["scenes"].items():
@@ -775,21 +795,74 @@ def build_baselines(
         "same_build_as_candidate": True,
         "arguments": "-nthreads 1 -range 1 6 (window-system platform, one thread)",
     }
-    manifest["history"].append(
-        {
-            "when": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "reason": reason.strip(),
-            "generator_sha256": manifest["generator_baselines"]["binary_sha256"],
-            "baseline_set_sha256": baseline_set(manifest),
-            "changes": changes,
-        }
-    )
+    entry: dict[str, Any] = {
+        "when": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "reason": reason.strip(),
+        "generator_sha256": manifest["generator_baselines"]["binary_sha256"],
+        "baseline_set_sha256": baseline_set(manifest),
+        "changes": changes,
+    }
+    if changed_frames(entry):
+        entry["review"] = {"status": "pending"}
+    manifest["history"].append(entry)
     (root / "manifest.json").write_text(dump_manifest(manifest), encoding="utf-8")
     shutil.rmtree(scratch, ignore_errors=True)
 
 
+def record_review(reviewer: str, note: str, root: Path = CORPUS) -> dict[str, str | None]:
+    """Record a person's approval of the frames the last regeneration changed; return them.
+
+    The review names the baseline set and every changed frame with its hash, so a later change
+    to the baselines, or to the frames the entry lists, voids it.
+    """
+    if os.environ.get("CI"):
+        raise SystemExit(
+            "a review is never recorded in CI; a person looks at the frames and runs it"
+        )
+    manifest = load_manifest(root / "manifest.json")
+    entry = manifest["history"][-1]
+    changed = changed_frames(entry)
+    if not changed:
+        raise SystemExit("the last regeneration changed no existing baseline frame to review")
+    if entry["baseline_set_sha256"] != disk_baseline_set(root, manifest):
+        raise SystemExit(
+            "the baseline frames differ from the last regeneration; nothing to approve"
+        )
+    if not reviewer.strip() or len(note.strip()) < MINIMUM_REVIEW_NOTE:
+        raise SystemExit(
+            f"give a --reviewer (a role) and a --note of at least {MINIMUM_REVIEW_NOTE} "
+            "characters: which frames were looked at and why they are right"
+        )
+    entry["review"] = {
+        "status": "approved",
+        "reviewer": reviewer.strip(),
+        "note": note.strip(),
+        "baseline_set_sha256": entry["baseline_set_sha256"],
+        "frames": changed,
+    }
+    (root / "manifest.json").write_text(dump_manifest(manifest), encoding="utf-8")
+    return changed
+
+
+def _baselines_command(arguments: argparse.Namespace) -> None:
+    tcomposer = arguments.tcomposer or (
+        find_tcomposer(arguments.executable.parent) if arguments.executable else None
+    )
+    if tcomposer is None:
+        raise SystemExit(
+            "no batch renderer: build the tcomposer target of this build "
+            "(cmake --build <build> --target tcomposer) and pass --tcomposer"
+        )
+    build_baselines(tcomposer, arguments.reason, only=arguments.only)
+    changed = changed_frames(load_manifest()["history"][-1])
+    for frame in changed:
+        print(f"changed {frame}")
+    if changed:
+        print("look at these frames, then record the review with the review command")
+
+
 def main() -> int:
-    """Run `scenes` or `baselines`."""
+    """Run `scenes`, `baselines` or `review`."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     scenes = commands.add_parser("scenes")
@@ -801,6 +874,9 @@ def main() -> int:
     baselines.add_argument("--executable", type=Path)
     baselines.add_argument("--reason", default="")
     baselines.add_argument("--only", nargs="*", default=[], help="render only these scenes")
+    review = commands.add_parser("review", help="record the approval of the last regeneration")
+    review.add_argument("--reviewer", default="", help="the role of the person who looked")
+    review.add_argument("--note", default="", help="which frames were looked at, and why they hold")
     arguments = parser.parse_args()
     if arguments.command == "declare":
         declare()
@@ -808,15 +884,11 @@ def main() -> int:
     if arguments.command == "scenes":
         build_scenes(arguments.executable, only=arguments.only)
         return 0
-    tcomposer = arguments.tcomposer or (
-        find_tcomposer(arguments.executable.parent) if arguments.executable else None
-    )
-    if tcomposer is None:
-        raise SystemExit(
-            "no batch renderer: build the tcomposer target of this build "
-            "(cmake --build <build> --target tcomposer) and pass --tcomposer"
-        )
-    build_baselines(tcomposer, arguments.reason, only=arguments.only)
+    if arguments.command == "review":
+        for frame in record_review(arguments.reviewer, arguments.note):
+            print(f"approved {frame}")
+        return 0
+    _baselines_command(arguments)
     return 0
 
 

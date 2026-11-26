@@ -442,7 +442,8 @@ void importAndRateAdmission(Context& context) {
               source.value("source_sha256").toString() ==
                   QCryptographicHash::hash(wav, QCryptographicHash::Sha256)
                       .toHex() &&
-              source.value("decoded_by").toString() == "native_wav",
+              source.value("decoded_by").toString() == "native_wav" &&
+              !source.contains("label"),
           "Imported source descriptor differs from its file");
   const QString path = writeInput(context, "Line.wav", wav);
   require(rejected(dispatcher, document, "audio.import",

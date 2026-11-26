@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import shutil
 import struct
 import sys
@@ -416,28 +417,136 @@ class RegenerationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             make_corpus(root)
-            scratch = root.parent / (root.name + "-frames")
-            scratch.mkdir()
-            frames = []
-            for index in range(2):
-                path = scratch / f"frame.{index + 1:04d}.png"
-                pixels = picture()
-                pixels[1] = (110, 20, 30, 255) if index else pixels[1]
-                pixels[15] = (1, 1, 1, 255)
-                png(path, pixels, 4)
-                frames.append(path)
-            tool = scratch / "tcomposer"
-            tool.write_bytes(b"binary")
-            with mock.patch.object(build, "_render", return_value=frames):
-                build.build_baselines(tool, "the renderer changed how it rounds blends", root)
-            self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
-            self.assertEqual(corpus.check(root), [])
+            regenerate(root)
             history = corpus.load_manifest(root / "manifest.json")["history"]
             self.assertEqual(len(history), 2)
             self.assertIn("rounds blends", history[-1]["reason"])
             self.assertNotEqual(
                 history[0]["baseline_set_sha256"], history[1]["baseline_set_sha256"]
             )
+            self.assertEqual(history[-1]["review"], {"status": "pending"})
+
+
+NOTE = "looked at both frames of scene one: only the corner pixel moved, as the change says"
+
+
+def regenerate(
+    root: Path, reason: str = "the renderer changed how it rounds blends", *, change: bool = True
+) -> None:
+    """Regenerate the one-scene corpus from frames a mocked renderer returns."""
+    with tempfile.TemporaryDirectory() as directory:
+        scratch = Path(directory)
+        frames = []
+        for index in range(2):
+            path = scratch / f"frame.{index + 1:04d}.png"
+            pixels = picture()
+            pixels[1] = (110, 20, 30, 255) if index else pixels[1]
+            if change:
+                pixels[15] = (1, 1, 1, 255)
+            png(path, pixels, 4)
+            frames.append(path)
+        tool = scratch / "tcomposer"
+        tool.write_bytes(b"binary")
+        with mock.patch.object(build, "_render", return_value=frames):
+            build.build_baselines(tool, reason, root)
+
+
+class ReviewGateTest(unittest.TestCase):
+    def setUp(self) -> None:
+        environment = mock.patch.dict("os.environ")
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop("CI", None)
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        make_corpus(self.root)
+
+    def entry(self) -> dict[str, Any]:
+        return corpus.load_manifest(self.root / "manifest.json")["history"][-1]
+
+    def amend(self, **review: Any) -> None:
+        manifest = corpus.load_manifest(self.root / "manifest.json")
+        manifest["history"][-1]["review"].update(review)
+        (self.root / "manifest.json").write_text(corpus.dump_manifest(manifest))
+
+    def test_a_changed_reference_fails_until_a_person_reviews_it(self) -> None:
+        regenerate(self.root)
+        found = corpus.check(self.root)
+        self.assertTrue(any("its review is pending" in p for p in found), found)
+        changed = build.record_review("owner", NOTE, self.root)
+        self.assertEqual(sorted(changed), ["one/frame.0001.png", "one/frame.0002.png"])
+        self.assertEqual(corpus.check(self.root), [])
+        review = self.entry()["review"]
+        self.assertEqual((review["status"], review["reviewer"]), ("approved", "owner"))
+        self.assertEqual(review["frames"], changed)
+        self.assertEqual(review["baseline_set_sha256"], self.entry()["baseline_set_sha256"])
+
+    def test_an_entry_without_a_review_record_fails(self) -> None:
+        regenerate(self.root)
+        manifest = corpus.load_manifest(self.root / "manifest.json")
+        del manifest["history"][-1]["review"]
+        (self.root / "manifest.json").write_text(corpus.dump_manifest(manifest))
+        self.assertTrue(any("has no review record" in p for p in corpus.check(self.root)))
+
+    def test_a_review_of_other_frames_or_another_set_fails(self) -> None:
+        regenerate(self.root)
+        build.record_review("owner", NOTE, self.root)
+        self.amend(frames={"one/frame.0001.png": "0" * 64})
+        self.assertTrue(any("exactly the frames" in p for p in corpus.check(self.root)))
+        self.amend(baseline_set_sha256="0" * 64)
+        self.assertTrue(any("another baseline set" in p for p in corpus.check(self.root)))
+
+    def test_a_review_needs_a_reviewer_and_a_real_note(self) -> None:
+        regenerate(self.root)
+        for reviewer, note in (("", NOTE), ("owner", "looks fine"), ("  ", "  ")):
+            with self.assertRaisesRegex(SystemExit, "reviewer"):
+                build.record_review(reviewer, note, self.root)
+        self.assertEqual(self.entry()["review"], {"status": "pending"})
+        build.record_review("owner", NOTE, self.root)
+        self.amend(reviewer=" ", note="fine")
+        found = corpus.check(self.root)
+        self.assertTrue(any("does not say who looked" in p for p in found), found)
+        self.assertTrue(any("note is missing or shorter" in p for p in found), found)
+
+    def test_a_review_is_refused_in_ci(self) -> None:
+        regenerate(self.root)
+        with mock.patch.dict("os.environ", {"CI": "true"}):
+            with self.assertRaisesRegex(SystemExit, "never recorded in CI"):
+                build.record_review("owner", NOTE, self.root)
+        self.assertEqual(self.entry()["review"], {"status": "pending"})
+
+    def test_baselines_changed_after_the_regeneration_cannot_be_approved(self) -> None:
+        regenerate(self.root)
+        png(self.root / "baselines" / "one" / "frame.0001.png", picture(base=(9, 9, 9, 255)), 4)
+        with self.assertRaisesRegex(SystemExit, "differ from the last regeneration"):
+            build.record_review("owner", NOTE, self.root)
+        self.assertEqual(self.entry()["review"], {"status": "pending"})
+
+    def test_a_second_regeneration_waits_for_the_pending_review(self) -> None:
+        regenerate(self.root)
+        before = corpus.baseline_files(self.root, "one")
+        with self.assertRaisesRegex(SystemExit, "awaits its review"):
+            regenerate(self.root, "a second regeneration with its own reason", change=False)
+        self.assertEqual(corpus.baseline_files(self.root, "one"), before)
+
+    def test_a_regeneration_that_changes_no_frame_needs_no_review(self) -> None:
+        regenerate(self.root, change=False)
+        self.assertNotIn("review", self.entry())
+        self.assertEqual(corpus.check(self.root), [])
+        with self.assertRaisesRegex(SystemExit, "changed no existing baseline frame"):
+            build.record_review("owner", NOTE, self.root)
+
+    def test_the_first_baselines_of_a_scene_need_no_review(self) -> None:
+        entry = {
+            "baseline_set_sha256": "f" * 64,
+            "changes": [{"scene": "new", "before": {}, "after": {"frame.0001.png": "a" * 64}}],
+        }
+        self.assertEqual(corpus.changed_frames(entry), {})
+        entry["changes"].append(
+            {"scene": "old", "before": {"x.png": "1"}, "after": {"x.png": "2", "y.png": "3"}}
+        )
+        self.assertEqual(corpus.changed_frames(entry), {"old/x.png": "2", "old/y.png": "3"})
 
 
 class RenderTest(unittest.TestCase):

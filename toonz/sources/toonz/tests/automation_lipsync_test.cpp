@@ -199,6 +199,8 @@ void rationalTimingAndDrops(Context& context) {
   const auto imported =
       result(dispatcher, "lipsync.import",
              importParams(path, "rhubarb_tsv", "rhubarb_basic"));
+  require(!imported.contains("label"),
+          "A timing file the worker only parsed was labelled as generated");
   const QJsonArray mapping{
       QJsonObject{{"shape", "A"}, {"drawing_id", drawing(1)}},
       QJsonObject{{"shape", "B"}, {"drawing_id", drawing(2)}},
@@ -447,6 +449,7 @@ void analysisCompletes(Session& run) {
   const QJsonObject outcome =
       answer(*run.dispatcher, "job.result", {{"job_id", job}});
   require(outcome.value("recognizer") == "phonetic" &&
+              outcome.value("label") == "externally_generated" &&
               outcome.value("cue_count").toInt() > 10 &&
               outcome.value("input_pcm_sha256").toString().size() == 64 &&
               outcome.value("link").toObject().value("level_id") == run.level &&
@@ -456,6 +459,7 @@ void analysisCompletes(Session& run) {
       *run.dispatcher, "lipsync.inspect",
       {{"analysis_id", outcome.value("analysis_id")}, {"offset", 0}, {"limit", 3}});
   require(inspected.value("recognizer") == "phonetic" &&
+              inspected.value("label") == "externally_generated" &&
               inspected.value("cues").toArray().at(0).toObject().value("shape") ==
                   "A",
           "The registered analysis does not hold the recognizer's cues");

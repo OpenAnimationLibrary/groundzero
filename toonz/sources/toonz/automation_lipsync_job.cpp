@@ -175,6 +175,7 @@ QJsonValue LipsyncAnalysisJob::result(Context&, const QJsonObject&) {
   return QJsonObject{{"job_id", common.id},
                      {"kind", common.kind},
                      {"status", "completed"},
+                     {"label", "externally_generated"},
                      {"analysis_id", registered.value("analysis_id")},
                      {"digest", registered.value("digest")},
                      {"cue_count", registered.value("cue_count")},

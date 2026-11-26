@@ -5,7 +5,8 @@ The corpus, its baselines and the rules that keep the baselines honest are descr
 root, inspected, left alone by a no-op session, rendered, and compared with its stored frames under
 the scene's declared policy; the batch renderer of the same build is then asked for the same
 frames, which shows that the baselines still describe this build; and a scene that has been changed
-on disk must fail the comparison.
+on disk must fail the comparison. The structure of each scene (`mcp_corpus_structure.py`) is read
+before and after the editable import, a save as a package and a reopen, and must be the same.
 """
 
 from __future__ import annotations
@@ -18,6 +19,9 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_corpus_compare import CORPUS, check, compare_scene, load_manifest
+from mcp_corpus_structure import differences, options_off, read_structure, without_sub_xsheets
+from mcp_import_cases import plan
+from mcp_import_job_cases import _without_sub_xsheets, adopt, imported, save
 from mcp_native_oracle import OracleError, find_tcomposer, render_with_tcomposer
 from mcp_scene_access_cases import _op, discard, open_scene, project_id, wait
 from mcp_studio_palette_cases import call, tree_digest
@@ -228,3 +232,49 @@ def a_corpus_effect_changed_on_disk_fails_its_comparison(case: NativeAcceptance)
     case.assertTrue(any("differs by" in problem for problem in problems), problems)
     case.assertEqual(check(), [], "the corpus itself must be untouched")
     discard(case, case.worker, opened["document_id"])
+
+
+def _reopened_package(case: NativeAcceptance, name: str, opened: dict[str, Any]) -> dict[str, Any]:
+    """Import the open scene with every loss accepted, save it as a package and reopen that."""
+    record = imported(case, case.worker, opened["document_id"])
+    adopted = adopt(case, case.worker, record["job_id"])
+    package = save(case, case.worker, adopted["document_id"], adopted["revision"], f"pkg-{name}")
+    return call(case, case.worker, "scene.open", {"path": str(package), "operation_id": _op(case)})
+
+
+def _without_lost_items(case: NativeAcceptance, name: str, scene: Path) -> dict[str, Any]:
+    """What a read-only open of the scene with its sub-xsheets emptied reads as."""
+    variant = open_scene(
+        case, case.worker, _without_sub_xsheets(scene), project_id(case, case.worker, name)
+    )
+    reading = without_sub_xsheets(read_structure(case, case.worker, variant))
+    discard(case, case.worker, variant["document_id"])
+    return reading
+
+
+@acceptance_case
+def corpus_scene_structure_survives_import_save_reopen(case: NativeAcceptance) -> None:
+    """Each scene reads the same before and after an import, a save as a package and a reopen.
+
+    The reading holds the columns and their settings, every column's cells, the levels and their
+    drawings, the effect graph and its wiring, the camera, the stage objects and the scene and
+    output options. A no-op session (the import plan) leaves the reading as it was; a scene with
+    a loss in its plan reads as the scene without the lost items; an option that older scenes
+    never set reads as off in the scene and in its package.
+    """
+    worker = case.worker
+    for name in load_manifest()["scenes"]:
+        with case.subTest(scene=name):
+            scene = _install(case, name)
+            opened = open_scene(case, worker, scene, project_id(case, worker, name))
+            before = read_structure(case, worker, opened)
+            case.assertEqual(options_off(before), [], name)
+            kinds = {row["kind"] for row in plan(case, worker, opened["document_id"])["losses"]}
+            case.assertEqual(differences(before, read_structure(case, worker, opened)), [], name)
+            case.assertEqual(tree_digest(scene.parent.parent), tree_digest(CORPUS / name), name)
+            case.assertLessEqual(kinds, {"sub_xsheet"}, f"{name}: no expectation for these losses")
+            expected = _without_lost_items(case, name, scene) if kinds else before
+            after = read_structure(case, worker, _reopened_package(case, name, opened))
+            case.assertEqual(differences(expected, after), [], name)
+            case.assertEqual(options_off(after), [], name)
+            discard(case, worker, opened["document_id"])

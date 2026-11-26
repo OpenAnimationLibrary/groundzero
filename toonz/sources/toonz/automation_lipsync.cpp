@@ -330,16 +330,20 @@ QJsonArray shapesUsed(const Analysis& analysis) {
 }
 
 QJsonObject analysisJson(const QString& id, const Analysis& analysis) {
-  return {{"analysis_id", id},
-          {"cue_count", int(analysis.cues.size())},
-          {"digest", analysis.digest},
-          {"format", analysis.format},
-          {"linked_source", analysis.link},
-          {"recognizer", analysis.recognizer.isEmpty()
-                             ? QJsonValue()
-                             : QJsonValue(analysis.recognizer)},
-          {"shape_set", analysis.shapeSet},
-          {"timebase", timebase(analysis)}};
+  QJsonObject result{{"analysis_id", id},
+                     {"cue_count", int(analysis.cues.size())},
+                     {"digest", analysis.digest},
+                     {"format", analysis.format},
+                     {"linked_source", analysis.link},
+                     {"recognizer", analysis.recognizer.isEmpty()
+                                        ? QJsonValue()
+                                        : QJsonValue(analysis.recognizer)},
+                     {"shape_set", analysis.shapeSet},
+                     {"timebase", timebase(analysis)}};
+  // Cues a recognizer program produced were generated outside this worker.
+  if (!analysis.recognizer.isEmpty())
+    result.insert("label", "externally_generated");
+  return result;
 }
 
 QJsonValue importTiming(Context& context, const QJsonObject& params) {
