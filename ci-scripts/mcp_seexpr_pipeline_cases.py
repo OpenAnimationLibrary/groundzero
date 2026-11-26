@@ -53,7 +53,9 @@ def _float_pixel(case: NativeAcceptance, document: str, profile: str, sample: st
     case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
     artifact = case.success("job.result", {"job_id": job["job_id"]})["artifacts"][0]
     case.assertEqual((artifact["kind"], artifact["sample"]), ("exr", sample))
-    image = decode_exr_file(case.workspace / artifact["workspace_relative_path"])
+    shared = case.workspace.parent.name == "workspace"
+    root = case.workspace.parent if shared else case.workspace
+    image = decode_exr_file(root / artifact["workspace_relative_path"])
     return image.pixel(SIZE["width"] // 2, SIZE["height"] // 2)
 
 
