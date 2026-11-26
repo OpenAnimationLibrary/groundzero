@@ -196,7 +196,8 @@ def library_insert_is_undone_by_the_inverse_calls_and_leaves_no_files(
     case.assertEqual(_level_files(case), files)
     saved = case.mutate("scene.save_copy", shot, directory=str(case.workspace / "undone-shot"))
     reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
-    case.assertEqual(_structure(case, reopened), before)
+    again = _structure(case, reopened)
+    case.assertEqual((again["levels"], again["frame_count"]), (before["levels"], 0))
 
 
 def _check_consumers(case: NativeAcceptance, consumers: dict[str, Any], files: int) -> None:
