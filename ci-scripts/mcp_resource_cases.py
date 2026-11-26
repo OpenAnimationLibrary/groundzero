@@ -383,6 +383,29 @@ def resource_kinds_report_their_contents(case: NativeAcceptance) -> None:
     case.assertIsNone(rest["next_cursor"])
 
 
+def _pda_without_ids(count: int) -> bytes:
+    """An ASCII particle database frame with positions and no id attribute."""
+    lines = ["ATTRIBUTES", "position", "TYPES", "V", f"NUMBER_OF_PARTICLES: {count}", "BEGIN DATA"]
+    lines.extend(f"{index} 0 0" for index in range(count))
+    return ("\n".join(lines) + "\n").encode()
+
+
+@acceptance_case(shared_worker=True)
+def resource_cache_frame_without_ids_is_missing_attribute(case: NativeAcceptance) -> None:
+    """A cache frame without an id attribute imports and lists as missing_attribute (FXR-16 F1).
+
+    The frame is neither missing nor corrupt, so the cache is admitted; its neighbours stay ok.
+    """
+    document = case.create()
+    cache = particle_cache(case.inputs / "no-ids.cache", frames=3)
+    _write(cache / "frames" / "000002.pda", _pda_without_ids(2))
+    resource = _import(case, document, "particle_cache", cache, "NoIds")
+    case.assertEqual(resource["frames"], 3)
+    detail = _list(case, document, resource_id=resource["resource_id"], detail="full")["detail"]
+    frames = [(item["frame"], item["status"]) for item in detail["summary"]["frames"]]
+    case.assertEqual(frames, [(1, "ok"), (2, "missing_attribute"), (3, "ok")])
+
+
 @acceptance_case(shared_worker=True)
 def resource_packages_carry_and_verify_resources(case: NativeAcceptance) -> None:
     """A package carries every resource; a moved copy reopens, a damaged one is refused."""
