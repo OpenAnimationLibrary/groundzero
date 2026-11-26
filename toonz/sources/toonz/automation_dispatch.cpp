@@ -1068,7 +1068,9 @@ QJsonObject Dispatcher::applyWrite(const Entry& entry, const QString& method,
   } catch (const Error& error) {
     if (!m_context.mutationStarted()) throw;
     QJsonObject details = error.details;
-    details.insert("cause_code", error.code);
+    // A tool's own partially_applied already names its cause; keep it.
+    if (error.code != "partially_applied" || !details.contains("cause_code"))
+      details.insert("cause_code", error.code);
     details.insert("operation_id", params.value("operation_id"));
     if (mutatesDocument) finishRevision(details, documentId, revision);
     if (mutatesDocument)
