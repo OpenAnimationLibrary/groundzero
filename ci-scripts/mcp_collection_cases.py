@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from mcp_audio_model import tone, wav_file
 from mcp_case import acceptance_case
 from mcp_output_root_cases import _flags, _granted, _roots
+from mcp_resource_cases import _all_kinds
 from mcp_rig_cases import _drawing, _hook, _level
 from mcp_scene_access_cases import open_scene
 
@@ -256,6 +257,33 @@ def preflight_names_every_dependency_and_bounds_the_size(case: NativeAcceptance)
         (again["ready"], again["first_failure"], _failed(again, "collision")),
         (False, "collision", {"state": "fail", "code": "already_exists"}),
     )
+
+
+@acceptance_case
+def preflight_counts_the_fx_resource_files(case: NativeAcceptance) -> None:
+    """The size and file bounds include the resource files the save copies into the package.
+
+    A LUT, an EXR sequence, a reference image and a particle cache come into an empty scene:
+    the preflight's known bytes and files estimate grow by the files the save then writes under
+    resources/, and the package stays inside both bounds (PRD-10 #1).
+    """
+    document = case.create("Resources")
+    target = str(case.workspace / "resource-package")
+    bare = _preflight(case, document, target)["plan"]
+    _all_kinds(case, document)
+    plan = _preflight(case, document, target)["plan"]
+    saved = case.mutate("scene.save_copy", document, directory=target)
+    package = Path(saved["package_directory"])
+    copied = [path for path in (package / "resources").rglob("*") if path.is_file()]
+    case.assertTrue(copied, "The saved package carries no resource file")
+    grown = plan["bytes_estimate"]["known_bytes"] - bare["bytes_estimate"]["known_bytes"]
+    case.assertEqual(grown, sum(path.stat().st_size for path in copied))
+    case.assertEqual(plan["files_estimate"] - bare["files_estimate"], len(copied))
+    written = [path for path in package.rglob("*") if path.is_file()]
+    case.assertLessEqual(
+        sum(path.stat().st_size for path in written), plan["bytes_estimate"]["upper_bound"]
+    )
+    case.assertLessEqual(len(written), plan["files_estimate"])
 
 
 def _matches_package(case: NativeAcceptance, items: list[dict[str, Any]], package: Path) -> None:

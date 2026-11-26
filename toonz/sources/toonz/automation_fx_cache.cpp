@@ -1,6 +1,7 @@
 #include "automation_fx_cache.h"
 
 #include "automation_curve_data.h"
+#include "automation_drawing_digest.h"
 #include "automation_fx.h"
 #include "automation_fx_parameter.h"
 #include "automation_fx_particles.h"
@@ -55,9 +56,11 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <set>
 #include <thread>
+#include <utility>
 #include <vector>
 
 // Particle caches (w8-particles S7). A bake job records a particle node's
@@ -131,6 +134,22 @@ void addParameter(QCryptographicHash& hash, TParam* param, int depth) {
   }
 }
 
+// What a drawing holds, never where its file is: a package rebases a level to
+// $scenefolder/assets/level-N, and a reopened drawing digests as it did when
+// it was saved. A drawing the digest cannot read (a missing frame, or a kind
+// without a content digest) is named by that, so its level's name and frame
+// still count.
+QString drawingIdentity(TXshSimpleLevel* level, const TFrameId& frame) {
+  const TImageP image = level->getFrame(frame, false);
+  if (!image) return "missing";
+  try {
+    return drawingContentDigest(image);
+  } catch (const Error& error) {
+    if (error.code != "unsupported_type") throw;
+    return "unsupported";
+  }
+}
+
 // The texture column's exposure and placement: the level and drawing of each
 // row, and the column's placement there.
 void addArtwork(QCryptographicHash& hash, TXsheet* sheet,
@@ -140,14 +159,22 @@ void addArtwork(QCryptographicHash& hash, TXsheet* sheet,
   TStageObject* object = sheet->getStageObjectTree()->getStageObject(
       TStageObjectId::ColumnId(artwork.column->getColumnIndex()), false);
   const int last = artwork.firstRow + std::min(artwork.rowCount, kMaximumDigestRows) - 1;
+  std::map<std::pair<TXshSimpleLevel*, TFrameId>, QString> identities;
   for (int row = artwork.firstRow; row <= last; ++row) {
     const TXshCell& cell = artwork.column->getColumn()->getCell(row);
     if (cell.isEmpty()) {
       addText(hash, "-");
     } else {
       addText(hash, QString::fromStdWString(cell.m_level->getName()));
-      if (TXshSimpleLevel* level = cell.getSimpleLevel())
-        addText(hash, QString::fromStdWString(level->getPath().getWideString()));
+      if (TXshSimpleLevel* level = cell.getSimpleLevel()) {
+        const auto key = std::make_pair(level, cell.m_frameId);
+        auto found     = identities.find(key);
+        if (found == identities.end())
+          found =
+              identities.emplace(key, drawingIdentity(level, cell.m_frameId))
+                  .first;
+        addText(hash, found->second);
+      }
       addNumber(hash, cell.m_frameId.getNumber());
       addText(hash, cell.m_frameId.getLetter());
     }
@@ -714,7 +741,18 @@ private:
 
   // ------------------------------------------------------------ verification
 
+  // Test-only (--test-write-fault particles:verify): the written package loses
+  // a frame file, so the verification that follows meets a damaged package.
+  void damagePackage() const {
+    const QDir frames(m_package + "/frames");
+    const QStringList names =
+        frames.entryList({"*.bgeo"}, QDir::Files, QDir::Name);
+    if (!names.isEmpty()) QFile::remove(frames.filePath(names.first()));
+  }
+
   void complete() {
+    if (!exportsFiles() && writeFaultFires(m_context, "particles:verify"))
+      damagePackage();
     std::vector<OutputFile> files = listFiles(m_package);
     if (files.empty())
       throw Error("verification_failed", "The job wrote no file.");
@@ -1044,6 +1082,24 @@ void rewire(Document& document, TZeraryColumnFx* source, TZeraryColumnFx* cache)
                 "A consumer of the particle node still reads it.");
 }
 
+// The refusals a bake of the same frames would meet (artwork, ticks, sprite
+// size and a singular placement), for a cache resource that came without a
+// bake job: the camera size is the scene's own.
+void preflightResourceReplacement(Document& document, const Node& node,
+                                  const ParticleCache::Sequence& sequence,
+                                  int start) {
+  TCamera* camera =
+      document.scene->getXsheet()->getStageObjectTree()->getCurrentCamera();
+  if (!camera)
+    throw Error("NATIVE_FAILURE", "The scene has no camera.");
+  const int frames = std::clamp(
+      sequence.metadata.lastFrame - sequence.metadata.firstFrame + 1, 1,
+      MaxParticleCacheFrames);
+  preflightAutomationParticleNode(document, node.wrapper, camera->getRes().lx,
+                                  camera->getRes().ly, start,
+                                  start + frames - 1);
+}
+
 QJsonValue replaceCache(Context& context, const QJsonObject& params) {
   Document& document = context.document(requiredString(params, "document_id"));
   const bool hasJob      = params.contains("job_id");
@@ -1059,6 +1115,9 @@ QJsonValue replaceCache(Context& context, const QJsonObject& params) {
     const QString digest = automationParticleSourceDigest(sheet, node.effect);
     const auto job =
         completedBake(context, document, requiredString(params, "job_id"), digest);
+    preflightAutomationParticleNode(document, node.wrapper, job->bake.width,
+                                    job->bake.height, job->bake.start,
+                                    job->bake.end);
     QJsonObject request{{"document_id", document.id},
                         {"kind", "particle_cache"},
                         {"path", job->package()},
@@ -1080,8 +1139,10 @@ QJsonValue replaceCache(Context& context, const QJsonObject& params) {
                                    sequence, error))
     throw Error("invalid_package", "The cache package does not open: " + error,
                 {{"resource_id", resourceId}});
-  if (!hasJob)
+  if (!hasJob) {
     start = sequence.metadata.extra.value("sceneStartFrame").toInt(0);
+    preflightResourceReplacement(document, node, sequence, start);
+  }
   const Created cache = createCache(
       context, document, node,
       "Cache of " + QString::fromStdWString(node.effect->getName()).left(200));
@@ -1209,7 +1270,9 @@ QJsonArray particleOperations() {
   catalog.append(operation(
       "particles.cache.replace",
       "Insert a particle cache effect in place of a particle node: from a "
-      "completed bake job or a particle_cache resource. One revision.",
+      "completed bake job or a particle_cache resource. One revision. Refused "
+      "with fx_preflight_failed where a bake of the node would be, as when "
+      "its placement is singular.",
       {{"document_id", handle},
        {"fx_id", handle},
        {"job_id", handle},

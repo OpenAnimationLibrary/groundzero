@@ -41,8 +41,9 @@ std::optional<RenderedOutput> particleExportOutput(const Job& job);
 
 // SHA-256 of the canonical snapshot of a particle effect: its type, version
 // and every parameter value and key, and its Texture1 column (each exposed
-// drawing's level and frame, and the column's placement at each row). Equal
-// digests mean the node would bake the same package.
+// drawing's level, frame and content digest, never the level's file path, which
+// a package rebases; and the column's placement at each row). Equal digests
+// mean the node would bake the same package.
 QString automationParticleSourceDigest(TXsheet* sheet, TFx* effect);
 
 // A cache effect whose source node changed after the bake (w8-particles D-PT-4).
