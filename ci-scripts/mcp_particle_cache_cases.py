@@ -478,6 +478,29 @@ def particles_cache_summary_reports_motion_appearance_and_artwork(case: NativeAc
 
 
 @acceptance_case
+def particles_cache_stays_fresh_after_a_package_reopens(case: NativeAcceptance) -> None:
+    """A cache saved in a package and reopened is not stale and renders as it did (C4).
+
+    A package rebases the artwork level from the worker's private file to
+    `$scenefolder/assets/level-N`, so a source digest that names the level by its path would
+    turn the reopened cache `PARTICLE_CACHE_STALE` and refuse every render of it.
+    """
+    document, node, _artwork = _ready(case)
+    replaced = _replaced(case, document, node, _bake(case, document, node)["job_id"])
+    case.assertEqual(_node(case, document, replaced["cache_fx_id"])["diagnostics"], [])
+    before = _pixels(case, document, SHOWN)
+    case.assertTrue(any(pixel[3] for pixel in before), "The cache drew no particle")
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "cache-fresh"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    graph = _graph(case, reopened)["effects"]
+    cache = next(entry["fx_id"] for entry in graph if entry["type"] == CACHE)
+    codes = [item["code"] for item in _node(case, reopened, cache)["diagnostics"]]
+    case.assertNotIn(STALE, codes)
+    case.assertEqual(_pixels(case, reopened, SHOWN), before)
+    _close_worker(case)
+
+
+@acceptance_case
 def particles_bake_refuses_a_singular_transform(case: NativeAcceptance) -> None:
     """A node whose placement is singular is refused before a job; at scale 1 it bakes (F4)."""
     document, node, _artwork = _ready(case)
