@@ -302,6 +302,8 @@ The check fails when a tool advertises a capability recorded as absent.
 | `rig_undo` | absent | No rig, animation or timing tool declares undo in its effect row, has an undo or redo name or describes itself as undoable or reversible: the detached worker keeps no history (D-W6R-1); the live variants carry their own undo and are outside this matrix |
 | `ik_solver_tool` | absent | rig.ik.apply is the only inverse-kinematics tool: a separate solver would return a pose no native tool computes or checks (RA-9) |
 | `pose_file_exchange` | absent | No pose.import or pose.export tool exists: pose files are the W7 exchange item (RA-10, W7:15) |
+| `cross_mechanism_rig_mapping` | absent | retarget.propose and retarget.apply pair and copy the seven stage-object channels between two rigs of pegbars and columns, as the editor's Rig Mapping does; no tool maps a rig onto another mechanism (a Plastic skeleton, an IK chain or a deformer), so a further retarget tool or a retarget input that names a mechanism fails until its row is proven (RA-14, DRW-21 F2) |
+| `proportion_compensation` | absent | retarget.apply copies each value as an offset, a ratio (scales) or as it is and never reads a limb length, so a motion is not rescaled to the target rig's proportions; a retarget tool or input that names proportions fails until its row is proven (RA-14, DRW-21 F2) |
 
 ## Scope
 

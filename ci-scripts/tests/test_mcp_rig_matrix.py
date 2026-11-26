@@ -288,6 +288,51 @@ class AbsenceTests(unittest.TestCase):
         found = self.check({"pose.export": {"toolset": "poses"}})
         self.assertTrue(any("pose_file_exchange is recorded as absent" in line for line in found))
 
+    def test_a_further_retarget_tool_fails_until_proven(self) -> None:
+        found = self.check({"retarget.map_mechanism": {"toolset": "rigging"}})
+        self.assertTrue(
+            any("cross_mechanism_rig_mapping is recorded as absent" in line for line in found)
+        )
+
+    def test_a_retarget_input_naming_a_mechanism_fails_until_proven(self) -> None:
+        schema = {"properties": {"target_mechanism": {"type": "string"}}}
+        tool = {"toolset": "rigging", "inputSchema": schema}
+        found = self.check({"retarget.apply": tool})
+        self.assertTrue(
+            any("cross_mechanism_rig_mapping is recorded as absent" in line for line in found)
+        )
+
+    def test_a_retarget_input_naming_proportions_fails_until_proven(self) -> None:
+        schema = {"properties": {"proportion_compensation": {"type": "boolean"}}}
+        tool = {"toolset": "rigging", "inputSchema": schema}
+        found = self.check({"retarget.apply": tool})
+        self.assertTrue(
+            any("proportion_compensation is recorded as absent" in line for line in found)
+        )
+
+    def test_propose_and_apply_as_they_are_offer_neither(self) -> None:
+        schema = {
+            "properties": {
+                name: {"type": "string"}
+                for name in (
+                    "source_root_id",
+                    "target_root_id",
+                    "mapping_digest",
+                    "pairs",
+                    "channels",
+                    "value_mode",
+                    "key_mode",
+                    "frame_range",
+                )
+            }
+        }
+        tools = {
+            "retarget.propose": {"toolset": "rigging"},
+            "retarget.apply": {"toolset": "rigging", "inputSchema": schema},
+        }
+        with mock.patch.object(absence, "drawing_rows", return_value=set(tools)):
+            self.assertEqual(self.check(tools), [])
+
     def test_a_family_tool_without_a_row_in_either_matrix_fails(self) -> None:
         found = self.check({"tracker.analyze": {"toolset": "rigging"}})
         self.assertTrue(any("tracker.analyze is advertised" in line for line in found))
