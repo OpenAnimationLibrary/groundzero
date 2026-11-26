@@ -223,3 +223,63 @@ def review_conditions_and_refusals_are_disclosed(case: NativeAcceptance) -> None
     changed = _review(case, document, pairs=[{"reference": side, "candidate": side}])
     pair = _rows(case, changed["job_id"])[0]
     case.assertEqual((pair["outcome"], pair["metrics"]), ("source_changed", None))
+
+
+def _first_frame(job: dict[str, Any]) -> dict[str, Any]:
+    return {"kind": "job_frame", "job_id": job["job_id"], "frame": 0}
+
+
+def _differing(
+    case: NativeAcceptance, document: str, reference: dict[str, Any], candidate: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Review frame 0 of two jobs and return the pair row with its differing conditions by name."""
+    pairs = [{"reference": _first_frame(reference), "candidate": _first_frame(candidate)}]
+    pair = _rows(case, _review(case, document, pairs=pairs)["job_id"])[0]
+    case.assertTrue(all(entry["known"] for entry in pair["conditions_differ"]))
+    return pair, {entry["field"]: entry for entry in pair["conditions_differ"]}
+
+
+@acceptance_case
+def review_discloses_camera_dpi_crop_and_fit_differences(case: NativeAcceptance) -> None:
+    """Two renders of one scene whose camera resolution, DPI and crop differ are compared and
+    name each of those fields with both values; a preview fitted to a large camera names its fit
+    scale beside the size it never resamples. The compared PNGs are 8-bit and straight, and no
+    tool sets a linear colour space, so those fields never differ."""
+    document, _level, _column = case.populated_scene()
+    reference = _render(case, document)
+    camera = case.success("camera.inspect", {"document_id": document})["camera_id"]
+    inches = SIZE / 120
+    case.mutate(
+        "camera.update",
+        document,
+        camera_id=camera,
+        width_px=2 * SIZE,
+        height_px=2 * SIZE,
+        width_in=inches,
+        height_in=inches,
+    )
+    pair, differ = _differing(case, document, reference, _render(case, document))
+    case.assertEqual(pair["outcome"], "compared")
+    case.assertEqual(set(differ), {"dpi", "camera", "crop", "source_revision"})
+    case.assertAlmostEqual(differ["dpi"]["reference"]["x"], 120)
+    case.assertAlmostEqual(differ["dpi"]["candidate"]["x"], 240)
+    case.assertEqual(differ["camera"]["candidate"], {"width": 64, "height": 64})
+    wanted = {"x0": 0, "y0": 0, "x1": 64, "y1": 64}
+    case.assertEqual(differ["crop"]["candidate"]["camera_pixels"], wanted)
+    large = 2048
+    case.mutate(
+        "camera.update",
+        document,
+        camera_id=camera,
+        width_px=large,
+        height_px=large,
+        width_in=large / 120,
+        height_in=large / 120,
+    )
+    preview = case.mutate("render.preview", document, frame=0)
+    case.assertEqual(case.wait_job(preview["job_id"])["status"], "completed")
+    pair, differ = _differing(case, document, reference, preview)
+    case.assertEqual((pair["outcome"], pair["metrics"]), ("size_mismatch", None))
+    case.assertLessEqual({"width", "height", "camera", "fit_scale", "crop"}, set(differ))
+    case.assertEqual((differ["fit_scale"]["reference"], differ["fit_scale"]["candidate"]), (1, 0.5))
+    case.assertEqual(differ["width"]["candidate"], 1024)
