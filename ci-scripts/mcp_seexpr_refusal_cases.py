@@ -291,29 +291,59 @@ def unknown_version_program_is_kept_as_written_and_dropped_by_import(
     case.assertEqual(scene_file.read_bytes(), written)
 
 
-@acceptance_case
-def registry_change_is_disclosed_by_inspect(case: NativeAcceptance) -> None:
-    """FXR-14 F2: in a worker whose function registry differs from the pin (a test build told of
-    one more function), inspect names the change in its diagnostics and reports another registry
-    digest, and the program is not admitted. The pinned worker admits the same program."""
+def _inspect_saved_generator(case: NativeAcceptance, name: str) -> dict[str, Any]:
+    """Inspect the generator of the scene saved as `name`, opened read-only in the case's worker."""
+    scene = case.inputs / name / "scene.tnz"
+    opened = case.mutate("scene.open_read_only", None, path=str(scene), project_id="standalone")
+    node = _node(case, opened["document_id"], GENERATOR_TYPE)
+    return case.success("fx.seexpr.inspect", {"document_id": opened["document_id"], "fx_id": node})
+
+
+def _pinned_inspect(case: NativeAcceptance, name: str) -> dict[str, Any]:
+    """In the pinned worker: apply a program, save the scene as `name` for a later worker to open
+    read-only, and return the program's inspection."""
     document = _scene(case)
     effect = _generator(case, document)
     _apply(case, document, effect, _program("[$v,$u,0.25]"))
     pinned = _inspect(case, document, effect)
     case.assertTrue(pinned["admitted"])
     case.assertEqual([row for row in pinned["diagnostics"] if "registry" in row["message"]], [])
-    _read_only(case, document, "seexpr-registry")
-    _changed_registry_worker(case, "host_only_function")
-    scene = case.inputs / "seexpr-registry" / "scene.tnz"
-    opened = case.mutate("scene.open_read_only", None, path=str(scene), project_id="standalone")
-    node = _node(case, opened["document_id"], "STD_seexprGeneratorFx")
-    changed = case.success(
-        "fx.seexpr.inspect", {"document_id": opened["document_id"], "fx_id": node}
-    )
+    _read_only(case, document, name)
+    return pinned
+
+
+def _require_registry_disclosed(
+    case: NativeAcceptance, pinned: dict[str, Any], changed: dict[str, Any]
+) -> None:
     case.assertNotEqual(changed["registry_sha256"], pinned["registry_sha256"])
     case.assertFalse(changed["admitted"])
     named = [row for row in changed["diagnostics"] if "registry_changed" in row["message"]]
     case.assertEqual([row["field"] for row in named], ["document"])
+
+
+@acceptance_case
+def registry_change_is_disclosed_by_inspect(case: NativeAcceptance) -> None:
+    """FXR-14 F2: in a worker whose function registry differs from the pin (a test build told of
+    one more function), inspect names the change in its diagnostics and reports another registry
+    digest, and the program is not admitted. The pinned worker admits the same program."""
+    pinned = _pinned_inspect(case, "seexpr-registry")
+    _changed_registry_worker(case, "host_only_function")
+    _require_registry_disclosed(case, pinned, _inspect_saved_generator(case, "seexpr-registry"))
+
+
+@acceptance_case
+def registry_arity_change_is_disclosed_by_inspect(case: NativeAcceptance) -> None:
+    """FXR-14 F2: the pin holds each builtin's fewest and most arguments, so a worker where one
+    keeps its name and changes its arity (pow takes one to two arguments, not two) is a changed
+    registry like one with a function more: another digest, a diagnostic, not admitted. A function
+    defined exactly as the pin has it (hsi, four to five) changes nothing."""
+    pinned = _pinned_inspect(case, "seexpr-arity")
+    _changed_registry_worker(case, "hsi/4/5")
+    same = _inspect_saved_generator(case, "seexpr-arity")
+    case.assertEqual(same["registry_sha256"], pinned["registry_sha256"])
+    case.assertEqual([row for row in same["diagnostics"] if "registry" in row["message"]], [])
+    _changed_registry_worker(case, "pow/1/2")
+    _require_registry_disclosed(case, pinned, _inspect_saved_generator(case, "seexpr-arity"))
 
 
 @acceptance_case
