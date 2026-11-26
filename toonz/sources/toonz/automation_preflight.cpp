@@ -5,6 +5,7 @@
 #include "automation_files.h"
 #include "automation_journal.h"
 #include "automation_production.h"
+#include "automation_resources.h"
 
 #include "texception.h"
 #include "toonz/fxdag.h"
@@ -21,6 +22,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMap>
 
 #ifdef _WIN32
@@ -236,9 +240,27 @@ void estimateLevel(TXshSimpleLevel& level, Estimate& estimate) {
       FileOverheadBytes + hooks * (drawings + 1) * HookFrameBytes;
 }
 
-Estimate estimate(ToonzScene& scene) {
+// The save copies every file of every resource under resources/ and lists the
+// resource in the manifest. The manifest indents an entry deeper than its
+// standalone text, so twice that text bounds what it adds.
+void estimateResources(const Document& document, Estimate& estimate) {
+  for (const QJsonValue& value : automationResourceManifest(document)) {
+    const QJsonObject resource = value.toObject();
+    const QJsonArray files     = resource.value("files").toArray();
+    estimate.files += files.size();
+    for (const QJsonValue& file : files)
+      estimate.known +=
+          std::max<qint64>(qint64(file.toObject().value("bytes").toDouble()), 0);
+    estimate.encoded +=
+        2 * QJsonDocument(resource).toJson(QJsonDocument::Indented).size();
+  }
+}
+
+Estimate estimate(Document& document) {
   Estimate result;
+  ToonzScene& scene = *document.scene;
   try {
+    estimateResources(document, result);
     TLevelSet* levels = scene.getLevelSet();
     for (int index = 0; index < levels->getLevelCount(); ++index) {
       TXshLevel* level = levels->getLevel(index);
@@ -612,7 +634,7 @@ QJsonObject savePreflight(Context& context, const QJsonObject& params) {
   const DestinationFacts facts =
       target.root == "workspace" ? observeWorkspace(context, target)
                                  : observeOutputDestination(context, target);
-  const Estimate bound = estimate(*document.scene);
+  const Estimate bound = estimate(document);
   PreflightChecks checks(checkNames());
   checkDocument(checks, document);
   checkPlace(checks, target, facts);
