@@ -180,6 +180,22 @@ class GeneratorTest(unittest.TestCase):
             self.assertIsNone(curves.native_refusal(keys), seed)
             self.assertTrue(curves.shape_is_defined(keys), seed)
 
+    def test_a_generated_speed_segment_keeps_the_cubic_term_of_its_frame_axis(self) -> None:
+        import random
+
+        speed_segments = 0
+        for seed in range(300):
+            items = curves.ordered(
+                {key.frame: key for key in curves.random_keys(random.Random(seed))}
+            )
+            for first, last in zip(items, items[1:], strict=False):
+                if first.interpolation != "speed_in_out":
+                    continue
+                speed_segments += 1
+                (x0, _), (x1, _), (x2, _), (x3, _) = curves.control_points(first, last)
+                self.assertNotEqual(x3 - 3 * x2 + 3 * x1 - x0, 0, seed)
+        self.assertGreater(speed_segments, 100)
+
     def test_a_speed_segment_has_a_defined_shape_unless_its_handles_cross(self) -> None:
         def shaped(outgoing: float, incoming: float) -> bool:
             keys = {

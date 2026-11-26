@@ -494,6 +494,38 @@ def _refuse_copy(
     return error
 
 
+def _refuse_copy_into_nested_group(
+    case: NativeAcceptance, document: str, source: dict, ink: int
+) -> None:
+    """A destination between a nested group and its parent's own stroke splits the parent."""
+    nested = {**source, "drawing_id": {"number": 4, "suffix": ""}}
+    case.mutate("drawing.create", document, **nested, format="vector")
+    segments = [roles.segment((-6, y), (6, y), ink) for y in (-9, -8, -7)]
+    roles.add(case, document, nested, segments)
+    for count in (2, 3):
+        case.mutate(
+            "vector.group.create",
+            document,
+            **nested,
+            sharing="all_exposures",
+            first_index=0,
+            count=count,
+        )
+    between = _copy(source, 2, 1, {**nested, "position": "before_index", "before_index": 2})
+    _refuse_copy(case, document, between, "unsupported_grouping", "split_destination")
+
+
+def _refuse_copy_crossed_by_destination(
+    case: NativeAcceptance, document: str, source: dict, destination: dict, ink: int
+) -> None:
+    """Loose strokes that bound a region alone are refused where a destination stroke cuts it."""
+    loose = {**source, "drawing_id": {"number": 3, "suffix": ""}}
+    case.mutate("drawing.create", document, **loose, format="vector")
+    roles.add(case, document, loose, [roles.square(2.5, 0.5, ink, (0, -6))])
+    crossed = _copy(loose, 0, 1, {**destination, "position": "top"})
+    _refuse_copy(case, document, crossed, "native_error", "copied_regions_changed")
+
+
 @acceptance_case
 def flat_group_copy_keeps_membership_and_paint(case: NativeAcceptance) -> None:
     """Copy a painted flat group within a level and to another level (DRW-06 #1, flat part).
@@ -535,6 +567,8 @@ def flat_group_copy_keeps_membership_and_paint(case: NativeAcceptance) -> None:
     case.assertEqual(within["groups"], [{"first_index": 0, "count": 2}])
     inside = _copy(source, 2, 1, {**second, "position": "before_index", "before_index": 1})
     _refuse_copy(case, document, inside, "unsupported_grouping", "split_destination")
+    _refuse_copy_into_nested_group(case, document, source, styles["ink"])
+    _refuse_copy_crossed_by_destination(case, document, source, second, styles["ink"])
     case.assertEqual(
         case.success("vector.structure", {"document_id": document, **source})["stroke_count"], 3
     )
