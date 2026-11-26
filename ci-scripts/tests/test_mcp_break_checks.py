@@ -74,6 +74,33 @@ class PatchTest(unittest.TestCase):
             breaks.apply_patch(text, guard("g", "z", "c"))
 
 
+class SkipTest(unittest.TestCase):
+    def test_a_skipped_case_is_red_in_the_baseline_and_only_that_case(self) -> None:
+        import mcp_break_tests as tests
+
+        group = {"kind": "acceptance", "names": ["decode", "import"]}
+        text = "SKIPPED: test_decode: helpers are not contained\n"
+        self.assertEqual(tests.red_keys(group, tests.SKIPPED_EXIT, text), {"acceptance:decode"})
+        self.assertEqual(tests.red_keys(group, 0, text), set())
+        reason = tests.red_reason({"tests": [group]}, {"acceptance:decode"})
+        self.assertEqual(reason, "acceptance:decode fails or skips before anything is broken")
+
+    def test_sdk_cases_get_their_own_baseline_groups(self) -> None:
+        import mcp_break_tests as tests
+
+        guards = [
+            {"tests": [{"kind": "acceptance", "names": ["a", "b"]}]},
+            {"tests": [{"kind": "acceptance", "names": ["c"], "client": "sdk"}]},
+        ]
+        self.assertEqual(
+            tests.baseline_tests(guards),
+            [
+                {"kind": "acceptance", "names": ["a", "b"]},
+                {"kind": "acceptance", "names": ["c"], "client": "sdk"},
+            ],
+        )
+
+
 class RunTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = Path(tempfile.mkdtemp(prefix="gzq-bt-", dir="/tmp"))
@@ -138,7 +165,7 @@ class RunTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "-am", "break the fixture")
         outcomes = breaks.break_all([guard("limit", "return v", "return 0")], self.options())
         self.assertEqual(outcomes[0].status, "error")
-        self.assertIn("fails before anything is broken", outcomes[0].detail)
+        self.assertIn("fails or skips before anything is broken", outcomes[0].detail)
 
     def test_an_acceptance_guard_without_an_app_is_not_run(self) -> None:
         acceptance = guard("limit", "x", "y")

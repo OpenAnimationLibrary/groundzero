@@ -158,6 +158,9 @@ def judge(guard: dict[str, Any], lane: Lane, shared: Shared, log: Path) -> Outco
     if problem:
         return Outcome(guard["id"], "error", problem, build_seconds=built)
     verdict = run_tests(guard, setting, log)
+    if not verdict.failed and verdict.skipped:
+        detail = f"{verdict.skipped} skipped, so the break was never exercised"
+        return Outcome(guard["id"], "error", detail, build_seconds=built)
     if verdict.failed:
         return Outcome(
             guard["id"],

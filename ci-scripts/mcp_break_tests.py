@@ -28,6 +28,9 @@ PYTHON = sys.executable
 SCRATCH = Path("/tmp")  # Short on purpose: the worker's socket paths have a length limit.
 RUNNER = Path(__file__).with_name("mcp_break_checks.py")
 TIMED_OUT = 124
+# The acceptance runner's exit when a named case skipped: the break was never exercised.
+SKIPPED_EXIT = 5
+SKIPPED_LINE = re.compile(r"^SKIPPED: test_(\w+): ", re.MULTILINE)
 TERM_GRACE_SECONDS = 15
 TAIL_BYTES = 400_000
 BASELINE_CASES = 10
@@ -76,6 +79,7 @@ class Verdict:
     failed: bool
     killed_by: str = ""
     note: str = ""
+    skipped: str = ""
 
 
 def stop_group(process: subprocess.Popen[bytes]) -> None:
@@ -179,11 +183,18 @@ def static_steps(test: dict[str, Any], setting: Setting) -> list[Step]:
 
 
 def acceptance_steps(test: dict[str, Any], setting: Setting) -> list[Step]:
-    """Named NativeAcceptance cases of the tree against the app, one worker at a time."""
+    """Named NativeAcceptance cases of the tree against the app, one worker at a time.
+
+    A group with `"client": "sdk"` runs its cases through the MCP SDK client and the adapter of
+    HEAD, for cases that skip on a direct worker (those that need contained helpers).
+    """
     argv = [PYTHON, str(RUNNER), "--acceptance-worktree", str(setting.tree)]
     argv += ["--app", str(setting.app)]
     if setting.options.media_tools:
         argv += ["--media-tools", str(setting.options.media_tools)]
+    if test.get("client") == "sdk":
+        argv += ["--client", "sdk", "--adapter", str(setting.options.adapter)]
+        argv += ["--node", str(setting.options.node)]
     timeout = TIMEOUTS["acceptance"] + 60 * len(test["names"])
     return [Step([*argv, *test["names"]], 1, timeout, app_environment(setting))]
 
@@ -273,12 +284,19 @@ def run_step(step: Step, setting: Setting, log: Path) -> tuple[int, str]:
 
 
 def run_group(test: dict[str, Any], setting: Setting, log: Path) -> Verdict:
-    """Run one group of tests; the verdict is failed as soon as a step exits non-zero."""
+    """Run one group of tests; the verdict is failed as soon as a step exits non-zero.
+
+    A step that ends with SKIPPED_EXIT ran its cases but skipped some: not failed, and the
+    skipped names are kept so the guard is never called survived on a case that did not run.
+    """
+    skipped: list[str] = []
     for step in KIND_STEPS[test["kind"]](test, setting):
         code, text = run_step(step, setting, log)
-        if code != 0:
+        if code == SKIPPED_EXIT:
+            skipped += SKIPPED_LINE.findall(text) or [test_label(test)]
+        elif code != 0:
             return verdict_of_failure(test, code, text)
-    return Verdict(False)
+    return Verdict(False, skipped=",".join(skipped))
 
 
 def run_baseline_test(test: dict[str, Any], setting: Setting, log: Path) -> set[str]:
@@ -292,11 +310,14 @@ def run_baseline_test(test: dict[str, Any], setting: Setting, log: Path) -> set[
 
 def run_tests(guard: dict[str, Any], setting: Setting, log: Path) -> Verdict:
     """Run a guard's groups of tests in order; stop at the first one that fails."""
+    skipped = []
     for test in guard["tests"]:
         verdict = run_group(test, setting, log)
         if verdict.failed:
             return verdict
-    return Verdict(False)
+        if verdict.skipped:
+            skipped.append(verdict.skipped)
+    return Verdict(False, skipped=",".join(skipped))
 
 
 def test_keys(test: dict[str, Any]) -> list[str]:
@@ -312,30 +333,36 @@ def test_keys(test: dict[str, Any]) -> list[str]:
 def baseline_tests(guards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The distinct groups of tests to run unpatched: each case, name or script once."""
     singles: dict[str, dict[str, Any]] = {}
-    cases: set[str] = set()
+    cases: dict[str, set[str]] = {}
     domains: set[str] = set()
     for test in (test for guard in guards for test in guard["tests"]):
         if test["kind"] == "acceptance":
-            cases.update(test["names"])
+            cases.setdefault(test.get("client", "native"), set()).update(test["names"])
         elif test["kind"] == "domain":
             domains.update(test["names"])
         else:
             singles.setdefault(test_keys(test)[0], test)
-    names = sorted(cases)
-    tests = [
-        {"kind": "acceptance", "names": names[start : start + BASELINE_CASES]}
-        for start in range(0, len(names), BASELINE_CASES)
-    ]
+    tests = []
+    for client in sorted(cases):
+        names = sorted(cases[client])
+        extra = {"client": client} if client != "native" else {}
+        tests += [
+            {"kind": "acceptance", "names": names[start : start + BASELINE_CASES], **extra}
+            for start in range(0, len(names), BASELINE_CASES)
+        ]
     if domains:
         tests.append({"kind": "domain", "names": sorted(domains)})
     return tests + list(singles.values())
 
 
 def red_keys(test: dict[str, Any], code: int, text: str) -> set[str]:
-    """The names an unpatched run proved failing: those it printed, else all it covered."""
+    """The names an unpatched run proved failing or skipping: those it printed, else all."""
     if code == 0:
         return set()
     keys = test_keys(test)
+    if code == SKIPPED_EXIT:
+        skipped = {f"{test['kind']}:{name}" for name in SKIPPED_LINE.findall(text)}
+        return (skipped & set(keys)) or set(keys)
     printed = {f"{test['kind']}:{name}" for name in failed_names(test, text)}
     return (printed & set(keys)) or set(keys)
 
@@ -343,11 +370,31 @@ def red_keys(test: dict[str, Any], code: int, text: str) -> set[str]:
 def red_reason(guard: dict[str, Any], red: set[str]) -> str:
     """Why a guard cannot be judged: a test it names fails before anything is broken."""
     failing = sorted(key for test in guard["tests"] for key in test_keys(test) if key in red)
-    return f"{', '.join(failing)} fails before anything is broken" if failing else ""
+    return f"{', '.join(failing)} fails or skips before anything is broken" if failing else ""
 
 
-def run_acceptance(worktree: Path, app: Path, names: list[str], media_tools: Path | None) -> int:
-    """Run named NativeAcceptance cases of a worktree against a built app."""
+def run_acceptance(
+    worktree: Path,
+    app: Path,
+    names: list[str],
+    media_tools: Path | None,
+    *,
+    sdk_client: tuple[Path, Path] | None = None,
+) -> int:
+    """Run named NativeAcceptance cases of a worktree against a built app.
+
+    Args:
+        worktree: The tree whose ci-scripts hold the cases.
+        app: The OpenToonz executable under test.
+        names: Case names without their `test_` prefix.
+        media_tools: The pinned media tools folder, if any.
+        sdk_client: (built tools/mcp folder, node executable) to run every case through the MCP
+            SDK client and the adapter in front of the app; None for a direct worker.
+
+    Returns:
+        0 when every case passed, SKIPPED_EXIT when none failed but some skipped (each printed
+        as `SKIPPED: test_<name>: <reason>`), 1 when a case failed.
+    """
     if sys.platform == "darwin":
         os.environ["DYLD_LIBRARY_PATH"] = str(app.parent)
     sys.path.insert(0, str(worktree / "ci-scripts"))
@@ -355,6 +402,11 @@ def run_acceptance(worktree: Path, app: Path, names: list[str], media_tools: Pat
 
     case_class = mcp_acceptance.NativeAcceptance
     case_class.executable = app
+    if sdk_client is not None:
+        adapter, node = sdk_client
+        os.environ["GROUNDZERO_NATIVE_EXECUTABLE"] = str(app)
+        os.environ["PATH"] = f"{node.parent}{os.pathsep}{os.environ.get('PATH', '')}"
+        case_class.executable = adapter / "fixtures" / mcp_acceptance.SDK_CLIENT
     # The worker takes paths as they are stored, so the folder is named without a link.
     output = Path(tempfile.mkdtemp(prefix="gzq-break-", dir=SCRATCH)).resolve()
     case_class.output = output
@@ -364,4 +416,8 @@ def run_acceptance(worktree: Path, app: Path, names: list[str], media_tools: Pat
         result = unittest.TextTestRunner(verbosity=2).run(suite)
     finally:
         shutil.rmtree(output, ignore_errors=True)
-    return 0 if result.wasSuccessful() else 1
+    if not result.wasSuccessful():
+        return 1
+    for case, reason in result.skipped:
+        print(f"SKIPPED: {case.id().rsplit('.', 1)[-1]}: {reason}", flush=True)
+    return SKIPPED_EXIT if result.skipped else 0

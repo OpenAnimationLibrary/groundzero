@@ -9950,7 +9950,8 @@
     "kind": "acceptance",
     "names": [
      "second_analysis_is_audio_busy"
-    ]
+    ],
+    "client": "sdk"
    }
   ]
  },
@@ -9966,7 +9967,8 @@
     "kind": "acceptance",
     "names": [
      "analysis_job_with_fake_rhubarb"
-    ]
+    ],
+    "client": "sdk"
    }
   ]
  },
@@ -9982,7 +9984,8 @@
     "kind": "acceptance",
     "names": [
      "analysis_job_with_fake_rhubarb"
-    ]
+    ],
+    "client": "sdk"
    }
   ]
  },
@@ -9998,7 +10001,8 @@
     "kind": "acceptance",
     "names": [
      "recognizer_failures"
-    ]
+    ],
+    "client": "sdk"
    }
   ]
  },
@@ -10014,7 +10018,8 @@
     "kind": "acceptance",
     "names": [
      "decode_failures_are_typed"
-    ]
+    ],
+    "client": "sdk"
    }
   ]
  },
@@ -10078,7 +10083,8 @@
     "kind": "acceptance",
     "names": [
      "decode_import_refuses_a_changed_file"
-    ]
+    ],
+    "client": "sdk"
    }
   ]
  },

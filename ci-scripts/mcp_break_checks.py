@@ -187,6 +187,9 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--acceptance-worktree", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--client", choices=("native", "sdk"), default="native", help=argparse.SUPPRESS
+    )
     parser.add_argument("cases", nargs="*", help=argparse.SUPPRESS)
     options = parser.parse_args(argv)
     options.output = options.output.resolve()
@@ -222,7 +225,10 @@ def main(argv: list[str] | None = None) -> int:
     options = parse_arguments(argv)
     if options.acceptance_worktree:
         names = options.cases
-        return run_acceptance(options.acceptance_worktree, options.app, names, options.media_tools)
+        sdk = (options.adapter, options.node) if options.client == "sdk" else None
+        return run_acceptance(
+            options.acceptance_worktree, options.app, names, options.media_tools, sdk_client=sdk
+        )
     options.repo = Path(git(options.repo, "rev-parse", "--show-toplevel").strip())
     table = json.loads(options.guards.read_text(encoding="utf-8"))
     guards = select_guards(table, options.only, options.kinds)
