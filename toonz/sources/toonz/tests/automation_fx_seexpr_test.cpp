@@ -16,6 +16,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QStringList>
 
 #include <iostream>
 #include <stdexcept>
@@ -101,10 +102,50 @@ void classesAndRegistry() {
             std::string(type) + " is not classed as a procedure");
   }
   require(automationSeExprRegistryPinned(),
-          "The live SeExpr registry is not the one procedure policy 1 pins "
-          "(probe P-SE-4 owes the pin's arities)");
+          "The live SeExpr registry, names and arities, is not the one "
+          "procedure policy 1 pins");
   require(automationSeExprRegistrySha256().size() == 64,
           "The registry digest is not a SHA-256");
+}
+
+QStringList textsOf(const QJsonValue& value) {
+  QStringList texts;
+  for (const QJsonValue& item : value.toArray()) texts.append(item.toString());
+  return texts;
+}
+
+// The refusal a registry with testFunction defined gets, naming the lines
+// added to and removed from the pin.
+void requireRegistryRefusal(const QString& testFunction,
+                            const QStringList& added,
+                            const QStringList& removed) {
+  const std::string what = testFunction.toStdString();
+  try {
+    automationRequireSeExprRegistryWith(testFunction);
+  } catch (const Error& error) {
+    const QJsonObject& details = error.details;
+    require(error.code == "UNAVAILABLE_BACKEND" &&
+                details.value("cause") == "registry_changed" &&
+                details.value("registry_sha256") !=
+                    details.value("pinned_registry_sha256") &&
+                textsOf(details.value("added")) == added &&
+                textsOf(details.value("removed")) == removed,
+            "The refusal of a registry with " + what + " is not as declared");
+    return;
+  }
+  throw std::runtime_error("A registry with " + what + " was not refused");
+}
+
+// A function added to the registry, or one that changes its arity under the
+// same name, is a changed registry; the live registry and a function defined
+// as it already is are not.
+void registryChanges() {
+  automationRequireSeExprRegistryWith(QString());
+  automationRequireSeExprRegistryWith("hsi/4/5");
+  requireRegistryRefusal("host_only_function", {"host_only_function/1/1"}, {});
+  requireRegistryRefusal("pow/1/2", {"pow/1/2"}, {"pow/2/2"});
+  requireRegistryRefusal("sample_rgb/3/3", {"sample_rgb/3/3"},
+                         {"sample_rgb/2/2"});
 }
 
 // The structural checks and the compile positions, without a document.
@@ -314,6 +355,7 @@ void failureTags() {
 
 void runAutomationFxSeExprTests(Context& context) {
   classesAndRegistry();
+  registryChanges();
   documentPolicy();
   failureTags();
   Dispatcher dispatcher(context);

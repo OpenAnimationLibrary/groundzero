@@ -1040,7 +1040,8 @@ validates under procedure policy 1, and not live. A program is a JSON document t
 as `seexprDocument` (a private parameter: only `fx.seexpr.apply` writes it). Policy 1 runs the
 interpreter only (`backend: llvm` is `UNAVAILABLE_BACKEND`), takes the 99 builtins of the pinned
 function registry plus `animCurve`, `sample_rgb` and `sample_alpha` (the worker hashes its live
-registry at first use; a changed registry answers `UNAVAILABLE_BACKEND` with
+registry, each function with its fewest and most arguments, at first use, so a function that
+changes its arity is a changed registry too; a changed registry answers `UNAVAILABLE_BACKEND` with
 `details.cause: "registry_changed"` and admits no SeExpr effect: `fx.create` of either type
 answers `UNAVAILABLE_FX` with the same cause, and `fx.catalog` and `fx.recipe.list` report the
 types unavailable), refuses `printf` (`sprintf` is
