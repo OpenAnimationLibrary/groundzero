@@ -321,7 +321,7 @@ def pose_objects_are_top_sheet_and_the_library_has_limits(case: NativeAcceptance
 def pose_update_refuses_the_table_as_pose_base_set_does(case: NativeAcceptance) -> None:
     """pose.update names the top sheet's pegbars, columns and cameras like pose.base.set: an
     entry on the table refuses the whole update, the pose keeps its entries and a later
-    pose.apply writes only the objects the pose named (DRW-21 #1, BUGS W7CL-57)."""
+    pose.apply writes only the objects the pose named (DRW-21 #1)."""
     rig = _pose_rig(case, "Pose table")
     document, peg, arm = rig["document"], rig["peg"], rig["arm"]
     pose = _pose(case, document, "Reach", 5)
@@ -384,7 +384,7 @@ def pose_apply_ignores_a_base_that_names_other_objects(case: NativeAcceptance) -
     """The offset rule holds when the base is set again on fewer objects: the stored pose still
     names the object the base dropped, pose.apply still adds weight x offset to the current
     value of every entry and refuses nothing, and a later capture measures only the objects of
-    the new base (DRW-21 F1, BUGS W7CL-65)."""
+    the new base (DRW-21 F1)."""
     rig = _pose_rig(case, "Pose offset rule")
     document, peg, arm = rig["document"], rig["peg"], rig["arm"]
     pose = _pose(case, document, "Reach", 5)
