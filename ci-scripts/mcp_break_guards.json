@@ -7982,7 +7982,8 @@
    {
     "kind": "acceptance",
     "names": [
-     "duplicates_are_candidates_only"
+     "duplicates_are_candidates_only",
+     "duplicates_with_unstable_digest_are_no_candidates"
     ]
    }
   ]
@@ -9865,8 +9866,8 @@
   "id": "seexpr-duplicate-copies-parameters",
   "file": "toonz/sources/toonz/automation_fx.cpp",
   "native": true,
-  "find": "  if (!dynamic_cast<TFxSeExprSource*>(native)) {",
-  "replace": "  if (true) {",
+  "find": "  TFxP copy(native->clone(false));\n",
+  "replace": "  TFxP copy = makeEffect(type);\n",
   "why": "fx.duplicate of a SeExpr effect uses the effect's own clone, which rebuilds the controls of the document.",
   "tests": [
    {

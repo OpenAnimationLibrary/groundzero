@@ -411,6 +411,33 @@ def duplicates_are_candidates_only(case: NativeAcceptance) -> None:
     case.assertEqual(_revision(case, scene["document"]), case.revisions[scene["document"]])
 
 
+@acceptance_case(
+    worker_only="needs --test-write-fault cast:digest_moving, which the adapter never passes"
+)
+def duplicates_with_unstable_digest_are_no_candidates(case: NativeAcceptance) -> None:
+    """A level whose two native serializations differ is digest_unstable and no candidate."""
+    from mcp_failure_cases import _fault_worker
+
+    _fault_worker(case, "digest-moving", "--test-write-fault", "cast:digest_moving")
+    scene = _twins(case, "Unstable")
+    result = case.success("job.result", {"job_id": scene["job"]})
+    for row in result["rows"]:
+        case.assertFalse(row["digest_stable"], row)
+        case.assertIsNone(row["content_sha256"])
+        case.assertIsNone(row["group"])
+    plan = _read(
+        case,
+        "cast.consolidation.plan",
+        scene["document"],
+        job_id=scene["job"],
+        survivor_level_id=scene["hero"],
+        duplicate_level_ids=[scene["twin"]],
+    )
+    case.assertEqual([item["reason"] for item in plan["blockers"]], ["digest_unstable"])
+    case.assertFalse(plan["admissible"])
+    case.assertIsNone(plan["plan_digest"])
+
+
 @acceptance_case(shared_worker=True)
 def stale_consolidation_plan(case: NativeAcceptance) -> None:
     """A plan digest from before a change is refused; the current one consolidates (F7)."""

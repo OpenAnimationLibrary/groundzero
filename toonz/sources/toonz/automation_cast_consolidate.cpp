@@ -238,6 +238,8 @@ void DuplicatesJob::analyze(Document& document) {
       throw Error("io_error", "A private comparison folder cannot be made.");
     *digest = serializedDigest(*simple, scratch.path());
   }
+  // Test-only write fault: the level's second serialization differs.
+  if (context->writeFaultArmed("cast:digest_moving")) row.second += "-moving";
   row.stable = row.first == row.second;
   rows.push_back(row);
 }
