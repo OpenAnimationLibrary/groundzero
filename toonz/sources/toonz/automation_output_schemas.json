@@ -90746,11 +90746,29 @@
           "library": {
             "const": "empty",
             "type": "string"
+          },
+          "missing": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "present",
+              "missing"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "kind",
-          "library"
+          "library",
+          "state",
+          "missing"
         ],
         "type": "object"
       },

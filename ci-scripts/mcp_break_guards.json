@@ -11164,5 +11164,27 @@
     ]
    }
   ]
+ },
+ {
+  "id": "runtime-folder-loss-unseen",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "    if (!QFileInfo(runtime.filePath(folder)).isDir()) missing.append(folder);",
+  "replace": "    if (false) missing.append(folder);",
+  "why": "A folder the worker made in its private runtime directory at start and that is gone is named by runtime.inspect and refuses renders at preflight (FXR-10 F3).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRuntimeTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "stuff_folder_removed_under_a_worker_is_reported_and_refuses_renders"
+    ]
+   }
+  ]
  }
 ]

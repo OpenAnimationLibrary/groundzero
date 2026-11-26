@@ -1595,6 +1595,14 @@ private:
   }
 
   void writer(Check& check) {
+    const QStringList gone = missingRuntimeFolders(m_context);
+    if (!gone.isEmpty())
+      return check.unavailable(
+          "runtime_folder_missing",
+          "The worker's private runtime folder lost folders it made at start "
+          "(settings, cache, stuff); its writers and effects use them. "
+          "Restart the worker.",
+          {{"missing", QJsonArray::fromStringList(gone)}});
     if (movie()) {
       if (!mp4WriterRegistered())
         check.unavailable(

@@ -3715,8 +3715,9 @@ reduced by one integer factor to fit 2048 pixels). Images are job artifacts read
 `runtime.inspect` reports what this worker can actually run: its identity (the
 `instance_id` and build that job records carry) and platform (operating system and version, the machine's and the build's CPU
 architecture, whether the process runs translated, Qt versions), graphics readiness, the granted media tools, native and admitted
-formats, the built-in-only plugin policy, the private empty stuff folder, fonts and
-toolsets. Each capability has `compiled`, `installed`, `configured`, `loaded`,
+formats, the built-in-only plugin policy, the private empty stuff folder (`stuff.state` is
+`present`, or `missing` with `stuff.missing` naming the folders the worker made at start that
+are gone), fonts and toolsets. Each capability has `compiled`, `installed`, `configured`, `loaded`,
 `verified` and `usable` states, an `activation` that names what enables it
 (`--media-tools` for MP4, `toolsets.enable` for a disabled toolset) and short
 `reasons`. Without `probes` it starts no process and never-run probes report
@@ -3779,7 +3780,9 @@ before `start_frame` is `invalid_params` with `details.reason:
 "end_before_start"`. Unavailable graphics, writer, media tools and encoder are
 `render_unavailable` with `details.cause` `gl_unavailable`,
 `png_writer_unavailable`, `exr_writer_unavailable`, `mp4_writer_unregistered`,
-`media_tools_not_configured`, `media_tools_changed` or `codec_unavailable`. A
+`media_tools_not_configured`, `media_tools_changed`, `codec_unavailable` or
+`runtime_folder_missing` (the `writer` check, with `details.missing`, when a folder the worker
+made in its private runtime directory at start is gone). A
 granted media tool replaced after its first probe refuses MP4 with
 `media_tools_changed`. A sound source whose private copy is missing or changed
 fails `dependencies` with `missing_dependency`. Job records carry the same

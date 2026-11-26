@@ -5,6 +5,7 @@
 #include "automation_sandbox.h"
 #include "automation_shared_parse.h"
 
+#include "tenv.h"
 #include "tiio.h"
 #include "tlevel_io.h"
 #include "tofflinegl.h"
@@ -1048,6 +1049,9 @@ QJsonValue inspect(Context& context, const QJsonObject& params) {
   }
   if (probes.contains("media")) ensureMediaProbe(context, true);
   if (probes.contains("lipsync")) ensureLipsyncProbe(context, true);
+  const QStringList missing = missingRuntimeFolders(context);
+  const QString stuffState =
+      QString(missing.isEmpty() ? "present" : "missing");
   const QJsonObject result{
       {"worker", workerIdentity(context)},
       {"platform", runtimePlatform()},
@@ -1059,7 +1063,10 @@ QJsonValue inspect(Context& context, const QJsonObject& params) {
       {"plugins",
        QJsonObject{
            {"policy", "builtin_only"}, {"plugin_fx", 0}, {"shader_fx", 0}}},
-      {"stuff", QJsonObject{{"kind", "private_runtime"}, {"library", "empty"}}},
+      {"stuff", QJsonObject{{"kind", "private_runtime"},
+                            {"library", "empty"},
+                            {"state", stuffState},
+                            {"missing", QJsonArray::fromStringList(missing)}}},
       {"fonts", fontsReport()},
       {"components", QJsonObject{{"see", "assistance.inspect"}}},
       {"sandbox", sandboxReport(context)},
@@ -1105,6 +1112,20 @@ QString clearAndReadBack(QOpenGLFunctions* functions) {
 }
 
 }  // namespace
+
+QStringList missingRuntimeFolders(const Context& context) {
+  QStringList missing;
+  if (context.runtimeDirectory.isEmpty()) return missing;
+  // The folders createRuntimeDirectory and initializeNative make at start
+  // (automation.cpp).
+  QStringList folders{".", "settings", "cache/ffmpeg", "portablestuff"};
+  for (const auto& entry : TEnv::getSystemPathMap())
+    folders.append(QString::fromStdString(entry.second));
+  const QDir runtime(context.runtimeDirectory);
+  for (const QString& folder : folders)
+    if (!QFileInfo(runtime.filePath(folder)).isDir()) missing.append(folder);
+  return missing;
+}
 
 QJsonObject runtimePlatform() {
   return {
