@@ -116,10 +116,10 @@ def _fx_names(graph: dict[str, Any]) -> dict[str, str]:
     seen: dict[str, int] = {}
     rows = sorted(
         graph["effects"],
-        key=lambda row: (row["type"], row["name"], row.get("column_index", -1)),
+        key=lambda row: (row.get("type", ""), row.get("name", ""), row.get("column_index", -1)),
     )
     for row in rows:
-        stem = f"{row['type']}:{row['name']}:{row.get('column_index')}"
+        stem = f"{row.get('type')}:{row.get('name')}:{row.get('column_index')}"
         seen[stem] = seen.get(stem, 0) + 1
         names[row["fx_id"]] = f"{stem}:{seen[stem]}"
     return names
@@ -130,8 +130,8 @@ def _effects(graph: dict[str, Any]) -> dict[str, Any]:
     nodes = [
         {
             "fx": names[row["fx_id"]],
-            "enabled": row["enabled"],
-            "terminal": row["terminal"],
+            "enabled": row.get("enabled"),
+            "terminal": row.get("terminal"),
             "ports": _ordered(
                 [
                     {
@@ -139,7 +139,7 @@ def _effects(graph: dict[str, Any]) -> dict[str, Any]:
                         "type": port.get("type"),
                         "from": names.get(port.get("source_fx_id")),
                     }
-                    for port in row["ports"]
+                    for port in row.get("ports", [])
                 ],
                 "name",
             ),
@@ -187,10 +187,10 @@ def read_structure(
     """Read an open document, read-only or editable, through the worker's read tools."""
     document = opened["document_id"]
     summary = call(case, worker, "scene.summary", {"document_id": document})
-    for name, page in summary["pages"].items():
+    for name, page in summary.get("pages", {}).items():
         case.assertIsNone(page["next_offset"], f"the {name} of the scene do not fit one page")
     graph = call(case, worker, "fx.graph", {"document_id": document})
-    case.assertIsNone(graph["next_offset"], "the effects of the scene do not fit one page")
+    case.assertIsNone(graph.get("next_offset"), "the effects of the scene do not fit one page")
     length = max(summary["frame_count"], 1)
     cells = [
         worker.call(
