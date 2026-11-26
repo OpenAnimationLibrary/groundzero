@@ -41,6 +41,10 @@ void checkVectorBuilderAlone(Fixture& fixture);
 // strokes).
 void checkRasterBrushBuildersAlone(Fixture& fixture);
 void checkEraserBuildersAlone(Fixture& fixture);
+// A click, a press and release without moving, lays one dab with the Toonz
+// raster Brush (pencil, blurred and MyPaint engines) and the raster Brush
+// (classic and MyPaint brushes), and the dab is one undo step.
+void checkRasterClickLaysOneDab(Fixture& fixture);
 
 // Gives a recorded gesture to an input manager as a tablet does, without a
 // tool: press, drags and release at the recorded times.
