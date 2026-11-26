@@ -925,6 +925,44 @@ std::vector<double> nativeFileValues(const QString& path,
   return {};
 }
 
+// A package copy of the curve data that is not the bytes its manifest names
+// is refused at reopen even when it has the manifest's rows and fields.
+void reopenRefusesACurveCopyThatDiffers(const QString& directory) {
+  QFile manifestFile(QDir(directory).filePath("manifest.json"));
+  require(manifestFile.open(QIODevice::ReadOnly), "Cannot read the manifest");
+  const QJsonObject manifest =
+      QJsonDocument::fromJson(manifestFile.readAll()).object();
+  const QJsonArray curves = manifest.value("curves").toArray();
+  require(curves.size() == 1, "The manifest does not list one curve copy");
+  QFile copy(QDir(directory).filePath(
+      "assets/curves/" + curves.at(0).toObject().value("sha256").toString() +
+      ".csv"));
+  require(copy.open(QIODevice::ReadOnly), "Cannot read the curve copy");
+  const QByteArray bytes = copy.readAll();
+  copy.close();
+  const auto reopen = [&]() {
+    ToonzScene scene;
+    scene.loadTnzFile(
+        TFilePath(QDir(directory).filePath("scene.tnz").toStdWString()));
+    reopenAutomationCurves(scene, manifest, directory);
+  };
+  reopen();
+  QByteArray changed = bytes;
+  changed.replace("20.5", "20.6");
+  const auto overwrite = QIODevice::WriteOnly | QIODevice::Truncate;
+  require(changed != bytes && copy.open(overwrite) &&
+              copy.write(changed) == changed.size(),
+          "Cannot change the curve copy");
+  copy.close();
+  const Error error = caught(reopen);
+  require(copy.open(overwrite) && copy.write(bytes) == bytes.size(),
+          "Cannot restore the curve copy");
+  copy.close();
+  require(error.code == "invalid_package" &&
+              error.message.contains("differs from its manifest"),
+          "A curve copy that differs from its manifest was reopened");
+}
+
 // Import, file key, values, save into a directory whose path has a space
 // and a non-ASCII letter, and copy-in reopen rebasing the key (probe P-14).
 void fileCurvesImportKeySaveAndReopen(Context& context) {
@@ -1012,6 +1050,7 @@ void fileCurvesImportKeySaveAndReopen(Context& context) {
           "A reopened file key was not rebased onto the private copy");
   context.removeDocument(reopened.id);
   context.removeDocument(document.id);
+  reopenRefusesACurveCopyThatDiffers(directory);
 }
 
 // Probe P-22: two threads evaluating a fresh file key race on its table;

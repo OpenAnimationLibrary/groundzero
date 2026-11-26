@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_dispatch.h"
 #include "automation_plastic.h"
 #include "automation_runtime.h"
 
@@ -7,6 +8,7 @@
 #include "tmeshimage.h"
 #include "tstream.h"
 #include "trasterimage.h"
+#include "toonz/levelproperties.h"
 #include "toonz/stage.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
@@ -18,6 +20,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
 #include <QJsonObject>
 
 #include <functional>
@@ -193,12 +196,74 @@ void plasticAdmissionRefusesWhatLoadKeeps(Context& context) {
           "A deformation on a pegbar was admitted");
 }
 
+// A mesh with its first vertex at x and the unit axes for the others.
+TMeshImageP triangle(double x) {
+  TTextureMeshP mesh(new TTextureMesh);
+  mesh->addVertex(TTextureVertex(RigidPoint(x, 0)));
+  mesh->addVertex(TTextureVertex(RigidPoint(1, 0)));
+  mesh->addVertex(TTextureVertex(RigidPoint(0, 1)));
+  mesh->addFace(0, 1, 2);
+  TMeshImageP image(new TMeshImage);
+  image->meshes().push_back(mesh);
+  image->setDpi(120, 120);
+  return image;
+}
+
+QJsonObject call(Dispatcher& dispatcher, const QString& method,
+                 QJsonObject params) {
+  static int sequence = 0;
+  params.insert("operation_id", "plastic-test-" + QString::number(++sequence));
+  return dispatcher.dispatch(
+      {{"id", "plastic"}, {"method", method}, {"params", params}});
+}
+
+// PA-9: a package is verified by reopening it before it is published, and a
+// reopened mesh is compared with the saved one by its digest. The native mesh
+// file keeps six digits of a coordinate, so a vertex with more is refused.
+void saveRefusesAMeshTheFileCannotKeep(Context& context) {
+  Dispatcher dispatcher(context);
+  const QJsonObject created =
+      call(dispatcher, "scene.create",
+           {{"name", "Mesh digest"}, {"width_px", 32}, {"height_px", 32}});
+  require(created.contains("result"), "The mesh test scene was not created");
+  Document& document = context.document(
+      created.value("result").toObject().value("document_id").toString());
+  auto* level =
+      document.scene->createNewLevel(MESH_XSHLEVEL, L"Mesh")->getSimpleLevel();
+  level->getProperties()->setDpiPolicy(LevelProperties::DP_CustomDpi);
+  level->getProperties()->setDpi(TPointD(120, 120));
+  level->setFrame(TFrameId(1), triangle(0.5));
+  TXsheet* sheet = document.scene->getXsheet();
+  sheet->insertColumn(0, new TXshMeshColumn);
+  sheet->setCell(0, 0, TXshCell(level, TFrameId(1)));
+  const auto save = [&](const QString& directory) {
+    return call(dispatcher, "scene.save_copy",
+                {{"document_id", document.id},
+                 {"expected_revision", document.revisionText()},
+                 {"directory", directory}});
+  };
+  const QJsonObject kept = save("mesh-kept");
+  if (!kept.contains("result"))
+    throw std::runtime_error(
+        "A mesh the file keeps exactly was not saved: " +
+        QJsonDocument(kept).toJson(QJsonDocument::Compact).toStdString());
+  level->setFrame(TFrameId(1), triangle(0.1234567891));
+  const QJsonObject lost  = save("mesh-lost");
+  const QJsonObject error = lost.value("error").toObject();
+  require(error.value("code") == "invalid_package" &&
+              error.value("message").toString().contains("reopened mesh") &&
+              !QDir(context.workspace() + "/mesh-lost").exists(),
+          "A mesh the file cannot keep was published");
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationPlasticTests(Context& context) {
   plasticRenderIsCheckedOnTheApplicationThread(context);
   plasticRowsFollowTheNativeInsertion();
   plasticAdmissionRefusesWhatLoadKeeps(context);
+  saveRefusesAMeshTheFileCannotKeep(context);
   std::cout << "automation-plastic-test: Plastic render check PASS\n";
 }
 

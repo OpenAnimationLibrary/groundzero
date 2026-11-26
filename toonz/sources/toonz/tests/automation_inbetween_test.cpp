@@ -551,6 +551,20 @@ void nestedGroupsPassTheVerifier(Context& context) {
           "The inbetween keeps the nested groups whole");
 }
 
+// A generated drawing whose groups nest deeper than group writes admit is
+// refused before anything is published (IA-7).
+void groupsDeeperThanWritesAdmitAreRefused(Context& context) {
+  const Fixture fixture     = squares(context);
+  const TVectorImageP first = vector(fixture, 1);
+  for (int depth = 0; depth <= DrawingCommon::kWriteGroupDepth; ++depth)
+    first->group(0, 1);
+  refused(fixture, "inbetween.generate",
+          generateParams(fixture, reviewParams(fixture, matching(), "hold"),
+                         {target(2, 0.5)}),
+          "resource_limit", "depth_limit",
+          "An inbetween nested deeper than 8 groups was published");
+}
+
 // P-DT-2: the published drawing is a fixed point of the canonical round
 // trip; the sizes of the change for a thick stroke are printed.
 void canonicalFormIsStable(Context& context) {
@@ -716,6 +730,8 @@ void runAutomationInbetweenTests(Context& context) {
             {"replaceIfUnchanged", replaceIfUnchanged},
             {"opacityIsRoundedPerMille", opacityIsRoundedPerMille},
             {"nestedGroupsPassTheVerifier", nestedGroupsPassTheVerifier},
+            {"groupsDeeperThanWritesAdmitAreRefused",
+             groupsDeeperThanWritesAdmitAreRefused},
             {"canonicalFormIsStable", canonicalFormIsStable},
             {"canonicalizationKeepsItsInput", canonicalizationKeepsItsInput},
             {"timingAtTheBounds", timingAtTheBounds}};
