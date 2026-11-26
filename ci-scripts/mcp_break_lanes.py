@@ -37,6 +37,7 @@ from mcp_break_tests import (
 )
 from mcp_break_units import (
     ADAPTER_PREFIX,
+    EXCLUSIVE_KINDS,
     Unit,
     blocked_reason,
     choose_lanes,
@@ -375,7 +376,13 @@ def judge_baseline(
     """Run (or resume) the baseline; record the guards it rules out and return the others."""
     red = shared.store.load_baseline()
     if red is None:
-        run_phase(lanes, prepare_lane, fill_queue(baseline_tests(ready)), shared)
+        tests = baseline_tests(ready)
+        windows = [test for test in tests if test["kind"] in EXCLUSIVE_KINDS]
+        others = [test for test in tests if test["kind"] not in EXCLUSIVE_KINDS]
+        run_phase(lanes, prepare_lane, fill_queue(others), shared)
+        # Alone, after every lane's baseline share and seed build: they measure GUI latency.
+        if windows and not shared.stop.is_set():
+            run_phase(lanes[:1], baseline_loop, fill_queue(windows), shared)
         red = shared.red
         if not shared.stop.is_set():
             shared.store.save_baseline(red)

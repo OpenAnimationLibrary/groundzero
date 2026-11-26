@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +32,11 @@ TIMED_OUT = 124
 # The acceptance runner's exit when a named case skipped: the break was never exercised.
 SKIPPED_EXIT = 5
 SKIPPED_LINE = re.compile(r"^SKIPPED: test_(\w+): ", re.MULTILINE)
+# An editor-window step measures GUI latency (17 ms per write), so it starts only on a quiet
+# machine: the full run's live baseline failed at the load of its own lanes and passed alone.
+QUIET_LOAD = 8.0
+QUIET_WAIT_SECONDS = 1800
+QUIET_POLL_SECONDS = 15
 TERM_GRACE_SECONDS = 15
 TAIL_BYTES = 400_000
 BASELINE_CASES = 10
@@ -70,6 +76,7 @@ class Step:
     timeout: int
     env: dict[str, str] = field(default_factory=dict)
     scratch: Path | None = None
+    quiet: bool = False  # wait for a 1-minute load under QUIET_LOAD before starting
 
 
 @dataclass
@@ -219,7 +226,7 @@ def window_step(script: str, extra: list[str], kind: str, setting: Setting) -> l
     argv = [PYTHON, f"ci-scripts/{script}.py", "--executable", str(setting.app)]
     argv += ["--stuff", str(setting.tree / "stuff"), *extra, "--output", str(scratch / "run")]
     weight = setting.options.gui_slots
-    return [Step(argv, weight, TIMEOUTS[kind], app_environment(setting), scratch)]
+    return [Step(argv, weight, TIMEOUTS[kind], app_environment(setting), scratch, quiet=True)]
 
 
 def gui_steps(test: dict[str, Any], setting: Setting) -> list[Step]:
@@ -272,8 +279,24 @@ def verdict_of_failure(test: dict[str, Any], code: int, text: str) -> Verdict:
     return Verdict(True, label, note)
 
 
+def wait_for_quiet(log: Path) -> None:
+    """Wait until the 1-minute load is under QUIET_LOAD, at most QUIET_WAIT_SECONDS; log it."""
+    deadline = time.monotonic() + QUIET_WAIT_SECONDS
+    waited = False
+    while os.getloadavg()[0] >= QUIET_LOAD and time.monotonic() < deadline:
+        waited = True
+        time.sleep(QUIET_POLL_SECONDS)
+    load = os.getloadavg()[0]
+    if waited or load >= QUIET_LOAD:
+        state = "quiet" if load < QUIET_LOAD else f"not quiet after {QUIET_WAIT_SECONDS} s"
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write(f"\n[load gate: 1-minute load {load:.1f}, {state}]\n")
+
+
 def run_step(step: Step, setting: Setting, log: Path) -> tuple[int, str]:
     """Run one step through the slot gate; remove its scratch folder afterwards."""
+    if step.quiet:
+        wait_for_quiet(log)
     env = {**os.environ, **step.env}
     argv = gated(step.argv, step.weight, setting.options)
     try:

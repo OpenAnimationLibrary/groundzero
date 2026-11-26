@@ -101,6 +101,23 @@ class SkipTest(unittest.TestCase):
         )
 
 
+class QuietTest(unittest.TestCase):
+    def test_an_editor_window_step_waits_for_a_quiet_machine(self) -> None:
+        import mcp_break_tests as tests
+
+        loads = iter([(12.0, 0, 0), (9.0, 0, 0), (3.0, 0, 0), (3.0, 0, 0)])
+        log = Path(tempfile.mkdtemp(prefix="gzq-bt-", dir="/tmp")) / "quiet.log"
+        self.addCleanup(shutil.rmtree, log.parent, ignore_errors=True)
+        original = (tests.os.getloadavg, tests.QUIET_POLL_SECONDS)
+        tests.os.getloadavg, tests.QUIET_POLL_SECONDS = (lambda: next(loads)), 0
+        try:
+            tests.wait_for_quiet(log)
+        finally:
+            tests.os.getloadavg, tests.QUIET_POLL_SECONDS = original
+        self.assertIn("1-minute load 3.0, quiet", log.read_text())
+        self.assertRaises(StopIteration, next, loads)
+
+
 class RunTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = Path(tempfile.mkdtemp(prefix="gzq-bt-", dir="/tmp"))
