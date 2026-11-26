@@ -7,6 +7,12 @@ from __future__ import annotations
 import shutil
 from typing import TYPE_CHECKING, Any
 
+from mcp_animation_cases import _pixels_match, _render
+from mcp_audio_cases import _assert_mix, _mixdown, _place
+from mcp_audio_cases import _column as _sound_column
+from mcp_audio_cases import _import as _import_sound
+from mcp_audio_cases import _inspect as _inspect_sound
+from mcp_audio_model import Clip, Column, offline_mix, tone, wav_file
 from mcp_case import acceptance_case
 from mcp_import_cases import plan
 from mcp_import_job_cases import adopt, imported, save
@@ -359,3 +365,131 @@ def import_keeps_annotation_columns(case: NativeAcceptance) -> None:
     reopened = case.mutate("scene.open", None, path=str(saved))["document_id"]
     case.assertEqual(_words(case, case.worker, reopened), expected)
     discard(case, case.worker, opened["document_id"])
+
+
+@acceptance_case(shared_worker=True)
+def note_update_moves_the_anchor_and_replaces_the_text_and_a_second_create_duplicates(
+    case: NativeAcceptance,
+) -> None:
+    """note.update moves a note to another row and column and keeps its offset, its colour and
+    its text, sets an offset, and replaces the text with plain or rich content, each under the
+    same handle; a second note.create with the same placement and content is a note of its own
+    that later edits leave alone (SCN-17 #1: move and duplicate are update and create)."""
+    document, columns = _scene(case)
+    note = _note(case, document, 1, 0, "one", color=2)
+    handle = note["note_id"]
+    moved = case.mutate(
+        "note.update",
+        document,
+        note_id=handle,
+        anchor={"row": 4, "column": {"kind": "column", "column_id": columns[1]}},
+    )["note"]
+    case.assertEqual(moved["note_id"], handle)
+    case.assertEqual(
+        (moved["anchor"]["row"], moved["anchor"]["column_id"], moved["anchor"]["column_position"]),
+        (4, columns[1], 1),
+    )
+    case.assertEqual(moved["anchor"]["offset"], note["anchor"]["offset"])
+    case.assertEqual((moved["plain_text"], moved["color_index"]), ("one", 2))
+    placed = case.mutate(
+        "note.update",
+        document,
+        note_id=handle,
+        anchor={
+            "row": 4,
+            "column": {"kind": "position", "index": 1},
+            "offset": {"x": 12, "y": 3},
+        },
+    )["note"]
+    case.assertEqual(placed["anchor"]["offset"], {"x": 12.0, "y": 3.0})
+    replaced = case.mutate("note.update", document, note_id=handle, content=_plain("two\nlines"))[
+        "note"
+    ]
+    case.assertEqual(replaced["plain_text"], "two\nlines")
+    case.assertEqual((replaced["anchor"], replaced["color_index"]), (placed["anchor"], 2))
+    runs = [{"text": "Big ", "bold": True, "point_size": 18}, {"text": "red", "italic": True}]
+    rich = case.mutate(
+        "note.update", document, note_id=handle, content={"kind": "rich", "runs": runs}
+    )["note"]
+    case.assertEqual([run["text"] for run in rich["rich"]], ["Big ", "red"])
+    case.assertEqual(rich["anchor"], placed["anchor"])
+    twin = case.mutate(
+        "note.create",
+        document,
+        anchor={
+            "row": 4,
+            "column": {"kind": "column", "column_id": columns[1]},
+            "offset": {"x": 12, "y": 3},
+        },
+        color_index=2,
+        content={"kind": "rich", "runs": runs},
+    )["note"]
+    case.assertNotEqual(twin["note_id"], handle)
+    for field in ("anchor", "color_index", "plain_text", "html_sha256"):
+        case.assertEqual(twin[field], rich[field], field)
+    case.mutate("note.update", document, note_id=twin["note_id"], color_index=5)
+    listed = {item["note_id"]: item for item in _notes(case, document)}
+    case.assertEqual(
+        (len(listed), listed[handle]["color_index"], listed[twin["note_id"]]["color_index"]),
+        (2, 2, 5),
+    )
+    before = [_shape(item) for item in _notes(case, document)]
+    reopened = _reopen(case, document, "notes_twin_reopen")
+    case.assertEqual([_shape(item) for item in _notes(case, reopened)], before)
+
+
+@acceptance_case(shared_worker=True)
+def a_second_panel_create_duplicates_a_tag_and_an_occupied_frame_is_refused(
+    case: NativeAcceptance,
+) -> None:
+    """A second storyboard.panel.create with a panel's caption, notes and colour at another frame
+    is a tag of its own that later edits leave alone, and a create on an occupied frame is
+    `already_exists`; both tags survive a reopen (SCN-17 #1: duplicate is a second create)."""
+    document, _ = _scene(case)
+    color = {"r": 9, "g": 8, "b": 7}
+    fields = {"caption": "Shot", "notes": "Line one\nLine two", "color": color}
+    first = case.mutate("storyboard.panel.create", document, panel_frame=2, **fields)["panel"]
+    twin = case.mutate("storyboard.panel.create", document, panel_frame=6, **fields)["panel"]
+    case.assertEqual(
+        [(item["caption"], item["notes"], item["color"]) for item in (first, twin)],
+        [("Shot", "Line one\nLine two", color)] * 2,
+    )
+    case.mutate("storyboard.panel.update", document, panel_frame=6, color={"r": 1, "g": 2, "b": 3})
+    _refused(case, "storyboard.panel.create", document, "already_exists", panel_frame=6, **fields)
+
+    def tags(doc: str) -> list[tuple[Any, ...]]:
+        params = {"document_id": doc, "expected_revision": case.revisions[doc]}
+        panels = case.success("storyboard.panels", params)["panels"]
+        return [(p["panel_frame"], p["caption"], p["notes"], p["color"]) for p in panels]
+
+    text = "Line one\nLine two"
+    expected = [(2, "Shot", text, color), (6, "Shot", text, {"r": 1, "g": 2, "b": 3})]
+    case.assertEqual(tags(document), expected)
+    case.assertEqual(tags(_reopen(case, document, "tags_twin_reopen")), expected)
+
+
+@acceptance_case(shared_worker=True)
+def an_annotation_column_is_neither_rendered_nor_mixed(case: NativeAcceptance) -> None:
+    """With an annotation column holding text over the frames, the render of a frame equals the
+    render without it, the audio inspection lists only the sound column, and the mixdown equals
+    the independent mix of the clip alone (SCN-17 #2: annotation is not art and not audio)."""
+    document, _level, _column = case.populated_scene()
+    source = tone(8000, "pcm_s16", 8000, step=37)
+    level = _import_sound(case, document, "Dialogue", wav_file(source))["level_id"]
+    sound = _sound_column(case, document)
+    clip = Clip(source, 0, 0, 6)
+    _place(case, document, sound, level, clip)
+    expected = offline_mix([Column([clip], 1000)], 0, 7, 24)
+    art = _render(case, document, 0)
+    _assert_mix(case, _mixdown(case, document, 0, 7), expected)
+    notes = case.mutate("column.create", document, name="Dialogue text", kind="annotation")
+    case.mutate(
+        "annotation_column.set_text",
+        document,
+        column_id=notes["column_id"],
+        runs=[{"start_row": 0, "length": 8, "text": "Not rendered, not mixed"}],
+    )
+    _pixels_match(case, _render(case, document, 0), art)
+    _assert_mix(case, _mixdown(case, document, 0, 7), expected)
+    inspected = _inspect_sound(case, document)
+    case.assertEqual([item["column_id"] for item in inspected["columns"]], [sound])
