@@ -2,8 +2,15 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, test } from "vitest";
-import { runDoctor, setupLines } from "#mcp/doctor";
+import { afterEach, expect, test, vi } from "vitest";
+import { newEvidence } from "#mcp/bundle";
+import {
+  RUNTIME_TIMEOUT_MS,
+  StdioSession,
+  collectRuntime,
+  runDoctor,
+  setupLines,
+} from "#mcp/doctor";
 import type { LaunchEnvironment } from "#mcp/locate";
 
 const fixture = (await import(new URL("../fixtures/fake-native.mjs", import.meta.url).href)) as {
@@ -14,6 +21,7 @@ const posix = test.skipIf(process.platform === "win32");
 const scratch: string[] = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   for (const directory of scratch.splice(0)) await rm(directory, { recursive: true, force: true });
 });
 
@@ -137,3 +145,32 @@ posix("a damaged release record stops the check before the server starts", async
   expect(text).toContain("Fix: reinstall GroundZero from its archive");
   expect(text).not.toContain("claude mcp add");
 });
+
+// A server that reads its input and never answers: the bundle may not wait on it for the
+// full request limit, and a server already known not to answer is not asked at all.
+posix(
+  "the bundle gives a silent server a short, stated time and then says it did not answer",
+  async () => {
+    vi.useFakeTimers();
+    const silent = new StdioSession(
+      process.execPath,
+      ["-e", "process.stdin.resume()"],
+      process.env as Record<string, string | undefined>,
+    );
+    const first = newEvidence([], true);
+    const asked = collectRuntime(silent, first);
+    await vi.advanceTimersByTimeAsync(RUNTIME_TIMEOUT_MS);
+    await asked;
+    expect(first.runtime).toBeUndefined();
+    expect(first.runtimeProblem).toBe(
+      `the server did not answer runtime.inspect within ${RUNTIME_TIMEOUT_MS / 1000} s`,
+    );
+    expect(silent.silent).toBe(true);
+    const second = newEvidence([], true);
+    await collectRuntime(silent, second);
+    expect(second.runtimeProblem).toContain("did not answer an earlier request");
+    const closed = silent.close();
+    await vi.advanceTimersByTimeAsync(0);
+    await closed;
+  },
+);
