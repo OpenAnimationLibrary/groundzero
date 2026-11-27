@@ -182,14 +182,26 @@ bool isColumnFx(TXsheet& sheet, TFx* value) {
 }
 
 template <typename T>
-QString registerHandle(QHash<QString, T*>& handles, T* value,
-                       const QString& kind) {
+QString registerHandle(QHash<QString, T*>& handles, HandleIndex<T>& index,
+                       T* value, const QString& kind) {
   if (!value)
     throw Error("invalid_handle", "Cannot register an empty native object.");
-  for (auto it = handles.constBegin(); it != handles.constEnd(); ++it)
-    if (it.value() == value) return it.key();
+  if (!handles.isSharedWith(index.seen)) {
+    // The first handle in the table's order wins, as a scan of it would find.
+    index.ids.clear();
+    for (auto it = handles.constBegin(); it != handles.constEnd(); ++it)
+      if (!index.ids.contains(it.value()))
+        index.ids.insert(it.value(), it.key());
+    index.seen = handles;
+  }
+  const auto found = index.ids.constFind(value);
+  if (found != index.ids.constEnd()) return found.value();
   const QString id = opaqueId(kind);
+  // Released first, so that the insertion does not copy the shared table.
+  index.seen = QHash<QString, T*>();
   handles.insert(id, value);
+  index.ids.insert(value, id);
+  index.seen = handles;
   return id;
 }
 
@@ -225,19 +237,19 @@ Document::~Document() = default;
 QString Document::revisionText() const { return QString::number(revision); }
 
 QString Document::idForLevel(TXshLevel* value) {
-  return registerHandle(levels, value, "level");
+  return registerHandle(levels, levelIndex, value, "level");
 }
 
 QString Document::idForColumn(TXshColumn* value) {
-  return registerHandle(columns, value, "column");
+  return registerHandle(columns, columnIndex, value, "column");
 }
 
 QString Document::idForFx(TFx* value) {
-  return registerHandle(effects, value, "fx");
+  return registerHandle(effects, effectIndex, value, "fx");
 }
 
 QString Document::idForObject(TStageObject* value) {
-  return registerHandle(objects, value, "object");
+  return registerHandle(objects, objectIndex, value, "object");
 }
 
 QVector<TXshLevel*> distinctLevels(const TLevelSet* set) {

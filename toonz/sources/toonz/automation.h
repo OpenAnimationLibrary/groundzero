@@ -82,6 +82,17 @@ struct Authority final {
   QStringList domains;
 };
 
+// The reverse of a document's handle table: the handle of each native object,
+// so that finding one does not scan the table (a 65,536-row inventory spent
+// most of its 16 s doing that). The table is changed directly in many places,
+// so the index keeps a shallow copy of it and is rebuilt once the table no
+// longer shares its data with that copy, that is, after any change to it.
+template <typename T>
+struct HandleIndex final {
+  QHash<QString, T*> seen;
+  QHash<T*, QString> ids;
+};
+
 struct Document final {
   explicit Document(std::unique_ptr<ToonzScene> ownedScene);
   // A read-only document under an id its worker chose; no profile setup.
@@ -98,6 +109,10 @@ struct Document final {
   QHash<QString, TXshColumn*> columns;
   QHash<QString, TFx*> effects;
   QHash<QString, TStageObject*> objects;
+  HandleIndex<TXshLevel> levelIndex;
+  HandleIndex<TXshColumn> columnIndex;
+  HandleIndex<TFx> effectIndex;
+  HandleIndex<TStageObject> objectIndex;
   QHash<QString, TStageObjectSpline*> paths;
   QHash<TStageObjectSpline*, QString> pathIds;
   // Verified file metadata of sound sources, keyed by their cast level.
