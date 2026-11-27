@@ -234,6 +234,7 @@ hd->biPad = 0;
   // (2 / 16 / 256 for 1 / 4 / 8-bit); reject a file claiming more so a bogus
   // biClrUsed cannot overflow the fixed buffer or leave the stream past the
   // real palette.
+  bool greyPalette = true;
   if (m_header.biBitCount == 1 || m_header.biBitCount == 4 ||
       m_header.biBitCount == 8) {
     const UINT maxColorCount = 1u << m_header.biBitCount;
@@ -251,9 +252,15 @@ hd->biPad = 0;
       pix->r = getc(m_chan);
       pix->m = 255;
       getc(m_chan);
+      if (pix->r != pix->g || pix->g != pix->b) greyPalette = false;
       ++pix;
     }
   }
+  // The line readers of a palette image deliver the palette's colours as
+  // full pixels. A single sample per pixel makes the image reader take the
+  // red channel alone as a greymap, which is right for a grey palette and
+  // loses every other colour, so a palette with colour reports three.
+  const int paletteSamples = greyPalette ? 1 : 3;
 
   /*
 if (hd->biSize != BMP_WIN_OS2_OLD)
@@ -278,17 +285,17 @@ while (hd->biPad > 0)
 
   switch (m_header.biBitCount) {
   case 1:
-    m_info.m_samplePerPixel = 1;
+    m_info.m_samplePerPixel = paletteSamples;
     m_readLineMethod        = &BmpReader::read1Line;
     m_lineSize              = (lx + 7) / 8;
     break;
   case 4:
-    m_info.m_samplePerPixel                           = 1;
+    m_info.m_samplePerPixel                           = paletteSamples;
     if (m_header.biCompression == 0) m_readLineMethod = &BmpReader::read4Line;
     m_lineSize                                        = (lx + 1) / 2;
     break;
   case 8:
-    m_info.m_samplePerPixel = 1;
+    m_info.m_samplePerPixel = paletteSamples;
     if (m_header.biCompression == 0)
       m_readLineMethod = &BmpReader::read8Line;
     else if (m_header.biCompression == 1)
