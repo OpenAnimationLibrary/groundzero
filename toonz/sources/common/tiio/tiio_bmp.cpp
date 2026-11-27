@@ -313,6 +313,9 @@ hd->biPad = 0;
     if (cmaplen > maxColorCount)
       throw TImageException(TFilePath(), "Invalid BMP color map size");
 
+    // An entry is blue, green, red and a reserved byte, but three bytes in
+    // the colour table of the OS/2 core header.
+    const bool threeByteEntries = m_header.biSize == BMP_CORE_SIZE;
     m_cmap.reset(new TPixel[256]);
     TPixel32 *pix = m_cmap.get();
     for (UINT i = 0; i < cmaplen; ++i) {
@@ -320,7 +323,7 @@ hd->biPad = 0;
       pix->g = getc(m_chan);
       pix->r = getc(m_chan);
       pix->m = 255;
-      getc(m_chan);
+      if (!threeByteEntries) getc(m_chan);
       if (pix->r != pix->g || pix->g != pix->b) greyPalette = false;
       ++pix;
     }

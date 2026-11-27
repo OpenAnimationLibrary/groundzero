@@ -86,21 +86,30 @@ QByteArray bmpBytes(const PaletteBmp& bmp) {
     }
     pixels.append(row);
   }
+  // The 12 byte OS/2 core header keeps its colours as three bytes each.
+  const bool coreHeader = bmp.headerSize == 12;
   QByteArray table;
   for (const TPixel32& colour : bmp.table) {
     table.append(char(colour.b));
     table.append(char(colour.g));
     table.append(char(colour.r));
-    table.append('\0');
+    if (!coreHeader) table.append('\0');
   }
   const bool fullTable = int(bmp.table.size()) == (1 << bmp.bitCount);
-  const int headerSize = std::max(bmp.headerSize, 40);
+  const int headerSize = coreHeader ? 12 : std::max(bmp.headerSize, 40);
   const int offset     = 14 + headerSize + int(table.size());
   QByteArray bytes("BM");
   putLittleEndian(bytes, std::uint32_t(offset + pixels.size()), 4);
   putLittleEndian(bytes, 0, 4);
   putLittleEndian(bytes, std::uint32_t(offset), 4);
   putLittleEndian(bytes, std::uint32_t(bmp.headerSize), 4);
+  if (coreHeader) {
+    putLittleEndian(bytes, std::uint32_t(width), 2);
+    putLittleEndian(bytes, std::uint32_t(height), 2);
+    putLittleEndian(bytes, 1, 2);
+    putLittleEndian(bytes, std::uint32_t(bmp.bitCount), 2);
+    return bytes + table + pixels;
+  }
   putLittleEndian(bytes, std::uint32_t(width), 4);
   putLittleEndian(bytes, std::uint32_t(bmp.topDown ? -height : height), 4);
   putLittleEndian(bytes, 1, 2);
@@ -324,6 +333,28 @@ void largerHeadersKeepTheirColourTable(const QString& directory) {
   colourPaletteOpensWithItsColours(directory, "header108x4.bmp", bmp);
 }
 
+// The colour table of the 12 byte OS/2 core header holds three bytes per
+// colour, not the four of a Windows header: read with four, every colour after
+// the first is shifted into its neighbour's bytes and the pixel data starts
+// late (W8-69). The table of a core header is always whole.
+void coreHeaderColoursAreThreeBytes(const QString& directory) {
+  PaletteBmp bmp;
+  bmp.headerSize = 12;
+  bmp.bitCount   = 8;
+  for (int i = 0; i < 256; ++i)
+    bmp.table.push_back(TPixel32(i, (i * 7) % 256, 255 - i, 255));
+  bmp.rows = {{0, 17, 255}, {128, 1, 99}, {254, 3, 200}};
+  colourPaletteOpensWithItsColours(directory, "core8.bmp", bmp);
+  bmp.bitCount = 4;
+  bmp.table    = sixteenColours();
+  bmp.rows     = {{0, 1, 2, 3, 4}, {15, 14, 13, 12, 11}, {5, 5, 9, 9, 0}};
+  colourPaletteOpensWithItsColours(directory, "core4.bmp", bmp);
+  bmp.bitCount = 1;
+  bmp.table    = {TPixel32(200, 30, 30), TPixel32(30, 30, 200)};
+  bmp.rows     = {{0, 1, 0, 1, 1, 0, 0, 1, 1, 0}, {1, 1, 1, 0, 0, 0, 1, 0, 1, 1}};
+  colourPaletteOpensWithItsColours(directory, "core1.bmp", bmp);
+}
+
 // A header size that is none of the sizes the reader knows is refused, not
 // read as the 12 byte OS/2 header.
 void unknownHeaderSizesAreRefused(const QString& directory) {
@@ -531,6 +562,7 @@ int main(int argc, char* argv[]) {
     compressedTopDownIsRefused(storage.path());
     runLengthCodedPalettes(storage.path());
     largerHeadersKeepTheirColourTable(storage.path());
+    coreHeaderColoursAreThreeBytes(storage.path());
     unknownHeaderSizesAreRefused(storage.path());
     depthsWithoutAReaderAreRefused(storage.path());
     truncatedEightBitFileOpens(storage.path());
