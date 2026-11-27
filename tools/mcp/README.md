@@ -1139,6 +1139,20 @@ worker never reads the table from the user's settings folder, so an editor whose
 table is older or edited may name new effects differently. Scenes saved by earlier workers,
 whose effects are named after their type (`STDglowFx01`), open unchanged.
 
+The other defaults a tool leaves unsaid are the editor's too, so a scene made by tools reads like
+one made by hand. An output node (`fx.create type: "output"`) saves an empty fx id and number id
+(the editor's Create Output; the effects above get their ids from the table). A group made
+without a `name` is `Group <n>` from the schematic's own counter, which keeps rising after an
+ungroup (a group's number is not reused) and is raised past the numbers a loaded scene already
+uses. The new column of `intake.import` is unnamed, which the sheet shows as `Col<n>` (`column.create`
+takes the caller's name), and the cell tools keep a column's name whatever the editor's Link
+Column Name with Level preference says; the editor leaves that preference off. A new vector or
+Toonz raster level (`level.create`) takes the default palette of its type that the editor would
+load (the project's `palettes/Toonz_Vector_Palette.tpl` or `Toonz_Raster_Palette.tpl`, else the
+studio's Default Palettes, else a bare palette of `color_0`, `color_1` on a page named `colors`)
+and the palette is named after the level. Pegbars, cameras, motion paths, macros, styles and
+levels have no default: their tools take the name.
+
 Every FX write (`fx.create`, `fx.delete`, `fx.connect`, `fx.disconnect`, `fx.terminal.set`,
 `fx.output.select`, `fx.parameter.set`, `fx.parameter.set_key`, `fx.rename`, `fx.enabled.set`,
 `fx.duplicate`, `fx.preset.apply`, `fx.macro.*`, the `fx-graph` tools, and the animation key

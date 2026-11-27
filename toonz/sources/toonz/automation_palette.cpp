@@ -127,7 +127,7 @@ QJsonObject createStyle(Context& context, Document& document,
   context.markMutationStarted();
   const int id = palette->addStyle(style.release());
   auto* page   = palette->getPageCount() ? palette->getPage(pageIndex)
-                                         : palette->addPage(L"Colors");
+                                         : palette->addPage(L"colors");
   page->addStyle(id);
   palette->setDirtyFlag(true);
   level->setDirtyFlag(true);

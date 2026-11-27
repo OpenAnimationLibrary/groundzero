@@ -818,9 +818,12 @@ TFx* insertEffect(Context& context, Document& document, TFx* fx, int frames) {
   if (dynamic_cast<TZeraryFx*>(fx))
     rewrites = planGeneratorColumn(document, *sheet, generatorIndex);
   context.markMutationStarted();
-  dag(document)->assignUniqueId(fx);
+  // The editor's Create Output gives the node no fx id (CreateOutputFxUndo),
+  // so a worker-made output saves none either (M15).
+  auto* output = dynamic_cast<TOutputFx*>(fx);
+  if (!output) dag(document)->assignUniqueId(fx);
   fx->setNewIdentifier();
-  if (auto* output = dynamic_cast<TOutputFx*>(fx))
+  if (output)
     dag(document)->addOutputFx(output);
   else if (dynamic_cast<TZeraryFx*>(fx))
     fx = insertGenerator(document, fx, frames, generatorIndex, rewrites);
