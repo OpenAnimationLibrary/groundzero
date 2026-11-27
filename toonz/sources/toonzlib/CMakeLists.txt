@@ -499,6 +499,15 @@ if(BUILD_DEFORMER_TESTS)
     set_tests_properties(deformer PROPERTIES LABELS regression)
 endif()
 
+# Optional regression target for the bilinear inverse of the distorters (tdistort.h).
+option(BUILD_TDISTORT_TESTS "Build the bilinear distorter regression test" ${BUILD_TESTS})
+if(BUILD_TDISTORT_TESTS)
+    add_executable(tdistort_test tests/tdistort_test.cpp)
+    target_link_libraries(tdistort_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME tdistort COMMAND tdistort_test)
+    set_tests_properties(tdistort PROPERTIES LABELS regression)
+endif()
+
 # Optional regression target for the Photoshop brush (ABR) reader.
 option(BUILD_ABR_TESTS "Build the ABR brush reader test" ${BUILD_TESTS})
 if(BUILD_ABR_TESTS)
