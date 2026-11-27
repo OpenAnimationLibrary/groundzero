@@ -333,6 +333,7 @@ ToonzScene::ToonzScene()
     , m_contentHistory(0)
     , m_isUntitled(true)
     , m_standAlone(false)
+    , m_versionNumber(0, 0)
     , m_isLoading(false)
     , m_unrecognizedSceneTags()
     , m_loadedSceneGenerator() {
@@ -366,6 +367,7 @@ void ToonzScene::clear() {
   m_childStack->clear();
 
   m_scenePath                  = TFilePath();
+  m_versionNumber              = VersionNumber(0, 0);
   TSceneProperties *properties = m_properties;
   m_properties                 = new TSceneProperties();
   delete properties;

@@ -118,6 +118,27 @@ void subXsheetExportKeepsSavedVersion(const QDir &dir) {
           "a scene save did not record the saved version");
 }
 
+// W8-57: a scene that was neither loaded nor saved has no saved version, and
+// a scene cleared for a new one does not keep the version of the file it held.
+void newSceneHasNoSavedVersion(const QDir &dir) {
+  const VersionNumber none(0, 0);
+  ToonzScene scene;
+  require(scene.getVersionNumber() == none,
+          "a new scene reports a saved version");
+
+  scene.setScenePath(pathOf(dir.filePath("cleared.tnz")));
+  scene.setVersionNumber(VersionNumber(1, 2));
+  scene.clear();
+  require(scene.getVersionNumber() == none,
+          "a cleared scene kept the version of its file");
+
+  TProjectManager::instance()->initializeScene(&scene);
+  scene.setScenePath(pathOf(dir.filePath("noversion.tnz")));
+  scene.save(pathOf(dir.filePath("noversion.tnz")), nullptr, false);
+  require(scene.getVersionNumber() == ToonzScene::currentVersionNumber(),
+          "a saved scene does not report the current version");
+}
+
 void paletteFailureAndRetry(const QDir &dir, bool studio) {
   ToonzScene scene;
   TProjectManager::instance()->initializeScene(&scene);
@@ -405,6 +426,8 @@ int main(int argc, char **argv) {
     }
     phase = "saved version after a sub-xsheet export";
     subXsheetExportKeepsSavedVersion(dir);
+    phase = "saved version of a new and a cleared scene";
+    newSceneHasNoSavedVersion(dir);
     for (bool studio : {false, true}) {
       phase = QString("TLV palette save (studio=%1)").arg(studio);
       paletteFailureAndRetry(dir, studio);
