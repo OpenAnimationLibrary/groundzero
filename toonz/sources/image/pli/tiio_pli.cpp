@@ -793,13 +793,14 @@ TImageWriterP TLevelWriterPli::getFrameWriter(TFrameId fid) {
 
 TLevelReaderPli::TLevelReaderPli(const TFilePath &path)
     : TLevelReader(path)
+    , m_init(false)
     , m_palette(0)
+    , m_readPalette(true)
+    , m_refuseOlder(false)
     , m_paletteCount(0)
     , m_doesExist(false)
     , m_pli(0)
-    , m_readPalette(true)
-    , m_level()
-    , m_init(false) {
+    , m_level() {
   if (!(m_doesExist = TFileStatus(path).doesExist()))
     throw TImageException(getFilePath(), "Error file doesn't exist");
 }
@@ -996,12 +997,16 @@ TLevelP TLevelReaderPli::loadInfo() {
     m_pli = new ParsedPli(getFilePath());
     UINT majorVersionNumber, minorVersionNumber;
     m_pli->getVersion(majorVersionNumber, minorVersionNumber);
-    // A file older than 5.5 has no frames this reader can give; say which
-    // version it is rather than hand back an empty level.
+    // A file older than 5.5 has no frames this reader can give: the editor
+    // gets an empty level, as upstream; a caller that asked to refuse it
+    // gets the version.
     if (majorVersionNumber <= 5 &&
-        (majorVersionNumber != 5 || minorVersionNumber < 5))
-      throw TImageVersionException(getFilePath(), majorVersionNumber,
-                                   minorVersionNumber, true);
+        (majorVersionNumber != 5 || minorVersionNumber < 5)) {
+      if (m_refuseOlder)
+        throw TImageVersionException(getFilePath(), majorVersionNumber,
+                                     minorVersionNumber, true);
+      return m_level;
+    }
     TPalette *palette = 0;
         try {
       m_pli->loadInfo(m_readPalette, palette, m_contentHistory);

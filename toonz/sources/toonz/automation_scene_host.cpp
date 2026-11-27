@@ -465,6 +465,7 @@ QString precheck(Loader& loader, TXshSimpleLevel* level,
                  const TFilePath& decoded) {
   TLevelReaderP reader(decoded);
   if (!reader) return "failed";
+  reader->refuseOlderVersions(true);
   TLevelP info;
   try {
     info = reader->loadInfo();

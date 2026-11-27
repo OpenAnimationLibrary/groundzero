@@ -63,6 +63,11 @@ public:
   virtual QString getCreator() { return ""; }
 
   virtual void doReadPalette(bool) {}
+  //! A file saved in a format version older than the oldest one the reader
+  //! reads opens as an empty level, as upstream. With this set the reader
+  //! throws TImageVersionException (isOlder()) from loadInfo() instead; only
+  //! the automation worker asks for it.
+  virtual void refuseOlderVersions(bool) {}
   virtual void enableRandomAccessRead(bool) {}
   virtual TImageReaderP getFrameReader(TFrameId);
 

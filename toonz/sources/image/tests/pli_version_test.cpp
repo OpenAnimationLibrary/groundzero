@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // A PLI whose format version the reader does not read must fail with a typed
-// error that names the version. A file older than 5.5 used to open as an empty
-// level without any error (W8-58); a file newer than the reader knows
-// failed, but its message named no version. The version sits in the two bytes
-// after the "PLIM" magic, so the test saves a drawing and rewrites them.
+// error that names the version. A file older than 5.5 opens as an empty level
+// without any error, as upstream, and the editor keeps that (W8-87); a caller
+// that asks to refuse older versions, as the automation worker's reader
+// pre-check does, gets the typed error (W8-58). A file newer than the reader
+// knows always fails, and its message names the version. The version sits in
+// the two bytes after the "PLIM" magic, so the test saves a drawing and
+// rewrites them.
 
 #include "tconvert.h"
 #include "tenv.h"
@@ -59,18 +62,21 @@ void setVersion(const QString& path, int major, int minor) {
 
 struct Outcome {
   bool versionError = false;
+  int frames        = -1;
   bool older        = false;
   int major         = -1;
   int minor         = -1;
   std::string message;
 };
 
-// What opening the level's information says, as the editor and the worker ask
-Outcome openLevel(const QString& path) {
+// What opening the level's information says: as the editor asks, or as the
+// worker's pre-check asks with the older versions refused
+Outcome openLevel(const QString& path, bool refuseOlder) {
   Outcome outcome;
   try {
     TLevelReaderP reader{TFilePath(path.toStdWString())};
-    reader->loadInfo();
+    reader->refuseOlderVersions(refuseOlder);
+    outcome.frames = reader->loadInfo()->getFrameCount();
   } catch (const TImageVersionException& error) {
     outcome.versionError = true;
     outcome.older        = error.isOlder();
@@ -103,23 +109,42 @@ void olderThanTheReaderReadsFails(const QString& directory) {
   for (const auto& version : versions) {
     const QString path = savePli(directory, "older.pli");
     setVersion(path, version.first, version.second);
-    requireVersionError(openLevel(path), true, version.first, version.second,
+    requireVersionError(openLevel(path, true), true, version.first,
+                        version.second,
                         std::to_string(version.first) + "." +
                             std::to_string(version.second));
   }
 }
 
+void olderThanTheReaderReadsIsEmptyForTheEditor(const QString& directory) {
+  const std::pair<int, int> versions[] = {{5, 4}, {5, 0}};
+  for (const auto& version : versions) {
+    const QString path = savePli(directory, "older_editor.pli");
+    setVersion(path, version.first, version.second);
+    const Outcome outcome = openLevel(path, false);
+    require(!outcome.versionError,
+            "the editor's open of an older file was refused: " +
+                outcome.message);
+    require(outcome.frames == 0,
+            "the older file did not open as an empty level");
+  }
+  std::cout << "  an older file opens as an empty level for the editor"
+            << std::endl;
+}
+
 void newerThanTheReaderReadsNamesTheVersion(const QString& directory) {
   const QString path = savePli(directory, "newer.pli");
   setVersion(path, 151, 0);
-  requireVersionError(openLevel(path), false, 151, 0, "151.0");
+  for (const bool refuseOlder : {false, true})
+    requireVersionError(openLevel(path, refuseOlder), false, 151, 0, "151.0");
 }
 
 void theVersionTheReaderWritesOpens(const QString& directory) {
   const QString path = savePli(directory, "current.pli");
-  const Outcome outcome = openLevel(path);
+  const Outcome outcome = openLevel(path, true);
   require(!outcome.versionError, "a level of the current version was refused: " +
                                      outcome.message);
+  require(outcome.frames == 1, "the current version did not give its frame");
   std::cout << "  the current version opens" << std::endl;
 }
 
@@ -138,6 +163,7 @@ int main(int argc, char* argv[]) {
     TThread::init();
     initImageIo();
     olderThanTheReaderReadsFails(directory.path());
+    olderThanTheReaderReadsIsEmptyForTheEditor(directory.path());
     newerThanTheReaderReadsNamesTheVersion(directory.path());
     theVersionTheReaderWritesOpens(directory.path());
   } catch (const TException& error) {
