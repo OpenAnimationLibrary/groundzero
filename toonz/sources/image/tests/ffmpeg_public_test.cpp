@@ -388,6 +388,26 @@ void verifyLauncherReceivesEveryStart(const QDir &directory,
   require(rhubarbSeen, "Rhubarb did not start through the launcher");
 }
 
+// A start the launcher refuses ends as QProcess::FailedToStart, as a missing
+// program does, and the asynchronous wait returns at once instead of running
+// out its timeout.
+void verifyRefusedStartIsNotWaitedFor() {
+  ThirdParty::setProgramLauncher(
+      [](QProcess &process, const ThirdParty::ProgramStart &) {
+        process.setProgram(QString());
+        process.start();
+      });
+  QProcess process;
+  ThirdParty::runFFmpeg(process, {"-version"});
+  QElapsedTimer timer;
+  timer.start();
+  const int result = ThirdParty::waitAsyncProcess(process, 20000);
+  ThirdParty::setProgramLauncher({});
+  require(process.error() == QProcess::FailedToStart && result == -1 &&
+              timer.elapsed() < 5000,
+          "A start the launcher refused was waited for until its timeout");
+}
+
 // A movie export under a launcher: the writer's FFmpeg is the launcher's start,
 // and its access is the destination's folder, never a wider one.
 void verifyWriterStartsThroughLauncher(const QDir &directory,
@@ -449,6 +469,7 @@ int main(int argc, char **argv) {
     verifyAudioLifecycle(directory);
     verifyAudioDecode(directory);
     verifyLauncherReceivesEveryStart(directory, tools.absolutePath());
+    verifyRefusedStartIsNotWaitedFor();
     initImageIo();
     verifyWriterStartsThroughLauncher(directory, executable.absoluteFilePath(),
                                       true);

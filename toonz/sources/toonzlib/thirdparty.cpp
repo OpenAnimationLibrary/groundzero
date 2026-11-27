@@ -597,6 +597,12 @@ void setRhubarbTimeout(int secs) {
 //-----------------------------------------------------------------------------
 
 int waitAsyncProcess(const QProcess &process, int timeout) {
+  // A start that failed (the program is missing, a launcher refused it) emitted
+  // its error before this wait could listen, so no signal is left to wait for.
+  if (process.state() == QProcess::NotRunning &&
+      process.error() == QProcess::FailedToStart)
+    return -1;
+
   QEventLoop eloop;
   QTimer timer;
   timer.connect(&timer, &QTimer::timeout, &eloop, [&eloop] { eloop.exit(-2); });
