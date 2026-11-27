@@ -359,6 +359,66 @@ void unchangedCases(Fixture& f) {
             << std::endl;
 }
 
+// The names of the selected strokes, in drawing order.
+std::vector<int> selectedNames(const TVectorImageP& image,
+                               const StrokeSelection& selection) {
+  std::vector<int> names;
+  for (int i = 0; i < (int)image->getStrokeCount(); i++)
+    if (selection.isSelected(i))
+      names.push_back((int)image->getStroke(i)->getControlPoint(0).x);
+  return names;
+}
+
+// Group raises strokes that lie apart to the next selected one before it
+// groups them. The menu offers Group only for whole groups, which a raise
+// never cuts; a raise that would cut one is refused all the same, and the
+// drawing and the selection are left as they were, the raises already done
+// undone (W8-44). Before, the refused raise did nothing and Group went on to
+// group the strokes next to the ones it had meant to raise.
+void gatherSelectionRaisesOrRefuses(Fixture& f) {
+  struct Case {
+    std::string what;
+    std::vector<Node> drawing;
+    std::vector<int> names;
+    bool gathered;
+    std::vector<Node> wanted;
+    std::vector<int> wantedNames;
+  };
+  const std::vector<Case> cases = {
+      {"a raise past a group",
+       {s(0), s(1), g({s(2), s(3)}), s(4)},
+       {0, 4},
+       true,
+       {s(1), g({s(2), s(3)}), s(0), s(4)},
+       {0, 4}},
+      {"a raise into a group",
+       {s(0), g({s(1), s(2)}), s(3)},
+       {0, 2},
+       false,
+       {s(0), g({s(1), s(2)}), s(3)},
+       {0, 2}},
+      {"a second raise into a group after an allowed first one",
+       {s(0), s(1), s(2), g({s(3), s(4)})},
+       {0, 2, 4},
+       false,
+       {s(0), s(1), s(2), g({s(3), s(4)})},
+       {0, 2, 4}}};
+  for (const Case& test : cases) {
+    const TVectorImageP image = build(f.palette, test.drawing);
+    StrokeSelection selection;
+    selection.setImage(image);
+    for (int name : test.names) selection.select(indexOf(image, name), true);
+    require(TGroupCommand::gatherSelection(image.getPointer(), &selection) ==
+                test.gathered,
+            test.what + (test.gathered ? " was refused" : " was done"));
+    requireStructure(image, build(f.palette, test.wanted), test.what);
+    require(selectedNames(image, selection) == test.wantedNames,
+            test.what + " changed what is selected");
+    std::cout << "enteredgroup-test: gathering " << test.what << " PASS"
+              << std::endl;
+  }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -392,6 +452,7 @@ int main(int argc, char* argv[]) {
         refusedUngroup(fixture, depth);
       }
       unchangedCases(fixture);
+      gatherSelectionRaisesOrRefuses(fixture);
     } catch (const std::exception& error) {
       std::cerr << "enteredgroup-test: " << error.what() << '\n';
       result = 1;
