@@ -42,6 +42,12 @@ Cases (each is named in report.json with what it proved):
                                neither sbom.json nor the headings of NOTICES name it, and the
                                application still starts: doctor exits 0 and the editor stays up
                                with nothing about the keyboard in its output
+  bundled_ffmpeg               macOS: the archive carries ffmpeg and ffprobe in Resources/ffmpeg as
+                               plain, ad-hoc signed programs that link only the application; with
+                               no ffmpeg on PATH, a clean home and no --media-tools, a session
+                               started the way a client's configuration starts it exports an MP4
+                               through the worker, and the bundled ffprobe and ffmpeg read it
+                               back with the frame count and size that were asked for
   diagnostic_bundle            doctor writes a diagnostic bundle only when given --bundle; the
                                bundle's manifest lists every file with its size and SHA-256, the
                                runtime report is the real worker's, the versions are the release
@@ -166,13 +172,16 @@ def user_root(home: Path) -> Path:
     return home / "AppData" / "Local" / "GroundZero"
 
 
-def environment(home: Path) -> dict[str, str]:
+def environment(home: Path, path: str | None = None) -> dict[str, str]:
     """Return the environment of one simulated person: their own home, no loader overrides.
 
     Args:
         home: The temporary home folder.
+        path: The person's PATH, when it is not the machine's own.
     """
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DYLD_", "QT_"))}
+    if path is not None:
+        env["PATH"] = path
     env["HOME"] = str(home)
     if MAC:
         env["CFFIXED_USER_HOME"] = str(home)
@@ -776,6 +785,212 @@ def case_qt_virtual_keyboard_absent(context: Context) -> dict[str, Any]:
     return {**checked, "editor_pid": editor.pid}
 
 
+# The PATH of a person who installed nothing: the system's folders, never Homebrew's.
+BARE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+MOVIE_FRAMES = 3
+MOVIE_SIZE = 32
+MOVIE_COLOR = [24, 72, 192, 255]
+
+
+def require_bundled_programs(app: Path, home: Path) -> dict[str, str]:
+    """Require ffmpeg and ffprobe to be plain, unquarantined, signed and linked to the bundle.
+
+    These are the rules the worker applies to a configured program folder (a regular file only the
+    owner writes, no quarantine mark, a valid signature), checked here as the system's own tools
+    read them.
+
+    Args:
+        app: The unpacked application.
+        home: The person's temporary home folder.
+
+    Returns:
+        The first line each program prints for -version.
+    """
+    folder = resources(app) / "ffmpeg"
+    versions = {}
+    for name in ("ffmpeg", "ffprobe"):
+        program = folder / name
+        require(program.is_file() and not program.is_symlink(), f"{program} is not a plain file")
+        mode = program.stat().st_mode
+        require(mode & 0o100 != 0 and mode & 0o022 == 0, f"{name} has mode {mode & 0o777:o}")
+        mark = subprocess.run(
+            ["/usr/bin/xattr", "-p", "com.apple.quarantine", str(program)], capture_output=True
+        )
+        require(mark.returncode != 0, f"{name} carries the quarantine mark")
+        signed = subprocess.run(
+            ["/usr/bin/codesign", "--verify", "--strict", str(program)],
+            capture_output=True,
+            text=True,
+        )
+        require(signed.returncode == 0, f"codesign rejects {name}: {signed.stderr.strip()}")
+        links = subprocess.run(
+            ["/usr/bin/otool", "-L", str(program)], capture_output=True, text=True, check=True
+        ).stdout
+        host = [n for n in links.split() if n.startswith(("/opt/homebrew/", "/usr/local/"))]
+        require(not host, f"{name} links the build host: {host[:3]}")
+        shown = subprocess.run(
+            [str(program), "-version"],
+            env=environment(home, BARE_PATH),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        versions[name] = shown.stdout.splitlines()[0]
+    return versions
+
+
+def export_movie(app: Path, home: Path, workspace: Path, log: Path) -> dict[str, Any]:
+    """Start the installed adapter as a client does, with no --media-tools, and export an MP4.
+
+    Args:
+        app: The installed application.
+        home: The person's temporary home folder.
+        workspace: The folder the session works in, which the movie is written below.
+        log: Where the adapter's standard error is kept.
+
+    Returns:
+        The movie artifact the finished job reported.
+    """
+    from mcp_installed_session import Session  # imports this module, so only at run time
+
+    session = Session(
+        app, home, ["--workspace", str(workspace), "--toolsets", "core"], log, BARE_PATH
+    )
+    try:
+        session.initialize()
+
+        def call(tool: str, **arguments: Any) -> dict[str, Any]:
+            return session.call(tool, arguments).require_data(tool)
+
+        capabilities = call("render.capabilities")
+        require("opaque8-mp4" in capabilities["profiles"], f"no MP4 profile: {capabilities}")
+        mp4 = capabilities["mp4"]
+        require(
+            mp4.get("media_tools_configured") is True and mp4.get("writer_registered") is True,
+            f"the worker did not take the bundled ffmpeg: {mp4}",
+        )
+        scene = call(
+            "scene.create",
+            name="Bundled ffmpeg",
+            operation_id="create",
+            width_px=MOVIE_SIZE,
+            height_px=MOVIE_SIZE,
+            frame_rate=24,
+        )
+        document = scene["document_id"]
+        card = call(
+            "fx.create",
+            document_id=document,
+            expected_revision=scene["revision"],
+            operation_id="card",
+            type="colorCardFx",
+            frame_count=MOVIE_FRAMES,
+        )
+        colored = call(
+            "fx.parameter.set",
+            document_id=document,
+            expected_revision=card["revision"],
+            operation_id="color",
+            fx_id=card["fx_id"],
+            parameter="color",
+            value=MOVIE_COLOR,
+        )
+        connected = call(
+            "fx.terminal.set",
+            document_id=document,
+            expected_revision=colored["revision"],
+            operation_id="connect",
+            fx_id=card["fx_id"],
+            enabled=True,
+        )
+        job = call(
+            "render.submit",
+            document_id=document,
+            expected_revision=connected["revision"],
+            operation_id="movie",
+            profile="opaque8-mp4",
+            start_frame=0,
+            end_frame=MOVIE_FRAMES - 1,
+            width=MOVIE_SIZE,
+            height=MOVIE_SIZE,
+        )
+        status = job
+        deadline = time.monotonic() + 120
+        while status["status"] not in {"completed", "failed", "canceled", "deadline_exceeded"}:
+            require(time.monotonic() < deadline, f"the movie job did not end: {status}")
+            time.sleep(0.2)
+            status = call("job.status", job_id=job["job_id"])
+        require(status["status"] == "completed", f"the movie job ended {status}")
+        artifacts = call("job.result", job_id=job["job_id"])["artifacts"]
+        require(len(artifacts) == 1, f"the job published {len(artifacts)} artifacts")
+        return artifacts[0]
+    finally:
+        session.close()
+
+
+def require_movie_reads_back(app: Path, home: Path, workspace: Path, movie: dict[str, Any]) -> int:
+    """Require the exported file to decode with the bundled programs: frames, size, container.
+
+    Args:
+        app: The installed application.
+        home: The person's temporary home folder.
+        workspace: The session's workspace.
+        movie: The artifact the job reported.
+
+    Returns:
+        The size of the file in bytes.
+    """
+    require(movie.get("container") == "mp4", f"the artifact is not an MP4: {movie}")
+    path = workspace / movie["workspace_relative_path"]
+    require(path.is_file() and path.stat().st_size > 0, f"no movie file at {path}")
+    env = environment(home, BARE_PATH)
+    folder = resources(app) / "ffmpeg"
+    probe = subprocess.run(
+        [str(folder / "ffprobe"), "-v", "error", "-count_frames", "-show_streams", "-of", "json"]
+        + [str(path)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    (stream,) = json.loads(probe.stdout)["streams"]
+    found = (stream["codec_type"], stream["width"], stream["height"], int(stream["nb_read_frames"]))
+    wanted = ("video", MOVIE_SIZE, MOVIE_SIZE, MOVIE_FRAMES)
+    require(found == wanted, f"the movie holds {found}, expected {wanted}")
+    decoded = subprocess.run(
+        [str(folder / "ffmpeg"), "-v", "error", "-i", str(path), "-f", "null", "-"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    require(
+        decoded.returncode == 0 and not decoded.stderr, f"ffmpeg cannot decode it: {decoded.stderr}"
+    )
+    return path.stat().st_size
+
+
+def case_bundled_ffmpeg(context: Context) -> dict[str, Any]:
+    """An installed archive with no FFmpeg of the person's own exports an MP4 with its own."""
+    if not MAC:
+        return {"skipped": "only the macOS archive carries ffmpeg; the Windows one does not"}
+    require(shutil.which("ffmpeg", path=BARE_PATH) is None, f"an ffmpeg is on {BARE_PATH}")
+    person = new_person(context.work, "ffmpeg", "ffmpeg")
+    app = unpack(context.archive, person.parent)
+    workspace = person.home / "movies"
+    workspace.mkdir()
+    try:
+        versions = require_bundled_programs(app, person.home)
+        movie = export_movie(app, person.home, workspace, context.work / "ffmpeg.log")
+        size = require_movie_reads_back(app, person.home, workspace, movie)
+    finally:
+        remove(person.parent.parent)
+    return {"programs": versions, "movie_bytes": size, "codec": movie.get("codec")}
+
+
 def case_location(context: Context, name: str, folder: str, read_only: bool) -> dict[str, Any]:
     """Install into one kind of folder, run the worker and the editor, and compare trees."""
     person = new_person(context.work, name, folder)
@@ -1058,6 +1273,7 @@ CASES: tuple[tuple[str, Callable[[Context], dict[str, Any]]], ...] = (
     ("uninstall_leaves_user_folder", case_uninstall),
     ("bridge_disabled", case_bridge_disabled),
     ("qt_virtual_keyboard_absent", case_qt_virtual_keyboard_absent),
+    ("bundled_ffmpeg", case_bundled_ffmpeg),
     ("diagnostic_bundle", case_diagnostic_bundle),
 )
 

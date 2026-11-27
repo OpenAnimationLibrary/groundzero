@@ -80,7 +80,9 @@ class Reply:
 class Session:
     """One MCP session with the installed adapter, over its standard input and output."""
 
-    def __init__(self, app: Path, home: Path, arguments: Sequence[str], log: Path) -> None:
+    def __init__(
+        self, app: Path, home: Path, arguments: Sequence[str], log: Path, path: str | None = None
+    ) -> None:
         """Start the installed adapter. The worker starts with the first call that needs it.
 
         Args:
@@ -88,6 +90,7 @@ class Session:
             home: The temporary home folder this person runs under.
             arguments: The adapter's launch options.
             log: Where the adapter's standard error is kept.
+            path: The person's PATH, when it is not the machine's own.
         """
         command = [str(node_program(app)), str(adapter(app) / "dist" / "cli.js"), *arguments]
         self.log = log
@@ -99,7 +102,7 @@ class Session:
         self.guard = threading.Lock()
         self.process = subprocess.Popen(
             command,
-            env=environment(home),
+            env=environment(home, path),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
