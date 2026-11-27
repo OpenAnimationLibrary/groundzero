@@ -1290,6 +1290,12 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME castshadow COMMAND castshadow_test)
     set_tests_properties(castshadow PROPERTIES TIMEOUT 120 LABELS regression)
+    # Free Distort and Cast Shadow give a transparent tile where no input lands
+    add_executable(freedistortempty_test stdfx/tests/freedistortempty_test.cpp)
+    target_link_libraries(freedistortempty_test PRIVATE tnzstdfx toonzlib tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME freedistortempty COMMAND freedistortempty_test)
+    set_tests_properties(freedistortempty PROPERTIES TIMEOUT 120 LABELS regression)
     # Tile in Camera Box mode tiles from the camera box on any tiling of a frame
     add_executable(tilecamerabox_test stdfx/tests/tilecamerabox_test.cpp)
     target_link_libraries(tilecamerabox_test PRIVATE tnzstdfx tnzbase tnzcore

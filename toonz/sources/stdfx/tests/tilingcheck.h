@@ -101,9 +101,12 @@ struct Tile {
 };
 
 // Computes fx on one tile, with a renderer of its own so no tile is served
-// from another's cached result
-inline TRaster32P computeTile(const TFxP& fx, const Frame& frame,
-                              const TPointD& pos, const TDimension& size) {
+// from another's cached result. The tile starts out transparent, or filled
+// with `background`: an effect that leaves the tile as it came shows it.
+inline TRaster32P computeTile(
+    const TFxP& fx, const Frame& frame, const TPointD& pos,
+    const TDimension& size,
+    const TPixel32& background = TPixel32::Transparent) {
   TRenderer renderer(1);
   unsigned long renderId = TRenderer::buildRenderId();
   renderer.install(renderId);
@@ -111,7 +114,7 @@ inline TRaster32P computeTile(const TFxP& fx, const Frame& frame,
   renderer.declareFrameStart(0);
 
   TRaster32P ras(size);
-  ras->clear();
+  ras->fill(background);
   TTile tile(ras, pos);
   TRasterFxP(fx)->compute(tile, 0, frame.info);
 

@@ -781,7 +781,12 @@ void FreeDistortBaseFx::doCompute(TTile &tile, double frame,
   // renders the input on the same pixel grid
   inRect = alignedToPixels(inRect * inBBox);
 
-  if (myIsEmpty(inRect)) return;
+  if (myIsEmpty(inRect)) {
+    // None of the input lands on this tile: it is transparent here. Returning
+    // with the tile as it came would leave whatever the raster held.
+    tileRas->clear();
+    return;
+  }
 
   double scale = ri.m_affine.a11;
 
