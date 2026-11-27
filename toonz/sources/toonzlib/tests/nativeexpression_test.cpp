@@ -4,9 +4,16 @@
 // function below pins one defect the editor and tcomposer had (the BUGS row ids
 // are named where a function starts), on a sheet or a curve built in memory.
 
+#include "tbasefx.h"
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
 #include "texpression.h"
+#include "tfx.h"
+#include "tfxparam.h"
+#include "tparamset.h"
+#include "tparser.h"
+#include "tunit.h"
+#include "toonz/fxdag.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
 #include "toonz/tstageobjecttree.h"
@@ -14,8 +21,10 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txsheet.h"
+#include "toonz/tcolumnfxset.h"
 
 #include <QCoreApplication>
+#include <QString>
 
 #include <cmath>
 #include <iostream>
@@ -216,6 +225,98 @@ void cycleFunctionStillReadsEarlierFrames() {
   curve->clearKeyframes();
 }
 
+// An effect with a curve (gain) and a color (tint, a set of four curves)
+class ReferenceProbeFx final : public TBaseRasterFx {
+  FX_DECLARATION(ReferenceProbeFx)
+  TRasterFxPort m_source;
+  TDoubleParamP m_gain;
+  TPixelParamP m_tint;
+
+public:
+  ReferenceProbeFx() : m_gain(2.0), m_tint(TPixel::White) {
+    addInputPort("Source", m_source);
+    bindParam(this, "gain", m_gain);
+    bindParam(this, "tint", m_tint);
+    // Expressions find a parameter by its translated name, which a test does
+    // not load; the label names it as it names plugin parameters
+    m_gain->setUILabel("gain");
+    m_tint->setUILabel("tint");
+  }
+
+  bool canHandle(const TRenderSettings &, double) override { return true; }
+  bool doGetBBox(double, TRectD &box, const TRenderSettings &) override {
+    box = TConsts::infiniteRectD;
+    return true;
+  }
+  void doCompute(TTile &, double, const TRenderSettings &) override {}
+};
+
+FX_IDENTIFIER(ReferenceProbeFx, "referenceProbeFx")
+
+// The value of a curve as an expression reads it: in the current unit
+double shown(TDoubleParam *curve, double frame) {
+  double value = curve->getValue(frame);
+  if (TMeasure *measure = curve->getMeasure())
+    if (const TUnit *unit = measure->getCurrentUnit())
+      value = unit->convertTo(value);
+  return value;
+}
+
+bool isCorrect(TSyntax::Parser &parser, const std::string &text) {
+  std::vector<TSyntax::SyntaxToken> tokens;
+  return parser.checkSyntax(tokens, text) == TSyntax::Parser::Correct;
+}
+
+// W6E-4: fx.<id>.<parameter> named a parameter that is no curve, such as a
+// color, and checkSyntax called it Correct, but the pattern pushed no node,
+// so `fx.<id>.tint + 1` took its left operand from an empty stack. A
+// reference now completes only where it names a curve: a double parameter,
+// or a leaf curve of a color, and it is a syntax error everywhere else.
+void fxReferenceNeedsACurve() {
+  TXsheet sheet;
+  TFxP fx = TFx::create("referenceProbeFx");
+  require(fx.getPointer() != nullptr, "the probe effect is not registered");
+  sheet.getFxDag()->assignUniqueId(fx.getPointer());
+  sheet.getFxDag()->getInternalFxs()->addFx(fx.getPointer());
+  const std::string id = "fx." + QString::fromStdWString(fx->getFxId()).toStdString();
+  auto *tint = dynamic_cast<TPixelParam *>(fx->getParams()->getParam("tint"));
+  require(tint != nullptr, "the probe effect has no tint");
+
+  const TSyntax::Grammar *grammar = sheet.getStageObjectTree()->getGrammar();
+  TSyntax::Parser parser(grammar);
+  TExpression expression;
+  expression.setGrammar(grammar);
+  TDoubleParam *curve = unitlessX(sheet, 0);
+
+  struct Valid {
+    std::string text;
+    double value;
+  };
+  TDoubleParam *red = tint->getRed().getPointer();
+  for (const Valid &valid :
+       {Valid{id + ".gain + 1", 3}, Valid{id + ".gain(3) * 2", 4},
+        Valid{id + ".tint.red + 1", shown(red, 0) + 1},
+        Valid{id + ".tint.Red(2) - 1", shown(red, 1) - 1}}) {
+    expression.setText(valid.text);
+    require(expression.isValid() && isCorrect(parser, valid.text),
+            "a reference to a curve was refused: " + valid.text + ": " +
+                expression.getError());
+    setExpression(curve, valid.text);
+    expectNear(curve->getValue(0), valid.value,
+               "a reference to a curve evaluated wrongly: " + valid.text);
+    curve->clearKeyframes();
+  }
+
+  for (const std::string &text :
+       {id + ".tint + 1", id + ".tint", id + ".tint(2) + 1", id, id + "(2)",
+        id + ".gain.red", "1 + " + id + ".tint", id + ".tint.alphabet"}) {
+    expression.setText(text);
+    require(!expression.isValid() && !isCorrect(parser, text),
+            "a reference that names no curve was accepted: " + text);
+  }
+  curve->clearKeyframes();
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -225,6 +326,7 @@ int main(int argc, char **argv) {
     referenceCycleDoesNotOverflowTheStack();
     cycleFunctionStillReadsEarlierFrames();
     trailingTokensAreRefused();
+    fxReferenceNeedsACurve();
     std::cout << "nativeexpression: PASS\n";
     return 0;
   } catch (const std::exception &error) {

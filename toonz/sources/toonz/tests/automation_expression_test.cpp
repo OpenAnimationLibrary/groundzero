@@ -343,9 +343,9 @@ void scanAgreesWithTheNativeParser() {
             << " of " << mutated << " mutated texts admitted; all agree\n";
 }
 
-// P-21: constructs the native parser accepts (trailing tokens, a zero pulse
-// length) or mishandles (fx references to non-double parameters) are
-// refused by the scan, which runs first.
+// P-21: constructs the scan refuses by name: trailing tokens and fx
+// references to non-double parameters, which the native parser now refuses as
+// well (W6E-3, W6E-4), and a zero pulse length, which it accepts.
 void scanRefusesWhatTheNativeParserMishandles() {
   const Sheet sheet;
   const char* const texts[] = {"1 2",

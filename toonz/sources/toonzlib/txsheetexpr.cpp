@@ -579,6 +579,25 @@ public:
     }
     return 0;
   }
+  // The curve the tokens name: a double parameter, or a double leaf of a
+  // parameter set (a color, a point). Null for anything else: a reference
+  // only completes where it names a curve, as every pattern that completes
+  // pushes exactly one node.
+  TDoubleParam *getChannel(const std::vector<Token> &tokens) const {
+    if (tokens.size() < 5) return nullptr;
+    TFx *fx = getFx(tokens[2]);
+    if (!fx) return nullptr;
+    TParam *param       = getParam(fx, tokens[4]);
+    TParamSet *paramSet = dynamic_cast<TParamSet *>(param);
+    if (!paramSet) return dynamic_cast<TDoubleParam *>(param);
+    if (tokens.size() < 7 || tokens[5].getText() != ".") return nullptr;
+    return dynamic_cast<TDoubleParam *>(getLeafParam(fx, paramSet, tokens[6]));
+  }
+  bool namesParamSet(const std::vector<Token> &previousTokens) const {
+    TFx *fx = getFx(previousTokens[2]);
+    return fx &&
+           dynamic_cast<TParamSet *>(getParam(fx, previousTokens[4])) != nullptr;
+  }
   std::string getFirstKeyword() const override { return "fx"; }
   bool expressionExpected(
       const std::vector<Token> &previousTokens) const override {
@@ -593,26 +612,31 @@ public:
     else if (i == 1)
       return s == ".";
     else if (i & 1) {
-      if (previousTokens[i - 2].getText() == "(")
-        return s == ")";
-      else
-        return s == "." || s == "(";
+      if (previousTokens[i - 2].getText() == "(") return s == ")";
+      // fx . id . parameter: a curve takes its frame, a set names a leaf
+      if (i == 3) return s == ".";
+      if (i == 5) return s == (namesParamSet(previousTokens) ? "." : "(");
+      // fx . id . set . leaf (
+      return i == 7 && s == "(";
     } else if (i == 2) {
       // nome fx
       return getFx(token) != 0;
     } else if (i == 4) {
       TFx *fx = getFx(previousTokens[2]);
       if (!fx) return false;
+      // A parameter that is neither a curve nor a set of curves has no value
+      // to read
       TParam *param = getParam(fx, token);
-      return !!param;
+      return dynamic_cast<TDoubleParam *>(param) != nullptr ||
+             dynamic_cast<TParamSet *>(param) != nullptr;
     } else if (i == 6) {
       TFx *fx = getFx(previousTokens[2]);
       if (!fx) return false;
-      TParam *param       = getParam(fx, previousTokens[4]);
-      TParamSet *paramSet = dynamic_cast<TParamSet *>(param);
+      TParamSet *paramSet =
+          dynamic_cast<TParamSet *>(getParam(fx, previousTokens[4]));
       if (!paramSet) return false;
-      TParam *leafParam = getLeafParam(fx, paramSet, token);
-      return !!param;
+      return dynamic_cast<TDoubleParam *>(getLeafParam(fx, paramSet, token)) !=
+             nullptr;
     } else
       return false;
   }
@@ -623,7 +647,8 @@ public:
   bool isComplete(const std::vector<Token> &previousTokens,
                   const Token &token) const override {
     int n = (int)previousTokens.size();
-    return n >= 2 && (n & 1) == 1 && previousTokens[n - 2].getText() != "(";
+    return n >= 2 && (n & 1) == 1 && previousTokens[n - 2].getText() != "(" &&
+           getChannel(previousTokens) != nullptr;
   }
   TSyntax::TokenType getTokenType(const std::vector<Token> &previousTokens,
                                   const Token &token) const override {
@@ -639,22 +664,7 @@ public:
             ? popNode(stack)
             : new VariableNode(calc, CalculatorNode::FRAME));
 
-    TFx *fx = getFx(tokens[2]);
-    if (!fx || tokenSize < 4) return;
-
-    TParamP param = getParam(fx, tokens[4]);
-    if (!param.getPointer()) return;
-
-    TDoubleParamP channel;
-    TParamSet *paramSet = dynamic_cast<TParamSet *>(param.getPointer());
-
-    if (paramSet && tokenSize > 6)
-      channel =
-          dynamic_cast<TDoubleParam *>(getLeafParam(fx, paramSet, tokens[6]));
-    else
-      channel = param;
-
-    if (channel.getPointer())
+    if (TDoubleParam *channel = getChannel(tokens))
       stack.push_back(
           new ParamCalculatorNode(calc, channel, std::move(frameNode)));
   }
