@@ -99,30 +99,6 @@ public:
 
 //===================================================================
 
-//
-// AlphaChecker controlla se, sulla base dei parametri, viene utilizzato
-// il canale di trasparenza (se la proprieta' booleana Alpha Channel esiste
-// e vale true, oppure la "Resolution" vale L"32 bits"
-//
-class AlphaChecker final : public TProperty::Visitor {
-  bool m_alphaEnabled;
-
-public:
-  AlphaChecker() : m_alphaEnabled(false) {}
-  bool isAlphaEnabled() const { return m_alphaEnabled; }
-
-  void visit(TDoubleProperty *p) override {}
-  void visit(TIntProperty *p) override {}
-  void visit(TBoolProperty *p) override {
-    if (p->getName() == "Alpha Channel") m_alphaEnabled = p->getValue();
-  }
-  void visit(TStringProperty *p) override {}
-  void visit(TEnumProperty *p) override {
-    if (p->getName() == "Resolution")
-      m_alphaEnabled = p->getValue() == L"32 bits";
-  }
-};
-
 //=============================================================================
 // RasterMovieGenerator ( animazioni raster)
 //-----------------------------------------------------------------------------
