@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_failure_cases import _fault_worker
@@ -131,6 +131,59 @@ def adapter_logs_are_bounded_and_say_what_happened(case: NativeAcceptance) -> No
         case.assertIn(expected, events)
     for failure in home.rglob("failures.log*"):
         case.assertLessEqual(failure.stat().st_size, FAILURE_LOG_BYTES, failure.name)
+
+
+CALL_FIELDS = {"t", "level", "event", "request_id", "tool", "duration_ms", "state", "error"}
+
+
+def _call_records(home: Path) -> list[dict[str, Any]]:
+    """The call records of the session log, in the order they were written."""
+    calls = []
+    for log in sorted(home.rglob("session-*.log*")):
+        for line in log.read_text(encoding="utf-8").splitlines():
+            record = json.loads(line)
+            if record["event"] == "call":
+                calls.append(record)
+    return calls
+
+
+@acceptance_case
+def adapter_log_records_each_call_by_request_without_what_it_carried(
+    case: NativeAcceptance,
+) -> None:
+    """Behind the adapter each tool call leaves one record that names its request, the tool,
+    how long it took, how it ended and the error code, and holds nothing the call carried."""
+    if not case.through_sdk:
+        case.skipTest("the adapter keeps no log when the worker is driven directly")
+    home = _private_home(case)
+    _start_private_session(case, home)
+    planted = " ".join(INPUT_SECRETS.values())
+    document = case.create(f"Scene {planted}")
+    case.worker.call("column.create", case.write_params(document, {"name": planted}))
+    case.worker.call("scene.open", {"path": planted})
+    case.worker.call("no.such.tool", {"value": planted})
+    case.worker.close()
+    calls = _call_records(home)
+    for record in calls:
+        case.assertEqual(set(record), CALL_FIELDS, record)
+        case.assertIn(record["state"], {"ok", "error", "cancelled"}, record)
+        case.assertIsInstance(record["duration_ms"], int, record)
+        case.assertGreaterEqual(record["duration_ms"], 0, record)
+        case.assertEqual(record["error"] is None, record["state"] == "ok", record)
+    case.assertEqual(len({record["request_id"] for record in calls}), len(calls), "request ids")
+    by_tool = {(record["tool"], record["state"], record["error"]) for record in calls}
+    case.assertIn(("scene.create", "ok", None), by_tool)
+    case.assertIn(("column.create", "ok", None), by_tool)
+    case.assertTrue(
+        any(tool == "scene.open" and state == "error" and error for tool, state, error in by_tool),
+        f"the refused scene.open left no failed call record: {sorted(by_tool, key=str)}",
+    )
+    case.assertIn(("(unknown)", "error", "UNKNOWN_TOOL"), by_tool)
+    written = json.dumps(calls, ensure_ascii=False)
+    everything = {**ENVIRONMENT_SECRETS, "home name": HOME_NAME}
+    everything |= {f"planted {name}": text for name, text in INPUT_SECRETS.items()}
+    case.assertEqual(_scan("the call records", written, everything), [])
+    case.assertNotIn("no.such.tool", written)
 
 
 @acceptance_case

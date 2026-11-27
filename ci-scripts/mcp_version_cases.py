@@ -5,7 +5,11 @@ with a declared error and a message that names the versions, never read as the v
 build knows. One case for each field the worker reads from a file:
 
   scene file `<tnz version>`        newer, unreadable          invalid_scene (cause)
-  project file `<version>`          newer                      invalid_project (cause)
+  Library template scene            newer, unreadable          invalid_library_item (cause)
+  project file `<version>`          newer                      invalid_project (cause), and
+                                                               flagged by project.list
+  Library item sidecar `version`    newer, unreadable          invalid_library_item (reason);
+                                                               library.list flags it
   package `manifest.json` version   other than 1               invalid_package (reason)
   journal `FORMAT` version          unknown (newer: journal    journal_unavailable (reason)
                                     cases)
@@ -31,8 +35,11 @@ from typing import TYPE_CHECKING, Any
 from mcp_case import acceptance_case
 from mcp_corpus_compare import CORPUS
 from mcp_journal_cases import SCENE, created_scene, journal_directory, restart
+from mcp_library_cases import _build_library, _package_scene
+from mcp_library_write_cases import character, library_root, publish_new, writer
 from mcp_recovery_cases import COMPLETE, _copy, _list
 from mcp_scene_access_cases import _op, discard, host_processes, open_scene, project_id
+from mcp_studio_palette_cases import call, refuse, shared_worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -336,3 +343,136 @@ def a_level_file_of_an_unsupported_format_version_fails_its_level_and_says_so(
     case.assertEqual(len(rows), 1, palette["content"])
     case.assertIn("newer version of its format (72.0)", rows[0]["detail"])
     discard(case, case.worker, palette["document_id"])
+
+
+def _listed_project(case: NativeAcceptance, name: str) -> dict[str, Any]:
+    rows = call(case, case.worker, "project.list", {"limit": 64})["projects"]
+    return next(row for row in rows if row["name"] == name)
+
+
+@acceptance_case
+def a_project_of_a_newer_version_is_flagged_by_the_listing_and_refused_by_inspect(
+    case: NativeAcceptance,
+) -> None:
+    """project.list reports the version a project file states and flags a newer one as
+    newer_version; project.inspect refuses it as invalid_project naming both versions.
+
+    A project stamped 70.1 and older lists as ok with its version and inspects normally, so the
+    refusals are the version's.
+    """
+    name = "png_pan"
+    project = _install(case, name) / f"{name}_otprj.xml"
+    original = project.read_text(encoding="utf-8")
+    for major, minor in ((70, 2), (71, 0), (80, 0)):
+        stamped = PROJECT_STAMP.sub(rf"\g<1>{major} {minor}\g<2>", original, count=1)
+        project.write_text(stamped, encoding="utf-8")
+        row = _listed_project(case, name)
+        case.assertEqual((row["status"], row["version"]), ("newer_version", f"{major}.{minor}"))
+        details = refuse(
+            case,
+            case.worker,
+            "project.inspect",
+            {"project_id": row["project_id"]},
+            "invalid_project",
+        )
+        case.assertEqual(details["cause"], "newer_version", details)
+        case.assertEqual(details["project_version"], f"{major}.{minor}", details)
+        case.assertEqual(details["supported_version"], PROJECT_VERSION, details)
+    for major, minor in ((70, 1), (70, 0), (60, 3)):
+        stamped = PROJECT_STAMP.sub(rf"\g<1>{major} {minor}\g<2>", original, count=1)
+        project.write_text(stamped, encoding="utf-8")
+        row = _listed_project(case, name)
+        case.assertEqual((row["status"], row["version"]), ("ok", f"{major}.{minor}"))
+        inspected = call(case, case.worker, "project.inspect", {"project_id": row["project_id"]})
+        case.assertEqual(inspected["version"], f"{major}.{minor}", inspected)
+
+
+@acceptance_case
+def a_library_template_scene_of_a_newer_version_is_refused(case: NativeAcceptance) -> None:
+    """library.inspect of a template stamped newer than 71.1, or with a stamp that is no
+    version, is refused as invalid_library_item naming the version; the same scene stamped
+    71.1 inspects.
+
+    The template is parsed in a helper, so the refusal is the helper's, passed on with its cause
+    and versions.
+    """
+    library = case.directory / "library"
+    _build_library(case, _package_scene(case), library)
+    scene = (library / "templates" / "Rig.tnz").read_text(encoding="utf-8")
+    for name, stamp in (("Newer", "72.0"), ("Garbled", "seventy")):
+        stamped = STAMP.sub(f' version="{stamp}"', scene, count=1)
+        (library / "templates" / f"{name}.tnz").write_text(stamped, encoding="utf-8")
+    worker = shared_worker(case, {"library": library})
+    call(case, worker, "library.inspect", {"kind": "template", "name": "Rig"})
+    newer = worker.call("library.inspect", {"kind": "template", "name": "Newer"})["error"]
+    case.assertEqual(newer["code"], "invalid_library_item", newer)
+    case.assertEqual(newer["details"]["cause"], "newer_version", newer)
+    case.assertEqual(newer["details"]["scene_version"], "72.0", newer)
+    case.assertEqual(newer["details"]["supported_version"], SCENE_VERSION, newer)
+    case.assertIn("72.0", newer["message"])
+    garbled = refuse(
+        case,
+        worker,
+        "library.inspect",
+        {"kind": "template", "name": "Garbled"},
+        "invalid_library_item",
+    )
+    case.assertEqual(garbled["cause"], "unknown_version", garbled)
+    case.assertEqual(garbled["scene_version"], "seventy", garbled)
+
+
+def _versioned_sidecar(name: str, version: str | None) -> str:
+    attribute = "" if version is None else f' version="{version}"'
+    return (
+        f'<?xml version="1.0"?><libraryItem{attribute}><id>{name}-id</id>'
+        "<revision>1</revision><kind>rig</kind><sourceScene>Shot</sourceScene></libraryItem>"
+    )
+
+
+@acceptance_case
+def a_library_sidecar_of_a_newer_version_is_flagged_and_refuses_writes(
+    case: NativeAcceptance,
+) -> None:
+    """library.list flags a sidecar newer than 1.0, or with no readable version, as
+    unsupported_version and reads 1 and 1.0; a write that needs the item refuses it as
+    invalid_library_item naming the version and changes nothing.
+
+    The editor reads the same sidecar as before, so the item's files are left as they were.
+    """
+    library = case.directory / "library"
+    _build_library(case, _package_scene(case), library)
+    templates = library / "templates"
+    scene = (templates / "Rig.tnz").read_text(encoding="utf-8")
+    versions = {"Same": "1.0", "Newer": "2", "Minor": "1.1", "Garbled": "abc", "Bare": None}
+    for name, version in versions.items():
+        (templates / f"{name}.tnz").write_text(scene, encoding="utf-8")
+        (templates / f"{name}.libinfo").write_text(_versioned_sidecar(name, version))
+    worker = shared_worker(case, {"library": library})
+    rows = call(case, worker, "library.list", {"kind": "template"})["items"]
+    statuses = {row["name"]: row["identity"]["status"] for row in rows if row["name"] in versions}
+    expected = {name: "unsupported_version" for name in versions}
+    expected["Same"] = "recorded"
+    case.assertEqual(statuses, expected)
+    root = library_root(case)
+    writer(case, root)
+    published = publish_new(case, character(case))
+    sidecar = root / "templates" / f"{published['name']}.libinfo"
+    text = sidecar.read_text(encoding="utf-8")
+    case.assertIn('version="1"', text)
+    sidecar.write_text(text.replace('version="1"', 'version="2"', 1), encoding="utf-8")
+    request = {
+        "operation": "library.delete",
+        "name": published["name"],
+        "expected_file_revision": published["file_revision"],
+        "on_known_consumers": "reject",
+    }
+    error = case.failure("library.preview", {"request": request})
+    case.assertEqual(error["code"], "invalid_library_item", error)
+    case.assertEqual(error["details"]["reason"], "newer_version", error)
+    case.assertEqual(error["details"]["sidecar_version"], "2.0", error)
+    case.assertEqual(error["details"]["supported_version"], "1.0", error)
+    case.assertIn("2.0", error["message"])
+    case.assertTrue((root / "templates" / f"{published['name']}.tnz").is_file())
+    case.assertEqual(
+        sidecar.read_text(encoding="utf-8"), text.replace('version="1"', 'version="2"', 1)
+    )

@@ -120,3 +120,62 @@ test("a child that floods standard error is passed on to a bound and logged to a
   const dropped = (await Promise.all(logs.map((name) => records(directory, name)))).flat();
   expect(dropped.some((record) => record["event"] === "stderr.dropped")).toBe(true);
 });
+
+test("a call record names the request, tool, duration, state and error category", async () => {
+  const { directory, diagnostics } = await session();
+  diagnostics.call({ requestId: 7, tool: "scene.create", durationMs: 12, state: "ok" });
+  diagnostics.call({
+    requestId: "req-8",
+    tool: "scene.save",
+    durationMs: 3,
+    state: "error",
+    errorCategory: "REVISION_CONFLICT",
+  });
+  diagnostics.log.close();
+  const calls = (await records(directory, await sessionFile(directory))).filter(
+    (record) => record["event"] === "call",
+  );
+  expect(calls).toMatchObject([
+    {
+      level: "info",
+      request_id: "7",
+      tool: "scene.create",
+      duration_ms: 12,
+      state: "ok",
+      error: null,
+    },
+    {
+      request_id: "req-8",
+      tool: "scene.save",
+      duration_ms: 3,
+      state: "error",
+      error: "REVISION_CONFLICT",
+    },
+  ]);
+  expect(Object.keys(calls[0] as object).sort()).toEqual(
+    ["duration_ms", "error", "event", "level", "request_id", "state", "t", "tool"].sort(),
+  );
+});
+
+test("a request id is clipped and redacted, and a flood of calls stays within the log bound", async () => {
+  const { directory, diagnostics } = await session();
+  for (let id = 0; id < 8000; id += 1) {
+    diagnostics.call({ requestId: id, tool: "scene.create", durationMs: id, state: "ok" });
+  }
+  diagnostics.call({
+    requestId: `token=abc123secretvalue${"x".repeat(500)}`,
+    tool: "scene.create",
+    durationMs: 1,
+    state: "ok",
+  });
+  diagnostics.log.close();
+  const names = (await readdir(directory)).filter((name) => SESSION_LOG.test(name));
+  expect(names).toHaveLength(2);
+  for (const name of names) {
+    expect((await stat(join(directory, name))).size).toBeLessThanOrEqual(SESSION_LOG_BYTES);
+  }
+  const newest = await readFile(join(directory, await sessionFile(directory)), "utf8");
+  expect(newest).toContain('"request_id":"7999"');
+  expect(newest).toContain('"request_id":"token=[secret]"');
+  expect(newest).not.toContain("abc123secretvalue");
+});

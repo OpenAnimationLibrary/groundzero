@@ -27,6 +27,15 @@ they were rewritten from does. Each scene names that scene (`twin`); its baselin
 at the close, from the batch renderer of the build, with `mcp_corpus_build.py baselines
 --corpus old`, and the corpus check holds them to the twin's baselines frame by frame, so a
 recording cannot take a defect of an old form in as the expected picture.
+
+What is genuine. The repository does hold vector drawings that older releases saved: the PLI
+files of `stuff/library` (custom styles and vector brushes) carry the file versions 5.5, 6.4, 6.6
+and 71.0. One of each version is placed, byte for byte, as the only level of a scene made from the
+corpus scene `holds_blanks` (`GENUINE`); the scene around the drawing is written today, the
+drawing is not. Their baselines are recorded at the close the same way, and no twin exists to hold
+them to, so what the recording shows is what the build draws from a file an older release made.
+The manifest names each source file and its digest, and the generator refuses a source whose
+version is not the one stated.
 """
 
 from __future__ import annotations
@@ -49,10 +58,20 @@ from mcp_corpus_compare import (
     dump_manifest,
     load_manifest,
     scene_files,
+    sha256_file,
 )
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 LICENCE = "BSD-3-Clause, the licence of this repository (LICENSE.txt)"
+REPOSITORY = Path(__file__).resolve().parents[1]
+GENUINE_LICENCE = (
+    f"{LICENCE}; the PLI files of stuff/library/custom styles and stuff/library/vector brushes "
+    "are not among the exceptions it lists"
+)
+GENUINE_BASE = "holds_blanks"
+# The tag that starts a drawing in a PLI file (`PliTag::IMAGE_BEGIN_GOBJ`).
+IMAGE_BEGIN = 22
+CELLS = re.compile(r"<cells>.*?</cells>", re.DOTALL)
 CURRENT_HEADER = re.compile(r'^<tnz framecount="(\d+)" version="71\.1">', re.MULTILINE)
 GENERATOR = re.compile(r'  <generator>\n    "OpenToonz 1\.8"\n  </generator>\n')
 FIRST_INFO = '<info dpix="120.000000" dpiy="120.000000"/>'
@@ -60,6 +79,7 @@ CASES = "mcp_corpus_old_cases.py"
 COMPARED = (
     "old_corpus_scenes_open_read_only_render_and_match_their_baselines",
     "old_corpus_baselines_are_reproduced_by_this_builds_batch_renderer",
+    "old_corpus_genuine_pli_levels_are_the_repositorys_files_and_read_with_their_drawings",
     "old_scene_saved_with_the_bridge_disabled_gives_the_files_of_the_batch_tools",
 )
 
@@ -142,6 +162,49 @@ SCENES = (
 )
 
 
+@dataclass(frozen=True)
+class GenuineLevel:
+    """One vector drawing an older release saved, placed unchanged in a scene of today."""
+
+    name: str
+    source: str
+    version: tuple[int, int]
+    frames: tuple[int, ...]
+    note: str
+
+
+GENUINE = (
+    GenuineLevel(
+        "pli_v5_5_custom_style",
+        "stuff/library/custom styles/pare2.pli",
+        (5, 5),
+        (1, 2),
+        "a custom style of the oldest file version the reader still reads, two drawings",
+    ),
+    GenuineLevel(
+        "pli_v6_4_vector_brush",
+        "stuff/library/vector brushes/toonz vector brushes/thickening.pli",
+        (6, 4),
+        (1,),
+        "a Toonz vector brush saved as file version 6.4",
+    ),
+    GenuineLevel(
+        "pli_v6_6_vector_brush",
+        "stuff/library/vector brushes/toonz vector brushes/buttonhole.pli",
+        (6, 6),
+        (1,),
+        "a Toonz vector brush saved as file version 6.6, which adds the drawing's letter suffix",
+    ),
+    GenuineLevel(
+        "pli_v71_0_vector_brush",
+        "stuff/library/vector brushes/ink regular taper.pli",
+        (71, 0),
+        (1,),
+        "an OpenToonz vector brush saved as file version 71.0",
+    ),
+)
+
+
 def _chunk(kind: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
@@ -203,6 +266,146 @@ def write_project(spec: OldScene, root: Path) -> None:
     scene.write_bytes(text.encode("utf-8"))
     if spec.translucent_png:
         (target / "drawings" / "level-0.0001.png").write_bytes(translucent_png())
+
+
+def pli_version(data: bytes) -> tuple[int, int]:
+    """The file version a PLI states: the two bytes after its `PLIM` magic."""
+    if data[:4] != b"PLIM":
+        raise SystemExit("not a PLI file: it does not start with PLIM")
+    return data[4], data[5]
+
+
+def _tag_header(data: bytes, offset: int) -> tuple[int, int, int]:
+    """The type of the tag at `offset`, the length of its data and the offset where that starts.
+
+    The type is the low bits of the first byte, or of a 16-bit word after a 0xFF byte; the top
+    two bits say whether the length takes none, one, two or four bytes (`readTagHeader`).
+    """
+    first = data[offset]
+    if first == 0xFF:
+        (word,) = struct.unpack_from("<H", data, offset + 1)
+        kind, size_class, offset = word & 0x3FFF, word >> 14, offset + 3
+    else:
+        kind, size_class, offset = first & 0x3F, first >> 6, offset + 1
+    layout = {0: "", 1: "<B", 2: "<H", 3: "<I"}[size_class]
+    if not layout:
+        return kind, 0, offset
+    (length,) = struct.unpack_from(layout, data, offset)
+    return kind, length, offset + struct.calcsize(layout)
+
+
+def _first_tag(data: bytes) -> int:
+    """The offset of a PLI file's first tag: after the magic, the version, the creator, the file
+    length, the frame count and the autoclose bytes (`ParsedPliImp::loadInfo`)."""
+    version = pli_version(data)
+    offset = 6
+    if version >= (5, 8):
+        (size,) = struct.unpack_from("<H", data, offset)
+        offset += 2 + size
+    offset += 4 + 2
+    if version < (5, 7):
+        offset += 1
+    if version >= (6, 5):
+        offset += 1
+    return offset + 2
+
+
+def pli_frames(data: bytes) -> list[int]:
+    """The drawing numbers a PLI file holds, read from its tags as the reader reads them."""
+    major, minor = pli_version(data)
+    try:
+        offset, frames = _first_tag(data), []
+        while True:
+            kind, length, offset = _tag_header(data, offset)
+            if kind == 0:
+                return frames
+            if kind != IMAGE_BEGIN:
+                offset += length
+                continue
+            (number,) = struct.unpack_from("<H", data, offset)
+            offset += 2
+            if major >= 150:
+                (size,) = struct.unpack_from("<I", data, offset)
+                offset += 4 + size
+            else:
+                offset += (1 if (major, minor) >= (6, 6) else 0) + length - 2
+            frames.append(number)
+    except (IndexError, struct.error) as error:
+        raise SystemExit(f"a PLI file whose tags end too soon: {error}") from error
+
+
+def _source_bytes(spec: GenuineLevel) -> bytes:
+    """The repository file of a genuine level, which must be what the spec says it is."""
+    data = (REPOSITORY / spec.source).read_bytes()
+    if pli_version(data) != spec.version:
+        raise SystemExit(f"{spec.source} is PLI {pli_version(data)}, not {spec.version}")
+    if pli_frames(data) != list(spec.frames):
+        raise SystemExit(f"{spec.source} holds drawings {pli_frames(data)}, not {spec.frames}")
+    return data
+
+
+def genuine_cells(frames: tuple[int, ...]) -> list[tuple[int, int, int]]:
+    """Rows 0 to 5 shared out among the drawings, each held for as long as the others: start,
+    length and drawing number."""
+    length = 6 // len(frames)
+    return [(index * length, length, frame) for index, frame in enumerate(frames)]
+
+
+def genuine_scene(text: str, spec: GenuineLevel) -> str:
+    """The base scene with its one level exposed as the genuine drawings are numbered."""
+    rows = "".join(
+        f"          <cell>\n            {start} {length} <level id='1'/>{frame:04d} 0 \n"
+        "          </cell>\n"
+        for start, length, frame in genuine_cells(spec.frames)
+    )
+    if len(CELLS.findall(text)) != 1:
+        raise SystemExit(f"{GENUINE_BASE}: not the one column this tool rewrites")
+    return CELLS.sub(lambda _match: f"<cells>\n{rows}          </cells>", text, count=1)
+
+
+def write_genuine(spec: GenuineLevel, root: Path) -> None:
+    """Write one genuine level's project: the base project with its level replaced."""
+    source, target = CORPUS / GENUINE_BASE, root / spec.name
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(source, target)
+    (target / f"{GENUINE_BASE}_otprj.xml").rename(target / f"{spec.name}_otprj.xml")
+    scene = target / "scenes" / "shot.tnz"
+    scene.write_bytes(genuine_scene(scene.read_bytes().decode("utf-8"), spec).encode("utf-8"))
+    (target / "drawings" / "level-0.pli").write_bytes(_source_bytes(spec))
+
+
+def _genuine_entry(spec: GenuineLevel, root: Path, current: dict[str, Any]) -> dict[str, Any]:
+    base = current["scenes"][GENUINE_BASE]
+    files = scene_files(root, spec.name)
+    major, minor = spec.version
+    return {
+        "baseline": {"files": {}, "rendered_from": None},
+        "bypassed": [],
+        "description": f"One vector level, the genuine PLI {major}.{minor} file {spec.source} "
+        f"(drawings {', '.join(str(frame) for frame in spec.frames)}) held across the six "
+        f"frames; {spec.note}. No probe names a pixel: where the drawing falls in the 32 by 32 "
+        "camera is read from the recording",
+        "effects": [],
+        "expected": {"levels": 1},
+        "files": files,
+        "origin": {
+            "kind": "genuine_pli",
+            "licence": GENUINE_LICENCE,
+            "source_file": spec.source,
+            "source_sha256": sha256_file(REPOSITORY / spec.source),
+            "pli_version": f"{major}.{minor}",
+            "frames": list(spec.frames),
+            "rewritten_from": f"fixtures/corpus/{GENUINE_BASE}",
+            "root_tag": "tnz",
+            "scene_version": "71.1",
+            "generator": "OpenToonz 1.8",
+            "premultiply_option": False,
+        },
+        "policy": base["policy"],
+        "probes": [],
+        "read_only_render": base["read_only_render"],
+        "scene_sha256": digest(files),
+    }
 
 
 def _scene_entry(spec: OldScene, root: Path, current: dict[str, Any]) -> dict[str, Any]:
@@ -272,10 +475,15 @@ def build_manifest(root: Path) -> dict[str, Any]:
             "note": "Corpus scenes rewritten by ci-scripts/mcp_corpus_old_build.py into forms "
             "older releases saved and the loaders still read. No scene saved by an older release "
             "exists in the repository and none may be downloaded: these are rewrites, not "
-            "scenes an older release made. Baselines are recorded from the batch renderer of "
-            "the build and held to the twin's baselines.",
+            "scenes an older release made. The four pli_* scenes hold, unchanged, a vector "
+            "drawing an older release did save (a PLI file of stuff/library, each scene's origin "
+            "names it and its digest) in a scene written today. Baselines are recorded from the "
+            "batch renderer of the build and held to the twin's baselines where a twin exists.",
         },
-        "scenes": {spec.name: _scene_entry(spec, root, current) for spec in SCENES},
+        "scenes": {
+            **{spec.name: _scene_entry(spec, root, current) for spec in SCENES},
+            **{spec.name: _genuine_entry(spec, root, current) for spec in GENUINE},
+        },
         "schema_version": 1,
     }
 
@@ -288,21 +496,31 @@ def write_scenes(root: Path = CORPUS_OLD) -> None:
     root.mkdir(parents=True, exist_ok=True)
     for spec in SCENES:
         write_project(spec, root)
+    for level in GENUINE:
+        write_genuine(level, root)
     manifest.write_bytes(dump_manifest(build_manifest(root)).encode("utf-8"))
+
+
+def _differences(name: str, made_in: Path, kept_in: Path) -> list[str]:
+    made, kept = scene_files(made_in, name), scene_files(kept_in, name)
+    return [
+        f"{name}/{path} is not what mcp_corpus_old_build.py writes"
+        for path in sorted(set(made) | set(kept))
+        if made.get(path) != kept.get(path)
+    ]
 
 
 def check_projects(root: Path = CORPUS_OLD) -> list[str]:
     """Say where the committed projects differ from what `write_projects` writes."""
-    found = []
+    found: list[str] = []
     with tempfile.TemporaryDirectory() as scratch:
+        folder = Path(scratch)
         for spec in SCENES:
-            write_project(spec, Path(scratch))
-            made, kept = scene_files(Path(scratch), spec.name), scene_files(root, spec.name)
-            found += [
-                f"{spec.name}/{path} is not what mcp_corpus_old_build.py writes"
-                for path in sorted(set(made) | set(kept))
-                if made.get(path) != kept.get(path)
-            ]
+            write_project(spec, folder)
+            found += _differences(spec.name, folder, root)
+        for level in GENUINE:
+            write_genuine(level, folder)
+            found += _differences(level.name, folder, root)
     return found
 
 

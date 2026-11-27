@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ADAPTER_ERRORS, ERROR_ENVELOPE, outputSchema, sessionEffects } from "#mcp/declarations";
 import { WorkerError } from "#mcp/errors";
 import { createLiveServer, createServer } from "#mcp/server";
+import type { NativeApi } from "#mcp/server";
 import { TOOLSET_TOOLS } from "#mcp/toolsets";
 
 const tool = {
@@ -49,6 +50,8 @@ const declared = {
 };
 
 const closers: (() => Promise<void>)[] = [];
+// Holds a call named "slow" until a test lets it go.
+const slow = { promise: Promise.resolve(), release: () => {} };
 const liveBuild = {
   application: "groundzero" as const,
   version: "1.8",
@@ -109,7 +112,7 @@ function workerDeclarations(names: string[]) {
   return { tools: names.map((name) => ({ name, toolset: "core", inputSchema, ...declared })) };
 }
 
-async function session(strict = false) {
+async function session(strict = false, api: Partial<NativeApi> = {}) {
   const request = vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
     if (method === "automation.capabilities") {
       return {
@@ -123,14 +126,19 @@ async function session(strict = false) {
       };
     }
     if (method === "tool.describe") return workerDeclarations(params["names"] as string[]);
+    if (params["name"] === "explode") throw new WorkerError("REVISION_CONFLICT", "stale");
+    if (params["name"] === "slow") await slow.promise;
     return { name: params["name"], revision: "next" };
   });
   const close = vi.fn();
-  const client = await connected(createServer({ request, close }, ["core"], () => {}, strict));
+  const client = await connected(
+    createServer({ request, close, ...api }, ["core"], () => {}, strict),
+  );
   return { client, request, close };
 }
 
 afterEach(async () => {
+  slow.release();
   for (const close of closers.splice(0)) await close();
 });
 
@@ -562,4 +570,54 @@ test("accepts a live catalog that adds known live tools to the core", async () =
   const names = (await client.listTools()).tools.map((entry) => entry.name);
   expect(names).toContain("live.history.undo");
   expect(names).toContain("live.history.redo");
+});
+
+const SENTINEL = "gzq-argument-sentinel-7d1f";
+
+function writeCall(name: string, extra: Record<string, unknown> = {}) {
+  const arguments_ = { name, operation_id: "op-1", expected_revision: "r1", ...extra };
+  return { name: tool.name, arguments: arguments_ };
+}
+
+test("tells its recorder how each call ended: the tool and the error code, no arguments", async () => {
+  const recordCall = vi.fn();
+  const { client } = await session(false, { recordCall });
+  await client.callTool(writeCall(SENTINEL));
+  await client.callTool(writeCall("explode"));
+  await client.callTool(writeCall("Shot", { note: SENTINEL }));
+  await client.callTool({ name: `no.such.${SENTINEL}`, arguments: {} });
+  const records = recordCall.mock.calls.map(([record]) => record as Record<string, unknown>);
+  expect(
+    records.map((record) => [record["tool"], record["state"], record["errorCategory"]]),
+  ).toEqual([
+    [tool.name, "ok", undefined],
+    [tool.name, "error", "REVISION_CONFLICT"],
+    [tool.name, "error", "INVALID_ARGUMENTS"],
+    ["(unknown)", "error", "UNKNOWN_TOOL"],
+  ]);
+  expect(new Set(records.map((record) => record["requestId"])).size).toBe(records.length);
+  for (const record of records) {
+    expect(record["durationMs"]).toBeGreaterThanOrEqual(0);
+    expect(JSON.stringify(record)).not.toContain(SENTINEL);
+  }
+});
+
+test("a call whose request was cancelled is recorded as cancelled", async () => {
+  const recordCall = vi.fn();
+  const { client } = await session(false, { recordCall });
+  slow.promise = new Promise<void>((resolve) => {
+    slow.release = resolve;
+  });
+  const cancel = new AbortController();
+  const answered = client.callTool(writeCall("slow"), { signal: cancel.signal });
+  const refused = expect(answered).rejects.toBeDefined();
+  // Let the call reach the worker, then let the cancellation reach the server before the
+  // worker answers.
+  await new Promise((resolve) => setImmediate(resolve));
+  cancel.abort();
+  await new Promise((resolve) => setImmediate(resolve));
+  slow.release();
+  await refused;
+  await vi.waitFor(() => expect(recordCall).toHaveBeenCalledTimes(1));
+  expect(recordCall.mock.calls[0]?.[0]).toMatchObject({ tool: tool.name, state: "cancelled" });
 });

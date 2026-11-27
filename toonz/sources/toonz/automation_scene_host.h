@@ -271,8 +271,19 @@ QJsonArray sceneInventoryOperations();
 QJsonValue executeSceneInventory(Context& context, const QString& method,
                                  const QJsonObject& params);
 
+// Refuse a scene file saved by a newer build, or stamped with no version this
+// build reads, before any native parser sees it.
+//
+// Throws:
+//   Error: invalid_scene with details.cause newer_version or unknown_version,
+//   the file's version and the newest this build reads. A file that is no
+//   scene is left to the native parser.
+void requireReadableSceneVersion(const QString& file);
+
 // Parse-helper side of a project file: name, version, path rules, folders
-// as coded and decoded against the project folder, and scene defaults.
+// as coded and decoded against the project folder, and scene defaults. A
+// project saved by a newer build is refused as invalid_project with
+// details.cause newer_version.
 QJsonObject nativeProjectSummary(const QString& projectFile);
 // project.inspect with a project_id this worker issued.
 QJsonValue inspectGrantedProject(Context& context, const QString& projectId);

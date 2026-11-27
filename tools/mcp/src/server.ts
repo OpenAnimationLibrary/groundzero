@@ -13,7 +13,8 @@ import {
   successValidator,
 } from "#mcp/declarations";
 import type { Validator } from "#mcp/declarations";
-import { WorkerError, errorResult, isObject } from "#mcp/errors";
+import type { CallRecord, CallState } from "#mcp/diagnostics";
+import { WorkerError, errorCode, errorResult, isObject } from "#mcp/errors";
 import { boundedResult, toolResult } from "#mcp/results";
 import { JobLedger } from "#mcp/jobs-ledger";
 import type { WorkerLoss } from "#mcp/jobs-ledger";
@@ -33,6 +34,8 @@ export interface NativeApi {
   /** The release record this adapter was packaged with, read when the native side is first
    * used; it yields undefined for a source checkout, which has none. */
   releaseCheck?: ReleaseReader;
+  /** Told how each tool call ended, for the adapter's diagnostic log. */
+  recordCall?: ((record: CallRecord) => void) | undefined;
 }
 
 interface NativeTool extends Tool {
@@ -291,6 +294,7 @@ class DiscoverSession implements NativeApi {
     private readonly changed: () => Promise<void>,
     private readonly toolsets: string[],
     private readonly readRelease?: ReleaseReader,
+    readonly recordCall?: (record: CallRecord) => void,
   ) {
     this.catalog = liveCatalog([UNATTACHED_STATUS, ATTACH_TOOL], toolsets);
   }
@@ -370,6 +374,7 @@ export interface LiveConnectionLike {
  *   toolsets: Toolsets listed besides core; "all" lists every live tool.
  *   releaseCheck: Reads the release record of a packaged adapter; an editor whose build is not
  *     that release is refused at attach.
+ *   recordCall: Told how each tool call ended, for the adapter's diagnostic log.
  * Returns:
  *   An MCP server that announces its new catalog after each attach.
  */
@@ -378,12 +383,13 @@ export async function createDiscoverServer(
   strict = false,
   toolsets: string[] = ["all"],
   releaseCheck?: ReleaseReader,
+  recordCall?: (record: CallRecord) => void,
 ): Promise<Server> {
   let server: Server | undefined;
   const changed = async () => {
     await server?.sendToolListChanged().catch(() => undefined);
   };
-  const session = new DiscoverSession(launch, changed, toolsets, releaseCheck);
+  const session = new DiscoverSession(launch, changed, toolsets, releaseCheck, recordCall);
   try {
     await session.attach();
   } catch (error) {
@@ -551,6 +557,7 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
     return { tools: state.visible().map((tool) => briefListing(listed(tool))) };
   });
   server.setRequestHandler("tools/call", async (request, context) => {
+    const account: CallAccount = { started: performance.now(), tool: UNKNOWN_TOOL };
     let result: CallToolResult;
     try {
       boundedResult({ content: [] }, context.mcpReq.id);
@@ -558,6 +565,7 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
       const name = request.params.name;
       const compiled = validators.get(name);
       if (!compiled) throw new WorkerError("UNKNOWN_TOOL", `Unknown tool: ${name}`);
+      account.tool = name;
       toolsets.requireEnabled(name);
       const args = await validArguments(compiled.input, request.params.arguments ?? {});
       const call = { state, worker, ledger, name, args, signal: context.mcpReq.signal };
@@ -568,8 +576,10 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
           : nativeToolResult(await nativeValue(call), live),
       );
     } catch (error) {
+      account.failure = errorCode(error);
       result = errorResult(error);
     }
+    worker.recordCall?.(callRecord(account, context.mcpReq.id, context.mcpReq.signal));
     try {
       return boundedResult(result, context.mcpReq.id);
     } catch (error) {
@@ -578,6 +588,33 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
     }
   });
   return server;
+}
+
+/** The name a call record carries for a tool the catalog does not hold. */
+const UNKNOWN_TOOL = "(unknown)";
+
+interface CallAccount {
+  started: number;
+  /** The catalog name of the tool, which the client chose among the listed ones. */
+  tool: string;
+  failure?: string;
+}
+
+function callState(call: CallAccount, signal: AbortSignal): CallState {
+  if (signal.aborted) return "cancelled";
+  return call.failure === undefined ? "ok" : "error";
+}
+
+// A call whose MCP request was cancelled is abandoned, whatever it came to.
+function callRecord(call: CallAccount, id: string | number, signal: AbortSignal): CallRecord {
+  const record: CallRecord = {
+    requestId: id,
+    tool: call.tool,
+    durationMs: Math.round(performance.now() - call.started),
+    state: callState(call, signal),
+  };
+  if (call.failure !== undefined) record.errorCategory = call.failure;
+  return record;
 }
 
 interface NativeCall {

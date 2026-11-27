@@ -13,7 +13,7 @@ import { EXECUTABLE_VARIABLE, processEnvironment } from "#mcp/locate";
 import type { ApplicationSource, LaunchEnvironment } from "#mcp/locate";
 import { resolveLaunch } from "#mcp/options";
 import type { DetachedOptions, ResolvedLaunch, WorkspaceOrigin } from "#mcp/options";
-import { RELEASE_FILE, releaseReader, requireRelease } from "#mcp/release";
+import { RELEASE_FILE, releasePlaces, releaseReader, requireRelease } from "#mcp/release";
 import type { ReleaseCheck } from "#mcp/release";
 
 /** The name both clients register the server under. */
@@ -298,6 +298,12 @@ async function collectRuntime(session: StdioSession, evidence: Evidence): Promis
   }
 }
 
+/** What the labels of a release refusal stand for. The refusal names places by label because it
+ * is also what an MCP client reads; the person at this terminal is told the paths here. */
+function placesNote(places: [string, string][]): string {
+  return places.map(([label, location]) => `\n        ${label} is ${location}`).join("");
+}
+
 const STEP_FIXES: Record<string, string> = {
   Release:
     "\n        Fix: reinstall GroundZero from its archive, or point --executable at the " +
@@ -353,7 +359,15 @@ async function serverCheck(
     step = "Render";
     await renderCheck(session, options.workspace, report);
   } catch (error) {
-    report.fail(step, message(error) + serverSaid(session.diagnostics()) + STEP_FIXES[step]);
+    const release = evidence.release;
+    const places =
+      release !== undefined && (step === "Server" || step === "Release")
+        ? placesNote(releasePlaces(release.adapterFile, release.executable))
+        : "";
+    report.fail(
+      step,
+      message(error) + places + serverSaid(session.diagnostics()) + STEP_FIXES[step],
+    );
   } finally {
     if (evidence.bundling && step !== "Server") await collectRuntime(session, evidence);
     evidence.serverStderr = session.diagnostics();
@@ -481,7 +495,7 @@ async function checkSetup(
   try {
     release = await releaseReader(environment.adapterFile, application.executable)();
   } catch (error) {
-    report.fail("Release", message(error));
+    report.fail("Release", message(error) + placesNote(releasePlaces(environment.adapterFile)));
     return 1;
   }
   if (release !== undefined) evidence.release = release;

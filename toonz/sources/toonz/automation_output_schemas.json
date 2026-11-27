@@ -76029,7 +76029,8 @@
               "not_recorded",
               "malformed",
               "duplicate_id",
-              "kind_mismatch"
+              "kind_mismatch",
+              "unsupported_version"
             ],
             "type": "string"
           }
@@ -76414,7 +76415,8 @@
                     "not_recorded",
                     "malformed",
                     "duplicate_id",
-                    "kind_mismatch"
+                    "kind_mismatch",
+                    "unsupported_version"
                   ],
                   "type": "string"
                 }
@@ -99535,9 +99537,22 @@
                 "ok",
                 "too_large",
                 "unreadable",
-                "not_hashed"
+                "not_hashed",
+                "newer_version"
               ],
               "type": "string"
+            },
+            "version": {
+              "oneOf": [
+                {
+                  "maxLength": 13,
+                  "minLength": 3,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [

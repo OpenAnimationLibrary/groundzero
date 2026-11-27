@@ -179,15 +179,17 @@ SidecarScan scanSidecars(const QString& root) {
       throw Error("resource_limit",
                   "The templates folder has over 4096 "
                   "sidecars.");
-    LibrarySidecar sidecar;
+    SharedFile file;
     try {
-      if (!parseLibrarySidecar(
-              readSharedFile(entry.absoluteFilePath(), SidecarBytes).bytes,
-              sidecar))
-        continue;
+      file = readSharedFile(entry.absoluteFilePath(), SidecarBytes);
     } catch (const Error&) {
       continue;
     }
+    // A sidecar of a version this build does not read refuses the scan: the
+    // folders its item claims cannot be known, so nothing may be published
+    // beside it.
+    LibrarySidecar sidecar;
+    if (!parseLibrarySidecar(file.bytes, sidecar)) continue;
     const QString item = entry.fileName().chopped(8);
     ++scan.ids[sidecar.id];
     QStringList folders = sidecar.superseded;

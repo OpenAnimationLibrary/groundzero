@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { REDACTION_RULES, Redactor, baseRedactor, secretValues } from "#mcp/redact";
 
@@ -167,4 +168,47 @@ test("a machine redactor hides secret environment values and its own folders", (
 test("every rule it applies is listed for the person who reads a bundle", () => {
   expect(REDACTION_RULES.length).toBeGreaterThanOrEqual(9);
   expect(REDACTION_RULES.join(" ")).toContain("e-mail");
+});
+
+interface SentinelCase {
+  rule: string;
+  name: string;
+  input: string;
+  absent: string[];
+  present: string[];
+}
+
+interface Sentinels {
+  rules: string[];
+  cases: SentinelCase[];
+  unchanged: string[];
+}
+
+// The editor's diagnostic writer applies the same rules and reads the same file in
+// toonz/sources/toonz/tests/nativediagnosticswriter_test.cpp, so the two cannot drift apart.
+function sharedSentinels(): Sentinels {
+  const file = new URL("../fixtures/redaction-sentinels.json", import.meta.url);
+  return JSON.parse(readFileSync(file, "utf8")) as Sentinels;
+}
+
+test("the shared sentinels are gone from the output and what must stay stays", () => {
+  const { cases } = sharedSentinels();
+  const redactor = new Redactor("linux");
+  for (const planted of cases) {
+    const text = redactor.text(planted.input);
+    for (const gone of planted.absent) expect(text, planted.name).not.toContain(gone);
+    for (const kept of planted.present) expect(text, planted.name).toContain(kept);
+  }
+});
+
+test("the shared texts that are no secret come out as they went in", () => {
+  const redactor = new Redactor("linux");
+  for (const plain of sharedSentinels().unchanged) expect(redactor.text(plain)).toBe(plain);
+});
+
+test("the shared sentinels cover every rule they list, and each case names one of them", () => {
+  const { rules, cases } = sharedSentinels();
+  expect(rules.length).toBeGreaterThanOrEqual(12);
+  for (const rule of rules) expect(cases.some((planted) => planted.rule === rule)).toBe(true);
+  for (const planted of cases) expect(rules).toContain(planted.rule);
 });

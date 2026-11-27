@@ -16,6 +16,26 @@ function writeStandardError(text: string): void {
   }
 }
 
+/** The most characters of a request id that a call record keeps. */
+export const MAX_REQUEST_ID_CHARS = 64;
+
+/** How one tool call ended: the result reached the client, the call failed or was cancelled. */
+export type CallState = "ok" | "error" | "cancelled";
+
+/** What the adapter knows of one tool call once it is answered: never what it carried.
+ *
+ * The request id is the client's own, the tool is a name from the catalog, and the error
+ * category is the code the client was given; neither arguments nor results are part of it.
+ */
+export interface CallRecord {
+  requestId: string | number;
+  tool: string;
+  durationMs: number;
+  state: CallState;
+  /** The error code of a failed call; undefined for one that succeeded. */
+  errorCategory?: string;
+}
+
 /** The folder that holds an application: its `.app` bundle on macOS, else its own folder. */
 function applicationFolder(executable: string): string {
   const bundle = /^(.*?\.app)(?:[\\/]|$)/iu.exec(executable)?.[1];
@@ -75,6 +95,18 @@ export class Diagnostics {
 
   event(name: string, fields: LogFields = {}): void {
     this.log.event(name, fields);
+  }
+
+  /** Record how one tool call ended, so that a client's request, the tool it ran, how long it
+   * took and its error category can be matched with the worker's own records. */
+  call(record: CallRecord): void {
+    this.log.event("call", {
+      request_id: String(record.requestId).slice(0, MAX_REQUEST_ID_CHARS),
+      tool: record.tool,
+      duration_ms: record.durationMs,
+      state: record.state,
+      error: record.errorCategory ?? null,
+    });
   }
 
   /** Keep a failure in this session's log and in the record that outlives the session. */

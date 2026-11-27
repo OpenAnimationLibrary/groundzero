@@ -760,7 +760,10 @@ def case_version_mismatch(context: Context) -> dict[str, Any]:
     digest = original["build_digest"]
     other = "ab" * 32
     stamped(app, version="0.0-older")
-    require_refused(run_doctor(app, person.home), "0.0-older", original["version"], digest[:12])
+    labelled = ("[app]", "[adapter]/release.json", "[adapter] is ", "[app] is ")
+    require_refused(
+        run_doctor(app, person.home), "0.0-older", original["version"], digest[:12], *labelled
+    )
     stamped(app, **original)
     stamped(app, build_digest=other)
     require_refused(run_doctor(app, person.home), other[:12], digest[:12])

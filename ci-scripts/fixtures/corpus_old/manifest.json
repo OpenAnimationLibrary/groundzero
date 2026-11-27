@@ -11,6 +11,7 @@
       "cases": [
         "old_corpus_scenes_open_read_only_render_and_match_their_baselines",
         "old_corpus_baselines_are_reproduced_by_this_builds_batch_renderer",
+        "old_corpus_genuine_pli_levels_are_the_repositorys_files_and_read_with_their_drawings",
         "old_scene_saved_with_the_bridge_disabled_gives_the_files_of_the_batch_tools"
       ],
       "status": "compared",
@@ -38,7 +39,7 @@
     "human_review": "none",
     "kind": "rewritten_to_older_formats",
     "licence": "BSD-3-Clause, the licence of this repository (LICENSE.txt)",
-    "note": "Corpus scenes rewritten by ci-scripts/mcp_corpus_old_build.py into forms older releases saved and the loaders still read. No scene saved by an older release exists in the repository and none may be downloaded: these are rewrites, not scenes an older release made. Baselines are recorded from the batch renderer of the build and held to the twin's baselines."
+    "note": "Corpus scenes rewritten by ci-scripts/mcp_corpus_old_build.py into forms older releases saved and the loaders still read. No scene saved by an older release exists in the repository and none may be downloaded: these are rewrites, not scenes an older release made. The four pli_* scenes hold, unchanged, a vector drawing an older release did save (a PLI file of stuff/library, each scene's origin names it and its digest) in a scene written today. Baselines are recorded from the batch renderer of the build and held to the twin's baselines where a twin exists."
   },
   "scenes": {
     "builtin_effects_v1_19": {
@@ -191,6 +192,175 @@
         "corpus": "current",
         "scene": "keyed_effects"
       }
+    },
+    "pli_v5_5_custom_style": {
+      "baseline": {
+        "files": {},
+        "rendered_from": null
+      },
+      "bypassed": [],
+      "description": "One vector level, the genuine PLI 5.5 file stuff/library/custom styles/pare2.pli (drawings 1, 2) held across the six frames; a custom style of the oldest file version the reader still reads, two drawings. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
+      "effects": [],
+      "expected": {
+        "levels": 1
+      },
+      "files": {
+        "drawings/level-0.pli": "77b8275e644ffd2340e438c3aec44f18b899ccafb786dc470c75674299947fe3",
+        "pli_v5_5_custom_style_otprj.xml": "b091c9291ad211557f2b9335ab71f6afdfaa3f05d82e7b73846e2c112256b760",
+        "scenes/scenes.xml": "cc1ccdd83098819c0c7be26bf0d2f132b8808ba19f7a94ad042b0857c5fe540b",
+        "scenes/shot.tnz": "f5a50a3bae4cb99052747d5edd0bc0dffc94a4103909a235201f4abea4552f0a"
+      },
+      "origin": {
+        "frames": [
+          1,
+          2
+        ],
+        "generator": "OpenToonz 1.8",
+        "kind": "genuine_pli",
+        "licence": "BSD-3-Clause, the licence of this repository (LICENSE.txt); the PLI files of stuff/library/custom styles and stuff/library/vector brushes are not among the exceptions it lists",
+        "pli_version": "5.5",
+        "premultiply_option": false,
+        "rewritten_from": "fixtures/corpus/holds_blanks",
+        "root_tag": "tnz",
+        "scene_version": "71.1",
+        "source_file": "stuff/library/custom styles/pare2.pli",
+        "source_sha256": "77b8275e644ffd2340e438c3aec44f18b899ccafb786dc470c75674299947fe3"
+      },
+      "policy": {
+        "alpha": 0,
+        "color": 0,
+        "pixels": 0.0,
+        "why": ""
+      },
+      "probes": [],
+      "read_only_render": "admitted",
+      "scene_sha256": "f69208027f9c2015afa9acf75a5ece7ef864a006840addb4eb3e94e493f4f747"
+    },
+    "pli_v6_4_vector_brush": {
+      "baseline": {
+        "files": {},
+        "rendered_from": null
+      },
+      "bypassed": [],
+      "description": "One vector level, the genuine PLI 6.4 file stuff/library/vector brushes/toonz vector brushes/thickening.pli (drawings 1) held across the six frames; a Toonz vector brush saved as file version 6.4. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
+      "effects": [],
+      "expected": {
+        "levels": 1
+      },
+      "files": {
+        "drawings/level-0.pli": "0ec2e23994bdb740a4575556a6ff162bcb73a41f5ba109b535a64232db98a0f6",
+        "pli_v6_4_vector_brush_otprj.xml": "b091c9291ad211557f2b9335ab71f6afdfaa3f05d82e7b73846e2c112256b760",
+        "scenes/scenes.xml": "cc1ccdd83098819c0c7be26bf0d2f132b8808ba19f7a94ad042b0857c5fe540b",
+        "scenes/shot.tnz": "b9c52e6fb96c6988e73e58bb9a6acf072ffe59dc5e60b1f8eb772553f38ab3bd"
+      },
+      "origin": {
+        "frames": [
+          1
+        ],
+        "generator": "OpenToonz 1.8",
+        "kind": "genuine_pli",
+        "licence": "BSD-3-Clause, the licence of this repository (LICENSE.txt); the PLI files of stuff/library/custom styles and stuff/library/vector brushes are not among the exceptions it lists",
+        "pli_version": "6.4",
+        "premultiply_option": false,
+        "rewritten_from": "fixtures/corpus/holds_blanks",
+        "root_tag": "tnz",
+        "scene_version": "71.1",
+        "source_file": "stuff/library/vector brushes/toonz vector brushes/thickening.pli",
+        "source_sha256": "0ec2e23994bdb740a4575556a6ff162bcb73a41f5ba109b535a64232db98a0f6"
+      },
+      "policy": {
+        "alpha": 0,
+        "color": 0,
+        "pixels": 0.0,
+        "why": ""
+      },
+      "probes": [],
+      "read_only_render": "admitted",
+      "scene_sha256": "da3f821d1ce1416acfc39a6ac610dc9c366e4d2293a3813dbd6e2667b5181a04"
+    },
+    "pli_v6_6_vector_brush": {
+      "baseline": {
+        "files": {},
+        "rendered_from": null
+      },
+      "bypassed": [],
+      "description": "One vector level, the genuine PLI 6.6 file stuff/library/vector brushes/toonz vector brushes/buttonhole.pli (drawings 1) held across the six frames; a Toonz vector brush saved as file version 6.6, which adds the drawing's letter suffix. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
+      "effects": [],
+      "expected": {
+        "levels": 1
+      },
+      "files": {
+        "drawings/level-0.pli": "1310d153f79b0e00a632c6a2f55cf89330be77dc371646f89545218519f1fe10",
+        "pli_v6_6_vector_brush_otprj.xml": "b091c9291ad211557f2b9335ab71f6afdfaa3f05d82e7b73846e2c112256b760",
+        "scenes/scenes.xml": "cc1ccdd83098819c0c7be26bf0d2f132b8808ba19f7a94ad042b0857c5fe540b",
+        "scenes/shot.tnz": "b9c52e6fb96c6988e73e58bb9a6acf072ffe59dc5e60b1f8eb772553f38ab3bd"
+      },
+      "origin": {
+        "frames": [
+          1
+        ],
+        "generator": "OpenToonz 1.8",
+        "kind": "genuine_pli",
+        "licence": "BSD-3-Clause, the licence of this repository (LICENSE.txt); the PLI files of stuff/library/custom styles and stuff/library/vector brushes are not among the exceptions it lists",
+        "pli_version": "6.6",
+        "premultiply_option": false,
+        "rewritten_from": "fixtures/corpus/holds_blanks",
+        "root_tag": "tnz",
+        "scene_version": "71.1",
+        "source_file": "stuff/library/vector brushes/toonz vector brushes/buttonhole.pli",
+        "source_sha256": "1310d153f79b0e00a632c6a2f55cf89330be77dc371646f89545218519f1fe10"
+      },
+      "policy": {
+        "alpha": 0,
+        "color": 0,
+        "pixels": 0.0,
+        "why": ""
+      },
+      "probes": [],
+      "read_only_render": "admitted",
+      "scene_sha256": "a5829a869f6d9d69a41a218952325d866ace5e9a2815bf62b5d99062a131eda8"
+    },
+    "pli_v71_0_vector_brush": {
+      "baseline": {
+        "files": {},
+        "rendered_from": null
+      },
+      "bypassed": [],
+      "description": "One vector level, the genuine PLI 71.0 file stuff/library/vector brushes/ink regular taper.pli (drawings 1) held across the six frames; an OpenToonz vector brush saved as file version 71.0. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
+      "effects": [],
+      "expected": {
+        "levels": 1
+      },
+      "files": {
+        "drawings/level-0.pli": "5a28e6e317ac1ecf5ca86f344af255db8207364857bd96515f134f839f5c762c",
+        "pli_v71_0_vector_brush_otprj.xml": "b091c9291ad211557f2b9335ab71f6afdfaa3f05d82e7b73846e2c112256b760",
+        "scenes/scenes.xml": "cc1ccdd83098819c0c7be26bf0d2f132b8808ba19f7a94ad042b0857c5fe540b",
+        "scenes/shot.tnz": "b9c52e6fb96c6988e73e58bb9a6acf072ffe59dc5e60b1f8eb772553f38ab3bd"
+      },
+      "origin": {
+        "frames": [
+          1
+        ],
+        "generator": "OpenToonz 1.8",
+        "kind": "genuine_pli",
+        "licence": "BSD-3-Clause, the licence of this repository (LICENSE.txt); the PLI files of stuff/library/custom styles and stuff/library/vector brushes are not among the exceptions it lists",
+        "pli_version": "71.0",
+        "premultiply_option": false,
+        "rewritten_from": "fixtures/corpus/holds_blanks",
+        "root_tag": "tnz",
+        "scene_version": "71.1",
+        "source_file": "stuff/library/vector brushes/ink regular taper.pli",
+        "source_sha256": "5a28e6e317ac1ecf5ca86f344af255db8207364857bd96515f134f839f5c762c"
+      },
+      "policy": {
+        "alpha": 0,
+        "color": 0,
+        "pixels": 0.0,
+        "why": ""
+      },
+      "probes": [],
+      "read_only_render": "admitted",
+      "scene_sha256": "16ff797763d784cb56413836ad153ce60275a465d04fd42d230f911831b0f87e"
     },
     "png_alpha_v71_0": {
       "baseline": {

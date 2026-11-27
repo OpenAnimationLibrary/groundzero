@@ -749,6 +749,11 @@ bool Journal::append(QList<QJsonObject> records, int waitMs, bool flush,
   const Lock lock(*this, waitMs,
                   test && faultFires(m_start.faults, "journal:lock"));
   if (!lock.held()) {
+    // Only admission, which has changed nothing yet, is refused as busy and
+    // tried again. Any other record belongs to a change already made or begun:
+    // when its lock is not taken in time the journal is unavailable to this
+    // worker for good, as the journal contract says, so that no later record
+    // of this worker is written beside one that is missing.
     if (waitMs != m_start.limits.lockWaitMs) fail("lock_unavailable");
     return false;
   }
