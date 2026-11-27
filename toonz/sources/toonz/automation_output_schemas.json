@@ -114693,6 +114693,89 @@
         "pattern": "^[A-Za-z0-9_-]+$",
         "type": "string"
       },
+      "moved_end_points": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "end": {
+              "enum": [
+                "start",
+                "end"
+              ],
+              "type": "string"
+            },
+            "from": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                },
+                "y": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "moved_by": {
+              "maximum": 65536,
+              "minimum": 0,
+              "type": "number"
+            },
+            "previous_index": {
+              "maximum": 4095,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "stroke": {
+              "enum": [
+                "first",
+                "second"
+              ],
+              "type": "string"
+            },
+            "to": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                },
+                "y": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "stroke",
+            "previous_index",
+            "end",
+            "from",
+            "to",
+            "moved_by"
+          ],
+          "type": "object"
+        },
+        "maxItems": 2,
+        "minItems": 0,
+        "type": "array"
+      },
       "opacity": {
         "enum": [
           "kept",
@@ -115435,7 +115518,8 @@
       "opacity",
       "width",
       "outline_from",
-      "endpoint_moved_by"
+      "endpoint_moved_by",
+      "moved_end_points"
     ],
     "type": "object"
   },

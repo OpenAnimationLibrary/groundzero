@@ -402,6 +402,14 @@ QJsonObject addShape(Context& context, Document& document,
 
 // What one structural edit did to the strokes it read: the native ids it
 // consumed and the ids standing for them now, and how stroke data travelled.
+// An end point of a smooth join: it and the other end move to one joint.
+struct EndMove final {
+  QString stroke;
+  int previousIndex = 0;
+  QString end;
+  TPointD from;
+};
+
 struct StrokeChange final {
   std::vector<int> sourceIds;
   std::vector<int> resultIds;
@@ -411,6 +419,9 @@ struct StrokeChange final {
   QString width;
   QString outlineFrom = "source";
   QJsonValue endpointMovedBy;
+  std::vector<EndMove> endMoves;
+  /// The control point of the joined stroke where the two ends now meet.
+  int jointPoint = -1;
 };
 
 void requireOperationFields(const QJsonObject& params,
@@ -529,17 +540,34 @@ QString joinedOpacity(const TStroke& a, const TStroke& b) {
   return a.getOpacity() == b.getOpacity() ? "kept" : "folded_into_profile";
 }
 
+EndMove endMove(const char* stroke, const TVectorImage& image,
+                const StrokeEnd& end) {
+  EndMove move;
+  move.stroke        = stroke;
+  move.previousIndex = end.index;
+  move.end           = end.point == 0 ? "start" : "end";
+  move.from = TPointD(image.getStroke(end.index)->getControlPoint(end.point));
+  return move;
+}
+
+// A smooth join moves both end points to one joint. Before it runs, note
+// where each end stands and which control point of the joined stroke is the
+// joint: native lists the lower stroke's other points, then the joint.
+void noteEndMoves(StrokeChange& change, const TVectorImage& image,
+                  const StrokeEnd& first, const StrokeEnd& second) {
+  change.endMoves        = {endMove("first", image, first),
+                            endMove("second", image, second)};
+  const StrokeEnd& lower = first.index < second.index ? first : second;
+  change.jointPoint = image.getStroke(lower.index)->getControlPointCount() - 1;
+}
+
 StrokeChange joinStrokes(TVectorImage& image, const QJsonObject& params) {
   const StrokeEnd first  = strokeEnd(params, "first", image);
   const StrokeEnd second = strokeEnd(params, "second", image);
   const QString keep =
       choiceParam(params, "keep_properties_of", {"first", "second"});
   requireJoinable(image, first, second);
-  if (boolean(params, "smooth"))
-    refuse("unsupported_geometry",
-           "The native smooth join changes nothing in this build; join with "
-           "smooth false",
-           "smooth_join_unavailable");
+  const bool smooth                     = boolean(params, "smooth");
   const StrokeEnd& kept                 = keep == "first" ? first : second;
   const StrokeEnd& other                = keep == "first" ? second : first;
   const TStroke& keptStroke             = *image.getStroke(kept.index);
@@ -551,8 +579,9 @@ StrokeChange joinStrokes(TVectorImage& image, const QJsonObject& params) {
                                      *image.getStroke(second.index));
   change.width       = "concatenated";
   change.outlineFrom = keep;
+  if (smooth) noteEndMoves(change, image, first, second);
   try {
-    image.joinStroke(kept.index, other.index, kept.point, other.point, false);
+    image.joinStroke(kept.index, other.index, kept.point, other.point, smooth);
   } catch (const std::exception& error) {
     refuse("unsupported_geometry",
            QString("The native join refused: ") + error.what(),
@@ -694,6 +723,34 @@ QJsonArray indexMap(const TVectorImage& before, const TVectorImage& after,
   return result;
 }
 
+// Where the ends of a smooth join meet in the committed stroke.
+TPointD jointOf(const StrokeChange& change, const TStroke& joined) {
+  return TPointD(joined.getControlPoint(change.jointPoint));
+}
+
+QJsonObject movedEndRow(const EndMove& move, const TPointD& joint) {
+  return {{"stroke", move.stroke},  {"previous_index", move.previousIndex},
+          {"end", move.end},        {"from", pointJson(move.from)},
+          {"to", pointJson(joint)}, {"moved_by", tdistance(move.from, joint)}};
+}
+
+// One row for each end point a smooth join moved to the joint.
+QJsonArray movedEndPoints(const StrokeChange& change, const TPointD& joint) {
+  QJsonArray rows;
+  for (const EndMove& move : change.endMoves)
+    rows.append(movedEndRow(move, joint));
+  return rows;
+}
+
+// How far close moved its end points, or the farthest a smooth join did.
+QJsonValue endpointMovedBy(const StrokeChange& change, const TPointD& joint) {
+  if (change.endMoves.empty()) return change.endpointMovedBy;
+  double farthest = 0.0;
+  for (const EndMove& move : change.endMoves)
+    farthest = std::max(farthest, tdistance(move.from, joint));
+  return farthest;
+}
+
 QJsonObject editStroke(Context& context, Document& document,
                        const QJsonObject& params) {
   const GeometryTarget target = geometryTarget(document, params);
@@ -711,6 +768,11 @@ QJsonObject editStroke(Context& context, Document& document,
   const auto afterIndex     = indicesById(*image);
   QJsonArray resultIndices;
   for (int id : change.resultIds) resultIndices.append(afterIndex.at(id));
+  const TPointD joint =
+      change.endMoves.empty()
+          ? TPointD()
+          : jointOf(change,
+                    *image->getStroke(afterIndex.at(change.resultIds.front())));
   auto result = writeResult(target, committed);
   result.insert("result_indices", resultIndices);
   result.insert("index_map", indexMap(*target.original, *image, change));
@@ -719,7 +781,8 @@ QJsonObject editStroke(Context& context, Document& document,
   result.insert("opacity", change.opacity);
   result.insert("width", change.width);
   result.insert("outline_from", change.outlineFrom);
-  result.insert("endpoint_moved_by", change.endpointMovedBy);
+  result.insert("endpoint_moved_by", endpointMovedBy(change, joint));
+  result.insert("moved_end_points", movedEndPoints(change, joint));
   return result;
 }
 
@@ -811,12 +874,19 @@ void strokeEditCatalog(QJsonArray& tools) {
       "vector.stroke.edit",
       "Split, join, close or reverse vector strokes. One operation per call: "
       "split a stroke at up to 64 normalized arc positions (index, "
-      "positions), join two stroke ends (first, second, smooth false, "
+      "positions), join two stroke ends (first, second, smooth, "
       "keep_properties_of), close an open stroke on itself or reverse it "
       "(index). Group, style, outline, width and opacity follow the native "
       "rules, which the result states with a full index_map; fills are "
       "carried by native colour transfer and any region change comes back "
-      "as a plan",
+      "as a plan. A plain join (smooth false) keeps both end points and "
+      "bridges them. A smooth join (smooth true, the editor's Tape tool "
+      "with Smooth on) moves both end points to one joint and rounds the "
+      "corner there; moved_end_points names each moved end with its "
+      "previous and new drawing-native position, a dry run too, and "
+      "endpoint_moved_by gives the farthest move. Amendment note to AM-VG-1: "
+      "smooth true was refused while the native smooth join changed nothing; "
+      "that join works now, so smooth true is accepted",
       properties,
       {"document_id", "level_id", "drawing_id", "sharing", "operation"}, true));
 }

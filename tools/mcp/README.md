@@ -1484,14 +1484,19 @@ closed native stroke built by the Geometric tool's own builders, rotated by
 stroke, its pivot and start point and the filled region's handle. `vector.stroke.edit`
 makes one structural edit: `split` a stroke at up to 64 normalized arc `positions` (a
 closed stroke opens at the first one), `join` two stroke ends (`first`, `second`,
-`smooth: false`, `keep_properties_of` names the stroke whose style and outline the
-result keeps; a smooth join is refused because the native one changes nothing), `close`
+`smooth`, `keep_properties_of` names the stroke whose style and outline the result keeps;
+a plain join, `smooth: false`, bridges the ends where they are, and a smooth join, as the
+Tape tool's Smooth option, moves both ends to one joint and rounds the corner there), `close`
 an open stroke on itself or `reverse` its direction. Strokes of different groups are not
 joined (`unsupported_grouping`, `cross_group_join`), and strokes of nested or entered
 groups are not edited (`nested_content`). The result gives the resulting indices, a full
 `index_map` from every previous index, the group, how `opacity` (`kept`, `sliced`,
 `concatenated`, `reversed`, `folded_into_profile`), `width` and outline travelled, and
-for `close` how far the end points moved. Fills follow the native colour transfer.
+for `close` how far the end points moved. A smooth join names each end point it moved in
+`moved_end_points` (the stroke, its previous index and end, where it was and the joint it
+now stands at, in drawing-native units; a dry run names them too) and gives the farthest
+move as `endpoint_moved_by`; any other join, split or reverse lists none. Fills follow the
+native colour transfer.
 
 `vector.regions` reads a vector drawing's native regions on a detached clone as
 `region_id` handles: nesting (`parent_region_id`, `depth`), group, style, bounds,

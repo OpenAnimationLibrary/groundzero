@@ -75,6 +75,12 @@ def _line(radius: float, y: float = 0, outline: dict | None = None) -> dict[str,
     return {**edit, "outline": outline} if outline else edit
 
 
+def _open_stroke(style: int, *points: tuple[float, float]) -> dict[str, Any]:
+    """An open Line Art stroke of radius 1 through the given control points."""
+    controls = [{"x": x, "y": y, "thickness": 1} for x, y in points]
+    return {"action": "add", "style_id": style, "closed": False, "points": controls}
+
+
 def _width(index: int, **width: Any) -> dict[str, Any]:
     return {"action": "set_width", "index": index, "width": width}
 
@@ -279,10 +285,68 @@ def split_join_reverse_keep_fill_group_width_opacity(case: NativeAcceptance) -> 
     case.assertEqual((joined["result_indices"], joined["group_first_index"]), ([0], 0))
     case.assertEqual((joined["width"], joined["outline_from"]), ("concatenated", "second"))
     case.assertEqual(joined["plan"]["unrequested"], [])
+    case.assertEqual((joined["moved_end_points"], joined["endpoint_moved_by"]), ([], None))
     closed = case.mutate("vector.stroke.edit", document, **_stroke_edit(target, "close", index=0))
     case.assertGreaterEqual(closed["endpoint_moved_by"], 0)
     case.assertTrue(_strokes(case, document, target)[0]["closed"])
     _verify(case, document, target, "structure", [((0, 0), tuple(FILL.values()))])
+
+
+@acceptance_case
+def smooth_join_moves_both_ends_and_names_them(case: NativeAcceptance) -> None:
+    """A smooth join joins two apart strokes at one joint and says where each end went (M42).
+
+    The dry run names the same moved end points as the join and changes nothing; the joint is
+    the control point the joined stroke holds between its far ends; the joint's pixel is inked.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("SmoothJoin")
+    target = _drawing(case, document, "SmoothJoin")
+    paint = _style(case, document, target["level_id"], FILL)
+    corner = [_open_stroke(paint, (-10, 0), (-5, 0), (0, 0))]
+    corner.append(_open_stroke(paint, (4, 3), (4, 8), (4, 13)))
+    case.mutate("vector.edit", document, **_edit(target, corner))
+    ends = {
+        "first": {"index": 0, "end": "end"},
+        "second": {"index": 1, "end": "start"},
+        "keep_properties_of": "first",
+    }
+    revision, digest = case.revisions[document], _digest(case, document, target)
+    preview = _stroke_edit(target, "join", **ends, smooth=True, dry_run=True)
+    dry = case.success("vector.stroke.edit", case.write_params(document, preview))
+    case.assertEqual((dry["changed"], dry["revision"]), (False, revision))
+    case.assertEqual(_digest(case, document, target), digest)
+    joined = case.mutate(
+        "vector.stroke.edit", document, **_stroke_edit(target, "join", **ends, smooth=True)
+    )
+    case.assertEqual(joined["moved_end_points"], dry["moved_end_points"])
+    first, second = joined["moved_end_points"]
+    case.assertEqual((first["stroke"], first["previous_index"], first["end"]), ("first", 0, "end"))
+    case.assertEqual(
+        (second["stroke"], second["previous_index"], second["end"]), ("second", 1, "start")
+    )
+    case.assertEqual((first["from"], second["from"]), ({"x": 0, "y": 0}, {"x": 4, "y": 3}))
+    joint = first["to"]
+    case.assertEqual(second["to"], joint)
+    # The native weights exp(-0.01 * length) put the joint at (-0.262, 3.762) for these strokes.
+    case.assertAlmostEqual(joint["x"], -0.262, delta=0.02)
+    case.assertAlmostEqual(joint["y"], 3.762, delta=0.02)
+    farthest = max(first["moved_by"], second["moved_by"])
+    case.assertGreater(farthest, 3)
+    case.assertAlmostEqual(joined["endpoint_moved_by"], farthest, delta=1e-9)
+    case.assertEqual(joined["result_indices"], [0])
+    points = _strokes(case, document, target)[0]["points"]
+    case.assertEqual(len(_strokes(case, document, target)), 1)
+    case.assertEqual(len(points), 5)
+    case.assertAlmostEqual(points[2]["x"], joint["x"], delta=1e-6)
+    case.assertAlmostEqual(points[2]["y"], joint["y"], delta=1e-6)
+    case.assertEqual(
+        [(points[0]["x"], points[0]["y"]), (points[4]["x"], points[4]["y"])], [(-10, 0), (4, 13)]
+    )
+    joint_pixel = ((joint["x"], joint["y"]), tuple(FILL.values()))
+    _verify(case, document, target, "smoothjoin", [joint_pixel, ((6, -6), CLEAR)])
 
 
 @acceptance_case
