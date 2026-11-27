@@ -36,7 +36,7 @@
  ],
  "platforms": {
   "macOS": {
-   "latest_run": "macOS-20261126-204849"
+   "latest_run": "macOS-20261126-235224"
   },
   "Linux": {
    "latest_run": null
@@ -219,6 +219,24 @@
     "cpu": "arm64 (built for arm64)",
     "qt": "built 5.15.19, running 5.15.19",
     "graphics_backend": "cocoa, probe {'elapsed_ms': 505, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}",
+    "plugins": "policy builtin_only",
+    "fonts": "usable True",
+    "media_tools": "ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a",
+    "codec": "mp4 encoder libx264, available True",
+    "render_profiles": "rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr"
+   }
+  },
+  "macOS-20261126-235224": {
+   "platform": "macOS",
+   "recorded": "2026-11-26 23:52:24",
+   "reason": "Corner Pin preset moves its top right destination corner (d546e7ad0)",
+   "covered": "1 of 150 types",
+   "identity": {
+    "build": "groundzero 1.8 digest ee590279f507c42b53fd780199c40dff423d55e946f6e1478b061d7517152401",
+    "operating_system": "macos 27.2",
+    "cpu": "arm64 (built for arm64)",
+    "qt": "built 5.15.19, running 5.15.19",
+    "graphics_backend": "cocoa, probe {'elapsed_ms': 609, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}",
     "plugins": "policy builtin_only",
     "fonts": "usable True",
     "media_tools": "ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a",
@@ -11891,7 +11909,7 @@
   "STD_cornerPinFx": {
    "png_sequence": {
     "macOS": {
-     "reference": "8a54e7ff57ef9c2f8da0321fa83de90c9dfdc464376ef474886564793463a5a5",
+     "reference": "07e16856171832824f38166970e87a0324ea16a293e12da8ed06b6b4f172a3b5",
      "status": "passed",
      "tolerance": {
       "max_color": 0,
@@ -11904,7 +11922,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261126-204849"
+     "run": "macOS-20261126-235224"
     },
     "Linux": {
      "status": "not_tested",
@@ -11917,13 +11935,13 @@
    },
    "mp4": {
     "macOS": {
-     "reference": "8a54e7ff57ef9c2f8da0321fa83de90c9dfdc464376ef474886564793463a5a5",
+     "reference": "07e16856171832824f38166970e87a0324ea16a293e12da8ed06b6b4f172a3b5",
      "decoded_reference": "3381de4ca9f3a477f25989dfc8b744e7916046b7aa369f61a9a2f7dc0963ec9e",
      "separation": {
-      "nearest_other_block_error": 0.0,
-      "nearest_other_type": "STD_burstLinesFx"
+      "nearest_other_block_error": Infinity,
+      "nearest_other_type": ""
      },
-     "status": "unverified",
+     "status": "passed",
      "tolerance": {
       "block_error": 1.0,
       "mean_error": 1.0,
@@ -11936,8 +11954,7 @@
       "max_error": 0,
       "decoded_differing_bytes": 0
      },
-     "reason": "the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261126-204849"
+     "run": "macOS-20261126-235224"
     },
     "Linux": {
      "status": "not_tested",

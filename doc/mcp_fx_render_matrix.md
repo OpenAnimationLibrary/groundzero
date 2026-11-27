@@ -28,7 +28,7 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 251 | 0 | 49 | 0 | 300 | 0 | macOS-20261126-204849 |
+| macOS | incomplete | 252 | 0 | 48 | 0 | 300 | 298 | macOS-20261126-235224 |
 | Linux | incomplete | 0 | 0 | 0 | 0 | 600 | 0 | none |
 | Windows | incomplete | 0 | 0 | 0 | 0 | 600 | 0 | none |
 
@@ -177,7 +177,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_castShadowFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_colorEmbossFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_colourScriptFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_cornerPinFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_cornerPinFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_edgeExtendFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_fadeFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_hsvKeyFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -465,7 +465,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_colourScriptFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_colourScriptFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.226, block_error 1.073, max_error 18, decoded_differing_bytes 0 |
 | `STD_cornerPinFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_cornerPinFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_cornerPinFx` | mp4 | macOS | passed | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
 | `STD_edgeExtendFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_edgeExtendFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.089, block_error 3.409, max_error 54, decoded_differing_bytes 0 |
 | `STD_fadeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -515,7 +515,7 @@ otherwise. A run on one platform is no evidence about another.
 | not tested | mp4 | Windows | 150 | added to the grid; no run has covered it yet |
 | not tested | png_sequence | Linux | 150 | added to the grid; no run has covered it yet |
 | not tested | png_sequence | Windows | 150 | added to the grid; no run has covered it yet |
-| unverified | mp4 | macOS | 10 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 9 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 10.0 does not separate this picture from STD_burstLinesFx's (block error 9.938); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from colorDodgeFx's (block error 5.391); the movie cannot confirm it, the PNG cell of the type is the check |
@@ -706,6 +706,22 @@ References are kept per platform and compared exactly on that platform. Fewer th
 - cpu: `arm64 (built for arm64)`
 - qt: `built 5.15.19, running 5.15.19`
 - graphics_backend: `cocoa, probe {'elapsed_ms': 505, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
+- plugins: `policy builtin_only`
+- fonts: `usable True`
+- media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
+- codec: `mp4 encoder libx264, available True`
+- render_profiles: `rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr`
+
+### Run `macOS-20261126-235224` on macOS
+
+- recorded: 2026-11-26 23:52:24
+- reason: Corner Pin preset moves its top right destination corner (d546e7ad0)
+- covered: 1 of 150 types
+- build: `groundzero 1.8 digest ee590279f507c42b53fd780199c40dff423d55e946f6e1478b061d7517152401`
+- operating_system: `macos 27.2`
+- cpu: `arm64 (built for arm64)`
+- qt: `built 5.15.19, running 5.15.19`
+- graphics_backend: `cocoa, probe {'elapsed_ms': 609, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
 - plugins: `policy builtin_only`
 - fonts: `usable True`
 - media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
