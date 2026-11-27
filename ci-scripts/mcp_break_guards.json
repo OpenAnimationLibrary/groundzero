@@ -11206,7 +11206,8 @@
    {
     "kind": "acceptance",
     "names": [
-     "seexpr_types_are_unavailable_under_a_changed_registry"
+     "seexpr_types_are_unavailable_under_a_changed_registry",
+     "package_with_a_seexpr_effect_is_unavailable_under_a_changed_registry"
     ]
    }
   ]
@@ -11455,6 +11456,38 @@
     "kind": "acceptance",
     "names": [
      "library_recovery_of_settled_writes_is_retired"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "scene-open-seexpr-wrapper-registry-refusal",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "    validateAvailableEffect(wrapper->getZeraryFx());",
+  "replace": "    validateAutomationFxProfile(wrapper->getZeraryFx());",
+  "why": "scene.open of a package holding a SeExpr generator answers UNAVAILABLE_FX under a changed function registry, not the undeclared PARAMETER_CONSTRAINT.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "package_with_a_seexpr_effect_is_unavailable_under_a_changed_registry"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "scene-open-seexpr-filter-registry-refusal",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  requireEditable(fx);\n  validateAvailableEffect(fx);\n}",
+  "replace": "  requireEditable(fx);\n  validateAutomationFxProfile(fx);\n}",
+  "why": "scene.open of a package holding a SeExpr filter answers UNAVAILABLE_FX under a changed function registry, not the undeclared PARAMETER_CONSTRAINT.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "package_with_a_seexpr_effect_is_unavailable_under_a_changed_registry"
     ]
    }
   ]

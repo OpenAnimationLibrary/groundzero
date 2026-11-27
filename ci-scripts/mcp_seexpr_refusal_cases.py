@@ -426,3 +426,43 @@ def seexpr_types_are_unavailable_under_a_changed_registry(case: NativeAcceptance
     case.assertEqual([row["available"] for row in recipes], [False])
     case.assertEqual(recipes[0]["missing_types"], [GENERATOR_TYPE])
     case.mutate("fx.create", document, type="colorCardFx", frame_count=4)
+
+
+def _saved_package(case: NativeAcceptance, document: str, name: str) -> str:
+    """Save the document as a package under the workspace, where a later worker finds it."""
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / name))
+    return str(saved["package_directory"])
+
+
+@acceptance_case
+def package_with_a_seexpr_effect_is_unavailable_under_a_changed_registry(
+    case: NativeAcceptance,
+) -> None:
+    """FXR-14 F2: in a worker whose function registry differs from the pin, scene.open of a
+    package that holds a SeExpr effect (a generator, or a filter on a card) answers UNAVAILABLE_FX
+    with cause registry_changed and the type, a code scene.open declares, where it threw an
+    undeclared PARAMETER_CONSTRAINT. A package without either type opens as before."""
+    generated = _scene(case)
+    _generator(case, generated)
+    filtered = case.create("Filter package")
+    color = case.mutate("fx.create", filtered, type="STD_seexprColorFx")["fx_id"]
+    card = case.mutate("fx.create", filtered, type="colorCardFx", frame_count=4)["fx_id"]
+    case.mutate("fx.connect", filtered, fx_id=color, port="Source", source_fx_id=card)
+    plain = case.create("Plain package")
+    case.mutate("fx.create", plain, type="colorCardFx", frame_count=4)
+    packages = {
+        GENERATOR_TYPE: _saved_package(case, generated, "seexpr-open-generator"),
+        "STD_seexprColorFx": _saved_package(case, filtered, "seexpr-open-filter"),
+    }
+    plain_package = _saved_package(case, plain, "seexpr-open-plain")
+    _changed_registry_worker(case, "host_only_function")
+    declared = {tool["name"]: tool for tool in case.capabilities()["tools"]}["scene.open"]
+    case.assertIn("UNAVAILABLE_FX", declared["errors"])
+    for kind, path in packages.items():
+        with case.subTest(type=kind):
+            error = case.failure("scene.open", case.write_params(None, {"path": path}))
+            case.assertEqual(error["code"], "UNAVAILABLE_FX", error)
+            case.assertEqual(error["details"]["cause"], "registry_changed")
+            case.assertEqual(error["details"]["type"], kind)
+    opened = case.mutate("scene.open", None, path=plain_package)
+    case.assertIn("document_id", opened)
