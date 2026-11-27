@@ -104,6 +104,9 @@ bool TFxSet::removeFx(TFx *fx) {
     TFx *fx = *it;
     fx->release();
     m_fxs.erase(fx);
+    m_loadedOrder.erase(
+        std::remove(m_loadedOrder.begin(), m_loadedOrder.end(), fx),
+        m_loadedOrder.end());
     return true;
   } else
     return false;
@@ -116,16 +119,6 @@ TFx *TFxSet::getFx(int index) const {
   return *it;
 }
 
-TFx *TFxSet::getFx(const std::string &id) const {
-  std::set<TFx *>::const_iterator it;
-  for (it = m_fxs.begin(); it != m_fxs.end(); ++it) {
-    //     TFx *fx = *it;
-    // if (fx->getId() == id)
-    //  return fx;
-  }
-  return 0;
-}
-
 void TFxSet::clear() {
   if (!m_fxs.empty()) TMutation::advanceGeneration(m_membershipGeneration);
   std::set<TFx *>::iterator it;
@@ -135,6 +128,7 @@ void TFxSet::clear() {
   }
 
   m_fxs.clear();
+  m_loadedOrder.clear();
 }
 
 void TFxSet::loadData(TIStream &is) {
@@ -151,6 +145,7 @@ void TFxSet::loadData(TIStream &is) {
       //       released upon stream destruction if the below assignment fails
 
       if (TFx *fx = dynamic_cast<TFx *>(p)) {
+        if (!containsFx(fx)) m_loadedOrder.push_back(fx);
         addFx(fx);
       }
     } else {

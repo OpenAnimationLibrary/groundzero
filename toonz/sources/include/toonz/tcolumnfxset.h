@@ -19,6 +19,7 @@
 #include <map>
 #include <string>
 #include <cstdint>
+#include <vector>
 
 class TFx;
 class TXsheetFx;
@@ -28,6 +29,7 @@ class TIStream;
 class DVAPI TFxSet {
 protected:
   std::set<TFx *> m_fxs;
+  std::vector<TFx *> m_loadedOrder;
   // TXsheetFx *m_xsheetFx;
 
 public:
@@ -46,7 +48,10 @@ public:
 
   int getFxCount() const;
   TFx *getFx(int index) const;
-  TFx *getFx(const std::string &id) const;
+
+  //! The effects the last loadData read and that are still in the set, in the
+  //! order of the file. getFx(index) walks the set by address.
+  const std::vector<TFx *> &loadedOrder() const { return m_loadedOrder; }
 
   // TXsheetFx *getXsheetFx() const {
   //  return m_xsheetFx;

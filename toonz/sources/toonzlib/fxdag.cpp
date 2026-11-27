@@ -277,9 +277,9 @@ void FxDag::loadData(TIStream &is) {
     if (tagName == "terminal") {
       TFxSet *fxSet = getTerminalFxs();
       fxSet->loadData(is);
-      int i;
-      for (i = 0; i < fxSet->getFxCount(); i++) {
-        TFx *fx = fxSet->getFx(i);
+      // In the order of the file: the ids a file older than 1.16 is given are
+      // numbered as the effects come, not as their addresses fall
+      for (TFx *fx : fxSet->loadedOrder()) {
         if (fx->getAttributes()->isGrouped() &&
             m_groupIdCount < fx->getAttributes()->getGroupId())
           m_groupIdCount = fx->getAttributes()->getGroupId();
@@ -311,9 +311,7 @@ void FxDag::loadData(TIStream &is) {
     } else if (tagName == "internal") {
       TFxSet *fxSet = getInternalFxs();
       fxSet->loadData(is);
-      int i;
-      for (i = 0; i < fxSet->getFxCount(); i++) {
-        TFx *fx = fxSet->getFx(i);
+      for (TFx *fx : fxSet->loadedOrder()) {
         if (fx->getAttributes()->isGrouped() &&
             m_groupIdCount < fx->getAttributes()->getGroupId())
           m_groupIdCount = fx->getAttributes()->getGroupId();

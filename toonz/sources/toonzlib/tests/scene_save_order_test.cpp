@@ -6,7 +6,9 @@
 // in different orders and numbered their stream objects differently (BUGS
 // E27, E28). Each case below builds the objects so that their address order
 // is the opposite of the order the writer must use, saves the scene and reads
-// the order back from the file.
+// the order back from the file. A file older than 1.16 has no effect ids, and
+// the loader numbers its effects by type as it meets them: they must be met in
+// the order of the file, not of their addresses (W8-19).
 
 #include "toonz/fxdag.h"
 #include "toonz/levelset.h"
@@ -25,6 +27,7 @@
 #include "texception.h"
 #include "tfilepath.h"
 #include "tfx.h"
+#include "tstream.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -194,6 +197,56 @@ void effectSetsAreWrittenInAFixedOrder(const QString &dir) {
             << std::endl;
 }
 
+// W8-19: the ids a file older than 1.16 is given count up in the order of the
+// file. The file lists the effects by id (invert00, invert01, ...) and the
+// loader reads them in that order.
+void oldFileEffectsAreNumberedInFileOrder(const QString &dir) {
+  const int count = 8;
+  QStringList names;
+  const QString path = QDir(dir).filePath("old-effects.tnz");
+  {
+    FxDag dag;
+    std::vector<TFx *> effects;
+    for (int i = 0; i < count; ++i) effects.push_back(TFx::create("invertFx"));
+    for (TFx *effect : effects) require(effect, "invertFx is not registered");
+    std::sort(effects.begin(), effects.end(), std::greater<TFx *>());
+    for (int i = 0; i < count; ++i) {
+      dag.getInternalFxs()->addFx(effects[i]);
+      effects[i]->setFxId(idName("invert", i).toStdWString());
+      effects[i]->setName(idName("effect", i).toStdWString());
+      names << idName("effect", i);
+    }
+    TOStream os(TFilePath(path.toStdWString()));
+    os.openChild("dag");
+    dag.saveData(os, 0);
+    os.closeChild();
+  }
+
+  FxDag loaded;
+  TIStream is(TFilePath(path.toStdWString()));
+  std::string tag;
+  require(is.matchTag(tag) && tag == "dag", "the saved effects have no <dag>");
+  is.setVersion(VersionNumber(1, 15));
+  loaded.loadData(is);
+  require(is.matchEndTag(), "the saved effects are not closed");
+
+  const std::vector<TFx *> &fileOrder = loaded.getInternalFxs()->loadedOrder();
+  require(int(fileOrder.size()) == count,
+          "the file lists " + std::to_string(fileOrder.size()) + " effects");
+  for (int i = 0; i < count; ++i) {
+    TFx *effect = fileOrder[i];
+    require(QString::fromStdWString(effect->getName()) == names[i],
+            "the loader met the effects in another order than the file's");
+    const QString id = QString::fromStdWString(effect->getFxId());
+    require(id.endsWith(QString("%1").arg(i + 1, 2, 10, QLatin1Char('0'))),
+            "effect " + std::to_string(i) + " of the file got the id " +
+                id.toStdString());
+  }
+  std::cout << "  file older than 1.16: effects numbered in the order of the "
+               "file"
+            << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -209,6 +262,7 @@ int main(int argc, char *argv[]) {
     Preferences::instance()->setValue(compressSceneFiles, false);
     effectSetsAreWrittenInAFixedOrder(storage.path());
     castFolderLevelsAreWrittenInLevelOrder(storage.path());
+    oldFileEffectsAreNumberedInFileOrder(storage.path());
   } catch (const std::exception &error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     return 1;
