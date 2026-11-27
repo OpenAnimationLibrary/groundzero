@@ -1,0 +1,590 @@
+"""Qualify the release bill of materials without an application, Homebrew or a build.
+
+The macOS and Windows application folders here are made of a few files: a Mach-O file is any
+file that starts with the Mach-O magic number, and the Homebrew prefix is a small Cellar.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mcp_release_components as components
+import mcp_release_libraries as libraries
+import mcp_release_sbom as sbom
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+MAGIC = b"\xcf\xfa\xed\xfe"
+NODE = sbom.NodeRelease("22.23.5", "node-v22.23.5-darwin-arm64.tar.gz", "ab" * 32)
+TIMESTAMP = "2026-11-27T00:00:00Z"
+
+
+def write(path: Path, content: str | bytes = "x") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(content, str):
+        path.write_text(content, encoding="utf-8")
+    else:
+        path.write_bytes(content)
+    return path
+
+
+def image(path: Path, name: str) -> Path:
+    """A Mach-O stand-in; its content, and so its fake UUID, is made from a name."""
+    return write(path, MAGIC + name.encode())
+
+
+def fake_uuid(path: Path) -> frozenset[str]:
+    return frozenset({hashlib.sha256(path.read_bytes()).hexdigest()})
+
+
+def lockfile_text(snapshots: dict[str, list[str]], roots: dict[str, str]) -> str:
+    """A pnpm lockfile with an environment document first, as pnpm 12 writes it."""
+    lines = [
+        "---",
+        "lockfileVersion: '9.0'",
+        "",
+        "importers:",
+        "  .:",
+        "    configDependencies: {}",
+    ]
+    lines += ["", "packages:", "", "  'pnpm@12.21.0':", "    resolution: {integrity: sha512-AAAA}"]
+    lines += [
+        "",
+        "---",
+        "lockfileVersion: '9.0'",
+        "",
+        "importers:",
+        "",
+        "  .:",
+        "    dependencies:",
+    ]
+    for name, version in roots.items():
+        lines += [
+            f"      '{name}':",
+            f"        specifier: {version}",
+            f"        version: {version}",
+        ]
+    lines += ["    devDependencies:", "      vitest:", "        specifier: 5.1.0"]
+    lines += ["        version: 5.1.0(vite@8.3.8)", "", "packages:", ""]
+    digest = base64.b64encode(b"\x01" * 64).decode()
+    for key in snapshots:
+        bare = key.split("(", 1)[0]
+        lines += [f"  '{bare}':", f"    resolution: {{integrity: sha512-{digest}}}", ""]
+    lines += ["snapshots:", ""]
+    for key, dependencies in snapshots.items():
+        if not dependencies:
+            lines += [f"  '{key}': {{}}", ""]
+            continue
+        lines += [f"  '{key}':", "    dependencies:"]
+        lines += [f"      {item}" for item in dependencies]
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+SNAPSHOTS = {
+    "@scope/server@2.0.0": ["'@scope/core': 2.0.0", "zod: 4.6.7(peer@1.0.0)"],
+    "@scope/core@2.0.0": ["zod: 4.6.7(peer@1.0.0)"],
+    "zod@4.6.7(peer@1.0.0)": [],
+    "vitest@5.1.0(vite@8.3.8)": ["zod: 4.6.7(peer@1.0.0)"],
+}
+
+
+def install_package(modules: Path, name: str, version: str, license_: object = "MIT") -> Path:
+    """Install a fake package, with a licence text, below node_modules."""
+    folder = modules / name
+    record = {"name": name, "version": version, "license": license_}
+    write(folder / "package.json", json.dumps(record))
+    write(folder / "LICENSE", f"Licence text of {name}\n")
+    return folder
+
+
+def fake_adapter(mcp: Path, lockfile: Path) -> None:
+    """Install exactly the lockfile's production closure, the way the package does."""
+    problems = components.Problems()
+    closure = sbom.production_closure(
+        sbom.parse_lockfile(lockfile.read_text(encoding="utf-8")), problems
+    )
+    for item in closure:
+        install_package(mcp / "node_modules", item.name, item.version)
+    write(mcp / "node" / "LICENSE", "Node.js is licensed as follows\n")
+    write(mcp / "release.json", json.dumps({"version": "1.8"}))
+
+
+class LicenseTests(unittest.TestCase):
+    def test_accepted_expressions(self) -> None:
+        """Single identifiers, operators, brackets and an exception are accepted."""
+        for expression in (
+            "MIT",
+            "GPL-3.0-or-later WITH GCC-exception-3.1",
+            "(BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT",
+            "LicenseRef-GLUT-3.7.6",
+        ):
+            self.assertIsNone(components.license_problem(expression), expression)
+
+    def test_rejected_expressions_say_why(self) -> None:
+        """An unknown, empty, unbalanced or malformed licence is an error, never a blank."""
+        cases = {
+            "": "not an SPDX expression",
+            "NOASSERTION": "not an accepted licence identifier",
+            "SEE LICENSE IN LICENSE.md": "not an accepted licence identifier",
+            "MIT Apache-2.0": "operand follows an operand",
+            "MIT AND": "operand is missing",
+            "(MIT": "unbalanced",
+            "MIT)": "unbalanced",
+            "GPL-2.0-only WITH Foo": "not an accepted exception",
+        }
+        for expression, reason in cases.items():
+            self.assertIn(reason, components.license_problem(expression) or "", expression)
+
+    def test_a_component_missing_a_field_a_licence_or_a_text_is_reported_for_each(self) -> None:
+        problems = components.Problems()
+        components.check_component(
+            components.Component("a", "", "MIT", "u", texts=(("L", "t"),)), problems
+        )
+        components.check_component(
+            components.Component("b", "1", "Weird-1.0", "u", texts=(("L", "t"),)), problems
+        )
+        components.check_component(components.Component("c", "1", "MIT", "u"), problems)
+        self.assertEqual(len(problems.found), 3, problems.found)
+        self.assertIn("no version", problems.found[0])
+        self.assertIn("Weird-1.0", problems.found[1])
+        self.assertIn("no licence text", problems.found[2])
+        with self.assertRaisesRegex(components.SbomError, "3 problem"):
+            problems.raise_any()
+
+
+class LockfileTests(unittest.TestCase):
+    def test_the_closure_follows_production_dependencies_and_leaves_development_ones(self) -> None:
+        """Roots and everything they reach are listed once, with peers stripped; vitest is not."""
+        lock = sbom.parse_lockfile(lockfile_text(SNAPSHOTS, {"@scope/server": "2.0.0"}))
+        problems = components.Problems()
+        closure = sbom.production_closure(lock, problems)
+        self.assertEqual(
+            [(item.name, item.version) for item in closure],
+            [("@scope/core", "2.0.0"), ("@scope/server", "2.0.0"), ("zod", "4.6.7")],
+        )
+        self.assertEqual(problems.found, [])
+        self.assertTrue(all(item.integrity.startswith("sha512-") for item in closure))
+
+    def test_the_repository_lockfile_closure_is_what_the_adapter_needs(self) -> None:
+        lock = sbom.parse_lockfile(sbom.LOCKFILE.read_text(encoding="utf-8"))
+        problems = components.Problems()
+        names = {item.name for item in sbom.production_closure(lock, problems)}
+        self.assertIn("@modelcontextprotocol/server", names)
+        self.assertIn("zod", names)
+        self.assertFalse(names & {"typescript", "vitest", "vite", "oxlint"})
+        self.assertEqual(problems.found, [])
+
+    def test_a_dependency_with_no_snapshot_is_a_problem(self) -> None:
+        lock = sbom.parse_lockfile(lockfile_text({"a@1.0.0": ["b: 1.0.0"]}, {"a": "1.0.0"}))
+        problems = components.Problems()
+        sbom.production_closure(lock, problems)
+        self.assertEqual(len(problems.found), 1)
+        self.assertIn("b@1.0.0", problems.found[0])
+
+    def test_integrity_becomes_a_hex_hash(self) -> None:
+        digest = base64.b64encode(b"\x01" * 64).decode()
+        self.assertEqual(sbom.integrity_hash(f"sha512-{digest}"), (("SHA-512", "01" * 64),))
+        self.assertEqual(sbom.integrity_hash("md5-AAAA"), ())
+
+
+class NpmTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.lockfile = write(
+            self.root / "pnpm-lock.yaml", lockfile_text(SNAPSHOTS, {"@scope/server": "2.0.0"})
+        )
+        self.modules = self.root / "node_modules"
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def install_all(self) -> None:
+        for name, version in (
+            ("@scope/server", "2.0.0"),
+            ("@scope/core", "2.0.0"),
+            ("zod", "4.6.7"),
+        ):
+            install_package(self.modules, name, version)
+
+    def test_every_production_package_is_listed_with_licence_text_source_and_hash(self) -> None:
+        self.install_all()
+        problems = components.Problems()
+        found = sbom.npm_components(self.lockfile, self.modules, problems)
+        self.assertEqual(problems.found, [])
+        self.assertEqual([c.name for c in found], ["@scope/core", "@scope/server", "zod"])
+        server = found[1]
+        self.assertEqual(server.license, "MIT")
+        self.assertEqual(server.purl, "pkg:npm/%40scope/server@2.0.0")
+        self.assertEqual(
+            server.source, "https://registry.npmjs.org/@scope/server/-/server-2.0.0.tgz"
+        )
+        self.assertEqual(server.texts, (("LICENSE", "Licence text of @scope/server\n"),))
+        self.assertEqual(server.hashes[0][0], "SHA-512")
+
+    def test_a_locked_package_that_is_not_installed_is_a_problem(self) -> None:
+        self.install_all()
+        for child in (self.modules / "zod").iterdir():
+            child.unlink()
+        (self.modules / "zod").rmdir()
+        problems = components.Problems()
+        sbom.npm_components(self.lockfile, self.modules, problems)
+        self.assertEqual(len(problems.found), 1)
+        self.assertIn("zod@4.6.7: locked for production, not installed", problems.found[0])
+
+    def test_an_installed_package_that_is_not_locked_is_a_problem(self) -> None:
+        self.install_all()
+        install_package(self.modules, "typescript", "7.0.2")
+        problems = components.Problems()
+        sbom.npm_components(self.lockfile, self.modules, problems)
+        self.assertEqual(len(problems.found), 1)
+        self.assertIn(
+            "typescript@7.0.2: installed in the archive, not in the production", problems.found[0]
+        )
+
+    def test_nested_packages_are_found(self) -> None:
+        self.install_all()
+        install_package(self.modules / "zod" / "node_modules", "inner", "1.0.0")
+        self.assertIn(("inner", "1.0.0"), sbom.installed_packages(self.modules))
+
+    def test_licence_declarations_of_each_package_json_shape(self) -> None:
+        self.assertEqual(sbom.package_license({"license": "MIT"}), "MIT")
+        self.assertEqual(sbom.package_license({"license": {"type": "ISC"}}), "ISC")
+        listed = {"licenses": [{"type": "MIT"}, {"type": "Apache-2.0"}]}
+        self.assertEqual(sbom.package_license(listed), "MIT OR Apache-2.0")
+        self.assertEqual(sbom.package_license({}), "")
+
+
+class MacosFixture(unittest.TestCase):
+    """A packaged application folder, a Homebrew prefix with its Cellar, and an adapter."""
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.app = self.root / "GroundZero.app"
+        self.build = self.root / "build"
+        write(self.build / "licenses" / "Partio-LICENSE.txt", "partio licence\n")
+        self.brew = self.root / "brew"
+        contents = self.app / "Contents"
+        image(contents / "MacOS" / "OpenToonz", "opentoonz")
+        image(contents / "MacOS" / "libtnzcore.dylib", "tnzcore")
+        image(contents / "Resources" / "mcp" / "node" / "bin" / "node", "node")
+        image(contents / "Frameworks" / "libpng16.16.dylib", "png")
+        image(contents / "Frameworks" / "QtCore.framework" / "Versions" / "5" / "QtCore", "qt5core")
+        image(contents / "PlugIns" / "platforms" / "libqcocoa.dylib", "qcocoa")
+        write(contents / "Resources" / "stuff-template" / "note.txt", "not a binary")
+        self.lockfile = write(
+            self.root / "pnpm-lock.yaml", lockfile_text(SNAPSHOTS, {"@scope/server": "2.0.0"})
+        )
+        fake_adapter(contents / "Resources" / "mcp", self.lockfile)
+        self.png = self.keg("libpng", "1.6.58", "libpng-2.0", {"LICENSE": "png licence\n"})
+        self.qt = self.keg(
+            "qt@5",
+            "5.15.19",
+            "GFDL-1.3-only AND GPL-2.0-only AND GPL-3.0-only AND LGPL-2.1-only AND LGPL-3.0-only",
+            {
+                "LICENSE.LGPLv3": "lgpl3\n",
+                "LICENSE.GPLv3": "gpl3\n",
+                "LICENSE.QT-LICENSE-AGREEMENT": "paid\n",
+            },
+        )
+        self.link_library(self.png, "libpng16.16.dylib", "png")
+        image(self.qt / "lib" / "QtCore.framework" / "Versions" / "5" / "QtCore", "qt5core")
+        image(self.qt / "plugins" / "platforms" / "libqcocoa.dylib", "qcocoa")
+        (self.brew / "opt").mkdir(parents=True, exist_ok=True)
+        (self.brew / "opt" / "qt@5").symlink_to(self.qt)
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def keg(self, formula: str, version: str, license_: str, texts: dict[str, str]) -> Path:
+        keg = self.brew / "Cellar" / formula / version
+        record = {
+            "packages": [
+                {
+                    "licenseConcluded": license_,
+                    "downloadLocation": f"https://example.org/{formula}-{version}.tar.xz",
+                    "checksums": [{"algorithm": "SHA256", "checksumValue": "cd" * 32}],
+                }
+            ]
+        }
+        write(keg / "sbom.spdx.json", json.dumps(record))
+        for name, text in texts.items():
+            write(keg / name, text)
+        return keg
+
+    def link_library(self, keg: Path, name: str, content: str) -> None:
+        image(keg / "lib" / name, content)
+        (self.brew / "lib").mkdir(parents=True, exist_ok=True)
+        (self.brew / "lib" / name).symlink_to(keg / "lib" / name)
+
+    def generate(self) -> sbom.Documents:
+        return sbom.generate(
+            self.app,
+            "macos",
+            version="1.8",
+            node=NODE,
+            build_tree=self.build,
+            library_roots=[self.brew / "lib", self.brew / "opt" / "qt@5" / "lib"],
+            lockfile=self.lockfile,
+            timestamp=TIMESTAMP,
+            uuid_of=fake_uuid,
+        )
+
+
+class MacosTests(MacosFixture):
+    def test_every_bundled_image_is_accounted_for_by_a_licensed_component(self) -> None:
+        """No Mach-O file of the application is left out, and none is listed twice."""
+        documents = self.generate()
+        self.assertEqual(sbom.unaccounted_files(documents.sbom, self.app), [])
+        listed = [
+            place["location"]
+            for entry in [documents.sbom["metadata"]["component"], *documents.sbom["components"]]
+            for place in entry.get("evidence", {}).get("occurrences", [])
+        ]
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(len(listed), len(libraries.application_binaries(self.app)))
+        for entry in documents.sbom["components"]:
+            self.assertTrue(entry["licenses"] and entry["version"] and entry["externalReferences"])
+
+    def test_components_come_from_the_keg_that_was_copied_from(self) -> None:
+        by_name = {c["name"]: c for c in self.generate().sbom["components"]}
+        png = by_name["libpng"]
+        self.assertEqual(png["version"], "1.6.58")
+        self.assertEqual(png["licenses"], [{"license": {"id": "libpng-2.0"}}])
+        self.assertEqual(png["hashes"], [{"alg": "SHA-256", "content": "cd" * 32}])
+        self.assertEqual(
+            [o["location"] for o in png["evidence"]["occurrences"]],
+            ["Contents/Frameworks/libpng16.16.dylib"],
+        )
+        self.assertEqual(
+            sorted(o["location"] for o in by_name["qt@5"]["evidence"]["occurrences"]),
+            [
+                "Contents/Frameworks/QtCore.framework/Versions/5/QtCore",
+                "Contents/PlugIns/platforms/libqcocoa.dylib",
+            ],
+        )
+        self.assertEqual(
+            by_name["Node.js"]["evidence"]["occurrences"][0]["location"],
+            "Contents/Resources/mcp/node/bin/node",
+        )
+
+    def test_qt_is_listed_under_the_licence_it_is_distributed_under(self) -> None:
+        """The keg offers Qt under five licences and holds the commercial agreement."""
+        documents = self.generate()
+        qt = next(c for c in documents.sbom["components"] if c["name"] == "qt@5")
+        self.assertEqual(qt["licenses"], [{"license": {"id": "LGPL-3.0-only"}}])
+        self.assertIn("--- LICENSE.LGPLv3 ---", documents.notices)
+        self.assertNotIn("LICENSE.GPLv3", documents.notices)
+        self.assertNotIn("LICENSE.QT-LICENSE-AGREEMENT", documents.notices)
+
+    def test_a_copy_with_another_uuid_is_not_taken_for_the_origin(self) -> None:
+        """Qt 5 and Qt 6 both have QtCore.framework; the UUID tells them apart."""
+        qt6 = self.keg("qtbase", "6.11.1", "LGPL-3.0-only", {"LICENSE": "qt6\n"})
+        image(qt6 / "lib" / "QtCore.framework" / "Versions" / "5" / "QtCore", "qt6core")
+        decoy = self.brew / "lib" / "QtCore.framework"
+        decoy.symlink_to(qt6 / "lib" / "QtCore.framework")
+        names = {c["name"] for c in self.generate().sbom["components"]}
+        self.assertIn("qt@5", names)
+        self.assertNotIn("qtbase", names)
+
+    def test_a_library_with_no_origin_and_a_licence_that_is_unknown_are_reported_together(
+        self,
+    ) -> None:
+        image(self.app / "Contents" / "Frameworks" / "libmystery.1.dylib", "mystery")
+        write(
+            self.png / "sbom.spdx.json",
+            json.dumps({"packages": [{"licenseConcluded": "NOASSERTION"}]}),
+        )
+        with self.assertRaises(components.SbomError) as raised:
+            self.generate()
+        message = str(raised.exception)
+        self.assertIn("Contents/Frameworks/libmystery.1.dylib", message)
+        self.assertIn("libpng 1.6.58: licence 'NOASSERTION'", message)
+        self.assertIn("libpng 1.6.58: no source", message)
+
+    def test_a_keg_with_no_licence_file_is_a_problem_unless_the_repository_holds_the_text(
+        self,
+    ) -> None:
+        (self.png / "LICENSE").unlink()
+        with self.assertRaisesRegex(components.SbomError, "libpng 1.6.58: no licence text"):
+            self.generate()
+
+    def test_the_repository_text_stands_in_for_a_keg_without_one(self) -> None:
+        keg = self.keg("glib", "2.88.2", "LGPL-2.1-or-later", {"README.md": "a readme\n"})
+        self.link_library(keg, "libglib-2.0.0.dylib", "glib")
+        image(self.app / "Contents" / "Frameworks" / "libglib-2.0.0.dylib", "glib")
+        documents = self.generate()
+        self.assertIn("GNU LESSER GENERAL PUBLIC LICENSE", documents.notices)
+
+    def test_a_keg_only_library_is_found_in_the_opt_folder(self) -> None:
+        keg = self.keg("openssl@3", "3.6.2", "Apache-2.0", {"LICENSE.txt": "apache\n"})
+        image(keg / "lib" / "libssl.3.dylib", "ssl")
+        (self.brew / "opt" / "openssl@3").symlink_to(keg)
+        image(self.app / "Contents" / "Frameworks" / "libssl.3.dylib", "ssl")
+        names = {c["name"] for c in self.generate().sbom["components"]}
+        self.assertIn("openssl@3", names)
+
+    def test_a_mach_o_file_in_an_unexpected_place_is_a_problem(self) -> None:
+        image(self.app / "Contents" / "Resources" / "stuff-template" / "tool", "tool")
+        with self.assertRaisesRegex(components.SbomError, "stuff-template/tool"):
+            self.generate()
+
+    def test_the_licence_cmake_fetched_comes_from_the_build_tree(self) -> None:
+        documents = self.generate()
+        partio = next(c for c in documents.sbom["components"] if c["name"] == "Partio")
+        self.assertEqual(partio["properties"], [{"name": "groundzero:linkage", "value": "static"}])
+        self.assertIn("partio licence", documents.notices)
+
+    def test_a_build_tree_without_the_fetched_licence_is_a_problem(self) -> None:
+        (self.build / "licenses" / "Partio-LICENSE.txt").unlink()
+        with self.assertRaisesRegex(components.SbomError, "Partio cb91fd7: licence file not in"):
+            self.generate()
+
+    def test_a_locked_package_missing_from_the_archive_fails_the_whole_bill(self) -> None:
+        zod = self.app / "Contents" / "Resources" / "mcp" / "node_modules" / "zod"
+        for child in zod.iterdir():
+            child.unlink()
+        zod.rmdir()
+        with self.assertRaisesRegex(components.SbomError, "zod@4.6.7: locked for production"):
+            self.generate()
+
+
+class WindowsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.app = self.root / "GroundZero"
+        self.build = self.root / "build"
+        write(self.build / "licenses" / "Partio-LICENSE.txt", "partio licence\n")
+        for name in (
+            "OpenToonz.exe",
+            "tnzcore.dll",
+            "toonzlib.dll",
+            "Qt5Core.dll",
+            "platforms/qwindows.dll",
+            "imageformats/qjpeg.dll",
+            "opencv_world4130.dll",
+            "glew32.dll",
+            "glut64.dll",
+            "libmypaint-1-4-0.dll",
+            "libiconv-2.dll",
+            "libintl-8.dll",
+            "libjson-c-2.dll",
+        ):
+            write(self.app / name, "binary")
+        write(self.app / "mcp" / "node" / "node.exe", "node")
+        self.lockfile = write(
+            self.root / "pnpm-lock.yaml", lockfile_text(SNAPSHOTS, {"@scope/server": "2.0.0"})
+        )
+        fake_adapter(self.app / "mcp", self.lockfile)
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def generate(self) -> sbom.Documents:
+        node = sbom.NodeRelease("22.23.5", "node-v22.23.5-win-x64.zip", "cd" * 32)
+        return sbom.generate(
+            self.app,
+            "windows",
+            version="1.8",
+            node=node,
+            build_tree=self.build,
+            lockfile=self.lockfile,
+            timestamp=TIMESTAMP,
+        )
+
+    def test_every_dll_is_accounted_for_and_the_prebuilt_libraries_are_listed(self) -> None:
+        documents = self.generate()
+        self.assertEqual(sbom.unaccounted_files(documents.sbom, self.app), [])
+        by_name = {c["name"]: c for c in documents.sbom["components"]}
+        self.assertEqual(
+            sorted(o["location"] for o in by_name["Qt"]["evidence"]["occurrences"]),
+            ["Qt5Core.dll", "imageformats/qjpeg.dll", "platforms/qwindows.dll"],
+        )
+        for name in ("OpenCV", "GLEW", "GLUT for Win32", "libmypaint", "zlib", "libpng", "Boost"):
+            self.assertIn(name, by_name)
+        own = documents.sbom["metadata"]["component"]["evidence"]["occurrences"]
+        self.assertEqual(
+            sorted(o["location"] for o in own), ["OpenToonz.exe", "tnzcore.dll", "toonzlib.dll"]
+        )
+
+    def test_unknown_dlls_are_all_named_in_one_error(self) -> None:
+        write(self.app / "mystery.dll")
+        write(self.app / "other" / "strange.dll")
+        with self.assertRaises(components.SbomError) as raised:
+            self.generate()
+        self.assertIn("mystery.dll", str(raised.exception))
+        self.assertIn("other/strange.dll", str(raised.exception))
+
+
+class DocumentTests(MacosFixture):
+    def test_the_bill_is_a_cyclonedx_1_5_document_with_the_application_as_its_subject(self) -> None:
+        document = self.generate().sbom
+        self.assertEqual((document["bomFormat"], document["specVersion"]), ("CycloneDX", "1.5"))
+        subject = document["metadata"]["component"]
+        self.assertEqual(
+            (subject["name"], subject["version"], subject["type"]),
+            ("GroundZero", "1.8", "application"),
+        )
+        self.assertEqual(subject["licenses"], [{"license": {"id": "BSD-3-Clause"}}])
+        refs = [c["bom-ref"] for c in document["components"]]
+        self.assertEqual(len(refs), len(set(refs)))
+        self.assertTrue(document["serialNumber"].startswith("urn:uuid:"))
+
+    def test_the_same_inputs_make_the_same_document(self) -> None:
+        self.assertEqual(self.generate().sbom, self.generate().sbom)
+
+    def test_notices_names_every_component_and_reproduces_its_text(self) -> None:
+        documents = self.generate()
+        for entry in [documents.sbom["metadata"]["component"], *documents.sbom["components"]]:
+            self.assertIn(f"{entry['name']} {entry['version']}", documents.notices)
+        self.assertIn("png licence", documents.notices)
+        self.assertIn("Licence text of zod", documents.notices)
+        self.assertIn("Node.js is licensed as follows", documents.notices)
+        self.assertIn("Redistribution and use in source and binary forms", documents.notices)
+
+    def test_compound_licences_are_expressions_and_single_ones_are_identifiers(self) -> None:
+        self.assertEqual(sbom._licenses("MIT"), [{"license": {"id": "MIT"}}])
+        self.assertEqual(sbom._licenses("MIT OR ISC"), [{"expression": "MIT OR ISC"}])
+
+
+class TableTests(unittest.TestCase):
+    ALL = (*libraries.STATIC, *libraries.WINDOWS_PREBUILT)
+
+    def test_every_entry_has_an_accepted_licence_and_texts_that_exist(self) -> None:
+        for item in self.ALL:
+            self.assertIsNone(components.license_problem(item.license), item.name)
+            self.assertTrue(item.texts, item.name)
+            for text in item.texts:
+                if not item.built:
+                    self.assertTrue((REPOSITORY / text).is_file(), f"{item.name}: {text}")
+
+    def test_every_thirdparty_folder_is_listed_or_excused(self) -> None:
+        folders = {p.name for p in (REPOSITORY / "thirdparty").iterdir() if p.is_dir()}
+        listed = {item.folder for item in self.ALL if item.folder}
+        excused = set(libraries.NOT_SHIPPED)
+        self.assertEqual(folders - listed - excused, set(), "a thirdparty folder with no entry")
+        self.assertEqual(listed - folders, set(), "an entry for a folder that is not there")
+        self.assertEqual(excused - folders, set(), "an excuse for a folder that is not there")
+        self.assertEqual(listed & excused, set())
+
+    def test_the_keg_override_names_an_accepted_licence(self) -> None:
+        for expression, names in libraries.KEG_OVERRIDES.values():
+            self.assertIsNone(components.license_problem(expression))
+            self.assertTrue(names)
+
+    def test_the_fallback_text_is_a_text_the_repository_keeps(self) -> None:
+        found = components.fallback_text("LGPL-2.1-or-later")
+        self.assertIn("Version 2.1, February 1999", (found or ("", ""))[1])
+
+
+if __name__ == "__main__":
+    unittest.main()
