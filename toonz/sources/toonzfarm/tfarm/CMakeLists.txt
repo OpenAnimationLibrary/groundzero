@@ -1,5 +1,6 @@
 set(HEADERS
     ../include/service.h
+    ../../include/tfarmcommand.h
     ../../include/tfarmcontroller.h
     ../include/tfarmexecutor.h
     ../../include/tfarmplatforms.h
@@ -11,6 +12,7 @@ set(HEADERS
 
 set(SOURCES
     service.cpp
+    tfarmcommand.cpp
     tfarmcontroller_c.cpp
     tfarmexecutor.cpp
     tfarmproxy.cpp

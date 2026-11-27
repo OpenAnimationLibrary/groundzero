@@ -1,5 +1,6 @@
 
 #include "tfarmserver.h"
+#include "tfarmcommand.h"
 #include "tfarmexecutor.h"
 #include "tfarmcontroller.h"
 #include "tthreadmessage.h"
@@ -20,6 +21,7 @@ using namespace TVER;
 #include <QString>
 #include <QProcess>
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QEventLoop>
 
 #include "tthread.h"
@@ -32,14 +34,6 @@ using namespace TVER;
 #endif
 
 // #define REDIRECT_OUTPUT
-
-#ifdef _WIN32
-#define QUOTE_STR "\""
-#define CASMPMETER "casmpmeter.exe"
-#else
-#define QUOTE_STR "'"
-#define CASMPMETER "casmpmeter"
-#endif
 
 #ifndef _WIN32
 #define NO_ERROR 0
@@ -146,16 +140,6 @@ TFilePath getLocalRoot() {
 
 //--------------------------------------------------------------------
 
-TFilePath getBinRoot() {
-#ifdef _WIN32
-  return TSystem::getBinDir();
-#else
-  return getLocalRoot() + "bin";
-#endif
-}
-
-//--------------------------------------------------------------------
-
 bool dirExists(const TFilePath &dirFp) {
   bool exists = false;
 #ifdef _WIN32
@@ -185,6 +169,15 @@ bool myDoesExists(const TFilePath &fp) {
 //-----------------------------------------------------------------------------
 
 inline bool isBlank(char c) { return c == ' ' || c == '\t' || c == '\n'; }
+
+//-----------------------------------------------------------------------------
+
+// The text of a command line or id the server was sent, safe for the log
+QString printable(QString text) {
+  for (QChar &c : text)
+    if (c.unicode() < 0x20 || c.unicode() == 0x7f) c = '?';
+  return text.left(200);
+}
 
 }  // anonymous namespace
 
@@ -346,12 +339,16 @@ private:
 //===================================================================
 //===================================================================
 
+const int cRefusedExitCode = -1;
+
 class Task final : public TThread::Runnable {
 public:
-  Task(const QString &id, const QString &cmdline, TUserLog *log,
+  // command is what TFarmCommand::check() made of the controller's command
+  // line: the program to run and its arguments, or why the task is refused
+  Task(const QString &id, const TFarmCommand::Result &command, TUserLog *log,
        FarmServer *server, const FarmControllerProxyP &controller)
       : m_id(id)
-      , m_cmdline(cmdline)
+      , m_command(command)
       , m_log(log)
       , m_server(server)
       , m_controller(controller) {}
@@ -360,7 +357,7 @@ public:
 
 private:
   QString m_id;
-  QString m_cmdline;
+  TFarmCommand::Result m_command;
   TUserLog *m_log;
   FarmServer *m_server;
   FarmControllerProxyP m_controller;
@@ -371,115 +368,28 @@ private:
   Task &operator=(const Task &);
 };
 
-//-------------------------------------------------------------------
-static QString getExeName(bool isComposer) {
-  QString name = isComposer ? "tcomposer" : "tcleanup";
-
-#ifdef _WIN32
-  return name + ".exe ";
-#elif defined(MACOSX)
-  TVER::ToonzVersion tver;
-  return "\"./" + QString::fromStdString(tver.getAppName()) +
-         ".app/Contents/MacOS/" + name + "\" ";
-#else
-  return name;
-#endif
-}
-
 //------------------------------------------------------------------------------
 
 void Task::run() {
-  QString cmdline;
-
-  // ===========
-  // remap commandLine to local executable
-
-  QStringList l   = m_cmdline.split(" ");
-  QString appName = l.at(0);
-  // m_log->info(appName);
-  if (appName.contains("tcomposer") || appName.contains("tcleanup")) {
-    bool m_isComposerTask = appName.contains("tcomposer");
-    // m_log->info(QString::number(m_isComposerTask));
-    appName = getExeName(m_isComposerTask);
-    // m_log->info(appName);
-
-    int i   = 0;
-    cmdline = appName;
-    // m_log->info(cmdline);
-    for (i = 1; i < l.size(); i++) {
-      cmdline += " ";
-      cmdline += l.at(i);
-      // m_log->info(cmdline);
-    }
-    // m_log->info("remap commandLine to local executable");
-    // m_log->info(appName);
-  } else {
-    cmdline = m_cmdline;
+  if (!m_command.accepted) {
+    m_log->warning("Task " + m_id + " aborted, it was refused\n\n");
+    m_controller->taskSubmissionError(m_id, cRefusedExitCode);
+    m_server->removeTask(m_id);
+    return;
   }
 
-  // ===========
-  QString logMsg("Starting task at ");
-  logMsg += QDateTime::currentDateTime().toString();
-  logMsg += "\n";
-  logMsg += "\"" + cmdline + "\"";
-  logMsg += "\n\n";
+  QString startMsg("Starting task at ");
+  startMsg += QDateTime::currentDateTime().toString();
+  startMsg += "\n";
+  startMsg +=
+      "\"" + m_command.program + " " + m_command.arguments.join(" ") + "\"";
+  startMsg += "\n\n";
 
-  m_log->info(logMsg);
-
-  // ===========
-
-#ifdef _WIN32
-  if (m_cmdline.contains("runcasm")) service.mountDisks();
-#endif
-
-  if (m_cmdline.contains(".bat"))
-    cmdline = "cmd /C " + cmdline;
-  else
-    cmdline = cmdline;
-#ifdef LEVO
-  else {
-    // metto da parte il primo token della command line che e' il nome
-    // dell'eseguibile
-    // Attenzione: case sensitive!
-    QStringList l = m_cmdline.split(" ");
-    // assert(!"CONTROLLARE QUI");
-    QString appName = l.at(1);
-    int i;
-    for (i = 2; i < l.size(); i++) cmdline += l.at(i);
-
-    // cerco se il nome dell'applicazione e' tra quelle del file di
-    // configurazione
-    for (auto const &appPath : m_server->m_appPaths) {
-      if (appPath.getName() == appName.toStdString()) {
-        exename = QString::fromStdWString(appPath.getWideString());
-        break;
-      }
-    }
-  }
-#endif  // LEVO
-
-  // cout << exename << endl;
-  // cout << cmdline << endl;
-
-  // parse command line
-  QString prgName;
-  QString argsStr = "";
-  int sepPos      = cmdline.indexOf(" ");
-
-  if (sepPos == -1) {
-    prgName = cmdline;
-  } else {
-    prgName = cmdline.left(sepPos);
-    argsStr = cmdline.right(cmdline.size() - sepPos - 1);
-  }
+  m_log->info(startMsg);
 
   QProcess process;
-  process.setProgram(prgName);
-#if defined(_WIN32)
-  process.setNativeArguments(argsStr);
-#else
-  process.setArguments(argsStr.split(" ", Qt::SkipEmptyParts));
-#endif
+  process.setProgram(m_command.program);
+  process.setArguments(m_command.arguments);
   process.start();
   process.waitForFinished(-1);
 
@@ -487,31 +397,19 @@ void Task::run() {
   int errorCode = process.error();
   bool ret      = (errorCode != QProcess::UnknownError) || exitCode;
 
-  // int ret=QProcess::execute(/*"C:\\depot\\vincenzo\\toonz\\main\\x86_debug\\"
-  // +*/cmdline);
-
   if (ret != 0) {
-    QString logMsg("Task aborted ");
-    logMsg += "\n\n";
-    m_log->warning(logMsg);
+    m_log->warning("Task aborted \n\n");
     m_controller->taskSubmissionError(m_id, exitCode);
   } else {
-    logMsg = "Task completed at ";
-    logMsg += QDateTime::currentDateTime().toString();
-    logMsg += "\n\n";
+    QString endMsg("Task completed at ");
+    endMsg += QDateTime::currentDateTime().toString();
+    endMsg += "\n\n";
 
-    m_log->info(logMsg);
+    m_log->info(endMsg);
     m_controller->taskCompleted(m_id, exitCode);
-
-    // CloseHandle(hJob);
   }
 
   m_server->removeTask(m_id);
-
-  //************* COMMENTATO A CAUSA DI UN PROBLEMA SU XP
-  // ora i dischi vengono montati al primo task di tipo "runcasm"
-  // e smontati allo stop del servizio
-  // service.unmountDisks();
 }
 
 //==============================================================================
@@ -590,36 +488,29 @@ QString FarmServer::execute(const std::vector<QString> &argv) {
 
 //------------------------------------------------------------------------------
 
+// Only tcomposer and tcleanup of the server's own install folder run, and only
+// with the arguments TFarmTask builds. Any other command line is logged with
+// the reason and the task reported as failed when it is its turn.
 int FarmServer::addTask(const QString &id, const QString &cmdline) {
-  // std::cout << "Server: addTask" << id << cmdline << std::endl;
+  TFarmCommand::Result command =
+      TFarmCommand::check(cmdline, QCoreApplication::applicationDirPath());
 
-  QString lcmdline = cmdline;
-
-  if (lcmdline.contains("runcasm")) {
-    // il task e' runcasm
-    TFilePath rootDir = getGlobalRoot();
-    TFilePath logfilePath =
-        (rootDir + "logs" + id.toStdString()).withType(".log");
-
-    lcmdline +=
-        " -logfile " + QString::fromStdWString(logfilePath.getWideString());
-
-    TFilePath casmpmeterFp = getBinRoot() + CASMPMETER;
-
-    lcmdline += " -ac " + QString::fromStdWString(casmpmeterFp.getWideString());
-    lcmdline += " -ac_args " + QString(QUOTE_STR);
-    lcmdline += "$count $total $frame $filename " + id + QUOTE_STR;
+  if (command.accepted && !QFileInfo(command.program).isExecutable()) {
+    command.accepted = false;
+    command.reason =
+        "the install folder has no " + QFileInfo(command.program).fileName();
   }
 
-  if (lcmdline.contains("zrender")) lcmdline += " -taskid " + id;
+  if (!command.accepted)
+    m_userLog->error("Task " + printable(id) + " refused: " + command.reason +
+                     "\n\"" + printable(cmdline) + "\"\n\n");
+  else if (command.composer)
+    command.arguments << "-farm"
+                      << QString::number(m_controllerData.m_port) + "@" +
+                             m_controllerData.m_hostName
+                      << "-id" << id;
 
-  if (lcmdline.contains("tcomposer")) {
-    lcmdline += " -farm " + QString::number(m_controllerData.m_port) + "@" +
-                m_controllerData.m_hostName;
-    lcmdline += " -id " + id;
-  }
-
-  m_executor->addTask(new Task(id, lcmdline, m_userLog, this, m_controller));
+  m_executor->addTask(new Task(id, command, m_userLog, this, m_controller));
 
   QMutexLocker sl(&m_mux);
   m_tasks.push_back(id);

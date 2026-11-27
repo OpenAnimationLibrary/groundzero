@@ -1181,6 +1181,16 @@ if(BUILD_RELIABILITY_TESTS)
     set_tests_properties(zerarycolumnfloat PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 add_subdirectory(toonzfarm/tfarm)
+if(BUILD_RELIABILITY_TESTS)
+    # A render farm server runs only tcomposer and tcleanup from its install
+    # folder, with the arguments the controller builds, and refuses any other
+    # command line
+    add_executable(farmcommand_test toonzfarm/tests/farmcommand_test.cpp)
+    target_link_libraries(farmcommand_test PRIVATE tfarm tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME farmcommand COMMAND farmcommand_test)
+    set_tests_properties(farmcommand PROPERTIES TIMEOUT 60 LABELS regression)
+endif()
 add_subdirectory(glb)
 add_subdirectory(stdfx)
 add_subdirectory(sound)
