@@ -1138,6 +1138,12 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(bitsperpixel_test PRIVATE image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME bitsperpixel COMMAND bitsperpixel_test)
     set_tests_properties(bitsperpixel PROPERTIES TIMEOUT 60 LABELS regression)
+    # A palette BMP opens with the colours of its palette, not as a greymap
+    # of the red channel
+    add_executable(bmppalette_test image/tests/bmppalette_test.cpp)
+    target_link_libraries(bmppalette_test PRIVATE image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME bmppalette COMMAND bmppalette_test)
+    set_tests_properties(bmppalette PROPERTIES TIMEOUT 60 LABELS regression)
     # A style parameter stays inside its declared range, by default and
     # through a PLI save
     add_executable(pli_style_range_test image/tests/pli_style_range_test.cpp)

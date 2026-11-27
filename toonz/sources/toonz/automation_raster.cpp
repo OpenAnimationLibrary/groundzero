@@ -658,29 +658,20 @@ RgbaFill rgbaFill(const QJsonObject& options) {
           boolean(options, "empty_only")};
 }
 
-// The native full colour fill, with the colour written premultiplied: the
-// native fill stores the straight colour into transparent pixels
-// (fill.cpp fullColorFill), which a premultiplied raster cannot hold.
+// The native full colour fill, which writes the colour premultiplied.
 void rgbaPointFill(const TRaster32P& raster, const RgbaFill& fill,
                    const TPoint& point) {
   const TPixel32 clicked = raster->pixels(point.y)[point.x];
   if (fill.emptyOnly && clicked.m != 0) return;
   TPaletteP palette(new TPalette);
   FillParameters params;
-  params.m_styleId        = palette->addStyle(fill.straight);
-  params.m_palette        = palette.getPointer();
-  params.m_minFillDepth   = fill.depth;
-  params.m_maxFillDepth   = fill.depth;
-  params.m_shiftFill      = false;
-  params.m_p              = point;
-  const TRaster32P before = raster->clone();
+  params.m_styleId      = palette->addStyle(fill.straight);
+  params.m_palette      = palette.getPointer();
+  params.m_minFillDepth = fill.depth;
+  params.m_maxFillDepth = fill.depth;
+  params.m_shiftFill    = false;
+  params.m_p            = point;
   fullColorFill(raster, params);
-  const TPixel32 premultiplied = premultiply(fill.straight);
-  for (int y = 0; y < raster->getLy(); ++y)
-    for (int x = 0; x < raster->getLx(); ++x)
-      if (raster->pixels(y)[x] == fill.straight &&
-          before->pixels(y)[x] != fill.straight)
-        raster->pixels(y)[x] = premultiplied;
 }
 
 // The area rule for rgba8: the colour goes behind the masked pixels, as the

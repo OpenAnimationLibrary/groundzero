@@ -770,6 +770,21 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME cleanup_tone_table COMMAND cleanup_tone_table_test)
     set_tests_properties(cleanup_tone_table PROPERTIES TIMEOUT 60)
 
+    # The full colour fill and the rectangle fill write premultiplied pixels
+    add_executable(fullcolorfill_test tests/fullcolorfill_test.cpp)
+    target_link_libraries(fullcolorfill_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME fullcolorfill COMMAND fullcolorfill_test)
+    set_tests_properties(fullcolorfill PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Lock Alpha of the Toonz raster brush recolours ink along the whole
+    # stroke and leaves pixels without ink whole
+    add_executable(rasterstrokelockalpha_test tests/rasterstrokelockalpha_test.cpp)
+    target_link_libraries(rasterstrokelockalpha_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME rasterstrokelockalpha COMMAND rasterstrokelockalpha_test)
+    set_tests_properties(rasterstrokelockalpha PROPERTIES TIMEOUT 60 LABELS regression)
+
     add_executable(save_transaction_test tests/save_transaction_test.cpp)
     target_link_libraries(save_transaction_test PRIVATE
         toonzlib tnzbase tnzcore image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)

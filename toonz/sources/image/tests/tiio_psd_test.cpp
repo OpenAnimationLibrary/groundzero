@@ -18,6 +18,7 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,30 @@ void require(bool condition, const std::string &message) {
 
 std::string pixelMessage(const std::string &message, int x, int y) {
   return message + " at (" + std::to_string(x) + ", " + std::to_string(y) + ")";
+}
+
+// The straight channel the PSD writer must store for a premultiplied one:
+// the division rounded to nearest, a channel above its alpha limited to the
+// full value. Written out here, not through the writer's helper.
+int straightChannel(unsigned int channel, unsigned int alpha,
+                    unsigned int full) {
+  const std::uint64_t value =
+      (std::uint64_t(channel) * full + alpha / 2) / alpha;
+  return int(std::min<std::uint64_t>(value, full));
+}
+
+TPixel32 straightOf(const TPixel32 &p) {
+  if (p.m == 0) return p;
+  return TPixel32(straightChannel(p.r, p.m, 255),
+                  straightChannel(p.g, p.m, 255),
+                  straightChannel(p.b, p.m, 255), p.m);
+}
+
+TPixel64 straightOf(const TPixel64 &p) {
+  if (p.m == 0) return p;
+  return TPixel64(straightChannel(p.r, p.m, 65535),
+                  straightChannel(p.g, p.m, 65535),
+                  straightChannel(p.b, p.m, 65535), p.m);
 }
 
 std::vector<unsigned char> readFile(const TFilePath &path) {
@@ -279,8 +304,7 @@ void test8Bit(const TFilePath &dir) {
     for (int y = 0; y < ly; ++y)
       for (int x = 0; x < lx; ++x) {
         const TPixel32 straight = straightColor(x, y, 150, 200);
-        TPixel32 expected       = premultiply(straight);
-        if (expected.m != 0) depremult(expected);
+        const TPixel32 expected = straightOf(premultiply(straight));
         const TPixel32 actual = loaded->pixels(y)[x];
         require(actual == expected, pixelMessage("8 bit pixel mismatch", x, y));
         if (straight.m >= 128)
@@ -320,8 +344,7 @@ void test16Bit(const TFilePath &dir) {
   const std::uint64_t planes = layout.mergedData + 2;
   for (int y = 0; y < ly; ++y)
     for (int x = 0; x < lx; ++x) {
-      TPixel64 expected = premultiply(straightColor64(x, y));
-      if (expected.m != 0) depremult(expected);
+      const TPixel64 expected = straightOf(premultiply(straightColor64(x, y)));
       const unsigned int values[4] = {expected.r, expected.g, expected.b,
                                       expected.m};
       const int psdY               = ly - 1 - y;
@@ -341,8 +364,8 @@ void test16Bit(const TFilePath &dir) {
     TRaster32P loaded = loadLayer(reader, layerId, lx, ly);
     for (int y = 0; y < ly; ++y)
       for (int x = 0; x < lx; ++x) {
-        TPixel64 expected = premultiply(straightColor64(x, y));
-        if (expected.m != 0) depremult(expected);
+        const TPixel64 expected =
+            straightOf(premultiply(straightColor64(x, y)));
         const TPixel32 actual   = loaded->pixels(y)[x];
         const int actuals[4]    = {actual.r, actual.g, actual.b, actual.m};
         const double expects[4] = {expected.r / 257.0, expected.g / 257.0,
@@ -853,14 +876,12 @@ void expectedPlanes(const TRasterP &ras, Bytes planes[4]) {
     const int rasY = ly - 1 - y;
     for (int x = 0; x < lx; ++x) {
       if (ras32) {
-        TPixel32 p = ras32->pixels(rasY)[x];
-        if (p.m != 0) depremult(p);
+        const TPixel32 p = straightOf(ras32->pixels(rasY)[x]);
         const unsigned int values[4] = {p.r, p.g, p.b, p.m};
         for (int c = 0; c < 4; ++c)
           planes[c].push_back((unsigned char)values[c]);
       } else {
-        TPixel64 p = ras64->pixels(rasY)[x];
-        if (p.m != 0) depremult(p);
+        const TPixel64 p = straightOf(ras64->pixels(rasY)[x]);
         const unsigned int values[4] = {p.r, p.g, p.b, p.m};
         for (int c = 0; c < 4; ++c) {
           planes[c].push_back((unsigned char)(values[c] >> 8));
@@ -1044,6 +1065,49 @@ void testLayered16Bit(const TFilePath &dir) {
   checkPlanes(psd.merged, merged, "16 bit merged image");
 }
 
+// Every alpha with colours up to it, as a layer and as the merged image: the
+// file holds each channel divided by its alpha and rounded to nearest, which a
+// truncating division gets wrong for most semi-transparent pixels.
+void testEveryAlphaIsRounded(const TFilePath &dir) {
+  const int lx = 256, ly = 258;
+  TRaster32P ras32(lx, ly);
+  TRaster64P ras64(lx, ly);
+  for (int y = 0; y < ly; ++y)
+    for (int x = 0; x < lx; ++x) {
+      if (y == ly - 1) {  // colours above their alpha are stored as full
+        ras32->pixels(y)[x] = TPixel32(255, 255 - x, x, x);
+        ras64->pixels(y)[x] =
+            TPixel64(65535, 65535 - x * 257, x * 257, x * 257);
+        continue;
+      }
+      const int alpha = std::min(y, 255);
+      ras32->pixels(y)[x] =
+          TPixel32(std::min(x, alpha), (x * 37 + 11) % (alpha + 1),
+                   (255 - x) * alpha / 255, alpha);
+      const int alpha16 = y * 65535 / (ly - 2);
+      ras64->pixels(y)[x] =
+          TPixel64(std::min(x * 257, alpha16), (x * 9973 + 11) % (alpha16 + 1),
+                   (65535 - x * 257) * (long long)alpha16 / 65535, alpha16);
+    }
+
+  std::vector<TLayeredPsdLayer> layer32(1), layer64(1);
+  layer32[0].m_name   = L"Every alpha";
+  layer32[0].m_raster = ras32;
+  layer64[0].m_name   = L"Every alpha";
+  layer64[0].m_raster = ras64;
+  const TFilePath path32 = dir + TFilePath("everyalpha8.psd");
+  const TFilePath path64 = dir + TFilePath("everyalpha16.psd");
+  writeLayeredPsd(path32, ras32, layer32, 72.0, 72.0);
+  writeLayeredPsd(path64, ras64, layer64, 72.0, 72.0);
+
+  const ParsedPsd psd32 = parseLayeredPsd(readFile(path32), lx, ly, 8, 1);
+  checkPlanes(psd32.layers[0].planes, ras32, "Every 8 bit alpha, layer");
+  checkPlanes(psd32.merged, ras32, "Every 8 bit alpha, merged image");
+  const ParsedPsd psd64 = parseLayeredPsd(readFile(path64), lx, ly, 16, 1);
+  checkPlanes(psd64.layers[0].planes, ras64, "Every 16 bit alpha, layer");
+  checkPlanes(psd64.merged, ras64, "Every 16 bit alpha, merged image");
+}
+
 void testLayeredErrors(const TFilePath &dir) {
   TRaster32P smallRaster(4, 4), largeRaster(5, 5);
   smallRaster->fill(TPixel32(1, 2, 3, 255));
@@ -1204,6 +1268,7 @@ int main(int argc, char *argv[]) {
     testLayered8Bit(dir);
     testIndependentFrameReaders(dir);
     testLayered16Bit(dir);
+    testEveryAlphaIsRounded(dir);
     testLayeredErrors(dir);
     testUnwritableDestination(dir);
 #if defined(__unix__) || defined(__APPLE__)
