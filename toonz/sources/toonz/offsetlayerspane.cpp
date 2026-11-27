@@ -395,8 +395,14 @@ void OffsetLayersPane::onDeleteLayer(int index) {
 void OffsetLayersPane::onBakeLayer(int index) {
   TStageObject *obj = getCurrentObject();
   if (!obj || index < 0 || index >= obj->getOffsetLayerCount()) return;
-  if (!TStageObjectCmd::bakeOffsetLayer(obj->getId(), index,
-                                        TApp::instance()->getCurrentXsheet()))
+  TXsheetHandle *xshHandle = TApp::instance()->getCurrentXsheet();
+  if (TStageObjectCmd::hasUnbakeableOffsetSegment(obj->getId(), index,
+                                                  xshHandle))
+    DVGui::warning(
+        tr("The layer can't be baked: its weight, its curves or the "
+           "animation it is added to has an expression, file or similar shape "
+           "segment."));
+  else if (!TStageObjectCmd::bakeOffsetLayer(obj->getId(), index, xshHandle))
     DVGui::warning(tr("The layer has nothing to bake."));
   notifyLayersChanged();
 }

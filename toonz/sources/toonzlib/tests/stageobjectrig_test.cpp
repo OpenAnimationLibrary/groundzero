@@ -6,10 +6,13 @@
 
 #include "toonz/tpinnedrangeset.h"
 #include "toonz/tstageobject.h"
+#include "toonz/tstageobjectcmd.h"
 #include "toonz/tstageobjectid.h"
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txsheet.h"
+#include "toonz/txsheethandle.h"
 
+#include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
 
 #include "tconvert.h"
@@ -223,6 +226,75 @@ void checkDuplicateNamesAreRefusedOnLoad(const QString& directory) {
             << std::endl;
 }
 
+// W6R-4 (NF-R-1): baking a layer added its curve to the base at the keys, and
+// where the base key was an expression or a file the sum could not be written
+// (TDoubleParam::setValue refuses it), but the layer was cleared all the same:
+// its animation was lost. A layer that can't be baked is refused as it is.
+void setKey(TDoubleParam* curve, double frame, double value,
+            TDoubleKeyframe::Type type = TDoubleKeyframe::Linear) {
+  TDoubleKeyframe key(frame, value);
+  key.m_type = type;
+  if (type == TDoubleKeyframe::Expression) key.m_expressionText = "7";
+  curve->setKeyframe(key);
+}
+
+// An object whose X is keyed 0 -> 5 over ten frames, with a layer "Sway" that
+// adds 1 -> 3 at weight 1
+TStageObject* objectWithALayer(const TXsheetP& sheet,
+                               TDoubleKeyframe::Type baseType) {
+  TStageObject* object = objectOf(sheet, TStageObjectId::PegbarId(1));
+  setKey(object->getParam(TStageObject::T_X), 0, 0, baseType);
+  setKey(object->getParam(TStageObject::T_X), 10, 5);
+  TStageObject::OffsetLayer layer = object->createOffsetLayer(L"Sway");
+  setKey(layer.m_channels[TStageObject::T_X].getPointer(), 0, 1);
+  setKey(layer.m_channels[TStageObject::T_X].getPointer(), 10, 3);
+  object->insertOffsetLayer(-1, layer);
+  return object;
+}
+
+void checkBakeRefusesALayerItCannotWrite() {
+  TXsheetP sheet = new TXsheet();
+  TXsheetHandle handle;
+  handle.setXsheet(sheet.getPointer());
+  TStageObject* object = objectWithALayer(sheet, TDoubleKeyframe::Expression);
+  const TStageObjectId id = object->getId();
+  TDoubleParam* base      = object->getParam(TStageObject::T_X);
+  TDoubleParam* curve     = object->getOffsetParam(0, TStageObject::T_X);
+
+  require(TStageObjectCmd::hasUnbakeableOffsetSegment(id, 0, &handle),
+          "a base with an expression key is not reported as unbakeable");
+  require(!TStageObjectCmd::bakeOffsetLayer(id, 0, &handle),
+          "a layer over an expression key was baked");
+  require(curve->getKeyframeCount() == 2,
+          "the refused bake changed the layer's keys: " +
+              std::to_string(curve->getKeyframeCount()) + " left of 2");
+  require(base->getKeyframeCount() == 2 &&
+              base->getKeyframe(0).m_type == TDoubleKeyframe::Expression,
+          "the refused bake changed the base channel");
+  std::cout << "  a bake over an expression key is refused and changes nothing"
+            << std::endl;
+}
+
+void checkBakeStillWritesTheSumOverKeys() {
+  TXsheetP sheet = new TXsheet();
+  TXsheetHandle handle;
+  handle.setXsheet(sheet.getPointer());
+  TStageObject* object    = objectWithALayer(sheet, TDoubleKeyframe::Linear);
+  const TStageObjectId id = object->getId();
+  TDoubleParam* base      = object->getParam(TStageObject::T_X);
+  TDoubleParam* curve     = object->getOffsetParam(0, TStageObject::T_X);
+
+  require(!TStageObjectCmd::hasUnbakeableOffsetSegment(id, 0, &handle),
+          "a base with linear keys is reported as unbakeable");
+  require(TStageObjectCmd::bakeOffsetLayer(id, 0, &handle),
+          "a layer over linear keys was not baked");
+  requireNear(base->getValue(0), 1, 1e-9, "the baked base at frame 0");
+  requireNear(base->getValue(10), 8, 1e-9, "the baked base at frame 10");
+  require(curve->getKeyframeCount() == 0, "the baked layer keeps its keys");
+  std::cout << "  a bake over linear keys adds the layer to the base"
+            << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -234,6 +306,8 @@ int main(int argc, char* argv[]) {
     checkAnIkRootStaysIkAtAFrameWithoutAPin();
     checkCameraPortsKeepTheirChannel(directory.path());
     checkDuplicateNamesAreRefusedOnLoad(directory.path());
+    checkBakeRefusesALayerItCannotWrite();
+    checkBakeStillWritesTheSumOverKeys();
   } catch (const TException& error) {
     std::cerr << "FAIL: " << ::to_string(error.getMessage()) << std::endl;
     return 1;
