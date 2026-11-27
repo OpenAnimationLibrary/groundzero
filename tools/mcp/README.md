@@ -1354,7 +1354,9 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   `exposure` gives `kind`, `opacity`, `preview_visible` and `camstand_visible`. Which member
   shows, the span, opacity, lock, viewer visibility and placement are the ordinary
   `cells.*`, `column.update` and `object.*` tools; `reference.list` reads them back. Text,
-  layout, groups and pan, zoom, rotate and flip of a board stay in PureRef.
+  layout and groups of a board stay in PureRef; the pan, zoom, rotation and flip of the
+  editor's Reference panel are live session state (`live.session.get` and
+  `live.session.set`, `reference_panel`), not reachable from the detached worker.
 - `source_kind: pureref_snapshot` reads a folder the editor's PureRef import saved:
   `source_directory` holds `manifest.json` (version 1, at most 16 MiB; `generation` named
   `import-<letters or digits>`, `includeImages`, and `items` of 1 to 4096 `{file, label}`
@@ -2071,11 +2073,13 @@ flag: always true), the first and last frame and cell count, the runs of cells i
 (`shown`: frame range, level and drawing; 64 at most), and for each level it shows the
 level's intake record (`recorded`, `storage`, `source_kind`, `source_directory` and up to 64
 `members` with their SHA-256 and label). It states `scope: scene`,
-`user_profile_reference_panel: not_accessible_from_worker`,
+`user_profile_reference_panel: not_accessible_from_worker` (the editor Reference panel's
+view is not reachable here),
 `board_editing: external_pureref_only`, the `view_operations` that change a reference
 (`cells.set` for the member, `cells.*` for the span, `column.update` for opacity, viewer
-visibility and lock, `object.*` for placement) and `external_only` (text, layout, groups,
-board editing, pan, zoom, rotate and flip). There is no registry: `column.update` turning
+visibility and lock, `object.*` for placement, and `panel_view`: `live.session.set` for the
+Reference panel's pan, zoom, rotation and flip, live only) and `external_only` (text,
+layout, groups and board editing). There is no registry: `column.update` turning
 preview on makes the column ordinary artwork and `reference.list` stops listing it.
 
 `level.remove` takes the plan's per-level `removal_digest` (optional): it is recomputed for
@@ -4232,10 +4236,20 @@ drawing write is `gui_busy` (`pointer_held`, `drawing_compute`). Results over th
 `shared-library`, since their detached tools are in core and core takes no new tools.
 
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
-left the scene are counted as `gone`), current column, object, FX and level, onion skin
-and open panels, with a `session_token`. `live.session.set` sets the frame, a `none`,
-`cells` or `columns` selection, the onion skin, open or raised panels, or a viewer fit only if the person changed nothing since that token
-(`session_changed` otherwise). It never touches the document: no history step, no
+left the scene are counted as `gone`), current column, object, FX and level, onion skin,
+open panels and the Reference panel, with a `session_token`. `reference_panel` gives
+`open`, the shown `image` (`name`, the file name only, and `layer_id`, 0 for a flattened
+image) and its `view`: `fit` (the panel fits the image to its size until a zoom or pan is
+set), `zoom`, `pan` (`x`, `y` in panel pixels from the centre), `rotation_degrees`,
+`flip_horizontal` and `flip_vertical`; `image` and `view` are null while the panel is
+closed or empty. `live.session.set` sets the frame, a `none`, `cells` or `columns`
+selection, the onion skin, open or raised panels, a viewer fit, or the open Reference
+panel's view (`reference_panel`: any of `zoom` 0.01 to 64, `pan`, `rotation_degrees` 0, 90,
+180 or 270, the two flips, or `fit: true`; `fit` is not given with `zoom` or `pan`) only if
+the person changed nothing since that token (`session_changed` otherwise). A closed panel
+or one with no image is `unsupported_target`, a value out of range is `invalid_params` and
+nothing changes. The panel keeps the view with the image in the person's user settings,
+as when they set it by hand. It never touches the document: no history step, no
 dirty flag, the same fingerprint. No other live tool reads or sets the selection,
 frame or clipboard.
 

@@ -2672,7 +2672,7 @@
   "toolsets.disable": "session configuration; it changes which tools are advertised, not a scene resource",
   "live.history.redo": "steps the editor's own undo history forward over a step the live service added; it acts on that history, not on one resource family (proven by tests/mcp_live_history_test.cpp and the live journey)",
   "live.history.undo": "steps the editor's own undo history back over a step the live service added; it acts on that history, not on one resource family (proven by tests/mcp_live_history_test.cpp and the live journey)",
-  "live.session.set": "changes the editor's view state (frame, selection, current objects), which no scene resource holds and no fingerprint covers",
+  "live.session.set": "changes the editor's view state (frame, selection, current objects, the Reference panel's view), which no scene resource holds and no fingerprint covers",
   "live.document.save": "saves the editor's open scene inside a granted folder, not a draft's package; proven in the editor by tests/mcp_live_document_test.cpp, which no case file in ci-scripts can name"
  }
 }

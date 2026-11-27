@@ -177,7 +177,8 @@ def reference_column_import_and_list(case: NativeAcceptance) -> None:
     case.assertEqual(listed["user_profile_reference_panel"], "not_accessible_from_worker")
     case.assertEqual(listed["view_operations"]["member"], "cells.set")
     case.assertEqual(listed["view_operations"]["opacity"], "column.update")
-    case.assertIn("pan_zoom_rotate_flip", listed["external_only"])
+    case.assertEqual(listed["view_operations"]["panel_view"], "live.session.set")
+    case.assertNotIn("pan_zoom_rotate_flip", listed["external_only"])
     row = listed["references"][0]
     case.assertEqual(row["column_id"], exposure["column_id"])
     case.assertEqual(

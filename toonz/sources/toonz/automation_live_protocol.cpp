@@ -355,12 +355,30 @@ QJsonObject selectionSchema() {
       {"kind"});
 }
 
+// The Reference panel's view: zoom (0.01 to 64), pan in panel pixels from the
+// centre, quarter-turn rotation, flips, or fit to refit the image.
+QJsonObject referencePanelSchema() {
+  const QJsonObject flag{{"type", "boolean"}};
+  const QJsonObject offset = numberSchema(-1000000, 1000000);
+  return objectOf(
+      {{"zoom", numberSchema(0.01, 64)},
+       {"pan", objectOf({{"x", offset}, {"y", offset}}, {"x", "y"})},
+       {"rotation_degrees",
+        QJsonObject{{"type", "integer"},
+                    {"enum", QJsonArray{0, 90, 180, 270}}}},
+       {"flip_horizontal", flag},
+       {"flip_vertical", flag},
+       {"fit", QJsonObject{{"type", "boolean"}, {"enum", QJsonArray{true}}}}},
+      {});
+}
+
 QJsonObject sessionSetOperation() {
   const QJsonObject common = commonWrite();
   return descriptor(
       "live.session.set",
       "Set the person's frame, selection (none, cells or columns), onion "
-      "skin, open panels or viewer fit if nothing changed since "
+      "skin, open panels, viewer fit or the open Reference panel's view "
+      "(zoom, pan, rotation, flips, fit) if nothing changed since "
       "expected_session_token; give at least one. Never changes the "
       "document. Edit mode only.",
       {{"instance_id", common.value("instance_id")},
@@ -374,7 +392,8 @@ QJsonObject sessionSetOperation() {
        {"panels", objectOf({{"open", arrayOf(stringSchema(64), 8)},
                             {"raise", stringSchema(64)}},
                            {})},
-       {"viewer_fit", QJsonObject{{"type", "boolean"}}}},
+       {"viewer_fit", QJsonObject{{"type", "boolean"}}},
+       {"reference_panel", referencePanelSchema()}},
       {"instance_id", "scene_epoch", "operation_id", "expected_session_token"},
       true);
 }
@@ -689,8 +708,9 @@ QJsonArray baseOperations() {
                        "the next redo step the caller saw. Edit mode only."),
       descriptor("live.session.get",
                  "Read the editor's frame, selection, current objects, onion "
-                 "skin and open panels as information only; no tool acts on "
-                 "them.",
+                 "skin, open panels and the Reference panel's shown image and "
+                 "view (zoom, pan, rotation, flips) as information only; no "
+                 "tool acts on them.",
                  {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
       sessionSetOperation()};
 }

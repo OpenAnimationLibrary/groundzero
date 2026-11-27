@@ -128856,13 +128856,12 @@
             "text",
             "layout",
             "groups",
-            "board_editing",
-            "pan_zoom_rotate_flip"
+            "board_editing"
           ],
           "type": "string"
         },
-        "maxItems": 5,
-        "minItems": 5,
+        "maxItems": 4,
+        "minItems": 4,
         "type": "array"
       },
       "next_offset": {
@@ -129228,6 +129227,12 @@
             ],
             "type": "string"
           },
+          "panel_view": {
+            "enum": [
+              "live.session.set"
+            ],
+            "type": "string"
+          },
           "placement": {
             "enum": [
               "object.*"
@@ -129251,6 +129256,7 @@
           "lock",
           "member",
           "opacity",
+          "panel_view",
           "placement",
           "span",
           "viewer_visibility"
