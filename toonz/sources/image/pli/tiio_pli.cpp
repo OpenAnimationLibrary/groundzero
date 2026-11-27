@@ -983,11 +983,16 @@ QString TLevelReaderPli::getCreator() {
 TLevelP TLevelReaderPli::loadInfo() {
   if (m_init) return m_level;
 
-  m_init = true;
-
-  // m_level = TLevelP();
-
-  // TLevelP level;
+  // A read that failed is not remembered as done: the next call parses the
+  // file again and fails the same way, instead of handing back an empty
+  // level.
+  auto discardFailedRead = [this]() {
+    delete m_pli;
+    m_pli = 0;
+    delete m_contentHistory;
+    m_contentHistory = 0;
+    m_level          = TLevelP();
+  };
 
   // chiudo tutto dentro un blocco try per  cautelarmi
   //  dalle eccezioni generate in lettura
@@ -1005,6 +1010,7 @@ TLevelP TLevelReaderPli::loadInfo() {
       if (m_refuseOlder)
         throw TImageVersionException(getFilePath(), majorVersionNumber,
                                      minorVersionNumber, true);
+      m_init = true;
       return m_level;
     }
     TPalette *palette = 0;
@@ -1024,13 +1030,16 @@ TLevelP TLevelReaderPli::loadInfo() {
     for (int i = 0; i < m_pli->getFrameCount(); i++)
       m_level->setFrame(m_pli->getFrameNumber(i), TVectorImageP());
   } catch (std::exception &e) {
+    discardFailedRead();
     TSystem::outputDebug(e.what());
 
     throw TImageException(getFilePath(), "Unknown error on reading file");
   } catch (...) {
+    discardFailedRead();
     throw;
   }
 
+  m_init = true;
   return m_level;
 }
 

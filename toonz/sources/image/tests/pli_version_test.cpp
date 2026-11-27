@@ -7,7 +7,8 @@
 // pre-check does, gets the typed error (W8-58). A file newer than the reader
 // knows always fails, and its message names the version. The version sits in
 // the two bytes after the "PLIM" magic, so the test saves a drawing and
-// rewrites them.
+// rewrites them. A second read of the same reader after a refusal fails the
+// same way, where it handed back an empty level (W8-70).
 
 #include "tconvert.h"
 #include "tenv.h"
@@ -139,6 +140,29 @@ void newerThanTheReaderReadsNamesTheVersion(const QString& directory) {
     requireVersionError(openLevel(path, refuseOlder), false, 151, 0, "151.0");
 }
 
+// The second loadInfo of one reader, after the first one failed
+void aRefusalIsNotForgotten(const QString& directory) {
+  const std::pair<int, int> versions[] = {{5, 4}, {151, 0}};
+  for (const auto& version : versions) {
+    const QString path = savePli(directory, "twice.pli");
+    setVersion(path, version.first, version.second);
+    TLevelReaderP reader{TFilePath(path.toStdWString())};
+    reader->refuseOlderVersions(true);
+    for (int attempt = 1; attempt <= 2; attempt++) {
+      bool refused = false;
+      try {
+        reader->loadInfo();
+      } catch (const TImageVersionException&) {
+        refused = true;
+      }
+      require(refused, "the file of version " + std::to_string(version.first) +
+                           "." + std::to_string(version.second) +
+                           " was read on attempt " + std::to_string(attempt));
+    }
+  }
+  std::cout << "  a second read after a refusal is refused again" << std::endl;
+}
+
 void theVersionTheReaderWritesOpens(const QString& directory) {
   const QString path = savePli(directory, "current.pli");
   const Outcome outcome = openLevel(path, true);
@@ -165,6 +189,7 @@ int main(int argc, char* argv[]) {
     olderThanTheReaderReadsFails(directory.path());
     olderThanTheReaderReadsIsEmptyForTheEditor(directory.path());
     newerThanTheReaderReadsNamesTheVersion(directory.path());
+    aRefusalIsNotForgotten(directory.path());
     theVersionTheReaderWritesOpens(directory.path());
   } catch (const TException& error) {
     std::cerr << QString::fromStdWString(error.getMessage()).toStdString()
