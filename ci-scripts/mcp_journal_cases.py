@@ -319,6 +319,43 @@ def outcome_flush_failure_returns_result_and_stops_writes(case: NativeAcceptance
     case.assertEqual(status(case, params["operation_id"])["state"], "interrupted")
 
 
+@acceptance_case(worker_only=FAULT_FLAG)
+def outcome_lock_timeout_returns_result_and_stops_writes(case: NativeAcceptance) -> None:
+    """A change whose outcome cannot take the append lock in time is still returned; the
+    journal is then unavailable to this worker for good (lock_unavailable), and the next worker
+    reconciles the operation as interrupted (W8-85).
+
+    The admission of the same write took the lock, so the refusal is of the outcome alone: the
+    scene was created, a later write of this worker is refused, and an exact retry is answered
+    from the worker's memory with the same result.
+    """
+    params = case.write_params(None, SCENE)
+    flags = (
+        "--test-write-fault",
+        "journal:outcome-lock",
+        "--test-fault-operation",
+        params["operation_id"],
+    )
+    restart(case, "outcome-lock", *flags)
+    created = case.success("scene.create", params)
+    case.assertEqual(len(case.success("automation.list_documents", {})["documents"]), 1)
+    journal = case.success("journal.status", {})
+    case.assertEqual(
+        (journal["available"], journal["unavailable_reason"]), (False, "lock_unavailable")
+    )
+    case.assertEqual(case.success("scene.create", params), created)
+    refused = case.failure("scene.create", case.write_params(None, SCENE))
+    case.assertEqual(refused["code"], "journal_unavailable")
+    case.assertEqual(refused["details"]["reason"], "lock_unavailable")
+    restart(case, "after-outcome-lock")
+    case.assertEqual(status(case, params["operation_id"])["state"], "interrupted")
+    recorded = [
+        row["type"] for row in records(case) if row.get("operation_id") == params["operation_id"]
+    ]
+    case.assertEqual(recorded[:1], ["admit"])
+    case.assertNotIn("outcome", recorded)
+
+
 @acceptance_case
 def job_retry_after_restart_returns_recorded_job(case: NativeAcceptance) -> None:
     """A retried job start in a new worker returns the recorded job, starts no render, and

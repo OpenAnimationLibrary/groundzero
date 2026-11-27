@@ -746,8 +746,15 @@ bool Journal::append(QList<QJsonObject> records, int waitMs, bool flush,
                      const std::function<bool()>& check) {
   if (!available()) return false;
   const bool test = !m_recovering;
-  const Lock lock(*this, waitMs,
-                  test && faultFires(m_start.faults, "journal:lock"));
+  // Test only: the lock is not obtained in time, by any record
+  // (journal:lock) or by an outcome after its change was made
+  // (journal:outcome-lock).
+  const bool outcome = !records.isEmpty() &&
+                       records.front().value("type") == "outcome";
+  bool refuse = test && faultFires(m_start.faults, "journal:lock");
+  if (test && outcome && faultFires(m_start.faults, "journal:outcome-lock"))
+    refuse = true;
+  const Lock lock(*this, waitMs, refuse);
   if (!lock.held()) {
     // Only admission, which has changed nothing yet, is refused as busy and
     // tried again. Any other record belongs to a change already made or begun:
@@ -799,8 +806,8 @@ bool Journal::append(QList<QJsonObject> records, int waitMs, bool flush,
   const bool written = fullyWritten(descriptor, bytes);
   // A failed flush may lose what was written; the test fault, on an outcome,
   // loses it all.
-  const bool lost = test && records.front().value("type") == "outcome" &&
-                    faultFires(m_start.faults, "journal:flush");
+  const bool lost =
+      test && outcome && faultFires(m_start.faults, "journal:flush");
   if (lost) truncateFile(descriptor, segment.size);
   const bool flushed =
       written && (!flush || (!lost && flushDescriptor(descriptor)));
