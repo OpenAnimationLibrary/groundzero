@@ -630,6 +630,8 @@ public:
       removeApprovedTree(directory);
     } catch (const Error&) {
     }
+    // The snapshot manifest held the store entries its resources name.
+    retireUnheldResources(*context);
   }
 
   bool holding(const char* point, std::function<void()> resume) {

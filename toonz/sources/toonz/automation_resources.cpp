@@ -1,6 +1,8 @@
 #include "automation_resources.h"
 
 #include "automation_files.h"
+#include "automation_jobs.h"
+#include "automation_resource_store.h"
 #include "automation_scene_shared.h"
 #include "automation_shared_parse.h"
 
@@ -38,6 +40,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <iostream>
 #include <set>
 
 #ifndef _WIN32
@@ -274,6 +277,79 @@ QString listingSha(std::vector<ResourceFile>& files) {
 }
 
 // ---------------------------------------------------------------------------
+// What this worker holds in the store (BUGS W7CL-66).
+
+struct HoldState final {
+  // Admissions alive; the pins go when the last one ends.
+  int admissions = 0;
+  // Entries admitted and not yet listed by a document, with their pin counts.
+  QHash<QString, int> pinned;
+  // Whether a pin had to be written to the holds file since the last sweep.
+  bool fresh = false;
+  // The entries this worker's holds file lists.
+  QSet<QString> written;
+};
+
+HoldState& holdState() {
+  static HoldState state;
+  return state;
+}
+
+// The entries of the resources every open document of this worker lists, and
+// the admissions in flight: what the worker's holds file must list.
+QSet<QString> heldEntries(Context& context) {
+  QSet<QString> entries;
+  for (const QJsonValue& row : context.documents()) {
+    const Document& document =
+        context.document(row.toObject().value("document_id").toString());
+    if (!document.resources) continue;
+    for (const Resource& resource : document.resources->resources)
+      entries.insert(resource.entry);
+  }
+  for (auto it = holdState().pinned.constBegin();
+       it != holdState().pinned.constEnd(); ++it)
+    entries.insert(it.key());
+  return entries;
+}
+
+WorkerHolds ownHolds(Context& context, const QSet<QString>& entries) {
+  WorkerHolds holds;
+  holds.instance = jobRegistry(context).instance();
+  holds.runtime  = QFileInfo(context.runtimeDirectory).fileName();
+  holds.entries  = entries;
+  return holds;
+}
+
+#ifndef _WIN32
+// Holds `entry` for the running admission before it is published or read, so
+// that no sweep, of this worker or another, retires it before a document
+// lists it. The holds file is rewritten under the store lock.
+//
+// Throws:
+//   Error: io_error when the lock cannot be taken or the file written.
+void pinStoreEntry(Context& context, const QString& entry) {
+  // A scene host shares its worker's instance; the worker's holds are its own.
+  if (!context.sceneHostDocument.isEmpty()) return;
+  HoldState& state = holdState();
+  ++state.pinned[entry];
+  if (state.written.contains(entry)) return;
+  const QString store      = storeDirectory(context);
+  const QSet<QString> held = heldEntries(context);
+  const StoreLock lock(store);
+  if (lock.held() && writeWorkerHolds(store, ownHolds(context, held))) {
+    state.written = held;
+    state.fresh   = true;
+    return;
+  }
+  if (--state.pinned[entry] == 0) state.pinned.remove(entry);
+  throw Error("io_error",
+              "The resource store is busy or cannot record what it holds; "
+              "try again.",
+              {{"reason", "store_busy"}});
+}
+#endif
+
+// ---------------------------------------------------------------------------
 // Rows.
 
 QJsonArray resourceUsers(Document& document, const QString& store,
@@ -322,6 +398,51 @@ QString resourceStatus(const ResourceRegistry& registry,
 }
 
 }  // namespace
+
+bool automationDocumentHoldsResources(const Document& document) {
+  return document.resources && !document.resources->resources.empty();
+}
+
+void retireUnheldResources(Context& context) {
+  if (!context.sceneHostDocument.isEmpty()) return;
+  const QString store = storeDirectory(context);
+  if (!QFileInfo(store).isDir()) return;
+  try {
+    const QSet<QString> held = heldEntries(context);
+    StoreSweep sweep;
+    sweep.workspace     = context.workspace();
+    sweep.store         = store;
+    sweep.self          = ownHolds(context, held);
+    sweep.beforeRemoval = [&context] {
+      return writeFaultFires(context, "resources:retire");
+    };
+    const StoreSweepResult result = sweepResourceStore(sweep);
+    HoldState& state              = holdState();
+    state.fresh                   = false;
+    if (result.wroteHolds) state.written = held;
+#ifndef _WIN32
+    for (const QString& entry : result.retired)
+      verifiedEntries().remove(QDir(store).filePath(entry));
+#endif
+    if (!result.incomplete.isEmpty())
+      std::cerr << "automation-worker: resource store sweep stopped: "
+                << result.incomplete.toStdString() << '\n';
+  } catch (const std::exception& error) {
+    std::cerr << "automation-worker: resource store sweep failed: "
+              << error.what() << '\n';
+  }
+}
+
+ResourceAdmission::ResourceAdmission(Context& context) : m_context(context) {
+  ++holdState().admissions;
+}
+
+ResourceAdmission::~ResourceAdmission() {
+  HoldState& state = holdState();
+  if (--state.admissions > 0) return;
+  state.pinned.clear();
+  if (state.fresh) retireUnheldResources(m_context);
+}
 
 // ---------------------------------------------------------------------------
 // The helper side.
@@ -878,12 +999,13 @@ struct Staged final {
   qint64 bytes = 0;
 };
 
-Staged stageSource(const QString& store, const ImportSource& source) {
+Staged stageSource(const Context& context, const QString& store,
+                   const ImportSource& source) {
   if (!QDir().mkpath(store))
     throw Error("io_error", "Cannot create the resource store.");
   Staged staged;
   staged.folder = QDir(store).filePath(
-      ".staging-" + QUuid::createUuid().toString(QUuid::Id128));
+      storeStagingName(QFileInfo(context.runtimeDirectory).fileName()));
   if (!QDir().mkdir(staged.folder))
     throw Error("io_error", "Cannot create the resource staging folder.");
   Descriptor folder(::open(QFile::encodeName(staged.folder).constData(),
@@ -906,10 +1028,10 @@ Staged stageSource(const QString& store, const ImportSource& source) {
 }
 
 // Moves the staged copy to its content address; an entry already there
-// that is intact is kept and the staged copy dropped.
-void publishEntry(const Staged& staged, const QString& entry, bool* created) {
+// that is intact is kept and the staged copy dropped. The caller pinned the
+// entry first, so no sweep retires it meanwhile.
+void publishEntry(const Staged& staged, const QString& entry) {
   const QString data = QDir(staged.folder).filePath("data");
-  *created           = false;
   if (QFileInfo::exists(entry) || QFileInfo(entry).isSymLink()) {
     if (entryState(entry, staged.files, true, nullptr) == "ok") return;
     removeApprovedTree(entry);
@@ -917,7 +1039,6 @@ void publishEntry(const Staged& staged, const QString& entry, bool* created) {
   }
   if (publishApproved(data, entry) != PublishResult::Published)
     throw Error("io_error", "Cannot publish the resource store entry.");
-  *created = true;
 }
 
 QString entryName(const QString& sha, const ImportSource& source) {
@@ -1003,20 +1124,6 @@ const Resource* existingResource(const ResourceRegistry& registry,
   return nullptr;
 }
 
-// Whether another open document of this worker holds the store entry.
-bool entryShared(Context& context, const Document* owner,
-                 const QString& entry) {
-  for (const QJsonValue& value : context.documents()) {
-    const QString id = value.toObject().value("document_id").toString();
-    if (owner && id == owner->id) continue;
-    const Document& other = context.document(id);
-    if (!other.resources) continue;
-    for (const Resource& resource : other.resources->resources)
-      if (resource.entry == entry) return true;
-  }
-  return false;
-}
-
 // The parts of an import that do not depend on the platform.
 struct ImportRequest final {
   QString kind;
@@ -1047,16 +1154,18 @@ void openSource(Context& context, const ImportRequest& request,
 }
 
 // The resource an import admits: an existing row of the document for the
-// same bytes, kind and name, or a new one whose store entry is published and
-// parsed. A refusal leaves no new store entry behind.
+// same bytes, kind and name, or a new one whose store entry is pinned,
+// published and parsed. A refusal leaves no new store entry behind once the
+// admission ends and the store is swept.
 Resource admit(Context& context, ResourceRegistry& registry,
                const ImportRequest& request, const QJsonObject& params,
                const Resource** existing) {
+  const ResourceAdmission admission(context);
   ImportSource source;
   openSource(context, request, params, source);
   qint64 bytes = 0;
   for (const SourceFile& file : source.files) bytes += file.bytes;
-  const Staged staged = stageSource(registry.store, source);
+  const Staged staged = stageSource(context, registry.store, source);
   struct Cleanup final {
     QString folder;
     ~Cleanup() { removeApprovedTree(folder); }
@@ -1076,18 +1185,10 @@ Resource admit(Context& context, ResourceRegistry& registry,
   resource.lastFrame  = source.lastFrame;
   resource.entry      = entryName(staged.sha256, source);
   const QString entry = QDir(registry.store).filePath(resource.entry);
-  bool created        = false;
-  publishEntry(staged, entry, &created);
-  try {
-    resource.summary =
-        parseResourceEntry(context, helperKind(request.kind), entry);
-  } catch (...) {
-    if (created && !entryShared(context, nullptr, resource.entry)) {
-      removeApprovedTree(entry);
-      QFile::remove(entry);
-    }
-    throw;
-  }
+  pinStoreEntry(context, resource.entry);
+  publishEntry(staged, entry);
+  resource.summary =
+      parseResourceEntry(context, helperKind(request.kind), entry);
   recordVerified(entry, resource.files, resource.kind, resource.summary);
   if (request.kind == "lut" || request.kind == "reference_image")
     resource.frames = 1;
@@ -1112,6 +1213,7 @@ QJsonValue importResource(Context& context, const QJsonObject& params) {
   throw Error("unsupported_platform",
               "The resource store is not available on this platform yet.");
 #else
+  const ResourceAdmission admission(context);
   ResourceRegistry& registry = registryOf(context, document);
   const Resource* existing   = nullptr;
   // A refused import leaves no trace: not even the store folder it made.
@@ -1207,8 +1309,7 @@ QJsonValue removeResource(Context& context, const QJsonObject& params) {
   if (!users.isEmpty())
     throw Error("in_use", "Effects use this resource; change them first.",
                 {{"resource_id", resource.id}, {"users", users}});
-  const QString id    = resource.id;
-  const QString entry = resource.entry;
+  const QString id = resource.id;
   context.markMutationStarted();
   auto& resources = document.resources->resources;
   resources.erase(std::remove_if(resources.begin(), resources.end(),
@@ -1216,16 +1317,7 @@ QJsonValue removeResource(Context& context, const QJsonObject& params) {
                                    return candidate.id == id;
                                  }),
                   resources.end());
-  if (!entryShared(context, &document, entry)) {
-    const QString path = QDir(document.resources->store).filePath(entry);
-#ifndef _WIN32
-    verifiedEntries().remove(path);
-#endif
-    if (QFileInfo(path).isDir())
-      removeApprovedTree(path);
-    else
-      QFile::remove(path);
-  }
+  retireUnheldResources(context);
   return QJsonObject{{"removed", id}};
 }
 
@@ -1411,9 +1503,11 @@ void admitPackageCopy(Context& context, const Resource& resource,
                       const QString& copy, const QString& entry) {
   if (!QDir().mkpath(QFileInfo(entry).path()))
     throw Error("io_error", "Cannot create the resource store.");
+  pinStoreEntry(context, resource.entry);
   if (entryState(entry, resource.files, false, nullptr) != "ok") {
-    const QString staging = QFileInfo(entry).path() + "/.staging-" +
-                            QUuid::createUuid().toString(QUuid::Id128);
+    const QString staging =
+        QFileInfo(entry).path() + '/' +
+        storeStagingName(QFileInfo(context.runtimeDirectory).fileName());
     struct Cleanup final {
       QString folder;
       ~Cleanup() { removeApprovedTree(folder); }
@@ -1448,6 +1542,7 @@ void admitPackageCopy(Context& context, const Resource& resource,
 void reopenAutomationResources(Context& context, ToonzScene& scene,
                                const QJsonObject& manifest,
                                const QString& directory) {
+  const ResourceAdmission admission(context);
   const QString store = storeDirectory(context);
   QHash<QString, QString> rebased;
   for (const QJsonValue& value : manifest.value("resources").toArray()) {
@@ -1455,6 +1550,7 @@ void reopenAutomationResources(Context& context, ToonzScene& scene,
     requireManifestShape(resource);
     const QString entry = QDir(store).filePath(resource.entry);
     if (value.toObject().value("location").toString() == "store") {
+      pinStoreEntry(context, resource.entry);
       QString file;
       if (!verifiedEntries().contains(entry) ||
           entryState(entry, resource.files, false, &file) != "ok")
@@ -1794,7 +1890,8 @@ QJsonArray resourceOperations() {
       "Copy a LUT, an EXR file or sequence, a particle cache package or a "
       "reference image from a granted root into the document's resource "
       "store. The worker hashes and parses its copy; effects then name it "
-      "by resource_id.",
+      "by resource_id. A store entry lives while an open document, a render "
+      "job or another worker of the workspace holds it, then is retired.",
       {{"document_id", handle},
        {"kind", enumSchema({"lut", "exr_sequence", "particle_cache",
                             "reference_image"})},
@@ -1817,7 +1914,9 @@ QJsonArray resourceOperations() {
        {"limit", integerSchema(1, MaxResourcesPerDocument)}},
       {"document_id"}));
   catalog.append(
-      operation("resource.remove", "Remove a resource no effect uses.",
+      operation("resource.remove",
+                "Remove a resource no effect uses; its store entry is retired "
+                "unless something else holds it.",
                 {{"document_id", handle}, {"resource_id", resourceId}},
                 {"document_id", "resource_id"}, true));
   return catalog;

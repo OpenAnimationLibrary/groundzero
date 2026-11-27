@@ -1193,6 +1193,9 @@ void pinPackage(Context& context, const QJsonObject& location) {
 // imported package's document keeps its provenance and source scene copy.
 Document& openAdmitted(Context& context, const Admission& admission,
                        bool checkMacros) {
+  // The package's resources are held from the moment they are admitted to the
+  // store until the document lists them.
+  const ResourceAdmission resources(context);
   const QString copy = copyIn(context, admission);
   CopyGuard guard{copy};
   auto scene = reopenPackage(context, copy, admission.package, checkMacros);

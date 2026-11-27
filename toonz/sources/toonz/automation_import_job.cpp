@@ -36,6 +36,7 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <set>
 
 namespace GroundzeroAutomation {
@@ -427,7 +428,9 @@ private:
   }
 
   void convert() {
-    m_applied   = applyLosses(*m_snapshot->scene, m_plan);
+    m_applied = applyLosses(*m_snapshot->scene, m_plan);
+    // Held until the job ends: the package write reads the store entries.
+    m_admission.emplace(m_context);
     m_resources = admitImportResources(
         m_context, *m_snapshot->scene,
         QFileInfo(sourceDocument().readOnly->scenePath).path());
@@ -504,6 +507,7 @@ private:
     common.endedMs = now();
     m_snapshot.reset();
     m_staging.reset();
+    m_admission.reset();
     if (state != State::Completed && QFileInfo::exists(importDirectory()))
       removeApprovedTree(importDirectory());
   }
@@ -521,6 +525,8 @@ private:
   QJsonArray m_applied;
   // The resources the converted scene reads (slice R2), for its package.
   QJsonArray m_resources;
+  // Holds their store entries while the package is written.
+  std::optional<ResourceAdmission> m_admission;
   QString m_manifestSha256;
   qint64 m_packageBytes = 0;
   int m_levels          = 0;
