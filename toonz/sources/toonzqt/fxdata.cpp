@@ -83,6 +83,13 @@ FxsData::FxsData() : m_connected(false) {}
 void FxsData::setFxs(const QList<TFxP> &selectedFxs,
                      const QList<Link> &selectedLinks,
                      const QList<int> &columnIndexes, TXsheet *xsh) {
+  if (!xsh && !columnIndexes.isEmpty()) {
+    qWarning(
+        "FxsData::setFxs: %d column(s) selected without an xsheet to copy "
+        "them from; nothing was copied",
+        int(columnIndexes.size()));
+    return;
+  }
   ToonzScene *scene = xsh ? xsh->getScene() : nullptr;
 
   // fx->clonedFx
