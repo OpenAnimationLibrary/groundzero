@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -9,7 +10,9 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_install_cases as cases
@@ -164,6 +167,75 @@ class RegistryTests(unittest.TestCase):
             self.assertFalse(cases.stuff_is_ready(state, "v2"))
             state.write_text("{ not json", encoding="utf-8")
             self.assertFalse(cases.stuff_is_ready(state, "v1"))
+
+
+class BillOfMaterialsTests(unittest.TestCase):
+    def application(self, root: Path, *, listed: bool = True, notices: bool = True) -> Path:
+        """An unpacked application with one DLL, a bill that lists it, and NOTICES."""
+        app = root / cases.APPLICATION
+        write(app / "a.dll", "binary")
+        subject = {
+            "name": "GroundZero",
+            "version": "1.8",
+            "licenses": [{"license": {"id": "BSD-3-Clause"}}],
+        }
+        if listed:
+            subject["evidence"] = {"occurrences": [{"location": "a.dll"}]}
+        bill = {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.5",
+            "metadata": {"component": subject},
+            "components": [
+                {"name": "zlib", "version": "1", "licenses": [{"license": {"id": "Zlib"}}]}
+            ],
+        }
+        write(cases.resources(app) / "sbom.json", json.dumps(bill))
+        if notices:
+            write(cases.resources(app) / "NOTICES", "licences")
+        return app
+
+    def test_a_complete_bill_passes_and_reports_how_many_components_it_names(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.application(Path(name))
+            self.assertEqual(cases.require_bill_of_materials(app, "1.8"), {"sbom_components": 2})
+
+    def test_each_way_a_bill_can_be_wrong_fails_the_case(self) -> None:
+        wrong = {
+            "a missing NOTICES": (lambda root: self.application(root, notices=False), "1.8"),
+            "a binary no component names": (
+                lambda root: self.application(root, listed=False),
+                "1.8",
+            ),
+            "another version": (self.application, "1.9"),
+        }
+        for label, (make, version) in wrong.items():
+            with tempfile.TemporaryDirectory() as name:
+                app = make(Path(name))
+                with self.assertRaises(cases.CaseFailure, msg=label):
+                    cases.require_bill_of_materials(app, version)
+
+    def test_a_component_with_no_licence_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.application(Path(name))
+            path = cases.resources(app) / "sbom.json"
+            bill = json.loads(path.read_text(encoding="utf-8"))
+            bill["components"][0]["licenses"] = []
+            path.write_text(json.dumps(bill), encoding="utf-8")
+            with self.assertRaisesRegex(cases.CaseFailure, "no licence.*zlib"):
+                cases.require_bill_of_materials(app, "1.8")
+
+    def test_a_failed_case_is_shown_as_an_annotation_only_on_github(self) -> None:
+        shown = io.StringIO()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), redirect_stdout(shown):
+            cases.annotate("bridge_disabled", "100% wrong\nsecond line")
+        self.assertEqual(
+            shown.getvalue(),
+            "::error title=Install case bridge_disabled::100%25 wrong%0Asecond line\n",
+        )
+        quiet = io.StringIO()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), redirect_stdout(quiet):
+            cases.annotate("bridge_disabled", "wrong")
+        self.assertEqual(quiet.getvalue(), "")
 
 
 if __name__ == "__main__":

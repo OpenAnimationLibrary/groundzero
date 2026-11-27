@@ -1,0 +1,717 @@
+"""The native programs and libraries of a release application, as bill-of-materials components.
+
+macOS: every Mach-O file the archive holds below Frameworks and PlugIns is traced to the
+Homebrew keg it was copied from (by file name and Mach-O UUID, which install-name rewriting
+keeps), and the keg's own sbom.spdx.json gives the version, licence and source it was installed
+with. Windows: every DLL is matched to a component by name (WINDOWS_PREBUILT). A file that
+neither platform can place is a problem, not a skipped file.
+
+Code that is compiled into the application's own libraries (the thirdparty folder) cannot be
+found by scanning, so STATIC lists it; test_mcp_release_sbom.py checks that every thirdparty
+folder is either listed or named in NOT_SHIPPED with the reason.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import json
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from mcp_release_components import (
+    Component,
+    Problems,
+    SbomError,
+    fallback_text,
+    license_files,
+    load_texts,
+)
+
+SOURCE = Path(__file__).resolve().parents[1]
+REPOSITORY_URL = "https://github.com/OpenAnimationLibrary/groundzero"
+MACHO_MAGIC = frozenset(
+    {
+        b"\xfe\xed\xfa\xce",
+        b"\xce\xfa\xed\xfe",
+        b"\xfe\xed\xfa\xcf",
+        b"\xcf\xfa\xed\xfe",
+        b"\xca\xfe\xba\xbe",
+        b"\xbe\xba\xfe\xca",
+    }
+)
+# The programs and libraries the application's own build makes; Windows names their DLLs.
+OWN_LIBRARIES = (
+    "colorfx",
+    "image",
+    "sound",
+    "tfarm",
+    "tnzbase",
+    "tnzcore",
+    "tnzext",
+    "tnzstdfx",
+    "tnztools",
+    "toonzlib",
+    "toonzqt",
+)
+# Qt 5.15.19 is distributed here under the LGPL v3 (stuff/doc/LICENSE/LICENSE_qt.txt); Homebrew
+# lists every licence Qt is offered under, and its keg also holds the commercial agreement.
+KEG_OVERRIDES = {
+    "qt@5": ("LGPL-3.0-only", ("LICENSE.LGPLv3",)),
+}
+# Files of a keg that are under another licence than the rest of it become a component of their
+# own: (path fragment, label, SPDX expression, licence files of the keg). Qt Virtual Keyboard
+# is offered under the GPL v3 or a commercial licence only, never the LGPL.
+KEG_PARTS = {
+    "qt@5": (("virtualkeyboard", "Qt Virtual Keyboard", "GPL-3.0-only", ("LICENSE.GPLv3",)),),
+}
+QT_PLUGIN_FOLDERS = (
+    "audio",
+    "bearer",
+    "iconengines",
+    "imageformats",
+    "mediaservice",
+    "platforminputcontexts",
+    "platforms",
+    "playlistformats",
+    "printsupport",
+    "styles",
+    "virtualkeyboard",
+)
+# Every thirdparty folder no component of STATIC or WINDOWS_PREBUILT accounts for, and why.
+NOT_SHIPPED = {
+    "boost": "holds only the copy instructions; Windows Boost is listed from the stuff licence",
+    "canon": "Canon SDK support is off (WITH_CANON)",
+    "libusb": "libusb is not linked on Windows, and macOS links Homebrew's",
+    "litert": "the neural style host is not part of the archive",
+    "quicktime": "QuickTime support is not built",
+}
+
+
+@dataclass(frozen=True)
+class Scan:
+    """What a scan of an application folder found.
+
+    Attributes:
+        own: Files the application's own build made.
+        node: Files of the bundled Node.js.
+        components: The third-party components, dynamic and static.
+    """
+
+    own: list[str] = field(default_factory=list)
+    node: list[str] = field(default_factory=list)
+    components: list[Component] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Prebuilt:
+    """A component the repository vendors or the Windows build brings in.
+
+    Attributes:
+        name: The component's name.
+        version: Its version.
+        license: Its SPDX licence expression.
+        source: Where its source is, a URL.
+        texts: Licence files, relative to the repository.
+        patterns: fnmatch patterns of the archive files it accounts for (lowercase, relative to
+            the application folder); none when it is compiled into other files.
+        platforms: "macos" and/or "windows".
+        folder: The thirdparty folder it comes from, when it does.
+        built: Whether texts are relative to the build tree (a licence fetched by CMake)
+            instead of the repository.
+    """
+
+    name: str
+    version: str
+    license: str
+    source: str
+    texts: tuple[str, ...]
+    patterns: tuple[str, ...] = ()
+    platforms: tuple[str, ...] = ("macos", "windows")
+    folder: str = ""
+    built: bool = False
+
+
+STATIC = (
+    Prebuilt(
+        "kiss_fft",
+        "131.1.0",
+        "BSD-3-Clause",
+        "https://github.com/mborgerding/kissfft",
+        ("thirdparty/kiss_fft/COPYING", "thirdparty/kiss_fft/LICENSES/BSD-3-Clause"),
+        folder="kiss_fft",
+    ),
+    Prebuilt(
+        "cgltf",
+        "1.15",
+        "MIT",
+        "https://github.com/jkuhlmann/cgltf",
+        ("thirdparty/cgltf/LICENSE",),
+        folder="cgltf",
+    ),
+    Prebuilt(
+        "LZO",
+        "2.03",
+        "GPL-2.0-or-later",
+        "https://www.oberhumer.com/opensource/lzo/",
+        ("thirdparty/lzo/2.03/COPYING",),
+        folder="lzo",
+    ),
+    Prebuilt(
+        "SuperLU",
+        "4.1",
+        "BSD-3-Clause",
+        "https://portal.nersc.gov/project/sparse/superlu/",
+        ("stuff/doc/LICENSE/LICENSE_superlu.txt",),
+        folder="superlu",
+    ),
+    Prebuilt(
+        "OpenEXR",
+        "3.5.0",
+        "BSD-3-Clause",
+        "https://github.com/AcademySoftwareFoundation/openexr",
+        ("stuff/doc/LICENSE/LICENSE_openexr_imath.txt",),
+    ),
+    Prebuilt(
+        "Imath",
+        "3.2.3",
+        "BSD-3-Clause",
+        "https://github.com/AcademySoftwareFoundation/Imath",
+        ("stuff/doc/LICENSE/LICENSE_openexr_imath.txt",),
+    ),
+    Prebuilt(
+        "OpenJPH",
+        "0.32.0",
+        "BSD-2-Clause",
+        "https://github.com/aous72/OpenJPH",
+        ("stuff/doc/LICENSE/LICENSE_openexr_imath.txt",),
+    ),
+    Prebuilt(
+        "libdeflate",
+        "1.26",
+        "MIT",
+        "https://github.com/ebiggers/libdeflate",
+        ("stuff/doc/LICENSE/LICENSE_openexr_imath.txt",),
+    ),
+    Prebuilt(
+        "SeExpr",
+        "8f8c8f2",
+        "Apache-2.0",
+        "https://github.com/wdas/SeExpr",
+        ("stuff/doc/LICENSE/LICENSE_seexpr.txt",),
+    ),
+    Prebuilt(
+        "Partio",
+        "cb91fd7",
+        "BSD-3-Clause",
+        "https://github.com/wdas/partio",
+        ("licenses/Partio-LICENSE.txt",),
+        built=True,
+    ),
+)
+WINDOWS_PREBUILT = (
+    Prebuilt(
+        "Qt",
+        "5.15.2",
+        "LGPL-3.0-only",
+        "https://github.com/shun-iwasawa/qt5/releases/tag/v5.15.2_wintab",
+        ("stuff/doc/LICENSE/LICENSE_qt.txt",),
+        (
+            "qt5*.dll",
+            "libegl.dll",
+            "libglesv2.dll",
+            *(f"{folder}/*.dll" for folder in QT_PLUGIN_FOLDERS),
+        ),
+        ("windows",),
+    ),
+    Prebuilt(
+        "OpenCV",
+        "4.13.0",
+        "Apache-2.0",
+        "https://github.com/opencv/opencv/releases/tag/4.13.0",
+        ("stuff/doc/LICENSE/LICENSE_opencv.txt",),
+        ("opencv_world*.dll",),
+        ("windows",),
+    ),
+    Prebuilt(
+        "GLEW",
+        "1.9.0",
+        "BSD-3-Clause AND MIT",
+        "https://glew.sourceforge.net/",
+        ("thirdparty/glew/glew-1.9.0/LICENSE.txt",),
+        ("glew32.dll",),
+        ("windows",),
+        folder="glew",
+    ),
+    Prebuilt(
+        "GLUT for Win32",
+        "3.7.6",
+        "LicenseRef-GLUT-3.7.6",
+        "https://www.opengl.org/resources/libraries/glut/",
+        ("thirdparty/glut/3.7.6/README-win32.txt",),
+        ("glut64.dll",),
+        ("windows",),
+        folder="glut",
+    ),
+    Prebuilt(
+        "libmypaint",
+        "1.4.0",
+        "ISC",
+        "https://github.com/mypaint/libmypaint",
+        ("thirdparty/libmypaint/license/libmypaint/COPYING",),
+        ("libmypaint-1-4-0.dll",),
+        ("windows",),
+        folder="libmypaint",
+    ),
+    Prebuilt(
+        "libiconv",
+        "1.15",
+        "LGPL-2.1-or-later",
+        "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.15.tar.gz",
+        ("thirdparty/libmypaint/license/libiconv-1.15/COPYING_LIB",),
+        ("libiconv-2.dll",),
+        ("windows",),
+        folder="libmypaint",
+    ),
+    Prebuilt(
+        "gettext (libintl)",
+        "0.19.7",
+        "LGPL-2.1-or-later",
+        "https://ftp.gnu.org/pub/gnu/gettext/gettext-0.19.7.tar.gz",
+        ("thirdparty/libmypaint/license/gettext-0.19.7/gettext-runtime/intl/COPYING_LIB",),
+        ("libintl-8.dll",),
+        ("windows",),
+        folder="libmypaint",
+    ),
+    Prebuilt(
+        "json-c",
+        "0.12.1",
+        "MIT",
+        "https://s3.amazonaws.com/json-c_releases/releases/json-c-0.12.1.tar.gz",
+        ("thirdparty/libmypaint/license/json-c-0.12.1/COPYING",),
+        ("libjson-c-2.dll",),
+        ("windows",),
+        folder="libmypaint",
+    ),
+    Prebuilt(
+        "zlib",
+        "1.2.8",
+        "Zlib",
+        "https://zlib.net/fossils/zlib-1.2.8.tar.gz",
+        ("thirdparty/zlib-1.2.8/README",),
+        platforms=("windows",),
+        folder="zlib-1.2.8",
+    ),
+    Prebuilt(
+        "libpng",
+        "1.6.21",
+        "libpng-2.0",
+        "https://sourceforge.net/projects/libpng/files/libpng16/1.6.21/",
+        ("thirdparty/libpng-1.6.21/LICENSE",),
+        platforms=("windows",),
+        folder="libpng-1.6.21",
+    ),
+    Prebuilt(
+        "libjpeg-turbo",
+        "2.0.6",
+        "IJG AND Zlib AND BSD-3-Clause",
+        "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/2.0.6",
+        ("thirdparty/libjpeg-turbo/libjpeg-turbo-2.0.6/LICENSE.md",),
+        platforms=("windows",),
+        folder="libjpeg-turbo",
+    ),
+    Prebuilt(
+        "libtiff",
+        "4.0.3",
+        "libtiff",
+        "https://download.osgeo.org/libtiff/tiff-4.0.3.tar.gz",
+        ("thirdparty/tiff-4.0.3/COPYRIGHT",),
+        platforms=("windows",),
+        folder="tiff-4.0.3",
+    ),
+    Prebuilt(
+        "LZ4",
+        "1.3.1",
+        "BSD-2-Clause",
+        "https://github.com/lz4/lz4/releases/tag/r131",
+        ("thirdparty/Lz4/Lz4_131/lib/LICENSE",),
+        platforms=("windows",),
+        folder="Lz4",
+    ),
+    Prebuilt(
+        "OpenBLAS",
+        "e6e87a2",
+        "BSD-3-Clause",
+        "https://github.com/OpenMathLib/OpenBLAS/commit/e6e87a2",
+        ("thirdparty/openblas/xianyi-OpenBLAS-e6e87a2/LICENSE",),
+        platforms=("windows",),
+        folder="openblas",
+    ),
+    Prebuilt(
+        "Boost",
+        "1.87.0",
+        "BSL-1.0",
+        "https://www.boost.org/users/history/version_1_87_0.html",
+        ("stuff/doc/LICENSE/LICENSE_boost.txt",),
+        platforms=("windows",),
+    ),
+)
+
+
+def is_macho(path: Path) -> bool:
+    """Return whether a regular file (not a link) starts with a Mach-O magic number.
+
+    Args:
+        path: The file to test.
+    """
+    if path.is_symlink() or not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        return stream.read(4) in MACHO_MAGIC
+
+
+def mach_o_uuids(path: Path) -> frozenset[str]:
+    """Return the LC_UUID values of a Mach-O file, read with otool.
+
+    Args:
+        path: The Mach-O file.
+    """
+    from macos_bundle import command, parse_image
+
+    return parse_image(command(["/usr/bin/otool", "-l", str(path)])).uuids
+
+
+def static_components(
+    platform: str, build_tree: Path | None, problems: Problems
+) -> list[Component]:
+    """Return the vendored and prebuilt components of one platform that no scan can find.
+
+    Args:
+        platform: "macos" or "windows".
+        build_tree: The CMake build tree, which holds the licences CMake fetched.
+        problems: Where a missing licence file is recorded.
+    """
+    found = []
+    for item in (*STATIC, *WINDOWS_PREBUILT):
+        if platform in item.platforms and not item.patterns:
+            found.append(_prebuilt(item, (), "static", build_tree, problems))
+    return found
+
+
+def _prebuilt(
+    item: Prebuilt,
+    files: Iterable[str],
+    linkage: str,
+    build_tree: Path | None,
+    problems: Problems,
+) -> Component:
+    """Make a component from a table entry, reading its licence files from the repository."""
+    root = build_tree if item.built else SOURCE
+    paths = [root / relative for relative in item.texts] if root else []
+    absent = [relative for relative in item.texts if not root or not (root / relative).is_file()]
+    if absent:
+        where = "the build tree" if item.built else "the repository"
+        problems.add(f"{item.name} {item.version}: licence file not in {where}: {absent}")
+    return Component(
+        name=item.name,
+        version=item.version,
+        license=item.license,
+        source=item.source,
+        files=tuple(sorted(files)),
+        texts=load_texts([p for p in paths if p.is_file()], root),
+        linkage=linkage,
+    )
+
+
+def application_component(version: str, files: Iterable[str], problems: Problems) -> Component:
+    """Return the application itself: BSD-3-Clause, with its own files.
+
+    Args:
+        version: The version the packaged application reports.
+        files: The archive files the application's own build made.
+        problems: Where a missing LICENSE.txt is recorded.
+    """
+    path = SOURCE / "LICENSE.txt"
+    if not path.is_file():
+        problems.add("GroundZero: LICENSE.txt is missing from the repository")
+    return Component(
+        name="GroundZero",
+        version=version,
+        license="BSD-3-Clause",
+        source=REPOSITORY_URL,
+        kind="application",
+        files=tuple(sorted(files)),
+        texts=load_texts([path], SOURCE) if path.is_file() else (),
+    )
+
+
+# --- macOS ----------------------------------------------------------------------------------
+
+
+Part = tuple[str, str, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class Keg:
+    """A Homebrew keg: Cellar/<formula>/<version>."""
+
+    path: Path
+    formula: str
+    version: str
+
+
+def keg_of(path: Path) -> Keg | None:
+    """Return the Homebrew keg a file lives in, following links, or None.
+
+    Args:
+        path: A file inside a keg or linked to one.
+    """
+    parts = path.resolve().parts
+    if "Cellar" not in parts:
+        return None
+    index = len(parts) - 1 - parts[::-1].index("Cellar")
+    if len(parts) < index + 3:
+        return None
+    return Keg(Path(*parts[: index + 3]), parts[index + 1], parts[index + 2])
+
+
+def keg_record(keg: Keg) -> dict[str, str]:
+    """Return the licence, source and checksum Homebrew recorded for an installed keg.
+
+    Args:
+        keg: The keg; its sbom.spdx.json is read.
+
+    Raises:
+        SbomError: When the keg has no readable SPDX document with a package.
+    """
+    path = keg.path / "sbom.spdx.json"
+    try:
+        packages = json.loads(path.read_text(encoding="utf-8"))["packages"]
+        package = packages[0]
+    except (OSError, ValueError, KeyError, IndexError) as error:
+        raise SbomError(f"{keg.formula} {keg.version}: no readable {path}: {error}") from error
+    checksums = {c["algorithm"]: c["checksumValue"] for c in package.get("checksums", [])}
+    return {
+        "license": str(package.get("licenseConcluded") or "NOASSERTION"),
+        "source": str(package.get("downloadLocation") or ""),
+        "sha256": checksums.get("SHA256", ""),
+    }
+
+
+def keg_part(formula: str, relative: str) -> Part | None:
+    """Return (label, licence, licence files) of the KEG_PARTS entry a file falls under, or None.
+
+    Args:
+        formula: The keg's formula.
+        relative: The file's path in the archive.
+    """
+    for fragment, label, expression, names in KEG_PARTS.get(formula, ()):
+        if fragment in relative.lower():
+            return label, expression, names
+    return None
+
+
+def keg_component(
+    keg: Keg,
+    files: list[str],
+    problems: Problems,
+    part: Part | None = None,
+) -> Component:
+    """Make the component of one Homebrew keg, or of one licence part of it.
+
+    Args:
+        keg: The keg.
+        files: The archive files copied from it.
+        problems: Where an unreadable record is noted.
+        part: (label, licence, licence files) of a KEG_PARTS entry, for the files it covers.
+    """
+    try:
+        record = keg_record(keg)
+    except SbomError as error:
+        problems.add(str(error))
+        record = {"license": "", "source": "", "sha256": ""}
+    expression, names = KEG_OVERRIDES.get(keg.formula, (record["license"], ()))
+    name = keg.formula
+    if part:
+        name, (expression, names) = f"{keg.formula} ({part[0]})", part[1:]
+    chosen = [keg.path / n for n in names] or license_files(keg.path)
+    texts = load_texts([p for p in chosen if p.is_file()])
+    if not texts and (found := fallback_text(expression)):
+        texts = (found,)
+    hashes = (("SHA-256", record["sha256"]),) if record["sha256"] else ()
+    return Component(
+        name=name,
+        version=keg.version,
+        license=expression,
+        source=record["source"],
+        files=tuple(sorted(files)),
+        texts=texts,
+        hashes=hashes,
+        linkage="dynamic",
+    )
+
+
+def library_candidates(library_roots: Iterable[Path]) -> tuple[list[Path], list[Path]]:
+    """Return the folders libraries and Qt plugins may have been copied from.
+
+    The given roots come first; the opt folders of every Homebrew prefix above them follow,
+    for keg-only formulae (OpenSSL, libomp, OpenBLAS) that are not linked into lib.
+
+    Args:
+        library_roots: The roots the build used (--library-root).
+    """
+    libraries = [root for root in library_roots if root.is_dir()]
+    plugins: list[Path] = []
+    prefixes = {p for root in libraries for p in root.parents if (p / "Cellar").is_dir()}
+    for prefix in sorted(prefixes):
+        libraries += sorted((prefix / "opt").glob("*/lib"))
+        plugins += sorted((prefix / "opt").glob("*/plugins"))
+    return list(dict.fromkeys(libraries)), list(dict.fromkeys(plugins))
+
+
+def origin_of(
+    relative: str,
+    roots: list[Path],
+    uuid_of: Callable[[Path], frozenset[str]],
+    own: frozenset[str],
+) -> Keg | None:
+    """Return the keg whose copy of a file has the packaged file's UUID, or None.
+
+    Args:
+        relative: The file's path below Frameworks or PlugIns.
+        roots: The folders to look in, in order.
+        uuid_of: Reads a Mach-O file's UUIDs.
+        own: The packaged file's UUIDs.
+    """
+    for root in roots:
+        candidate = root / relative
+        if candidate.is_file() and own & uuid_of(candidate):
+            return keg_of(candidate)
+    return None
+
+
+def macos_scan(
+    application: Path,
+    library_roots: Iterable[Path],
+    build_tree: Path | None,
+    problems: Problems,
+    uuid_of: Callable[[Path], frozenset[str]] = mach_o_uuids,
+) -> Scan:
+    """Scan a macOS application folder: its own images, Node.js, and the libraries it bundles.
+
+    Args:
+        application: The GroundZero.app folder.
+        library_roots: The roots the build copied libraries from.
+        build_tree: The CMake build tree.
+        problems: Where every file that cannot be placed is recorded.
+        uuid_of: Reads a Mach-O file's UUIDs; replaceable for a test.
+    """
+    libraries, plugins = library_candidates(library_roots)
+    contents = application / "Contents"
+    scan = Scan()
+    groups: dict[tuple[Keg, Part | None], list[str]] = {}
+    for path in sorted(contents.rglob("*")):
+        if not is_macho(path):
+            continue
+        relative = path.relative_to(application).as_posix()
+        top, _, below = path.relative_to(contents).as_posix().partition("/")
+        if top == "MacOS":
+            scan.own.append(relative)
+        elif top == "Resources" and below.startswith("mcp/node/"):
+            scan.node.append(relative)
+        elif top in {"Frameworks", "PlugIns"}:
+            roots = plugins if top == "PlugIns" else libraries
+            keg = origin_of(below, roots, uuid_of, uuid_of(path))
+            if keg is None:
+                problems.add(
+                    f"{relative}: no copy with the same Mach-O UUID in the library roots or "
+                    "the Homebrew opt folders. Fix: pass its folder with --library-root"
+                )
+            else:
+                groups.setdefault((keg, keg_part(keg.formula, relative)), []).append(relative)
+        else:
+            problems.add(f"{relative}: a Mach-O file in a place the bill of materials omits")
+    for (keg, part), files in groups.items():
+        scan.components.append(keg_component(keg, files, problems, part))
+    scan.components.extend(static_components("macos", build_tree, problems))
+    return scan
+
+
+# --- Windows --------------------------------------------------------------------------------
+
+
+def windows_scan(application: Path, build_tree: Path | None, problems: Problems) -> Scan:
+    """Scan a Windows application folder: its own files, Node.js, and the DLLs it bundles.
+
+    Args:
+        application: The GroundZero folder.
+        build_tree: The CMake build tree.
+        problems: Where every DLL that cannot be placed is recorded.
+    """
+    scan = Scan()
+    matched: dict[str, list[str]] = {item.name: [] for item in WINDOWS_PREBUILT}
+    for path in sorted(application.rglob("*")):
+        relative = path.relative_to(application).as_posix()
+        place = _windows_place(relative.lower()) if path.is_file() else ""
+        if place == "node":
+            scan.node.append(relative)
+        elif place == "own":
+            scan.own.append(relative)
+        elif place == "dll":
+            owner = _windows_owner(relative.lower())
+            if owner is None:
+                problems.add(f"{relative}: a DLL no entry of WINDOWS_PREBUILT accounts for")
+            else:
+                matched[owner].append(relative)
+    for item in WINDOWS_PREBUILT:
+        if matched[item.name]:
+            scan.components.append(
+                _prebuilt(item, matched[item.name], "dynamic", build_tree, problems)
+            )
+    scan.components.extend(static_components("windows", build_tree, problems))
+    return scan
+
+
+def _windows_place(lowered: str) -> str:
+    """Classify a file path: "node", "own" (the application's build), "dll" or "" (ignored)."""
+    if lowered.startswith("mcp/node/"):
+        return "node"
+    if _windows_own(lowered):
+        return "own"
+    return "dll" if lowered.endswith(".dll") else ""
+
+
+def _windows_own(lowered: str) -> bool:
+    """Return whether a path is a program or library of the application's own build."""
+    if "/" in lowered:
+        return False
+    stem, _, suffix = lowered.rpartition(".")
+    return suffix == "exe" or (suffix == "dll" and stem in OWN_LIBRARIES)
+
+
+def _windows_owner(lowered: str) -> str | None:
+    """Return the name of the WINDOWS_PREBUILT entry whose pattern matches a DLL path."""
+    for item in WINDOWS_PREBUILT:
+        if any(fnmatch.fnmatchcase(lowered, pattern) for pattern in item.patterns):
+            return item.name
+    return None
+
+
+def is_dll_or_macho(path: Path) -> bool:
+    """Return whether a file is a Mach-O image or a DLL, the files the bill must account for.
+
+    Args:
+        path: A file of the application folder.
+    """
+    return path.suffix.lower() == ".dll" or is_macho(path)
+
+
+def application_binaries(application: Path) -> list[str]:
+    """Return the Mach-O images and DLLs of an application folder, relative and sorted.
+
+    Args:
+        application: The GroundZero.app or GroundZero folder.
+    """
+    return sorted(
+        p.relative_to(application).as_posix() for p in application.rglob("*") if is_dll_or_macho(p)
+    )

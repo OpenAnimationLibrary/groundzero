@@ -1,0 +1,341 @@
+name: Release Archive
+
+# Builds the unsigned GroundZero release archives (macOS arm64 and Windows x64) from a clean
+# checkout, with none of the BUILD_*TESTS targets (the --test-native-ui hooks must not ship),
+# and qualifies each archive with the install cases. Neither archive is signed or notarized.
+#
+# Manual only. The automatic pull request checks are at their budget
+# (ci-scripts/check_ci_budget.rb counts every job of every workflow a pull request reaches,
+# skipped jobs included), and the archive needs a build of its own: the macOS application is
+# built for Apple silicon, which workflow_macos.yml does not do (macos-15-intel), and the
+# Windows application is built without the test targets and without the CI-only recorder.
+#
+# The archives are uploaded under names that contain neither "macOS", "Windows", "Linux" nor
+# "recorder": publish_release.yml sorts the artifacts of a run by those words and would treat
+# them as its own packages. build_release.yml does not call this workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macOS arm64 archive
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: false
+
+      - name: Install libraries
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          checkPkgAndInstall() {
+            for pkg in "$@"; do
+              if brew ls --versions "$pkg" >/dev/null; then
+                echo "$pkg already installed"
+              else
+                brew install "$pkg"
+              fi
+            done
+          }
+
+          checkPkgAndInstall bison flex pkg-config glew lz4 libjpeg libpng lzo boost libusb libmypaint jpeg-turbo ninja opencv@4 ffmpeg
+
+          brew list --formula | grep '^qt' | grep -v '@5' | xargs -n1 brew unlink || true
+
+          brew install qt@5
+          brew unlink qt@5 || true
+          brew link qt@5 || true
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Select SeExpr parser tools
+        run: |
+          brew --prefix bison | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          brew --prefix flex | sed 's|$|/bin|' >> "$GITHUB_PATH"
+
+      # The libraries the repository keeps for this platform are Intel builds (libsuperlu_4.1.a
+      # holds i386 and x86_64 only), and libtiff 4.0.3 is built from its source for the machine.
+      # Both are compiled here for arm64 and handed to CMake the way FindTIFF and FindSuperLU
+      # expect (the macOS CMake appends /superlu to SUPERLU_INCLUDE_DIR). The compiler flags only
+      # quieten diagnostics of these old C sources.
+      - name: Build libtiff and SuperLU for arm64
+        run: |
+          set -Eeuo pipefail
+          trap 'echo "::error title=arm64 dependencies::failed: $BASH_COMMAND"' ERR
+          flags=(-arch arm64 -fPIC -w -Wno-implicit-function-declaration -Wno-int-conversion
+            -Wno-incompatible-function-pointer-types)
+          cd thirdparty/tiff-4.0.3
+          CFLAGS="${flags[*]}" CXXFLAGS="${flags[*]}" ./configure --disable-lzma \
+            --build=aarch64-apple-darwin
+          make -j "$(sysctl -n hw.ncpu)"
+          cd ../superlu/SuperLU_4.1
+          objects="$RUNNER_TEMP/superlu-objects"
+          mkdir -p "$objects" "$RUNNER_TEMP/superlu/include/superlu" "$RUNNER_TEMP/superlu/lib"
+          for source in SRC/*.c; do
+            clang "${flags[@]}" -std=gnu89 -O2 -DAdd_ -DUSE_VENDOR_BLAS -DPRNTlevel=0 -ISRC \
+              -c "$source" -o "$objects/$(basename "$source" .c).o"
+          done
+          ar cr "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" "$objects"/*.o
+          ranlib "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a"
+          cp SRC/*.h "$RUNNER_TEMP/superlu/include/superlu/"
+          lipo -archs "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" | grep -qx arm64
+          lipo -archs "$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" | grep -qx arm64
+
+      - name: Build the application without the test targets
+        id: build
+        run: |
+          set -euo pipefail
+          jpeg_turbo="$(brew --prefix jpeg-turbo)"
+          export PKG_CONFIG_PATH="$jpeg_turbo/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          mkdir -p toonz/build-release
+          cd toonz/build-release
+          cmake ../sources -G Ninja \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_POLICY_DEFAULT_CMP0144=NEW \
+            -DCMAKE_POLICY_DEFAULT_CMP0169=OLD \
+            -DQT_PATH="$(brew --prefix qt@5)/lib" \
+            -DQt5_DIR="$(brew --prefix qt@5)/lib/cmake/Qt5" \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5)/lib/cmake/Qt5" \
+            -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
+            -DTIFF_INCLUDE_DIR="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff" \
+            -DTIFF_LIBRARY="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
+            -DSUPERLU_INCLUDE_DIR="$RUNNER_TEMP/superlu/include" \
+            -DSUPERLU_LIBRARY="$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" \
+            -DWITH_TRANSLATION=ON \
+            -DPython3_EXECUTABLE="$(command -v python)" 2>&1 | tee "$GITHUB_WORKSPACE/build-release.log"
+          ninja -j "$(sysctl -n hw.ncpu)" 2>&1 | tee -a "$GITHUB_WORKSPACE/build-release.log"
+
+      # Show the errors on the run (summary and annotations) without opening the full log
+      - name: Report build errors
+        if: ${{ failure() && steps.build.outcome == 'failure' }}
+        run: |
+          log="$GITHUB_WORKSPACE/build-release.log"
+          [ -f "$log" ] || exit 0
+          grep -E ': (fatal )?error:|CMake Error|undefined symbol|ld: |^FAILED:' "$log" | sort -u | head -60 > errors.txt || true
+          {
+            echo "## macOS release build errors"
+            echo '```'
+            cat errors.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          head -40 errors.txt | while IFS= read -r line; do
+            echo "::error title=macOS release build::${line}"
+          done
+
+      - name: Prepare the packaging runtime
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: '0.13.8'
+          enable-cache: false
+
+      - name: Package the archive
+        run: |
+          set -euo pipefail
+          uv venv --python 3.13 "$RUNNER_TEMP/release-python"
+          "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_release_package.py \
+            --build-tree toonz/build-release --output "$RUNNER_TEMP/release"
+
+      - name: Run the install cases on the archive
+        run: |
+          set -euo pipefail
+          archive="$(ls "$RUNNER_TEMP"/release/GroundZero-*-macOS-arm64.zip)"
+          "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_install_cases.py \
+            --archive "$archive" --output "$RUNNER_TEMP/install-cases"
+
+      - name: Retain the install case report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-install-cases-macos-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/install-cases
+          if-no-files-found: ignore
+
+      - name: Retain the release archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-release-macos-arm64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/release/GroundZero-*-macOS-arm64.zip
+            ${{ runner.temp }}/release/GroundZero-*-macOS-arm64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    name: Windows x64 archive
+    if: ${{ github.repository == 'OpenAnimationLibrary/groundzero' }}
+    runs-on: windows-2025
+    timeout-minutes: 240
+    env:
+      QT_PATH: ${{ github.workspace }}\thirdparty\qt\5.15.2_wintab\msvc2019_64
+      MSVCVERSION: "Visual Studio 18 2026"
+      BOOST_TOOLSET: "14.3"
+      BOOST_VERSION: "1.87.0"
+      BOOST_ROOT: C:\local\boost_1_87_0
+      OPENCV_VERSION: "4.13.0"
+      OpenCV_DIR: C:\tools\opencv\build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: false
+
+      - name: Install OpenCV and Boost
+        run: |
+          @echo on
+          choco install opencv --version="%OPENCV_VERSION%" -y || exit /b 1
+          choco install boost-msvc-%BOOST_TOOLSET% --version="%BOOST_VERSION%" -y || exit /b 1
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - name: Install custom Qt 5.15.2 with WinTab support
+        run: |
+          @echo on
+          if not exist thirdparty\qt mkdir thirdparty\qt || exit /b 1
+          curl -fsSL -o Qt5.15.2_wintab.zip https://github.com/shun-iwasawa/qt5/releases/download/v5.15.2_wintab/Qt5.15.2_wintab.zip || exit /b 1
+          7z x Qt5.15.2_wintab.zip || exit /b 1
+          move Qt5.15.2_wintab\5.15.2_wintab thirdparty\qt || exit /b 1
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - name: Install third-party prebuilt libs (LFS workaround)
+        run: |
+          @echo on
+          curl -fsSL -o thirdparty-libs.zip https://github.com/andeon/opentoonz-thirdparty-libs/releases/download/prebuilt-libs-v1/thirdparty-libs.zip || exit /b 1
+          7z x -y thirdparty-libs.zip || exit /b 1
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install SeExpr parser tools
+        shell: pwsh
+        run: ./ci-scripts/seexpr/install_parser_windows.ps1
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
+
+      - name: CMake configuration without the test targets
+        id: configure
+        run: |
+          @echo on
+          cd thirdparty || exit /b 1
+          copy /Y tiff-4.0.3\libtiff\tif_config.vc.h tiff-4.0.3\libtiff\tif_config.h || exit /b 1
+          copy /Y tiff-4.0.3\libtiff\tiffconf.vc.h tiff-4.0.3\libtiff\tiffconf.h || exit /b 1
+          copy /Y libpng-1.6.21\scripts\pnglibconf.h.prebuilt libpng-1.6.21\pnglibconf.h || exit /b 1
+
+          cd ../toonz || exit /b 1
+          if exist build rmdir /S /Q build
+          if exist build exit /b 1
+          mkdir build || exit /b 1
+          cd build || exit /b 1
+
+          cmake ..\sources -G "%MSVCVERSION%" -Ax64 -DQT_PATH="%QT_PATH%" -DBOOST_ROOT="%BOOST_ROOT%" -DOpenCV_DIR="%OpenCV_DIR%" -DWITH_WINTAB=Y -DPython3_EXECUTABLE="%pythonLocation%\python.exe" > cmake-config.log 2>&1
+          set "CONFIGURE_EXIT=%ERRORLEVEL%"
+          type cmake-config.log
+          exit /b %CONFIGURE_EXIT%
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - name: Build the application
+        id: build
+        run: |
+          @echo on
+          cd toonz\build || exit /b 1
+          msbuild /p:Configuration=RelWithDebInfo /m /verbosity:minimal "/flp:logfile=msbuild-errors.log;verbosity=minimal" ALL_BUILD.vcxproj
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      # Show the compile and link errors on the run (annotations)
+      - name: Report build errors
+        if: failure()
+        shell: bash
+        run: |
+          cat toonz/build/cmake-config.log toonz/build/msbuild-errors.log 2>/dev/null > combined-build-errors.log || true
+          [ -s combined-build-errors.log ] || exit 0
+          grep -E -A5 'CMake Error|Could NOT find|lrelease error|: (fatal )?error ' combined-build-errors.log | head -120 > errors.txt || true
+          head -40 errors.txt | while IFS= read -r line; do echo "::error title=Windows release build::${line}"; done
+
+      # The same folder the Windows workflow packages, without the recorder, the portable stuff
+      # and the test drivers: mcp_release_package.py takes it from here.
+      - name: Create the application folder
+        run: |
+          @echo on
+          cd toonz\build || exit /b 1
+
+          mkdir Opentoonz || exit /b 1
+          copy /Y RelWithDebInfo\*.* Opentoonz\ || exit /b 1
+          xcopy /Y /E /I licenses Opentoonz\licenses || exit /b 1
+          xcopy /Y /E /I ..\..\thirdparty\libmypaint\license Opentoonz\licenses\libmypaint-dependencies || exit /b 1
+          copy /Y ..\..\thirdparty\glut\3.7.6\lib\glut64.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\glew\glew-1.9.0\bin\64bit\glew32.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libiconv-2.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libintl-8.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libjson-c-2.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libmypaint-1-4-0.dll Opentoonz || exit /b 1
+          copy /Y "C:\tools\opencv\build\x64\vc16\bin\opencv_world4130.dll" Opentoonz || exit /b 1
+
+          "%QT_PATH%\bin\windeployqt.exe" Opentoonz\Opentoonz.exe --opengl || exit /b 1
+
+          for %%e in (pdb lib exp ilk iobj ipdb) do if exist Opentoonz\*.%%e del /Q Opentoonz\*.%%e
+          if exist Opentoonz\vc_redist.x64.exe del /Q Opentoonz\vc_redist.x64.exe
+          exit /b 0
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - name: Prepare the packaging runtime
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: '0.13.8'
+          enable-cache: false
+
+      - name: Package the archive
+        shell: pwsh
+        run: |
+          $python = Join-Path $env:RUNNER_TEMP "release-python"
+          uv venv --python 3.13 "$python"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_release_package.py `
+            --build-tree toonz/build --output (Join-Path $env:RUNNER_TEMP "release")
+          exit $LASTEXITCODE
+
+      - name: Run the install cases on the archive
+        shell: pwsh
+        run: |
+          $python = Join-Path $env:RUNNER_TEMP "release-python"
+          $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
+          if (-not $archive) { throw "The package step left no archive" }
+          & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_install_cases.py `
+            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "install-cases")
+          exit $LASTEXITCODE
+
+      - name: Retain the install case report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-install-cases-win-x64-${{ github.sha }}
+          path: ${{ runner.temp }}\install-cases
+          if-no-files-found: ignore
+
+      - name: Retain the release archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-release-win-x64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}\release\GroundZero-*-Windows-x64.zip
+            ${{ runner.temp }}\release\GroundZero-*-Windows-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0

@@ -1,0 +1,73 @@
+"""Qualify the release workflow's wiring by reading it; it cannot run before the one CI run."""
+
+from __future__ import annotations
+
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mcp_release_package as package
+
+
+class ReleaseWorkflowTests(unittest.TestCase):
+    def text(self, name: str = "workflow_release.yml") -> str:
+        return (package.SOURCE / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+    def jobs(self) -> dict[str, str]:
+        text = self.text()
+        macos = text.index("\n  macos:\n")
+        windows = text.index("\n  windows:\n")
+        return {"macos": text[macos:windows], "windows": text[windows:]}
+
+    def test_it_runs_only_when_asked_so_the_pull_request_budget_is_untouched(self) -> None:
+        text = self.text()
+        triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertEqual(triggers.split(), ["workflow_dispatch:"])
+
+    def test_the_application_is_built_without_any_test_target(self) -> None:
+        for name, job in self.jobs().items():
+            self.assertNotIn("-DBUILD_", job, name)
+            self.assertIn("cmake", job, name)
+
+    def test_each_job_packages_then_qualifies_then_keeps_the_archive(self) -> None:
+        for name, job in self.jobs().items():
+            order = [
+                job.index("mcp_release_package.py"),
+                job.index("mcp_install_cases.py"),
+                job.index("Retain the release archive"),
+            ]
+            self.assertEqual(order, sorted(order), name)
+            self.assertIn("--build-tree toonz/build", job, name)
+
+    def test_the_jobs_look_for_the_archives_the_package_names(self) -> None:
+        jobs = self.jobs()
+        suffixes = {
+            "macos": package.macos_layout(Path("x")).archive_suffix,
+            "windows": package.windows_layout(Path("x")).archive_suffix,
+        }
+        for name, suffix in suffixes.items():
+            self.assertIn(f"GroundZero-*-{suffix}.zip", jobs[name], name)
+
+    def test_artifact_names_stay_clear_of_the_words_publish_release_sorts_by(self) -> None:
+        """publish_release.yml treats an artifact named for a platform as its own package."""
+        names = re.findall(r"^\s+name: (groundzero-[^\n]+)$", self.text(), re.MULTILINE)
+        self.assertEqual(len(names), 4)
+        for name in names:
+            for word in ("macOS", "Windows", "Linux", "recorder"):
+                self.assertNotIn(word, name)
+
+    def test_every_action_is_pinned_to_a_commit(self) -> None:
+        used = re.findall(r"^\s+(?:- )?uses: (\S+)", self.text(), re.MULTILINE)
+        self.assertGreaterEqual(len(used), 8)
+        for action in used:
+            self.assertRegex(action, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+
+    def test_the_upstream_release_workflows_neither_call_it_nor_share_its_artifacts(self) -> None:
+        for name in ("build_release.yml", "publish_release.yml"):
+            self.assertNotIn("workflow_release", self.text(name), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

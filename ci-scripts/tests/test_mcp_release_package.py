@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import io
 import json
@@ -16,6 +17,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_release_package as package
+import mcp_release_sbom as sbom
 
 
 def write(path: Path, content: bytes = b"x") -> Path:
@@ -205,6 +207,63 @@ class BundleInfoTests(unittest.TestCase):
         self.assertEqual(info["CFBundleExecutable"], "OpenToonz")
         for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription"):
             self.assertTrue(info[key].startswith("GroundZero "), key)
+
+
+class BillOfMaterialsTests(unittest.TestCase):
+    build = Path(tempfile.gettempdir())
+
+    def arguments(self, notices: Path | None, bill: Path | None) -> argparse.Namespace:
+        return argparse.Namespace(
+            notices=notices, sbom=bill, library_roots=None, build_tree=Path(self.build)
+        )
+
+    def layout(self, root: Path) -> package.Layout:
+        resources = root / "Resources"
+        resources.mkdir()
+        return package.Layout("x", root, resources, root / "exe", root / "node", "x")
+
+    def test_both_documents_are_made_when_none_is_given(self) -> None:
+        made = sbom.Documents("made notices\n", {"bomFormat": "CycloneDX"})
+        with tempfile.TemporaryDirectory() as name:
+            layout = self.layout(Path(name))
+            with patch.object(package, "generate", return_value=made) as call:
+                package.add_extras(layout, self.arguments(None, None), "macos", "1.8")
+            self.assertEqual((layout.resources / "NOTICES").read_text(), "made notices\n")
+            written = json.loads((layout.resources / "sbom.json").read_text())
+            self.assertEqual(written, {"bomFormat": "CycloneDX"})
+        self.assertEqual(call.call_args.kwargs["version"], "1.8")
+        self.assertEqual(call.call_args.kwargs["node"].version, package.NODE_VERSION)
+        self.assertEqual(call.call_args.kwargs["build_tree"], self.build.resolve())
+
+    def test_given_documents_are_copied_and_nothing_is_made(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            given = write(root / "mine.txt", b"my notices")
+            bill = write(root / "mine.json", b"{}")
+            layout = self.layout(root)
+            with patch.object(package, "generate") as call:
+                package.add_extras(layout, self.arguments(given, bill), "macos", "1.8")
+            self.assertEqual((layout.resources / "NOTICES").read_text(), "my notices")
+            self.assertEqual((layout.resources / "sbom.json").read_text(), "{}")
+        call.assert_not_called()
+
+    def test_only_the_missing_document_is_made(self) -> None:
+        made = sbom.Documents("made notices\n", {"bomFormat": "CycloneDX"})
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            bill = write(root / "mine.json", b"{}")
+            layout = self.layout(root)
+            with patch.object(package, "generate", return_value=made):
+                package.add_extras(layout, self.arguments(None, bill), "windows", "1.8")
+            self.assertEqual((layout.resources / "NOTICES").read_text(), "made notices\n")
+            self.assertEqual((layout.resources / "sbom.json").read_text(), "{}")
+
+    def test_the_package_pins_the_node_the_bill_names(self) -> None:
+        """The bill's Node.js release is read from the package's own pins, per platform."""
+        self.assertEqual(set(package.NODE_ARCHIVES), {"macos", "windows"})
+        for platform, (archive, digest) in package.NODE_ARCHIVES.items():
+            self.assertIn(package.NODE_VERSION, archive, platform)
+            self.assertEqual(len(digest), 64)
 
 
 if __name__ == "__main__":
