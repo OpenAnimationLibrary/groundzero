@@ -240,6 +240,9 @@ def _hardened_parsers_refuse(case: NativeAcceptance, scene: str, library: Path) 
         case.assertNotEqual(text, scene, name)
         (library / "templates" / f"{name}.tnz").write_text(text)
     worker = shared_worker(case, {"library": library, "studio_palettes": studio})
+    # Started first, so that the 14 s bound of each refusal leaves out the worker's start-up
+    # (through the SDK client three Node processes and the worker: 15 s in one full run).
+    worker.call("automation.capabilities", {})
     for name in _malformed_templates(scene):
         params = {"kind": "template", "name": name}
         _contained(case, worker, "library.inspect", params, ("invalid_library_item", "rejected"))
