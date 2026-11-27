@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -132,6 +134,64 @@ class OldCorpusTest(unittest.TestCase):
         found = [line for line in corpus.check(self.root) if "twin" in line]
         self.assertTrue(found, "an altered baseline passed the twin check")
         self.assertTrue(all("vector_effects" in line for line in found), found)
+
+    def test_each_genuine_level_is_the_repositorys_file_byte_for_byte(self) -> None:
+        for spec in old.GENUINE:
+            source = (old.REPOSITORY / spec.source).read_bytes()
+            kept = (self.root / spec.name / "drawings" / "level-0.pli").read_bytes()
+            self.assertEqual(kept, source, spec.name)
+            origin = self.manifest["scenes"][spec.name]["origin"]
+            self.assertEqual(origin["kind"], "genuine_pli", spec.name)
+            self.assertEqual(
+                origin["source_sha256"], corpus.sha256_file(old.REPOSITORY / spec.source)
+            )
+            self.assertEqual(origin["pli_version"], "{}.{}".format(*spec.version), spec.name)
+
+    def test_the_genuine_levels_are_one_of_each_file_version_the_repository_holds(self) -> None:
+        self.assertEqual(
+            sorted(spec.version for spec in old.GENUINE), [(5, 5), (6, 4), (6, 6), (71, 0)]
+        )
+        for spec in old.GENUINE:
+            versions = {
+                old.pli_version(path.read_bytes())
+                for path in (old.REPOSITORY / "stuff" / "library").rglob("*.pli")
+            }
+            self.assertIn(spec.version, versions, spec.name)
+
+    def test_a_genuine_scene_exposes_each_drawing_of_its_file(self) -> None:
+        self.assertEqual(old.genuine_cells((1,)), [(0, 6, 1)])
+        self.assertEqual(old.genuine_cells((1, 2)), [(0, 3, 1), (3, 3, 2)])
+        for spec in old.GENUINE:
+            text = (self.root / spec.name / "scenes" / "shot.tnz").read_text(encoding="utf-8")
+            cells = re.findall(r"(\d+) (\d+) <level id='1'/>(\d{4}) 0 ", text)
+            expected = [(str(a), str(b), f"{c:04d}") for a, b, c in old.genuine_cells(spec.frames)]
+            self.assertEqual(cells, expected, spec.name)
+
+    def test_the_drawings_the_manifest_names_are_the_ones_the_file_holds(self) -> None:
+        for spec in old.GENUINE:
+            data = (old.REPOSITORY / spec.source).read_bytes()
+            self.assertEqual(old.pli_frames(data), list(spec.frames), spec.name)
+            origin = self.manifest["scenes"][spec.name]["origin"]
+            self.assertEqual(origin["frames"], list(spec.frames), spec.name)
+
+    def test_a_source_that_is_not_what_the_spec_says_is_refused(self) -> None:
+        spec = old.GENUINE[1]
+        for wrong in (
+            replace(spec, version=(6, 6)),
+            replace(spec, frames=(1, 2)),
+            replace(spec, source="ci-scripts/fixtures/corpus/holds_blanks/scenes/shot.tnz"),
+        ):
+            with self.assertRaises(SystemExit, msg=wrong):
+                old._source_bytes(wrong)
+
+    def test_a_pli_file_that_ends_inside_its_tags_is_refused(self) -> None:
+        data = (old.REPOSITORY / old.GENUINE[3].source).read_bytes()
+        with self.assertRaises(SystemExit):
+            old.pli_frames(data[: len(data) // 2])
+
+    def test_a_scene_that_is_not_the_one_column_the_tool_rewrites_is_refused(self) -> None:
+        with self.assertRaises(SystemExit):
+            old.genuine_scene("<tnz><cells></cells><cells></cells></tnz>", old.GENUINE[0])
 
     def test_a_first_recording_changes_no_existing_frame_and_needs_no_review(self) -> None:
         record(self.root, self.manifest)
