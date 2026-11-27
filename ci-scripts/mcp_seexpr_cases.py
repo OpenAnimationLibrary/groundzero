@@ -86,12 +86,24 @@ def _parameters(case: NativeAcceptance, document: str, effect: str) -> dict[str,
     return {row["name"]: row for row in result["parameters"]}
 
 
+def _render_status(case: NativeAcceptance, document: str) -> dict[str, Any]:
+    """Preview frame 0 and return the finished job's status."""
+    job = case.mutate("render.preview", document, frame=0, width=32, height=32)
+    return case.wait_job(job["job_id"])
+
+
 def _fail_render(case: NativeAcceptance, document: str) -> dict[str, Any]:
     """Preview frame 0 and return the failed job's failure."""
-    job = case.mutate("render.preview", document, frame=0, width=32, height=32)
-    status = case.wait_job(job["job_id"])
+    status = _render_status(case, document)
     case.assertEqual(status["status"], "failed", status)
     return status["failure"]
+
+
+def _fan_out(depth: int) -> str:
+    """Function definitions whose call f<depth>(x) evaluates its leaf 2**depth times."""
+    levels = ["def FLOAT f0(FLOAT a){a*0.5}"]
+    levels += [f"def FLOAT f{n}(FLOAT a){{f{n - 1}(a)+f{n - 1}(a)}}" for n in range(1, depth + 1)]
+    return " ".join(levels)
 
 
 @acceptance_case(shared_worker=True)
@@ -334,6 +346,38 @@ def budget_nonfinite_radius_end_in_expression_failed(case: NativeAcceptance) -> 
     _apply(case, document, color, _program("sample_rgb(100,0)", "1"))
     details = _fail_render(case, document)["details"]
     case.assertEqual((details["fx_id"], details["cause"]), (color, "sample_radius"))
+
+
+@acceptance_case(shared_worker=True)
+def frame_budget_limits_each_channel_program(case: NativeAcceptance) -> None:
+    """W7SE-2 (contract D-SE-3, one step limit per frame and program): an alpha program that
+    spends more than its own limit ends the render as frame_budget naming the alpha channel,
+    though the colour program beside it spends almost nothing, and the programs that fit one
+    limit each render together."""
+    document = _scene(case)
+    effect = _generator(case, document)
+    case.mutate("fx.terminal.set", document, fx_id=effect, enabled=True)
+    # The fan-out doubles with each depth, so the first depth whose alpha program alone runs out
+    # spends between one and two limits: more than its own, less than the two programs' together.
+    status: dict[str, Any] = {}
+    depth = 0
+    for depth in range(13):
+        _apply(case, document, effect, _program("[0,0,0]", f"{_fan_out(depth)} f{depth}($u)"))
+        status = _render_status(case, document)
+        if status["status"] == "failed":
+            break
+    case.assertEqual(status["status"], "failed", "no fan-out depth ran out of steps")
+    case.assertGreater(depth, 0)
+    details = status["failure"]["details"]
+    case.assertEqual(status["failure"]["code"], "expression_failed")
+    case.assertEqual(
+        (details["fx_id"], details["channel"], details["cause"]), (effect, "alpha", "frame_budget")
+    )
+    # One depth less fits the limit in each program, in both together
+    fits = _fan_out(depth - 1)
+    both = _program(f"{fits} [f{depth - 1}($u),0,0]", f"{fits} f{depth - 1}($u)")
+    _apply(case, document, effect, both)
+    case.assertEqual(_render_status(case, document)["status"], "completed")
 
 
 def _read_only(

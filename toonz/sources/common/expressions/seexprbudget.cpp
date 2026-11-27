@@ -11,17 +11,31 @@ thread_local EvaluationBudgetGuard *currentBudget = nullptr;
 EvaluationBudgetGuard::EvaluationBudgetGuard(
     std::size_t operations, const std::function<bool()> &cancelled,
     std::size_t maxStringBytes, std::size_t maxAstDepth,
-    TSeExpr::ErrorKind exhausted)
+    TSeExpr::ErrorKind exhausted, bool installed)
     : m_remaining(operations)
     , m_cancelled(cancelled)
-    , m_previous(currentBudget)
+    , m_previous(nullptr)
     , m_maxStringBytes(maxStringBytes)
     , m_maxAstDepth(maxAstDepth)
     , m_exhausted(exhausted) {
-  currentBudget = this;
+  if (installed) enter();
 }
 
-EvaluationBudgetGuard::~EvaluationBudgetGuard() { currentBudget = m_previous; }
+EvaluationBudgetGuard::~EvaluationBudgetGuard() {
+  if (m_installed) leave();
+}
+
+void EvaluationBudgetGuard::enter() {
+  m_previous    = currentBudget;
+  currentBudget = this;
+  m_installed   = true;
+}
+
+void EvaluationBudgetGuard::leave() {
+  currentBudget = m_previous;
+  m_previous    = nullptr;
+  m_installed   = false;
+}
 
 void instructionStep() {
   // Nested channel/custom-function evaluations count against every caller's

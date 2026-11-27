@@ -750,6 +750,64 @@ void checkFrameBudget() {
           "an untagged message parsed as a tagged failure");
 }
 
+// D-SE-3 (W7SE-2): the frame's step limit is one per program, not one for the
+// pair. What a step costs is not assumed: each document is rendered under
+// smaller and smaller limits to find the smallest it fits, and the checks
+// relate those. With a cheap colour program and a heavy alpha program, the pair
+// needs what the alpha program needs alone; under a limit shared by the two it
+// would need about the mean of the two, and the alpha program's overspend would
+// go unnoticed.
+void checkFrameBudgetPerProgram() {
+  SeExprGeneratorFx fx;
+  set(fx, "width", 8); set(fx, "height", 8);
+  const auto settingsFor = [](int steps) {
+    TRenderSettings settings; settings.m_expressionStepsPerPixel = steps; return settings;
+  };
+  const auto smallestLimit = [&](const QString &rgb, const QString &alpha) {
+    document(fx, rgb, alpha);
+    int low = 1, high = 1 << 16;
+    require(failureKind(fx, 8, settingsFor(high)) == TSeExpr::ErrorKind::None,
+            "a fixture program does not fit the largest limit");
+    while (low < high) {
+      const int middle = low + (high - low) / 2;
+      if (failureKind(fx, 8, settingsFor(middle)) == TSeExpr::ErrorKind::None) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  };
+  const auto sum = [](int terms) {
+    QString text = "$u*$v";
+    for (int term = 1; term < terms; ++term) text += "+$u*$v";
+    return text;
+  };
+  const QString heavy = sum(40), moderate = sum(6);
+  const QString heavyColor = "[" + heavy + ",0,0]", moderateColor = "[" + moderate + ",0,0]";
+  const int cheap = smallestLimit("[0,0,0]", "1");
+  const int alphaAlone = smallestLimit("[0,0,0]", heavy);
+  const int colorAlone = smallestLimit(heavyColor, "1");
+  require(alphaAlone > 3 * cheap && colorAlone > 3 * cheap,
+          "the heavy fixture programs are not much heavier than the cheap ones");
+
+  // A cheap colour program does not lend its allowance to a heavy alpha program
+  require(smallestLimit("[$u,$v,0.25]", heavy) == alphaAlone,
+          "the heavy alpha program shared a limit with the colour program");
+  std::string channel;
+  require(failureKind(fx, 8, settingsFor(alphaAlone - 1), &channel) == TSeExpr::ErrorKind::FrameBudget &&
+              channel == "alpha",
+          "the alpha program's overspend was not named as its own");
+
+  // Nor a cheap alpha program to a heavy colour program
+  require(smallestLimit(heavyColor, moderate) == colorAlone,
+          "the heavy colour program shared a limit with the alpha program");
+  require(failureKind(fx, 8, settingsFor(colorAlone - 1), &channel) == TSeExpr::ErrorKind::FrameBudget &&
+              channel == "RGB",
+          "the colour program's overspend was not named as its own");
+
+  // Programs that each fit the limit render together, as they did
+  require(smallestLimit(moderateColor, moderate) <= alphaAlone,
+          "two programs that each fit the limit did not render together");
+}
+
 // Control IDs may contain "__": Import Annotations turns `a = curve(...);
 // a__b = 0.5;` into _annot_a and _annot_a__b. Matching parameters by the
 // prefix "seexprControl_c__" read c__x's value as a knot of c, threw
@@ -1265,6 +1323,7 @@ int main(int argc, char **argv) {
     checkConcurrentDocumentEdits();
     checkControlLimit();
     checkFrameBudget();
+    checkFrameBudgetPerProgram();
     std::cout << "seexpr-fx: PASS\n"; return 0;
   } catch (const TException &error) {
     std::cerr << QString::fromStdWString(error.getMessage()).toStdString() << '\n';

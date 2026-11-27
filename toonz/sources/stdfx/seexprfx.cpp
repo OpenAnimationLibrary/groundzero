@@ -55,12 +55,11 @@ TSeExprFailure failure(const char *channel, const TSeExpr::Program &program,
                        const std::string &fxId) {
   return TSeExprFailure(program.errorKind(), channel, program.errorMessage(), fxId);
 }
-// The instruction steps one frame of width x height pixels may spend: the
-// allowance of each pixel for each of the two channel programs, which count
-// against one budget.
+// The instruction steps one channel program may spend on a frame of
+// width x height pixels: the allowance of each pixel for that program.
 std::size_t frameSteps(int perPixel, int width, int height) {
   constexpr double ceiling = double(std::numeric_limits<std::size_t>::max() / 2);
-  const double steps = 2.0 * perPixel * double(width) * double(height);
+  const double steps = double(perPixel) * double(width) * double(height);
   return steps >= ceiling ? std::size_t(ceiling) : std::size_t(steps);
 }
 double unit(double value) { return std::max(0.0, std::min(1.0, value)); }
@@ -1211,13 +1210,23 @@ protected:
     };
     set("width", canvas.getLx()); set("height", canvas.getLy());
     RasterLock outputLock(output), sourceLock(sampler.image), maskLock(mask.getRaster());
-    // N-SE-1: every evaluation below counts against the frame's step budget,
-    // which fails the same way on every machine and scales with the output.
-    std::unique_ptr<TSeExpr::FrameBudget> frameBudget;
-    if (settings.m_expressionStepsPerPixel > 0)
-      frameBudget.reset(new TSeExpr::FrameBudget(
-          frameSteps(settings.m_expressionStepsPerPixel, output->getLx(), output->getLy()),
-          [flag = settings.m_isCanceled]() { return canceled(flag); }));
+    // N-SE-1, D-SE-3: every evaluation below counts against the frame's step
+    // budget of its own channel program, which fails the same way on every
+    // machine and scales with the output.
+    std::unique_ptr<TSeExpr::FrameBudget> rgbBudget, alphaBudget;
+    if (settings.m_expressionStepsPerPixel > 0) {
+      const std::size_t steps =
+          frameSteps(settings.m_expressionStepsPerPixel, output->getLx(), output->getLy());
+      const auto cancel = [flag = settings.m_isCanceled]() { return canceled(flag); };
+      rgbBudget.reset(new TSeExpr::FrameBudget(steps, cancel));
+      alphaBudget.reset(new TSeExpr::FrameBudget(steps, cancel));
+    }
+    const auto evaluate = [](TSeExpr::FrameBudget *budget, TSeExpr::Program &program,
+                             TSeExpr::Value &value) {
+      if (!budget) return program.evaluate(value);
+      const TSeExpr::FrameBudget::Scope counting(*budget);
+      return program.evaluate(value);
+    };
     for (int y = 0; y < output->getLy(); ++y) {
       if (canceled(settings.m_isCanceled)) { output->clear(); return; }
       Pixel *row = output->pixels(y);
@@ -1235,8 +1244,8 @@ protected:
         if (!rgb.setVector("src", source.r, source.g, source.b)) throw failure("RGB", rgb, fxId);
         if (!alpha.setVector("src", source.r, source.g, source.b)) throw failure("alpha", alpha, fxId);
         TSeExpr::Value colorValue, alphaValue;
-        if (!rgb.evaluate(colorValue)) throw failure("RGB", rgb, fxId);
-        if (!alpha.evaluate(alphaValue)) throw failure("alpha", alpha, fxId);
+        if (!evaluate(rgbBudget.get(), rgb, colorValue)) throw failure("RGB", rgb, fxId);
+        if (!evaluate(alphaBudget.get(), alpha, alphaValue)) throw failure("alpha", alpha, fxId);
         const double a = unit(alphaValue.number[0]);
         const TPixelD processed(colorValue.number[0] * a, colorValue.number[1] * a, colorValue.number[2] * a, a);
         double weight = mix;

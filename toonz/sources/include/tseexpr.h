@@ -65,17 +65,32 @@ private:
   ErrorKind m_kind;
 };
 
-// A step budget for a whole frame. While one lives on a thread, every
-// evaluation that thread makes counts its steps against it as well as against
-// its own limit (Options::maxInstructions), and fails with
-// ErrorKind::FrameBudget when the frame's steps run out. A host makes it
-// before the pixel loop; budgets nest and end in reverse order of creation.
+// A step budget for one program over a whole frame. While a Scope of it lives
+// on a thread, every evaluation that thread makes counts its steps against it
+// as well as against its own limit (Options::maxInstructions), and fails with
+// ErrorKind::FrameBudget when the frame's steps run out; outside a Scope the
+// budget counts nothing. A host that runs several programs for every pixel
+// makes one budget for each before the pixel loop and opens the Scope of a
+// program around its evaluations, so each program has a limit of its own and
+// one that spends more than its share fails at that limit. Scopes nest and end
+// in reverse order of creation.
 class DVAPI FrameBudget {
 public:
   FrameBudget(std::size_t instructions, std::function<bool()> cancelled);
   ~FrameBudget();
   FrameBudget(const FrameBudget &) = delete;
   FrameBudget &operator=(const FrameBudget &) = delete;
+
+  class DVAPI Scope {
+  public:
+    explicit Scope(FrameBudget &budget);
+    ~Scope();
+    Scope(const Scope &) = delete;
+    Scope &operator=(const Scope &) = delete;
+
+  private:
+    FrameBudget &m_budget;
+  };
 
 private:
   class Imp;

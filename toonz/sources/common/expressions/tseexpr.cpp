@@ -1072,12 +1072,14 @@ ErrorKind parseErrorKind(const std::string &name) {
 }
 
 // The guard lives as long as the budget, so its cancel callback is a member
-// that outlives it (the guard keeps a reference to the function).
+// that outlives it (the guard keeps a reference to the function). It counts
+// only inside a Scope.
 class FrameBudget::Imp {
 public:
   Imp(std::size_t instructions, std::function<bool()> stop)
       : cancelled(std::move(stop))
-      , guard(instructions, cancelled, 1048576, 128, ErrorKind::FrameBudget) {}
+      , guard(instructions, cancelled, 1048576, 128, ErrorKind::FrameBudget,
+              false) {}
   std::function<bool()> cancelled;
   TSeExprInternal::EvaluationBudgetGuard guard;
 };
@@ -1087,5 +1089,11 @@ FrameBudget::FrameBudget(std::size_t instructions,
     : m_imp(new Imp(instructions, std::move(cancelled))) {}
 
 FrameBudget::~FrameBudget() = default;
+
+FrameBudget::Scope::Scope(FrameBudget &budget) : m_budget(budget) {
+  m_budget.m_imp->guard.enter();
+}
+
+FrameBudget::Scope::~Scope() { m_budget.m_imp->guard.leave(); }
 
 }  // namespace TSeExpr

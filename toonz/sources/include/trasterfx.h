@@ -169,7 +169,7 @@ public:
   double m_colorSpaceGamma;
 
   //! Instruction steps each output pixel may spend on SeExpr programs in one
-  //! frame, the colour and alpha programs of one effect together; an effect
+  //! frame, for each of the colour and alpha programs of one effect; a program
   //! that runs out fails the frame (TSeExpr::FrameBudget). 0 sets no frame
   //! budget, as in the editor. Not part of the render's identity: it never
   //! changes a frame that completes.
