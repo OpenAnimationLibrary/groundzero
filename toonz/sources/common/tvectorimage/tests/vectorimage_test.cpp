@@ -1,11 +1,13 @@
 // Native behaviour of TVectorImage that the editor tools and the automation
-// worker depend on: moving strokes between groups and filling regions with a
-// lasso.
+// worker depend on: moving strokes between groups, filling regions with a
+// lasso, and joining strokes.
 
+#include "tpalette.h"
 #include "tregion.h"
 #include "tstroke.h"
 #include "tvectorimage.h"
 
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -272,6 +274,56 @@ void crossingTestKeepsNestedRegions() {
   }
 }
 
+// An open stroke through three control points, a straight chunk.
+TStroke* line(double x0, double y0, double x1, double y1) {
+  auto* result = new TStroke(std::vector<TThickPoint>{
+      {x0, y0, 1}, {(x0 + x1) / 2, (y0 + y1) / 2, 1}, {x1, y1, 1}});
+  result->setStyle(1);
+  return result;
+}
+
+// Two strokes that meet at a right angle in (10, 0): one from (0, 0), one to
+// (10, 10).
+TVectorImageP corner() {
+  TVectorImageP image = new TVectorImage();
+  image->setPalette(new TPalette());
+  image->addStroke(line(0, 0, 10, 0));
+  image->addStroke(line(10, 0, 10, 10));
+  return image;
+}
+
+double distanceToStroke(const TStroke& stroke, const TPointD& point) {
+  double w = 0, distance2 = 0;
+  require(stroke.getNearestW(point, w, distance2, false),
+          "no point of the stroke is nearest");
+  return std::sqrt(distance2);
+}
+
+// The smooth join was reported as one that does nothing (BUGS.md M42). It
+// joins the two strokes into one that keeps their far ends and takes the
+// corner off, where the plain join keeps the corner.
+void smoothJoinJoinsAndRoundsTheCorner() {
+  TVectorImageP plain  = corner();
+  TVectorImageP smooth = corner();
+  plain->joinStroke(0, 1, 2, 0, false);
+  smooth->joinStroke(0, 1, 2, 0, true);
+  require(plain->getStrokeCount() == 1 && smooth->getStrokeCount() == 1,
+          "a join left more than one stroke");
+  const TStroke& rounded = *smooth->getStroke(0);
+  const TPointD joint(10, 0);
+  require(distanceToStroke(*plain->getStroke(0), joint) < 0.01,
+          "the plain join moved the corner");
+  require(distanceToStroke(rounded, joint) > 2,
+          "the smooth join kept the corner");
+  require(std::abs(rounded.getControlPoint(0).x) < 1e-6 &&
+              std::abs(rounded.getControlPoint(0).y) < 1e-6,
+          "the smooth join moved the far start");
+  const TThickPoint last =
+      rounded.getControlPoint(rounded.getControlPointCount() - 1);
+  require(std::abs(last.x - 10) < 1e-6 && std::abs(last.y - 10) < 1e-6,
+          "the smooth join moved the far end");
+}
+
 void run(const char* name, void (*test)()) {
   try {
     test();
@@ -292,10 +344,11 @@ int main() {
     run("lassoThatCutsARegionDoesNotHoldIt", lassoThatCutsARegionDoesNotHoldIt);
     run("lassoFillSkipsACutRegion", lassoFillSkipsACutRegion);
     run("crossingTestKeepsNestedRegions", crossingTestKeepsNestedRegions);
+    run("smoothJoinJoinsAndRoundsTheCorner", smoothJoinJoinsAndRoundsTheCorner);
   } catch (const std::exception& error) {
     std::cerr << "vectorimage-test: " << error.what() << std::endl;
     return 1;
   }
-  std::cout << "vectorimage-test: group moves, lasso fills, region containment PASS" << std::endl;
+  std::cout << "vectorimage-test: group moves, lasso fills, region containment, smooth join PASS" << std::endl;
   return 0;
 }
