@@ -231,21 +231,34 @@ TPoint TFont::drawText(QImage &outImage, TPoint &glyphOrigin,
 
   // The ink can go past the advance on both sides (an italic "f", the tail
   // of a "j"): the image covers it, and glyphOrigin is the position of its
-  // left edge from the pen
-  const QRect ink = metrics.boundingRect(text);
-  const int left  = qMin(0, ink.left());
-  int width =
-      qMax(1, qMax(metrics.horizontalAdvance(text), ink.right() + 1) - left);
-  int height = qMax(1, metrics.height());
-  QImage rendered(width, height, QImage::Format_ARGB32_Premultiplied);
-  rendered.fill(Qt::white);
-  QPainter painter(&rendered);
+  // left edge from the pen. The bounding rectangle Qt reports can miss that
+  // overhang (macOS does for most fonts), so the extent is measured on the
+  // drawn pixels, on a canvas with room for any ink on both sides.
+  const int advance = metrics.horizontalAdvance(text);
+  const int height  = qMax(1, metrics.height());
+  const int margin  = 2 * height + 8;
+  QImage canvas(advance + 2 * margin, height, QImage::Format_ARGB32_Premultiplied);
+  canvas.fill(Qt::white);
+  QPainter painter(&canvas);
   painter.setFont(m_pimpl->m_font);
   painter.setPen(Qt::black);
-  painter.drawText(-left, metrics.ascent(), text);
-  glyphOrigin = TPoint(left, 0);
+  painter.drawText(margin, metrics.ascent(), text);
   painter.end();
-  outImage = rendered.convertToFormat(QImage::Format_Grayscale8);
+  const QImage gray = canvas.convertToFormat(QImage::Format_Grayscale8);
+
+  int inkLeft = gray.width(), inkRight = -1;
+  for (int y = 0; y < gray.height(); ++y) {
+    const uchar *row = gray.constScanLine(y);
+    for (int x = 0; x < gray.width(); ++x) {
+      if (row[x] == 255) continue;
+      inkLeft  = qMin(inkLeft, x);
+      inkRight = qMax(inkRight, x);
+    }
+  }
+  const int left  = qMin(0, inkLeft - margin);
+  const int width = qMax(1, qMax(advance, inkRight - margin + 1) - left);
+  outImage        = gray.copy(margin + left, 0, width, height);
+  glyphOrigin     = TPoint(left, 0);
 
   return getDistance(text, nextText);
 }
