@@ -29,10 +29,12 @@ start and brings up to date when the template changes (toonz/sources/include/tst
 Steps: copy the application; (macOS) macdeployqt over it and its helpers; leave out what
 mcp_release_libraries.LEFT_OUT names (Qt Virtual Keyboard: the framework and plugins on macOS,
 the DLLs and plugin folders on Windows; the Qt installation has it and the deploy tools copy it,
-but it is GPL-3.0 or commercial only and the application does not use it); (macOS)
-ci-scripts/macos_bundle.py to rewrite and verify the dependency closure; install the stuff
-template; build the adapter from tools/mcp (its dist/, and node_modules with the production
-dependencies of the lockfile only); add the pinned Node.js 22.23.5, checked against its
+but it is GPL-3.0 or commercial only and the application does not use it); (macOS) the Qt Quick
+and Qt QML Models frameworks, which macdeployqt copied for the keyboard, when no image left in the
+bundle links them; (macOS) ci-scripts/macos_bundle.py to rewrite and verify the dependency
+closure; install the stuff template; build the adapter from tools/mcp (its dist/, and
+node_modules with the production dependencies of the lockfile only); add the pinned Node.js
+22.23.5, checked against its
 SHA-256 (from --node-archive, or downloaded); run the packaged application once to read its
 build identity; add NOTICES and sbom.json (the ones given, else made from the package by
 mcp_release_sbom.py, which fails on any component it cannot name a licence for) and write
@@ -62,14 +64,14 @@ import tarfile
 import tempfile
 import urllib.request
 import zipfile
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from mcp_release_components import SbomError
-from mcp_release_libraries import left_out_paths, left_out_reason
+from mcp_release_libraries import is_macho, left_out_paths, left_out_reason
 from mcp_release_sbom import NodeRelease, generate
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -113,6 +115,10 @@ DEFAULT_LIBRARY_ROOTS = (
 )
 DEFAULT_MACDEPLOYQT = "/opt/homebrew/opt/qt@5/bin/macdeployqt"
 STEP_TIMEOUT = 1800
+# Frameworks macdeployqt copied because Qt Virtual Keyboard links them; nothing else of the
+# application does (otool -L over the application, its helpers and the plugins macdeployqt
+# deploys). They are removed when no image left in the bundle links them.
+KEYBOARD_ONLY_FRAMEWORKS = ("QtQuick", "QtQmlModels")
 
 
 class PackageError(RuntimeError):
@@ -539,6 +545,56 @@ def leave_out(application: Path) -> list[str]:
     return removed
 
 
+def otool_dependencies(image: Path) -> tuple[str, ...]:
+    """Return the dylib names a Mach-O image links, read with otool.
+
+    Args:
+        image: The Mach-O file.
+    """
+    from macos_bundle import command, parse_image
+
+    return parse_image(command(["/usr/bin/otool", "-l", str(image)])).dependencies
+
+
+def drop_unlinked_frameworks(
+    application: Path,
+    names: tuple[str, ...] = KEYBOARD_ONLY_FRAMEWORKS,
+    dependencies: Callable[[Path], tuple[str, ...]] = otool_dependencies,
+) -> list[str]:
+    """Remove the named frameworks that no image outside them links, until none is left.
+
+    A framework another one links stays until that one is gone, so a chain of them (Qt Quick
+    links Qt QML Models) goes in order.
+
+    Args:
+        application: The application folder, deployed and with what the release leaves out gone.
+        names: Framework names without the ".framework" suffix.
+        dependencies: Reads the dylib names an image links; replaceable for a test.
+
+    Returns:
+        The removed folders, relative to the application folder.
+    """
+    removed: list[str] = []
+    contents = application / "Contents"
+    while True:
+        present = {n: contents / "Frameworks" / f"{n}.framework" for n in names}
+        present = {name: path for name, path in present.items() if path.is_dir()}
+        images = [path for path in sorted(contents.rglob("*")) if is_macho(path)]
+        linked: set[str] = set()
+        for image in images:
+            for name, framework in present.items():
+                if framework in image.parents:
+                    continue
+                if any(f"/{name}.framework/" in link for link in dependencies(image)):
+                    linked.add(name)
+        unlinked = sorted(set(present) - linked)
+        if not unlinked:
+            return removed
+        for name in unlinked:
+            shutil.rmtree(present[name])
+            removed.append(present[name].relative_to(application).as_posix())
+
+
 def require_left_out_absent(application: Path) -> None:
     """Raise PackageError when the application folder holds what the release leaves out.
 
@@ -574,6 +630,7 @@ def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespac
         rewrite += ["--library-root", str(root)]
     run(deploy)
     leave_out(layout.root)
+    drop_unlinked_frameworks(layout.root)
     for step in (rewrite, [sys.executable, closure, "--verify", str(layout.root)]):
         run(step)
 

@@ -12,6 +12,7 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from unittest.mock import patch
 
@@ -290,6 +291,106 @@ class LeaveOutTests(unittest.TestCase):
         self.assertIn("leave_out(layout.root)", windows)
         whole = source.split("def package(", 1)[1].split("\ndef ", 1)[0]
         self.assertLess(whole.index("require_left_out_absent"), whole.index("read_identity"))
+
+
+class UnlinkedFrameworkTests(unittest.TestCase):
+    """Qt Quick and Qt QML Models go when nothing but the left-out keyboard linked them."""
+
+    MACH_O = b"\xcf\xfa\xed\xfe"
+    FRAMEWORKS = "Contents/Frameworks"
+
+    def bundle(self, root: Path, links: dict[str, tuple[str, ...]]) -> Path:
+        """An application whose images are the keys of `links`, each linking what its value says."""
+        app = root / "GroundZero.app"
+        for relative in links:
+            write(app / relative, self.MACH_O)
+        return app
+
+    @staticmethod
+    def reader(
+        links: Mapping[str, tuple[str, ...]], app: Path
+    ) -> Callable[[Path], tuple[str, ...]]:
+        """A reader of the dylib names an image links, answered from the table."""
+
+        def dependencies(image: Path) -> tuple[str, ...]:
+            return links[image.relative_to(app).as_posix()]
+
+        return dependencies
+
+    def own(self, name: str) -> str:
+        return f"@executable_path/../Frameworks/{name}.framework/Versions/5/{name}"
+
+    def links(self, plugin: tuple[str, ...] = ()) -> dict[str, tuple[str, ...]]:
+        """An application that links Qt QML and not Qt Quick, with a plugin that links `plugin`."""
+        table = {
+            "Contents/MacOS/OpenToonz": (self.own("QtQml"), self.own("QtCore")),
+            f"{self.FRAMEWORKS}/QtQml.framework/Versions/5/QtQml": (self.own("QtQml"),),
+            f"{self.FRAMEWORKS}/QtQuick.framework/Versions/5/QtQuick": (
+                self.own("QtQuick"),
+                self.own("QtQmlModels"),
+                self.own("QtQml"),
+            ),
+            f"{self.FRAMEWORKS}/QtQmlModels.framework/Versions/5/QtQmlModels": (
+                self.own("QtQmlModels"),
+                self.own("QtQml"),
+            ),
+        }
+        if plugin:
+            table["Contents/PlugIns/platforms/libqwebgl.dylib"] = plugin
+        return table
+
+    def test_frameworks_nothing_links_are_removed_in_the_order_of_their_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            links = self.links()
+            app = self.bundle(Path(name), links)
+            removed = package.drop_unlinked_frameworks(app, dependencies=self.reader(links, app))
+            self.assertEqual(
+                removed,
+                [
+                    f"{self.FRAMEWORKS}/QtQuick.framework",
+                    f"{self.FRAMEWORKS}/QtQmlModels.framework",
+                ],
+            )
+            self.assertFalse((app / self.FRAMEWORKS / "QtQuick.framework").exists())
+            self.assertFalse((app / self.FRAMEWORKS / "QtQmlModels.framework").exists())
+            self.assertTrue((app / self.FRAMEWORKS / "QtQml.framework").is_dir())
+
+    def test_a_plugin_that_links_them_keeps_both(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            plugin = (self.own("QtQuick"), self.own("QtQmlModels"), self.own("QtQml"))
+            links = self.links(plugin)
+            app = self.bundle(Path(name), links)
+            removed = package.drop_unlinked_frameworks(app, dependencies=self.reader(links, app))
+            self.assertEqual(removed, [])
+            self.assertTrue((app / self.FRAMEWORKS / "QtQuick.framework").is_dir())
+            self.assertTrue((app / self.FRAMEWORKS / "QtQmlModels.framework").is_dir())
+
+    def test_a_framework_that_only_the_other_one_links_goes_with_it(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            links = self.links((self.own("QtQmlModels"),))
+            app = self.bundle(Path(name), links)
+            removed = package.drop_unlinked_frameworks(app, dependencies=self.reader(links, app))
+            self.assertEqual(removed, [f"{self.FRAMEWORKS}/QtQuick.framework"])
+            self.assertTrue((app / self.FRAMEWORKS / "QtQmlModels.framework").is_dir())
+
+    def test_an_application_without_them_is_left_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            links: dict[str, tuple[str, ...]] = {"Contents/MacOS/OpenToonz": (self.own("QtCore"),)}
+            app = self.bundle(Path(name), links)
+            self.assertEqual(
+                package.drop_unlinked_frameworks(app, dependencies=self.reader(links, app)), []
+            )
+
+    def test_the_macos_package_drops_them_between_the_leaving_out_and_the_closure(self) -> None:
+        source = Path(package.__file__).read_text(encoding="utf-8")
+        body = source.split("def prepare_macos", 1)[1].split("\ndef ", 1)[0]
+        self.assertLess(
+            body.index("leave_out(layout.root)"),
+            body.index("drop_unlinked_frameworks(layout.root)"),
+        )
+        self.assertLess(
+            body.index("drop_unlinked_frameworks(layout.root)"), body.index("for step in (rewrite")
+        )
 
 
 class TestOnlyProgramTests(unittest.TestCase):
