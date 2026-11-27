@@ -4354,15 +4354,15 @@ A call that is waiting for the GUI thread is refused when its client disconnects
 (`gui_busy`), when the grant is revoked or stopped (`gui_busy`) and after 2 seconds
 (`deadline_exceeded`), and it never runs later; read `live.receipt` for its outcome. An edit
 that fails after the editor began changing the scene is undone with the edit's own inverse
-when the edit has built one: the error is the failure's own, `details.restored` is true, the
-scene and its history are as they were and live writes stay on. Which edits have an inverse
-is not part of the contract; read `restored`. An edit that could not be undone (`restored`
-false, or none built) is not rolled back. The error is
-`partially_applied` (`details.cause_code` names the failure, its `outcome` is `unknown`),
-live writes stop until the session is restarted, and its `history` says whether a step
-was added: a compound edit's native steps are kept as the one step the person's Undo
-reverses together (`entries_added` 1), and with `entries_added` 0 the changes made so far
-stay in the scene without a step of their own, so inspect the document before going on.
+when the edit has built one: the error is the failure's own, its `details` carry `restored`
+true, the scene and its history are as they were and live writes stay on. Which edits have an
+inverse is not part of the contract; read `restored`. An edit that could not be undone
+(`restored` false, or none built) is not rolled back. The error is `partially_applied`
+(`details.cause_code` names the failure, its `outcome` is `unknown`), live writes stop until
+the session is restarted, and its `history` says whether a step was added: a compound edit's
+native steps are kept as the one step the person's Undo reverses together (`entries_added` 1),
+and with `entries_added` 0 the changes made so far stay in the scene without a step of their
+own, so inspect the document before going on.
 
 ## Tool index
 
