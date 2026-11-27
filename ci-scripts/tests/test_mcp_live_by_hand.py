@@ -14,12 +14,14 @@ from mcp_live import (
     CORE_TOOLS,
     DOCUMENT_TOOLS,
     DRAWING_TOOLS,
+    EDITOR_ROUTE_CASES,
     FX_TOOLS,
     INTAKE_TOOLS,
     RECOVERY_TOOLS,
     REFUSED_RECOVERY_TOOL,
     SHEET_TOOLS,
     require_by_hand_cases,
+    require_editor_route_cases,
     validate_catalog,
 )
 
@@ -54,6 +56,48 @@ class ByHandCasesTest(unittest.TestCase):
             proven = [case("cells.set", live="a", editor="a", detached="a")]
             with self.assertRaisesRegex(AssertionError, "exception but proven"):
                 require_by_hand_cases(("live.cells.set",), proven)
+
+
+def drawing_cases(**changes: dict[str, str]) -> list[dict[str, Any]]:
+    """The oracle's results for the three editor-route drawing edits, each case replaceable."""
+    equal = {"live": "a", "editor": "a", "detached": "a"}
+    cases: dict[str, dict[str, Any]] = {
+        name: {"case": name, "tool": tool.removeprefix("live."), "digests": dict(equal)}
+        for tool, name in EDITOR_ROUTE_CASES.items()
+    }
+    for name, digests in changes.items():
+        cases[name.replace("_", "-")]["digests"] = digests
+    return list(cases.values())
+
+
+class EditorRouteCasesTest(unittest.TestCase):
+    def test_the_group_and_order_edits_each_have_their_own_case(self) -> None:
+        self.assertEqual(
+            set(EDITOR_ROUTE_CASES),
+            {"live.vector.group.create", "live.vector.group.remove", "live.vector.order.move"},
+        )
+        require_editor_route_cases(drawing_cases())
+
+    def test_an_edit_whose_case_is_missing_is_named(self) -> None:
+        cases = [row for row in drawing_cases() if row["case"] != "group-remove"]
+        with self.assertRaisesRegex(AssertionError, "live.vector.group.remove"):
+            require_editor_route_cases(cases)
+
+    def test_a_case_of_another_name_does_not_count(self) -> None:
+        cases = drawing_cases()
+        cases[0]["case"] = "group-create-again"
+        with self.assertRaisesRegex(AssertionError, "live.vector.group.create"):
+            require_editor_route_cases(cases)
+
+    def test_a_case_without_the_editor_route_does_not_count(self) -> None:
+        cases = drawing_cases(order_move={"live": "a", "detached": "a"})
+        with self.assertRaisesRegex(AssertionError, "live.vector.order.move"):
+            require_editor_route_cases(cases)
+
+    def test_a_case_whose_routes_differ_does_not_count(self) -> None:
+        cases = drawing_cases(group_create={"live": "a", "editor": "b", "detached": "a"})
+        with self.assertRaisesRegex(AssertionError, "live.vector.group.create"):
+            require_editor_route_cases(cases)
 
 
 def journey() -> dict[str, Any]:

@@ -1113,3 +1113,44 @@ def psd_reference_states_depth_limits_and_refusals(case: NativeAcceptance) -> No
     listed = [row["psd"]["listed"] for row in listing["files"]]
     case.assertEqual(listed, [True] * 8 + [False] * 2)
     case.assertEqual({row["psd"]["reason"] for row in listing["files"][8:]}, {"probe_limit"})
+
+
+@acceptance_case
+def psd_cut_short_after_its_header_is_invalid_not_an_empty_list(case: NativeAcceptance) -> None:
+    """A PSD that ends inside its header area or layer information is refused (W8-38).
+
+    A file cut right after its 26-byte header, inside its image resources or inside its layer
+    information used to list as supported with no layers, and failed only when imported. The
+    native reader now refuses it when it is opened, so preflight marks each file invalid and
+    the whole file next to them is still listed with its layer.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("PsdCutShort")
+    source = case.inputs / "psd-cut"
+    whole = fixtures.psd(*PSD_SIZE, layers=(BACKGROUND,))
+    # The layer and mask information starts after the 26-byte header, the empty colour mode data
+    # and image resources (4 bytes each) and its own length.
+    layers_end = 38 + int.from_bytes(whole[34:38], "big")
+    cuts = {"header.psd": 26, "resources.psd": 30, "layers.psd": layers_end - 10}
+    for name, size in cuts.items():
+        _write(source / name, whole[:size])
+    _write(source / "whole.psd", whole)
+    report = case.success(
+        "intake.preflight",
+        {
+            "document_id": document,
+            "source_directory": str(source),
+            "file_names": [*cuts, "whole.psd"],
+        },
+    )
+    rows = {row["name"]: row for row in report["files"]}
+    for name in cuts:
+        with case.subTest(file=name):
+            row = rows[name]
+            case.assertEqual((row["status"], row["psd"]["listed"]), ("invalid_asset", False))
+            case.assertEqual(row["reason"], "decoder_rejected")
+    case.assertEqual(rows["whole.psd"]["status"], "supported")
+    case.assertEqual(rows["whole.psd"]["psd"]["layer_total"], 1)
+    case.assertFalse(report["importable"])

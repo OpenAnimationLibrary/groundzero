@@ -6,6 +6,9 @@
 // file-mutation probe found: a reference frame range of two billion frames,
 // and a texture style whose path is in a folder.
 //
+// A TZL level reads its palette from the .tpl file beside it; one that fails to
+// load must not leave the palette it began to build behind (W8-68).
+//
 //   malformed_palette_test            run every case
 //   malformed_palette_test <case>...  run the named cases
 
@@ -15,9 +18,13 @@
 #include "tenv.h"
 #include "texception.h"
 #include "tfilepath.h"
+#include "timage_io.h"
+#include "tlevel_io.h"
 #include "tnzimage.h"
 #include "tpalette.h"
 #include "tstream.h"
+#include "ttoonzimage.h"
+#include "trastercm.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -225,6 +232,55 @@ void newerVersion(const Context& c) {
   }
 }
 
+// A one-frame TZL level beside a palette file of a version no reader reads. The
+// level's information read fails with the palette's version, again each time it
+// is asked, and the palette it began to build is released: no TPalette is left
+// alive. Palettes are counted only where the smart objects are (builds
+// without NDEBUG); elsewhere the case checks the failure and says so.
+void tzlPaletteThatFailsToLoadIsReleased(const Context& c) {
+  const QString level = QDir(c.dir).filePath("tzl-leak.tlv");
+  {
+    TPaletteP palette(new TPalette());
+    TRasterCM32P raster(2, 2);
+    raster->clear();
+    TToonzImageP image(raster, raster->getBounds());
+    image->setPalette(palette.getPointer());
+    image->setDpi(72, 72);
+    TLevelWriterP writer(toPath(level));
+    writer->getFrameWriter(TFrameId(1))->save(TImageP(image));
+  }
+  const QByteArray saved = "71 0";
+  require(c.seed.contains(saved), "the saved palette has no version 71 0");
+  QByteArray text = c.seed;
+  text.replace(text.indexOf(saved), saved.size(), "72 0");
+  writeFile(c.dir, "tzl-leak", text);
+
+#ifdef INSTANCE_COUNT_ENABLED
+  const TINT32 before = TPalette::getInstanceCount();
+#endif
+  for (int attempt = 1; attempt <= 3; ++attempt) {
+    TLevelReaderP reader(toPath(level));
+    require(bool(reader), "the TZL level did not open");
+    bool typed = false;
+    try {
+      reader->loadInfo();
+    } catch (const TPaletteVersionException& e) {
+      typed = e.getMajor() == 72 && e.getMinor() == 0;
+    }
+    require(typed, "attempt " + std::to_string(attempt) +
+                       ": the palette did not fail with its version");
+  }
+#ifdef INSTANCE_COUNT_ENABLED
+  require(TPalette::getInstanceCount() == before,
+          "a palette that failed to load was not released");
+#else
+  std::cout << "  palettes are not counted in this build: the release is "
+               "not checked"
+            << std::endl;
+#endif
+  std::cout << "  tzl-leak: rejected three times" << std::endl;
+}
+
 struct Case {
   const char* name;
   void (*run)(const Context&);
@@ -232,7 +288,8 @@ struct Case {
 
 const Case kCases[] = {{"fids", referenceFrames},
                        {"texture", textures},
-                       {"version", newerVersion}};
+                       {"version", newerVersion},
+                       {"tzlpalette", tzlPaletteThatFailsToLoadIsReleased}};
 
 }  // namespace
 

@@ -1,7 +1,7 @@
 """Record a run of the cases the drawing parity matrix cites.
 
     mcp_drawing_matrix.py record --executable APP --reason WHY --proof P [--proof P ...]
-                                 [--journey NAME=REPORT.json ...]
+                                 [--journey NAME=REPORT.json ...] [--scratch DIR]
 
 APP is the OpenToonz application bundle (or its executable) that ran the cases. Each proof is the
 `proof.json` that `scripts/replay.py` wrote for one client mode: one with `--client native` (the
@@ -11,6 +11,8 @@ system, Qt, graphics backend, fonts and codec) and which cases passed, failed or
 each mode, then regenerates `doc/mcp_drawing_parity.md`. It refuses in CI and without a reason.
 A `--journey live=REPORT.json` (the report of `mcp_live.py` for the same build) records that the
 native live-editor cases the matrix cites passed; see `mcp_drawing_matrix_journeys.py`.
+`--scratch` names the folder the worker's files go in (a short one in the temporary folder when
+it is not given).
 """
 
 from __future__ import annotations
@@ -27,10 +29,9 @@ from typing import Any
 import mcp_census
 import mcp_drawing_matrix as matrix
 import mcp_drawing_matrix_journeys as journeys
-from mcp_worker import Worker
+from mcp_worker import Worker, short_scratch
 
 MINIMUM_REASON = 20
-SCRATCH = Path("/private/tmp/gzq")  # short and canonical: the worker has a socket path limit
 PLATFORMS = {"darwin": "macOS", "linux": "Linux", "win32": "Windows"}
 CLIENTS = {"native": "worker", "sdk": "sdk"}
 
@@ -53,10 +54,10 @@ def identity_of(worker: Worker) -> dict[str, str]:
     }
 
 
-def read_identity(executable: Path) -> dict[str, str]:
+def read_identity(executable: Path, scratch: Path | None = None) -> dict[str, str]:
     """Start a worker of the executable and read what it says it is."""
-    with tempfile.TemporaryDirectory(prefix="dmx-", dir=SCRATCH) as scratch:
-        base = Path(scratch)
+    with tempfile.TemporaryDirectory(prefix="dmx-", dir=short_scratch(scratch)) as folder:
+        base = Path(folder)
         for name in ("workspace", "inputs"):
             (base / name).mkdir()
         worker = Worker(executable, base / "workspace", base / "inputs", base / "worker.log")
@@ -115,7 +116,11 @@ def journeys_of(specs: list[str]) -> dict[str, Any]:
 
 
 def record(
-    executable: Path, reason: str, proof_paths: list[Path], journey_specs: list[str] | None = None
+    executable: Path,
+    reason: str,
+    proof_paths: list[Path],
+    journey_specs: list[str] | None = None,
+    scratch: Path | None = None,
 ) -> str:
     """Store a run as the latest of this platform and regenerate the document."""
     if os.environ.get("CI"):
@@ -132,7 +137,7 @@ def record(
         "platform": platform,
         "recorded": time.strftime("%Y-%m-%d %H:%M:%S"),
         "reason": reason,
-        "identity": read_identity(executable),
+        "identity": read_identity(executable, scratch),
         "clients": clients,
     }
     if journey_specs:
@@ -150,11 +155,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--reason", default="")
     parser.add_argument("--proof", type=Path, action="append", required=True)
     parser.add_argument("--journey", action="append", default=[], metavar="NAME=REPORT.json")
+    parser.add_argument("--scratch", type=Path)
     arguments = parser.parse_args(argv)
     executable = arguments.executable
     if executable.suffix == ".app":
         executable = executable / "Contents" / "MacOS" / "OpenToonz"
     os.environ.setdefault("QT_QPA_PLATFORM", "cocoa" if sys.platform == "darwin" else "xcb")
-    name = record(executable, arguments.reason, arguments.proof, arguments.journey)
+    name = record(
+        executable, arguments.reason, arguments.proof, arguments.journey, arguments.scratch
+    )
     print(f"drawing matrix: recorded run {name}")
     return 0

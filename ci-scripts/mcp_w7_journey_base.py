@@ -480,7 +480,7 @@ def drive(
     live: Callable[[argparse.Namespace, dict[str, Any]], dict[str, Any]],
     setup: Callable[[Journey], None],
 ) -> int:
-    """Run the journey in each mode; exit 0 only if all three passed."""
+    """Run the journey in each mode asked for (all three by default); exit 0 only if all passed."""
     arguments = parse_arguments(description)
     modes = [mode for mode in arguments.modes.split(",") if mode]
     require(bool(modes) and set(modes) <= set(MODES), f"unknown modes {modes}")
@@ -503,9 +503,8 @@ def drive(
             )
         else:
             report["modes"][mode] = run_mode(arguments, mode, name, compose, setup)
-    passed = set(modes) == set(MODES) and all(
-        item["status"] == "passed" for item in report["modes"].values()
-    )
+    # A run is judged by the modes it was asked for: all three by default.
+    passed = all(item["status"] == "passed" for item in report["modes"].values())
     report["status"] = "passed" if passed else "failed"
     path = arguments.output / "report.json"
     path.write_text(json.dumps(report, indent=2, default=str) + "\n")

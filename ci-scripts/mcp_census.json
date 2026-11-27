@@ -4737,11 +4737,15 @@
    "id": "fx.particle_caches",
    "domain": "Effects",
    "outcome": "Bake, inspect, replace and export particle caches that packages carry and renders check again.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "particles.bake.submit",
+    "resource.list",
+    "particles.cache.replace",
+    "particles.cache.export"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {

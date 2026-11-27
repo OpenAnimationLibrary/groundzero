@@ -824,6 +824,9 @@ LibraryCopy pinnedLibraryItem(Context& context, const QJsonObject& item) {
                 {{"scope", "dependencies"},
                  {"dependency_digest", inspected.value("dependency_digest")}});
   const QJsonObject identity = inspected.value("identity").toObject();
+  if (identity.value("status") == "unsupported_version")
+    invalidItem("unsupported_version",
+                "The item's sidecar is of a version this build does not read.");
   if (identity.value("status") != "recorded")
     invalidItem("identity_not_recorded",
                 "The item has no valid, unique sidecar identity.");

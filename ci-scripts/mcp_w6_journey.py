@@ -417,9 +417,8 @@ def main() -> int:
             report["modes"][mode] = run_live(arguments, report["modes"].get("worker"))
         else:
             report["modes"][mode] = run_mode(arguments, mode)
-    passed = set(modes) == set(MODES) and all(
-        item["status"] == "passed" for item in report["modes"].values()
-    )
+    # A run is judged by the modes it was asked for: all three by default.
+    passed = all(item["status"] == "passed" for item in report["modes"].values())
     report["status"] = "passed" if passed else "failed"
     (arguments.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({"status": report["status"], "report": str(arguments.output / "report.json")}))

@@ -793,13 +793,14 @@ TImageWriterP TLevelWriterPli::getFrameWriter(TFrameId fid) {
 
 TLevelReaderPli::TLevelReaderPli(const TFilePath &path)
     : TLevelReader(path)
+    , m_init(false)
     , m_palette(0)
+    , m_readPalette(true)
+    , m_refuseOlder(false)
     , m_paletteCount(0)
     , m_doesExist(false)
     , m_pli(0)
-    , m_readPalette(true)
-    , m_level()
-    , m_init(false) {
+    , m_level() {
   if (!(m_doesExist = TFileStatus(path).doesExist()))
     throw TImageException(getFilePath(), "Error file doesn't exist");
 }
@@ -982,11 +983,16 @@ QString TLevelReaderPli::getCreator() {
 TLevelP TLevelReaderPli::loadInfo() {
   if (m_init) return m_level;
 
-  m_init = true;
-
-  // m_level = TLevelP();
-
-  // TLevelP level;
+  // A read that failed is not remembered as done: the next call parses the
+  // file again and fails the same way, instead of handing back an empty
+  // level.
+  auto discardFailedRead = [this]() {
+    delete m_pli;
+    m_pli = 0;
+    delete m_contentHistory;
+    m_contentHistory = 0;
+    m_level          = TLevelP();
+  };
 
   // chiudo tutto dentro un blocco try per  cautelarmi
   //  dalle eccezioni generate in lettura
@@ -996,12 +1002,17 @@ TLevelP TLevelReaderPli::loadInfo() {
     m_pli = new ParsedPli(getFilePath());
     UINT majorVersionNumber, minorVersionNumber;
     m_pli->getVersion(majorVersionNumber, minorVersionNumber);
-    // A file older than 5.5 has no frames this reader can give; say which
-    // version it is rather than hand back an empty level.
+    // A file older than 5.5 has no frames this reader can give: the editor
+    // gets an empty level, as upstream; a caller that asked to refuse it
+    // gets the version.
     if (majorVersionNumber <= 5 &&
-        (majorVersionNumber != 5 || minorVersionNumber < 5))
-      throw TImageVersionException(getFilePath(), majorVersionNumber,
-                                   minorVersionNumber, true);
+        (majorVersionNumber != 5 || minorVersionNumber < 5)) {
+      if (m_refuseOlder)
+        throw TImageVersionException(getFilePath(), majorVersionNumber,
+                                     minorVersionNumber, true);
+      m_init = true;
+      return m_level;
+    }
     TPalette *palette = 0;
         try {
       m_pli->loadInfo(m_readPalette, palette, m_contentHistory);
@@ -1019,13 +1030,16 @@ TLevelP TLevelReaderPli::loadInfo() {
     for (int i = 0; i < m_pli->getFrameCount(); i++)
       m_level->setFrame(m_pli->getFrameNumber(i), TVectorImageP());
   } catch (std::exception &e) {
+    discardFailedRead();
     TSystem::outputDebug(e.what());
 
     throw TImageException(getFilePath(), "Unknown error on reading file");
   } catch (...) {
+    discardFailedRead();
     throw;
   }
 
+  m_init = true;
   return m_level;
 }
 
