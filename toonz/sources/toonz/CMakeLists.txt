@@ -346,6 +346,7 @@ set(HEADERS
     kis_tablet_support_win8.h
     menubarcommandids.h
     moviegenerator.h
+    moviesoundrange.h
     scanlist.h
     sceneviewerevents.h
     selectionutils.h
@@ -1310,6 +1311,15 @@ if(BUILD_DISTRIBUTE_TESTS)
     add_executable(distributeutil_test tests/distributeutil_test.cpp)
     target_include_directories(distributeutil_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME distributeutil COMMAND distributeutil_test)
+endif()
+
+# Optional regression target for the sample range a movie export takes from a
+# scene's sound (moviesoundrange.h, header-only).
+option(BUILD_MOVIE_SOUND_TESTS "Build the movie soundtrack range test" ${BUILD_TESTS})
+if(BUILD_MOVIE_SOUND_TESTS)
+    add_executable(moviesoundrange_test tests/moviesoundrange_test.cpp)
+    target_include_directories(moviesoundrange_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME moviesoundrange COMMAND moviesoundrange_test)
 endif()
 
 option(BUILD_CADMIUM_TESTS "Build Cadmium native adapter and workflow regression tests" ${BUILD_TESTS})
