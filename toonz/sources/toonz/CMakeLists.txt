@@ -1325,6 +1325,7 @@ if(BUILD_MOVIE_SOUND_TESTS)
     add_executable(moviesoundrange_test tests/moviesoundrange_test.cpp)
     target_include_directories(moviesoundrange_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME moviesoundrange COMMAND moviesoundrange_test)
+    set_tests_properties(moviesoundrange PROPERTIES LABELS regression)
 endif()
 
 option(BUILD_CADMIUM_TESTS "Build Cadmium native adapter and workflow regression tests" ${BUILD_TESTS})
