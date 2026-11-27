@@ -60,6 +60,13 @@ from mcp_worker import SDK_CLIENT, Worker
 from run_harness_tests import annotation
 
 MODES = ("worker", "sdk", "live")
+INSTALLED_HELP = (
+    "the application is an installed release build, which refuses the test options of the "
+    "acceptance suite: the steps that need one are left out and say so"
+)
+NOT_RUN_INSTALLED = (
+    "not run on the installed build: the step needs a test fault that the shipped worker refuses"
+)
 DRAWING = {"number": 1, "suffix": ""}
 SIZE, DPI, FRAMES = 128, 120, 12
 # 120 DPI over Stage::inch (53.333 units): 2.25 camera pixels per drawing unit, origin centred.
@@ -1256,6 +1263,19 @@ def cancel_jobs(journey: Journey) -> list[str]:
     return [*proved, "document, saved package and scans unchanged"]
 
 
+def cancel_step(journey: Journey, installed: bool) -> None:
+    """Cancel the jobs, or on an installed build say the step is left out.
+
+    The jobs hang through a test fault of the worker, which the shipped worker refuses.
+    """
+    name = "cancel a conversion and a cleanup job"
+    if installed:
+        with journey.step(name) as step:
+            step["proved"].append(NOT_RUN_INSTALLED)
+        return
+    journey.independent(name, lambda: "; ".join(cancel_jobs(journey)))
+
+
 def run_mode(arguments: argparse.Namespace, mode: str) -> dict[str, Any]:
     """Run the whole journey in one mode; the report keeps every step and every failure."""
     journey = Journey(arguments, mode)
@@ -1266,9 +1286,7 @@ def run_mode(arguments: argparse.Namespace, mode: str) -> dict[str, Any]:
         session = save_reopen_render(journey, session, document)
         unsupported(journey, session)
         session.close()
-        journey.independent(
-            "cancel a conversion and a cleanup job", lambda: "; ".join(cancel_jobs(journey))
-        )
+        cancel_step(journey, arguments.installed)
     except Exception as error:
         message = f"{type(error).__name__}: {error}"
         if journey.recording is not None:
@@ -1326,6 +1344,7 @@ def parse_arguments() -> argparse.Namespace:
     for option in ("executable", "node", "adapter", "output"):
         parser.add_argument(f"--{option}", type=Path, required=True)
     parser.add_argument("--modes", default=",".join(MODES))
+    parser.add_argument("--installed", action="store_true", help=INSTALLED_HELP)
     arguments = parser.parse_args()
     for option in ("executable", "node", "adapter"):
         setattr(arguments, option, getattr(arguments, option).resolve(strict=True))

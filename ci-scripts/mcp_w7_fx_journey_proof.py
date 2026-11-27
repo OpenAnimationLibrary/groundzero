@@ -24,7 +24,7 @@ from mcp_particles_cases import _parameters
 from mcp_resource_fixtures import cube_text
 from mcp_scene_access_cases import _project, open_scene, project_id
 from mcp_w7_fx_journey_look import Look, node_of_type, reopen
-from mcp_w7_journey_base import Launch
+from mcp_w7_journey_base import NOT_RUN_INSTALLED, Launch
 
 if TYPE_CHECKING:
     from mcp_w7_journey_base import JourneyCase
@@ -138,6 +138,8 @@ def deadline(case: JourneyCase) -> str:
             "worker-only: --test-render-deadline-ms is never passed through the adapter; the "
             "deadline is proved in worker mode (machine dependent)"
         )
+    if case.installed:
+        return NOT_RUN_INSTALLED
     launch = Launch(
         media_tools=case.launch.media_tools,
         extra=("--test-render-deadline-ms", str(DEADLINE_MS)),
