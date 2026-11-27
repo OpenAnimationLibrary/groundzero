@@ -63,6 +63,36 @@ void refusedMoveChangesNothing() {
   require(depths(image) == levels, "a refused move changed the groups");
 }
 
+// canMoveStrokes and moveStrokes read the strokes they are told to move: a
+// first stroke, a count or a place the drawing does not have read past its
+// strokes, with or without groups (W8-45). They are refused, and a move that
+// names them changes nothing.
+void moveRangesAreChecked() {
+  for (bool grouped : {false, true}) {
+    TVectorImageP image = strokes(5);
+    if (grouped) image->group(3, 2);
+    const auto order = ids(image);
+    struct Move {
+      int first, count, before;
+    };
+    const Move refused[] = {{-1, 1, 2}, {5, 1, 0}, {7, 1, 0},  {3, 3, 0},
+                            {0, 6, 0},  {0, 0, 2}, {0, -1, 2}, {0, 1, 6},
+                            {0, 1, -1}, {1, 3, 2}, {1, 3, 3}};
+    for (const Move& move : refused) {
+      require(!image->canMoveStrokes(move.first, move.count, move.before),
+              "a move outside the drawing was allowed");
+      image->moveStrokes(move.first, move.count, move.before);
+      require(ids(image) == order, "a refused move changed the stroke order");
+    }
+    require(image->canMoveStrokes(0, 1, 3) && image->canMoveStrokes(0, 1, 5) &&
+                image->canMoveStrokes(0, 5, 0) &&
+                image->canMoveStrokes(2, 1, 0),
+            "a move inside the drawing was refused");
+    require(image->canMoveStrokes(2, 1, 2) && image->canMoveStrokes(2, 1, 3),
+            "a move that leaves the order as it is was refused");
+  }
+}
+
 // The same subgroup moves to the front of its group, which keeps it whole.
 void allowedMoveStillMoves() {
   TVectorImageP image = strokes(5);
@@ -476,6 +506,7 @@ int main() {
   try {
     run("refusedMoveChangesNothing", refusedMoveChangesNothing);
     run("allowedMoveStillMoves", allowedMoveStillMoves);
+    run("moveRangesAreChecked", moveRangesAreChecked);
     run("lassoFillsNestedRegions", lassoFillsNestedRegions);
     run("lassoReachesANestedRegionAlone", lassoReachesANestedRegionAlone);
     run("lassoKeepsPaintedNestedRegions", lassoKeepsPaintedNestedRegions);

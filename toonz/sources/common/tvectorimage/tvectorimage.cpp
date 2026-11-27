@@ -229,8 +229,10 @@ int TVectorImage::addStrokeBelow(TStroke *stroke, const QSet<int> &aboveStyles,
 
 void TVectorImage::moveStrokes(int fromIndex, int count, int moveBefore) {
   // A move that canMoveStrokes refuses cuts a group in two, and regroupGhosts
-  // never gets past the second half of a group id it has already seen. The
-  // callers check first; a move they did not check changes nothing.
+  // never gets past the second half of a group id it has already seen; one
+  // that names strokes or a place the drawing does not have reads past its
+  // strokes. The callers check first; a move they did not check changes
+  // nothing.
   if (!m_imp->canMoveStrokes(fromIndex, count, moveBefore)) return;
 #ifdef _DEBUG
   m_imp->checkGroups();
@@ -3110,6 +3112,14 @@ bool TVectorImage::canMoveStrokes(int strokeIndex, int count,
 
 bool TVectorImage::Imp::canMoveStrokes(int strokeIndex, int count,
                                        int moveBefore) const {
+  // The strokes to move must exist, and they go before a stroke or to the end
+  // of the drawing, not into the middle of themselves.
+  const int size = (int)m_strokes.size();
+  if (strokeIndex < 0 || count < 1 || count > size - strokeIndex) return false;
+  if (moveBefore < 0 || moveBefore > size) return false;
+  if (moveBefore > strokeIndex && moveBefore < strokeIndex + count)
+    return false;
+
   if (m_maxGroupId <= 1)  // non ci sono gruppi!
     return true;
 
