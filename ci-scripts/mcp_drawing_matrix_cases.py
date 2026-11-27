@@ -16,9 +16,6 @@ if TYPE_CHECKING:
 def check_catalog(case: NativeAcceptance) -> None:
     """Fail when a drawing tool of this worker has no parity row, or an absent capability shows.
 
-    The generated document is compared by the static layer, which has the repository's doc
-    folder; the replay fixtures carry only ci-scripts.
-
     Args:
         case: A fresh native-worker acceptance fixture.
     """

@@ -16,9 +16,7 @@ if TYPE_CHECKING:
 def check_catalog(case: NativeAcceptance) -> None:
     """Fail when a rig, animation or timing tool of this worker has no row, or one claims undo.
 
-    The generated document is compared by the static layer, which has the repository's doc
-    folder; the replay fixtures carry only ci-scripts. The worker's catalog also decides which
-    tools run as jobs and whether any description offers undo.
+    The worker's catalog decides which tools run as jobs and whether any description offers undo.
 
     Args:
         case: A fresh native-worker acceptance fixture.

@@ -4679,7 +4679,7 @@
    "tools": [],
    "disposition": {
     "kind": "unsupported",
-    "reason": "Each registered type that is not admitted is excluded, deferred, dropped by the owner or internal, with its reason in doc/mcp_fx_exclusions.md; mcp_fx_exclusions.py fails when one has no row."
+    "reason": "Each registered type that is not admitted is excluded, deferred, dropped by the owner or internal, with its reason in ci-scripts/mcp_fx_exclusions.json; mcp_fx_exclusions.py fails when one has no row."
    }
   },
   {
@@ -4767,7 +4767,7 @@
    "tools": [],
    "disposition": {
     "kind": "unsupported",
-    "reason": "The owner dropped 3D on 2026-11-21: contracts/w8-3d is not built, FXR-17 and FXR-18 are out of scope, and the six 3D types are listed in doc/mcp_fx_exclusions.md. High-precision colour and LUT semantics are fx.color_luts_and_aov."
+    "reason": "The owner dropped 3D on 2026-11-21: contracts/w8-3d is not built, FXR-17 and FXR-18 are out of scope, and the six 3D types are listed in ci-scripts/mcp_fx_exclusions.json. High-precision colour and LUT semantics are fx.color_luts_and_aov."
    }
   },
   {

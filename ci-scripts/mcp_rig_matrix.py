@@ -6,16 +6,17 @@ and reopen, rendered pixels against an expectation made another way, stale revis
 cancellation of its job, a refusal that leaves the scene whole, the world-change report and undo.
 A cell is `proven` (and names the acceptance cases that show it), `not_proven` (a gap, with the
 reason), `not_applicable` (with the reason) or `not_available` (undo: the detached worker keeps
-no history, D-W6R-1). `doc/mcp_rig_parity.md` is generated from the data. It is the third matrix,
-after `mcp_drawing_matrix.py` and `mcp_fx_matrix.py`, and shares the first one's evidence reader
-(`mcp_drawing_matrix_evidence.py`), cell checks and platform runs.
+no history, D-W6R-1). The parity document is generated from the data when asked for
+(`--document`); it is not stored. It is the third matrix, after `mcp_drawing_matrix.py` and
+`mcp_fx_matrix.py`, and shares the first one's evidence reader (`mcp_drawing_matrix_evidence.py`),
+cell checks and platform runs.
 
-    mcp_rig_matrix.py                       check the data and the document (no worker)
+    mcp_rig_matrix.py                       check the data (no worker)
     mcp_rig_matrix.py --executable APP      also compare with the live catalog of APP
     mcp_rig_matrix.py --update              regenerate: add a row for every tool in scope, drop
                                             rows of removed tools, fill the cells the census, the
-                                            revision table and the output schemas decide, rewrite
-                                            the document; never changes a cell someone filled
+                                            revision table and the output schemas decide; never
+                                            changes a cell someone filled
     mcp_rig_matrix.py --suggest TOOL        list the cases that name TOOL and the proofs each
                                             can show
     mcp_rig_matrix.py --document PATH       write the document to PATH
@@ -36,8 +37,7 @@ The check fails when
   cancellation marked not applicable;
 - a platform is labelled complete although a case it cites was not run and passed by its latest
   run in both client modes, or by a recorded journey of that run (the rig journey:
-  `mcp_drawing_matrix_journeys.py`), so a subset run cannot be labelled complete;
-- the generated document differs from the data.
+  `mcp_drawing_matrix_journeys.py`), so a subset run cannot be labelled complete.
 """
 
 from __future__ import annotations
@@ -58,8 +58,6 @@ from mcp_rig_matrix_text import render_document
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "ci-scripts"
 DATA_PATH = SCRIPTS / "mcp_rig_matrix.json"
-DOCUMENT_PATH = ROOT / "doc" / "mcp_rig_parity.md"
-DOCUMENT_RELATIVE = "doc/mcp_rig_parity.md"
 OUTPUT_SCHEMAS_PATH = ROOT / "toonz" / "sources" / "toonz" / "automation_output_schemas.json"
 SCHEMA_VERSION = 1
 MINIMUM_REASON = drawing.MINIMUM_REASON
@@ -399,17 +397,6 @@ def document_of(data: dict[str, Any], census: dict[str, Any]) -> str:
     )
 
 
-def check_document(
-    data: dict[str, Any], census: dict[str, Any], path: Path = DOCUMENT_PATH
-) -> list[str]:
-    """The stored document must equal the one generated from the data."""
-    if not path.is_file():
-        return [f"{DOCUMENT_RELATIVE} does not exist; run mcp_rig_matrix.py --update"]
-    if path.read_text(encoding="utf-8") != document_of(data, census):
-        return [f"{DOCUMENT_RELATIVE} is stale; run mcp_rig_matrix.py --update"]
-    return []
-
-
 def suggest(tool: str) -> list[str]:
     """The acceptance cases that name a tool, with the proofs of this matrix each can show."""
     return drawing.suggest(tool, COLUMNS)
@@ -435,11 +422,9 @@ def main() -> int:
     if arguments.update:
         update_rows(data, census)
         DATA_PATH.write_text(dump_data(data), encoding="utf-8")
-        DOCUMENT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        DOCUMENT_PATH.write_text(document_of(data, census), encoding="utf-8")
     if arguments.document:
         arguments.document.write_text(document_of(data, census), encoding="utf-8")
-    problems = check_data(data, census) + check_document(data, census)
+    problems = check_data(data, census)
     if arguments.executable:
         capabilities, _fx = mcp_census.fetch_catalog(arguments.executable)
         problems += check_live(data, census, capabilities)

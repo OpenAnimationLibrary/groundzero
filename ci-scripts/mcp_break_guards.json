@@ -1076,19 +1076,6 @@
   ]
  },
  {
-  "id": "fx-matrix-document-current",
-  "file": "ci-scripts/mcp_fx_matrix.py",
-  "find": "if path.read_text(encoding=\"utf-8\") != expected:",
-  "replace": "if False:",
-  "why": "The stored document must equal the generated one.",
-  "tests": [
-   {
-    "kind": "unit",
-    "pattern": "test_mcp_fx_matrix.py"
-   }
-  ]
- },
- {
   "id": "fx-matrix-negative-call-counts",
   "file": "ci-scripts/mcp_fx_matrix.py",
   "find": "NEGATIVE_CALL.search(_call_name(node.func))",
@@ -10886,19 +10873,6 @@
   "find": "for kind in sorted(named & set(admitted))",
   "replace": "for kind in []",
   "why": "A type that is admitted has no exclusion row; the row is removed when the type is admitted.",
-  "tests": [
-   {
-    "kind": "unit",
-    "pattern": "test_mcp_fx_exclusions.py"
-   }
-  ]
- },
- {
-  "id": "fx-exclusions-document-current",
-  "file": "ci-scripts/mcp_fx_exclusions.py",
-  "find": "elif not path.exists() or path.read_text(encoding=\"utf-8\") != text:",
-  "replace": "elif False:",
-  "why": "The committed exclusions document is what the tables generate.",
   "tests": [
    {
     "kind": "unit",

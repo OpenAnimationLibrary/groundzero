@@ -251,7 +251,7 @@
   "J11": {
    "title": "Compose a 3D-assisted shot",
    "applies": "no",
-   "why": "3D is not released: the owner dropped it on 2026-11-21, the outcome is unsupported with that reason, GLB and glTF are unsupported formats, and the six 3D effect types are listed with their reason in doc/mcp_fx_exclusions.md; the effects journey shows the refusal as documented",
+   "why": "3D is not released: the owner dropped it on 2026-11-21, the outcome is unsupported with that reason, GLB and glTF are unsupported formats, and the six 3D effect types are listed with their reason in ci-scripts/mcp_fx_exclusions.json; the effects journey shows the refusal as documented",
    "outcomes": [
     "fx.three_dimensional"
    ],

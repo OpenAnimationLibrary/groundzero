@@ -5,14 +5,15 @@ its `scope`, read against the census) and one cell for every proof a drawing too
 reopen in PLI, TLV and PNG, rendered pixels, stale revision and retry, cancellation, a refusal that
 leaves the drawing whole, and undo. A cell is `proven` (and names the acceptance cases that show
 it), `not_proven` (a gap, with the reason), `not_applicable` (with the reason) or `not_available`
-(undo, until live drawing undo exists). `doc/mcp_drawing_parity.md` is generated from the data.
+(undo, until live drawing undo exists). The parity document is generated from the data when asked
+for (`--document`); it is not stored.
 
-    mcp_drawing_matrix.py                       check the data and the document (no worker)
+    mcp_drawing_matrix.py                       check the data (no worker)
     mcp_drawing_matrix.py --executable APP      also compare with the live catalog of APP
     mcp_drawing_matrix.py --update              regenerate: add a row for every tool in scope,
                                                 drop rows of removed tools, fill the cells the
-                                                census and the revision table decide, rewrite the
-                                                document; never changes a cell someone filled
+                                                census and the revision table decide; never
+                                                changes a cell someone filled
     mcp_drawing_matrix.py --suggest TOOL        list the cases that name TOOL
     mcp_drawing_matrix.py --document PATH       write the document to PATH
     mcp_drawing_matrix.py record --executable APP --reason WHY --proof P [--proof P ...]
@@ -34,8 +35,7 @@ The check fails when
   and the rig journey: `mcp_drawing_matrix_journeys.py`), so a subset run cannot be labelled
   complete;
 - a capability recorded as absent (style erasure offered as reversible, live drawing undo) is
-  advertised by a tool in scope, or one recorded as proven names no case that shows it;
-- the generated document differs from the data.
+  advertised by a tool in scope, or one recorded as proven names no case that shows it.
 """
 
 from __future__ import annotations
@@ -70,8 +70,6 @@ from mcp_revision_cases import STALE_KINDS
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "ci-scripts"
 DATA_PATH = SCRIPTS / "mcp_drawing_matrix.json"
-DOCUMENT_PATH = ROOT / "doc" / "mcp_drawing_parity.md"
-DOCUMENT_RELATIVE = "doc/mcp_drawing_parity.md"
 CENSUS_PATH = SCRIPTS / "mcp_census.json"
 REVISION_MATRIX_PATH = SCRIPTS / "mcp_revision_matrix.json"
 SCHEMA_VERSION = 1
@@ -537,17 +535,6 @@ def document_of(data: dict[str, Any], census: dict[str, Any]) -> str:
     )
 
 
-def check_document(
-    data: dict[str, Any], census: dict[str, Any], path: Path = DOCUMENT_PATH
-) -> list[str]:
-    """The stored document must equal the one generated from the data."""
-    if not path.is_file():
-        return [f"{DOCUMENT_RELATIVE} does not exist; run mcp_drawing_matrix.py --update"]
-    if path.read_text(encoding="utf-8") != document_of(data, census):
-        return [f"{DOCUMENT_RELATIVE} is stale; run mcp_drawing_matrix.py --update"]
-    return []
-
-
 def suggest(tool: str, columns: tuple[dict[str, Any], ...] = COLUMNS) -> list[str]:
     """The acceptance cases that name a tool, with what each one reaches and which proofs of
     `columns` it can show."""
@@ -597,11 +584,9 @@ def main() -> int:
     if arguments.update:
         update_rows(data, census)
         DATA_PATH.write_text(dump_data(data), encoding="utf-8")
-        DOCUMENT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        DOCUMENT_PATH.write_text(document_of(data, census), encoding="utf-8")
     if arguments.document:
         arguments.document.write_text(document_of(data, census), encoding="utf-8")
-    problems = check_data(data, census) + check_document(data, census)
+    problems = check_data(data, census)
     if arguments.executable:
         capabilities, _fx = mcp_census.fetch_catalog(arguments.executable)
         problems += check_live(data, census, capabilities)

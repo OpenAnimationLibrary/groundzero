@@ -6,11 +6,11 @@ them). A cell says `passed`, `failed`, `unavailable` or `not_tested`, each with 
 measurement, never merged into one count. A recorded run carries the identity the worker reported
 (`runtime.inspect`: build, operating system, Qt, graphics backend, plugin policy, fonts, media
 tools and codec), and each cell names the run that wrote it and the tolerance its comparison used.
-`doc/mcp_fx_render_matrix.md` is generated from the data and compared with the stored copy.
+The matrix document is generated from the data when asked for (`--document`); it is not stored.
 
-    mcp_fx_matrix.py                check the data and the document (no worker)
-    mcp_fx_matrix.py --update       add missing cells as not_tested, drop cells of removed types,
-                                    rewrite the document; never changes a recorded status
+    mcp_fx_matrix.py                check the data (no worker)
+    mcp_fx_matrix.py --update       add missing cells as not_tested, drop cells of removed types;
+                                    never changes a recorded status
     mcp_fx_matrix.py --document P   write the document to P
 
 Results come only from `mcp_fx_matrix_cases.py`: its acceptance case renders every cell on the
@@ -26,8 +26,7 @@ The check fails when:
 - a platform's label says it is complete although a cell was not run, or was run by an older run
   than the platform's latest, so a subset run cannot be labelled complete;
 - a released tool has no negative test and is not on the list of gaps, or is on that list and now
-  has one;
-- the generated document differs from the data.
+  has one.
 """
 
 from __future__ import annotations
@@ -46,8 +45,6 @@ from mcp_fx_matrix_text import render_document
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "ci-scripts"
 DATA_PATH = SCRIPTS / "mcp_fx_matrix.json"
-DOCUMENT_PATH = ROOT / "doc" / "mcp_fx_render_matrix.md"
-DOCUMENT_RELATIVE = "doc/mcp_fx_render_matrix.md"
 CENSUS_PATH = SCRIPTS / "mcp_census.json"
 REVISION_MATRIX_PATH = SCRIPTS / "mcp_revision_matrix.json"
 FX_SOURCES = ROOT / "toonz" / "sources" / "toonz"
@@ -412,16 +409,6 @@ def document_of(data: dict[str, Any], types: list[str]) -> str:
     return render_document(data, types, summaries_of(data, types))
 
 
-def check_document(data: dict[str, Any], types: list[str], path: Path = DOCUMENT_PATH) -> list[str]:
-    """The stored document must equal the one generated from the data."""
-    expected = document_of(data, types)
-    if not path.is_file():
-        return [f"{DOCUMENT_RELATIVE} does not exist; run mcp_fx_matrix.py --update"]
-    if path.read_text(encoding="utf-8") != expected:
-        return [f"{DOCUMENT_RELATIVE} is stale; run mcp_fx_matrix.py --update"]
-    return []
-
-
 def update_grid(data: dict[str, Any], types: list[str]) -> None:
     """Add every missing cell as not_tested and drop cells of types that are no longer admitted."""
     formats = [entry["id"] for entry in data["formats"]]
@@ -436,7 +423,7 @@ def update_grid(data: dict[str, Any], types: list[str]) -> None:
 
 
 def main() -> int:
-    """Check the matrix, or update its grid and document."""
+    """Check the matrix, update its grid or write its document."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--update", action="store_true")
     parser.add_argument("--document", type=Path)
@@ -446,12 +433,10 @@ def main() -> int:
     if arguments.update:
         update_grid(data, types)
         DATA_PATH.write_text(dump_data(data), encoding="utf-8")
-        DOCUMENT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        DOCUMENT_PATH.write_text(document_of(data, types), encoding="utf-8")
     if arguments.document:
         arguments.document.write_text(document_of(data, types), encoding="utf-8")
     census = json.loads(CENSUS_PATH.read_text(encoding="utf-8"))
-    problems = check_data(data, census, types) + check_document(data, types)
+    problems = check_data(data, census, types)
     for problem in problems:
         print(f"fx matrix: {problem}")
     if not problems:

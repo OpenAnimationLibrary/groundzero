@@ -11,6 +11,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mcp_census
 import mcp_w7_matrix as matrix
 import mcp_w7_matrix_absence as absence
 import mcp_w7_matrix_evidence as evidence
@@ -213,6 +214,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(evidence.FRACTIONAL_RATE, self.reach_of(source, "direct").strings)
         self.assertIn(evidence.FRACTIONAL_RATE, self.reach_of(source, "through_a_constant").strings)
         self.assertNotIn(evidence.FRACTIONAL_RATE, self.reach_of(source, "whole").strings)
+
+
+class RepositoryTests(unittest.TestCase):
+    def test_the_stored_matrix_is_current_and_renders(self) -> None:
+        stored, listed = matrix.load_data(), mcp_census.load_census()
+        self.assertEqual(matrix.check_data(stored, listed), [])
+        self.assertIn("# W7 parity matrix", matrix.document_of(stored, listed))
 
 
 if __name__ == "__main__":

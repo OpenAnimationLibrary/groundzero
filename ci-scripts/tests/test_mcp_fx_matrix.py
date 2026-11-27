@@ -262,16 +262,12 @@ class CheckTest(unittest.TestCase):
 
 
 class DocumentTest(unittest.TestCase):
-    def test_a_stale_document_is_reported(self) -> None:
+    def test_the_document_follows_the_data(self) -> None:
         data = make_data()
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "matrix.md"
-            self.assertTrue(matrix.check_document(data, TYPES, path))
-            path.write_text(matrix.document_of(data, TYPES), encoding="utf-8")
-            self.assertEqual(matrix.check_document(data, TYPES, path), [])
-            data["cells"]["alphaFx"]["mp4"]["macOS"]["status"] = "failed"
-            data["cells"]["alphaFx"]["mp4"]["macOS"]["reason"] = "outside the tolerance"
-            self.assertTrue(matrix.check_document(data, TYPES, path))
+        before = matrix.document_of(data, TYPES)
+        data["cells"]["alphaFx"]["mp4"]["macOS"]["status"] = "failed"
+        data["cells"]["alphaFx"]["mp4"]["macOS"]["reason"] = "outside the tolerance"
+        self.assertNotEqual(matrix.document_of(data, TYPES), before)
 
     def test_the_document_keeps_the_four_outcomes_apart(self) -> None:
         text = matrix.document_of(make_data(), TYPES)
@@ -425,12 +421,12 @@ class AdmittedTypesTest(unittest.TestCase):
 
 
 class CommittedMatrixTest(unittest.TestCase):
-    def test_the_committed_matrix_and_document_are_consistent(self) -> None:
+    def test_the_committed_matrix_is_consistent_and_renders(self) -> None:
         data = matrix.load_data()
         census = json.loads(matrix.CENSUS_PATH.read_text(encoding="utf-8"))
         types = matrix.admitted_types()
         self.assertEqual(matrix.check_data(data, census, types), [])
-        self.assertEqual(matrix.check_document(data, types), [])
+        self.assertIn("# FX render compatibility matrix", matrix.document_of(data, types))
 
 
 if __name__ == "__main__":
