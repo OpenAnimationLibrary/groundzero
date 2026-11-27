@@ -75,6 +75,51 @@ class TreeTests(unittest.TestCase):
             )
 
 
+class QtSettingsTests(unittest.TestCase):
+    EDITOR = "Library/Preferences/com.opentoonz.OpenToonz.plist"
+    WORKER = "Library/Preferences/com.groundzeroautomation.GroundzeroAutomationWorker.plist"
+
+    def test_the_plists_of_the_editor_and_the_worker_are_found_by_the_names_qt_gives_them(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            home = Path(name)
+            organisation = "Library/Preferences/com.opentoonz.plist"
+            for relative in (self.EDITOR, self.WORKER, organisation):
+                write(home / relative)
+            write(home / "Library/Preferences/com.apple.finder.plist")
+            write(home / "Library/Preferences/opentoonz.txt")
+            self.assertEqual(cases.qt_plists(home), {self.EDITOR, self.WORKER, organisation})
+
+    def test_settings_the_uninstall_steps_do_not_name_fail_the_case(self) -> None:
+        with mock.patch.object(cases, "MAC", True):
+            cases.require_documented_settings({self.EDITOR})
+            with self.assertRaisesRegex(cases.CaseFailure, "worker wrote Qt settings"):
+                cases.require_documented_settings({self.EDITOR, self.WORKER})
+            elsewhere = "Library/Application Support/com.opentoonz.OpenToonz.plist"
+            with self.assertRaisesRegex(cases.CaseFailure, "no step names.*Application Support"):
+                cases.require_documented_settings({elsewhere})
+
+    def test_the_documented_removal_deletes_the_editors_plist_and_nothing_else(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            home = Path(name)
+            write(home / self.EDITOR)
+            other = write(home / "Library/Preferences/com.apple.finder.plist")
+            with mock.patch.object(cases, "MAC", True):
+                written = cases.qt_settings(home)
+                self.assertEqual(written, {self.EDITOR})
+                cases.remove_qt_settings(home, written)
+                self.assertEqual(cases.qt_settings(home), set())
+            self.assertTrue(other.is_file())
+
+    @unittest.skipIf(sys.platform == "win32", "the registry exists on Windows")
+    def test_the_registry_is_read_only_on_windows(self) -> None:
+        with self.assertRaisesRegex(OSError, "only on Windows"):
+            cases.qt_registry_keys()
+        with self.assertRaisesRegex(OSError, "only on Windows"):
+            cases.delete_registry_key("Software\\OpenToonz")
+
+
 class NextReleaseTests(unittest.TestCase):
     def test_next_release_changes_only_the_template_and_its_id(self) -> None:
         """N+1 differs from N by one edit, one addition, one removal and a new template id."""
