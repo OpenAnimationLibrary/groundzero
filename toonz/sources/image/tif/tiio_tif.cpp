@@ -927,6 +927,12 @@ void TifWriter::open(FILE *file, const TImageInfo &info) {
     else
       assert(false);
   }
+  // The fourth sample is the raster's alpha, which the writer stores
+  // premultiplied, as the raster holds it; say so for other readers.
+  if (m_bpp == 32 || m_bpp == 64) {
+    const uint16 alphaSample = EXTRASAMPLE_ASSOCALPHA;
+    TIFFSetField(m_tiff, TIFFTAG_EXTRASAMPLES, 1, &alphaSample);
+  }
   TIFFSetField(m_tiff, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
   TIFFSetField(
       m_tiff, TIFFTAG_PHOTOMETRIC,
