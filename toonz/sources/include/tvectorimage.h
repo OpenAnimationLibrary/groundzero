@@ -285,8 +285,6 @@ get the stroke nearest at point
   bool selectFill(const TRectD &selectArea, TStroke *s, int styleId,
                   bool onlyUnfilled, bool fillAreas, bool fillLines);
 
-  //! Fill all regions contained in the \b stroke area with \b styleIndex
-  void areaFill(TStroke *stroke, int styleIndex, bool onlyUnfilled);
   //! Fill the stroke which contains \b p with \b newStyleId; it returns the
   //! style of stroke before filling or -1 if not filled.
   int fillStrokes(const TPointD &p, int newStyleId);

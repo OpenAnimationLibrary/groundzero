@@ -2632,25 +2632,6 @@ TThread::Mutex *TVectorImage::getMutex() const { return m_imp->m_mutex; }
 
 //-------------------------------------------------------------------
 
-void TVectorImage::areaFill(TStroke *stroke, int index, bool m_onlyUnfilled) {
-  TVectorImage v;
-  v.addStroke(stroke);
-  v.findRegions();
-
-  for (UINT i = 0; i < v.getRegionCount(); i++)
-    for (UINT j = 0; j < getRegionCount(); j++) {
-      if (m_imp->m_insideGroup != TGroupId() &&
-          !m_imp->m_insideGroup.isParentOf(
-              m_imp->m_strokes[getRegion(j)->getEdge(0)->m_index]->m_groupId))
-        continue;
-
-      if (v.getRegion(i)->contains(*getRegion(j)))
-        getRegion(j)->setStyle(index);
-    }
-
-  v.removeStroke(0);
-}
-
 VIStroke *cloneVIStroke(VIStroke *vs) { return new VIStroke(*vs); }
 
 void deleteVIStroke(VIStroke *vs) {

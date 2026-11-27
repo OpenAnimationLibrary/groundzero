@@ -5,7 +5,6 @@
 #include "tcurves.h"
 #include "tcommon.h"
 #include "tregion.h"
-//#include "tregionutil.h"
 #include "tstopwatch.h"
 
 #include "tstroke.h"
