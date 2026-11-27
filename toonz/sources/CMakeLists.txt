@@ -1207,6 +1207,14 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME level_load_report COMMAND level_load_report_test)
     set_tests_properties(level_load_report PROPERTIES TIMEOUT 30 LABELS regression)
 
+    # A level moved with setPath(path, true) reloads its frames from the new
+    # path
+    add_executable(levelpathrebind_test toonzlib/tests/levelpathrebind_test.cpp)
+    target_link_libraries(levelpathrebind_test PRIVATE
+        toonzlib image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME levelpathrebind COMMAND levelpathrebind_test)
+    set_tests_properties(levelpathrebind PROPERTIES TIMEOUT 30 LABELS regression)
+
     # A generator column computes in float when its effect does
     add_executable(zerarycolumnfloat_test toonzlib/tests/zerarycolumnfloat_test.cpp)
     target_link_libraries(zerarycolumnfloat_test PRIVATE

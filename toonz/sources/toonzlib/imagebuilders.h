@@ -74,6 +74,8 @@ public:
    */
   void setFid(const TFrameId &fid) override;
 
+  const TFilePath &getPath() const { return m_path; }
+
 protected:
   bool getInfo(TImageInfo &info, int imFlags, void *extData) override;
   TImageP build(int imFlags, void *extData) override;
