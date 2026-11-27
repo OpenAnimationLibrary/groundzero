@@ -324,11 +324,14 @@ inline double getExpressionValue(const TActualDoubleKeyframe &k0,
   if (calculator) {
     calculator->setUnit(
         (const_cast<TActualDoubleKeyframe &>(k0)).updateUnit(measure));
-    return calculator->compute(t, frame + 1, rframe + 1);
-  } else if (measure)
-    return measure->getDefaultValue();
-  else
-    return 0;
+    try {
+      return calculator->compute(t, frame + 1, rframe + 1);
+    } catch (const TException &) {
+      // A reference that reaches the expression again (ParamCalculatorNode):
+      // the same fallback as for an expression that does not parse
+    }
+  }
+  return measure ? measure->getDefaultValue() : 0;
 }
 
 //---------------------------------------------------------

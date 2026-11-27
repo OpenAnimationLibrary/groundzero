@@ -5,6 +5,7 @@
 
 // TnzBase includes
 #include "tdoubleparam.h"
+#include "texception.h"
 #include "tparamcontainer.h"
 #include "tparamset.h"
 #include "texpression.h"
@@ -39,7 +40,9 @@
 
 #include "toonz/txsheetexpr.h"
 
+#include <algorithm>
 #include <memory>
+#include <vector>
 
 using namespace TSyntax;
 
@@ -48,6 +51,31 @@ using namespace TSyntax;
 //******************************************************************************
 
 namespace {
+
+//===================================================================
+
+// The curves this thread is reading through a reference, innermost last. An
+// expression that reaches itself through its references (peg1.rot = peg2.rot +
+// 1 with peg2.rot = peg1.rot + 1) would otherwise recurse until the stack is
+// gone, and a stack overflow is no C++ exception for the checked evaluation
+// to report. cycle() reads the owner's own earlier frames without a reference,
+// so it does not meet this list.
+thread_local std::vector<const TDoubleParam *> activeReferences;
+
+class ActiveReference {
+public:
+  // Throws a TException when the curve is already being read: the
+  // expression depends on itself
+  explicit ActiveReference(const TDoubleParam *param) {
+    if (std::find(activeReferences.begin(), activeReferences.end(), param) !=
+        activeReferences.end())
+      throw TException("Expression refers to itself");
+    activeReferences.push_back(param);
+  }
+  ~ActiveReference() { activeReferences.pop_back(); }
+  ActiveReference(const ActiveReference &)            = delete;
+  ActiveReference &operator=(const ActiveReference &) = delete;
+};
 
 //===================================================================
 
@@ -166,6 +194,7 @@ public:
 
   double compute(double vars[3]) const override {
     double frame = m_frame->compute(vars) - 1;
+    const ActiveReference active(m_param.getPointer());
     double value = m_param->getValue(frame);
     if (m_offsets && !m_offsets->m_layers.empty())
       value += m_offsets->getOffset(m_channel, frame);

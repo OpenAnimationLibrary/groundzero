@@ -94,12 +94,98 @@ void cellReferenceReadsTheCurrentRow() {
              "col1.cell(3) and col1.x(3) did not name the same frame");
 }
 
+// A curve with no unit: the rotation of a pegbar, made on first use
+TDoubleParam *pegbarRotation(TXsheet &sheet, int pegbar) {
+  TDoubleParam *curve =
+      sheet.getStageObject(TStageObjectId::PegbarId(pegbar))
+          ->getParam(TStageObject::T_Angle);
+  curve->setMeasureName("");
+  return curve;
+}
+
+// W6E-2: a cycle between expressions (peg1.rot = peg2.rot + 1, peg2.rot =
+// peg1.rot + 1) recursed until the stack was gone, in the editor and in
+// tcomposer, and the checked evaluation cannot catch a stack overflow. The
+// reference that closes the cycle now reads as an expression that failed:
+// the checked sample fails with a message and the interactive one answers
+// with the curve's default.
+void referenceCycleDoesNotOverflowTheStack() {
+  TXsheet sheet;
+  TDoubleParam *first  = pegbarRotation(sheet, 0);
+  TDoubleParam *second = pegbarRotation(sheet, 1);
+  double value = 0;
+  std::string error;
+
+  setExpression(first, "peg2.rot + 1");
+  setExpression(second, "peg1.rot + 1");
+  require(!first->getValueChecked(3, value, error),
+          "a checked sample of a reference cycle succeeded");
+  require(!error.empty(), "a reference cycle failed with no message");
+  require(std::isfinite(first->getValue(3)) && std::isfinite(second->getValue(3)),
+          "a reference cycle gave no finite value to the viewer");
+  first->clearKeyframes();
+  second->clearKeyframes();
+
+  // A frame offset makes every pass read another frame, which no repeated
+  // frame would show
+  setExpression(first, "peg2.rot(frame + 1) + 1");
+  setExpression(second, "peg1.rot(frame + 1) + 1");
+  require(!first->getValueChecked(3, value, error),
+          "a checked sample of a cycle with a frame offset succeeded");
+  first->clearKeyframes();
+  second->clearKeyframes();
+
+  // A curve that refers to itself
+  setExpression(first, "peg1.rot + 1");
+  require(!first->getValueChecked(3, value, error),
+          "a checked sample of a curve that reads itself succeeded");
+  first->clearKeyframes();
+
+  // What is no cycle still evaluates: one curve read twice, a curve read in
+  // its own frame argument, and a chain of references
+  setExpression(second, "7");
+  setExpression(first, "peg2.rot + peg2.rot");
+  require(first->getValueChecked(3, value, error) && error.empty(),
+          "a curve read twice was taken for a cycle: " + error);
+  expectNear(value, 14, "a curve read twice evaluated wrongly");
+  first->clearKeyframes();
+  setExpression(first, "peg2.rot(peg2.rot) + 1");
+  require(first->getValueChecked(3, value, error) && error.empty(),
+          "a curve read in its own frame argument was taken for a cycle: " + error);
+  expectNear(value, 8, "a curve read in its own frame argument evaluated wrongly");
+  TDoubleParam *third = pegbarRotation(sheet, 2);
+  setExpression(third, "peg1.rot * 2");
+  require(third->getValueChecked(3, value, error) && error.empty(),
+          "a chain of references was taken for a cycle: " + error);
+  expectNear(value, 16, "a chain of references evaluated wrongly");
+  first->clearKeyframes();
+  second->clearKeyframes();
+  third->clearKeyframes();
+}
+
+// cycle() reads the owner's own earlier frames, which is no reference cycle
+void cycleFunctionStillReadsEarlierFrames() {
+  TXsheet sheet;
+  TDoubleParam *curve = pegbarRotation(sheet, 0);
+  curve->setKeyframe(key(0, 2, TDoubleKeyframe::Linear));
+  curve->setKeyframe(key(1, 0, TDoubleKeyframe::Expression, "cycle(2)+1"));
+  curve->setKeyframe(key(10, 0, TDoubleKeyframe::Linear));
+  double value = 0;
+  std::string error;
+  require(curve->getValueChecked(4, value, error) && error.empty(),
+          "cycle() was taken for a reference cycle: " + error);
+  expectNear(value, 4, "cycle() did not accumulate over its earlier frames");
+  curve->clearKeyframes();
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
   QCoreApplication application(argc, argv);
   try {
     cellReferenceReadsTheCurrentRow();
+    referenceCycleDoesNotOverflowTheStack();
+    cycleFunctionStillReadsEarlierFrames();
     std::cout << "nativeexpression: PASS\n";
     return 0;
   } catch (const std::exception &error) {
