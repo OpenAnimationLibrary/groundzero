@@ -304,13 +304,21 @@ class MacosFixture(unittest.TestCase):
     def tearDown(self) -> None:
         self.directory.cleanup()
 
-    def keg(self, formula: str, version: str, license_: str, texts: dict[str, str]) -> Path:
+    def keg(
+        self,
+        formula: str,
+        version: str,
+        license_: str,
+        texts: dict[str, str],
+        location: str | None = None,
+    ) -> Path:
         keg = self.brew / "Cellar" / formula / version
         record = {
             "packages": [
                 {
                     "licenseConcluded": license_,
-                    "downloadLocation": f"https://example.org/{formula}-{version}.tar.xz",
+                    "downloadLocation": location
+                    or f"https://example.org/{formula}-{version}.tar.xz",
                     "checksums": [{"algorithm": "SHA256", "checksumValue": "cd" * 32}],
                 }
             ]
@@ -385,25 +393,27 @@ class MacosTests(MacosFixture):
         self.assertNotIn("LICENSE.GPLv3", documents.notices)
         self.assertNotIn("LICENSE.QT-LICENSE-AGREEMENT", documents.notices)
 
-    def test_a_qt_module_under_the_gpl_is_listed_apart_from_the_lgpl_ones(self) -> None:
-        """Qt Virtual Keyboard is GPL v3 or commercial only, so it is not part of qt@5's LGPL."""
-        name = "virtualkeyboard/libqtvirtualkeyboard_pinyin.dylib"
-        image(self.qt / "plugins" / name, "vk")
-        image(self.app / "Contents" / "PlugIns" / name, "vk")
+    def test_a_package_that_holds_qt_virtual_keyboard_is_refused(self) -> None:
+        """Qt Virtual Keyboard is GPL v3 or commercial only: it is left out, never listed."""
+        held = (
+            "Frameworks/QtVirtualKeyboard.framework/Versions/5/QtVirtualKeyboard",
+            "PlugIns/platforminputcontexts/libqtvirtualkeyboardplugin.dylib",
+            "PlugIns/virtualkeyboard/libqtvirtualkeyboard_pinyin.dylib",
+        )
+        for name in held:
+            image(self.app / "Contents" / name, "vk")
+        with self.assertRaises(components.SbomError) as raised:
+            self.generate()
+        message = str(raised.exception)
+        for name in held:
+            self.assertIn(f"Contents/{name}: Qt Virtual Keyboard is GPL-3.0 or commercial", message)
+        self.assertIn("mcp_release_package.py removes it", message)
+
+    def test_the_bill_of_a_package_without_qt_virtual_keyboard_names_none_of_it(self) -> None:
         documents = self.generate()
-        by_name = {c["name"]: c for c in documents.sbom["components"]}
-        self.assertEqual(by_name["qt@5"]["licenses"], [{"license": {"id": "LGPL-3.0-only"}}])
-        part = by_name["qt@5 (Qt Virtual Keyboard)"]
-        self.assertEqual(part["licenses"], [{"license": {"id": "GPL-3.0-only"}}])
-        self.assertEqual(
-            [o["location"] for o in part["evidence"]["occurrences"]],
-            [f"Contents/PlugIns/{name}"],
-        )
-        self.assertNotIn(
-            f"Contents/PlugIns/{name}",
-            [o["location"] for o in by_name["qt@5"]["evidence"]["occurrences"]],
-        )
-        self.assertIn("--- LICENSE.GPLv3 ---", documents.notices)
+        self.assertNotIn("Virtual Keyboard", documents.notices)
+        self.assertNotIn("irtualkeyboard", json.dumps(documents.sbom))
+        self.assertNotIn("LICENSE.GPLv3", documents.notices)
 
     def test_a_copy_with_another_uuid_is_not_taken_for_the_origin(self) -> None:
         """Qt 5 and Qt 6 both have QtCore.framework; the UUID tells them apart."""
@@ -477,6 +487,146 @@ class MacosTests(MacosFixture):
             self.generate()
 
 
+class GplComponentTests(MacosFixture):
+    """LZO, FFmpeg, x264 and x265: their notices, their exact sources and where they sit."""
+
+    def add_lzo(self, *, cache: bool = True) -> Path:
+        for name in ("lzocompress", "lzodecompress"):
+            image(self.app / "Contents" / "MacOS" / name, name)
+        keg = self.keg("lzo", "2.10", "GPL-2.0-or-later", {"COPYING": "lzo copying text\n"})
+        write(keg / "lib" / "liblzo2.a", "archive")
+        (self.brew / "opt" / "lzo").symlink_to(keg)
+        if cache:
+            library = self.brew / "opt" / "lzo" / "lib" / "liblzo2.a"
+            write(self.build / "CMakeCache.txt", f"OTHER:BOOL=ON\nLZO_LIBRARY:FILEPATH={library}\n")
+        return keg
+
+    def add_ffmpeg(self, x264_version: str = "r3222") -> None:
+        ffmpeg = self.keg(
+            "ffmpeg",
+            "8.1.2",
+            "GPL-3.0-or-later",
+            {"COPYING.GPLv3": "gpl3 text\n", "LICENSE.md": "ffmpeg licence\n"},
+            location="https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz",
+        )
+        x264 = self.keg(
+            "x264",
+            x264_version,
+            "GPL-2.0-or-later",
+            {"COPYING": "gpl2 text\n"},
+            location="https://code.videolan.org/videolan/x264.git",
+        )
+        x265 = self.keg(
+            "x265",
+            "4.2",
+            "GPL-2.0-or-later",
+            {"COPYING": "x265 text\n"},
+            location="https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.2.tar.gz",
+        )
+        for keg, name in (
+            (ffmpeg, "libavcodec.62.dylib"),
+            (x264, "libx264.165.dylib"),
+            (x265, "libx265.216.dylib"),
+        ):
+            self.link_library(keg, name, name)
+            image(self.app / "Contents" / "Frameworks" / name, name)
+
+    def components(self) -> dict[str, dict]:
+        return {c["name"]: c for c in self.generate().sbom["components"]}
+
+    def test_lzo_is_listed_for_the_two_programs_it_is_compiled_into_and_for_nothing_else(
+        self,
+    ) -> None:
+        keg = self.add_lzo()
+        documents = self.generate()
+        by_name = {c["name"]: c for c in documents.sbom["components"]}
+        lzo = by_name["LZO"]
+        self.assertEqual(
+            (lzo["version"], lzo["licenses"]), ("2.10", [{"license": {"id": "GPL-2.0-or-later"}}])
+        )
+        self.assertEqual(
+            [o["location"] for o in lzo["evidence"]["occurrences"]],
+            ["Contents/MacOS/lzocompress", "Contents/MacOS/lzodecompress"],
+        )
+        self.assertEqual(lzo["properties"], [{"name": "groundzero:linkage", "value": "static"}])
+        self.assertEqual(
+            lzo["externalReferences"],
+            [{"type": "distribution", "url": "https://example.org/lzo-2.10.tar.xz"}],
+        )
+        own = documents.sbom["metadata"]["component"]["evidence"]["occurrences"]
+        self.assertNotIn("Contents/MacOS/lzocompress", [o["location"] for o in own])
+        self.assertEqual(sbom.unaccounted_files(documents.sbom, self.app), [])
+        text = " ".join(documents.notices.split())
+        self.assertIn("lzo copying text", documents.notices)
+        gpl = "LZO 2.10 is distributed under the GPL-2.0-or-later. The complete source of "
+        self.assertIn(
+            gpl + f"this version is the archive named under Source (SHA-256 {'cd' * 32}).", text
+        )
+        self.assertIn("thirdparty/lzo/driver in " + libraries.REPOSITORY_URL, text)
+        self.assertIn("it does not link LZO", text)
+        self.assertTrue(keg.is_dir())
+
+    def test_a_package_without_the_lzo_programs_lists_no_lzo(self) -> None:
+        self.assertNotIn("LZO", self.components())
+
+    def test_lzo_programs_whose_library_cannot_be_traced_are_a_problem(self) -> None:
+        self.add_lzo(cache=False)
+        with self.assertRaisesRegex(components.SbomError, "LZO: cannot tell.*CMakeCache.txt"):
+            self.generate()
+        write(self.build / "CMakeCache.txt", "LZO_LIBRARY:FILEPATH=/usr/lib/liblzo2.a\n")
+        with self.assertRaisesRegex(components.SbomError, "is in no Homebrew keg"):
+            self.generate()
+
+    def test_ffmpeg_and_its_encoders_get_the_gpl_source_and_what_loads_them(self) -> None:
+        self.add_ffmpeg()
+        documents = self.generate()
+        by_name = {c["name"]: c for c in documents.sbom["components"]}
+        self.assertEqual(
+            by_name["ffmpeg"]["externalReferences"],
+            [{"type": "distribution", "url": "https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz"}],
+        )
+        self.assertEqual(by_name["x265"]["version"], "4.2")
+        text = " ".join(documents.notices.split())
+        self.assertIn("ffmpeg 8.1.2 is distributed under the GPL-3.0-or-later", text)
+        self.assertIn(f"archive named under Source (SHA-256 {'cd' * 32}). Homebrew's formula", text)
+        self.assertIn("loaded through OpenCV's video module (libopencv_videoio)", text)
+        self.assertIn("x264 r3222 is distributed under the GPL-2.0-or-later", text)
+        self.assertIn("x264 is loaded by FFmpeg's libavcodec", text)
+        self.assertIn("x265 4.2 is distributed under the GPL-2.0-or-later", text)
+        self.assertIn("gpl3 text", documents.notices)
+
+    def test_x264_names_the_archive_of_its_revision_not_the_repository(self) -> None:
+        self.add_ffmpeg()
+        x264 = self.components()["x264"]
+        (reference,) = x264["externalReferences"]
+        self.assertEqual(reference["type"], "distribution")
+        self.assertTrue(reference["url"].startswith("https://code.videolan.org/videolan/x264/-/"))
+        self.assertIn("b35605ace3ddf7c1a5d67a2eb553f034aef41d55", reference["url"])
+        self.assertNotIn("hashes", x264, "the keg's checksum is not the archive's")
+        text = " ".join(self.generate().notices.split())
+        gpl = "x264 r3222 is distributed under the GPL-2.0-or-later. The complete source of "
+        self.assertIn(
+            gpl + "this version is the archive named under Source. Homebrew's formula", text
+        )
+
+    def test_a_gpl_component_built_from_an_unpinned_revision_is_a_problem(self) -> None:
+        self.add_ffmpeg(x264_version="r9999")
+        with self.assertRaisesRegex(
+            components.SbomError, "x264 r9999.*names no revision.*GIT_SOURCES"
+        ):
+            self.generate()
+
+    def test_a_component_that_is_not_gpl_may_name_a_repository_as_its_source(self) -> None:
+        aom = self.keg(
+            "aom", "3.13.1", "BSD-2-Clause", {"LICENSE": "aom\n"}, "https://example.org/aom.git"
+        )
+        self.link_library(aom, "libaom.3.dylib", "aom")
+        image(self.app / "Contents" / "Frameworks" / "libaom.3.dylib", "aom")
+        self.assertEqual(
+            self.components()["aom"]["externalReferences"][0]["url"], "https://example.org/aom.git"
+        )
+
+
 class WindowsTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
@@ -536,6 +686,53 @@ class WindowsTests(unittest.TestCase):
             sorted(o["location"] for o in own), ["OpenToonz.exe", "tnzcore.dll", "toonzlib.dll"]
         )
 
+    def test_qt_virtual_keyboard_dlls_and_plugin_folders_are_refused(self) -> None:
+        held = (
+            "Qt5VirtualKeyboard.dll",
+            "platforminputcontexts/qtvirtualkeyboardplugin.dll",
+            "virtualkeyboard/qtvirtualkeyboard_hangul.dll",
+        )
+        for name in held:
+            write(self.app / name)
+        with self.assertRaises(components.SbomError) as raised:
+            self.generate()
+        message = str(raised.exception)
+        for name in held:
+            self.assertIn(f"{name}: Qt Virtual Keyboard is GPL-3.0 or commercial", message)
+        self.assertNotIn("a DLL no entry", message)
+
+    def test_lzo_is_listed_for_the_two_programs_with_the_version_the_repository_keeps(self) -> None:
+        for name in ("lzocompress.exe", "lzodecompress.exe"):
+            write(self.app / name)
+        documents = self.generate()
+        by_name = {c["name"]: c for c in documents.sbom["components"]}
+        lzo = by_name["LZO"]
+        self.assertEqual(lzo["version"], "2.03")
+        self.assertEqual(lzo["licenses"], [{"license": {"id": "GPL-2.0-or-later"}}])
+        self.assertEqual(
+            [o["location"] for o in lzo["evidence"]["occurrences"]],
+            ["lzocompress.exe", "lzodecompress.exe"],
+        )
+        self.assertEqual(
+            lzo["externalReferences"],
+            [
+                {
+                    "type": "distribution",
+                    "url": "https://www.oberhumer.com/opensource/lzo/download/lzo-2.03.tar.gz",
+                }
+            ],
+        )
+        own = documents.sbom["metadata"]["component"]["evidence"]["occurrences"]
+        self.assertNotIn("lzocompress.exe", [o["location"] for o in own])
+        text = " ".join(documents.notices.split())
+        self.assertIn("LZO 2.03 is distributed under the GPL-2.0-or-later", text)
+        self.assertIn("it does not link LZO", text)
+        self.assertIn("GNU GENERAL PUBLIC LICENSE", documents.notices)
+
+    def test_a_package_without_the_lzo_programs_lists_no_lzo(self) -> None:
+        names = {c["name"] for c in self.generate().sbom["components"]}
+        self.assertNotIn("LZO", names)
+
     def test_unknown_dlls_are_all_named_in_one_error(self) -> None:
         write(self.app / "mystery.dll")
         write(self.app / "other" / "strange.dll")
@@ -559,6 +756,38 @@ class DocumentTests(MacosFixture):
         self.assertEqual(len(refs), len(set(refs)))
         self.assertTrue(document["serialNumber"].startswith("urn:uuid:"))
 
+    def test_notes_follow_the_source_line_inside_the_entry_and_keep_links_whole(self) -> None:
+        link = "https://example.org/" + "a/" * 30 + "end"
+        part = components.Component(
+            "zlib",
+            "1",
+            "Zlib",
+            "https://example.org/zlib-1.tar.gz",
+            texts=(("COPYING", "zlib text"),),
+            notes=(f"{'word ' * 30}{link}", "second paragraph"),
+        )
+        root = components.Component("GroundZero", "1.8", "BSD-3-Clause", "u", kind="application")
+        lines = sbom.notices_text(root, [part]).splitlines()
+        start = lines.index("zlib 1")
+        self.assertEqual(
+            lines[start + 1 : start + 3],
+            ["License: Zlib", "Source: https://example.org/zlib-1.tar.gz"],
+        )
+        self.assertEqual(lines[start + 3], "")
+        self.assertIn(link, lines)
+        self.assertTrue(all(len(line) <= 78 or line == link for line in lines[start + 3 :]))
+        end = lines.index("second paragraph")
+        self.assertEqual(lines[end - 1], "")
+        self.assertEqual(lines[end + 1], "=" * 78)
+        self.assertEqual(lines[end + 3], "--- COPYING ---")
+
+    def test_an_entry_without_notes_is_laid_out_as_before(self) -> None:
+        part = components.Component("zlib", "1", "Zlib", "u", texts=(("COPYING", "zlib text"),))
+        root = components.Component("GroundZero", "1.8", "BSD-3-Clause", "u", kind="application")
+        lines = sbom.notices_text(root, [part]).splitlines()
+        start = lines.index("zlib 1")
+        self.assertEqual(lines[start + 1 : start + 4], ["License: Zlib", "Source: u", "=" * 78])
+
     def test_the_same_inputs_make_the_same_document(self) -> None:
         self.assertEqual(self.generate().sbom, self.generate().sbom)
 
@@ -577,7 +806,7 @@ class DocumentTests(MacosFixture):
 
 
 class TableTests(unittest.TestCase):
-    ALL = (*libraries.STATIC, *libraries.WINDOWS_PREBUILT)
+    ALL = (*libraries.STATIC, *libraries.WINDOWS_PREBUILT, libraries.LZO_BUNDLED)
 
     def test_every_entry_has_an_accepted_licence_and_texts_that_exist(self) -> None:
         for item in self.ALL:
@@ -600,10 +829,43 @@ class TableTests(unittest.TestCase):
         for expression, names in libraries.KEG_OVERRIDES.values():
             self.assertIsNone(components.license_problem(expression))
             self.assertTrue(names)
-        for parts in libraries.KEG_PARTS.values():
-            for _fragment, _label, expression, names in parts:
-                self.assertIsNone(components.license_problem(expression))
-                self.assertTrue(names)
+
+    def test_notes_and_pinned_sources_are_well_formed(self) -> None:
+        for name, notes in libraries.NOTES.items():
+            self.assertEqual(name, name.lower())
+            self.assertTrue(notes, name)
+        for (formula, version), url in libraries.GIT_SOURCES.items():
+            self.assertIn(formula, libraries.NOTES)
+            self.assertTrue(url.startswith("https://") and url.endswith(".tar.gz"), url)
+            self.assertRegex(url, r"/[0-9a-f]{40}/", f"{formula} {version}")
+
+    def test_gpl_licences_are_told_from_the_lgpl_ones(self) -> None:
+        for expression in (
+            "GPL-2.0-or-later",
+            "MIT AND GPL-3.0-only",
+            "(BSD-3-Clause OR GPL-2.0-only)",
+        ):
+            self.assertTrue(components.is_gpl(expression), expression)
+        for expression in ("LGPL-2.1-or-later", "LGPL-3.0-only AND MIT", "BSD-3-Clause"):
+            self.assertFalse(components.is_gpl(expression), expression)
+
+    def test_no_qt_plugin_folder_of_the_table_is_one_the_release_leaves_out(self) -> None:
+        for folder in libraries.QT_PLUGIN_FOLDERS:
+            self.assertIsNone(libraries.left_out_reason(f"{folder}/x.dll"), folder)
+
+    def test_a_path_is_left_out_when_one_of_its_components_names_qt_virtual_keyboard(self) -> None:
+        left_out = (
+            "Contents/Frameworks/QtVirtualKeyboard.framework/Versions/5/QtVirtualKeyboard",
+            "Contents/PlugIns/virtualkeyboard/libqtvirtualkeyboard_thai.dylib",
+            "Qt5VirtualKeyboard.dll",
+            "VirtualKeyboard/x",
+        )
+        for relative in left_out:
+            reason = libraries.left_out_reason(relative)
+            self.assertIn("Qt Virtual Keyboard", reason or "", relative)
+        kept = ("Contents/Frameworks/QtGui.framework/QtGui", "virtual/keyboard/x.dll", "a.dll")
+        for relative in kept:
+            self.assertIsNone(libraries.left_out_reason(relative), relative)
 
     def test_the_fallback_text_is_a_text_the_repository_keeps(self) -> None:
         found = components.fallback_text("LGPL-2.1-or-later")

@@ -26,7 +26,10 @@ The application never writes its own folder: the user's stuff (profiles, layouts
 projects) is a copy of stuff-template kept in the per-user folder, which TEnv seeds on first
 start and brings up to date when the template changes (toonz/sources/include/tstuffsync.h).
 
-Steps: copy the application; (macOS) macdeployqt over it and its helpers, then
+Steps: copy the application; (macOS) macdeployqt over it and its helpers; leave out what
+mcp_release_libraries.LEFT_OUT names (Qt Virtual Keyboard: the framework and plugins on macOS,
+the DLLs and plugin folders on Windows; the Qt installation has it and the deploy tools copy it,
+but it is GPL-3.0 or commercial only and the application does not use it); (macOS)
 ci-scripts/macos_bundle.py to rewrite and verify the dependency closure; install the stuff
 template; build the adapter from tools/mcp (its dist/, and node_modules with the production
 dependencies of the lockfile only); add the pinned Node.js 22.23.5, checked against its
@@ -66,6 +69,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp_release_components import SbomError
+from mcp_release_libraries import left_out_paths, left_out_reason
 from mcp_release_sbom import NodeRelease, generate
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -512,6 +516,41 @@ def windows_layout(output: Path) -> Layout:
     )
 
 
+def leave_out(application: Path) -> list[str]:
+    """Remove what the release leaves out, and the folders that hold nothing else afterwards.
+
+    Args:
+        application: The application folder, deployed.
+
+    Returns:
+        The removed paths, relative to the application folder.
+    """
+    removed = []
+    for path in left_out_paths(application):
+        removed.append(path.relative_to(application).as_posix())
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+        parent = path.parent
+        while parent != application and not any(parent.iterdir()):
+            parent.rmdir()
+            parent = parent.parent
+    return removed
+
+
+def require_left_out_absent(application: Path) -> None:
+    """Raise PackageError when the application folder holds what the release leaves out.
+
+    Args:
+        application: The application folder, complete.
+    """
+    held = [p.relative_to(application).as_posix() for p in left_out_paths(application)]
+    if held:
+        reason = left_out_reason(held[0])
+        raise PackageError(f"The package holds what the release leaves out ({reason}): {held[:10]}")
+
+
 def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespace) -> None:
     """Copy the application from the build tree and close its dependencies.
 
@@ -533,7 +572,9 @@ def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespac
     rewrite = [sys.executable, closure, str(layout.root)]
     for root in library_roots(arguments):
         rewrite += ["--library-root", str(root)]
-    for step in (deploy, rewrite, [sys.executable, closure, "--verify", str(layout.root)]):
+    run(deploy)
+    leave_out(layout.root)
+    for step in (rewrite, [sys.executable, closure, "--verify", str(layout.root)]):
         run(step)
 
 
@@ -554,6 +595,7 @@ def prepare_windows(layout: Layout, build_tree: Path) -> None:
     found = next(e for e in layout.root.glob("*.exe") if e.name.lower() == "opentoonz.exe")
     if found.name != layout.executable.name:
         found.rename(layout.executable)
+    leave_out(layout.root)
 
 
 def make_archive(layout: Layout, version: str, output: Path) -> Path:
@@ -604,6 +646,7 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         if platform == "macos":
             closure = SOURCE / "ci-scripts" / "macos_bundle.py"
             run([sys.executable, str(closure), "--verify", str(layout.root)])
+        require_left_out_absent(layout.root)
         with clean_environment():
             identity = read_identity(layout.executable)
         add_extras(layout, arguments, platform, identity["version"])

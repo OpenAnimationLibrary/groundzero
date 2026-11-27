@@ -75,6 +75,8 @@ class Component:
         hashes: (algorithm, lowercase hex) of the source distribution.
         linkage: "dynamic" for a native library the archive holds as files, "static" for code
             compiled into others; empty for programs and packages.
+        notes: Paragraphs NOTICES prints under the component's source: where it is in the
+            archive and how the application uses it, for the components a licence obliges to.
     """
 
     name: str
@@ -87,6 +89,7 @@ class Component:
     texts: tuple[tuple[str, str], ...] = ()
     hashes: tuple[tuple[str, str], ...] = ()
     linkage: str = ""
+    notes: tuple[str, ...] = ()
 
     @property
     def label(self) -> str:
@@ -161,6 +164,15 @@ def _name_problem(token: str, previous: str) -> str | None:
     if token in LICENSES or token.startswith(CUSTOM_PREFIX):
         return None
     return f"{token!r} is not an accepted licence identifier (see LICENSES)"
+
+
+def is_gpl(expression: str) -> bool:
+    """Return whether a licence expression names a GPL licence (not the LGPL).
+
+    Args:
+        expression: An SPDX licence expression.
+    """
+    return any(token.startswith(("GPL-", "AGPL-")) for token in TOKEN.findall(expression))
 
 
 def read_text(path: Path) -> str:

@@ -36,10 +36,43 @@ class ReleaseWorkflowTests(unittest.TestCase):
             order = [
                 job.index("mcp_release_package.py"),
                 job.index("mcp_install_cases.py"),
+                job.index("mcp_installed_faults.py"),
+                job.index("Retain the install case report"),
+                job.index("Retain the installed fault report"),
                 job.index("Retain the release archive"),
             ]
             self.assertEqual(order, sorted(order), name)
             self.assertIn("--build-tree toonz/build", job, name)
+
+    def test_the_installed_faults_run_on_the_same_archive_and_keep_their_report(self) -> None:
+        """The step has the shape of the install cases step; the report is kept on a failure."""
+        outputs = {
+            "macos": "installed-faults/report.json",
+            "windows": "installed-faults\\report.json",
+        }
+        for name, job in self.jobs().items():
+            step = job.split("- name: Run the installed fault cases on the archive", 1)[1]
+            step = step.split("- name: Retain", 1)[0]
+            self.assertIn("mcp_installed_faults.py", step, name)
+            self.assertIn("--archive", step, name)
+            self.assertIn("--output", step, name)
+            self.assertIn("installed-faults", step, name)
+            kept = job.split("- name: Retain the installed fault report", 1)[1]
+            kept = kept.split("- name:", 1)[0]
+            self.assertIn("if: always()", kept, name)
+            self.assertIn(outputs[name], kept, name)
+
+    def test_the_installed_faults_run_after_the_install_cases_and_only_when_they_passed(
+        self,
+    ) -> None:
+        """No `if:` on the step: after a failed install case the faults are not run on it."""
+        for name, job in self.jobs().items():
+            step = job.split("- name: Run the installed fault cases on the archive", 1)[1]
+            step = step.split("- name: Retain", 1)[0]
+            self.assertNotIn("if:", step, name)
+            self.assertLess(
+                job.index("mcp_install_cases.py"), job.index("mcp_installed_faults.py"), name
+            )
 
     def test_the_jobs_look_for_the_archives_the_package_names(self) -> None:
         jobs = self.jobs()
@@ -53,7 +86,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_artifact_names_stay_clear_of_the_words_publish_release_sorts_by(self) -> None:
         """publish_release.yml treats an artifact named for a platform as its own package."""
         names = re.findall(r"^\s+name: (groundzero-[^\n]+)$", self.text(), re.MULTILINE)
-        self.assertEqual(len(names), 4)
+        self.assertEqual(len(names), 6)
         for name in names:
             for word in ("macOS", "Windows", "Linux", "recorder"):
                 self.assertNotIn(word, name)

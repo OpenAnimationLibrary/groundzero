@@ -33,6 +33,11 @@ Cases (each is named in report.json with what it proved):
   bridge_disabled              the editor with the bridge (mcp folder) and without it start the
                                same way: the same files in the per-user folder, no live
                                automation session, no listening socket
+  qt_virtual_keyboard_absent   no file or folder of the application is Qt Virtual Keyboard (the
+                               framework, the plugin, the plugin folders; on Windows the DLLs),
+                               neither sbom.json nor the headings of NOTICES name it, and the
+                               application still starts: doctor exits 0 and the editor stays up
+                               with nothing about the keyboard in its output
   diagnostic_bundle            doctor writes a diagnostic bundle only when given --bundle; the
                                bundle's manifest lists every file with its size and SHA-256, the
                                runtime report is the real worker's, the versions are the release
@@ -68,6 +73,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from mcp_release_libraries import left_out_paths
 from mcp_release_package import sha256_file, template_identifier
 from mcp_release_sbom import unaccounted_files
 
@@ -626,6 +632,45 @@ def require_bill_of_materials(app: Path, version: str) -> dict[str, int]:
     return {"sbom_components": len(bill["components"]) + 1}
 
 
+def require_no_virtual_keyboard(app: Path) -> dict[str, int]:
+    """Require an unpacked application to hold no Qt Virtual Keyboard and no bill entry for it.
+
+    Args:
+        app: The unpacked application.
+    """
+    held = [p.relative_to(app).as_posix() for p in left_out_paths(app)]
+    require(not held, f"the archive holds what the release leaves out: {held[:10]}")
+    bill = (resources(app) / "sbom.json").read_text(encoding="utf-8").lower()
+    require("virtualkeyboard" not in bill, "sbom.json names Qt Virtual Keyboard")
+    lines = (resources(app) / "NOTICES").read_text(encoding="utf-8").splitlines()
+    headings = [
+        lines[i - 1].lower() for i, line in enumerate(lines) if line.startswith("License: ")
+    ]
+    named = [h for h in headings if "virtual keyboard" in h or "virtualkeyboard" in h]
+    require(not named, f"NOTICES has an entry for Qt Virtual Keyboard: {named}")
+    return {"notices_entries": len(headings), "paths_checked": len(files_below(app))}
+
+
+def case_qt_virtual_keyboard_absent(context: Context) -> dict[str, Any]:
+    """The package has no Qt Virtual Keyboard, and the worker and the editor start without it."""
+    person = new_person(context.work, "keyboard", "keyboard")
+    app = unpack(context.archive, person.parent)
+    log = context.work / "keyboard.log"
+    try:
+        checked = require_no_virtual_keyboard(app)
+        require_doctor_passes(run_doctor(app, person.home))
+        editor = run_editor(app, person.home, context.editor_seconds, log)
+        spoken = [
+            n
+            for n in log.read_text(encoding="utf-8", errors="replace").splitlines()
+            if "virtualkeyboard" in n.lower()
+        ]
+        require(not spoken, f"the editor's output names the keyboard: {spoken[:5]}")
+    finally:
+        remove(person.parent.parent)
+    return {**checked, "editor_pid": editor.pid}
+
+
 def case_location(context: Context, name: str, folder: str, read_only: bool) -> dict[str, Any]:
     """Install into one kind of folder, run the worker and the editor, and compare trees."""
     person = new_person(context.work, name, folder)
@@ -901,6 +946,7 @@ CASES: tuple[tuple[str, Callable[[Context], dict[str, Any]]], ...] = (
     ("version_mismatch_refused", case_version_mismatch),
     ("uninstall_leaves_user_folder", case_uninstall),
     ("bridge_disabled", case_bridge_disabled),
+    ("qt_virtual_keyboard_absent", case_qt_virtual_keyboard_absent),
     ("diagnostic_bundle", case_diagnostic_bundle),
 )
 
