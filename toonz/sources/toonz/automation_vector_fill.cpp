@@ -413,7 +413,8 @@ Area parseArea(const QJsonObject& area) {
 bool areaHoldsRegion(const Area& area, const RegionRow& row) {
   if (area.isRect) return area.rect.contains(row.box);
   for (UINT index = 0; index < area.polygon->getRegionCount(); ++index)
-    if (area.polygon->getRegion(index)->contains(*row.region)) return true;
+    if (area.polygon->getRegion(index)->contains(*row.region, true))
+      return true;
   return false;
 }
 

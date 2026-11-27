@@ -11,6 +11,7 @@
 #include "tnzimage.h"
 #include "tenv.h"
 #include "tpalette.h"
+#include "tregion.h"
 #include "tstroke.h"
 #include "tthread.h"
 #include "tvectorimage.h"
@@ -261,6 +262,43 @@ void drawIntoGroupWithSubgroups(Files& files, int depth) {
   for (const DrawCase& draw : cases) drawIntoEnteredGroup(files, depth, draw);
 }
 
+// A closed square, painted, with a copy of it on it below everything, as
+// Create Colour Art makes one. The copy used to leave the drawing without the
+// region, in memory and after a save and a load (BUGS.md M34); the region and
+// its paint now come back from the file.
+void coincidentCopyRoundTrip(Files& files) {
+  const std::string what = "a copy on a painted square";
+  TVectorImageP image    = new TVectorImage;
+  image->setPalette(files.palette.getPointer());
+  auto* square = new TStroke(std::vector<TThickPoint>{
+      {0, 0, 1}, {50, 0, 1}, {100, 0, 1}, {100, 50, 1}, {100, 100, 1},
+      {50, 100, 1}, {0, 100, 1}, {0, 50, 1}, {0, 0, 1}});
+  square->setSelfLoop(true);
+  square->setStyle(1);
+  image->addStroke(square);
+  image->findRegions();
+  require(image->fill(TPointD(50, 50), 1) >= 0, what + ": no region to paint");
+
+  auto* copy = new TStroke(*square);
+  for (int i = 0; i < copy->getControlPointCount(); i++)
+    copy->setControlPoint(
+        i, TThickPoint(copy->getControlPoint(i).x, copy->getControlPoint(i).y,
+                       0));
+  image->addStroke(copy, false, true);
+  image->findRegions();
+  require(image->getRegionCount() == 1 &&
+              image->getRegion(0)->getStyle() == 1,
+          what + ": the copy changed the region in memory");
+
+  const TVectorImageP loaded = saveAndLoad(files, image);
+  loaded->findRegions();
+  require(loaded->getStrokeCount() == 2, what + ": the strokes did not load");
+  require(loaded->getRegionCount() == 1 &&
+              loaded->getRegion(0)->getStyle() == 1,
+          what + ": the region or its paint is gone after a save and a load");
+  std::cout << "groupstrokeorder-test: " << what << " PASS" << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -277,6 +315,7 @@ int main(int argc, char** argv) {
     initImageIo();
     Files files{directory.path()};
     unchangedRoundTrips(files);
+    coincidentCopyRoundTrip(files);
     for (int depth = 1; depth <= 3; depth++) {
       mergeIntoEnteredGroup(files, depth);
       drawIntoGroupWithSubgroups(files, depth);

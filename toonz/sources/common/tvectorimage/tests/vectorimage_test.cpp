@@ -1,0 +1,447 @@
+// Native behaviour of TVectorImage that the editor tools and the automation
+// worker depend on: moving strokes between groups, filling regions with a
+// lasso, and joining strokes.
+
+#include "tpalette.h"
+#include "tregion.h"
+#include "tstroke.h"
+#include "tvectorimage.h"
+
+#include <cmath>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+void require(bool condition, const char* message) {
+  if (!condition) throw std::runtime_error(message);
+}
+
+TVectorImageP strokes(int count) {
+  TVectorImageP image = new TVectorImage();
+  for (int index = 0; index < count; ++index) {
+    const double x = index * 10;
+    auto* stroke   = new TStroke(
+        std::vector<TThickPoint>{{x, 0, 1}, {x + 2, 3, 1}, {x + 4, 0, 1}});
+    stroke->setStyle(1);
+    image->addStroke(stroke);
+  }
+  return image;
+}
+
+std::vector<int> ids(const TVectorImageP& image) {
+  std::vector<int> result;
+  for (UINT index = 0; index < image->getStrokeCount(); ++index)
+    result.push_back(image->getStroke(index)->getId());
+  return result;
+}
+
+std::vector<int> depths(const TVectorImageP& image) {
+  std::vector<int> result;
+  for (UINT index = 0; index < image->getStrokeCount(); ++index)
+    result.push_back(image->getGroupDepth(index));
+  return result;
+}
+
+// A group of five strokes holds a subgroup of its last two. Moving the
+// subgroup between the group's own strokes would cut the group in two, which
+// canMoveStrokes refuses. The move used to be applied all the same and
+// regroupGhosts then never returned (BUGS.md M35); it now changes nothing.
+void refusedMoveChangesNothing() {
+  TVectorImageP image = strokes(5);
+  image->group(3, 2);
+  image->group(0, 5);
+  require(!image->canMoveStrokes(3, 2, 2),
+          "the move into the middle of the group must be refused");
+  const auto order  = ids(image);
+  const auto levels = depths(image);
+  image->moveStrokes(3, 2, 2);
+  require(ids(image) == order, "a refused move changed the stroke order");
+  require(depths(image) == levels, "a refused move changed the groups");
+}
+
+// The same subgroup moves to the front of its group, which keeps it whole.
+void allowedMoveStillMoves() {
+  TVectorImageP image = strokes(5);
+  image->group(3, 2);
+  image->group(0, 5);
+  require(image->canMoveStrokes(3, 2, 0),
+          "the move to the front of the group must be allowed");
+  const auto order = ids(image);
+  image->moveStrokes(3, 2, 0);
+  const std::vector<int> expected{order[3], order[4], order[0], order[1],
+                                  order[2]};
+  require(ids(image) == expected, "an allowed move did not move the strokes");
+  require((depths(image) == std::vector<int>{2, 2, 1, 1, 1}),
+          "an allowed move changed the groups");
+}
+
+// A closed square of side `size` at (x, y), the shape of the editor's
+// rectangle and polygon fills.
+TStroke* square(double x, double y, double size) {
+  const double half = size / 2;
+  auto* result      = new TStroke(std::vector<TThickPoint>{{x, y, 1},
+                                                      {x + half, y, 1},
+                                                      {x + size, y, 1},
+                                                      {x + size, y + half, 1},
+                                                      {x + size, y + size, 1},
+                                                      {x + half, y + size, 1},
+                                                      {x, y + size, 1},
+                                                      {x, y + half, 1},
+                                                      {x, y, 1}});
+  result->setSelfLoop(true);
+  result->setStyle(1);
+  return result;
+}
+
+// A closed square of side `size` at (x, y) that starts in the middle of its
+// bottom side, so the middle of its only edge is the middle of its top side.
+TStroke* squareFromSideMiddle(double x, double y, double size) {
+  const double half = size / 2;
+  auto* result      = new TStroke(std::vector<TThickPoint>{{x + half, y, 1},
+                                                      {x + size * 0.75, y, 1},
+                                                      {x + size, y, 1},
+                                                      {x + size, y + half, 1},
+                                                      {x + size, y + size, 1},
+                                                      {x + half, y + size, 1},
+                                                      {x, y + size, 1},
+                                                      {x, y + half, 1},
+                                                      {x, y, 1},
+                                                      {x + size * 0.25, y, 1},
+                                                      {x + half, y, 1}});
+  result->setSelfLoop(true);
+  result->setStyle(1);
+  return result;
+}
+
+// A closed polygon through `corners`, the lasso of the polygon fill.
+TStroke* polygon(const std::vector<TPointD>& corners) {
+  std::vector<TThickPoint> points;
+  for (size_t index = 0; index < corners.size(); ++index) {
+    const TPointD& a = corners[index];
+    const TPointD& b = corners[(index + 1) % corners.size()];
+    points.emplace_back(a.x, a.y, 1);
+    points.emplace_back((a.x + b.x) / 2, (a.y + b.y) / 2, 1);
+  }
+  points.emplace_back(corners[0].x, corners[0].y, 1);
+  auto* result = new TStroke(points);
+  result->setSelfLoop(true);
+  result->setStyle(1);
+  return result;
+}
+
+// A diamond around (50, 50): it holds the points whose distances to the centre
+// add up to at most `reach`.
+TStroke* diamond(double reach) {
+  return polygon({{50, 50 - reach},
+                  {50 + reach, 50},
+                  {50, 50 + reach},
+                  {50 - reach, 50}});
+}
+
+void collectStyles(const TRegion* region, std::vector<int>& styles) {
+  styles.push_back(region->getStyle());
+  for (UINT index = 0; index < region->getSubregionCount(); ++index)
+    collectStyles(region->getSubregion(index), styles);
+}
+
+// The style of every region, each followed by those nested in it.
+std::vector<int> regionStyles(const TVectorImageP& image) {
+  std::vector<int> styles;
+  for (UINT index = 0; index < image->getRegionCount(); ++index)
+    collectStyles(image->getRegion(index), styles);
+  return styles;
+}
+
+// A ring (outer and middle square) whose hole holds an island (inner square):
+// the region tree is outer > middle > inner.
+TVectorImageP ringWithIsland() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100));
+  image->addStroke(square(20, 20, 60));
+  image->addStroke(square(40, 40, 20));
+  image->findRegions();
+  require(image->getRegionCount() == 1 &&
+              image->getRegion(0)->getSubregionCount() == 1 &&
+              image->getRegion(0)->getSubregion(0)->getSubregionCount() == 1,
+          "the ring must make three nested regions");
+  return image;
+}
+
+// The freehand and polygon area fill walked the top-level regions only, so a
+// lasso around a ring left the hole and the island in it unpainted, where the
+// rectangle fill over the same area painted all three (BUGS.md M38).
+void lassoFillsNestedRegions() {
+  TVectorImageP image = ringWithIsland();
+  TVectorImageP rectangle = ringWithIsland();
+  std::unique_ptr<TStroke> lasso(square(-10, -10, 120));
+  require(image->selectFill(TRectD(), lasso.get(), 7, false, true, false),
+          "a lasso around the drawing hit nothing");
+  require(regionStyles(image) == (std::vector<int>{7, 7, 7}),
+          "a lasso around a ring did not paint its hole and the island");
+  require(rectangle->selectFill(TRectD(-10, -10, 110, 110), nullptr, 7, false,
+                                true, false),
+          "the rectangle around the drawing hit nothing");
+  require(regionStyles(rectangle) == regionStyles(image),
+          "the lasso and the rectangle over the same area paint differently");
+}
+
+// A lasso around the island alone reaches it though it is not a top-level
+// region; the regions around it stay as they were.
+void lassoReachesANestedRegionAlone() {
+  TVectorImageP image = ringWithIsland();
+  std::unique_ptr<TStroke> lasso(square(35, 35, 30));
+  require(image->selectFill(TRectD(), lasso.get(), 7, false, true, false),
+          "a lasso around the island hit nothing");
+  require(regionStyles(image) == (std::vector<int>{0, 0, 7}),
+          "a lasso around the island painted more or less than the island");
+}
+
+// "Only unpainted" is decided region by region, nested ones included.
+void lassoKeepsPaintedNestedRegions() {
+  TVectorImageP image = ringWithIsland();
+  image->getRegion(0)->getSubregion(0)->setStyle(3);
+  std::unique_ptr<TStroke> lasso(square(-10, -10, 120));
+  require(image->selectFill(TRectD(), lasso.get(), 7, true, true, false),
+          "a lasso around the drawing hit nothing");
+  require(regionStyles(image) == (std::vector<int>{7, 3, 7}),
+          "an unpainted-only lasso fill painted over a painted nested region");
+}
+
+// The one region of a drawing made of `stroke`.
+TVectorImageP drawingOf(TStroke* stroke) {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(stroke);
+  image->findRegions();
+  require(image->getRegionCount() == 1, "the stroke must make one region");
+  return image;
+}
+
+// Regions of two drawings, as a lasso and the drawing it is dropped on, are
+// not one planar arrangement: the lasso can cut through a region and still
+// hold the point that decided containment (BUGS.md M39). The square's first
+// edge is the whole loop, its middle the middle of the top side, which a
+// diamond of reach 80 holds although it cuts off all four corners.
+void lassoThatCutsARegionDoesNotHoldIt() {
+  TVectorImageP cut    = drawingOf(diamond(80));
+  TVectorImageP around = drawingOf(diamond(120));
+  TVectorImageP target = drawingOf(squareFromSideMiddle(0, 0, 100));
+  const TRegion* region = target->getRegion(0);
+  require(cut->getRegion(0)->contains(*region),
+          "the one-point test must still hold the square: it is the test of "
+          "regions of one drawing");
+  require(!cut->getRegion(0)->contains(*region, true),
+          "a diamond that cuts off the corners holds the square");
+  require(around->getRegion(0)->contains(*region, true),
+          "a diamond around the square does not hold it");
+}
+
+// The same lasso, through the fill: the cut region stays unpainted, the one
+// the lasso holds is painted.
+void lassoFillSkipsACutRegion() {
+  TVectorImageP image = drawingOf(squareFromSideMiddle(0, 0, 100));
+  std::unique_ptr<TStroke> cut(diamond(80));
+  require(!image->selectFill(TRectD(), cut.get(), 7, false, true, false),
+          "a lasso that cuts off the corners painted the square");
+  require(regionStyles(image) == (std::vector<int>{0}),
+          "a lasso that cuts off the corners changed a style");
+  std::unique_ptr<TStroke> around(diamond(120));
+  require(image->selectFill(TRectD(), around.get(), 7, false, true, false),
+          "a lasso around the square hit nothing");
+  require(regionStyles(image) == (std::vector<int>{7}),
+          "a lasso around the square did not paint it");
+}
+
+// Regions of one drawing never cross, so asking for the crossing test does
+// not change what a ring holds: the hole and the island are inside it, the
+// island is not around the ring.
+void crossingTestKeepsNestedRegions() {
+  TVectorImageP image = ringWithIsland();
+  const TRegion* ring = image->getRegion(0);
+  const TRegion* hole = ring->getSubregion(0);
+  const TRegion* island = hole->getSubregion(0);
+  for (bool mayIntersect : {false, true}) {
+    require(ring->contains(*hole, mayIntersect) &&
+                ring->contains(*island, mayIntersect) &&
+                hole->contains(*island, mayIntersect),
+            "a region does not hold what is nested in it");
+    require(!island->contains(*ring, mayIntersect) &&
+                !hole->contains(*ring, mayIntersect),
+            "a nested region holds the region around it");
+  }
+}
+
+// An open stroke through three control points, a straight chunk.
+TStroke* line(double x0, double y0, double x1, double y1) {
+  auto* result = new TStroke(std::vector<TThickPoint>{
+      {x0, y0, 1}, {(x0 + x1) / 2, (y0 + y1) / 2, 1}, {x1, y1, 1}});
+  result->setStyle(1);
+  return result;
+}
+
+// Two strokes that meet at a right angle in (10, 0): one from (0, 0), one to
+// (10, 10).
+TVectorImageP corner() {
+  TVectorImageP image = new TVectorImage();
+  image->setPalette(new TPalette());
+  image->addStroke(line(0, 0, 10, 0));
+  image->addStroke(line(10, 0, 10, 10));
+  return image;
+}
+
+double distanceToStroke(const TStroke& stroke, const TPointD& point) {
+  double w = 0, distance2 = 0;
+  require(stroke.getNearestW(point, w, distance2, false),
+          "no point of the stroke is nearest");
+  return std::sqrt(distance2);
+}
+
+// The smooth join was reported as one that does nothing (BUGS.md M42). It
+// joins the two strokes into one that keeps their far ends and takes the
+// corner off, where the plain join keeps the corner.
+void smoothJoinJoinsAndRoundsTheCorner() {
+  TVectorImageP plain  = corner();
+  TVectorImageP smooth = corner();
+  plain->joinStroke(0, 1, 2, 0, false);
+  smooth->joinStroke(0, 1, 2, 0, true);
+  require(plain->getStrokeCount() == 1 && smooth->getStrokeCount() == 1,
+          "a join left more than one stroke");
+  const TStroke& rounded = *smooth->getStroke(0);
+  const TPointD joint(10, 0);
+  require(distanceToStroke(*plain->getStroke(0), joint) < 0.01,
+          "the plain join moved the corner");
+  require(distanceToStroke(rounded, joint) > 2,
+          "the smooth join kept the corner");
+  require(std::abs(rounded.getControlPoint(0).x) < 1e-6 &&
+              std::abs(rounded.getControlPoint(0).y) < 1e-6,
+          "the smooth join moved the far start");
+  const TThickPoint last =
+      rounded.getControlPoint(rounded.getControlPointCount() - 1);
+  require(std::abs(last.x - 10) < 1e-6 && std::abs(last.y - 10) < 1e-6,
+          "the smooth join moved the far end");
+}
+
+// A copy of `stroke` with every control point at `thickness`, as the Colour Art
+// copy of a Line Art stroke is.
+TStroke* copyWithThickness(const TStroke& stroke, double thickness) {
+  auto* copy = new TStroke(stroke);
+  for (int index = 0; index < copy->getControlPointCount(); ++index) {
+    const TThickPoint point = copy->getControlPoint(index);
+    copy->setControlPoint(index, TThickPoint(point.x, point.y, thickness));
+  }
+  return copy;
+}
+
+// A painted closed square, found as one region.
+TVectorImageP paintedSquare() {
+  TVectorImageP image = drawingOf(square(0, 0, 100));
+  require(image->fill(TPointD(50, 50), 7) >= 0, "the square has no region");
+  return image;
+}
+
+// A stroke that lies exactly on a closed stroke of its group, below it or on
+// top of it, with or without thickness, used to leave the pair without a
+// region: the two loops shared every intersection and no face was valid
+// (BUGS.md M34). The region stays, with its paint, and is one region.
+void coincidentCopyKeepsThePaintedRegion() {
+  for (bool below : {true, false})
+    for (double thickness : {0.0, 1.0}) {
+      TVectorImageP image = paintedSquare();
+      image->addStroke(copyWithThickness(*image->getStroke(0), thickness),
+                       false, below);
+      image->findRegions();
+      require(image->getRegionCount() == 1 &&
+                  image->getRegion(0)->getSubregionCount() == 0,
+              "a copy on a closed stroke changed the number of regions");
+      require(image->getRegion(0)->getStyle() == 7,
+              "a copy on a closed stroke took the paint off the region");
+      require(image->fill(TPointD(50, 50), 8) == 7,
+              "the region under a copy cannot be painted");
+    }
+}
+
+// The copy is in a group of its own, both loops still new: strokes of two
+// groups never make a region together, so each group keeps one, and the two
+// loops do not take each other's nodes where they start at the same point.
+void coincidentCopyInAnotherGroupKeepsBothRegions() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100));
+  image->addStroke(copyWithThickness(*image->getStroke(0), 0), false, true);
+  image->group(0, 1);
+  image->findRegions();
+  require(image->getRegionCount() == 2,
+          "a copy in another group did not keep a region of its own");
+  require(image->fill(TPointD(50, 50), 8) >= 0,
+          "the region under a copy in another group cannot be painted");
+}
+
+// The stroke a copy lies on goes: the copy was left out of the regions, and
+// now it makes the region.
+void copyMakesTheRegionWhenItsTwinGoes() {
+  TVectorImageP image = paintedSquare();
+  image->addStroke(copyWithThickness(*image->getStroke(0), 0), false, false);
+  std::unique_ptr<TStroke> removed(image->removeStroke(0));
+  image->findRegions();
+  require(image->getRegionCount() == 1,
+          "the copy did not make the region when the stroke below went");
+  require(image->fill(TPointD(50, 50), 8) >= 0,
+          "the region of the remaining copy cannot be painted");
+}
+
+// A copy that is moved off the stroke it lay on is a stroke of its own again.
+void movedCopyMakesItsOwnRegion() {
+  TVectorImageP image = paintedSquare();
+  image->addStroke(copyWithThickness(*image->getStroke(0), 0), false, false);
+  TStroke before(*image->getStroke(1));
+  TStroke* copy = image->getStroke(1);
+  for (int index = 0; index < copy->getControlPointCount(); ++index) {
+    const TThickPoint point = copy->getControlPoint(index);
+    copy->setControlPoint(index,
+                          TThickPoint(point.x + 200, point.y, point.thick));
+  }
+  image->notifyChangedStrokes(1, &before);
+  image->findRegions();
+  require(image->getRegionCount() == 2,
+          "a copy moved off its stroke did not make a region of its own");
+  require(image->getRegion(0)->getStyle() == 7 ||
+              image->getRegion(1)->getStyle() == 7,
+          "moving a copy took the paint off the first region");
+}
+
+void run(const char* name, void (*test)()) {
+  try {
+    test();
+  } catch (const std::exception& error) {
+    throw std::runtime_error(std::string(name) + ": " + error.what());
+  }
+}
+
+}  // namespace
+
+int main() {
+  try {
+    run("refusedMoveChangesNothing", refusedMoveChangesNothing);
+    run("allowedMoveStillMoves", allowedMoveStillMoves);
+    run("lassoFillsNestedRegions", lassoFillsNestedRegions);
+    run("lassoReachesANestedRegionAlone", lassoReachesANestedRegionAlone);
+    run("lassoKeepsPaintedNestedRegions", lassoKeepsPaintedNestedRegions);
+    run("lassoThatCutsARegionDoesNotHoldIt", lassoThatCutsARegionDoesNotHoldIt);
+    run("lassoFillSkipsACutRegion", lassoFillSkipsACutRegion);
+    run("crossingTestKeepsNestedRegions", crossingTestKeepsNestedRegions);
+    run("smoothJoinJoinsAndRoundsTheCorner", smoothJoinJoinsAndRoundsTheCorner);
+    run("coincidentCopyKeepsThePaintedRegion",
+        coincidentCopyKeepsThePaintedRegion);
+    run("coincidentCopyInAnotherGroupKeepsBothRegions",
+        coincidentCopyInAnotherGroupKeepsBothRegions);
+    run("copyMakesTheRegionWhenItsTwinGoes", copyMakesTheRegionWhenItsTwinGoes);
+    run("movedCopyMakesItsOwnRegion", movedCopyMakesItsOwnRegion);
+  } catch (const std::exception& error) {
+    std::cerr << "vectorimage-test: " << error.what() << std::endl;
+    return 1;
+  }
+  std::cout << "vectorimage-test: group moves, lasso fills, region containment, smooth join, coincident strokes PASS" << std::endl;
+  return 0;
+}

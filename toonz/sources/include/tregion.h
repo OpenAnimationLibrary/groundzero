@@ -183,7 +183,11 @@ public:
   TRectD getBBox() const;
 
   bool contains(const TPointD &p) const;
-  bool contains(const TRegion &r) const;
+  //! True if \b r lies inside this region. By default a point of \b r decides,
+  //! which is right for two regions of one drawing: they never cross. For a
+  //! region of another drawing, such as a lasso, pass \b mayIntersect: a
+  //! region whose boundary crosses this one's is then not contained.
+  bool contains(const TRegion &r, bool mayIntersect = false) const;
   bool contains(const TStroke &s, bool mayIntersect = false) const;
   bool contains(const TEdge &e) const;
 

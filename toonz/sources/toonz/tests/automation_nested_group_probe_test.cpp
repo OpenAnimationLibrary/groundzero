@@ -142,8 +142,8 @@ void probeSplitParent(Context& context) {
 // P-NG-6: a single-child chain 16 deep reopens as it is. A group whose own
 // strokes are interleaved with a subgroup cannot be made here: native
 // group() rearranges it away, canMoveStrokes refuses the move that would
-// make it, and moveStrokes without that check never returns (regroupGhosts,
-// BUGS.md M35). A split group is P-NG-2.
+// make it, and moveStrokes without that check changes nothing (it used to
+// never return, BUGS.md M35). A split group is P-NG-2.
 void probeCanonicalForm(Context& context) {
   auto chain = strokes(1);
   for (int depth = 0; depth < 16; ++depth) chain->group(0, 1);

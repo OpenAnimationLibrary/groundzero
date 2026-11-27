@@ -454,13 +454,8 @@ QJsonArray polygonJson(const std::vector<TPointD>& polygon) {
   return result;
 }
 
-// The native freehand area fill (selectFill with a stroke) considers the
-// image's top-level regions only; for them the worker fills the same ones.
-void polygonFillEqualsNative(Context& context) {
-  auto fixture = vectorLevel(context, "Polygon");
-  install(context, fixture, twoSquaresDrawing());
-  const int style = addSolid(fixture, 60);
-  const std::vector<TPointD> around{{-10, -10}, {50, -10}, {50, 50}, {-10, 50}};
+// The closed stroke the native freehand area fill takes for a polygon.
+std::unique_ptr<TStroke> lassoOf(const std::vector<TPointD>& around) {
   std::vector<TThickPoint> points;
   for (size_t index = 0; index < around.size(); ++index) {
     const TPointD& a = around[index];
@@ -469,10 +464,22 @@ void polygonFillEqualsNative(Context& context) {
     points.emplace_back((a.x + b.x) / 2, (a.y + b.y) / 2, 0);
   }
   points.emplace_back(around[0].x, around[0].y, 0);
-  TStroke lasso(points);
-  lasso.setSelfLoop(true);
+  auto lasso = std::make_unique<TStroke>(points);
+  lasso->setSelfLoop(true);
+  return lasso;
+}
+
+// The native freehand area fill (selectFill with a stroke) fills the regions
+// the lasso holds, nested ones too; the worker fills the same ones.
+void polygonFillEqualsNative(Context& context) {
+  auto fixture = vectorLevel(context, "Polygon");
+  install(context, fixture, twoSquaresDrawing());
+  const int style = addSolid(fixture, 60);
+  const std::vector<TPointD> around{{-10, -10}, {50, -10}, {50, 50}, {-10, 50}};
+  const auto lasso    = lassoOf(around);
   const auto expected = replay(fixture.image());
-  require(expected->selectFill(TRectD(), &lasso, style, false, true, false),
+  require(expected->selectFill(TRectD(), lasso.get(), style, false, true,
+                               false),
           "Native polygon fill hit nothing");
   call(context, "vector.fill",
        fillTargets(fixture, style, {polygonTarget(polygonJson(around))},
@@ -492,8 +499,44 @@ void polygonFillEqualsNative(Context& context) {
   context.removeDocument(fixture.document->id);
 }
 
-// Native polygon fills skip nested regions (P-VW-5); the worker applies the
-// rectangle rule: regions inside the polygon, nested ones with include_nested.
+// A polygon that cuts the corner off a square but holds the middle of its
+// first edge (the opposite corner) does not hold the square: the worker and
+// the native lasso fill leave it unpainted (BUGS.md M39).
+void polygonCuttingARegionHoldsNothing(Context& context) {
+  auto fixture        = vectorLevel(context, "Polygon cut");
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100, 1));
+  image->findRegions();
+  install(context, fixture, image);
+  const int style = addSolid(fixture, 64);
+  const std::vector<TPointD> cut{
+      {60, -10}, {110, -10}, {110, 110}, {-10, 110}, {-10, 60}};
+  const auto lasso    = lassoOf(cut);
+  const auto expected = replay(fixture.image());
+  require(!expected->selectFill(TRectD(), lasso.get(), style, false, true,
+                                false),
+          "The native lasso fill painted a region the lasso cuts through");
+  const auto before = styleMap(fixture.image());
+  const auto result = call(
+      context, "vector.fill",
+      fillTargets(fixture, style, {polygonTarget(polygonJson(cut))},
+                  policy("areas")));
+  require(result.value("filled")
+                  .toArray()
+                  .at(0)
+                  .toObject()
+                  .value("regions_total")
+                  .toInt() == 0,
+          "A polygon that cuts through a region was said to hold it");
+  require(!result.value("changed").toBool() &&
+              styleMap(fixture.image()) == before,
+          "A polygon that cuts through a region painted it");
+  context.removeDocument(fixture.document->id);
+}
+
+// The worker applies the rectangle rule to a polygon (P-VW-5): regions inside
+// the polygon, nested ones with include_nested. The native polygon fill
+// reaches nested regions too, as the rectangle fill does (BUGS.md M38).
 void polygonHonoursNestedPolicy(Context& context) {
   auto fixture = vectorLevel(context, "Polygon nested");
   install(context, fixture, ringDrawing());
@@ -1017,6 +1060,8 @@ void runAutomationVectorFillTests(Context& context) {
   step("nestedPolicyKeepsHoles", nestedPolicyKeepsHoles, context);
   step("polygonFillEqualsNative", polygonFillEqualsNative, context);
   step("polygonHonoursNestedPolicy", polygonHonoursNestedPolicy, context);
+  step("polygonCuttingARegionHoldsNothing", polygonCuttingARegionHoldsNothing,
+       context);
   step("lineFillEqualsNative", lineFillEqualsNative, context);
   step("emptyOnlySkipsPaint", emptyOnlySkipsPaint, context);
   step("overlapPolicies", overlapPolicies, context);
