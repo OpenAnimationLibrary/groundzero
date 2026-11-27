@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, expect, test } from "vitest";
 import {
   applicationExecutable,
@@ -71,6 +72,48 @@ test("an adapter carried by the application finds that application", () => {
   windows.adapterFile = "D:\\GZ\\mcp\\dist\\cli.js";
   expect(bundledCandidates(windows)).toEqual(["D:\\GZ\\GroundZero.exe", "D:\\GZ\\OpenToonz.exe"]);
 });
+
+test("an adapter in a folder with spaces and Unicode still finds the application carrying it", () => {
+  const mac = machine("/Users/ann");
+  mac.adapterFile =
+    "/Volumes/Ünï Disk/動画 Apps/GroundZero 2.app/Contents/Resources/mcp/dist/cli.js";
+  expect(bundledCandidates(mac)).toEqual(["/Volumes/Ünï Disk/動画 Apps/GroundZero 2.app"]);
+  const windows = machine("C:\\Users\\ann", "win32");
+  windows.adapterFile = "D:\\Program Files\\Ünï 動画\\GroundZero\\mcp\\dist\\cli.js";
+  expect(bundledCandidates(windows)).toEqual([
+    "D:\\Program Files\\Ünï 動画\\GroundZero\\GroundZero.exe",
+    "D:\\Program Files\\Ünï 動画\\GroundZero\\OpenToonz.exe",
+  ]);
+  windows.adapterFile = "\\\\server\\share dir\\GroundZero\\mcp\\dist\\cli.js";
+  expect(bundledCandidates(windows)).toEqual([
+    "\\\\server\\share dir\\GroundZero\\GroundZero.exe",
+    "\\\\server\\share dir\\GroundZero\\OpenToonz.exe",
+  ]);
+});
+
+posix(
+  "the adapter's own path survives a file URL with spaces, Unicode and reserved characters",
+  () => {
+    for (const folder of ["/a b/Ünï 動画", "/100% sure/#1 take?", "/plain"]) {
+      const module = pathToFileURL(`${folder}/mcp/dist/locate.js`);
+      expect(fileURLToPath(new URL("./cli.js", module))).toBe(`${folder}/mcp/dist/cli.js`);
+    }
+  },
+);
+
+posix(
+  "a bundle in a folder with spaces and Unicode is found as the carrying application",
+  async () => {
+    const home = await folder();
+    const carrying = await bundle(join(home, "Ünï Disk", "動画 Apps"), "GroundZero 2.app");
+    const environment = machine(home);
+    environment.adapterFile = join(carrying, "Contents", "Resources", "mcp", "dist", "cli.js");
+    expect(await locateApplication(undefined, environment)).toEqual({
+      executable: join(carrying, "Contents", "MacOS", "OpenToonz"),
+      source: "bundled",
+    });
+  },
+);
 
 posix("a bundle resolves to the executable its Info.plist names", async () => {
   const parent = await folder();
