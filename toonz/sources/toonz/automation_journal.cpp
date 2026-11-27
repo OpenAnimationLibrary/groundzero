@@ -1856,7 +1856,8 @@ bool Journal::loadCheckpoint() {
   if (!file.open(QIODevice::ReadOnly)) return false;
   const QByteArray bytes = file.readAll();
   if (bytes.size() < 66 || bytes.at(64) != '\n') return false;
-  const QByteArray payload = bytes.mid(65);
+  const QByteArray payload =
+      QByteArray::fromRawData(bytes.constData() + 65, bytes.size() - 65);
   if (sha256Hex(payload) != bytes.left(64)) return false;
   const QCborMap root = QCborValue::fromCbor(payload).toMap();
   if (root.value(QStringLiteral("format")).toString() !=

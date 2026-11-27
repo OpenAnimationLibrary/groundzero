@@ -18204,7 +18204,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -18688,7 +18690,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -21648,7 +21652,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -22132,7 +22138,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -22616,7 +22624,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -23100,7 +23110,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -23584,7 +23596,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -29381,6 +29395,11 @@
             },
             "parameters_listed": {
               "type": "boolean"
+            },
+            "reason": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
             }
           },
           "required": [],
@@ -53937,7 +53956,9 @@
                       "decode",
                       "apply",
                       "convert",
-                      "publish"
+                      "publish",
+                      "bake",
+                      "export"
                     ],
                     "type": "string"
                   }
@@ -54858,7 +54879,9 @@
                       "decode",
                       "apply",
                       "convert",
-                      "publish"
+                      "publish",
+                      "bake",
+                      "export"
                     ],
                     "type": "string"
                   }
@@ -55623,7 +55646,9 @@
                       "decode",
                       "apply",
                       "convert",
-                      "publish"
+                      "publish",
+                      "bake",
+                      "export"
                     ],
                     "type": "string"
                   }
@@ -57175,7 +57200,9 @@
                               "decode",
                               "apply",
                               "convert",
-                              "publish"
+                              "publish",
+                              "bake",
+                              "export"
                             ],
                             "type": "string"
                           }
@@ -58072,7 +58099,9 @@
                               "decode",
                               "apply",
                               "convert",
-                              "publish"
+                              "publish",
+                              "bake",
+                              "export"
                             ],
                             "type": "string"
                           }
@@ -58830,7 +58859,9 @@
                               "decode",
                               "apply",
                               "convert",
-                              "publish"
+                              "publish",
+                              "bake",
+                              "export"
                             ],
                             "type": "string"
                           }
@@ -62202,7 +62233,9 @@
                       "decode",
                       "apply",
                       "convert",
-                      "publish"
+                      "publish",
+                      "bake",
+                      "export"
                     ],
                     "type": "string"
                   }
@@ -63144,7 +63177,9 @@
                       "decode",
                       "apply",
                       "convert",
-                      "publish"
+                      "publish",
+                      "bake",
+                      "export"
                     ],
                     "type": "string"
                   }
@@ -63930,7 +63965,9 @@
                       "decode",
                       "apply",
                       "convert",
-                      "publish"
+                      "publish",
+                      "bake",
+                      "export"
                     ],
                     "type": "string"
                   }
@@ -131257,7 +131294,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -131658,7 +131697,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -132629,7 +132670,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -133079,7 +133122,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }
@@ -133534,7 +133579,9 @@
                   "decode",
                   "apply",
                   "convert",
-                  "publish"
+                  "publish",
+                  "bake",
+                  "export"
                 ],
                 "type": "string"
               }

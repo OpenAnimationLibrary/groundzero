@@ -287,7 +287,10 @@ def unknown_version_program_is_kept_by_import_and_repaired_by_apply(
     case.assertEqual(held["document_sha256"], shown["document_sha256"])
     case.assertEqual((held["version"], held["evaluable"], held["admitted"]), (2, False, False))
     frames = {"start_frame": 0, "end_frame": 0, "width": 32, "height": 32}
-    report = case.success("render.preflight", {"document_id": imported, **frames})
+    revision = case.revisions[imported]
+    report = case.success(
+        "render.preflight", {"document_id": imported, "expected_revision": revision, **frames}
+    )
     case.assertEqual((report["ready"], report["first_failure"]), (False, "fx_extent"), report)
     check = next(item for item in report["checks"] if item["id"] == "fx_extent")
     case.assertEqual(

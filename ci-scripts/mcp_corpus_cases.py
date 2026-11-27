@@ -252,6 +252,27 @@ def _without_lost_items(case: NativeAcceptance, name: str, scene: Path) -> dict[
     return reading
 
 
+def _without_dropped_levels(
+    case: NativeAcceptance, structure: dict[str, Any], losses: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The reading without the levels a plan drops for their repeated name: one row of that name
+    for each listed sample, the later ones, as the import keeps the first level of each name."""
+    levels = list(structure["levels"])
+    for row in losses:
+        if row["kind"] != "level_not_admitted":
+            continue
+        case.assertEqual(len(row["samples"]), row["count"], "the plan lists every dropped level")
+        for sample in row["samples"]:
+            named = [
+                i
+                for i, level in enumerate(levels)
+                if level["level"].startswith(sample["name"] + "/")
+            ]
+            case.assertGreater(len(named), 1, f"{sample['name']}: no kept level of this name")
+            del levels[named[-1]]
+    return {**structure, "levels": levels}
+
+
 @acceptance_case
 def corpus_scene_structure_survives_import_save_reopen(case: NativeAcceptance) -> None:
     """Each scene reads the same before and after an import, a save as a package and a reopen.
@@ -269,11 +290,17 @@ def corpus_scene_structure_survives_import_save_reopen(case: NativeAcceptance) -
             opened = open_scene(case, worker, scene, project_id(case, worker, name))
             before = read_structure(case, worker, opened)
             case.assertEqual(options_off(before), [], name)
-            kinds = {row["kind"] for row in plan(case, worker, opened["document_id"])["losses"]}
+            losses = plan(case, worker, opened["document_id"])["losses"]
+            kinds = {row["kind"] for row in losses}
             case.assertEqual(differences(before, read_structure(case, worker, opened)), [], name)
             case.assertEqual(tree_digest(scene.parent.parent), tree_digest(CORPUS / name), name)
-            case.assertLessEqual(kinds, {"sub_xsheet"}, f"{name}: no expectation for these losses")
-            expected = _without_lost_items(case, name, scene) if kinds else before
+            case.assertLessEqual(
+                kinds,
+                {"sub_xsheet", "level_not_admitted"},
+                f"{name}: no expectation for these losses",
+            )
+            expected = _without_lost_items(case, name, scene) if "sub_xsheet" in kinds else before
+            expected = _without_dropped_levels(case, expected, losses)
             after = read_structure(case, worker, _reopened_package(case, name, opened))
             case.assertEqual(differences(expected, after), [], name)
             case.assertEqual(options_off(after), [], name)

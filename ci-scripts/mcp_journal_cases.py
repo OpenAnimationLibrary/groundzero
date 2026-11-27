@@ -762,8 +762,8 @@ def recovery_of(worker: Worker) -> dict[str, Any]:
 def start_reads_the_journal_after_its_checkpoint(case: NativeAcceptance) -> None:
     """A worker starts within its budget on a journal ten times the W7 soak's 36 MB
     (W7CL-67): the first start after the journal was written reads it all and leaves a
-    checkpoint, and the next reads only what came after it, within a second and 96 MiB of
-    a worker on an empty workspace, and answers every receipt as a full read does."""
+    checkpoint, and the next reads only what came after it, within a second and 128 MiB of
+    a worker on an empty workspace (the index of its 56,384 retained operations), and answers every receipt as a full read does."""
     empty, large = case.directory / "empty-workspace", case.directory / "large-workspace"
     empty.mkdir()
     large.mkdir()
@@ -781,7 +781,7 @@ def start_reads_the_journal_after_its_checkpoint(case: NativeAcceptance) -> None
     case.assertGreaterEqual(recovery["checkpoint_seq"], written["last_seq"])
     case.assertLess(recovery["read_bytes"], JOURNAL_SEGMENT_BYTES)
     case.assertLess(seconds, base_seconds + 1.0, (seconds, base_seconds))
-    case.assertLess(rss, base_rss + 96 * 1024 * 1024, (rss, base_rss))
+    case.assertLess(rss, base_rss + 128 * 1024 * 1024, (rss, base_rss))
     for operation, expected in (("old-0", "expired"), ("kept-16383", "completed")):
         answer = worker.call("operation.status", {"operation_id": operation})["result"]
         case.assertEqual(answer["state"], expected, answer)

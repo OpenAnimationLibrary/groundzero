@@ -3727,8 +3727,8 @@ reduced by one integer factor to fit 2048 pixels). Images are job artifacts read
 `runtime.inspect` reports what this worker can actually run: its identity (the
 `instance_id` and build that job records carry) and platform (operating system and version, the machine's and the build's CPU
 architecture, whether the process runs translated, Qt versions), graphics readiness, the granted media tools, native and admitted
-formats, the built-in-only plugin policy, the private empty stuff folder (`stuff.state` is
-`present`, or `missing` with `stuff.missing` naming the folders the worker made at start that
+formats, the built-in-only plugin policy, the private empty stuff folder (its `state` is
+`present`, or `missing` with `missing` naming the folders the worker made at start that
 are gone), fonts and toolsets. Each capability has `compiled`, `installed`, `configured`, `loaded`,
 `verified` and `usable` states, an `activation` that names what enables it
 (`--media-tools` for MP4, `toolsets.enable` for a disabled toolset) and short
@@ -4189,8 +4189,8 @@ A call that is waiting for the GUI thread is refused when its client disconnects
 (`gui_busy`), when the grant is revoked or stopped (`gui_busy`) and after 2 seconds
 (`deadline_exceeded`), and it never runs later; read `live.receipt` for its outcome. An edit
 that fails after the editor began changing the scene is not rolled back either. The error is
-`partially_applied` (`details.cause_code` names the failure, `details.outcome` is `unknown`),
-live writes stop until the session is restarted, and `details.history` says whether a step
+`partially_applied` (`details.cause_code` names the failure, its `outcome` is `unknown`),
+live writes stop until the session is restarted, and its `history` says whether a step
 was added: a compound edit's native steps are kept as the one step the person's Undo
 reverses together (`entries_added` 1), and with `entries_added` 0 the changes made so far
 stay in the scene without a step of their own, so inspect the document before going on.
