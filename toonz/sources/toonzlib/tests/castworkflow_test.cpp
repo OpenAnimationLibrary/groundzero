@@ -251,6 +251,8 @@ void repeatedNamesAreHeldOnce() {
   }
   require(set->insertLevel(levels.front()), "a held level was refused");
   require(set->getLevelCount() == before + 3, "a level of a repeated name is listed twice");
+  require(set->getLevel(L"Zed") == levels.front(),
+          "the name does not point at the level inserted again, so its cells change level");
   set->removeLevel(levels.front());
   require(set->getLevelCount() == before + 2, "removing a level left a listing");
 }

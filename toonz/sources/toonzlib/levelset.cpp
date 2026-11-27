@@ -153,10 +153,15 @@ bool TLevelSet::insertLevel(TXshLevel *xl) {
     return it->second == xl;
   // A level already held under a name another level took later is held
   // once: listing it again would count it twice and keep a reference that
-  // removeLevel never releases.
-  if (std::find(m_levels.begin(), m_levels.end(), xl) != m_levels.end())
+  // removeLevel never releases. Its name points at it again, as it did when
+  // it was listed again: the scene loader inserts the level of each cell and
+  // then gives the cell the level its name points at, so a cell exposing the
+  // first of several levels of one name keeps that level.
+  if (std::find(m_levels.begin(), m_levels.end(), xl) != m_levels.end()) {
+    TMutation::advanceGeneration(m_membershipGeneration);
+    m_levelTable[xl->getName()] = xl;
     return true;
-  else {
+  } else {
     TMutation::advanceGeneration(m_membershipGeneration);
     xl->addRef();
     m_levelTable[xl->getName()] = xl;
