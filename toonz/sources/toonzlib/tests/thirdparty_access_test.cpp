@@ -169,6 +169,25 @@ void otherProgramsHaveNone() {
             "A program other than FFmpeg and FFprobe was given an access");
 }
 
+// The package's own FFmpeg folder is named relative to the running program,
+// never by a build or install path: findFFmpeg and runFFmpeg resolve a path
+// that starts with a dot against the program's folder, and take any other as
+// it is.
+void defaultFolderIsRelativeToTheProgram() {
+  const QString folder = ThirdParty::defaultFFmpegDir();
+#ifdef MACOSX
+  require(folder == "../Resources/ffmpeg",
+          "The macOS default is not the bundle's Resources/ffmpeg");
+#else
+  require(folder.isEmpty(), "A platform with no bundled FFmpeg has a default");
+#endif
+  require(!QDir::isAbsolutePath(folder),
+          "The default FFmpeg folder is an absolute path");
+  require(folder.isEmpty() || folder.startsWith('.'),
+          "The default FFmpeg folder would not be resolved against the "
+          "program's folder");
+}
+
 }  // namespace
 
 int main() {
@@ -181,6 +200,8 @@ int main() {
       {"nothing else is an access", nothingElseIsAnAccess},
       {"probe reads its input", probeReadsItsInput},
       {"other programs have none", otherProgramsHaveNone},
+      {"default folder is relative to the program",
+       defaultFolderIsRelativeToTheProgram},
   };
   try {
     for (const auto &test : cases) {

@@ -197,6 +197,7 @@ class RegistryTests(unittest.TestCase):
             "uninstall_leaves_user_folder",
             "bridge_disabled",
             "qt_virtual_keyboard_absent",
+            "bundled_ffmpeg",
         ):
             self.assertIn(wanted, names)
         self.assertEqual(cases.UNICODE_FOLDER, "Ünïcødé 動画")
@@ -211,6 +212,48 @@ class RegistryTests(unittest.TestCase):
             self.assertFalse(cases.stuff_is_ready(state, "v2"))
             state.write_text("{ not json", encoding="utf-8")
             self.assertFalse(cases.stuff_is_ready(state, "v1"))
+
+
+class BundledFfmpegTests(unittest.TestCase):
+    def test_a_person_s_path_replaces_the_machine_s_and_none_leaves_it(self) -> None:
+        home = Path("/home/person")
+        self.assertEqual(cases.environment(home, "/usr/bin:/bin")["PATH"], "/usr/bin:/bin")
+        with mock.patch.dict(os.environ, {"PATH": "/opt/homebrew/bin:/usr/bin"}):
+            self.assertEqual(cases.environment(home)["PATH"], "/opt/homebrew/bin:/usr/bin")
+
+    def test_the_bare_path_names_no_package_manager_folder(self) -> None:
+        for folder in cases.BARE_PATH.split(os.pathsep):
+            self.assertFalse(folder.startswith(("/opt/homebrew", "/usr/local")), folder)
+
+    def test_the_case_is_skipped_where_the_archive_carries_no_ffmpeg(self) -> None:
+        context = cases.Context(Path("unused.zip"), Path("unused"), 1)
+        with mock.patch.object(cases, "MAC", False):
+            result = cases.case_bundled_ffmpeg(context)
+        self.assertIn("skipped", result)
+
+    def test_a_movie_that_is_not_an_mp4_or_has_no_file_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            with self.assertRaisesRegex(cases.CaseFailure, "not an MP4"):
+                cases.require_movie_reads_back(root, root, root, {"container": "gif"})
+            artifact = {"container": "mp4", "workspace_relative_path": "renders/j/movie.mp4"}
+            with self.assertRaisesRegex(cases.CaseFailure, "no movie file"):
+                cases.require_movie_reads_back(root, root, root, artifact)
+
+    def test_a_program_that_is_a_link_or_writable_by_others_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            app = root / cases.APPLICATION
+            folder = cases.resources(app) / "ffmpeg"
+            write(folder / "real")
+            (folder / "ffmpeg").symlink_to(folder / "real")
+            with self.assertRaisesRegex(cases.CaseFailure, "not a plain file"):
+                cases.require_bundled_programs(app, root)
+            (folder / "ffmpeg").unlink()
+            program = write(folder / "ffmpeg")
+            program.chmod(0o777)
+            with self.assertRaisesRegex(cases.CaseFailure, "ffmpeg has mode 777"):
+                cases.require_bundled_programs(app, root)
 
 
 class VirtualKeyboardTests(unittest.TestCase):

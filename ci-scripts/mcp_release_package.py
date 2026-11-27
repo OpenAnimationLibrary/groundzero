@@ -16,6 +16,8 @@ application reports. The archive holds one folder, installed by unpacking it:
   macOS    GroundZero.app (CFBundleExecutable stays OpenToonz)
              Contents/Resources/stuff-template/, stuff-template.id   read-only stuff
              Contents/Resources/mcp/{dist,node_modules,node/bin/node,package.json,release.json}
+             Contents/Resources/ffmpeg/{ffmpeg,ffprobe}   Homebrew's FFmpeg programs, which the
+                                       editor (FFmpeg Path) and the MCP worker use by default
              Contents/Resources/NOTICES, sbom.json   third-party licences, CycloneDX 1.5 bill
   Windows  GroundZero\\ OpenToonz.exe, ...
              stuff-template\\, stuff-template.id
@@ -31,10 +33,14 @@ mcp_release_libraries.LEFT_OUT names (Qt Virtual Keyboard: the framework and plu
 the DLLs and plugin folders on Windows; the Qt installation has it and the deploy tools copy it,
 but it is GPL-3.0 or commercial only and the application does not use it); (macOS) the Qt Quick
 and Qt QML Models frameworks, which macdeployqt copied for the keyboard, when no image left in the
-bundle links them; (macOS) ci-scripts/macos_bundle.py to rewrite and verify the dependency
-closure; install the stuff template; build the adapter from tools/mcp (its dist/, and
-node_modules with the production dependencies of the lockfile only); add the pinned Node.js
-22.23.5, checked against its
+bundle links them; (macOS) copy the ffmpeg and ffprobe programs of the Homebrew FFmpeg that
+OpenCV's libraries come from into Resources/ffmpeg; (macOS) ci-scripts/macos_bundle.py to rewrite
+and verify the dependency closure of the application and of those programs (which then load the
+libraries of Contents/Frameworks, ad-hoc signed like every image), after which a program that
+still names /opt/homebrew or /usr/local, or that reports another release or library version than
+the bundled libraries, stops the package; install the stuff template; build the adapter from
+tools/mcp (its dist/, and node_modules with the production dependencies of the lockfile only);
+add the pinned Node.js 22.23.5, checked against its
 SHA-256 (from --node-archive, or downloaded); run the packaged application once to read its
 build identity; add NOTICES and sbom.json (the ones given, else made from the package by
 mcp_release_sbom.py, which fails on any component it cannot name a licence for) and write
@@ -57,6 +63,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -71,7 +78,15 @@ from pathlib import Path
 from typing import Any
 
 from mcp_release_components import SbomError
-from mcp_release_libraries import is_macho, left_out_paths, left_out_reason
+from mcp_release_libraries import (
+    FFMPEG_FOLDER,
+    FFMPEG_PROGRAMS,
+    ffmpeg_program_paths,
+    is_macho,
+    keg_of,
+    left_out_paths,
+    left_out_reason,
+)
 from mcp_release_sbom import NodeRelease, generate
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -119,6 +134,15 @@ STEP_TIMEOUT = 1800
 # application does (otool -L over the application, its helpers and the plugins macdeployqt
 # deploys). They are removed when no image left in the bundle links them.
 KEYBOARD_ONLY_FRAMEWORKS = ("QtQuick", "QtQmlModels")
+# Where the build host keeps libraries; a bundled program that still points there would load the
+# host's copy, which a person's machine does not have.
+HOST_PREFIXES = ("/opt/homebrew/", "/usr/local/")
+FFMPEG_VERSION = re.compile(r"^ff(?:mpeg|probe) version (\S+)", re.MULTILINE)
+FFMPEG_LIBRARY = re.compile(
+    r"^(lib[a-z0-9]+)\s+(\d+)\.\s*(\d+)\.\s*(\d+)\s*/\s*(\d+)\.\s*(\d+)\.\s*(\d+)\s*$",
+    re.MULTILINE,
+)
+DYLIB_VERSION = re.compile(r"current version (\d+\.\d+\.\d+)")
 
 
 class PackageError(RuntimeError):
@@ -607,13 +631,179 @@ def require_left_out_absent(application: Path) -> None:
         raise PackageError(f"The package holds what the release leaves out ({reason}): {held[:10]}")
 
 
-def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespace) -> None:
+def add_ffmpeg(layout: Layout, arguments: argparse.Namespace) -> str:
+    """Copy ffmpeg and ffprobe of the Homebrew FFmpeg into Resources/ffmpeg.
+
+    That FFmpeg is the one whose libraries the application loads through OpenCV, so the programs
+    are built from the same release and macos_bundle.py lets them share the libraries.
+
+    Args:
+        layout: The macOS layout.
+        arguments: The parsed command line.
+
+    Returns:
+        The FFmpeg release the programs come from, such as "8.1.2".
+    """
+    programs = ffmpeg_program_paths(library_roots(arguments))
+    keg = keg_of(programs["ffmpeg"]) if programs else None
+    if keg is None:
+        raise PackageError(
+            "No Homebrew FFmpeg with ffmpeg and ffprobe was found (opt/ffmpeg/bin below the "
+            "library roots). Fix: brew install ffmpeg, the formula OpenCV's libraries link, "
+            "or pass its prefix's lib folder with --library-root."
+        )
+    folder = layout.resources / FFMPEG_FOLDER
+    folder.mkdir()
+    for name, source in programs.items():
+        shutil.copy2(source, folder / name)
+        (folder / name).chmod(0o755)
+    return re.sub(r"_\d+$", "", keg.version)
+
+
+@dataclass(frozen=True)
+class FfmpegReport:
+    """What `ffmpeg -version` says: the release, and each library as (built against, loaded)."""
+
+    version: str
+    libraries: dict[str, tuple[str, str]]
+
+
+def parse_ffmpeg_report(output: str) -> FfmpegReport:
+    """Read the output of `ffmpeg -version` or `ffprobe -version`.
+
+    Args:
+        output: Its standard output.
+    """
+    found = FFMPEG_VERSION.search(output)
+    if found is None:
+        raise PackageError(f"The program printed no version line: {output[:300]!r}")
+    libraries = {}
+    for line in FFMPEG_LIBRARY.finditer(output):
+        name, *numbers = line.groups()
+        libraries[name] = (".".join(numbers[:3]), ".".join(numbers[3:]))
+    return FfmpegReport(found.group(1), libraries)
+
+
+def program_report(program: Path) -> FfmpegReport:
+    """Run a packaged FFmpeg program with -version and read what it reports.
+
+    Args:
+        program: The ffmpeg or ffprobe file inside the application.
+    """
+    return parse_ffmpeg_report(run([str(program), "-version"]).stdout)
+
+
+def dylib_version(dylib: Path) -> str:
+    """Return the current version a dylib declares for itself, read with otool.
+
+    Args:
+        dylib: The Mach-O dynamic library.
+    """
+    from macos_bundle import command
+
+    lines = command(["/usr/bin/otool", "-L", str(dylib)]).splitlines()
+    found = DYLIB_VERSION.search(lines[1]) if len(lines) > 1 else None
+    if found is None:
+        raise PackageError(f"{dylib} declares no current version: {lines[:2]}")
+    return found.group(1)
+
+
+def require_ffmpeg_closed(
+    folder: Path, dependencies: Callable[[Path], tuple[str, ...]] = otool_dependencies
+) -> None:
+    """Raise PackageError when a bundled FFmpeg program still points at the build host.
+
+    Args:
+        folder: Contents/Resources/ffmpeg of the packaged application.
+        dependencies: Reads the dylib names an image links; replaceable for a test.
+    """
+    for name in FFMPEG_PROGRAMS:
+        host = [d for d in dependencies(folder / name) if d.startswith(HOST_PREFIXES)]
+        if host:
+            raise PackageError(
+                f"{name} in the package still links the build host's {host[:3]}. Fix: "
+                "ci-scripts/macos_bundle.py rewrites every image below Contents; check that it ran."
+            )
+
+
+def require_matching_libraries(
+    application: Path,
+    report: FfmpegReport,
+    version_of: Callable[[Path], str] = dylib_version,
+) -> list[str]:
+    """Require every library a program reports to be the bundled one it was built against.
+
+    Args:
+        application: The application folder.
+        report: What the program printed.
+        version_of: Reads a dylib's current version; replaceable for a test.
+
+    Returns:
+        The libraries checked, sorted.
+    """
+    frameworks = application / "Contents" / "Frameworks"
+    for name, (built, loaded) in report.libraries.items():
+        held = sorted(frameworks.glob(f"{name}.*.dylib"))
+        if len(held) != 1:
+            raise PackageError(f"The program reports {name}; Contents/Frameworks holds {held}.")
+        bundled = version_of(held[0])
+        if not built == loaded == bundled:
+            raise PackageError(
+                f"{name}: the program was built against {built} and loads {loaded}, but the "
+                f"package bundles {bundled}. Fix: package from one Homebrew FFmpeg release."
+            )
+    return sorted(report.libraries)
+
+
+def require_matching_ffmpeg(
+    application: Path,
+    release: str,
+    report_of: Callable[[Path], FfmpegReport] = program_report,
+    version_of: Callable[[Path], str] = dylib_version,
+    dependencies: Callable[[Path], tuple[str, ...]] = otool_dependencies,
+) -> dict[str, Any]:
+    """Require the bundled FFmpeg programs to be closed over the bundle and one release with it.
+
+    Both programs must name no build host path, report the release their keg has, and load the
+    libraries of Contents/Frameworks at the versions they were built against (the same files
+    OpenCV's video module loads, which macos_bundle.py keeps to one copy).
+
+    Args:
+        application: The application folder, with the closure rewritten.
+        release: The release of the Homebrew FFmpeg the programs were copied from.
+        report_of: Runs a program and reads its report; replaceable for a test.
+        version_of: Reads a dylib's current version; replaceable for a test.
+        dependencies: Reads the dylib names an image links; replaceable for a test.
+
+    Returns:
+        What was checked, for the summary.
+    """
+    folder = application / "Contents" / "Resources" / FFMPEG_FOLDER
+    require_ffmpeg_closed(folder, dependencies)
+    checked: set[str] = set()
+    for name in FFMPEG_PROGRAMS:
+        report = report_of(folder / name)
+        if report.version != release:
+            raise PackageError(
+                f"{name} reports release {report.version}, but its libraries are {release}."
+            )
+        checked.update(require_matching_libraries(application, report, version_of))
+    missing = {"libavcodec", "libavformat", "libavutil"} - checked
+    if missing:
+        raise PackageError(f"The programs reported no {sorted(missing)}; the check proved nothing.")
+    return {"ffmpeg_release": release, "ffmpeg_libraries": sorted(checked)}
+
+
+def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespace) -> str:
     """Copy the application from the build tree and close its dependencies.
 
     Args:
         layout: The macOS layout.
         build_tree: The CMake build tree.
         arguments: The parsed command line.
+
+    Returns:
+        The release of the FFmpeg programs added to the application.
     """
     source = build_tree / "toonz" / "OpenToonz.app"
     if not (source / "Contents" / "MacOS" / "OpenToonz").is_file():
@@ -631,8 +821,10 @@ def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespac
     run(deploy)
     leave_out(layout.root)
     drop_unlinked_frameworks(layout.root)
+    release = add_ffmpeg(layout, arguments)
     for step in (rewrite, [sys.executable, closure, "--verify", str(layout.root)]):
         run(step)
+    return release
 
 
 def prepare_windows(layout: Layout, build_tree: Path) -> None:
@@ -694,8 +886,9 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         node_root = extract_node(archive, scratch / "node")
         adapter = build_adapter(node_root, scratch, arguments.pnpm_store)
         build_tree = arguments.build_tree.resolve(strict=True)
+        proven: dict[str, Any] = {}
         if platform == "macos":
-            prepare_macos(layout, build_tree, arguments)
+            release = prepare_macos(layout, build_tree, arguments)
         else:
             prepare_windows(layout, build_tree)
         identifier = install_template(layout.resources)
@@ -705,6 +898,8 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
             run([sys.executable, str(closure), "--verify", str(layout.root)])
         require_left_out_absent(layout.root)
         with clean_environment():
+            if platform == "macos":
+                proven = require_matching_ffmpeg(layout.root, release)
             identity = read_identity(layout.executable)
         add_extras(layout, arguments, platform, identity["version"])
         write_release(layout, identity)
@@ -715,6 +910,7 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         "version": identity["version"],
         "build_digest": identity["build_digest"],
         "template_id": identifier,
+        **proven,
     }
 
 

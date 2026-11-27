@@ -59,6 +59,19 @@ export function bundledCandidates(environment: LaunchEnvironment): string[] {
   return bundle.endsWith(".app") ? [bundle] : [];
 }
 
+/** Where an installed GroundZero keeps its ffmpeg and ffprobe: `Contents/Resources/ffmpeg` inside
+ * a macOS bundle, `ffmpeg` beside the executable elsewhere, which is also where the editor's
+ * FFmpeg Path looks. Whether anything is there is for the caller to find out. */
+export function installedMediaTools(executable: string, platform: NodeJS.Platform): string {
+  const { dirname, basename, join } = paths(platform);
+  const folder = dirname(executable);
+  const contents = dirname(folder);
+  if (platform === "darwin" && basename(folder) === "MacOS" && basename(contents) === "Contents") {
+    return join(contents, "Resources", "ffmpeg");
+  }
+  return join(folder, "ffmpeg");
+}
+
 /** The fixed places an installer puts GroundZero, per platform. */
 export function installedCandidates(environment: LaunchEnvironment): string[] {
   const { platform, home, env } = environment;

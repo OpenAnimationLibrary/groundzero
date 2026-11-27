@@ -3,7 +3,7 @@ import { access, lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { liveToolsetState } from "#mcp/live-toolsets";
-import { locateApplication, processEnvironment } from "#mcp/locate";
+import { installedMediaTools, locateApplication, processEnvironment } from "#mcp/locate";
 import type { LaunchEnvironment, LocatedApplication } from "#mcp/locate";
 import { defaultWorkspace, refuseBroadWorkspace } from "#mcp/workspace";
 
@@ -442,8 +442,40 @@ async function toolSet(
   return set;
 }
 
-/** The media and lip-sync tool folders and their approved digests. */
-async function configuredTools(values: LaunchArguments): Promise<ConfiguredTools> {
+/** The ffmpeg folder the application carries, when it has one: the macOS package and any package
+ * that ships ffmpeg and ffprobe beside the executable. A folder that is not there is no default
+ * (a build tree, a package without them); one that is there but unusable is a damaged install. */
+async function installedMedia(
+  executable: string,
+  platform: NodeJS.Platform,
+): Promise<string | undefined> {
+  const folder = installedMediaTools(executable, platform);
+  try {
+    if (!(await lstat(folder)).isDirectory()) return undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  try {
+    return await toolDirectory(folder, ["ffmpeg", "ffprobe"]);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `The ffmpeg folder installed with GroundZero is unusable: ${reason}. ` +
+        "Fix: reinstall GroundZero, or name another folder with --media-tools DIR.",
+      { cause: error },
+    );
+  }
+}
+
+/** The media and lip-sync tool folders and their approved digests. Without --media-tools or its
+ * digests, the application's own ffmpeg and ffprobe are used when it carries them. */
+async function configuredTools(
+  values: LaunchArguments,
+  executable: string,
+  platform: NodeJS.Platform,
+): Promise<ConfiguredTools> {
+  const named = values["media-tools"] !== undefined || values["media-tools-sha256"] !== undefined;
   const media = await toolSet(
     "media-tools",
     values["media-tools"],
@@ -451,6 +483,10 @@ async function configuredTools(values: LaunchArguments): Promise<ConfiguredTools
     ["ffmpeg", "ffprobe"],
     ["ffmpeg", "ffprobe"],
   );
+  if (!named) {
+    const installed = await installedMedia(executable, platform);
+    if (installed !== undefined) media.directory = installed;
+  }
   const lipsync = await toolSet(
     "lipsync-tools",
     values["lipsync-tools"],
@@ -477,7 +513,7 @@ async function detachedOptions(
   const grants = grantNames(values.grants);
   const domains = domainNames(values.domains);
   const toolsets = grantedToolsets(toolsetNames(values.toolsets), domains);
-  const tools = await configuredTools(values);
+  const tools = await configuredTools(values, executable, environment.platform);
   const origin = await sessionWorkspace(values, environment);
   const workspace = origin.path;
   const options: DetachedOptions = {

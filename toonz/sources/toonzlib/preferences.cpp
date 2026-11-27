@@ -2,6 +2,7 @@
 
 #include "toonz/preferences.h"
 #include "toonz/themenames.h"
+#include "thirdparty.h"
 
 // TnzLib includes
 #include "toonz/tscenehandle.h"
@@ -539,7 +540,8 @@ void Preferences::definePreferenceItems() {
   define(ot3dExecutablePath, "ot3dExecutablePath", QMetaType::QString, "");
 
   // Import / Export
-  define(ffmpegPath, "ffmpegPath", QMetaType::QString, "");
+  define(ffmpegPath, "ffmpegPath", QMetaType::QString,
+         ThirdParty::defaultFFmpegDir());
   define(pdfRendererPath, "pdfRendererPath", QMetaType::QString, "");
   define(otlutPath, "otlutPath", QMetaType::QString, "");
   define(ffmpegTimeout, "ffmpegTimeout", QMetaType::Int, 600, 1,

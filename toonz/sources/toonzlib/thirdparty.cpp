@@ -185,6 +185,18 @@ void getFFmpegAudioSupported(QStringList &exts) {
 
 //-----------------------------------------------------------------------------
 
+QString defaultFFmpegDir() {
+#ifdef MACOSX
+  // Contents/Resources/ffmpeg of the application; every program of the bundle
+  // runs from Contents/MacOS.
+  return "../Resources/ffmpeg";
+#else
+  return "";
+#endif
+}
+
+//-----------------------------------------------------------------------------
+
 bool findFFmpeg(QString dir) {
   // Relative path
   if (dir.isEmpty() || dir.at(0) == QLatin1Char('.')) {

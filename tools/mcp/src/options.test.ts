@@ -662,6 +662,76 @@ test("a launch with only the application works in the default workspace and nowh
   directories.push(...created.reverse());
 });
 
+/** An application folder with an executable, and its ffmpeg folder beside it when `media`. */
+async function applicationWithMedia(
+  media: boolean,
+): Promise<{ executable: string; tools: string }> {
+  const app = await workspace();
+  const executable = join(app, "OpenToonz");
+  await writeFile(executable, "fixture", { mode: 0o700 });
+  files.push(executable);
+  const tools = join(app, "ffmpeg");
+  if (media) {
+    await mkdir(tools);
+    directories.push(tools);
+    await mediaTools(tools);
+  }
+  return { executable, tools };
+}
+
+test("an application that carries ffmpeg and ffprobe gives its worker that folder by default", async () => {
+  const machine = await bareMachine();
+  const { executable, tools } = await applicationWithMedia(true);
+  const args = ["--executable", executable, "--workspace", await workspace()];
+  const launch = await resolveLaunch(args, machine);
+  assert(!("liveSession" in launch.options));
+  expect(launch.options.mediaToolsDirectory).toBe(tools);
+  expect(launch.options.mediaToolsSha256).toBeUndefined();
+  expect(workerArguments(launch.options)).toEqual(expect.arrayContaining(["--media-tools", tools]));
+});
+
+test("--media-tools replaces the application's own ffmpeg and a digest alone is refused", async () => {
+  const machine = await bareMachine();
+  const { executable } = await applicationWithMedia(true);
+  const other = await workspace();
+  await mediaTools(other);
+  const base = ["--executable", executable, "--workspace", await workspace()];
+  const launch = await resolveLaunch([...base, "--media-tools", other], machine);
+  assert(!("liveSession" in launch.options));
+  expect(launch.options.mediaToolsDirectory).toBe(other);
+  const digest = "a".repeat(64);
+  await expect(
+    resolveLaunch([...base, "--media-tools-sha256", `ffmpeg=${digest},ffprobe=${digest}`], machine),
+  ).rejects.toThrow("--media-tools-sha256 requires --media-tools");
+});
+
+test("an application with no ffmpeg folder, or only a file of that name, has no movie tools", async () => {
+  const machine = await bareMachine();
+  const { executable } = await applicationWithMedia(false);
+  const base = ["--executable", executable, "--workspace", await workspace()];
+  const bare = await resolveLaunch(base, machine);
+  assert(!("liveSession" in bare.options));
+  expect(bare.options.mediaToolsDirectory).toBeUndefined();
+  const file = join(join(executable, ".."), "ffmpeg");
+  await writeFile(file, "a program, as a package manager keeps it beside node", { mode: 0o700 });
+  files.push(file);
+  const beside = await resolveLaunch(base, machine);
+  assert(!("liveSession" in beside.options));
+  expect(beside.options.mediaToolsDirectory).toBeUndefined();
+});
+
+test("an application whose ffmpeg folder lacks ffprobe is a damaged install the message names", async () => {
+  const machine = await bareMachine();
+  const { executable, tools } = await applicationWithMedia(true);
+  await unlink(mediaTool(tools, "ffprobe"));
+  files.splice(files.indexOf(mediaTool(tools, "ffprobe")), 1);
+  await expect(
+    resolveLaunch(["--executable", executable, "--workspace", await workspace()], machine),
+  ).rejects.toThrow(
+    /ffmpeg folder installed with GroundZero is unusable.*reinstall.*--media-tools/su,
+  );
+});
+
 test("--folder names the workspace a person keeps their artwork and renders in", async () => {
   const machine = await bareMachine();
   const folder = join(machine.home, "Shot");

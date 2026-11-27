@@ -7,6 +7,7 @@ import {
   applicationExecutable,
   bundledCandidates,
   installedCandidates,
+  installedMediaTools,
   locateApplication,
 } from "#mcp/locate";
 import type { LaunchEnvironment } from "#mcp/locate";
@@ -57,6 +58,23 @@ test("install locations per platform", () => {
     "/opt/groundzero/bin/GroundZero",
     "/opt/groundzero/bin/OpenToonz",
   ]);
+});
+
+test("the ffmpeg folder of an installed application, per platform", () => {
+  const bundleExecutable = "/Apps/GroundZero.app/Contents/MacOS/OpenToonz";
+  expect(installedMediaTools(bundleExecutable, "darwin")).toBe(
+    "/Apps/GroundZero.app/Contents/Resources/ffmpeg",
+  );
+  expect(
+    installedMediaTools("/Volumes/Ünï Disk/GroundZero 2.app/Contents/MacOS/OpenToonz", "darwin"),
+  ).toBe("/Volumes/Ünï Disk/GroundZero 2.app/Contents/Resources/ffmpeg");
+  // A bare executable on macOS, and the other platforms, keep it beside the executable.
+  expect(installedMediaTools("/build/OpenToonz", "darwin")).toBe("/build/ffmpeg");
+  expect(installedMediaTools(bundleExecutable, "linux")).toBe(
+    "/Apps/GroundZero.app/Contents/MacOS/ffmpeg",
+  );
+  expect(installedMediaTools("/opt/gz/GroundZero", "linux")).toBe("/opt/gz/ffmpeg");
+  expect(installedMediaTools("D:\\GZ\\OpenToonz.exe", "win32")).toBe("D:\\GZ\\ffmpeg");
 });
 
 test("an adapter carried by the application finds that application", () => {

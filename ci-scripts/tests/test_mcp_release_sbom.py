@@ -23,6 +23,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 MAGIC = b"\xcf\xfa\xed\xfe"
 NODE = sbom.NodeRelease("22.23.5", "node-v22.23.5-darwin-arm64.tar.gz", "ab" * 32)
 TIMESTAMP = "2026-11-27T00:00:00Z"
+GPL3_TEXT = "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\ngpl3 text\n"
 
 
 def write(path: Path, content: str | bytes = "x") -> Path:
@@ -506,7 +507,7 @@ class GplComponentTests(MacosFixture):
             "ffmpeg",
             "8.1.2",
             "GPL-3.0-or-later",
-            {"COPYING.GPLv3": "gpl3 text\n", "LICENSE.md": "ffmpeg licence\n"},
+            {"COPYING.GPLv3": GPL3_TEXT, "LICENSE.md": "ffmpeg licence\n"},
             location="https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz",
         )
         x264 = self.keg(
@@ -530,6 +531,11 @@ class GplComponentTests(MacosFixture):
         ):
             self.link_library(keg, name, name)
             image(self.app / "Contents" / "Frameworks" / name, name)
+        for program in libraries.FFMPEG_PROGRAMS:
+            image(ffmpeg / "bin" / program, program)
+            (self.brew / "bin").mkdir(parents=True, exist_ok=True)
+            (self.brew / "bin" / program).symlink_to(ffmpeg / "bin" / program)
+            image(self.app / "Contents" / "Resources" / "ffmpeg" / program, program)
 
     def components(self) -> dict[str, dict]:
         return {c["name"]: c for c in self.generate().sbom["components"]}
@@ -594,6 +600,81 @@ class GplComponentTests(MacosFixture):
         self.assertIn("x264 is loaded by FFmpeg's libavcodec", text)
         self.assertIn("x265 4.2 is distributed under the GPL-2.0-or-later", text)
         self.assertIn("gpl3 text", documents.notices)
+
+    def test_the_bundled_programs_are_listed_with_the_libraries_of_their_keg(self) -> None:
+        self.add_ffmpeg()
+        documents = self.generate()
+        ffmpeg = {c["name"]: c for c in documents.sbom["components"]}["ffmpeg"]
+        listed = [o["location"] for o in ffmpeg["evidence"]["occurrences"]]
+        self.assertEqual(
+            listed,
+            [
+                "Contents/Frameworks/libavcodec.62.dylib",
+                "Contents/Resources/ffmpeg/ffmpeg",
+                "Contents/Resources/ffmpeg/ffprobe",
+            ],
+        )
+        self.assertEqual(sbom.unaccounted_files(documents.sbom, self.app), [])
+        text = " ".join(documents.notices.split())
+        self.assertIn("programs ffmpeg and ffprobe listed for this entry", text)
+        self.assertIn("in Contents/Resources/ffmpeg", text)
+
+    def test_a_program_that_is_not_the_keg_s_is_a_problem(self) -> None:
+        self.add_ffmpeg()
+        image(self.app / "Contents" / "Resources" / "ffmpeg" / "ffprobe", "another build")
+        with self.assertRaisesRegex(
+            components.SbomError, "Resources/ffmpeg/ffprobe: no copy with the same Mach-O UUID"
+        ):
+            self.generate()
+
+    def test_the_package_states_its_licence_and_where_the_source_and_gpl_text_are(self) -> None:
+        self.add_ffmpeg()
+        notices = self.generate().notices
+        text = " ".join(notices.split())
+        self.assertIn("Licence of this package.", text)
+        self.assertIn(
+            f"stays under the BSD-3-Clause licence in its repository, {libraries.REPOSITORY_URL}.",
+            text,
+        )
+        self.assertIn(
+            "is distributed under the terms of the GNU General Public License, version 3", text
+        )
+        self.assertIn(
+            "loaded into the application's process: ffmpeg 8.1.2 (GPL-3.0-or-later), "
+            "x264 r3222 (GPL-2.0-or-later), x265 4.2 (GPL-2.0-or-later).",
+            text,
+        )
+        self.assertIn("reproduced in this file, in ffmpeg 8.1.2 (COPYING.GPLv3).", text)
+        self.assertIn("GroundZero 1.8 release is tagged at, together with the source archive", text)
+        self.assertLess(notices.index("Licence of this package."), notices.index("=" * 78))
+
+    def test_the_statement_leaves_out_what_is_not_loaded_under_the_gpl(self) -> None:
+        self.add_ffmpeg()
+        self.add_lzo()
+        gcc = self.keg(
+            "gcc", "15.2.0", "GPL-3.0-or-later WITH GCC-exception-3.1", {"COPYING3": "gcc\n"}
+        )
+        self.link_library(gcc, "libgcc_s.1.1.dylib", "gcc")
+        image(self.app / "Contents" / "Frameworks" / "libgcc_s.1.1.dylib", "gcc")
+        xz = self.keg("xz", "5.8.4", "0BSD AND GPL-2.0-or-later", {"COPYING": "xz\n"})
+        self.link_library(xz, "liblzma.5.dylib", "xz")
+        image(self.app / "Contents" / "Frameworks" / "liblzma.5.dylib", "xz")
+        text = " ".join(self.generate().notices.split())
+        statement = text.split("loaded into the application's process: ", 1)[1].split(
+            ". The full", 1
+        )[0]
+        self.assertNotIn("gcc", statement, "a runtime-exception licence is not GPL-only")
+        self.assertNotIn("xz", statement, "a library whose tools are GPL is not a GPL library")
+        self.assertNotIn("LZO", statement, "LZO is compiled into two separate programs")
+
+    def test_a_package_that_loads_no_gpl_library_has_no_statement(self) -> None:
+        self.assertNotIn("Licence of this package.", self.generate().notices)
+
+    def test_gpl_libraries_without_the_gpl_3_text_are_a_problem(self) -> None:
+        self.add_ffmpeg()
+        (self.brew / "Cellar" / "ffmpeg" / "8.1.2" / "COPYING.GPLv3").write_text("gpl3 text\n")
+        with self.assertRaisesRegex(components.SbomError, "no component carries its full text"):
+            self.generate()
 
     def test_x264_names_the_archive_of_its_revision_not_the_repository(self) -> None:
         self.add_ffmpeg()
@@ -848,6 +929,19 @@ class TableTests(unittest.TestCase):
             self.assertTrue(components.is_gpl(expression), expression)
         for expression in ("LGPL-2.1-or-later", "LGPL-3.0-only AND MIT", "BSD-3-Clause"):
             self.assertFalse(components.is_gpl(expression), expression)
+
+    def test_only_a_licence_that_is_the_gpl_throughout_is_told_from_a_mixed_one(self) -> None:
+        for expression in ("GPL-3.0-or-later", "GPL-2.0-only OR GPL-3.0-only", "(GPL-2.0-only)"):
+            self.assertTrue(components.is_only_gpl(expression), expression)
+        for expression in (
+            "0BSD AND GPL-2.0-or-later",
+            "(BSD-3-Clause OR GPL-2.0-only) AND MIT",
+            "GPL-3.0-or-later WITH GCC-exception-3.1",
+            "LGPL-2.1-or-later",
+            "MIT",
+            "",
+        ):
+            self.assertFalse(components.is_only_gpl(expression), expression)
 
     def test_no_qt_plugin_folder_of_the_table_is_one_the_release_leaves_out(self) -> None:
         for folder in libraries.QT_PLUGIN_FOLDERS:
