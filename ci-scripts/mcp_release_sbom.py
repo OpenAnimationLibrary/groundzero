@@ -66,6 +66,7 @@ from mcp_release_libraries import (
     application_component,
     mach_o_uuids,
     macos_scan,
+    package_statement,
     windows_scan,
 )
 
@@ -410,9 +411,10 @@ def generate(
     root = application_component(version, scan.own, problems)
     for component in (root, *components):
         check_component(component, problems)
+    statement = package_statement(platform, version, components, problems)
     problems.raise_any()
     stamp = timestamp or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return Documents(notices_text(root, components), cyclonedx(root, components, stamp))
+    return Documents(notices_text(root, components, statement), cyclonedx(root, components, stamp))
 
 
 def _all_components(
@@ -504,12 +506,15 @@ def _wrapped(note: str) -> str:
     return textwrap.fill(note, NOTICE_WIDTH, break_long_words=False, break_on_hyphens=False)
 
 
-def notices_text(root: Component, components: list[Component]) -> str:
+def notices_text(
+    root: Component, components: list[Component], statement: tuple[str, ...] = ()
+) -> str:
     """Return NOTICES: the application's licence and every component's, with their texts.
 
     Args:
         root: The application.
         components: Everything else the archive ships.
+        statement: Paragraphs about the licence of the package as a whole, which come first.
     """
     rule = "=" * 78
     parts = [
@@ -518,6 +523,7 @@ def notices_text(root: Component, components: list[Component]) -> str:
         "then reproduces the licence text it ships with.\n",
         "The same list, as a CycloneDX 1.5 bill of materials, is sbom.json.\n",
     ]
+    parts += [f"{_wrapped(paragraph)}\n" for paragraph in statement]
     for component in (root, *components):
         parts.append(f"{rule}\n{component.label}\nLicense: {component.license}")
         parts.append(f"Source: {component.source}")

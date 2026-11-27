@@ -530,6 +530,69 @@ def application_component(version: str, files: Iterable[str], problems: Problems
     )
 
 
+GPL3_MARKERS = ("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007")
+
+
+def gpl3_holder(components: Iterable[Component]) -> str | None:
+    """Return "name version (file)" for the first licence file that is the GPL-3.0's full text.
+
+    Args:
+        components: The components whose licence texts are searched.
+    """
+    for component in components:
+        for label, text in component.texts:
+            if all(marker in text for marker in GPL3_MARKERS):
+                return f"{component.label} ({label})"
+    return None
+
+
+def package_statement(
+    platform: str, version: str, components: Iterable[Component], problems: Problems
+) -> tuple[str, ...]:
+    """Return the paragraphs NOTICES opens with about the licence of the package as a whole.
+
+    The macOS package loads GPL libraries (FFmpeg, x264, x265) into the application's process, so
+    it is distributed under GPL-3.0 terms while the source in the repository stays BSD-3-Clause.
+    A package with no such library gets no statement. One that does must carry the GPL-3.0's
+    full text, which Homebrew's FFmpeg keg installs as COPYING.GPLv3.
+
+    Args:
+        platform: "macos" or "windows".
+        version: The version the packaged application reports.
+        components: Every third-party component of the package.
+        problems: Where a missing GPL-3.0 text is recorded.
+    """
+    items = list(components)
+    # A licence with an exception ("GPL-3.0-or-later WITH GCC-exception-3.1", the compiler's
+    # runtime libraries) lets other code link it without the GPL's terms.
+    loaded = [
+        c
+        for c in items
+        if c.linkage == "dynamic" and is_gpl(c.license) and "WITH" not in c.license.split()
+    ]
+    if platform != "macos" or not loaded:
+        return ()
+    holder = gpl3_holder(items)
+    if holder is None:
+        problems.add(
+            "the package loads GPL libraries and is distributed under the GPL-3.0, but no "
+            "component carries its full text. Fix: install FFmpeg's COPYING.GPLv3 with its keg"
+        )
+        holder = "a component below"
+    named = ", ".join(f"{c.label} ({c.license})" for c in loaded)
+    return (
+        "Licence of this package. The source code of GroundZero stays under the BSD-3-Clause "
+        f"licence in its repository, {REPOSITORY_URL}. This macOS package as a whole, the "
+        "application together with the libraries it loads, is distributed under the terms of "
+        "the GNU General Public License, version 3 (GPL-3.0), because GPL-licensed libraries are "
+        f"loaded into the application's process: {named}. The full text of the GPL-3.0 is "
+        f"reproduced in this file, in {holder}.",
+        f"The corresponding source of this package is the commit of {REPOSITORY_URL} that the "
+        f"GroundZero {version} release is tagged at, together with the source archive named "
+        "under Source in the entry of each third-party component below.",
+    )
+
+
 # --- macOS ----------------------------------------------------------------------------------
 
 
