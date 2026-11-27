@@ -1168,7 +1168,7 @@ void PumpTool::endBrush(bool accept) {
 
 //! Moves the opacity of the strokes within the brush radius toward the
 //! Opacity value, faster near the brush center. Opacity is a per-stroke value
-//! (see doc/pencil_opacity.md), so a stroke is touched when any part of it is
+//! (see doc/stroke_opacity.md), so a stroke is touched when any part of it is
 //! under the brush.
 void PumpTool::opacityBrushAt(const TPointD &pos, double moved) {
   TVectorImageP vi(getImage(true));
