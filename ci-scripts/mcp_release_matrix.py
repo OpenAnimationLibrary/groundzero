@@ -59,9 +59,9 @@ DIGEST_LENGTH = 64
 RUN_FIELDS = ("platform", "recorded", "reason", "build", "identity", "cases")
 BUILD_FIELDS = ("digest", "version", "archive", "archive_sha256", "executable_sha256")
 PARITY = (
-    ("Drawing", drawing, "doc/mcp_drawing_parity.md"),
-    ("Rig", rig, "doc/mcp_rig_parity.md"),
-    ("W7 production", w7, "doc/mcp_w7_parity.md"),
+    ("Drawing", drawing, "ci-scripts/mcp_drawing_matrix.py"),
+    ("Rig", rig, "ci-scripts/mcp_rig_matrix.py"),
+    ("W7 production", w7, "ci-scripts/mcp_w7_matrix.py"),
 )
 
 
@@ -118,7 +118,7 @@ def _parity_platform(
 def parity_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
     """The cells and latest run of the drawing, rig, W7 and FX matrices, per platform."""
     found = []
-    for name, module, document in PARITY:
+    for name, module, script in PARITY:
         pdata = module.load_data()
         cells: Counter[str] = Counter()
         for column in module.totals(pdata).values():
@@ -130,7 +130,7 @@ def parity_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
         found.append(
             {
                 "name": name,
-                "doc": document,
+                "script": script,
                 "rows": f"{len(pdata['rows'])} tool rows",
                 "cells": cells,
                 "platforms": platforms,
@@ -159,7 +159,7 @@ def _fx_parity(data: dict[str, Any]) -> dict[str, Any]:
         }
     return {
         "name": "FX render",
-        "doc": "doc/mcp_fx_render_matrix.md",
+        "script": "ci-scripts/mcp_fx_matrix.py",
         "rows": f"{len(types)} admitted types, {len(fdata['formats'])} formats, "
         f"{len(fdata['platforms'])} platforms",
         "cells": cells,

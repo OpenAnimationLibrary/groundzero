@@ -4,11 +4,10 @@
                             [--scratch DIR]
 
 Renders the admitted types through the worker of APP (see `mcp_fx_matrix_cases.py` for what a
-cell measures), stores the results as a new run of this platform in `mcp_fx_matrix.json` and
-regenerates `doc/mcp_fx_render_matrix.md`. It refuses in CI and without a reason of at least
-20 characters. `--only` stores a subset: the platform is then incomplete until a full run.
-`--scratch` names the folder the renders are kept in meanwhile (a short one in the temporary
-folder when it is not given).
+cell measures) and stores the results as a new run of this platform in `mcp_fx_matrix.json`. It
+refuses in CI and without a reason of at least 20 characters. `--only` stores a subset: the
+platform is then incomplete until a full run. `--scratch` names the folder the renders are kept in
+meanwhile (a short one in the temporary folder when it is not given).
 """
 
 from __future__ import annotations
@@ -21,14 +20,7 @@ import tempfile
 from pathlib import Path
 
 from mcp_acceptance import NativeAcceptance
-from mcp_fx_matrix import (
-    DATA_PATH,
-    DOCUMENT_PATH,
-    admitted_types,
-    document_of,
-    dump_data,
-    load_data,
-)
+from mcp_fx_matrix import DATA_PATH, admitted_types, dump_data, load_data
 from mcp_fx_matrix_cases import apply_run, measure
 from mcp_worker import short_scratch
 
@@ -72,7 +64,6 @@ def record(
     data = load_data()
     apply_run(data, results, identity, reason)
     DATA_PATH.write_text(dump_data(data), encoding="utf-8")
-    DOCUMENT_PATH.write_text(document_of(data, types), encoding="utf-8")
 
 
 def main() -> int:

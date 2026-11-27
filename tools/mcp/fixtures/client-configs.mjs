@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-/** The example paths the README's client configurations use, by role. */
+/** The example paths the client configurations use, by role. */
 export const placeholders = {
   cli: "/opt/groundzero-mcp/dist/cli.js",
   executable: "/opt/groundzero/bin/Groundzero",
@@ -8,27 +8,40 @@ export const placeholders = {
   inputRoot: "/work/reference",
 };
 
+/** The command a client starts, as `doctor` prints it when `node` is on the client's PATH. */
+export const exampleCommand = "node";
+
+/** The launch arguments of a configuration that sets every option the lines can carry. */
+export const exampleArguments = [
+  placeholders.cli,
+  "--executable",
+  placeholders.executable,
+  "--folder",
+  placeholders.workspace,
+  "--input-root",
+  placeholders.inputRoot,
+  "--toolsets",
+  "audio,rigging",
+];
+
 const SERVER_NAME = "groundzero";
 const PLACEHOLDER_PREFIXES = ["/opt/", "/work/"];
+const CLAUDE_PREFIX = ["claude", "mcp", "add", "--scope", "user", SERVER_NAME, "--"];
+const CODEX_PREFIX = ["codex", "mcp", "add", SERVER_NAME, "--"];
 
-function section(readme, marker, language) {
-  const pattern = new RegExp(`<!-- ${marker} -->\\n\`\`\`${language}\\n([\\s\\S]*?)\\n\`\`\``, "u");
-  const match = pattern.exec(readme);
-  assert(match?.[1], `README has no ${language} block after "<!-- ${marker} -->"`);
-  return match[1];
+function words(line, prefix) {
+  assert(!/['"\\]/u.test(line), `The line needs quoting, which this check does not model: ${line}`);
+  const tokens = line.trim().split(/\s+/u);
+  assert.deepEqual(tokens.slice(0, prefix.length), prefix, `Unexpected start of: ${line}`);
+  const [command, ...args] = tokens.slice(prefix.length);
+  assert(command, `The line names no command: ${line}`);
+  return { command, args };
 }
 
 function allowedKeys(entry, allowed, label) {
   for (const key of Object.keys(entry)) {
-    assert(allowed.includes(key), `${label} uses "${key}", which the README check does not model`);
+    assert(allowed.includes(key), `${label} uses "${key}", which the check does not model`);
   }
-}
-
-function claudeConfig(text) {
-  const entry = JSON.parse(text)?.mcpServers?.[SERVER_NAME];
-  assert(entry, `The Claude Code snippet must define mcpServers.${SERVER_NAME}`);
-  allowedKeys(entry, ["command", "args"], "The Claude Code snippet");
-  return { command: entry.command, args: entry.args };
 }
 
 function tomlAssignments(text) {
@@ -48,7 +61,7 @@ function tomlAssignments(text) {
       value = "";
     }
   }
-  assert.equal(value, "", "Unterminated array in the Codex snippet");
+  assert.equal(value, "", "Unterminated array in the Codex block");
   return assignments;
 }
 
@@ -57,7 +70,7 @@ function codexConfig(text) {
   allowedKeys(
     Object.fromEntries(assignments),
     ["command", "args", "startup_timeout_sec", "tool_timeout_sec"],
-    "Codex",
+    "The Codex block",
   );
   return {
     command: assignments.get("command"),
@@ -67,32 +80,33 @@ function codexConfig(text) {
   };
 }
 
-/** Extract the client configurations and shell commands the README documents.
+/** Read the lines `doctor` and the Live Automation panel print for each client.
  *
  * Args:
- *   readme: The text of `tools/mcp/README.md`.
+ *   lines: The `claude` and `codex` shell lines and the `codexToml` block.
  * Returns:
- *   For each client its launch command and arguments with the README's example paths, the
- *   raw snippet text, and the `claude mcp add` or `codex mcp add` command line.
+ *   For each client its launch command and arguments and the lines it was read from. Claude
+ *   Code's `text` is the project `.mcp.json` that starts the same server.
  */
-export function documentedClients(readme) {
-  const claudeText = section(readme, "client-config: claude", "json");
-  const codexText = section(readme, "client-config: codex", "toml");
+export function printedClients(lines) {
+  const claude = words(lines.claude, CLAUDE_PREFIX);
+  const codex = words(lines.codex, CODEX_PREFIX);
   return {
     claude: {
-      ...claudeConfig(claudeText),
-      text: claudeText,
-      addCommand: section(readme, "client-command: claude", "sh"),
+      ...claude,
+      addCommand: lines.claude,
+      text: JSON.stringify({ mcpServers: { [SERVER_NAME]: claude } }, null, 2),
     },
     codex: {
-      ...codexConfig(codexText),
-      text: codexText,
-      addCommand: section(readme, "client-command: codex", "sh"),
+      ...codexConfig(lines.codexToml),
+      addCommand: lines.codex,
+      addWords: codex,
+      text: lines.codexToml,
     },
   };
 }
 
-/** Replace the README's example paths in text, for example a whole configuration file. */
+/** Replace the example paths in text, for example a whole configuration file. */
 export function substituteText(text, paths) {
   let result = text;
   for (const [role, example] of Object.entries(placeholders)) {
@@ -105,7 +119,7 @@ export function substituteText(text, paths) {
   return result;
 }
 
-/** Replace the README's example paths in launch arguments and refuse any left over. */
+/** Replace the example paths in launch arguments and refuse any left over. */
 export function substituteArguments(args, paths) {
   const byExample = new Map(
     Object.entries(placeholders).map(([role, path]) => [path, paths[role]]),
@@ -113,7 +127,7 @@ export function substituteArguments(args, paths) {
   return args.map((arg) => {
     assert(
       byExample.has(arg) || !PLACEHOLDER_PREFIXES.some((prefix) => arg.startsWith(prefix)),
-      `Unknown example path in the README: ${arg}`,
+      `Unknown example path: ${arg}`,
     );
     return byExample.get(arg) ?? arg;
   });

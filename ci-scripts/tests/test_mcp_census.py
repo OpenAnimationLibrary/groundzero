@@ -16,12 +16,6 @@ import mcp_census as census_check
 from mcp_census_text import render_document
 
 
-def committed() -> tuple[dict[str, Any], str]:
-    census = census_check.load_census()
-    readme = census_check.README_PATH.read_text(encoding="utf-8")
-    return census, readme
-
-
 def fake_catalog(census: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Build the worker answers that agree with the census, evidence included."""
     tools: dict[str, dict[str, Any]] = {}
@@ -61,14 +55,14 @@ def fake_catalog(census: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
 
 class CensusFailureCases(unittest.TestCase):
     def setUp(self) -> None:
-        self.census, self.readme = committed()
+        self.census = census_check.load_census()
         self.capabilities, self.fx_catalog = fake_catalog(self.census)
 
     def live(self) -> list[str]:
-        return census_check.check_live(self.census, self.capabilities, self.fx_catalog, self.readme)
+        return census_check.check_live(self.census, self.capabilities, self.fx_catalog)
 
     def static(self) -> list[str]:
-        return census_check.static_problems(self.census, self.readme)
+        return census_check.static_problems(self.census)
 
     def assert_reports(self, problems: list[str], fragment: str) -> None:
         self.assertTrue(
@@ -117,21 +111,11 @@ class CensusFailureCases(unittest.TestCase):
         self.assertIn("ci-scripts/mcp_census.json", message)
         self.assertIn('"tools": ["scene.invented"]', message)
 
-    def test_a_checkout_without_a_readme_skips_only_the_readme_comparison(self) -> None:
-        self.assertEqual(
-            census_check.check_live(self.census, self.capabilities, self.fx_catalog, None), []
-        )
-        self.capabilities["tools"].pop()
-        problems = census_check.check_live(self.census, self.capabilities, self.fx_catalog, None)
-        self.assert_reports(problems, "in the census but not in the catalog")
-
     def test_census_tool_missing_from_the_catalog_fails(self) -> None:
         self.capabilities["tools"] = [
             tool for tool in self.capabilities["tools"] if tool["name"] != "scene.summary"
         ]
-        problems = self.live()
-        self.assert_reports(problems, "scene.summary: in the census but not in the catalog")
-        self.assert_reports(problems, "README names tool scene.summary, which the catalog lacks")
+        self.assert_reports(self.live(), "scene.summary: in the census but not in the catalog")
 
     def test_catalog_toolset_or_write_flag_drift_fails(self) -> None:
         tool = next(t for t in self.capabilities["tools"] if t["name"] == "scene.create")
@@ -146,42 +130,6 @@ class CensusFailureCases(unittest.TestCase):
             t for t in self.capabilities["toolsets"] if t["name"] != "audio"
         ]
         self.assert_reports(self.live(), "toolset audio: in the census but not in the catalog")
-
-    def test_readme_tool_the_census_lacks_fails(self) -> None:
-        self.readme += "\nUse `scene.invented` to do it.\n"
-        self.assert_reports(self.static(), "README names tool scene.invented")
-        self.assert_reports(self.live(), "README names tool scene.invented")
-
-    def test_readme_tool_of_an_unknown_family_fails(self) -> None:
-        self.readme += "\nUse `ghost.thing` to do it.\n"
-        self.assert_reports(self.static(), "README names tool ghost.thing")
-
-    def test_readme_omitting_a_catalog_tool_fails(self) -> None:
-        self.readme = re.sub(r"`palette\.page\.move`,\s+", "", self.readme)
-        self.assertNotIn("`palette.page.move`", self.readme)
-        self.assert_reports(self.static(), "README omits tool palette.page.move")
-        self.assert_reports(self.live(), "README omits tool palette.page.move")
-
-    def test_readme_toolset_the_catalog_lacks_fails(self) -> None:
-        self.readme += "\nEnable the `ghost` toolset first.\n"
-        self.assert_reports(self.static(), "README names toolset ghost")
-        self.assert_reports(self.live(), "README names toolset ghost")
-
-    def test_readme_toolsets_flag_the_catalog_lacks_fails(self) -> None:
-        self.readme += "\nLaunch with `--toolsets audio,ghost`.\n"
-        self.assert_reports(self.static(), "README names toolset ghost")
-
-    def test_readme_file_format_the_census_lacks_fails(self) -> None:
-        self.readme += "\nRender can also write HDR files.\n"
-        self.assert_reports(self.static(), "README names file format HDR")
-
-    def test_readme_format_literal_the_census_lacks_fails(self) -> None:
-        self.readme += '\nPass `format: "webm"` to render.submit.\n'
-        self.assert_reports(self.static(), "README names file format WEBM")
-
-    def test_readme_extension_the_census_lacks_fails(self) -> None:
-        self.readme += "\nWrites a `.mkv` file.\n"
-        self.assert_reports(self.static(), "README names file format MKV")
 
     def test_format_the_catalog_does_not_show_fails(self) -> None:
         tool = next(t for t in self.capabilities["tools"] if t["name"] == "render.submit")
@@ -297,12 +245,6 @@ class CensusFailureCases(unittest.TestCase):
         missing = [name for name in self.census["tools"] if f"`{name}`" not in document]
         self.assertEqual(missing, [])
 
-    def test_stale_readme_index_fails(self) -> None:
-        self.readme = self.readme.replace(
-            "`toolsets.disable`, `toolsets.enable`", "`toolsets.enable`, `toolsets.disable`"
-        )
-        self.assert_reports(self.static(), "README tool index is stale")
-
     def test_adapter_and_live_tools_must_match_their_sources(self) -> None:
         self.census["tools"]["toolsets.invented"] = {
             "origin": "adapter",
@@ -315,17 +257,29 @@ class CensusFailureCases(unittest.TestCase):
         self.assert_reports(problems, "toolsets.invented: in the census but not in toolsets.ts")
         self.assert_reports(problems, "live.receipt: in live-protocol.ts but not in the census")
 
-    def test_numeric_claims_must_match(self) -> None:
-        builtins = self.census["claims"]["fx_builtins"]
-        self.readme = self.readme.replace(
-            f"admits {builtins} builtins", f"admits {builtins - 1} builtins"
-        )
-        self.assert_reports(self.static(), "README FX profile or builtin count differs")
+    def test_claims_must_match_the_sources_that_set_them(self) -> None:
         claimed = self.census["claims"]["protocol_version"]
-        self.readme = self.readme.replace(
-            f"protocol version {claimed}", f"protocol version {claimed + 1}"
-        )
-        self.assert_reports(self.static(), "README protocol version differs")
+        self.census["claims"]["protocol_version"] = claimed + 1
+        self.census["claims"]["fx_profile"] = "builtin-2d-v0"
+        problems = self.static()
+        self.assert_reports(problems, "native protocol version: toonz/sources/toonz/automation_dis")
+        self.assert_reports(problems, f"says {claimed}, the census claims {claimed + 1}")
+        self.assert_reports(problems, "adapter protocol version: tools/mcp/src/server.ts says")
+        self.assert_reports(problems, "FX profile name: toonz/sources/toonz/automation_fx_prof")
+
+    def test_a_source_that_no_longer_sets_a_claim_in_the_form_read_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            for relative in (
+                "toonz/sources/toonz/automation_dispatch.cpp",
+                "tools/mcp/src/server.ts",
+                "toonz/sources/toonz/automation_fx_profile.cpp",
+            ):
+                path = Path(root) / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("// the claim moved\n", encoding="utf-8")
+            problems = census_check.check_claims(self.census, Path(root))
+        self.assertEqual(len(problems), 3)
+        self.assert_reports(problems, "no longer sets it in the form the check reads")
 
     def test_catalog_claims_must_match(self) -> None:
         self.fx_catalog["effects"].pop()

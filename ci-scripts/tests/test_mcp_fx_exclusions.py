@@ -29,7 +29,6 @@ class ExclusionsTest(unittest.TestCase):
         self.rows = [dict(row) for row in ROWS]
         self.write_tree(admitted=["STD_newFx"], registered=["newFx", "oldFx"])
         self.write_rows()
-        exclusions.check(self.root, write=True)
 
     def put(self, relative: Path | str, text: str) -> None:
         path = self.root / relative
@@ -68,7 +67,7 @@ class ExclusionsTest(unittest.TestCase):
 
     def problems(self) -> str:
         self.write_rows()
-        return "\n".join(exclusions.check(self.root, write=False))
+        return "\n".join(exclusions.check(self.root))
 
     def test_a_complete_tree_passes(self) -> None:
         self.assertEqual(self.problems(), "")
@@ -117,14 +116,18 @@ class ExclusionsTest(unittest.TestCase):
         self.put("ci-scripts/mcp_census.json", json.dumps({"claims": {"fx_builtins": 2}}))
         self.assertIn("census fx_builtins is 2; the profile table has 1 rows", self.problems())
 
-    def test_a_stale_document_fails(self) -> None:
-        self.put("doc/mcp_fx_exclusions.md", "edited by hand\n")
-        self.assertIn("is out of date", self.problems())
-
-    def test_the_document_names_every_decision(self) -> None:
-        text = (self.root / "doc/mcp_fx_exclusions.md").read_text(encoding="utf-8")
+    def test_the_document_is_written_where_asked_and_names_every_decision(self) -> None:
+        document = self.root / "elsewhere" / "exclusions.md"
+        document.parent.mkdir()
+        self.write_rows()
+        self.assertEqual(exclusions.check(self.root, document), [])
+        text = document.read_text(encoding="utf-8")
         for expected in ("`STD_newFx`", "`STD_oldFx`", "Slow.", "## Excluded (1)"):
             self.assertIn(expected, text)
+
+    def test_no_document_is_written_unless_asked(self) -> None:
+        self.assertEqual(self.problems(), "")
+        self.assertFalse((self.root / "doc").exists())
 
 
 if __name__ == "__main__":

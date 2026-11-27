@@ -91,7 +91,7 @@ def scene_usage_and_dependencies(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def scene_cell_limit_suppresses_unused_claims(case: NativeAcceptance) -> None:
-    """Stop a real long exposure at the cell budget without certifying unused cast.
+    """Stop a real long exposure at the cell budget without claiming unused cast.
 
     Args:
         case: A fresh real-worker acceptance fixture.

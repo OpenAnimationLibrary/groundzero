@@ -8,7 +8,7 @@ APP is the OpenToonz application bundle (or its executable) that ran the cases. 
 raw worker) and one with `--client sdk` (through the adapter). The run stores the identity that
 APP's worker reports through `runtime.inspect` and `render.capabilities` (build, operating
 system, Qt, graphics backend, fonts and codec) and which cases passed, failed or were skipped in
-each mode, then regenerates `doc/mcp_drawing_parity.md`. It refuses in CI and without a reason.
+each mode. It refuses in CI and without a reason.
 A `--journey live=REPORT.json` (the report of `mcp_live.py` for the same build) records that the
 native live-editor cases the matrix cites passed; see `mcp_drawing_matrix_journeys.py`.
 `--scratch` names the folder the worker's files go in (a short one in the temporary folder when
@@ -26,7 +26,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-import mcp_census
 import mcp_drawing_matrix as matrix
 import mcp_drawing_matrix_journeys as journeys
 from mcp_worker import Worker, short_scratch
@@ -122,7 +121,7 @@ def record(
     journey_specs: list[str] | None = None,
     scratch: Path | None = None,
 ) -> str:
-    """Store a run as the latest of this platform and regenerate the document."""
+    """Store a run as the latest of this platform."""
     if os.environ.get("CI"):
         raise SystemExit("the matrix is never recorded in CI; run this by hand")
     if len(reason.strip()) < MINIMUM_REASON:
@@ -130,7 +129,7 @@ def record(
     platform = PLATFORMS[sys.platform]
     proofs = [json.loads(path.read_text(encoding="utf-8")) for path in proof_paths]
     clients = clients_of(proofs)
-    data, census = matrix.load_data(), mcp_census.load_census()
+    data = matrix.load_data()
     stamp = time.strftime("%Y%m%d-%H%M%S")
     name = f"{platform}-{stamp}"
     data["runs"][name] = {
@@ -144,7 +143,6 @@ def record(
         data["runs"][name]["journeys"] = journeys_of(journey_specs)
     data["platforms"][platform]["latest_run"] = name
     matrix.DATA_PATH.write_text(matrix.dump_data(data), encoding="utf-8")
-    matrix.DOCUMENT_PATH.write_text(matrix.document_of(data, census), encoding="utf-8")
     return name
 
 

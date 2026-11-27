@@ -1,8 +1,8 @@
-"""Generate and check the MCP capability census against the tool catalog, README and tests.
+"""Generate and check the MCP capability census against the tool catalog, sources and tests.
 
 The census data file lists every artist outcome with its classification, the tools that deliver
 it and a disposition. Each tool's tests are derived from the repository sources on every load
-and are not stored. `--update` rewrites the tool and toolset fields and the README tool index;
+and are not stored. `--update` rewrites the tool and toolset fields;
 `--document PATH` writes the census document, which is not kept in the repository. The default
 check needs no worker; `--executable` adds the comparison with the live catalog.
 """
@@ -22,17 +22,12 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from mcp_census_text import (
-    render_document,
-    render_readme_index,
-    replace_region,
-)
+from mcp_census_text import render_document
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "ci-scripts"
 CENSUS_PATH = SCRIPTS / "mcp_census.json"
 CENSUS_RELATIVE = "ci-scripts/mcp_census.json"
-README_PATH = ROOT / "tools" / "mcp" / "README.md"
 NATIVE_TESTS = ROOT / "toonz" / "sources" / "toonz" / "tests"
 ADAPTER_SOURCES = ROOT / "tools" / "mcp" / "src"
 ACCEPTANCE = "ci-scripts/mcp_acceptance.py"
@@ -77,18 +72,7 @@ ORIGINS = ("worker", "adapter", "live_bridge")
 # extras are "optional": built only if the owner asks.
 MILESTONE = re.compile(r"^W[0-8]$")
 OPTIONAL_MILESTONE = "optional"
-UNSUPPORTED_FORMAT_TOKENS = frozenset(
-    "TIF TIFF JPG JPEG GIF BMP TGA EXR HDR MOV AVI WEBM MKV MP3 FLAC OGG PSD PDF SVG XDTS SXF OCA "
-    "GLB GLTF TLV WEBP".split()
-)
 TEST_CAPS = {"acceptance": 4, "matrix": 1, "native": 2, "adapter": 1, "script": 1}
-TOOL_NAME = re.compile(r"`([a-z][a-z_]*(?:\.[a-z_]+)+)`")
-TOOLSET_PROSE = re.compile(r"`([a-z][a-z0-9-]*)` toolset")
-TOOLSET_FLAG = re.compile(r"--toolsets\s+([a-z][a-z0-9,-]*)")
-FORMAT_LITERAL = re.compile(r'format:\s*"([a-z0-9_]+)"')
-EXTENSION = re.compile(r"`\.([a-z0-9]+)`")
-FILE_SUFFIXES = frozenset({"json", "xml", "exe", "md", "ts", "js", "py"})
-UPPERCASE = re.compile(r"\b[A-Z][A-Z0-9]{2,}\b")
 
 
 def load_census(path: Path = CENSUS_PATH) -> dict[str, Any]:
@@ -354,102 +338,50 @@ def check_adapter_sources(census: dict[str, Any], root: Path = ROOT) -> list[str
     return problems
 
 
-def _readme_tool_mentions(census: dict[str, Any], readme: str) -> set[str]:
-    suffixes = _format_tokens(census) | {t.lower() for t in UNSUPPORTED_FORMAT_TOKENS}
-    suffixes |= FILE_SUFFIXES
-    ignored = set(census["non_tool_tokens"])
-    return {
-        token
-        for token in TOOL_NAME.findall(readme)
-        if token.rsplit(".", 1)[-1] not in suffixes and token not in ignored
-    }
+NATIVE_PROTOCOL = re.compile(r'\{"protocol_version",\s*(\d+)\}')
+ADAPTER_PROTOCOL = re.compile(r'\["protocol_version"\]\s*!==\s*(\d+)')
+FX_PROFILE_NAME = re.compile(
+    r'QString\s+automationFxProfileName\(\)\s*\{\s*return\s+"([^"]+)";\s*\}'
+)
 
 
-def _format_tokens(census: dict[str, Any]) -> set[str]:
-    return {token.lower() for entry in census["formats"] for token in entry["tokens"]}
+def _source_claim(root: Path, relative: str, pattern: re.Pattern[str]) -> str | None:
+    found = pattern.search((root / relative).read_text(encoding="utf-8"))
+    return found.group(1) if found else None
 
 
-def readme_toolsets(readme: str) -> set[str]:
-    """Return every toolset the README names."""
-    names = set(TOOLSET_PROSE.findall(readme))
-    for flag in TOOLSET_FLAG.findall(readme):
-        names.update(name for name in flag.split(",") if name and name != "all")
-    return names
+def check_claims(census: dict[str, Any], root: Path = ROOT) -> list[str]:
+    """Compare the census's protocol version and FX profile name with the sources that set them.
 
-
-def readme_format_tokens(census: dict[str, Any], readme: str) -> set[str]:
-    """Return the file-format tokens the README claims, in upper case."""
-    known = {token.upper() for entry in census["formats"] for token in entry["tokens"]}
-    universe = known | UNSUPPORTED_FORMAT_TOKENS
-    found = {word for word in UPPERCASE.findall(readme) if word in universe}
-    for literal in FORMAT_LITERAL.findall(readme):
-        found.update(token for token in _literal_tokens(census, literal) if token in universe)
-    for extension in EXTENSION.findall(readme):
-        found.update({extension.upper()} & universe)
-    for token in TOOL_NAME.findall(readme):
-        found.update({token.rsplit(".", 1)[-1].upper()} & universe)
-    return found
-
-
-def _literal_tokens(census: dict[str, Any], literal: str) -> set[str]:
-    tokens = {literal.upper()}
-    for entry in census["formats"]:
-        if literal == entry["id"]:
-            tokens.update(token.upper() for token in entry["tokens"])
-    return tokens
-
-
-def check_readme(census: dict[str, Any], readme: str) -> list[str]:
-    """Compare README claims with the census, which the live check ties to the catalog."""
-    problems: list[str] = []
-    tools = set(census["tools"])
-    mentioned = _readme_tool_mentions(census, readme)
-    problems.extend(
-        f"README names tool {name}, which the census lacks" for name in sorted(mentioned - tools)
-    )
-    problems.extend(f"README omits tool {name}" for name in sorted(tools - mentioned))
-    toolsets = {
-        entry["toolset"] for entry in census["tools"].values() if entry["origin"] == "worker"
-    }
-    problems.extend(
-        f"README names toolset {name}, which the census lacks"
-        for name in sorted(readme_toolsets(readme) - toolsets)
-    )
-    claimed = readme_format_tokens(census, readme)
-    known = {token.upper() for entry in census["formats"] for token in entry["tokens"]}
-    problems.extend(
-        f"README names file format {name}, which the census lacks"
-        for name in sorted(claimed - known)
-    )
-    return problems
-
-
-def check_numeric_claims(census: dict[str, Any], readme: str, root: Path = ROOT) -> list[str]:
-    """Compare the README's protocol, tool-limit and FX profile claims with their sources."""
-    problems: list[str] = []
+    The count of admitted FX types is compared with the profile table and its constant by
+    `mcp_fx_exclusions.py`, and every claim is compared with the live catalog by `check_live`.
+    """
     claims = census["claims"]
-    protocol = re.search(r"native automation protocol version (\d+)", readme)
-    if protocol is None or int(protocol.group(1)) != claims["protocol_version"]:
-        problems.append("README protocol version differs from the census")
-    limit = re.search(r"at most (\d+) native tools", readme)
-    source = (root / "tools/mcp/src/toolsets.ts").read_text(encoding="utf-8")
-    exposed = re.search(r"MAX_EXPOSED_TOOLS = (\d+)", source)
-    if limit is None or exposed is None or limit.group(1) != exposed.group(1):
-        problems.append("README exposed-tool limit differs from the adapter source")
-    fx = re.search(r"profile `([a-z0-9-]+)`, admits (\d+) builtins", readme)
-    if fx is None or (fx.group(1), int(fx.group(2))) != (
-        claims["fx_profile"],
-        claims["fx_builtins"],
-    ):
-        problems.append("README FX profile or builtin count differs from the census")
+    sources = {
+        "native protocol version": (
+            "toonz/sources/toonz/automation_dispatch.cpp",
+            NATIVE_PROTOCOL,
+            str(claims["protocol_version"]),
+        ),
+        "adapter protocol version": (
+            "tools/mcp/src/server.ts",
+            ADAPTER_PROTOCOL,
+            str(claims["protocol_version"]),
+        ),
+        "FX profile name": (
+            "toonz/sources/toonz/automation_fx_profile.cpp",
+            FX_PROFILE_NAME,
+            claims["fx_profile"],
+        ),
+    }
+    problems = []
+    for label, (relative, pattern, claimed) in sources.items():
+        actual = _source_claim(root, relative, pattern)
+        if actual is None:
+            problems.append(f"{label}: {relative} no longer sets it in the form the check reads")
+        elif actual != claimed:
+            problems.append(f"{label}: {relative} says {actual}, the census claims {claimed}")
     return problems
-
-
-def check_readme_index(census: dict[str, Any], readme: str) -> list[str]:
-    """Require the README tool index to match the census."""
-    if replace_region(readme, render_readme_index(census)) != readme:
-        return ["README tool index is stale; run mcp_census.py --update"]
-    return []
 
 
 def report(
@@ -521,19 +453,13 @@ def format_report(counts: dict[str, Any], revision: str = "not given") -> str:
     )
 
 
-def static_problems(
-    census: dict[str, Any],
-    readme: str,
-    root: Path = ROOT,
-) -> list[str]:
+def static_problems(census: dict[str, Any], root: Path = ROOT) -> list[str]:
     """Run every check that needs no worker."""
     problems = check_outcomes(census)
     problems += check_tests(census, root)
     problems += check_sources(census, root)
     problems += check_adapter_sources(census, root)
-    problems += check_readme(census, readme)
-    problems += check_numeric_claims(census, readme, root)
-    problems += check_readme_index(census, readme)
+    problems += check_claims(census, root)
     return problems
 
 
@@ -556,16 +482,13 @@ def check_live(
     census: dict[str, Any],
     capabilities: dict[str, Any],
     fx_catalog: dict[str, Any],
-    readme: str | None,
 ) -> list[str]:
-    """Compare the census and README with the catalog a worker reports.
+    """Compare the census with the catalog a worker reports.
 
     Args:
         census: The census data.
         capabilities: The worker's `automation.capabilities` result.
         fx_catalog: The worker's `fx.catalog` result.
-        readme: The README text, or None where the checkout has no README; the README
-            comparisons are then left to the static check.
     Returns:
         One message per difference.
     """
@@ -584,9 +507,7 @@ def check_live(
     ]
     for name in sorted(set(tools) & set(listed)):
         problems.extend(_tool_problems(name, tools[name], listed[name]))
-    problems += _toolset_problems(census, capabilities, readme or "")
-    if readme is not None:
-        problems += _readme_catalog_problems(census, tools, readme)
+    problems += _toolset_problems(census, capabilities)
     for entry in census["formats"]:
         if entry["state"] == "supported" and (message := _evidence_problem(entry, tools)):
             problems.append(message)
@@ -604,25 +525,7 @@ def _tool_problems(name: str, tool: dict[str, Any], entry: dict[str, Any]) -> li
     return problems
 
 
-def _readme_catalog_problems(
-    census: dict[str, Any], tools: dict[str, dict[str, Any]], readme: str
-) -> list[str]:
-    outside = {name for name, entry in census["tools"].items() if entry["origin"] != "worker"}
-    mentioned = _readme_tool_mentions(census, readme)
-    problems = [
-        f"README names tool {name}, which the catalog lacks"
-        for name in sorted(mentioned - set(tools) - outside)
-    ]
-    problems += [
-        f"README omits tool {name}, which the catalog has"
-        for name in sorted(set(tools) - mentioned)
-    ]
-    return problems
-
-
-def _toolset_problems(
-    census: dict[str, Any], capabilities: dict[str, Any], readme: str
-) -> list[str]:
+def _toolset_problems(census: dict[str, Any], capabilities: dict[str, Any]) -> list[str]:
     catalog = {toolset["name"] for toolset in capabilities["toolsets"]}
     listed = {entry["toolset"] for entry in census["tools"].values() if entry["origin"] == "worker"}
     problems = [
@@ -630,10 +533,6 @@ def _toolset_problems(
     ]
     problems += [
         f"toolset {name}: in the census but not in the catalog" for name in sorted(listed - catalog)
-    ]
-    problems += [
-        f"README names toolset {name}, which the catalog lacks"
-        for name in sorted(readme_toolsets(readme) - catalog)
     ]
     return problems
 
@@ -865,18 +764,16 @@ def fetch_catalog(executable: Path) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def update(census: dict[str, Any], capabilities: dict[str, Any] | None) -> None:
-    """Rewrite the census data file and the README tool index."""
+    """Rewrite the census data file."""
     refresh_tools(census, capabilities)
     CENSUS_PATH.write_text(dump_census(census), encoding="utf-8")
-    readme = README_PATH.read_text(encoding="utf-8")
-    README_PATH.write_text(replace_region(readme, render_readme_index(census)), encoding="utf-8")
 
 
 def main() -> int:
     """Check the census, optionally against a live worker, or rewrite its derived files."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", type=Path, help="Compare with this worker's catalog")
-    parser.add_argument("--update", action="store_true", help="Rewrite derived files")
+    parser.add_argument("--update", action="store_true", help="Rewrite the tool fields")
     parser.add_argument(
         "--executed",
         type=Path,
@@ -890,12 +787,11 @@ def main() -> int:
     if args.update:
         update(census, catalog[0] if catalog else None)
         census = load_census()
-    readme = README_PATH.read_text(encoding="utf-8")
-    problems = static_problems(census, readme)
+    problems = static_problems(census)
     if args.document:
         args.document.write_text(render_document(census, report(census)), encoding="utf-8")
     if catalog:
-        problems += check_live(census, catalog[0], catalog[1], readme)
+        problems += check_live(census, catalog[0], catalog[1])
     passed = passed_tests(args.executed) if args.executed else None
     print(format_report(report(census, passed=passed), source_revision()))
     for problem in problems:

@@ -70,7 +70,7 @@ QJsonObject limits(int levels) {
 QJsonArray exclusions(bool readOnly) {
   QJsonArray excluded{"manifest_expansion", "sidecar_discovery",
                       "image_loading",      "unused_style_scan",
-                      "codec_probe",        "compatibility_certification"};
+                      "codec_probe",        "compatibility_check"};
   if (readOnly) excluded.prepend("nested_sheet_expansion");
   return excluded;
 }

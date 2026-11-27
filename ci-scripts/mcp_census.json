@@ -14,45 +14,6 @@
    "Windows"
   ]
  },
- "non_tool_tokens": [
-  "authority.lipsync_tools",
-  "brush_raster.txt",
-  "brush_toonzraster.txt",
-  "brush_vector.txt",
-  "com.apple.quarantine",
-  "details.blockers",
-  "details.cause",
-  "details.cause_code",
-  "details.check",
-  "details.job_id",
-  "details.missing",
-  "details.native_binding",
-  "details.next",
-  "details.owner_tool",
-  "details.path",
-  "details.plan_digest",
-  "details.probe_endings",
-  "details.reason",
-  "details.releasable",
-  "details.required_gap_tolerance_centi",
-  "details.scope",
-  "details.slice",
-  "details.stage",
-  "details.status",
-  "details.toolset",
-  "dialog.txt",
-  "effective.color.output.display_lut",
-  "expression.references",
-  "failure.cause",
-  "failure.code",
-  "formats.admitted",
-  "inputs.source_fingerprint",
-  "movie.audio",
-  "outputs.directory",
-  "recovery.ini",
-  "session.lock",
-  "termination.forced_processes"
- ],
  "formats": [
   {
    "id": "png",
@@ -4679,7 +4640,7 @@
    "tools": [],
    "disposition": {
     "kind": "unsupported",
-    "reason": "Each registered type that is not admitted is excluded, deferred, dropped by the owner or internal, with its reason in doc/mcp_fx_exclusions.md; mcp_fx_exclusions.py fails when one has no row."
+    "reason": "Each registered type that is not admitted is excluded, deferred, dropped by the owner or internal, with its reason in ci-scripts/mcp_fx_exclusions.json; mcp_fx_exclusions.py fails when one has no row."
    }
   },
   {
@@ -4767,7 +4728,7 @@
    "tools": [],
    "disposition": {
     "kind": "unsupported",
-    "reason": "The owner dropped 3D on 2026-11-21: contracts/w8-3d is not built, FXR-17 and FXR-18 are out of scope, and the six 3D types are listed in doc/mcp_fx_exclusions.md. High-precision colour and LUT semantics are fx.color_luts_and_aov."
+    "reason": "The owner dropped 3D on 2026-11-21: contracts/w8-3d is not built, FXR-17 and FXR-18 are out of scope, and the six 3D types are listed in ci-scripts/mcp_fx_exclusions.json. High-precision colour and LUT semantics are fx.color_luts_and_aov."
    }
   },
   {

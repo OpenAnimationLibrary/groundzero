@@ -48,6 +48,10 @@ denominators and are counted for the release only when their latest run was made
 as the release run.
 """
 
+CLIENT_LINE = (
+    "Works with MCP clients such as Claude Code and Codex. Tested with the reference MCP client."
+)
+
 STATE_ORDER = states.STATES
 
 
@@ -251,7 +255,8 @@ def parity_section(model: dict[str, Any]) -> list[str]:
     lines = ["## Parity matrices by domain", ""]
     for row in model["parity"]:
         cells = ", ".join(f"{count} {status}" for status, count in sorted(row["cells"].items()))
-        lines += [f"### {row['name']}", "", f"Document `{row['doc']}`; {row['rows']}; {cells}.", ""]
+        written = f"Written by `{row['script']} --document`; {row['rows']}; {cells}."
+        lines += [f"### {row['name']}", "", written, ""]
         body = []
         for platform in model["platforms"]:
             found = row["platforms"][platform]
@@ -353,6 +358,7 @@ def render_document(model: dict[str, Any]) -> str:
     """The generated document for a derived model."""
     parts = [
         [HEADER],
+        ["## Clients", "", CLIENT_LINE, ""],
         [READING],
         platforms_section(model),
         denominators_section(model),

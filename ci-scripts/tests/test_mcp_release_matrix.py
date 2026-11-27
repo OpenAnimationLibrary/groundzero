@@ -391,8 +391,12 @@ class RunRecordTest(unittest.TestCase):
             ):
                 status = matrix.main()
             self.assertEqual(status, 0)
-            self.assertTrue(
-                path.read_text(encoding="utf-8").startswith("# Release capability matrix")
+            written = path.read_text(encoding="utf-8")
+            self.assertTrue(written.startswith("# Release capability matrix"))
+            self.assertIn(
+                "Works with MCP clients such as Claude Code and Codex. "
+                "Tested with the reference MCP client.",
+                written,
             )
             self.assertEqual([item.name for item in Path(folder).iterdir()], ["matrix.md"])
 
