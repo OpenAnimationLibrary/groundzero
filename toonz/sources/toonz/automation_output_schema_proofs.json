@@ -3293,7 +3293,11 @@
       "warning",
       "width",
       "x",
-      "y"
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
     ]
   },
   "job.status": {
