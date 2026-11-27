@@ -31,14 +31,17 @@ class TTileSetFullColor;
 
 namespace FullColorEraser {
 
-//! What the tool read from its options at every event.
+//! What the tool read from its options at the press.
 struct Settings {
-  int size       = 5;        //!< the Size option, in pixels
-  double opacity = 100;      //!< the Opacity option, in percent
+  int size        = 5;       //!< the Size option, in pixels
+  double hardness = 100;     //!< the Hardness option, in percent
+  double opacity  = 100;     //!< the Opacity option, in percent
   QRadialGradient brushPad;  //!< made of Size and Hardness
 };
 
-//! The Normal mode: a round eraser dragged over the drawing.
+//! The Normal mode: a round eraser dragged over the drawing. Every option is
+//! taken once, at start(), and kept for the whole gesture: options changed
+//! while the pointer is down apply to the next gesture.
 class DVAPI Gesture {
 public:
   Gesture();
@@ -50,12 +53,13 @@ public:
   //! Erases up to \b position. Returns false if the pointer is too close to
   //! the last point and nothing was done; else \b changed is what the piece
   //! covers, in raster coordinates.
-  bool drag(const TRasterP& raster, const TPointD& position,
-            const Settings& settings, TRectD& changed);
+  bool drag(const TRasterP& raster, const TPointD& position, TRectD& changed);
   //! The last piece, at the release. Returns false if the gesture was a
   //! single point; else \b changed is what the piece covers.
   bool release(const TRasterP& raster, const TPointD& position,
-               const Settings& settings, TRectD& changed);
+               TRectD& changed);
+  //! The options start() took; what an undo has to replay the gesture with.
+  const Settings& settings() const;
   //! Whether start() ran and finish() has not. Events that arrive without a
   //! start() (the tool switched its Type in mid-drag) do nothing.
   bool active() const;

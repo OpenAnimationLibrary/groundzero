@@ -1,5 +1,6 @@
 // The Normal mode of the Toonz raster Eraser and of the raster Eraser keeps
-// the engine and the options it took at the press until the release, and an
+// the engine and the options it took at the press until the release (the
+// undo of the raster Eraser replays them, W8-17), and an
 // event that arrives without its press does nothing. Before, the engine was
 // chosen again at every event from the options as they were then, so a stroke
 // started hard and released with the options now soft indexed an empty point
@@ -118,10 +119,12 @@ void aNewPressDropsAnAbandonedGesture() {
   discard(gesture);
 }
 
-FullColorEraser::Settings fullColorSettings() {
+FullColorEraser::Settings fullColorSettings(int size = 8,
+                                            double opacity = 100) {
   FullColorEraser::Settings settings;
-  settings.size     = 8;
-  settings.opacity  = 100;
+  settings.size     = size;
+  settings.hardness = 100;
+  settings.opacity  = opacity;
   settings.brushPad = ToolUtils::getBrushPad(settings.size, 1.0);
   return settings;
 }
@@ -130,12 +133,11 @@ void fullColorEventsWithoutAPressDoNothing() {
   const TRaster32P raster(kSize, kSize);
   FullColorEraser::Gesture gesture;
   TRectD changed;
-  const FullColorEraser::Settings settings = fullColorSettings();
   require(!gesture.active() && gesture.tiles() == nullptr,
           "a gesture that never started reports itself active");
-  require(!gesture.drag(raster, TPointD(4, 4), settings, changed),
+  require(!gesture.drag(raster, TPointD(4, 4), changed),
           "a drag without a press was taken");
-  require(!gesture.release(raster, TPointD(8, 4), settings, changed),
+  require(!gesture.release(raster, TPointD(8, 4), changed),
           "a release without a press was taken");
   require(gesture.finish().empty(),
           "finishing without a press returned points");
@@ -148,9 +150,9 @@ void fullColorGestureEndsOnce() {
   const FullColorEraser::Settings settings = fullColorSettings();
   gesture.start(raster, TPointD(0, 0), settings);
   require(gesture.active(), "the press did not start the gesture");
-  require(gesture.drag(raster, TPointD(12, 0), settings, changed),
+  require(gesture.drag(raster, TPointD(12, 0), changed),
           "the gesture did not take a drag");
-  require(gesture.release(raster, TPointD(24, 0), settings, changed),
+  require(gesture.release(raster, TPointD(24, 0), changed),
           "the gesture did not take its release");
   require(gesture.finish().size() >= 3, "the gesture returned no stroke points");
   require(!gesture.active(), "finishing left the gesture active");
@@ -171,6 +173,45 @@ void fullColorPressDropsAnAbandonedGesture() {
   delete gesture.tiles();
 }
 
+// The size of the invalidated rectangle of the first drag of a gesture pressed
+// with \b settings.
+double firstDragHeight(const FullColorEraser::Settings &settings) {
+  const TRaster32P raster(kSize, kSize);
+  FullColorEraser::Gesture gesture;
+  TRectD changed;
+  gesture.start(raster, TPointD(0, 0), settings);
+  require(gesture.drag(raster, TPointD(12, 0), changed),
+          "the gesture did not take a drag");
+  gesture.finish();
+  delete gesture.tiles();
+  return changed.getLy();
+}
+
+void fullColorGestureKeepsTheOptionsOfItsPress() {
+  const TRaster32P raster(kSize, kSize);
+  FullColorEraser::Gesture gesture;
+  gesture.start(raster, TPointD(0, 0), fullColorSettings(8, 40));
+  require(gesture.settings().size == 8 && gesture.settings().hardness == 100 &&
+              gesture.settings().opacity == 40,
+          "the gesture does not keep the options of its press");
+  gesture.finish();
+  delete gesture.tiles();
+
+  // The pieces after the press are as wide as the press's Size said: a
+  // gesture takes no options from its events.
+  require(firstDragHeight(fullColorSettings(20)) >
+              firstDragHeight(fullColorSettings(4)),
+          "the pieces of a gesture do not follow the Size of its press");
+
+  // A press that follows an abandoned gesture replaces its options.
+  gesture.start(raster, TPointD(0, 0), fullColorSettings(8, 40));
+  gesture.start(raster, TPointD(2, 2), fullColorSettings(12, 70));
+  require(gesture.settings().size == 12 && gesture.settings().opacity == 70,
+          "the next press kept the options of the abandoned gesture");
+  gesture.finish();
+  delete gesture.tiles();
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -183,6 +224,7 @@ int main(int argc, char **argv) {
     fullColorEventsWithoutAPressDoNothing();
     fullColorGestureEndsOnce();
     fullColorPressDropsAnAbandonedGesture();
+    fullColorGestureKeepsTheOptionsOfItsPress();
   } catch (const std::exception &failure) {
     std::cerr << "FAIL: " << failure.what() << std::endl;
     return 1;

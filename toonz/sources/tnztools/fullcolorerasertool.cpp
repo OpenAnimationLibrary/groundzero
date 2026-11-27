@@ -583,6 +583,7 @@ private:
   FullColorEraser::Settings eraseSettings() const {
     FullColorEraser::Settings settings;
     settings.size     = m_size.getValue();
+    settings.hardness = m_hardness.getValue();
     settings.opacity  = m_opacity.getValue();
     settings.brushPad = m_brushPad;
     return settings;
@@ -769,8 +770,7 @@ void FullColorEraserTool::leftButtonDrag(const TPointD &pos,
   if (m_eraseType.getValue() == NORMALERASE) {
     TPointD rasCenter = ri->getRaster()->getCenterD();
     TRectD invalidateRect;
-    if (!m_gesture.drag(ri->getRaster(), pos, eraseSettings(), invalidateRect))
-      return;
+    if (!m_gesture.drag(ri->getRaster(), pos, invalidateRect)) return;
     invalidate(invalidateRect.enlarge(2) - rasCenter);
   }
   if (m_eraseType.getValue() == RECTERASE) {
@@ -806,19 +806,19 @@ void FullColorEraserTool::leftButtonUp(const TPointD &pos,
     // mid-drag) has nothing to finish.
     if (m_gesture.active()) {
       TRectD invalidateRect;
-      if (m_gesture.release(ri->getRaster(), pos, eraseSettings(),
-                            invalidateRect))
+      if (m_gesture.release(ri->getRaster(), pos, invalidateRect))
         invalidate(invalidateRect.enlarge(2) - ri->getRaster()->getCenterD());
 
-      double opacity = m_opacity.getValue() * 0.01;
-      const std::vector<TThickPoint> points = m_gesture.finish();
+      // The options of the press, not those the pointer is released with.
+      const FullColorEraser::Settings pressed = m_gesture.settings();
+      const std::vector<TThickPoint> points   = m_gesture.finish();
       TTool::Application *app = TTool::getApplication();
       TXshLevel *level = app->getCurrentLevel()->getLevel();
       TXshSimpleLevelP simLevel = level->getSimpleLevel();
       TFrameId frameId = getCurrentFid();
       TUndoManager::manager()->add(new FullColorEraserUndo(
           m_gesture.tiles(), points, simLevel.getPointer(), frameId,
-          m_size.getValue(), m_hardness.getValue() * 0.01, opacity));
+          pressed.size, pressed.hardness * 0.01, pressed.opacity * 0.01));
       notifyImageChanged();
     }
   } else if (m_eraseType.getValue() == RECTERASE) {

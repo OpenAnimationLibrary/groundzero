@@ -25,7 +25,8 @@ struct FullColorEraser::Gesture::State {
 
   TTileSetFullColor* tileSet     = nullptr;
   TTileSaverFullColor* tileSaver = nullptr;
-  bool active                    = false;
+  Settings settings;
+  bool active = false;
 };
 
 FullColorEraser::Gesture::Gesture() : m_state(new State) {}
@@ -44,6 +45,7 @@ void FullColorEraser::Gesture::start(const TRasterP& ras, const TPointD& pos,
     delete s.tileSet;
     s.tileSet = nullptr;
   }
+  s.settings     = settings;
   TDimension dim = ras->getSize();
   double opacity = settings.opacity * 0.01;
   s.workRaster   = TRaster32P(dim);
@@ -72,11 +74,10 @@ void FullColorEraser::Gesture::start(const TRasterP& ras, const TPointD& pos,
 //-----------------------------------------------------------------------------
 
 bool FullColorEraser::Gesture::drag(const TRasterP& ras, const TPointD& pos,
-                                    const Settings& settings,
                                     TRectD& invalidateRect) {
   State& s = *m_state;
   if (!s.active) return false;
-  double thickness  = settings.size;
+  double thickness  = s.settings.size;
   TPointD rasCenter = ras->getCenterD();
   TThickPoint point(pos + rasCenter, thickness);
 
@@ -88,7 +89,7 @@ bool FullColorEraser::Gesture::drag(const TRasterP& ras, const TPointD& pos,
   s.points.push_back(point);
 
   int m          = s.points.size();
-  double opacity = settings.opacity * 0.01;
+  double opacity = s.settings.opacity * 0.01;
 
   TRect bbox;
   if (m == 3) {
@@ -117,12 +118,11 @@ bool FullColorEraser::Gesture::drag(const TRasterP& ras, const TPointD& pos,
 //-----------------------------------------------------------------------------
 
 bool FullColorEraser::Gesture::release(const TRasterP& ras, const TPointD& pos,
-                                       const Settings& settings,
                                        TRectD& invalidateRect) {
   State& s = *m_state;
   if (!s.active || s.points.size() == 1) return false;
   TPointD rasCenter = ras->getCenterD();
-  TThickPoint point(pos + rasCenter, settings.size);
+  TThickPoint point(pos + rasCenter, s.settings.size);
   s.points.push_back(point);
   int m = s.points.size();
   std::vector<TThickPoint> points;
@@ -132,15 +132,19 @@ bool FullColorEraser::Gesture::release(const TRasterP& ras, const TPointD& pos,
   TRect bbox = s.brush->getBoundFromPoints(points);
   s.tileSaver->save(bbox);
   s.brush->addArc(points[0], points[1], points[2], 1, 1);
-  double opacity = settings.opacity * 0.01;
+  double opacity = s.settings.opacity * 0.01;
   s.brush->eraseDrawing(ras, s.backUpRas, bbox, opacity);
-  invalidateRect = ToolUtils::getBounds(points, settings.size);
+  invalidateRect = ToolUtils::getBounds(points, s.settings.size);
   return true;
 }
 
 //-----------------------------------------------------------------------------
 
 bool FullColorEraser::Gesture::active() const { return m_state->active; }
+
+const FullColorEraser::Settings& FullColorEraser::Gesture::settings() const {
+  return m_state->settings;
+}
 
 std::vector<TThickPoint> FullColorEraser::Gesture::finish() {
   State& s = *m_state;
