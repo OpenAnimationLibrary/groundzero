@@ -2,9 +2,10 @@
 
 What GroundZero adds to and changes in OpenToonz. The newest release is at the top.
 
-GroundZero is based on OpenToonz `master` at commit `fd1dd94f5` ("Fix Geometry Tool thickness on
-vector levels (#7185)", 18 October 2026), the last OpenToonz commit merged into `edition`. That
-commit comes after the OpenToonz 1.8.0 release, and the source still reports version 1.8. The
+GroundZero is based on OpenToonz `master` at commit
+`fd1dd94f5969aab3c98ce80879e671d532db068e` ("Fix Geometry Tool thickness on vector levels
+(#7185)", 18 October 2026), the last OpenToonz commit merged into `edition`. That commit comes
+after the OpenToonz 1.8.0 release (19 June 2026), and the source still reports version 1.8. The
 work of the OT-Dev fork (OpenAnimationLibrary/opentoonz-dev) that OpenToonz did not have at that
 commit is listed here as part of GroundZero. Later OpenToonz versions may contain some of it.
 
