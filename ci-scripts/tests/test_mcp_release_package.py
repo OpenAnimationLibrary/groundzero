@@ -184,5 +184,15 @@ class LinkTests(unittest.TestCase):
                 package.reject_links(root)
 
 
+class TestOnlyProgramTests(unittest.TestCase):
+    def test_the_macos_workflow_strips_every_test_only_program(self) -> None:
+        """The disk image of the macOS workflow must not carry a program the release drops."""
+        workflow = package.SOURCE / ".github" / "workflows" / "workflow_macos.yml"
+        text = workflow.read_text(encoding="utf-8")
+        step = text.split("- name: Create Artifact", 1)[1].split("hdiutil", 1)[0]
+        for name in package.TEST_ONLY:
+            self.assertIn(name, step, f"{name} is not removed before the disk image is made")
+
+
 if __name__ == "__main__":
     unittest.main()
