@@ -20,8 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_corpus_cases import worker_identity
-from mcp_corpus_compare import CORPUS, compare_scene, load_manifest
+from mcp_corpus_compare import CORPUS, compare_scene, load_manifest, platform_identity
 from mcp_failure_cases import _fault_worker
 from mcp_import_cases import plan
 from mcp_native_oracle import compare_files
@@ -33,6 +32,14 @@ if TYPE_CHECKING:
     from mcp_worker import Worker
 
 FAULT_FLAG = "needs --test-write-fault, which the adapter never passes"
+
+
+def worker_identity(case: NativeAcceptance) -> str:
+    """The worker's rendering platform: OS, CPU architecture and the GL renderer it probed."""
+    report = call(case, case.worker, "runtime.inspect", {"probes": ["graphics"]})
+    probe = report["graphics"]["probe"]
+    case.assertIsNotNone(probe, "the graphics probe did not run; no renderer to compare against")
+    return platform_identity(report["platform"], probe["renderer"])
 
 
 def start(

@@ -18,10 +18,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_corpus_compare import CORPUS, check, compare_scene, load_manifest, platform_identity
+from mcp_corpus_compare import CORPUS, check, compare_scene, load_manifest
 from mcp_corpus_structure import differences, options_off, read_structure, without_sub_xsheets
 from mcp_import_cases import plan
-from mcp_import_job_cases import _without_sub_xsheets, adopt, imported, save
+from mcp_import_job_cases import _without_sub_xsheets, adopt, imported, save, worker_identity
 from mcp_native_oracle import OracleError, find_tcomposer, render_with_tcomposer
 from mcp_scene_access_cases import _op, discard, open_scene, project_id, wait
 from mcp_studio_palette_cases import call, tree_digest
@@ -29,14 +29,6 @@ from mcp_w2_cases import _noise_png
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
-
-
-def worker_identity(case: NativeAcceptance) -> str:
-    """The worker's rendering platform: OS, CPU architecture and the GL renderer it probed."""
-    report = call(case, case.worker, "runtime.inspect", {"probes": ["graphics"]})
-    probe = report["graphics"]["probe"]
-    case.assertIsNotNone(probe, "the graphics probe did not run; no renderer to compare against")
-    return platform_identity(report["platform"], probe["renderer"])
 
 
 def _install(case: NativeAcceptance, name: str) -> Path:
