@@ -530,6 +530,11 @@ class GplComponentTests(MacosFixture):
         ):
             self.link_library(keg, name, name)
             image(self.app / "Contents" / "Frameworks" / name, name)
+        for program in libraries.FFMPEG_PROGRAMS:
+            image(ffmpeg / "bin" / program, program)
+            (self.brew / "bin").mkdir(parents=True, exist_ok=True)
+            (self.brew / "bin" / program).symlink_to(ffmpeg / "bin" / program)
+            image(self.app / "Contents" / "Resources" / "ffmpeg" / program, program)
 
     def components(self) -> dict[str, dict]:
         return {c["name"]: c for c in self.generate().sbom["components"]}
@@ -594,6 +599,32 @@ class GplComponentTests(MacosFixture):
         self.assertIn("x264 is loaded by FFmpeg's libavcodec", text)
         self.assertIn("x265 4.2 is distributed under the GPL-2.0-or-later", text)
         self.assertIn("gpl3 text", documents.notices)
+
+    def test_the_bundled_programs_are_listed_with_the_libraries_of_their_keg(self) -> None:
+        self.add_ffmpeg()
+        documents = self.generate()
+        ffmpeg = {c["name"]: c for c in documents.sbom["components"]}["ffmpeg"]
+        listed = [o["location"] for o in ffmpeg["evidence"]["occurrences"]]
+        self.assertEqual(
+            listed,
+            [
+                "Contents/Frameworks/libavcodec.62.dylib",
+                "Contents/Resources/ffmpeg/ffmpeg",
+                "Contents/Resources/ffmpeg/ffprobe",
+            ],
+        )
+        self.assertEqual(sbom.unaccounted_files(documents.sbom, self.app), [])
+        text = " ".join(documents.notices.split())
+        self.assertIn("programs ffmpeg and ffprobe listed for this entry", text)
+        self.assertIn("in Contents/Resources/ffmpeg", text)
+
+    def test_a_program_that_is_not_the_keg_s_is_a_problem(self) -> None:
+        self.add_ffmpeg()
+        image(self.app / "Contents" / "Resources" / "ffmpeg" / "ffprobe", "another build")
+        with self.assertRaisesRegex(
+            components.SbomError, "Resources/ffmpeg/ffprobe: no copy with the same Mach-O UUID"
+        ):
+            self.generate()
 
     def test_x264_names_the_archive_of_its_revision_not_the_repository(self) -> None:
         self.add_ffmpeg()

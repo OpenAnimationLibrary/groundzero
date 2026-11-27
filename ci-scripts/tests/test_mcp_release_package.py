@@ -393,6 +393,173 @@ class UnlinkedFrameworkTests(unittest.TestCase):
         )
 
 
+class FfmpegTests(unittest.TestCase):
+    """The ffmpeg and ffprobe programs of the macOS package, without Homebrew or an application."""
+
+    VERSION_OUTPUT = (
+        "ffmpeg version 8.1.2 Copyright (c) 2000-2026 the FFmpeg developers\n"
+        "built with Apple clang version 21.0.0\n"
+        "libavutil      60. 26.102 / 60. 26.102\n"
+        "libavcodec     62. 28.102 / 62. 28.102\n"
+        "libavformat    62. 12.102 / 62. 12.102\n"
+        "libswscale      9.  5.102 /  9.  5.102\n"
+    )
+    BUNDLED = {"libavutil": "60.26.102", "libavcodec": "62.28.102", "libavformat": "62.12.102"}
+
+    def bundle(self, root: Path) -> Path:
+        """An application folder whose Frameworks hold the three libraries and whose
+        Resources/ffmpeg holds the two programs."""
+        app = root / "GroundZero.app"
+        for name, major in (("libavutil", 60), ("libavcodec", 62), ("libavformat", 62)):
+            write(app / "Contents" / "Frameworks" / f"{name}.{major}.dylib")
+        for name in package.FFMPEG_PROGRAMS:
+            write(app / "Contents" / "Resources" / "ffmpeg" / name)
+        return app
+
+    def version_of(self, dylib: Path) -> str:
+        return self.BUNDLED[dylib.name.split(".")[0]]
+
+    def keg(self, root: Path, release: str = "8.1.2") -> Path:
+        """A Homebrew prefix with the FFmpeg keg linked into opt, and its lib folder."""
+        brew = root / "brew"
+        for name in package.FFMPEG_PROGRAMS:
+            write(brew / "Cellar" / "ffmpeg" / release / "bin" / name, b"program " + name.encode())
+        (brew / "opt").mkdir(parents=True)
+        (brew / "opt" / "ffmpeg").symlink_to(brew / "Cellar" / "ffmpeg" / release)
+        (brew / "lib").mkdir()
+        return brew
+
+    def test_the_report_reads_the_release_and_each_library_as_built_and_loaded(self) -> None:
+        report = package.parse_ffmpeg_report(self.VERSION_OUTPUT)
+        self.assertEqual(report.version, "8.1.2")
+        self.assertEqual(report.libraries["libswscale"], ("9.5.102", "9.5.102"))
+        probe = package.parse_ffmpeg_report("ffprobe version 8.1.2 Copyright\n")
+        self.assertEqual((probe.version, probe.libraries), ("8.1.2", {}))
+
+    def test_output_with_no_version_line_is_refused(self) -> None:
+        with self.assertRaisesRegex(package.PackageError, "no version line"):
+            package.parse_ffmpeg_report("command not found\n")
+
+    def test_both_programs_are_copied_from_the_keg_the_libraries_come_from(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            brew = self.keg(root, "8.1.2_1")
+            resources = root / "Resources"
+            resources.mkdir()
+            layout = package.Layout("x", root, resources, root / "exe", root / "node", "x")
+            arguments = argparse.Namespace(library_roots=[brew / "lib"])
+            release = package.add_ffmpeg(layout, arguments)
+            self.assertEqual(release, "8.1.2", "the keg's revision suffix is not the release")
+            for program in package.FFMPEG_PROGRAMS:
+                copied = resources / package.FFMPEG_FOLDER / program
+                self.assertEqual(copied.read_bytes(), b"program " + program.encode())
+                self.assertTrue(copied.stat().st_mode & 0o100, "the program is not executable")
+                self.assertFalse(copied.is_symlink())
+
+    def test_a_host_without_the_homebrew_programs_is_refused_with_the_fix(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            resources = root / "Resources"
+            resources.mkdir()
+            layout = package.Layout("x", root, resources, root / "exe", root / "node", "x")
+            arguments = argparse.Namespace(library_roots=[root / "nowhere" / "lib"])
+            with self.assertRaisesRegex(package.PackageError, "brew install ffmpeg"):
+                package.add_ffmpeg(layout, arguments)
+            self.assertFalse((resources / package.FFMPEG_FOLDER).exists())
+
+    def test_a_program_that_still_points_at_the_build_host_is_refused(self) -> None:
+        folder = Path("/unused")
+        for host in (
+            "/opt/homebrew/opt/ffmpeg/lib/libavcodec.62.dylib",
+            "/usr/local/lib/libx.dylib",
+        ):
+            links = {
+                "ffmpeg": (
+                    "@loader_path/../../Frameworks/libavcodec.62.dylib",
+                    "/usr/lib/libz.1.dylib",
+                ),
+                "ffprobe": (host,),
+            }
+            with self.assertRaisesRegex(package.PackageError, f"ffprobe.*{host}"):
+                package.require_ffmpeg_closed(folder, lambda path, links=links: links[path.name])
+
+    def test_programs_that_link_only_the_bundle_and_the_system_pass(self) -> None:
+        links = (
+            "@loader_path/../../Frameworks/libavcodec.62.dylib",
+            "/System/Library/X",
+            "/usr/lib/a",
+        )
+        package.require_ffmpeg_closed(Path("/unused"), lambda path: links)
+
+    def check(self, app: Path, release: str = "8.1.2", output: str | None = None) -> dict:
+        report = package.parse_ffmpeg_report(output or self.VERSION_OUTPUT)
+        return package.require_matching_ffmpeg(
+            app,
+            release,
+            report_of=lambda program: report,
+            version_of=self.version_of,
+            dependencies=lambda program: ("@loader_path/../../Frameworks/libavcodec.62.dylib",),
+        )
+
+    def test_programs_of_the_release_and_the_bundled_library_versions_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            proven = self.check(self.bundle(Path(name)))
+        self.assertEqual(proven["ffmpeg_release"], "8.1.2")
+        self.assertIn("libavcodec", proven["ffmpeg_libraries"])
+
+    def test_a_program_of_another_release_than_its_libraries_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            with self.assertRaisesRegex(package.PackageError, "reports release 8.1.2.*are 8.0"):
+                self.check(self.bundle(Path(name)), release="8.0")
+
+    def test_a_library_bundled_at_another_version_than_the_program_loads_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.bundle(Path(name))
+            output = self.VERSION_OUTPUT.replace(
+                "62. 28.102 / 62. 28.102", "62. 27.100 / 62. 27.100"
+            )
+            with self.assertRaisesRegex(package.PackageError, "libavcodec.*62.27.100.*62.28.102"):
+                self.check(app, output=output)
+
+    def test_a_program_built_against_other_headers_than_it_loads_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.bundle(Path(name))
+            output = self.VERSION_OUTPUT.replace(
+                "60. 26.102 / 60. 26.102", "60. 25.100 / 60. 26.102"
+            )
+            with self.assertRaisesRegex(package.PackageError, "built against 60.25.100"):
+                self.check(app, output=output)
+
+    def test_a_reported_library_the_bundle_does_not_hold_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.bundle(Path(name))
+            output = self.VERSION_OUTPUT + "libavfilter    11. 14.102 / 11. 14.102\n"
+            with self.assertRaisesRegex(package.PackageError, "libavfilter.*Frameworks holds"):
+                self.check(app, output=output)
+
+    def test_a_report_with_no_libraries_proves_nothing_and_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            with self.assertRaisesRegex(package.PackageError, "proved nothing"):
+                self.check(self.bundle(Path(name)), output="ffmpeg version 8.1.2 Copyright\n")
+
+    def test_the_package_adds_the_programs_before_the_closure_and_proves_them_after(self) -> None:
+        source = Path(package.__file__).read_text(encoding="utf-8")
+        body = source.split("def prepare_macos", 1)[1].split("\ndef ", 1)[0]
+        self.assertLess(
+            body.index("drop_unlinked_frameworks(layout.root)"),
+            body.index("add_ffmpeg(layout, arguments)"),
+        )
+        self.assertLess(
+            body.index("add_ffmpeg(layout, arguments)"), body.index("for step in (rewrite")
+        )
+        whole = source.split("def package(", 1)[1].split("\ndef ", 1)[0]
+        self.assertLess(whole.index('"--verify"'), whole.index("require_matching_ffmpeg"))
+        self.assertLess(whole.index("require_matching_ffmpeg"), whole.index("read_identity"))
+        self.assertNotIn(
+            "add_ffmpeg", source.split("def prepare_windows", 1)[1].split("\ndef ", 1)[0]
+        )
+
+
 class TestOnlyProgramTests(unittest.TestCase):
     def test_the_macos_workflow_fails_when_the_application_holds_a_test_only_program(self) -> None:
         """The build keeps these programs out of the application; the disk image step checks it."""

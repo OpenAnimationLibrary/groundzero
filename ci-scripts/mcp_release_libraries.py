@@ -97,6 +97,11 @@ NOT_SHIPPED = {
 # LZO is GPL-2.0-or-later and is compiled into these two programs and nothing else: the
 # application starts them as separate programs (toonz/sources/common/trasterimage/tcodec.cpp).
 LZO_PROGRAMS = ("lzocompress", "lzodecompress")
+# The ffmpeg and ffprobe programs of the macOS package, in this folder of Contents/Resources. The
+# editor starts them for movie and sound formats (its FFmpeg Path preference defaults to this
+# folder), and the MCP server's worker starts them for MP4 output.
+FFMPEG_FOLDER = "ffmpeg"
+FFMPEG_PROGRAMS = ("ffmpeg", "ffprobe")
 # A GPL component's source must be exact: Homebrew's record names an archive for most formulae,
 # but x264 is built from a git revision, so its record names only the repository. The archive of
 # that revision, by (formula, version): the `revision` of the formula's stable URL, from
@@ -120,9 +125,11 @@ NOTES = {
     ),
     "ffmpeg": (
         "The FFmpeg libraries listed for this entry are loaded through OpenCV's video module "
-        "(libopencv_videoio), which the editor uses for webcam capture. The FFmpeg that the "
-        "application starts for movie and sound formats is a separate program that a person "
-        "names in Preferences (FFmpeg Path), run as its own process.",
+        "(libopencv_videoio), which the editor uses for webcam capture. The application starts "
+        "the programs ffmpeg and ffprobe listed for this entry, in Contents/Resources/ffmpeg, "
+        "for movie and sound formats, each as its own process. They are built from this FFmpeg "
+        "source, load these same libraries, and are used unless a person names another FFmpeg "
+        "in Preferences (FFmpeg Path).",
     ),
     "x264": ("x264 is loaded by FFmpeg's libavcodec, which uses it to encode H.264 video.",),
     "x265": ("x265 is loaded by FFmpeg's libavcodec, which uses it to encode H.265 (HEVC) video.",),
@@ -655,6 +662,33 @@ def keg_component(keg: Keg, files: list[str], problems: Problems) -> Component:
     )
 
 
+def homebrew_prefixes(library_roots: Iterable[Path]) -> list[Path]:
+    """Return the Homebrew prefixes (the folders that hold a Cellar) above some library roots.
+
+    Args:
+        library_roots: Folders such as /opt/homebrew/lib.
+    """
+    roots = [root for root in library_roots if root.is_dir()]
+    found = {p for root in roots for p in root.parents if (p / "Cellar").is_dir()}
+    return sorted(found)
+
+
+def ffmpeg_program_paths(library_roots: Iterable[Path]) -> dict[str, Path]:
+    """Return the real files of ffmpeg and ffprobe in the Homebrew FFmpeg, by program name.
+
+    That FFmpeg is the one whose libraries the application loads through OpenCV, so the programs
+    are built from the same release. An empty result means no prefix above the roots has both.
+
+    Args:
+        library_roots: The roots the build copies libraries from (--library-root).
+    """
+    for prefix in homebrew_prefixes(library_roots):
+        folder = prefix / "opt" / "ffmpeg" / "bin"
+        if all((folder / name).is_file() for name in FFMPEG_PROGRAMS):
+            return {name: (folder / name).resolve(strict=True) for name in FFMPEG_PROGRAMS}
+    return {}
+
+
 def library_candidates(library_roots: Iterable[Path]) -> tuple[list[Path], list[Path]]:
     """Return the folders libraries and Qt plugins may have been copied from.
 
@@ -666,8 +700,7 @@ def library_candidates(library_roots: Iterable[Path]) -> tuple[list[Path], list[
     """
     libraries = [root for root in library_roots if root.is_dir()]
     plugins: list[Path] = []
-    prefixes = {p for root in libraries for p in root.parents if (p / "Cellar").is_dir()}
-    for prefix in sorted(prefixes):
+    for prefix in homebrew_prefixes(libraries):
         libraries += sorted((prefix / "opt").glob("*/lib"))
         plugins += sorted((prefix / "opt").glob("*/plugins"))
     return list(dict.fromkeys(libraries)), list(dict.fromkeys(plugins))
@@ -713,7 +746,7 @@ def _origin_or_problem(
 
 
 def _macos_place(top: str, below: str) -> str:
-    """Classify a Mach-O file: a Scan list ("own", "node", "lzo"), its folder, or "" (unplaced).
+    """Classify a Mach-O file: a Scan list ("own", "node", "lzo"), "ffmpeg", its folder, or "".
 
     Args:
         top: The first folder below Contents.
@@ -723,6 +756,8 @@ def _macos_place(top: str, below: str) -> str:
         return "lzo" if below in LZO_PROGRAMS else "own"
     if top == "Resources" and below.startswith("mcp/node/"):
         return "node"
+    if top == "Resources" and below.startswith(f"{FFMPEG_FOLDER}/"):
+        return "ffmpeg"
     return top if top in {"Frameworks", "PlugIns"} else ""
 
 
@@ -743,6 +778,7 @@ def macos_scan(
         uuid_of: Reads a Mach-O file's UUIDs; replaceable for a test.
     """
     libraries, plugins = library_candidates(library_roots)
+    programs = [root.parent / "bin" for root in libraries if (root.parent / "bin").is_dir()]
     contents = application / "Contents"
     scan = Scan()
     groups: dict[Keg, list[str]] = {}
@@ -755,8 +791,9 @@ def macos_scan(
         elif place in {"own", "node", "lzo"}:
             getattr(scan, place).append(relative)
         elif place:
-            roots = plugins if place == "PlugIns" else libraries
-            keg = _origin_or_problem(relative, below, roots, uuid_of(path), uuid_of, problems)
+            roots = {"PlugIns": plugins, "ffmpeg": programs}.get(place, libraries)
+            name = Path(below).name if place == "ffmpeg" else below
+            keg = _origin_or_problem(relative, name, roots, uuid_of(path), uuid_of, problems)
             if keg is not None:
                 groups.setdefault(keg, []).append(relative)
         else:
