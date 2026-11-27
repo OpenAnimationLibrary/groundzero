@@ -397,10 +397,10 @@ void testLineArtProfile(Context& context) {
 }
 
 // P-VW-10: native Colour Art copies go below everything, ungrouped, with
-// zero radius. A copy coincides with its original, and the native region
-// computation then drops the region the original bounded, in memory and
-// after reopen alike, so the plan names the lost paint (AM-VW-2-1); copies
-// of open strokes change no region.
+// zero radius. A copy lies exactly on its original; that used to drop the
+// region the original bounded, in memory and after reopen alike (BUGS.md
+// M34). The region and its paint now stay, so the plan names no lost paint.
+// Copies of open strokes change no region.
 void testColourArtCopies(Context& context) {
   auto& document    = context.addDocument(std::make_unique<ToonzScene>());
   const auto target = makeDrawing(context, document);
@@ -413,14 +413,13 @@ void testColourArtCopies(Context& context) {
   image->fill(TPointD(0, 0), 1);
   auto params = sharedWrite(target);
   params.insert("action", "create_colour_art_copies");
-  rejects(context, "losses_not_accepted",
-          [&] { drawingCall(context, "vector.role.set", params); });
   const auto result =
       acceptedWrite(context, "vector.role.set", params, "P-VW-10 painted copies");
-  require(
-      unrequestedKinds(result.value("plan").toObject()) ==
-          QJsonArray({"painted_region_lost", "other_group_regions_changed"}),
-      "The copies' plan must name the lost paint");
+  require(!unrequestedKinds(result.value("plan").toObject())
+               .contains(QJsonValue(QString("painted_region_lost"))),
+          "The copies' plan names the paint as lost");
+  require(regionStyle(nativeImage(document, target), TPointD(0, 0)) == 1,
+          "The copies took the paint off the region they lie on");
   require(result.value("added").toInt() == 3 &&
               result.value("targets").toArray() == QJsonArray({0, 1, 2}),
           "Expected three copies below everything");
