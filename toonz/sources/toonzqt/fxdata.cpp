@@ -83,6 +83,8 @@ FxsData::FxsData() : m_connected(false) {}
 void FxsData::setFxs(const QList<TFxP> &selectedFxs,
                      const QList<Link> &selectedLinks,
                      const QList<int> &columnIndexes, TXsheet *xsh) {
+  ToonzScene *scene = xsh ? xsh->getScene() : nullptr;
+
   // fx->clonedFx
   QMap<TFx *, TFx *> clonedFxs;
   for (int i = 0; i < selectedFxs.size(); i++) {
@@ -91,7 +93,7 @@ void FxsData::setFxs(const QList<TFxP> &selectedFxs,
     TZeraryColumnFx *zerayFx = dynamic_cast<TZeraryColumnFx *>(fx);
     if (zerayFx) fx          = zerayFx->getZeraryFx();
     TFx *clonedFx            = fx->clone(false);
-    makeSceneFxResourcesAbsolute(clonedFx, xsh->getScene());
+    makeSceneFxResourcesAbsolute(clonedFx, scene);
     TPointD pos;
     if (zerayFx)
       pos = zerayFx->getAttributes()->getDagNodePos();
@@ -113,7 +115,7 @@ void FxsData::setFxs(const QList<TFxP> &selectedFxs,
   for (it = columnIndexes.begin(); it != columnIndexes.end(); it++) {
     TXshColumn *col    = xsh->getColumn(*it);
     TXshColumn *newCol = col->clone();
-    makeSceneFxResourcesAbsolute(newCol->getFx(), xsh->getScene());
+    makeSceneFxResourcesAbsolute(newCol->getFx(), scene);
     newCol->getFx()->getAttributes()->setDagNodePos(
         col->getFx()->getAttributes()->getDagNodePos());
     m_columns.append(newCol);
