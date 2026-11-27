@@ -316,3 +316,51 @@ def check_palette_page_capacity(test: NativeAcceptance) -> None:
     restored = opened["document_id"]
     summary = test.success("scene.summary", {"document_id": restored})
     test.assertEqual(_pages(test, restored, summary["levels"][0]["level_id"]), pages)
+
+
+@acceptance_case(shared_worker=True, name="palette_style_results_report_color_as_rgba_bytes")
+def check_palette_style_color_shape(test: NativeAcceptance) -> None:
+    """A style's color comes back as the r, g, b and a bytes the inputs take (W8-51).
+
+    The output schema of palette.create_style, update_style, rename_style, clone_style and
+    palette.inspect gives `color` the integer 0..255 object of the shared color schema, not four
+    free numbers; the worker's replies hold exactly those bytes, each equal to what was written.
+
+    Args:
+        test: The running native acceptance case and disposable workspace.
+    """
+    document = test.create("Palette color shape")
+    level_id = test.mutate("level.create", document, name="Artwork", format="vector")["level_id"]
+    test.mutate("drawing.create", document, level_id=level_id, drawing_id=DRAWING, format="vector")
+    target = {"level_id": level_id}
+    created = test.mutate("palette.create_style", document, **target, name="Paint", color=COLOR)
+    style_id = created["style_id"]
+    updated = test.mutate(
+        "palette.update_style", document, **target, style_id=style_id, color=SECOND_COLOR
+    )
+    renamed = test.mutate(
+        "palette.rename_style", document, **target, style_id=style_id, name="Paint 2"
+    )
+    cloned = test.mutate(
+        "palette.clone_style",
+        document,
+        **target,
+        style_id=style_id,
+        name="Paint copy",
+        page_index=0,
+    )
+    inspected = {row["style_id"]: row for row in _styles(test, document, level_id)}
+    expected = [
+        (created, COLOR),
+        (updated, SECOND_COLOR),
+        (renamed, SECOND_COLOR),
+        (cloned, SECOND_COLOR),
+        (inspected[style_id], SECOND_COLOR),
+        (inspected[cloned["style_id"]], SECOND_COLOR),
+    ]
+    for record, color in expected:
+        test.assertEqual(record["color"], color, record)
+        test.assertEqual(sorted(record["color"]), ["a", "b", "g", "r"], record)
+        for channel in record["color"].values():
+            test.assertIs(type(channel), int, record)
+            test.assertTrue(0 <= channel <= 255, record)

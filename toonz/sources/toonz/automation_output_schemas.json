@@ -85454,27 +85454,32 @@
         "additionalProperties": false,
         "properties": {
           "a": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "b": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "g": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "r": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [],
+        "required": [
+          "a",
+          "b",
+          "g",
+          "r"
+        ],
         "type": "object"
       },
       "document_id": {
@@ -86685,27 +86690,32 @@
         "additionalProperties": false,
         "properties": {
           "a": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "b": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "g": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "r": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [],
+        "required": [
+          "a",
+          "b",
+          "g",
+          "r"
+        ],
         "type": "object"
       },
       "document_id": {
@@ -88522,27 +88532,32 @@
               "additionalProperties": false,
               "properties": {
                 "a": {
-                  "maximum": 1.7976931348623157e+308,
-                  "minimum": -1.7976931348623157e+308,
-                  "type": "number"
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
                 },
                 "b": {
-                  "maximum": 1.7976931348623157e+308,
-                  "minimum": -1.7976931348623157e+308,
-                  "type": "number"
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
                 },
                 "g": {
-                  "maximum": 1.7976931348623157e+308,
-                  "minimum": -1.7976931348623157e+308,
-                  "type": "number"
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
                 },
                 "r": {
-                  "maximum": 1.7976931348623157e+308,
-                  "minimum": -1.7976931348623157e+308,
-                  "type": "number"
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
                 }
               },
-              "required": [],
+              "required": [
+                "a",
+                "b",
+                "g",
+                "r"
+              ],
               "type": "object"
             },
             "colors": {
@@ -93434,27 +93449,32 @@
         "additionalProperties": false,
         "properties": {
           "a": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "b": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "g": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "r": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [],
+        "required": [
+          "a",
+          "b",
+          "g",
+          "r"
+        ],
         "type": "object"
       },
       "document_id": {
@@ -96090,27 +96110,32 @@
         "additionalProperties": false,
         "properties": {
           "a": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "b": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "g": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           },
           "r": {
-            "maximum": 1.7976931348623157e+308,
-            "minimum": -1.7976931348623157e+308,
-            "type": "number"
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [],
+        "required": [
+          "a",
+          "b",
+          "g",
+          "r"
+        ],
         "type": "object"
       },
       "document_id": {
