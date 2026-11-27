@@ -4,6 +4,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
+#include <QRegularExpression>
+#include <QVector>
 #include <spdlog/logger.h>
 #include <spdlog/sinks/rotating_file_sink.h>
 #include <algorithm>
@@ -39,6 +41,15 @@ const char *severityName(Severity severity) {
   return "info";
 }
 
+// A record is cut to fit its limit on a character boundary and says so.
+void truncateRecord(QByteArray &data, size_t maximum) {
+  data.truncate(int(maximum - 16));
+  // Avoid leaving a partial UTF-8 character at the truncation boundary.
+  while (!data.isEmpty() && (uchar(data.back()) & 0xc0) == 0x80) data.chop(1);
+  if (!data.isEmpty() && (uchar(data.back()) & 0x80)) data.chop(1);
+  data += " [truncated]";
+}
+
 spdlog::level::level_enum logLevel(Severity severity) {
   switch (severity) {
   case Severity::Debug: return spdlog::level::debug;
@@ -49,6 +60,89 @@ spdlog::level::level_enum logLevel(Severity severity) {
   return spdlog::level::info;
 }
 }  // namespace
+
+namespace {
+struct RedactionRule {
+  QRegularExpression pattern;
+  QString replacement;
+};
+
+QRegularExpression makePattern(const QString &pattern, bool ignoreCase) {
+  return QRegularExpression(pattern, ignoreCase ? QRegularExpression::CaseInsensitiveOption
+                                                : QRegularExpression::NoPatternOption);
+}
+
+// The rules apply in this order; each one is described beside its twin in
+// tools/mcp/src/redact.ts.
+const QVector<RedactionRule> &redactionRules() {
+  static const QVector<RedactionRule> rules = [] {
+    const QString name = QStringLiteral(
+        "(?:token|secret|passw(?:or)?d|passphrase|credential|api[_-]?key|private[_-]?key|"
+        "access[_-]?key)");
+    const QString secret = QStringLiteral("[secret]");
+    const QString keep = QStringLiteral("\\1[secret]");
+    return QVector<RedactionRule>{
+        {makePattern(R"re([A-Za-z]:[\\/]+Users[\\/]+(?!(?:Public|Default|All Users)(?![\w.-]))[^\s\\/"'<>|:*?]+(?: [^\s\\/"'<>|:*?]+)*)re", true),
+         QStringLiteral("[home]")},
+        {makePattern(R"re(/(?:Users|home)/(?!(?:Shared|Public)(?![\w.-]))[^\s/\\"'`<>|:;,()\[\]{}]+)re", false),
+         QStringLiteral("[home]")},
+        {makePattern(R"re(-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z))re", false),
+         secret},
+        {makePattern(R"re(\b([a-z][a-z0-9+.-]*://)[^\s/@:]+:[^\s/@]+@)re", true),
+         QStringLiteral("\\1[secret]@")},
+        {makePattern(R"re(\b(authorization["']?\s*[:=]\s*)(?:(?:bearer|basic|token)\s+)?[^\s,;"']+)re", true), keep},
+        {makePattern(R"re(\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,})re", true), keep},
+        {makePattern(QStringLiteral("(?<![\\w.-])([\\w.-]*") + name +
+                         QStringLiteral("[\\w.-]*[\"']?\\s*[:=]\\s*)(?:\"[^\"]*\"|'[^']*'|[^\\s,;&}\\]]+)"),
+                     true),
+         keep},
+        {makePattern(QStringLiteral("(--[\\w-]*") + name +
+                         QStringLiteral("[\\w-]*\\s+)(?!-)(?:\"[^\"]*\"|'[^']*'|\\S+)"),
+                     true),
+         keep},
+        {makePattern(QStringLiteral(
+                         "\\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}|\\bgh[pousr]_[A-Za-z0-9]{20,}|"
+                         "\\bgithub_pat_[A-Za-z0-9_]{20,}|\\bAKIA[0-9A-Z]{16}\\b|"
+                         "\\bxox[abprs]-[A-Za-z0-9-]{10,}|\\bAIza[0-9A-Za-z_-]{30,}|"
+                         "\\bey[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"),
+                     false),
+         secret},
+        {makePattern(R"re((?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)re", false),
+         QStringLiteral("[email]")},
+        {makePattern(R"re((?<![0-9A-Fa-f])[0-9A-Fa-f]{64,}(?![0-9A-Fa-f]))re", false), secret},
+    };
+  }();
+  return rules;
+}
+
+// Runs of 32 or more letters, digits, underscores and hyphens that mix upper case, lower
+// case and digits read as keys; plain long names do not.
+QString redactOpaqueRuns(const QString &text) {
+  static const QRegularExpression run(
+      QStringLiteral("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])"));
+  QString result;
+  qsizetype last = 0;
+  auto matches = run.globalMatch(text);
+  while (matches.hasNext()) {
+    const auto match = matches.next();
+    const QString value = match.captured();
+    static const QRegularExpression digit(QStringLiteral("[0-9]"));
+    static const QRegularExpression lower(QStringLiteral("[a-z]"));
+    static const QRegularExpression upper(QStringLiteral("[A-Z]"));
+    const bool mixed = value.contains(digit) && value.contains(lower) && value.contains(upper);
+    if (!mixed) continue;
+    result += text.mid(last, match.capturedStart() - last) + QStringLiteral("[secret]");
+    last = match.capturedEnd();
+  }
+  return result + text.mid(last);
+}
+}  // namespace
+
+QString redactSecrets(const QString &text) {
+  QString result = text;
+  for (const RedactionRule &rule : redactionRules()) result.replace(rule.pattern, rule.replacement);
+  return redactOpaqueRuns(result);
+}
 
 class Writer::Impl {
 public:
@@ -241,10 +335,14 @@ public:
       lost = pendingDropped;
       pendingDropped = 0;
     }
+    // Secrets are removed here, off the producers' threads, from every record whatever
+    // its source; the result may be a little longer, so it is cut to the record limit again.
+    QByteArray data = redactSecrets(QString::fromUtf8(task.data)).toUtf8();
+    if (size_t(data.size()) > limits.recordBytes) truncateRecord(data, limits.recordBytes);
     try {
       if (lost)
         logger->warn("[diagnostics] {} messages dropped before they could be written", lost);
-      logger->log(logLevel(task.severity), "{}", task.data.constData());
+      logger->log(logLevel(task.severity), "{}", data.constData());
       std::lock_guard<std::mutex> guard(mutex);
       ++current.written;
     } catch (...) {
@@ -380,7 +478,12 @@ void Writer::append(const Record &record) {
   }
   // Bound conversion work before allocating a UTF-8 record. Embedded newlines
   // remain one logical event, with escaped controls preventing forged prefixes.
-  const QString clipped = record.text.left(int(m_impl->limits.recordBytes));
+  // A record that has to be clipped loses an extra eighth, so that a secret cut in half by
+  // the clip cannot be too short for the redaction rules to recognise.
+  const int recordLimit = int(m_impl->limits.recordBytes);
+  const QString clipped = record.text.size() > recordLimit
+      ? record.text.left(recordLimit - recordLimit / 8)
+      : record.text;
   QString message = clipped;
   message.replace(QChar(0), QString("\\0"));
   message.replace('\r', QString("\\r"));
@@ -391,13 +494,8 @@ void Writer::append(const Record &record) {
            QString::fromLatin1(severityName(record.severity)), source, message)
       .toUtf8();
   const size_t maximum = m_impl->limits.recordBytes;
-  if (size_t(data.size()) > maximum || clipped.size() != record.text.size()) {
-    data.truncate(int(maximum - 16));
-    // Avoid leaving a partial UTF-8 character at the truncation boundary.
-    while (!data.isEmpty() && (uchar(data.back()) & 0xc0) == 0x80) data.chop(1);
-    if (!data.isEmpty() && (uchar(data.back()) & 0x80)) data.chop(1);
-    data += " [truncated]";
-  }
+  if (size_t(data.size()) > maximum || clipped.size() != record.text.size())
+    truncateRecord(data, maximum);
   std::lock_guard<std::mutex> guard(m_impl->mutex);
   if (!m_impl->desiredEnabled || m_impl->stopping ||
       int(record.severity) < int(m_impl->minimum)) return;
