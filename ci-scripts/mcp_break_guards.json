@@ -7781,8 +7781,8 @@
  {
   "id": "resource-helper-parses-every-import",
   "file": "toonz/sources/toonz/automation_resources.cpp",
-  "find": "    resource.summary =\n        parseResourceEntry(context, helperKind(request.kind), entry);\n",
-  "replace": "    resource.summary = QJsonObject();\n",
+  "find": "  resource.summary =\n      parseResourceEntry(context, helperKind(request.kind), entry);\n",
+  "replace": "  resource.summary = QJsonObject();\n",
   "why": "Every imported resource is parsed in the helper before the document admits it.",
   "native": true,
   "tests": [
@@ -11005,8 +11005,8 @@
  {
   "id": "particles-bake-cancel-removes-output",
   "file": "toonz/sources/toonz/automation_fx_cache.cpp",
-  "find": "    m_scene.reset();\n    removeEverything();\n    jobRegistry(m_context).publish();",
-  "replace": "    m_scene.reset();\n    jobRegistry(m_context).publish();",
+  "find": "    m_scene.reset();\n    removeEverything();\n    retireUnheldResources(m_context);",
+  "replace": "    m_scene.reset();\n    retireUnheldResources(m_context);",
   "why": "A canceled or failed bake leaves no package.",
   "native": true,
   "tests": [
@@ -11315,6 +11315,66 @@
     "kind": "domain",
     "names": [
      "AutomationJournalTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-update-keys-the-table",
+  "file": "toonz/sources/toonz/automation_pose.cpp",
+  "native": true,
+  "find": "  if (object->getId().isTable() ||\n      topObject(*document.scene, object->getId()) != object)\n    throw Error(\"unsupported_target\",\n                \"Poses name the top sheet's pegbars, columns and cameras.\");\n  return object;",
+  "replace": "  if (topObject(*document.scene, object->getId()) != object)\n    throw Error(\"unsupported_target\",\n                \"Poses name the top sheet's pegbars, columns and cameras.\");\n  return object;",
+  "why": "A pose names the top sheet's pegbars, columns and cameras, never the table, in pose.update as in pose.base.set (W7CL-57, confirmed by this guard on the code before the fix).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationPoseTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "pose_update_refuses_the_table_as_pose_base_set_does"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particle-digest-names-the-level-path",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "native": true,
+  "find": "  const TImageP image = level->getFrame(frame, false);\n  if (!image) return \"missing\";",
+  "replace": "  if (level) return QString::fromStdWString(level->getPath().getWideString());\n  const TImageP image = level->getFrame(frame, false);\n  if (!image) return \"missing\";",
+  "why": "A particle cache's source digest holds what the artwork drawings hold, not where their level file is, so a cache stays fresh after its package reopens with rebased level paths (W7CL-63).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxFinishingTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_cache_stays_fresh_after_a_package_reopens"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "save-preflight-ignores-resource-files",
+  "file": "toonz/sources/toonz/automation_preflight.cpp",
+  "native": true,
+  "find": "    estimateResources(document, result);",
+  "replace": "    (void)document;",
+  "why": "The save preflight's estimate counts the bytes and files of the FX resources a save copies, so a scene with large resources is not planned as ready and then refused (W7CL-44).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preflight_counts_the_fx_resource_files"
     ]
    }
   ]
