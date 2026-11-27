@@ -1044,9 +1044,10 @@ centre, y up; the camera frame is `-width/2, -height/2, width/2, height/2`) make
 rectangle instead and keep only the sprites whose box overlaps it and the particles whose
 position lies in it (or that have such a sprite). A rectangle may lie partly or wholly outside
 the camera frame: one no particle reaches gives a valid cache that draws nothing, and the job
-says so (`particle_cache.draws` is 0). Each of the four is within 1,000,000 pixels of the
-centre, `x1 > x0` and `y1 > y0` (`INVALID_PARAMS`, reason `not_positive`), and the rectangle is
-at most 16384 pixels a side and 512 MiB of raster (`RESOURCE_LIMIT`). The job record and result
+says so (the `draws` count of its `particle_cache` is 0). Each of the four is within 1,000,000
+pixels of the centre, `x1 > x0` and `y1 > y0` (`INVALID_PARAMS`, reason `not_positive`), and the
+rectangle is at most 16384 pixels a side and 512 MiB of raster (`RESOURCE_LIMIT`). The job
+record and result
 carry `framing` (`camera` or `custom`) and `bounds`, the package's manifest carries them as
 `captureFraming` and `captureBounds`, each baked frame's pixel domain is the rectangle's origin
 and rounded-up size, and `resource.list` detail `full` shows them as `capture`. A node whose
