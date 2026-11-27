@@ -15,13 +15,12 @@
 #include <utility>
 #include <vector>
 
-// The remaining filters family (w8-fx-families S9b): 34 of the 37 types of the
+// The remaining filters family (w8-fx-families S9b): 35 of the 37 types of the
 // contract. STD_lightShadingFx is not admitted: its running-sum blur needs the
 // two-tiling probe P-W8-1 (records/w7-probes/filters.md). STD_autoPatchFx is
-// not admitted: no input was shown to change its output. STD_castShadowFx is
-// not admitted: its pixels differ between tilings of one frame (probe P-W8-1
-// at the W7 close; records/w7-probes/filters.md). None gates the W8 exit
-// (D-FF-9). None is live (rule 16 of the W7 file map).
+// not admitted: no input was shown to change its output (the W7 close,
+// records/w7-probes/filters.md). Neither gates the W8 exit (D-FF-9). None is
+// live (rule 16 of the W7 file map).
 
 namespace GroundzeroAutomation {
 namespace {
@@ -55,10 +54,18 @@ TPointParam* cornerParameter(TFx* fx, const char* name) {
   return result;
 }
 
-Corners quadAt(TFx* fx, const char* const (&names)[kCorners], double frame) {
+// The quad at frame. Cast shadow mirrors its destination vertically
+// (freedistortfx.cpp swaps bottom and top), so the native pairs its edges
+// that way.
+Corners quadAt(TFx* fx, const char* const (&names)[kCorners], bool mirrored,
+               double frame) {
   Corners corners;
   for (int index = 0; index < kCorners; ++index)
     corners[index] = cornerParameter(fx, names[index])->getValue(frame);
+  if (mirrored) {
+    std::swap(corners[0], corners[3]);
+    std::swap(corners[1], corners[2]);
+  }
   return corners;
 }
 
@@ -171,10 +178,12 @@ void requireNondegenerate(const Corners& from, const Corners& to,
 }
 
 void requireQuadSegment(TFx* fx, double from, double to) {
-  const Corners sourceFrom      = quadAt(fx, kSourceCorners, from);
-  const Corners sourceTo        = quadAt(fx, kSourceCorners, to);
-  const Corners destinationFrom = quadAt(fx, kDestinationCorners, from);
-  const Corners destinationTo   = quadAt(fx, kDestinationCorners, to);
+  const bool mirrored = fx->getFxType() == "STD_castShadowFx";
+  const Corners sourceFrom = quadAt(fx, kSourceCorners, false, from);
+  const Corners sourceTo   = quadAt(fx, kSourceCorners, false, to);
+  const Corners destinationFrom =
+      quadAt(fx, kDestinationCorners, mirrored, from);
+  const Corners destinationTo = quadAt(fx, kDestinationCorners, mirrored, to);
   requireNondegenerate(sourceFrom, sourceTo, "source", from);
   requireNondegenerate(destinationFrom, destinationTo, "destination", from);
   for (int index = 0; index < kCorners; ++index) {
@@ -188,10 +197,10 @@ void requireQuadSegment(TFx* fx, double from, double to) {
   }
 }
 
-// Corner pin renders its input through a quad-to-quad distortion that divides
-// by the source edges (cornerpinfx.cpp). The corners keep linear keys, so the
-// rule holds at every frame when it holds over each segment between the key
-// frames of any corner.
+// Cast shadow and corner pin render their input through a quad-to-quad
+// distortion that divides by the source edges (freedistortfx.cpp,
+// cornerpinfx.cpp). The corners keep linear keys, so the rule holds at every
+// frame when it holds over each segment between the key frames of any corner.
 void requireDistortQuad(TFx* fx) {
   std::set<double> frames{0};
   for (const char* name : distortParameters()) {
@@ -208,9 +217,9 @@ void requireDistortQuad(TFx* fx) {
     requireQuadSegment(fx, list[index], list[index + 1]);
 }
 
-// The quad-to-quad distortion: its corners are bounded to the native +-1000
-// (points are editable only with a profile bound) and held to the distort_quad
-// rule.
+// The two quad-to-quad distortions: their corners are bounded to the native
+// +-1000 (points are editable only with a profile bound) and held to the
+// distort_quad rule.
 Row distortion(Row row) {
   row.constraint(kDistortQuad);
   for (const char* name : kSourceCorners) row.bound(name, -1000, 1000);
@@ -311,6 +320,9 @@ namespace others {
 std::vector<Row> rows() {
   return {
       wholeSourceBox(Row("STD_autoMatteFx", 1, Float::Float, Platform::Arith)),
+      distortion(Row("STD_castShadowFx", 1, Float::Effect, Platform::Arith))
+          .extent("up_blur", 0, 50, 1, 1024)
+          .extent("down_blur", 0, 50, 1, 1024),
       Row("STD_colorEmbossFx", 1, Float::Effect, Platform::Libm)
           .bound("radius", 0.1, 10),
       // The style name prefix is text of at most 64 units, empty by default.

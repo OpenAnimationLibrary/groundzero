@@ -761,7 +761,7 @@ void recipeCatalog(Context& context) {
   const std::map<QString, int> categories{
       {"transition", 2}, {"light", 3},         {"shot", 1},       {"rig", 1},
       {"delivery", 1},   {"cel_finishing", 2}, {"stylization", 2}, {"background", 1},
-      {"color", 1},      {"titles", 2},        {"procedural", 4},    {"particles", 3}};
+      {"color", 1},      {"titles", 2},        {"procedural", 5},    {"particles", 3}};
   for (const auto& [category, count] : categories)
     require(listAutomationFxRecipes({{"category", category}})
                     .toObject()

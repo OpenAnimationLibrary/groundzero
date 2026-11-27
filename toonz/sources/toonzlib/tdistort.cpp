@@ -1,5 +1,6 @@
 #include <memory>
 #include <array>
+#include <cmath>
 
 #include "toonz/tdistort.h"
 #include "traster.h"
@@ -242,6 +243,26 @@ void resampleClosestPixel(const TRasterCM32P &rasIn, TRasterCM32P &rasOut,
 
 //=================================================================================
 
+// The value of an integer channel for an average. The conversion drops the
+// fraction, and an average that lands on a whole number is a hair below it in
+// about half the cases: the position that a pixel is sampled at has noise in
+// its last digits, and it differs with the tile the pixel is computed in, so
+// cutting a frame into other tiles would drop some of those averages to the
+// whole number below. The noise is far smaller than the margin added here.
+const double c_averageNoise = 1e-9;
+
+template <typename CHANNEL_TYPE>
+inline double toChannel(double average) {
+  return std::floor(average + c_averageNoise);
+}
+
+template <>
+inline double toChannel<float>(double average) {
+  return average;
+}
+
+//---------------------------------------------------------------------------------
+
 template <typename PIXEL, typename CHANNEL_TYPE>
 PIXEL filterPixel(double a, double b, PIXEL *lineSrc, int lineLength,
                   int lineWrap) {
@@ -296,7 +317,8 @@ PIXEL filterPixel(double a, double b, PIXEL *lineSrc, int lineLength,
   sumb = sumb / length;
   summ = summ / length;
 
-  return PIXEL(sumr, sumg, sumb, summ);
+  return PIXEL(toChannel<CHANNEL_TYPE>(sumr), toChannel<CHANNEL_TYPE>(sumg),
+               toChannel<CHANNEL_TYPE>(sumb), toChannel<CHANNEL_TYPE>(summ));
 }
 
 //---------------------------------------------------------------------------------

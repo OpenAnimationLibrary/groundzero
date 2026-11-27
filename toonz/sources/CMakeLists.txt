@@ -1254,6 +1254,24 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
     add_test(NAME enteredgroupundo COMMAND enteredgroupundo_test)
     set_tests_properties(enteredgroupundo PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Spin Gradient gives the same pixels on any tiling of a frame
+    add_executable(spingradient_test stdfx/tests/spingradient_test.cpp)
+    target_link_libraries(spingradient_test PRIVATE tnzstdfx tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME spingradient COMMAND spingradient_test)
+    set_tests_properties(spingradient PROPERTIES TIMEOUT 120 LABELS regression)
+    # Cast Shadow gives the same pixels on any tiling of a frame
+    add_executable(castshadow_test stdfx/tests/castshadow_test.cpp)
+    target_link_libraries(castshadow_test PRIVATE tnzstdfx toonzlib tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME castshadow COMMAND castshadow_test)
+    set_tests_properties(castshadow PROPERTIES TIMEOUT 120 LABELS regression)
+    # Tile in Camera Box mode tiles from the camera box on any tiling of a frame
+    add_executable(tilecamerabox_test stdfx/tests/tilecamerabox_test.cpp)
+    target_link_libraries(tilecamerabox_test PRIVATE tnzstdfx tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME tilecamerabox COMMAND tilecamerabox_test)
+    set_tests_properties(tilecamerabox PROPERTIES TIMEOUT 120 LABELS regression)
 endif()
 
 add_subdirectory(${SDKROOT}/lzo/driver lzodriver)

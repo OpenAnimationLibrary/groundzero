@@ -10308,7 +10308,7 @@
   "native": true,
   "find": "constexpr double kMaximumEdgeRatio = 4;\n",
   "replace": "constexpr double kMaximumEdgeRatio = 400;\n",
-  "why": "Corner pin renders its input at the largest destination to source edge ratio: past 4 is refused.",
+  "why": "Cast shadow and corner pin render their input at the largest destination to source edge ratio: past 4 is refused.",
   "tests": [
    {
     "kind": "acceptance",

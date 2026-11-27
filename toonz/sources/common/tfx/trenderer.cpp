@@ -122,8 +122,6 @@ const char *const c_stripUnsafeFxIds[] = {
     // Place their content using the tile center as the camera center
     "STD_iwa_PerspectiveDistortFx", "STD_iwa_FloorBumpFx",
     "STD_iwa_BarrelDistortFx", "STD_iwa_PNPerspectiveFx",
-    // Anchors its Camera Box mode on the tile center
-    "STD_iwa_TileFx",
     // FFT sizes, hence rounding, depend on the tile size
     "STD_iwa_BokehFx", "STD_iwa_BokehRefFx", "STD_iwa_BokehAdvancedFx",
     "STD_iwa_GlareFx",
