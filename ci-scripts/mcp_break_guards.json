@@ -11100,32 +11100,6 @@
   ]
  },
  {
-  "id": "carried-link-needs-its-case",
-  "file": "ci-scripts/mcp_schema_cases.py",
-  "find": "    if not path.is_file():\n        return False\n",
-  "replace": "    if not path.is_file():\n        return True\n",
-  "why": "A proven_by link to a case file that does not exist must be reported.",
-  "tests": [
-   {
-    "kind": "unit",
-    "pattern": "test_mcp_carried_cases.py"
-   }
-  ]
- },
- {
-  "id": "carried-promote-only-linked",
-  "file": "ci-scripts/mcp_schema_cases.py",
-  "find": "        for field in sorted(entry.pop(\"proven_by\", {})):",
-  "replace": "        for field in sorted(entry.get(\"carried\", {})):",
-  "why": "Only a field whose case ran moves from carried to read.",
-  "tests": [
-   {
-    "kind": "unit",
-    "pattern": "test_mcp_carried_cases.py"
-   }
-  ]
- },
- {
   "id": "audio-offline-mix-needs-no-device",
   "file": "toonz/sources/toonzlib/txshsoundcolumn.cpp",
   "native": true,

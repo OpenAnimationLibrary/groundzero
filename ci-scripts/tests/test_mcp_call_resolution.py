@@ -190,7 +190,7 @@ QJsonValue runDemo(Context&, const QJsonObject& params) {
         self.assertEqual(keys({"automation_a.cpp": handler}), {"status"})
 
 
-class CarriedTest(unittest.TestCase):
+class ReadTest(unittest.TestCase):
     SCHEMA = {"type": "object", "required": ["status", "detail"], "properties": {}}
     HANDLER = (
         """
@@ -205,18 +205,12 @@ QJsonValue runDemo(Context&, const QJsonObject&) { return QJsonObject{{"status",
         source = required.tree({Path("automation_a.cpp"): self.HANDLER})
         return required.problems({"demo.tool": self.SCHEMA}, {"demo.tool": entry}, source)
 
-    def test_unproven_field_is_a_problem_until_carried(self) -> None:
+    def test_unproven_field_is_a_problem_until_read(self) -> None:
         self.assertEqual(len(self.problems({"read": []})), 1)
-        self.assertEqual(self.problems({"read": [], "carried": {"detail": "conditional"}}), [])
+        self.assertEqual(self.problems({"read": ["detail"]}), [])
 
-    def test_carried_list_only_shrinks(self) -> None:
-        proven = self.problems(
-            {"read": [], "carried": {"detail": "if_block", "status": "if_block"}}
-        )
-        self.assertEqual(len(proven), 1)
-        self.assertIn("status now proven", proven[0])
-        unknown = self.problems({"read": [], "carried": {"detail": "guess"}})
-        self.assertIn("not one of", unknown[0])
+    def test_a_field_under_carried_is_no_longer_accepted(self) -> None:
+        self.assertEqual(len(self.problems({"read": [], "carried": {"detail": "if_block"}})), 1)
 
 
 class IndexTest(unittest.TestCase):
