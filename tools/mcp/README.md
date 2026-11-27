@@ -4216,8 +4216,9 @@ another project is `cancelled`/`other_project` unless `project_policy: switch`, 
 makes its project current first. The editor asks nothing. An open resets the history
 and starts a new `scene_epoch` (also for a scene of the same name): every earlier
 handle, fingerprint and history token is refused, so inspect again. The result gives
-`outcome` (`opened`, `reverted`, `cancelled`), `scene_epoch`, `previous_epoch`,
-`history_reset`, `saved`, `document` and `resources` (`count` and `manifest_sha256`).
+`outcome` (`opened`, `reverted`, `cancelled`), `scene_epoch` (the new epoch once opened or
+reverted), `previous_epoch`, `history_reset`, `saved`, `document` and `resources` (`count`
+and `manifest_sha256`).
 
 `live.inspect` also has `document`: the scene's `name`, `dirty`, its `file` and each file
 it uses (`resources`, at most 256, with `resource_count`), each with `root` and `path`,

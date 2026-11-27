@@ -164,6 +164,7 @@ async function openPackage(io, client, root, built) {
   await staleInspectRefused(io, client, before.scene_epoch);
   const agent = await io.inspect(client);
   assert.notEqual(agent.scene_epoch, before.scene_epoch);
+  assert.equal(opened.scene_epoch, agent.scene_epoch, "The open's receipt names the old epoch");
   return agent;
 }
 

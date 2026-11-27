@@ -328,7 +328,10 @@ private:
 
   QJsonObject receipt(QJsonObject result, const QJsonObject& params) const {
     result.insert("instance_id", m_security->instanceId());
-    result.insert("scene_epoch", params.value("scene_epoch"));
+    // A transition that bound a new scene names its new epoch (contract 7.2);
+    // every other receipt repeats the request's.
+    if (!result.contains("scene_epoch"))
+      result.insert("scene_epoch", params.value("scene_epoch"));
     result.insert("operation_id", params.value("operation_id"));
     if (!result.contains("state")) result.insert("state", "completed");
     return result;
