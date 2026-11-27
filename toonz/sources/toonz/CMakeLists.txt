@@ -1747,6 +1747,8 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE nativeuiintegrationtest.cpp nativeuiintegrationtest.h
         animationworkflowintegrationtest.cpp animationworkflowintegrationtest.h)
     target_sources(OpenToonz PRIVATE batchtaskintegrationtest.cpp batchtaskintegrationtest.h)
+    target_sources(OpenToonz PRIVATE
+        editorcommandsintegrationtest.cpp editorcommandsintegrationtest.h)
     target_sources(OpenToonz PRIVATE batchtaskviewintegrationtest.cpp batchtaskviewintegrationtest.h)
     target_sources(OpenToonz PRIVATE
         workflowlifetimeintegrationtest.cpp workflowlifetimeintegrationtest.h)
