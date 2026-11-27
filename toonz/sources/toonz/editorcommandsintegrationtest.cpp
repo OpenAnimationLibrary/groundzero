@@ -6,12 +6,19 @@
 #include "storyboardtiming.h"
 #include "storyboardtimingcore.h"
 #include "tapp.h"
+#include "trackerpopup.h"
 #include "tdoubleparam.h"
+#include "tools/tool.h"
+#include "tools/toolhandle.h"
 #include "tundo.h"
+#include "toonz/hook.h"
+#include "toonz/tcolumnhandle.h"
+#include "toonz/tframehandle.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
 #include "toonz/txsheet.h"
+#include "toonz/txshlevelhandle.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshsimplelevel.h"
@@ -158,6 +165,72 @@ void storyboardMoveRefusesALockedStageObject(const QString &drawing) {
           "The storyboard move did not run with the camera unlocked");
 }
 
+// W6TK-1: a tracking run rasterized its frames and wrote its hook keys on the
+// tracking thread, with no undo and no dirty flag. The run is driven here as
+// the popup drives it, one frame at a time: the application thread loads a
+// frame, the matching leaves its keys pending, the application thread applies
+// them; finish() adds one undo for the whole run.
+void trackingRunWritesItsKeysWithOneUndo(const QTemporaryDir &directory) {
+  reset();
+  for (int frame = 1; frame <= 4; ++frame) {
+    QImage picture(128, 128, QImage::Format_ARGB32);
+    picture.fill(QColor(255, 255, 255, 255));
+    for (int y = 40; y < 60; ++y)
+      for (int x = 40 + 4 * frame; x < 60 + 4 * frame; ++x)
+        picture.setPixelColor(x, y, QColor(0, 0, 0, 255));
+    require(picture.save(directory.filePath(QString("tracked.%1.png")
+                                                .arg(frame, 4, 10, QChar('0')))),
+            "Cannot write a tracked frame");
+  }
+  TXshLevel *level = scene()->loadLevel(TFilePath(directory.filePath("tracked..png")));
+  require(level && level->getSimpleLevel() &&
+              level->getSimpleLevel()->getFrameCount() == 4,
+          "The tracked sequence did not load");
+  TXshSimpleLevel *simple = level->getSimpleLevel();
+  for (int row = 0; row < 4; ++row)
+    sheet()->setCell(row, 0, TXshCell(level, TFrameId(row + 1)));
+  TApp *app = TApp::instance();
+  app->getCurrentLevel()->setLevel(simple);
+  app->getCurrentColumn()->setColumnIndex(0);
+  app->getCurrentFrame()->setFrame(0);
+  app->getCurrentTool()->setTool("T_Selection");
+
+  Hook *hook = simple->getHookSet()->addHook();
+  require(hook, "The level has no hook");
+  hook->setTrackerObjectId(0);
+  hook->setTrackerRegionWidth(20);
+  hook->setTrackerRegionHeight(20);
+  hook->setAPos(TFrameId(1), TPointD(-14, 0));
+
+  const int history = TUndoManager::manager()->getHistoryCount();
+  app->getCurrentScene()->setDirtyFlag(false);
+  Tracker tracker(0.2, 0.01, 0, 0, 1, 3);
+  require(tracker.getLastError().isEmpty(), "The tracker could not start");
+  for (int step = 0; step + 1 < tracker.getFramesNumber(); ++step) {
+    require(tracker.loadNextFrame(), "A frame could not be loaded");
+    require(tracker.trackCurrentFrame(), "A frame could not be tracked");
+    require(!simple->getHookSet()->getHook(0)->isKeyframe(TFrameId(step + 2)),
+            "The tracking thread wrote its key itself");
+    tracker.applyTrackedKeys();
+    require(simple->getHookSet()->getHook(0)->isKeyframe(TFrameId(step + 2)),
+            "A tracked frame has no key");
+  }
+  require(TUndoManager::manager()->getHistoryCount() == history,
+          "The run added history before it finished");
+  tracker.finish();
+  require(TUndoManager::manager()->getHistoryCount() == history + 1 &&
+              app->getCurrentScene()->getDirtyFlag(),
+          "A tracking run did not leave one undo and a changed scene");
+  undo();
+  const Hook *restored = simple->getHookSet()->getHook(0);
+  require(restored->isKeyframe(TFrameId(1)) && !restored->isKeyframe(TFrameId(2)) &&
+              !restored->isKeyframe(TFrameId(3)),
+          "Undo of a tracking run did not take back its keys");
+  redo();
+  require(simple->getHookSet()->getHook(0)->isKeyframe(TFrameId(3)),
+          "Redo of a tracking run did not bring back its keys");
+}
+
 }  // namespace
 
 void runEditorCommandNativeChecks() {
@@ -168,6 +241,7 @@ void runEditorCommandNativeChecks() {
   loadLevelUndoRemovesTheColumnItCreated(drawing);
   exposeLevelUndoRemovesTheColumnItCreated(drawing);
   storyboardMoveRefusesALockedStageObject(drawing);
+  trackingRunWritesItsKeysWithOneUndo(directory);
   reset();
   std::cout << "editor-commands: PASS" << std::endl;
 }
