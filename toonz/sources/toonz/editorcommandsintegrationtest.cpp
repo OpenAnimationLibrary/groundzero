@@ -2,18 +2,21 @@
 
 #include "columncommand.h"
 #include "iocommand.h"
+#include "menubarcommandids.h"
 #include "nativeuiintegrationtest.h"
 #include "storyboardtiming.h"
 #include "storyboardtimingcore.h"
 #include "tapp.h"
 #include "trackerpopup.h"
 #include "tdoubleparam.h"
+#include "toonzqt/menubarcommand.h"
 #include "tools/tool.h"
 #include "tools/toolhandle.h"
 #include "tundo.h"
 #include "toonz/hook.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/tframehandle.h"
+#include "toonz/tpinnedrangeset.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
@@ -21,6 +24,7 @@
 #include "toonz/txshlevelhandle.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/txshcell.h"
+#include "toonz/txshnoteset.h"
 #include "toonz/txshsimplelevel.h"
 
 #include <QDir>
@@ -231,6 +235,56 @@ void trackingRunWritesItsKeysWithOneUndo(const QTemporaryDir &directory) {
           "Redo of a tracking run did not bring back its keys");
 }
 
+// W6T-1: Insert Frame and Remove Frame move a pegbar's keys, the pinned
+// ranges, the notes and the cell marks with the cells, and one undo gives all
+// of them back.
+void frameCommandsMoveEveryTrack(const QString &drawing) {
+  reset();
+  TXshLevel *level = scene()->loadLevel(TFilePath(drawing));
+  require(level && level->getSimpleLevel(), "The drawing did not load");
+  const TFrameId fid = level->getSimpleLevel()->getFirstFid();
+  for (int row = 0; row < 8; ++row)
+    sheet()->setCell(row, 0, TXshCell(level, fid));
+  TStageObject *pegbar = sheet()->getStageObject(TStageObjectId::PegbarId(0));
+  TDoubleParam *track  = pegbar->getParam(TStageObject::T_X);
+  track->setValue(2, 1.0);
+  track->setValue(5, 4.0);
+  sheet()->getStageObject(TStageObjectId::ColumnId(0))
+      ->getPinnedRangeSet()
+      ->setRange(3, 6);
+  TXshNoteSet::Note note;
+  note.m_row = 4;
+  note.m_col = 0;
+  sheet()->getNotes()->addNote(note);
+  sheet()->getColumn(0)->getCellColumn()->setCellMark(5, 2);
+
+  TApp::instance()->getCurrentFrame()->setFrame(3);
+  CommandManager::instance()->execute(MI_InsertSceneFrame);
+  const TPinnedRangeSet *pins =
+      sheet()->getStageObject(TStageObjectId::ColumnId(0))->getPinnedRangeSet();
+  require(track->getKeyframeCount() == 2 && track->getKeyframe(1).m_frame == 6 &&
+              pins->getRangeByIndex(0)->second == 7 &&
+              sheet()->getNotes()->getNoteRow(0) == 5 &&
+              sheet()->getColumn(0)->getCellColumn()->getCellMark(6) == 2,
+          "Insert Frame did not move the pegbar, pins, note and mark");
+  undo();
+  require(track->getKeyframe(1).m_frame == 5 &&
+              pins->getRangeByIndex(0)->second == 6 &&
+              sheet()->getNotes()->getNoteRow(0) == 4 &&
+              sheet()->getColumn(0)->getCellColumn()->getCellMark(5) == 2,
+          "Undo of Insert Frame did not put the tracks back");
+
+  TApp::instance()->getCurrentFrame()->setFrame(5);
+  CommandManager::instance()->execute(MI_RemoveSceneFrame);
+  require(track->getKeyframeCount() == 1 &&
+              !sheet()->getColumn(0)->getCellColumn()->getCellMarks().contains(5),
+          "Remove Frame left the key and the mark of the removed row");
+  undo();
+  require(track->getKeyframeCount() == 2 && track->getValue(5) == 4.0 &&
+              sheet()->getColumn(0)->getCellColumn()->getCellMark(5) == 2,
+          "Undo of Remove Frame did not bring back the key and the mark");
+}
+
 }  // namespace
 
 void runEditorCommandNativeChecks() {
@@ -241,6 +295,7 @@ void runEditorCommandNativeChecks() {
   loadLevelUndoRemovesTheColumnItCreated(drawing);
   exposeLevelUndoRemovesTheColumnItCreated(drawing);
   storyboardMoveRefusesALockedStageObject(drawing);
+  frameCommandsMoveEveryTrack(drawing);
   trackingRunWritesItsKeysWithOneUndo(directory);
   reset();
   std::cout << "editor-commands: PASS" << std::endl;

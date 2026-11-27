@@ -416,23 +416,23 @@ void insertFrame(TDoubleParam *param, int frame) {
   if (!keyframes.empty()) param->setKeyframes(keyframes);
 }
 
-void insertFrame(TStageObject *obj, int frame) {
-  // Move standard TStageObject channels
+std::vector<TDoubleParam *> curvesOf(TStageObject *obj) {
+  std::vector<TDoubleParam *> curves;
   for (int channel = 0; channel != TStageObject::T_ChannelCount; ++channel)
-    insertFrame(obj->getParam((TStageObject::Channel)channel), frame);
+    curves.push_back(obj->getParam((TStageObject::Channel)channel));
 
-  // Move the curves of the offset layers too
+  // The curves of the offset layers too
   for (int l = 0; l != obj->getOffsetLayerCount(); ++l) {
     const TStageObject::OffsetLayer &layer = obj->getOffsetLayer(l);
-    insertFrame(layer.m_weight.getPointer(), frame);
+    curves.push_back(layer.m_weight.getPointer());
     for (int channel = 0; channel != TStageObject::T_ChannelCount; ++channel)
       if (layer.m_channels[channel])
-        insertFrame(layer.m_channels[channel].getPointer(), frame);
+        curves.push_back(layer.m_channels[channel].getPointer());
   }
 
   if (const SkDP &sd = obj->getPlasticSkeletonDeformation()) {
-    // Move Plastic channels
-    insertFrame(sd->skeletonIdsParam().getPointer(), frame);
+    // Plastic channels
+    curves.push_back(sd->skeletonIdsParam().getPointer());
 
     PlasticSkeletonDeformation::vd_iterator vt, vEnd;
     sd->vertexDeformations(vt, vEnd);
@@ -441,9 +441,14 @@ void insertFrame(TStageObject *obj, int frame) {
       SkVD *vd = (*vt).second;
 
       for (int p = 0; p != SkVD::PARAMS_COUNT; ++p)
-        insertFrame(vd->m_params[p].getPointer(), frame);
+        curves.push_back(vd->m_params[p].getPointer());
     }
   }
+  return curves;
+}
+
+void insertFrame(TStageObject *obj, int frame) {
+  for (TDoubleParam *curve : curvesOf(obj)) insertFrame(curve, frame);
 }
 
 //=============================================================================
@@ -472,30 +477,6 @@ void removeFrame(TDoubleParam *param, int frame) {
 }
 
 void removeFrame(TStageObject *obj, int frame) {
-  for (int channel = 0; channel != TStageObject::T_ChannelCount; ++channel)
-    removeFrame(obj->getParam((TStageObject::Channel)channel), frame);
-
-  for (int l = 0; l != obj->getOffsetLayerCount(); ++l) {
-    const TStageObject::OffsetLayer &layer = obj->getOffsetLayer(l);
-    removeFrame(layer.m_weight.getPointer(), frame);
-    for (int channel = 0; channel != TStageObject::T_ChannelCount; ++channel)
-      if (layer.m_channels[channel])
-        removeFrame(layer.m_channels[channel].getPointer(), frame);
-  }
-
   // Plastic keys can be removed through xsheet commands - do so
-
-  if (const SkDP &sd = obj->getPlasticSkeletonDeformation()) {
-    removeFrame(sd->skeletonIdsParam().getPointer(), frame);
-
-    SkD::vd_iterator vdt, vdEnd;
-    sd->vertexDeformations(vdt, vdEnd);
-
-    for (; vdt != vdEnd; ++vdt) {
-      SkVD *vd = (*vdt).second;
-
-      for (int p = 0; p != SkVD::PARAMS_COUNT; ++p)
-        removeFrame(vd->m_params[p].getPointer(), frame);
-    }
-  }
+  for (TDoubleParam *curve : curvesOf(obj)) removeFrame(curve, frame);
 }
