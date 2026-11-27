@@ -1100,9 +1100,9 @@ test("an installed adapter refuses an application of another release and runs it
     const stale = await packagedAdapter(join(root, "stale"), other);
     const refused = await quickClient(env, [], stale);
     const expected = [
-      env["GROUNDZERO_EXECUTABLE"] ?? "",
-      stale,
-      join(stale, "..", "..", "release.json"),
+      "application [app]",
+      "adapter [adapter]/dist/cli.js",
+      "release [adapter]/release.json",
       real.build_digest,
       other.build_digest,
       `version ${real.version}`,
@@ -1111,11 +1111,16 @@ test("an installed adapter refuses an application of another release and runs it
     const error: unknown = await refused.listTools().catch((caught: unknown) => caught);
     expect(error).toMatchObject({ data: { code: "INCOMPATIBLE_WORKER" } });
     for (const text of expected) expect((error as Error).message).toContain(text);
+    for (const place of [env["GROUNDZERO_EXECUTABLE"] ?? "", stale, join(stale, "..", "..")]) {
+      expect((error as Error).message).not.toContain(place);
+    }
     await refused.close();
     const failing = await doctorOutput(stale, env);
     expect(failing.code, failing.stdout).toBe(1);
     expect(failing.stdout).toContain("INCOMPATIBLE_WORKER");
     expect(failing.stdout).toContain(other.build_digest);
+    expect(failing.stdout).toContain(`[adapter] is ${join(stale, "..", "..")}`);
+    expect(failing.stdout).toContain("[app] is ");
 
     const matching = await packagedAdapter(join(root, "current"), real);
     const accepted = await quickClient(env, [], matching);

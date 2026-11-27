@@ -1,7 +1,7 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { outputSchema, sessionEffects } from "#mcp/declarations";
 import { WorkerError } from "#mcp/errors";
@@ -10,6 +10,7 @@ import {
   RELEASE_FILE,
   readRelease,
   releaseFilePath,
+  releasePlaces,
   releaseReader,
   requireRelease,
 } from "#mcp/release";
@@ -120,18 +121,21 @@ test.each(BAD_RECORDS)("a damaged record is refused, never skipped: %s", async (
   expect(refusal).toBeInstanceOf(WorkerError);
   expect(refusal).toMatchObject({ code: "INCOMPATIBLE_WORKER" });
   const message = (refusal as WorkerError).message;
-  expect(message).toContain(releaseFilePath(adapter));
+  expect(message).toContain(`[adapter]/${RELEASE_FILE} is not a valid GroundZero release record`);
+  expect(message).not.toContain(dirname(releaseFilePath(adapter)));
   expect(message).toContain(reason);
   expect(message).toContain("Fix: reinstall GroundZero from its archive");
 });
 
-test("an unreadable record is refused with its path", async () => {
+test("an unreadable record is refused by its error code, with no path", async () => {
   const adapter = await installed(undefined);
   await mkdir(releaseFilePath(adapter));
-  await expect(readRelease(adapter)).rejects.toMatchObject({
+  const refusal = await readRelease(adapter).catch((error: unknown) => error);
+  expect(refusal).toMatchObject({
     code: "INCOMPATIBLE_WORKER",
-    message: expect.stringContaining("it cannot be read"),
+    message: expect.stringMatching(/it cannot be read \(E[A-Z]+\)/u),
   });
+  expect((refusal as WorkerError).message).not.toContain(dirname(releaseFilePath(adapter)));
 });
 
 test("a matching build passes", () => {
@@ -147,7 +151,7 @@ const MISMATCHES: [string, { version: string; build_digest: string }, number, st
 ];
 
 test.each(MISMATCHES)(
-  "a %s mismatch is refused, naming both builds, both paths and the fix",
+  "a %s mismatch is refused, naming both builds and the fix, and the places by label",
   (_name, build, protocol, differs) => {
     const adapter = "/Users/ann/GroundZero Ünï.app/Contents/Resources/mcp/dist/cli.js";
     const executable = "/Volumes/Other Disk/GroundZero.app/Contents/MacOS/OpenToonz";
@@ -162,9 +166,9 @@ test.each(MISMATCHES)(
     expect(error.code).toBe("INCOMPATIBLE_WORKER");
     expect(error.details["differs"]).toEqual(differs);
     for (const text of [
-      adapter,
-      executable,
-      releaseFilePath(adapter),
+      "application [app]",
+      "adapter [adapter]/dist/cli.js",
+      "release [adapter]/release.json",
       `version ${build.version}`,
       `build digest ${build.build_digest}`,
       `version ${record.version}`,
@@ -174,8 +178,24 @@ test.each(MISMATCHES)(
     ]) {
       expect(error.message).toContain(text);
     }
+    const sent = `${error.message}\n${JSON.stringify(error.details)}`;
+    for (const place of ["Ann", "ann", "Other Disk", "Ünï", "/Users", "/Volumes", "OpenToonz"]) {
+      expect(sent).not.toContain(place);
+    }
   },
 );
+
+test("doctor is told the paths the labels of a refusal stand for", () => {
+  const adapter = "/Apps/GroundZero.app/Contents/Resources/mcp/dist/cli.js";
+  const executable = "/Apps/GroundZero.app/Contents/MacOS/OpenToonz";
+  expect(releasePlaces(adapter, executable)).toEqual([
+    ["[app]", executable],
+    ["[adapter]", "/Apps/GroundZero.app/Contents/Resources/mcp"],
+  ]);
+  expect(releasePlaces(adapter)).toEqual([
+    ["[adapter]", "/Apps/GroundZero.app/Contents/Resources/mcp"],
+  ]);
+});
 
 const probe = {
   name: "probe.echo",

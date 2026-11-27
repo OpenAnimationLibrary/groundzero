@@ -132,7 +132,8 @@ posix("a damaged release record stops the check before the server starts", async
   const { code, text } = await doctor([], machine);
   expect(code).toBe(1);
   expect(text).toContain("FAIL  Release");
-  expect(text).toContain(`${join(mcp, "release.json")} is not a valid GroundZero release record`);
+  expect(text).toContain("[adapter]/release.json is not a valid GroundZero release record");
+  expect(text).toContain(`[adapter] is ${mcp}`);
   expect(text).toContain("Fix: reinstall GroundZero from its archive");
   expect(text).not.toContain("claude mcp add");
 });
