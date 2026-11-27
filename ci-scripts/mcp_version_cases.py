@@ -36,7 +36,7 @@ from mcp_case import acceptance_case
 from mcp_corpus_compare import CORPUS
 from mcp_journal_cases import SCENE, created_scene, journal_directory, restart
 from mcp_library_cases import _build_library, _package_scene
-from mcp_library_write_cases import character, library_root, publish_new, writer
+from mcp_library_write_cases import _pins, character, library_root, publish_new, writer
 from mcp_recovery_cases import COMPLETE, _copy, _list
 from mcp_scene_access_cases import _op, discard, host_processes, open_scene, project_id
 from mcp_studio_palette_cases import call, refuse, shared_worker
@@ -476,3 +476,39 @@ def a_library_sidecar_of_a_newer_version_is_flagged_and_refuses_writes(
     case.assertEqual(
         sidecar.read_text(encoding="utf-8"), text.replace('version="1"', 'version="2"', 1)
     )
+
+
+@acceptance_case
+def a_library_item_of_an_unsupported_version_is_not_insertable_for_that_reason(
+    case: NativeAcceptance,
+) -> None:
+    """A sidecar this build does not read is named unsupported_version when inserting (W8-72).
+
+    The inspected template says it cannot be inserted because of the sidecar's version, not
+    because no identity was recorded, and opening it from the Library refuses with the same
+    reason. With the sidecar gone the reason is identity_not_recorded again.
+    """
+    root = library_root(case)
+    writer(case, root)
+    published = publish_new(case, character(case))
+    name = published["name"]
+    sidecar = root / "templates" / f"{name}.libinfo"
+    text = sidecar.read_text(encoding="utf-8")
+    case.assertIn('version="1"', text)
+    sidecar.write_text(text.replace('version="1"', 'version="2"', 1), encoding="utf-8")
+    inspected = case.success("library.inspect", {"kind": "template", "name": name})
+    case.assertEqual(inspected["identity"]["status"], "unsupported_version", inspected)
+    reasons = inspected["template"]["not_insertable_reasons"]
+    case.assertIn("unsupported_version", reasons)
+    case.assertNotIn("identity_not_recorded", reasons)
+    item = {"kind": "template", "name": name, **_pins(case, name)}
+    request = case.write_params(None, {"library_item": item, "project_id": "standalone"})
+    refused = case.failure("scene.open_read_only", request)
+    case.assertEqual(refused["code"], "invalid_library_item", refused)
+    case.assertEqual(refused["details"]["reason"], "unsupported_version", refused)
+    sidecar.unlink()
+    legacy = case.success("library.inspect", {"kind": "template", "name": name})
+    case.assertEqual(legacy["identity"]["status"], "not_recorded", legacy)
+    legacy_reasons = legacy["template"]["not_insertable_reasons"]
+    case.assertIn("identity_not_recorded", legacy_reasons)
+    case.assertNotIn("unsupported_version", legacy_reasons)

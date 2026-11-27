@@ -76231,8 +76231,16 @@
               },
               "not_insertable_reasons": {
                 "items": {
-                  "maxLength": 64,
-                  "minLength": 1,
+                  "enum": [
+                    "library_insert_unavailable",
+                    "child_sheets",
+                    "unsupported_level_type",
+                    "unrecognized_scene_data",
+                    "identity_not_recorded",
+                    "unsupported_version",
+                    "unsupported_level_format",
+                    "external_level_reference"
+                  ],
                   "type": "string"
                 },
                 "maxItems": 16,

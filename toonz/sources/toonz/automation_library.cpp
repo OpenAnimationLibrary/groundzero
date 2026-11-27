@@ -535,7 +535,10 @@ QJsonArray insertionReasons(const QJsonObject& summary,
     reasons.append("unsupported_level_type");
   if (summary.value("unrecognized_scene_data").toBool())
     reasons.append("unrecognized_scene_data");
-  if (identity != "recorded") reasons.append("identity_not_recorded");
+  if (identity == "unsupported_version")
+    reasons.append("unsupported_version");
+  else if (identity != "recorded")
+    reasons.append("identity_not_recorded");
   for (const QJsonValue& value : levels) {
     const QJsonObject level = value.toObject();
     if (level.value("format") == "unsupported")
