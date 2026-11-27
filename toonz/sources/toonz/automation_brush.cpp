@@ -133,6 +133,7 @@ void requireVectorStyle(TPalette* palette, int styleId, int paintMode) {
   if (styleId >= palette->getStyleCount() || !palette->getStyle(styleId))
     throw Error("unsupported_style", "The palette style does not exist",
                 {{"style_id", styleId}});
+  requirePagedStyle(palette, styleId);
   const TColorStyle* style = palette->getStyle(styleId);
   if (paintMode == BrushPaintMode::MODE_NORMAL ? !style->isStrokeStyle()
                                                : !style->isRegionStyle())
@@ -343,6 +344,7 @@ void requireToonzRasterStyle(TPalette* palette, int styleId) {
   if (!style)
     throw Error("unsupported_style", "The palette style does not exist",
                 {{"style_id", styleId}});
+  requirePagedStyle(palette, styleId);
   // MyPaint styles on Toonz raster levels are excluded (D-DT-15).
   if (style->getTagId() == 4001)
     throw Error("unsupported_style",
