@@ -315,7 +315,28 @@ QJsonObject pathRules(TProject& project) {
           {"no_separator_format_allowed", rules->noSeparatorFormatAllowed()}};
 }
 
-std::unique_ptr<ToonzScene> parseScene(const ReadOnlyScene& source) {
+// PNG files are premultiplied on loading since scene version 71.1, so a PNG
+// level of an older scene that also asks for premultiplication would have it
+// applied twice. The editor and the batch renderer turn the option off in such
+// a scene on load; the worker does the same and names the levels.
+QStringList resetLegacyPngPremultiply(ToonzScene& scene) {
+  QStringList names;
+  if (scene.getVersionNumber() >= VersionNumber(71, 1)) return names;
+  std::vector<TXshLevel*> levels;
+  scene.getLevelSet()->listLevels(levels);
+  for (TXshLevel* level : levels) {
+    if (!level || !level->getSimpleLevel()) continue;
+    const TFilePath path = level->getPath();
+    if (path.isEmpty() || path.getType() != "png") continue;
+    LevelProperties* properties = level->getSimpleLevel()->getProperties();
+    if (!properties->doPremultiply()) continue;
+    properties->setDoPremultiply(false);
+    names.append(QString::fromStdWString(level->getName()));
+  }
+  return names;
+}
+
+std::unique_ptr<ToonzScene> parseScene(ReadOnlyScene& source) {
   auto scene = std::make_unique<ToonzScene>();
   scene->setProject(source.project);
   requireReadableSceneVersion(source.sceneCopy);
@@ -335,6 +356,7 @@ std::unique_ptr<ToonzScene> parseScene(const ReadOnlyScene& source) {
     throw Error("invalid_scene", "The native scene parser rejected the file.",
                 {{"cause", "rejected"}});
   }
+  source.legacyPremultiplyReset = resetLegacyPngPremultiply(*scene);
   scene->setScenePath(TFilePath(source.scenePath.toStdWString()), true);
   scene->setProject(source.project);
   scene->getXsheet()->updateFrameCount();
@@ -810,7 +832,10 @@ QJsonObject sourceReport(ReadOnlyScene& source, ToonzScene& scene) {
   for (const QJsonValue& item : keptOpaqueNestedTags(scene, "source_file"))
     kept.append(item);
   const auto version = scene.getVersionNumber();
-  int digested       = 0;
+  QJsonArray legacyReset;
+  for (const QString& name : source.legacyPremultiplyReset)
+    if (legacyReset.size() < 64) legacyReset.append(name.left(256));
+  int digested = 0;
   for (const SourcePin& pin : source.pins)
     if (!pin.digest.isEmpty()) ++digested;
   return {{"scene_path", source.scenePath},
@@ -820,6 +845,7 @@ QJsonObject sourceReport(ReadOnlyScene& source, ToonzScene& scene) {
            QString("%1.%2").arg(version.first).arg(version.second)},
           {"unrecognized_scene_tags", tags},
           {"unrecognized_tag_count", int(unrecognized.size())},
+          {"legacy_png_premultiply_reset", legacyReset},
           {"kept_opaque", kept},
           {"source_fingerprint", source.fingerprint},
           {"pinned_file_count", int(source.pins.size())},

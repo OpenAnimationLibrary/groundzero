@@ -96788,6 +96788,16 @@
             "minItems": 0,
             "type": "array"
           },
+          "legacy_png_premultiply_reset": {
+            "items": {
+              "maxLength": 256,
+              "minLength": 0,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          },
           "pinned_file_count": {
             "maximum": 65536,
             "minimum": 1,

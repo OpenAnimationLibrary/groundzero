@@ -158,6 +158,9 @@ struct ReadOnlyScene final {
   // library_item): {item_id, kind, name, revision, file_revision,
   // dependency_digest}; empty otherwise. The import provenance carries it.
   QJsonObject libraryOrigin;
+  // The PNG levels of a scene saved before version 71.1 whose Premultiply
+  // option the load turned off, as the editor and the batch renderer do.
+  QStringList legacyPremultiplyReset;
 
   QJsonObject summarySource() const;
 };
