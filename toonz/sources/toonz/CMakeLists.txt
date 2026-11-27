@@ -1740,6 +1740,7 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_drawing_test.cpp tests/mcp_live_drawing_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
         tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h
+        tests/mcp_old_scene_test.cpp tests/mcp_old_scene_test.h
         tests/mcp_live_fx_test.cpp tests/mcp_live_fx_test.h)
     target_sources(OpenToonz PRIVATE
         tests/mcp_live_sheet_fixture.cpp tests/mcp_live_sheet_fixture.h
