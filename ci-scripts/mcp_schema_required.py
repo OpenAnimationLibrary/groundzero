@@ -322,6 +322,15 @@ def relax(schema: Any, keep: set[str]) -> Any:
     return result
 
 
+def canonical(data: Any) -> str:
+    """Return the text the schema and review files are kept in: sorted keys, two-space indent.
+
+    Both files are written through this, and a test holds the shipped files to it, so a
+    `--relax` run changes only what it relaxes and a hand edit cannot leave a key out of order.
+    """
+    return json.dumps(data, indent=2, sort_keys=True) + "\n"
+
+
 def apply_relax(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -> int:
     """Make unproven required fields optional, write both files, return the change count."""
     found = proven(source)
@@ -332,8 +341,8 @@ def apply_relax(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -
         changed += len(drop)
         schemas[tool] = relax(schema, required_keys(schema) - drop)
         entry["handler"] = found[tool][0] if tool in found else None
-    SCHEMAS.write_text(json.dumps(schemas, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    REVIEW.write_text(json.dumps(review, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    SCHEMAS.write_text(canonical(schemas), encoding="utf-8")
+    REVIEW.write_text(canonical(review), encoding="utf-8")
     return changed
 
 
