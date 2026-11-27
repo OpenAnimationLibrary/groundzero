@@ -21,6 +21,7 @@ from mcp_fx_authoring_cases import (
     _close_worker,
     _graph,
     _output,
+    _pixels,
     _reject_unchanged,
     _wired_effect,
     presets_cover_native_types,
@@ -372,6 +373,52 @@ def filters_other_presets_copy_and_reopen_third(case: NativeAcceptance) -> None:
 def filters_palette_presets_copy_and_reopen(case: NativeAcceptance) -> None:
     """Presets of the three palette-aware filters replay over a Toonz raster level."""
     presets_cover_native_types(case, PALETTE_FILTERS, _toonz_source, own_sources=OWN_SOURCES)
+
+
+# The corners of the default Corner Pin quads (the same for source and destination).
+CORNER_PIN_CORNERS = {
+    "bottom_left": (-400, -400),
+    "bottom_right": (400, -400),
+    "top_left": (-400, 400),
+    "top_right": (400, 400),
+}
+
+
+@acceptance_case
+def filters_corner_pin_bilinear_follows_each_moved_corner(case: NativeAcceptance) -> None:
+    """Under the bilinear distortion, moving any one corner of the destination or the source quad
+    changes the render of a Toonz raster cel that is its own texture (E34). A move of 20 units
+    along an edge leaves part of the texture on the tile: the inverse of the mapping returned a
+    root that is no preimage, and its NaN bound lost the whole texture. A move of 400 units out
+    along a diagonal puts the texture off the tile and leaves none of it: the cel's own pixels
+    were kept in its place. The two renders differ from each other and from the unmoved one."""
+    document, _artwork = _artwork_fixture(case)
+    cel = _toonz_source(case, document)
+    corner_pin = _wired_effect(case, document, "STD_cornerPinFx", cel)
+    _output(case, document, corner_pin)
+    case.mutate("fx.parameter.set", document, fx_id=corner_pin, parameter="distort_type", value=1)
+    baseline = _pixels(case, document, 6)
+    for quad in ("a", "b"):
+        for corner, (x, y) in CORNER_PIN_CORNERS.items():
+            parameter = f"{corner}_{quad}"
+            outward = (400 * (1 if x > 0 else -1), 400 * (1 if y > 0 else -1))
+            renders = {}
+            for how, (dx, dy) in {"edge": (20, 0), "diagonal": outward}.items():
+                case.mutate(
+                    "fx.parameter.set",
+                    document,
+                    fx_id=corner_pin,
+                    parameter=parameter,
+                    value=[x + dx, y + dy],
+                )
+                renders[how] = _pixels(case, document, 6)
+                case.assertNotEqual(renders[how], baseline, f"{parameter} moved along the {how}")
+            case.assertNotEqual(renders["edge"], renders["diagonal"], parameter)
+            case.mutate(
+                "fx.parameter.set", document, fx_id=corner_pin, parameter=parameter, value=[x, y]
+            )
+    case.assertEqual(_pixels(case, document, 6), baseline)
+    _close_worker(case)
 
 
 @acceptance_case

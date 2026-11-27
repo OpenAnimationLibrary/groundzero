@@ -11534,5 +11534,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "bilinear-inverse-refuses-the-degenerate-root",
+  "file": "toonz/sources/toonzlib/tdistort.cpp",
+  "native": true,
+  "find": "  if (!(std::max(fabs(edge.x), fabs(edge.y)) > 1e-9 * scale)) return false;",
+  "replace": "  if (false) return false;",
+  "why": "The quadratic of the bilinear inverse has a root where the edge B + D v is null; it is no preimage, and returned as an infinite or NaN coordinate it lost the texture of a Corner Pin whose corner was moved along an edge (E34).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_corner_pin_bilinear_follows_each_moved_corner"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "corner-pin-clear-texture-off-the-tile",
+  "file": "toonz/sources/stdfx/cornerpinfx.cpp",
+  "native": true,
+  "find": "      emptyRas->clear();",
+  "replace": "      return;",
+  "why": "A Corner Pin whose texture lies off the tile composes with a clear texture; returning at once left the source's own pixels where the texture belonged, so a corner moved far enough changed nothing (E34).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_corner_pin_bilinear_follows_each_moved_corner"
+    ]
+   }
+  ]
  }
 ]
