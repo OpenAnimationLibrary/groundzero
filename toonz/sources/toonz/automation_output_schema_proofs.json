@@ -536,6 +536,12 @@
     "handler": "setVolume",
     "read": []
   },
+  "audio.decode": {
+    "handler": "automationDecodeAudio",
+    "read": [
+      "document_id"
+    ]
+  },
   "audio.gain.set": {
     "handler": "setAutomationGain",
     "read": []
@@ -975,9 +981,329 @@
       "sheet_path"
     ]
   },
+  "cast.collection.create": {
+    "handler": "createCollection",
+    "read": [
+      "changed",
+      "collection",
+      "collection_id",
+      "consumers",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.collection.delete": {
+    "handler": "deleteCollection",
+    "read": [
+      "changed",
+      "collection_id",
+      "consumers",
+      "deleted_collection_id",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.collection.update": {
+    "handler": "updateCollection",
+    "read": [
+      "changed",
+      "collection",
+      "collection_id",
+      "consumers",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.consolidate": {
+    "handler": "consolidate",
+    "read": [
+      "cells_rewritten",
+      "changed",
+      "collection_id",
+      "collections",
+      "collections_remapped",
+      "columns",
+      "consumers",
+      "dormant_members",
+      "duplicates",
+      "effects",
+      "folder_id",
+      "inventory_complete",
+      "level_id",
+      "level_ids",
+      "levels_removed",
+      "name",
+      "native_cast_id",
+      "other_open_documents",
+      "previous",
+      "removed_level_ids",
+      "scope",
+      "shared_files_written",
+      "survivor_tags",
+      "tags",
+      "tags_after",
+      "unopened_or_external"
+    ]
+  },
+  "cast.consolidation.plan": {
+    "handler": "consolidationPlan",
+    "read": [
+      "admissible",
+      "blockers",
+      "cells_rewritten",
+      "collections_remapped",
+      "columns",
+      "consumers",
+      "detail",
+      "effects",
+      "inventory_complete",
+      "level_id",
+      "levels_removed",
+      "other_open_documents",
+      "plan_digest",
+      "reason",
+      "scope",
+      "shared_files_written",
+      "source_revision",
+      "tags_after",
+      "unopened_or_external"
+    ]
+  },
+  "cast.duplicates.submit": {
+    "handler": "submitDuplicates",
+    "read": [
+      "document_id",
+      "duplicates",
+      "groups",
+      "levels_done",
+      "levels_total",
+      "requested",
+      "requested_ms"
+    ]
+  },
+  "cast.folder.create": {
+    "handler": "createFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder",
+      "folder_id",
+      "inventory_complete",
+      "kind",
+      "level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.folder.remove": {
+    "handler": "removeFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder_id",
+      "folders",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "moved_level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "removed_folders",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.folder.rename": {
+    "handler": "renameFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder",
+      "folder_id",
+      "inventory_complete",
+      "kind",
+      "level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.level.make_local": {
+    "handler": "executeCastLocal",
+    "read": [
+      "bytes",
+      "changed",
+      "consumers",
+      "copied",
+      "document_id",
+      "inventory_complete",
+      "level_id",
+      "name",
+      "operation_id",
+      "other_open_documents",
+      "previous_storage",
+      "revision",
+      "scope",
+      "sha256",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.level.relink": {
+    "handler": "executeCastRelink",
+    "read": [
+      "changed",
+      "consumers",
+      "document_id",
+      "drawings_added",
+      "drawings_dropped",
+      "drawings_replaced",
+      "inventory_complete",
+      "level_id",
+      "name",
+      "number",
+      "operation_id",
+      "other_open_documents",
+      "previous_sources",
+      "recorded",
+      "revision",
+      "scope",
+      "sha256",
+      "shared_files_written",
+      "source_directory",
+      "sources",
+      "sources_total",
+      "storage",
+      "suffix",
+      "unopened_or_external"
+    ]
+  },
+  "cast.levels.update": {
+    "handler": "updateLevels",
+    "read": [
+      "changed",
+      "collection_ids",
+      "consumers",
+      "cover",
+      "folder_id",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "name",
+      "native_cast_id",
+      "number",
+      "other_open_documents",
+      "previous",
+      "role",
+      "scope",
+      "shared_files_written",
+      "suffix",
+      "tags",
+      "unopened_or_external"
+    ]
+  },
   "cast.list": {
     "handler": null,
     "read": []
+  },
+  "cast.organization": {
+    "handler": "organization",
+    "read": [
+      "collection_id",
+      "collection_ids",
+      "collections",
+      "complete",
+      "cover",
+      "dormant_members",
+      "folder_id",
+      "folders",
+      "kind",
+      "level_id",
+      "level_ids",
+      "levels",
+      "name",
+      "native_cast_id",
+      "native_path",
+      "number",
+      "parent_id",
+      "reasons",
+      "role",
+      "suffix",
+      "tags"
+    ]
+  },
+  "cast.relink.probe": {
+    "handler": "executeCastRelink",
+    "read": [
+      "document_id",
+      "requested",
+      "requested_ms"
+    ]
+  },
+  "cast.removal.plan": {
+    "handler": "removalPlan",
+    "read": [
+      "blocked",
+      "blockers",
+      "cells_scanned",
+      "collection_memberships",
+      "column_id",
+      "complete",
+      "consumers",
+      "cycle",
+      "first_frame",
+      "inventory",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "other_open_documents",
+      "plan_digest",
+      "reason",
+      "reasons",
+      "removable",
+      "removable_level_ids",
+      "removal_digest",
+      "scope",
+      "shared_files_written",
+      "source_revision",
+      "unopened_or_external"
+    ]
   },
   "cast.usage": {
     "handler": null,
@@ -1164,6 +1490,15 @@
     "handler": "submit",
     "read": [
       "document_id"
+    ]
+  },
+  "color.match.analyze": {
+    "handler": "analyzeColorMatch",
+    "read": [
+      "deviation",
+      "height",
+      "mean",
+      "width"
     ]
   },
   "column.cells": {
@@ -1555,27 +1890,8 @@
     ]
   },
   "delivery.publish": {
-    "handler": null,
-    "read": [
-      "bytes",
-      "class",
-      "content_sha256",
-      "files",
-      "folder",
-      "folders",
-      "input_index",
-      "job_id",
-      "kind",
-      "location",
-      "manifest_sha256",
-      "not_included",
-      "path",
-      "profile",
-      "published",
-      "reason",
-      "root",
-      "root_sha256"
-    ]
+    "handler": "publish",
+    "read": []
   },
   "drawing.analysis.submit": {
     "handler": "submitDrawingAnalysis",
@@ -1675,6 +1991,69 @@
   "drawing.renumber": {
     "handler": "renumberDrawing",
     "read": []
+  },
+  "export.preflight": {
+    "handler": "preflight",
+    "read": [
+      "bytes",
+      "camera",
+      "checks",
+      "code",
+      "column_id",
+      "composition",
+      "count",
+      "detail",
+      "end_frame",
+      "estimate",
+      "files",
+      "first_failure",
+      "flattened_alternative",
+      "format",
+      "frame_rate",
+      "frames",
+      "height",
+      "images",
+      "layers",
+      "losses",
+      "name",
+      "object_id",
+      "options",
+      "plan_digest",
+      "possible_losses",
+      "profiles",
+      "ready",
+      "reason",
+      "representation",
+      "representations",
+      "source_revision",
+      "start_frame",
+      "state",
+      "targets",
+      "tool",
+      "total_targets",
+      "treatment",
+      "width"
+    ]
+  },
+  "export.submit": {
+    "handler": "submit",
+    "read": [
+      "bytes",
+      "content_layers",
+      "editable_layers",
+      "end_frame",
+      "export",
+      "files",
+      "format",
+      "frame_rate",
+      "height",
+      "losses_applied",
+      "plan_digest",
+      "requested",
+      "requested_ms",
+      "start_frame",
+      "width"
+    ]
   },
   "expression.bake": {
     "handler": "expressionBake",
@@ -2741,6 +3120,78 @@
       "y"
     ]
   },
+  "fx.seexpr.apply": {
+    "handler": "applySeExpr",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "document_sha256",
+      "editable",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.seexpr.inspect": {
+    "handler": "inspectSeExpr",
+    "read": [
+      "admitted",
+      "backend",
+      "controls",
+      "diagnostics",
+      "document_sha256",
+      "document_text",
+      "evaluable",
+      "field",
+      "fx_id",
+      "message",
+      "registry_sha256"
+    ]
+  },
+  "fx.seexpr.validate": {
+    "handler": "validateSeExpr",
+    "read": [
+      "diagnostics",
+      "draft_sha256",
+      "field",
+      "message",
+      "samples",
+      "valid"
+    ]
+  },
   "fx.terminal.set": {
     "handler": "setTerminal",
     "read": [
@@ -3053,6 +3504,27 @@
       "unchanged",
       "unreachable",
       "width"
+    ]
+  },
+  "intake.refresh": {
+    "handler": "executeIntakeRefresh",
+    "read": [
+      "bytes",
+      "document_id",
+      "drawing_id",
+      "drawings",
+      "format",
+      "kept",
+      "level_id",
+      "name",
+      "number",
+      "operation_id",
+      "outcome",
+      "previous_sha256",
+      "reason",
+      "revision",
+      "sha256",
+      "suffix"
     ]
   },
   "job.cancel": {
@@ -3470,6 +3942,46 @@
       "writable"
     ]
   },
+  "library.delete": {
+    "handler": "deleteTemplate",
+    "read": [
+      "action",
+      "bytes_read",
+      "claimed_by",
+      "completeness",
+      "consumers_digest",
+      "destination",
+      "directories",
+      "file_revision",
+      "files_read",
+      "known_files",
+      "known_open_documents",
+      "path",
+      "previous_file_revision",
+      "reason",
+      "reasons",
+      "root",
+      "scanned",
+      "status"
+    ]
+  },
+  "library.insert": {
+    "handler": "insertItem",
+    "read": [
+      "dependency_digest",
+      "depth",
+      "file_revision",
+      "instance_columns",
+      "item_id",
+      "kind",
+      "level_id",
+      "nested_definitions",
+      "orphan",
+      "relationship",
+      "renamed",
+      "source_name"
+    ]
+  },
   "library.inspect": {
     "handler": "inspectItem",
     "read": []
@@ -3485,9 +3997,113 @@
       "total"
     ]
   },
+  "library.pose_set.load": {
+    "handler": "loadPoseSet",
+    "read": []
+  },
+  "library.pose_set.publish": {
+    "handler": "publishPoseSet",
+    "read": [
+      "action",
+      "destination",
+      "previous_file_revision"
+    ]
+  },
+  "library.preview": {
+    "handler": "previewLibraryWrite",
+    "read": [
+      "action",
+      "after",
+      "before",
+      "bytes_read",
+      "claimed_by",
+      "completeness",
+      "consumers",
+      "consumers_digest",
+      "current_revision",
+      "destination",
+      "directories",
+      "file_revision",
+      "files_read",
+      "identity",
+      "item",
+      "item_id",
+      "kind",
+      "known_consumers_decision",
+      "known_files",
+      "known_open_documents",
+      "level_folder",
+      "name",
+      "new_name",
+      "operation",
+      "path",
+      "planned_file_revision",
+      "reason",
+      "reasons",
+      "recovery",
+      "requires",
+      "retained",
+      "revision_after",
+      "revision_before",
+      "root",
+      "scanned",
+      "status",
+      "targets",
+      "warnings",
+      "write_policy"
+    ]
+  },
+  "library.publish": {
+    "handler": "publishTemplate",
+    "read": [
+      "action",
+      "bytes_read",
+      "checked_in",
+      "completeness",
+      "consumers_digest",
+      "destination",
+      "directories",
+      "files_read",
+      "frames",
+      "known_files",
+      "known_open_documents",
+      "levels_loaded",
+      "previous_file_revision",
+      "reasons",
+      "root",
+      "scanned",
+      "status"
+    ]
+  },
+  "library.rename": {
+    "handler": "renameTemplate",
+    "read": [
+      "action",
+      "bytes_read",
+      "completeness",
+      "consumers_digest",
+      "destination",
+      "directories",
+      "files_read",
+      "known_files",
+      "known_open_documents",
+      "path",
+      "previous_file_revision",
+      "reasons",
+      "root",
+      "scanned",
+      "status"
+    ]
+  },
   "library.thumbnail": {
     "handler": "itemThumbnail",
     "read": []
+  },
+  "lipsync.analyze": {
+    "handler": "automationAnalyzeLipsync",
+    "read": [
+      "document_id"
+    ]
   },
   "lipsync.apply": {
     "handler": "applyTiming",
@@ -3500,6 +4116,19 @@
   "lipsync.inspect": {
     "handler": "inspectTiming",
     "read": []
+  },
+  "media_cache.preview": {
+    "handler": "previewCache",
+    "read": [
+      "bytes",
+      "folder",
+      "kind",
+      "last_access",
+      "lease",
+      "name",
+      "remove_lock",
+      "would_remove"
+    ]
   },
   "motion_path.create": {
     "handler": "createPath",
@@ -4215,6 +4844,112 @@
       "y_percent"
     ]
   },
+  "particles.bake.submit": {
+    "handler": "submitBake",
+    "read": [
+      "particle_cache"
+    ]
+  },
+  "particles.cache.export": {
+    "handler": "submitExport",
+    "read": [
+      "particle_export"
+    ]
+  },
+  "particles.cache.replace": {
+    "handler": "replaceCache",
+    "read": []
+  },
+  "plastic.deformation.detach": {
+    "handler": "detachDeformation",
+    "read": []
+  },
+  "plastic.mesh.create": {
+    "handler": "createMesh",
+    "read": [
+      "faces",
+      "number",
+      "suffix",
+      "vertices"
+    ]
+  },
+  "plastic.mesh.inspect": {
+    "handler": "inspectMesh",
+    "read": [
+      "faces",
+      "rigidity",
+      "vertices",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.mesh.remesh": {
+    "handler": "remeshDrawings",
+    "read": [
+      "column_id",
+      "drawing_id",
+      "faces",
+      "meshes",
+      "number",
+      "suffix",
+      "vertex_name",
+      "vertices"
+    ]
+  },
+  "plastic.rigidity.set": {
+    "handler": "setRigidity",
+    "read": []
+  },
+  "plastic.skeleton.create": {
+    "handler": "createSkeleton",
+    "read": [
+      "deformed",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.skeleton.delete": {
+    "handler": "deleteSkeleton",
+    "read": []
+  },
+  "plastic.skeleton.edit": {
+    "handler": "editSkeleton",
+    "read": [
+      "deformed",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.skeleton.inspect": {
+    "handler": "inspectSkeleton",
+    "read": [
+      "deformed",
+      "detail",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
+  },
   "pose.apply": {
     "handler": "applyPose",
     "read": [
@@ -4344,6 +5079,77 @@
     "handler": "readPixels",
     "read": []
   },
+  "recovery.list": {
+    "handler": "listRecovery",
+    "read": [
+      "copied_count",
+      "copy",
+      "copy_name",
+      "details",
+      "exists",
+      "expires_at",
+      "folder",
+      "kind",
+      "name",
+      "next_offset",
+      "note",
+      "offset",
+      "open_with",
+      "original",
+      "original_scene",
+      "path",
+      "project_link",
+      "reason",
+      "rollback_point",
+      "root",
+      "rows",
+      "saved_at",
+      "scene_file",
+      "scene_name",
+      "state",
+      "total",
+      "uncopied",
+      "uncopied_count"
+    ]
+  },
+  "reference.list": {
+    "handler": "executeCastReference",
+    "read": [
+      "bytes",
+      "camstand_visible",
+      "cell_count",
+      "column_id",
+      "drawing_id",
+      "first_frame",
+      "label",
+      "last_frame",
+      "level_id",
+      "levels",
+      "lock",
+      "locked",
+      "member",
+      "member_total",
+      "members",
+      "name",
+      "number",
+      "opacity",
+      "opacity_byte",
+      "placement",
+      "position",
+      "preview_visible",
+      "recorded",
+      "render_excluded",
+      "sha256",
+      "shown",
+      "shown_truncated",
+      "source_directory",
+      "source_kind",
+      "span",
+      "storage",
+      "suffix",
+      "viewer_visibility"
+    ]
+  },
   "render.capabilities": {
     "handler": "renderCapabilities",
     "read": [
@@ -4371,6 +5177,46 @@
       "message",
       "phase"
     ]
+  },
+  "resource.import": {
+    "handler": "importResource",
+    "read": [
+      "bytes",
+      "frames",
+      "kind",
+      "name",
+      "resource",
+      "resource_id",
+      "sha256",
+      "status",
+      "users",
+      "warnings"
+    ]
+  },
+  "resource.list": {
+    "handler": "listResources",
+    "read": [
+      "bytes",
+      "files",
+      "frames",
+      "fx_id",
+      "imported_at_revision",
+      "kind",
+      "name",
+      "parameter",
+      "provenance",
+      "resource_id",
+      "sha256",
+      "source_path",
+      "source_root",
+      "status",
+      "summary",
+      "users"
+    ]
+  },
+  "resource.remove": {
+    "handler": "removeResource",
+    "read": []
   },
   "retarget.apply": {
     "handler": "retargetApply",
@@ -4761,46 +5607,6 @@
     "handler": "sharedRoots",
     "read": []
   },
-  "storyboard.panel.create": {
-    "handler": "createPanel",
-    "read": [
-      "column_id",
-      "definition_level_id",
-      "instance_columns",
-      "level_id",
-      "scope",
-      "shared",
-      "sheet_path"
-    ]
-  },
-  "storyboard.panel.delete": {
-    "handler": "deletePanel",
-    "read": [
-      "column_id",
-      "definition_level_id",
-      "instance_columns",
-      "level_id",
-      "scope",
-      "shared",
-      "sheet_path"
-    ]
-  },
-  "storyboard.panel.update": {
-    "handler": "updatePanel",
-    "read": [
-      "column_id",
-      "definition_level_id",
-      "instance_columns",
-      "level_id",
-      "scope",
-      "shared",
-      "sheet_path"
-    ]
-  },
-  "storyboard.panels": {
-    "handler": "listPanels",
-    "read": []
-  },
   "storyboard.move_plan": {
     "handler": "storyboardMovePlan",
     "read": [
@@ -4861,6 +5667,46 @@
       "inverse",
       "plan_digest"
     ]
+  },
+  "storyboard.panel.create": {
+    "handler": "createPanel",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "storyboard.panel.delete": {
+    "handler": "deletePanel",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "storyboard.panel.update": {
+    "handler": "updatePanel",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "storyboard.panels": {
+    "handler": "listPanels",
+    "read": []
   },
   "studio_palette.delete": {
     "handler": "deletePalette",
@@ -5126,6 +5972,77 @@
       "tracks_limit",
       "tracks_truncated",
       "treatment"
+    ]
+  },
+  "tracker.analyze": {
+    "handler": "analyze",
+    "read": [
+      "column_id",
+      "document_id",
+      "downsample_scale",
+      "end_row",
+      "frame_cost",
+      "frame_size",
+      "frames_done",
+      "frames_total",
+      "height",
+      "last_row",
+      "level_id",
+      "lost",
+      "proposals",
+      "regions",
+      "requested",
+      "requested_ms",
+      "source",
+      "source_digest",
+      "start_row",
+      "tracked",
+      "tracked_size",
+      "warning",
+      "width"
+    ]
+  },
+  "tracker.apply": {
+    "handler": "apply",
+    "read": [
+      "a",
+      "b",
+      "column_id",
+      "columns_affected",
+      "document_id",
+      "drawing_id",
+      "hook_number",
+      "hooks",
+      "job_id",
+      "keys",
+      "level_id",
+      "number",
+      "operation_id",
+      "pass",
+      "revision",
+      "suffix",
+      "undo",
+      "unit",
+      "users",
+      "x",
+      "y"
+    ]
+  },
+  "tracker.regions.set": {
+    "handler": "setRegions",
+    "read": [
+      "columns_affected",
+      "document_id",
+      "height_inch",
+      "hook_number",
+      "level_id",
+      "operation_id",
+      "regions",
+      "revision",
+      "tracker_object_id",
+      "undo",
+      "unit",
+      "width_inch"
     ]
   },
   "vector.edit": {
@@ -5632,941 +6549,5 @@
       "y0",
       "y1"
     ]
-  },
-  "tracker.analyze": {
-    "handler": "analyze",
-    "read": [
-      "column_id",
-      "document_id",
-      "downsample_scale",
-      "end_row",
-      "frame_cost",
-      "frame_size",
-      "frames_done",
-      "frames_total",
-      "height",
-      "last_row",
-      "level_id",
-      "lost",
-      "proposals",
-      "regions",
-      "requested",
-      "requested_ms",
-      "source",
-      "source_digest",
-      "start_row",
-      "tracked",
-      "tracked_size",
-      "warning",
-      "width"
-    ]
-  },
-  "tracker.apply": {
-    "handler": "apply",
-    "read": [
-      "a",
-      "b",
-      "column_id",
-      "columns_affected",
-      "document_id",
-      "drawing_id",
-      "hook_number",
-      "hooks",
-      "job_id",
-      "keys",
-      "level_id",
-      "number",
-      "operation_id",
-      "pass",
-      "revision",
-      "suffix",
-      "undo",
-      "unit",
-      "users",
-      "x",
-      "y"
-    ]
-  },
-  "tracker.regions.set": {
-    "handler": "setRegions",
-    "read": [
-      "columns_affected",
-      "document_id",
-      "height_inch",
-      "hook_number",
-      "level_id",
-      "operation_id",
-      "regions",
-      "revision",
-      "tracker_object_id",
-      "undo",
-      "unit",
-      "width_inch"
-    ]
-  },
-  "plastic.deformation.detach": {
-    "handler": "detachDeformation",
-    "read": []
-  },
-  "plastic.mesh.create": {
-    "handler": "createMesh",
-    "read": [
-      "faces",
-      "number",
-      "suffix",
-      "vertices"
-    ]
-  },
-  "plastic.mesh.inspect": {
-    "handler": "inspectMesh",
-    "read": [
-      "faces",
-      "rigidity",
-      "vertices",
-      "x",
-      "y"
-    ]
-  },
-  "plastic.mesh.remesh": {
-    "handler": "remeshDrawings",
-    "read": [
-      "column_id",
-      "drawing_id",
-      "faces",
-      "meshes",
-      "number",
-      "suffix",
-      "vertex_name",
-      "vertices"
-    ]
-  },
-  "plastic.rigidity.set": {
-    "handler": "setRigidity",
-    "read": []
-  },
-  "plastic.skeleton.create": {
-    "handler": "createSkeleton",
-    "read": [
-      "deformed",
-      "hook_number",
-      "interpolate",
-      "max_angle",
-      "min_angle",
-      "name",
-      "parent",
-      "rest",
-      "x",
-      "y"
-    ]
-  },
-  "plastic.skeleton.delete": {
-    "handler": "deleteSkeleton",
-    "read": []
-  },
-  "plastic.skeleton.edit": {
-    "handler": "editSkeleton",
-    "read": [
-      "deformed",
-      "hook_number",
-      "interpolate",
-      "max_angle",
-      "min_angle",
-      "name",
-      "parent",
-      "rest",
-      "x",
-      "y"
-    ]
-  },
-  "plastic.skeleton.inspect": {
-    "handler": "inspectSkeleton",
-    "read": [
-      "deformed",
-      "detail",
-      "hook_number",
-      "interpolate",
-      "max_angle",
-      "min_angle",
-      "name",
-      "parent",
-      "rest",
-      "x",
-      "y"
-    ]
-  },
-  "library.preview": {
-    "handler": "previewLibraryWrite",
-    "read": [
-      "action",
-      "after",
-      "before",
-      "bytes_read",
-      "claimed_by",
-      "completeness",
-      "consumers",
-      "consumers_digest",
-      "current_revision",
-      "destination",
-      "directories",
-      "file_revision",
-      "files_read",
-      "identity",
-      "item",
-      "item_id",
-      "kind",
-      "known_consumers_decision",
-      "known_files",
-      "known_open_documents",
-      "level_folder",
-      "name",
-      "new_name",
-      "operation",
-      "path",
-      "planned_file_revision",
-      "reason",
-      "reasons",
-      "recovery",
-      "requires",
-      "retained",
-      "revision_after",
-      "revision_before",
-      "root",
-      "scanned",
-      "status",
-      "targets",
-      "warnings",
-      "write_policy"
-    ]
-  },
-  "library.publish": {
-    "handler": "publishTemplate",
-    "read": [
-      "action",
-      "bytes_read",
-      "checked_in",
-      "completeness",
-      "consumers_digest",
-      "destination",
-      "directories",
-      "files_read",
-      "frames",
-      "known_files",
-      "known_open_documents",
-      "levels_loaded",
-      "previous_file_revision",
-      "reasons",
-      "root",
-      "scanned",
-      "status"
-    ]
-  },
-  "library.rename": {
-    "handler": "renameTemplate",
-    "read": [
-      "action",
-      "bytes_read",
-      "completeness",
-      "consumers_digest",
-      "destination",
-      "directories",
-      "files_read",
-      "known_files",
-      "known_open_documents",
-      "path",
-      "previous_file_revision",
-      "reasons",
-      "root",
-      "scanned",
-      "status"
-    ]
-  },
-  "library.delete": {
-    "handler": "deleteTemplate",
-    "read": [
-      "action",
-      "bytes_read",
-      "claimed_by",
-      "completeness",
-      "consumers_digest",
-      "destination",
-      "directories",
-      "file_revision",
-      "files_read",
-      "known_files",
-      "known_open_documents",
-      "path",
-      "previous_file_revision",
-      "reason",
-      "reasons",
-      "root",
-      "scanned",
-      "status"
-    ]
-  },
-  "cast.organization": {
-    "handler": "organization",
-    "read": [
-      "collection_id",
-      "collection_ids",
-      "collections",
-      "complete",
-      "cover",
-      "dormant_members",
-      "folder_id",
-      "folders",
-      "kind",
-      "level_id",
-      "level_ids",
-      "levels",
-      "name",
-      "native_cast_id",
-      "native_path",
-      "number",
-      "parent_id",
-      "reasons",
-      "role",
-      "suffix",
-      "tags"
-    ]
-  },
-  "cast.folder.create": {
-    "handler": "createFolder",
-    "read": [
-      "changed",
-      "consumers",
-      "folder",
-      "folder_id",
-      "inventory_complete",
-      "kind",
-      "level_ids",
-      "name",
-      "native_path",
-      "other_open_documents",
-      "parent_id",
-      "previous",
-      "scope",
-      "shared_files_written",
-      "unopened_or_external"
-    ]
-  },
-  "cast.folder.rename": {
-    "handler": "renameFolder",
-    "read": [
-      "changed",
-      "consumers",
-      "folder",
-      "folder_id",
-      "inventory_complete",
-      "kind",
-      "level_ids",
-      "name",
-      "native_path",
-      "other_open_documents",
-      "parent_id",
-      "previous",
-      "scope",
-      "shared_files_written",
-      "unopened_or_external"
-    ]
-  },
-  "cast.folder.remove": {
-    "handler": "removeFolder",
-    "read": [
-      "changed",
-      "consumers",
-      "folder_id",
-      "folders",
-      "inventory_complete",
-      "level_id",
-      "levels",
-      "moved_level_ids",
-      "name",
-      "native_path",
-      "other_open_documents",
-      "parent_id",
-      "previous",
-      "removed_folders",
-      "scope",
-      "shared_files_written",
-      "unopened_or_external"
-    ]
-  },
-  "cast.levels.update": {
-    "handler": "updateLevels",
-    "read": [
-      "changed",
-      "collection_ids",
-      "consumers",
-      "cover",
-      "folder_id",
-      "inventory_complete",
-      "level_id",
-      "levels",
-      "name",
-      "native_cast_id",
-      "number",
-      "other_open_documents",
-      "previous",
-      "role",
-      "scope",
-      "shared_files_written",
-      "suffix",
-      "tags",
-      "unopened_or_external"
-    ]
-  },
-  "cast.collection.create": {
-    "handler": "createCollection",
-    "read": [
-      "changed",
-      "collection",
-      "collection_id",
-      "consumers",
-      "dormant_members",
-      "inventory_complete",
-      "level_ids",
-      "name",
-      "other_open_documents",
-      "previous",
-      "scope",
-      "shared_files_written",
-      "unopened_or_external"
-    ]
-  },
-  "cast.collection.update": {
-    "handler": "updateCollection",
-    "read": [
-      "changed",
-      "collection",
-      "collection_id",
-      "consumers",
-      "dormant_members",
-      "inventory_complete",
-      "level_ids",
-      "name",
-      "other_open_documents",
-      "previous",
-      "scope",
-      "shared_files_written",
-      "unopened_or_external"
-    ]
-  },
-  "cast.collection.delete": {
-    "handler": "deleteCollection",
-    "read": [
-      "changed",
-      "collection_id",
-      "consumers",
-      "deleted_collection_id",
-      "dormant_members",
-      "inventory_complete",
-      "level_ids",
-      "name",
-      "other_open_documents",
-      "previous",
-      "scope",
-      "shared_files_written",
-      "unopened_or_external"
-    ]
-  },
-  "cast.removal.plan": {
-    "handler": "removalPlan",
-    "read": [
-      "blocked",
-      "blockers",
-      "cells_scanned",
-      "collection_memberships",
-      "column_id",
-      "complete",
-      "consumers",
-      "cycle",
-      "first_frame",
-      "inventory",
-      "inventory_complete",
-      "level_id",
-      "levels",
-      "other_open_documents",
-      "plan_digest",
-      "reason",
-      "reasons",
-      "removable",
-      "removable_level_ids",
-      "removal_digest",
-      "scope",
-      "shared_files_written",
-      "source_revision",
-      "unopened_or_external"
-    ]
-  },
-  "library.pose_set.publish": {
-    "handler": "publishPoseSet",
-    "read": [
-      "action",
-      "destination",
-      "previous_file_revision"
-    ]
-  },
-  "library.pose_set.load": {
-    "handler": "loadPoseSet",
-    "read": []
-  },
-  "library.insert": {
-    "handler": "insertItem",
-    "read": [
-      "dependency_digest",
-      "depth",
-      "file_revision",
-      "instance_columns",
-      "item_id",
-      "kind",
-      "level_id",
-      "nested_definitions",
-      "orphan",
-      "relationship",
-      "renamed",
-      "source_name"
-    ]
-  },
-  "resource.import": {
-    "handler": "importResource",
-    "read": [
-      "bytes",
-      "frames",
-      "kind",
-      "name",
-      "resource",
-      "resource_id",
-      "sha256",
-      "status",
-      "users",
-      "warnings"
-    ]
-  },
-  "resource.list": {
-    "handler": "listResources",
-    "read": [
-      "bytes",
-      "files",
-      "frames",
-      "fx_id",
-      "imported_at_revision",
-      "kind",
-      "name",
-      "parameter",
-      "provenance",
-      "resource_id",
-      "sha256",
-      "source_path",
-      "source_root",
-      "status",
-      "summary",
-      "users"
-    ]
-  },
-  "resource.remove": {
-    "handler": "removeResource",
-    "read": []
-  },
-  "cast.consolidation.plan": {
-    "handler": "consolidationPlan",
-    "read": [
-      "admissible",
-      "blockers",
-      "cells_rewritten",
-      "collections_remapped",
-      "columns",
-      "consumers",
-      "detail",
-      "effects",
-      "inventory_complete",
-      "level_id",
-      "levels_removed",
-      "other_open_documents",
-      "plan_digest",
-      "reason",
-      "scope",
-      "shared_files_written",
-      "source_revision",
-      "tags_after",
-      "unopened_or_external"
-    ]
-  },
-  "cast.consolidate": {
-    "handler": "consolidate",
-    "read": [
-      "cells_rewritten",
-      "changed",
-      "collection_id",
-      "collections",
-      "collections_remapped",
-      "columns",
-      "consumers",
-      "dormant_members",
-      "duplicates",
-      "effects",
-      "folder_id",
-      "inventory_complete",
-      "level_id",
-      "level_ids",
-      "levels_removed",
-      "name",
-      "native_cast_id",
-      "other_open_documents",
-      "previous",
-      "removed_level_ids",
-      "scope",
-      "shared_files_written",
-      "survivor_tags",
-      "tags",
-      "tags_after",
-      "unopened_or_external"
-    ]
-  },
-  "cast.duplicates.submit": {
-    "handler": "submitDuplicates",
-    "read": [
-      "document_id",
-      "duplicates",
-      "groups",
-      "levels_done",
-      "levels_total",
-      "requested",
-      "requested_ms"
-    ]
-  },
-  "color.match.analyze": {
-    "handler": "analyzeColorMatch",
-    "read": [
-      "deviation",
-      "height",
-      "mean",
-      "width"
-    ]
-  },
-  "reference.list": {
-    "handler": "executeCastReference",
-    "read": [
-      "bytes",
-      "camstand_visible",
-      "cell_count",
-      "column_id",
-      "drawing_id",
-      "first_frame",
-      "label",
-      "last_frame",
-      "level_id",
-      "levels",
-      "lock",
-      "locked",
-      "member",
-      "member_total",
-      "members",
-      "name",
-      "number",
-      "opacity",
-      "opacity_byte",
-      "placement",
-      "position",
-      "preview_visible",
-      "recorded",
-      "render_excluded",
-      "sha256",
-      "shown",
-      "shown_truncated",
-      "source_directory",
-      "source_kind",
-      "span",
-      "storage",
-      "suffix",
-      "viewer_visibility"
-    ]
-  },
-  "intake.refresh": {
-    "handler": "executeIntakeRefresh",
-    "read": [
-      "bytes",
-      "document_id",
-      "drawing_id",
-      "drawings",
-      "format",
-      "kept",
-      "level_id",
-      "name",
-      "number",
-      "operation_id",
-      "outcome",
-      "previous_sha256",
-      "reason",
-      "revision",
-      "sha256",
-      "suffix"
-    ]
-  },
-  "recovery.list": {
-    "handler": "listRecovery",
-    "read": [
-      "copied_count",
-      "copy",
-      "copy_name",
-      "details",
-      "exists",
-      "expires_at",
-      "folder",
-      "kind",
-      "name",
-      "next_offset",
-      "note",
-      "offset",
-      "open_with",
-      "original",
-      "original_scene",
-      "path",
-      "project_link",
-      "reason",
-      "rollback_point",
-      "root",
-      "rows",
-      "saved_at",
-      "scene_file",
-      "scene_name",
-      "state",
-      "total",
-      "uncopied",
-      "uncopied_count"
-    ]
-  },
-  "cast.relink.probe": {
-    "handler": "executeCastRelink",
-    "read": [
-      "document_id",
-      "requested",
-      "requested_ms"
-    ]
-  },
-  "cast.level.relink": {
-    "handler": "executeCastRelink",
-    "read": [
-      "changed",
-      "consumers",
-      "document_id",
-      "drawings_added",
-      "drawings_dropped",
-      "drawings_replaced",
-      "inventory_complete",
-      "level_id",
-      "name",
-      "number",
-      "operation_id",
-      "other_open_documents",
-      "previous_sources",
-      "recorded",
-      "revision",
-      "scope",
-      "sha256",
-      "shared_files_written",
-      "source_directory",
-      "sources",
-      "sources_total",
-      "storage",
-      "suffix",
-      "unopened_or_external"
-    ]
-  },
-  "cast.level.make_local": {
-    "handler": "executeCastLocal",
-    "read": [
-      "bytes",
-      "changed",
-      "consumers",
-      "copied",
-      "document_id",
-      "inventory_complete",
-      "level_id",
-      "name",
-      "operation_id",
-      "other_open_documents",
-      "previous_storage",
-      "revision",
-      "scope",
-      "sha256",
-      "shared_files_written",
-      "unopened_or_external"
-    ]
-  },
-  "media_cache.preview": {
-    "handler": "previewCache",
-    "read": [
-      "bytes",
-      "folder",
-      "kind",
-      "last_access",
-      "lease",
-      "name",
-      "remove_lock",
-      "would_remove"
-    ]
-  },
-  "fx.seexpr.inspect": {
-    "handler": "inspectSeExpr",
-    "read": [
-      "admitted",
-      "backend",
-      "controls",
-      "diagnostics",
-      "document_sha256",
-      "document_text",
-      "evaluable",
-      "field",
-      "fx_id",
-      "message",
-      "registry_sha256"
-    ]
-  },
-  "fx.seexpr.validate": {
-    "handler": "validateSeExpr",
-    "read": [
-      "diagnostics",
-      "draft_sha256",
-      "field",
-      "message",
-      "samples",
-      "valid"
-    ]
-  },
-  "fx.seexpr.apply": {
-    "handler": "applySeExpr",
-    "read": [
-      "after",
-      "after_fx_ids",
-      "aspects",
-      "before",
-      "before_fx_ids",
-      "cause",
-      "change",
-      "document_sha256",
-      "editable",
-      "enabled",
-      "entries",
-      "evidence_kind",
-      "from_revision",
-      "fx_id",
-      "generator_wrapper",
-      "graph_delta",
-      "group_id",
-      "group_ids",
-      "kind",
-      "linked_group_id",
-      "macro",
-      "max_ports",
-      "member_count_after",
-      "member_count_before",
-      "min_ports",
-      "name",
-      "name_after",
-      "name_before",
-      "parameters_changed",
-      "parameters_truncated",
-      "port",
-      "port_names",
-      "position",
-      "prefix",
-      "terminal",
-      "tool",
-      "total_entries",
-      "truncated",
-      "x",
-      "y"
-    ]
-  },
-  "audio.decode": {
-    "handler": "automationDecodeAudio",
-    "read": [
-      "document_id"
-    ]
-  },
-  "lipsync.analyze": {
-    "handler": "automationAnalyzeLipsync",
-    "read": [
-      "document_id"
-    ]
-  },
-  "export.preflight": {
-    "handler": "preflight",
-    "read": [
-      "bytes",
-      "camera",
-      "checks",
-      "code",
-      "column_id",
-      "composition",
-      "count",
-      "detail",
-      "end_frame",
-      "estimate",
-      "files",
-      "first_failure",
-      "flattened_alternative",
-      "format",
-      "frame_rate",
-      "frames",
-      "height",
-      "images",
-      "layers",
-      "losses",
-      "name",
-      "object_id",
-      "options",
-      "plan_digest",
-      "possible_losses",
-      "profiles",
-      "ready",
-      "reason",
-      "representation",
-      "representations",
-      "source_revision",
-      "start_frame",
-      "state",
-      "targets",
-      "tool",
-      "total_targets",
-      "treatment",
-      "width"
-    ]
-  },
-  "export.submit": {
-    "handler": "submit",
-    "read": [
-      "bytes",
-      "content_layers",
-      "editable_layers",
-      "end_frame",
-      "export",
-      "files",
-      "format",
-      "frame_rate",
-      "height",
-      "losses_applied",
-      "plan_digest",
-      "requested",
-      "requested_ms",
-      "start_frame",
-      "width"
-    ]
-  },
-  "particles.bake.submit": {
-    "handler": "submitBake",
-    "read": [
-      "particle_cache"
-    ]
-  },
-  "particles.cache.export": {
-    "handler": "submitExport",
-    "read": [
-      "particle_export"
-    ]
-  },
-  "particles.cache.replace": {
-    "handler": "replaceCache",
-    "read": []
   }
 }

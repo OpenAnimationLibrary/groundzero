@@ -154,6 +154,33 @@ void translucentRectangleFillIsPremultiplied() {
   requireValid(raster, "a translucent rectangle fill");
 }
 
+// The flood from a border reads the copy it is given and puts the copy's pixels
+// into the picture wherever it reaches: the colour painted behind the lines from
+// outside is undone, what the lines enclose keeps it. The function has no other
+// form: it always takes the copy.
+void floodFromTheBorderGivesBackTheCopy() {
+  const TPixel32 premultiplied(100, 50, 0, 128);
+  TRaster32P copy   = ringOnTransparent();
+  TRaster32P raster = copy->clone();
+  for (int y = 0; y < 7; ++y)
+    for (int x = 0; x < 7; ++x)
+      if (raster->pixels(y)[x].m == 0) raster->pixels(y)[x] = premultiplied;
+  Fill request(TPixel32(200, 100, 0, 128), TPoint(0, 0));
+  request.params.m_maxFillDepth = 15;
+  fill(raster, copy, request.params);
+  for (int y = 0; y < 7; ++y)
+    for (int x = 0; x < 7; ++x) {
+      const bool ring = x >= 1 && x <= 5 && y >= 1 && y <= 5 &&
+                        (x == 1 || x == 5 || y == 1 || y == 5);
+      const bool inside = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+      requirePixel(raster, x, y,
+                   ring     ? TPixel32(0, 0, 0, 255)
+                   : inside ? premultiplied
+                            : TPixel32(0, 0, 0, 0),
+                   "a flood from the border");
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -167,6 +194,7 @@ int main() {
       {"opaque point fill", opaquePointFillIsUnchanged},
       {"erasing fill", erasingFillLeavesTransparentPixels},
       {"translucent rectangle fill", translucentRectangleFillIsPremultiplied},
+      {"flood from the border", floodFromTheBorderGivesBackTheCopy},
   };
   for (const auto& test : cases) {
     try {

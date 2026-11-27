@@ -1021,6 +1021,38 @@ def psd_reference_refresh_decodes_the_same_layer_again(case: NativeAcceptance) -
     case.assertEqual((record["sources"][0]["psd_layer"], record["copies"]), (2, 1))
 
 
+VEIL = (200, 100, 50, 128)
+VEIL_PREMULTIPLIED = (100, 50, 25, 128)
+CLEAR = (0, 0, 0, 0)
+
+
+@acceptance_case
+def psd_reference_premultiplies_semi_transparent_pixels_once(case: NativeAcceptance) -> None:
+    """A PSD holds straight colour; its semi-transparent pixels reach the level premultiplied once.
+
+    The merged image and a chosen layer both hold (200, 100, 50) at an alpha of 128 inside the
+    square: premultiplied that is (100, 50, 25), where a second premultiply would give
+    (50, 25, 12) and no premultiply (200, 100, 50).
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    veil = fixtures.PsdLayer("Veil", 2, 1, 3, 3, VEIL)
+
+    def merged(x: int, y: int) -> fixtures.Pixel:
+        return VEIL if 2 <= x <= 4 and 1 <= y <= 3 else CLEAR
+
+    source = case.inputs / "psd-veil"
+    _write(source / "board.psd", fixtures.psd(*PSD_SIZE, layers=(veil,), merged=merged))
+    for label, extra in (("merged", {}), ("layer", {"psd_layer": 1})):
+        with case.subTest(shown=label):
+            document = case.create(f"PsdVeil{label.title()}")
+            summary, drawing = _psd_import(case, document, **_psd_params(source, **extra))
+            case.assertIn("straight_alpha_premultiplied", drawing["conversion"])
+            level = summary["level"]["level_id"]
+            _assert_pixels(case, _read(case, document, level), VEIL_PREMULTIPLIED, CLEAR, 1)
+
+
 @acceptance_case
 def psd_reference_states_depth_limits_and_refusals(case: NativeAcceptance) -> None:
     """16-bit RGB is decoded with its conversion; other modes, damage and many files are said.

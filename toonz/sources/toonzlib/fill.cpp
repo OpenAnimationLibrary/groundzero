@@ -1153,8 +1153,8 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
   int oldxc, oldxd;
   int matte, oldMatte;
   int x = params.m_p.x, y = params.m_p.y;
-  TRaster32P workRas = ref ? ref : ras;
-  TRect bbbox        = workRas->getBounds();
+  assert(ref);
+  TRect bbbox = ref->getBounds();
   if (!bbbox.contains(params.m_p)) return;
   TPaletteP plt = params.m_palette;
   // The raster holds premultiplied pixels, so the style's straight colour is
@@ -1168,9 +1168,9 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
   // Detect border transparency to determine if savebox needs recompute
   TPixel32 borderIndex;
   TPixel32 *borderPix = 0;
-  pix                 = workRas->pixels(0);
+  pix                 = ref->pixels(0);
   int i;
-  for (i = 0; i < workRas->getLx(); i++, pix++)  // Bottom border
+  for (i = 0; i < ref->getLx(); i++, pix++)  // Bottom border
     if (pix->m == 0) {
       borderIndex = *pix;
       borderPix   = pix;
@@ -1178,8 +1178,8 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
     }
   if (borderPix == 0)  // Try top border if not found
   {
-    pix = workRas->pixels(workRas->getLy() - 1);
-    for (i = 0; i < workRas->getLx(); i++, pix++)  // Top border
+    pix = ref->pixels(ref->getLy() - 1);
+    for (i = 0; i < ref->getLx(); i++, pix++)  // Top border
       if (pix->m == 0) {
         borderIndex = *pix;
         borderPix   = pix;
@@ -1188,7 +1188,7 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
   }
   std::stack<FillSeed> seeds;
   std::map<int, std::vector<std::pair<int, int>>> segments;
-  findSegment(workRas, params.m_p, xa, xb, color);
+  findSegment(ref, params.m_p, xa, xb, color);
   segments[y].push_back(std::pair<int, int>(xa, xb));
   seeds.push(FillSeed(xa, xb, y, 1));
   seeds.push(FillSeed(xa, xb, y, -1));
@@ -1201,9 +1201,9 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
     dy   = fs.m_dy;
     y    = oldy + dy;
     if (y > bbbox.y1 || y < bbbox.y0) continue;
-    pix = pix0 = workRas->pixels(y) + xa;
-    limit      = workRas->pixels(y) + xb;
-    oldpix     = workRas->pixels(oldy) + xa;
+    pix = pix0 = ref->pixels(y) + xa;
+    limit      = ref->pixels(y) + xb;
+    oldpix     = ref->pixels(oldy) + xa;
     x          = xa;
     oldxd      = (std::numeric_limits<int>::min)();
     oldxc      = (std::numeric_limits<int>::max)();
@@ -1214,7 +1214,7 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
       if (segments.find(y) != segments.end())
         test = isPixelInSegment(segments[y], x);
       if (*pix != color && !test && matte >= oldMatte && matte != 255) {
-        findSegment(workRas, TPoint(x, y), xc, xd, color);
+        findSegment(ref, TPoint(x, y), xc, xd, color);
         insertSegment(segments[y], std::pair<int, int>(xc, xd));
         if (xc < xa) seeds.push(FillSeed(xc, xa - 1, y, -dy));
         if (xd > xb) seeds.push(FillSeed(xb + 1, xd, y, -dy));
@@ -1238,23 +1238,17 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
   std::map<int, std::vector<std::pair<int, int>>>::iterator it;
   for (it = segments.begin(); it != segments.end(); it++) {
     TPixel32 *line    = ras->pixels(it->first);
-    TPixel32 *refLine = 0;
-    TPixel32 *refPix;
-    if (ref) refLine = ref->pixels(it->first);
+    TPixel32 *refLine = ref->pixels(it->first);
     std::vector<std::pair<int, int>> segmentVector = it->second;
     for (int i = 0; i < (int)segmentVector.size(); i++) {
       std::pair<int, int> segment = segmentVector[i];
       if (segment.second >= segment.first) {
-        pix = line + segment.first;
-        if (ref) refPix = refLine + segment.first;
+        pix              = line + segment.first;
+        TPixel32 *refPix = refLine + segment.first;
         int n;
-        for (n = 0; n < segment.second - segment.first + 1; n++, pix++) {
-          if (ref) {
-            *pix = *refPix;
-            refPix++;
-          } else
-            *pix = pix->m == 0 ? color : overPix(color, *pix);
-        }
+        for (n = 0; n < segment.second - segment.first + 1;
+             n++, pix++, refPix++)
+          *pix = *refPix;
       }
     }
   }

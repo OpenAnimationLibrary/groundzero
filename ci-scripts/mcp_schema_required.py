@@ -15,6 +15,12 @@ condition (`auto result = meta ? A() : B();`) has the keys both choices write. A
 or of a nested object is proven by the functions that build that object (mcp_schema_rows): the
 handler may call a row builder from a loop or under a condition, because every row has what
 the builder writes on every one of its returns.
+
+A write that finishes off the application thread answers from a branch that only starts it
+(`if (method == "delivery.publish") { publish(context, params); return QJsonObject(); }`); its
+result is what the plan's result lambda (`plan.result = [report = build(x)](...) {...};`)
+returns, and only that: the fields of the object the lambda returns, with its captures, are
+proven, not whatever else the starting function writes.
 """
 
 from __future__ import annotations
@@ -24,12 +30,12 @@ import json
 import re
 import sys
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from mcp_schema_keys import CALL, HANDLER, ROOT, SCHEMAS, SOURCES, WRITTEN, sources
-from mcp_schema_rows import Walk, conditional, expression_end, required_paths
+from mcp_schema_rows import Walk, closing, conditional, expression_end, required_paths
 from mcp_source_index import (
     Definition,
     SourceIndex,
@@ -48,6 +54,13 @@ METHOD = re.compile(
     r'method\s*==\s*"([a-z_]+(?:\.[a-z_]+)+)"\s*\)\s*return\s+'
     r"(?:[A-Za-z_][A-Za-z0-9_]*::)*(?:[A-Za-z_][A-Za-z0-9_]*(?:->|\.))?([A-Za-z_][A-Za-z0-9_]*)\("
 )
+DEFERRED = re.compile(
+    r'method\s*==\s*"([a-z_]+(?:\.[a-z_]+)+)"\s*\)\s*\{\s*'
+    r"(?:[A-Za-z_][A-Za-z0-9_]*::)*(?:[A-Za-z_][A-Za-z0-9_]*(?:->|\.))?([A-Za-z_][A-Za-z0-9_]*)\("
+    r"[^;{}]*\)\s*;\s*return\s+QJsonObject\(\s*\)\s*;\s*\}"
+)
+RESULT = re.compile(r"\.\s*result\s*=\s*\[")
+SIGNATURE = re.compile(r"\s*(?:\([^()]*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>&\s]+)?\s*\{")
 VALUE = re.compile(r"\breturn\b|(?<![=!<>+\-*/%&|^])=(?!=)")
 DEPTH = 3
 
@@ -207,28 +220,103 @@ def required_keys(schema: Any) -> set[str]:
     return keys
 
 
-Registration = tuple[str, list[Definition], int, int]
+class Registration(NamedTuple):
+    """A tool's registration: its handler, the code that writes its result, and where it is.
+
+    Attributes:
+        handler: The name the registration gives, the function a deferred write starts with.
+        targets: The code that writes the result: the handler's definitions or, for a deferred
+            write, its result lambdas and the functions their captures call.
+        file: The index of the file holding the registration.
+        position: The offset of the registration.
+        results: The result lambdas of a deferred write; none for any other registration.
+    """
+
+    handler: str
+    targets: list[Definition]
+    file: int
+    position: int
+    results: tuple[Definition, ...] = ()
+
+
+def result_lambdas(source: Tree, function: Definition) -> list[Definition]:
+    """The lambdas a deferred write's plan keeps as its result, as definitions of their own.
+
+    A lambda starts at its capture list (`head`) and its body is the span, so a capture
+    (`report = build(x)`) is found with it and the body is read as a function's is.
+    """
+    code = source.files[function.file][1]
+    found = []
+    for match in RESULT.finditer(code, function.start, function.end):
+        captures = closing(code, match.end() - 1, function.end)
+        signature = SIGNATURE.match(code, captures + 1, function.end)
+        if signature is None:
+            continue
+        found.append(
+            replace(
+                function,
+                name="result",
+                head=match.end() - 1,
+                start=signature.end(),
+                end=closing(code, signature.end() - 1, function.end),
+            )
+        )
+    return found
+
+
+def captured_calls(source: Tree, lambda_: Definition) -> list[Definition]:
+    """The functions the captures of a result lambda call."""
+    code = source.files[lambda_.file][1]
+    captures = closing(code, lambda_.head, lambda_.start)
+    return [
+        target
+        for call in CALL.finditer(code, lambda_.head, captures)
+        for target in source.index.resolve(lambda_.file, call.start(1), call.group(1), lambda_)
+    ]
+
+
+def deferred_registration(source: Tree, file: int, match: re.Match[str]) -> Registration:
+    """The registration of a branch that starts a write and answers with its result lambda."""
+    name = match.group(2)
+    starters = source.index.resolve(file, match.start(2), name)
+    results = [item for starter in starters for item in result_lambdas(source, starter)]
+    code = [*results, *(call for item in results for call in captured_calls(source, item))]
+    return Registration(name, code, file, match.start(), tuple(results))
 
 
 def handlers(source: Tree) -> Iterator[tuple[str, Registration]]:
-    """Each tool a handler table or method dispatch names, with its handler, the handler's
-    definitions and the file and offset of the registration."""
+    """Each tool a handler table, method dispatch or deferred write names, with its handler, the
+    code that writes its result and the file and offset of the registration."""
     for file, (text, _code) in enumerate(source.files):
         for match in [*HANDLER.finditer(text), *METHOD.finditer(text)]:
             tool, handler = match.group(1), match.group(2)
             name = handler.split("::")[-1]
             position = match.start(2) + len(handler) - len(name)
-            yield tool, (handler, source.index.resolve(file, position, name), file, match.start())
+            targets = source.index.resolve(file, position, name)
+            yield tool, Registration(handler, targets, file, match.start())
+        for match in DEFERRED.finditer(text):
+            yield match.group(1), deferred_registration(source, file, match)
 
 
 def _forwards(registration: Registration, others: list[Registration]) -> bool:
     """Whether a registration's handler is a dispatcher that registers the same tool again."""
-    places = [(file, position) for _handler, _targets, file, position in others]
+    places = [(item.file, item.position) for item in others]
     return any(
         item.file == file and item.start <= position < item.end
-        for item in registration[1]
+        for item in registration.targets
         for file, position in places
     )
+
+
+def registered_keys(source: Tree, registration: Registration) -> set[str]:
+    """The keys a registration's result carries on every path.
+
+    An ordinary handler writes them itself or through the functions it calls without a
+    condition; a deferred write's are those of the object its result lambdas return.
+    """
+    if registration.results and source.walk:
+        return intersection(set(source.walk.returned_keys(item)) for item in registration.results)
+    return intersection(unconditional(source, item) for item in registration.targets)
 
 
 Found = tuple[str, set[str], list[Definition]]
@@ -247,12 +335,9 @@ def proven(source: Tree) -> dict[str, Found]:
     result: dict[str, Found] = {}
     for tool, found in registrations.items():
         kept = [item for item in found if not _forwards(item, found)] or found
-        keys = intersection(
-            intersection(unconditional(source, item) for item in targets)
-            for _handler, targets, _file, _position in kept
-        )
-        code = [item for _handler, targets, _file, _position in kept for item in targets]
-        result[tool] = (kept[0][0], keys, code)
+        keys = intersection(registered_keys(source, item) for item in kept)
+        code = [definition for item in kept for definition in item.targets]
+        result[tool] = (kept[0].handler, keys, code)
     return result
 
 
@@ -322,6 +407,15 @@ def relax(schema: Any, keep: set[str]) -> Any:
     return result
 
 
+def canonical(data: Any) -> str:
+    """Return the text the schema and review files are kept in: sorted keys, two-space indent.
+
+    Both files are written through this, and a test holds the shipped files to it, so a
+    `--relax` run changes only what it relaxes and a hand edit cannot leave a key out of order.
+    """
+    return json.dumps(data, indent=2, sort_keys=True) + "\n"
+
+
 def apply_relax(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -> int:
     """Make unproven required fields optional, write both files, return the change count."""
     found = proven(source)
@@ -332,8 +426,8 @@ def apply_relax(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -
         changed += len(drop)
         schemas[tool] = relax(schema, required_keys(schema) - drop)
         entry["handler"] = found[tool][0] if tool in found else None
-    SCHEMAS.write_text(json.dumps(schemas, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    REVIEW.write_text(json.dumps(review, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    SCHEMAS.write_text(canonical(schemas), encoding="utf-8")
+    REVIEW.write_text(canonical(review), encoding="utf-8")
     return changed
 
 

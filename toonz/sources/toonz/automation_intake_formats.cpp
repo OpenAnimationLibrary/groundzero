@@ -724,7 +724,9 @@ void requireDecodablePsd(const TPSDHeaderInfo& header) {
 }
 
 // A PSD's merged image (layer 0) or one layer drawn on the canvas, with the
-// reader the Reference panel uses. Its pixels are straight alpha.
+// reader the Reference panel uses. The file holds straight alpha and the reader
+// premultiplies it, so the pixels are premultiplied once here, and the step is
+// still reported.
 QJsonObject decodePsd(const QDir& directory, int layerId) {
   TPSDReader reader = openPsd(directory);
   const TPSDHeaderInfo header = reader.getPSDHeaderInfo();
@@ -743,7 +745,10 @@ QJsonObject decodePsd(const QDir& directory, int layerId) {
   reader.load(image, layerId);
   if (!image || !image->getRaster())
     throw Error("rejected", "The native reader decoded no raster.");
-  return writeDecoded(directory, image, header.depth, header.channels, true);
+  QJsonObject summary = writeDecoded(directory, image, header.depth,
+                                     header.channels, false);
+  summary.insert("alpha_premultiplied_by_helper", true);
+  return summary;
 }
 
 }  // namespace
