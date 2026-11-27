@@ -68,9 +68,11 @@
 // frames into a package in its private job directory from a private snapshot
 // of the document; particles.cache.replace admits the package as a resource
 // and puts a cache effect in the node's place; an export job writes a cache
-// resource in another particle format. Both jobs run on the application
-// thread in one step after the call returns: polls and cancellation are
-// answered from published copies and an atomic flag, as for any job.
+// resource in another particle format. Both jobs are render-lane jobs that run
+// on a thread of their own from the private snapshot, so the application
+// thread keeps answering requests while they run; a cancel sets an atomic flag
+// that the job reads between frames, and the outcome is handed back to the
+// application thread.
 
 namespace GroundzeroAutomation {
 namespace {
@@ -414,9 +416,9 @@ struct Export final {
 };
 
 // One particle_bake or particle_export job: a private job directory, the
-// work done in one step on the application thread, and a package or an
-// export that is verified before the job completes. A job that does not
-// complete leaves nothing.
+// work done on a thread of its own, and a package or an export that is
+// verified before the job completes. A job that does not complete leaves
+// nothing.
 class CacheJob final : public Job,
                        public std::enable_shared_from_this<CacheJob> {
 public:
@@ -1049,8 +1051,8 @@ QJsonValue submitBake(Context& context, const QJsonObject& params) {
     throw;
   }
   jobRegistry(context).add(job);
-  // The job runs on the application thread and answers no request meanwhile;
-  // its record is published now so that a poll or a cancel is answered from it.
+  // The job's record is published now so that a poll or a cancel is answered
+  // from it while the job runs on its own thread.
   jobRegistry(context).publish();
   job->start();
   return job->record();
@@ -1111,8 +1113,8 @@ QJsonValue submitExport(Context& context, const QJsonObject& params) {
     throw;
   }
   jobRegistry(context).add(job);
-  // The job runs on the application thread and answers no request meanwhile;
-  // its record is published now so that a poll or a cancel is answered from it.
+  // The job's record is published now so that a poll or a cancel is answered
+  // from it while the job runs on its own thread.
   jobRegistry(context).publish();
   job->start();
   return job->record();

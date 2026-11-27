@@ -1052,9 +1052,9 @@ carry `framing` (`camera` or `custom`) and `bounds`, the package's manifest carr
 and rounded-up size, and `resource.list` detail `full` shows them as `capture`. A node whose
 column has multiplane depth effects takes no bounds: the job fails `bounds_unsupported`. The
 package is written whole into the job's own directory and published atomically; a canceled or
-failed job leaves none. The job runs on the application thread in one step, so the worker answers
-`job.status`, `job.cancel` and the other jobs' polls while it works but starts no other tool
-call until it ends. `job.result` pages the package's files and the job records the source
+failed job leaves none. The job is a render-lane job (one at a time: `render_busy`) that runs on a
+thread of its own from a private snapshot of the document, so the worker keeps answering every
+request while it works; `job.cancel` is honoured between frames. `job.result` pages the package's files and the job records the source
 digest: the SHA-256 of the node's type, version, parameters and keys and its Texture1 column
 (each exposed drawing's level and frame, and the column's placement). `particles.cache.replace`
 takes a completed bake of this document whose digest still matches (`INVALID_PARAMS`, reason
