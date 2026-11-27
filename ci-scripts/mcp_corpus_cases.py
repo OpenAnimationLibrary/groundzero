@@ -252,6 +252,16 @@ def _without_lost_items(case: NativeAcceptance, name: str, scene: Path) -> dict[
     return reading
 
 
+def _emptied_levels(losses: list[dict[str, Any]]) -> frozenset[str]:
+    """The levels a plan drops and whose cells the import empties."""
+    return frozenset(
+        sample["level_id"]
+        for row in losses
+        if row["kind"] == "level_not_admitted" and row["effect"] == "emptied"
+        for sample in row["samples"]
+    )
+
+
 def _without_dropped_levels(
     case: NativeAcceptance, structure: dict[str, Any], losses: list[dict[str, Any]]
 ) -> dict[str, Any]:
@@ -299,7 +309,10 @@ def corpus_scene_structure_survives_import_save_reopen(case: NativeAcceptance) -
                 {"sub_xsheet", "level_not_admitted"},
                 f"{name}: no expectation for these losses",
             )
-            expected = _without_lost_items(case, name, scene) if "sub_xsheet" in kinds else before
+            if "sub_xsheet" in kinds:
+                expected = _without_lost_items(case, name, scene)
+            else:
+                expected = read_structure(case, worker, opened, _emptied_levels(losses))
             expected = _without_dropped_levels(case, expected, losses)
             after = read_structure(case, worker, _reopened_package(case, name, opened))
             case.assertEqual(differences(expected, after), [], name)

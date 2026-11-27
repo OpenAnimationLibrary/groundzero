@@ -727,9 +727,11 @@ def synthetic_journal(
     for index in range(stubs):
         write({"type": "stub", "operation_id": f"old-{index}", "state": "completed", **admitted})
     response = {"result": {"pad": "x" * response_bytes}}
+    size = len(json.dumps(response, separators=(",", ":")))
+    settled = {"state": "completed", "code": None, "job_id": None, "revision": "1", "bytes": size}
     for index in range(receipts):
         write({"type": "admit", "operation_id": f"kept-{index}", **admitted})
-        outcome = {"operation_id": f"kept-{index}", "state": "completed", "response": response}
+        outcome = {"operation_id": f"kept-{index}", "response": response, **settled}
         write({"type": "outcome", **outcome})
     segment.close()
     return {"bytes": state["bytes"], "last_seq": state["seq"]}
@@ -763,7 +765,8 @@ def start_reads_the_journal_after_its_checkpoint(case: NativeAcceptance) -> None
     """A worker starts within its budget on a journal ten times the W7 soak's 36 MB
     (W7CL-67): the first start after the journal was written reads it all and leaves a
     checkpoint, and the next reads only what came after it, within a second and 128 MiB of
-    a worker on an empty workspace (the index of its 56,384 retained operations), and answers every receipt as a full read does."""
+    a worker on an empty workspace (the index of its 56,384 retained operations), and
+    answers every receipt as a full read does."""
     empty, large = case.directory / "empty-workspace", case.directory / "large-workspace"
     empty.mkdir()
     large.mkdir()

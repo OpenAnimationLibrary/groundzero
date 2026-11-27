@@ -68,7 +68,7 @@ def _drawing(drawing: dict[str, Any]) -> str:
 
 
 def _cell(cell: dict[str, Any], labels: dict[str, str]) -> str:
-    if cell.get("empty"):
+    if cell.get("empty") or labels.get(cell.get("level_id", "")) == "":
         return ""
     where = labels.get(cell.get("level_id", ""), "?")
     return f"{where}#{_drawing(cell['drawing_id'])}" if "drawing_id" in cell else where
@@ -161,10 +161,15 @@ def structure_of(
     cells: list[dict[str, Any]],
     graph: dict[str, Any],
     properties: dict[str, Any],
+    emptied: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """The reading of a scene from the answers of scene.summary, column.cells (one answer per
-    column, in order), fx.graph and scene.properties.inspect."""
-    labels = {level["level_id"]: _label(level) for level in summary["levels"]}
+    column, in order), fx.graph and scene.properties.inspect; the cells of the `emptied` levels
+    read as empty, as an import that drops those levels leaves them."""
+    labels = {
+        level["level_id"]: "" if level["level_id"] in emptied else _label(level)
+        for level in summary["levels"]
+    }
     columns = [
         {**{key: column.get(key) for key in COLUMN_FIELDS}, "cells": _cells(answer, labels)}
         for column, answer in zip(summary["columns"], cells, strict=True)
@@ -182,9 +187,13 @@ def structure_of(
 
 
 def read_structure(
-    case: NativeAcceptance, worker: Worker, opened: dict[str, Any]
+    case: NativeAcceptance,
+    worker: Worker,
+    opened: dict[str, Any],
+    emptied: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """Read an open document, read-only or editable, through the worker's read tools."""
+    """Read an open document, read-only or editable, through the worker's read tools; the cells
+    of the `emptied` levels read as empty."""
     document = opened["document_id"]
     summary = call(case, worker, "scene.summary", {"document_id": document})
     for name, page in summary.get("pages", {}).items():
@@ -206,7 +215,7 @@ def read_structure(
     ]
     pinned = {"document_id": document, "expected_revision": opened["revision"]}
     properties = call(case, worker, "scene.properties.inspect", pinned)
-    return structure_of(summary, cells, graph, properties)
+    return structure_of(summary, cells, graph, properties, emptied)
 
 
 def without_sub_xsheets(structure: dict[str, Any]) -> dict[str, Any]:
