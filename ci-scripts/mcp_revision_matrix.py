@@ -1,9 +1,9 @@
 """Check the revision table against the tool catalog and generate the revision coverage document.
 
 The table in `mcp_revision_matrix.json` drives the acceptance check in `mcp_revision_cases.py`.
-This script needs no worker: it requires an entry for every writing tool the census lists, a
-listed reason for every skipped path, and a current generated document. `--update` rewrites the
-document.
+This script needs no worker: it requires an entry for every writing tool the census lists and a
+listed reason for every skipped path. `--document PATH` writes the coverage document to PATH; it
+is not stored in the repository.
 """
 
 from __future__ import annotations
@@ -384,7 +384,6 @@ def render_document(matrix: dict[str, Any], census: dict[str, Any]) -> str:
 def main() -> int:
     """Check the revision table and optionally write its document."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--update", action="store_true", help="Accepted; nothing is stored")
     parser.add_argument("--document", type=Path, help="Write the coverage document to this file")
     args = parser.parse_args()
     matrix = load_matrix()
