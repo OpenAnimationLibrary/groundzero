@@ -1172,6 +1172,14 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME subxsheet_output COMMAND subxsheet_output_test)
     set_tests_properties(subxsheet_output PROPERTIES TIMEOUT 60 LABELS regression)
 
+    # Two saves of one scene write its effects in the same order, whatever
+    # their addresses
+    add_executable(scene_save_order_test toonzlib/tests/scene_save_order_test.cpp)
+    target_link_libraries(scene_save_order_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME scene_save_order COMMAND scene_save_order_test)
+    set_tests_properties(scene_save_order PROPERTIES TIMEOUT 60 LABELS regression)
+
     # Loading a level reports what it cannot load through the level and an
     # installed handler instead of opening a dialog. The timeout ends a run
     # that waits on a dialog.
