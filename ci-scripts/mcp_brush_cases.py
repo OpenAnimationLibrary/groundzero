@@ -464,7 +464,7 @@ def _erase(
     )
 
 
-def _square(x0: float, y0: float, x1: float, y1: float) -> list[dict[str, float]]:
+def _rectangle(x0: float, y0: float, x1: float, y1: float) -> list[dict[str, float]]:
     return [{"x": x0, "y": y0}, {"x": x1, "y": y0}, {"x": x1, "y": y1}, {"x": x0, "y": y1}]
 
 
@@ -499,7 +499,7 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     area = {
         "engine": "toonz_raster",
         "mode": "area",
-        "polygon": _square(0, 0, 2, 2),
+        "polygon": _rectangle(0, 0, 2, 2),
         "invert": True,
         "pencil": True,
         "target": "lines_and_areas",
@@ -523,7 +523,7 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     region = {
         "engine": "fullcolor",
         "mode": "area",
-        "polygon": _square(20, 0, 32, 32),
+        "polygon": _rectangle(20, 0, 32, 32),
         "invert": False,
     }
     case.assertGreater(_erase(case, document, color, region)["raster"]["changed_pixels"], 0)
@@ -543,7 +543,7 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     whole = {
         "engine": "vector",
         "mode": "area",
-        "polygon": _square(-10, -5, 10, 10),
+        "polygon": _rectangle(-10, -5, 10, 10),
         "invert": False,
         "selective_style_id": None,
     }
