@@ -13,7 +13,9 @@
 // reader and compares every pixel with the palette entry its index names. It
 // also checks the header sizes the reader takes (a larger header, V4 and V5
 // among them, was read as the 12 byte OS/2 header, and its colour table was
-// read from inside the header; a size it does not know is refused).
+// read from inside the header; a size it does not know is refused), that a
+// file whose bit depth and compression no reader decodes is refused, and that
+// an 8-bit file cut short opens, with the pixels it lost at palette index 0.
 
 #include "tconvert.h"
 #include "tenv.h"
@@ -337,6 +339,63 @@ void unknownHeaderSizesAreRefused(const QString& directory) {
   }
 }
 
+// A bit depth and compression that no line reader decodes is refused; the
+// reader used to keep the rows it had and hand them over as the picture.
+void depthsWithoutAReaderAreRefused(const QString& directory) {
+  struct Combination {
+    int bitCount, compression;
+  };
+  const Combination none[] = {{8, 2}, {8, 3}, {4, 1}, {4, 3},
+                              {2, 0}, {16, 1}, {16, 2}};
+  for (const Combination& combination : none) {
+    PaletteBmp bmp;
+    bmp.bitCount    = combination.bitCount;
+    bmp.compression = combination.compression;
+    bmp.table       = {TPixel32(255, 0, 0), TPixel32(0, 255, 0)};
+    bmp.rows        = {{0, 1}, {1, 0}};
+    bmp.coded       = std::vector<unsigned char>(16, 0);
+    const std::string name = "none" + std::to_string(combination.bitCount) +
+                             "x" + std::to_string(combination.compression) +
+                             ".bmp";
+    require(isRefused(directory, name, bmpBytes(bmp)),
+            name + ": a bit depth and compression with no reader opened");
+  }
+}
+
+// An 8-bit file cut short in its pixel data opens: the pixels it lost are
+// palette index 0, and none reads outside the palette.
+void truncatedEightBitFileOpens(const QString& directory) {
+  PaletteBmp bmp;
+  bmp.bitCount = 8;
+  bmp.table    = {TPixel32(255, 0, 0), TPixel32(0, 255, 0),
+                  TPixel32(0, 0, 255), TPixel32(255, 255, 255)};
+  bmp.rows     = {{1, 1, 1}, {2, 3, 2}, {3, 2, 3}};
+  // Each row takes four bytes. The file holds the bottom row, the first byte
+  // of the next, and nothing more.
+  const QByteArray whole = bmpBytes(bmp);
+  const int kept         = whole.size() - 12 + 5;
+  int samples            = 0;
+  const TRasterImageP image = openBytes(directory, "cut8.bmp",
+                                        whole.left(kept), &samples);
+  const TRaster32P raster = image->getRaster();
+  require(bool(raster) && raster->getLx() == 3 && raster->getLy() == 3,
+          "a cut 8-bit file did not open at its size");
+  auto same = [](const TPixel32& a, const TPixel32& b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.m == b.m;
+  };
+  for (int x = 0; x < 3; ++x) {
+    require(same(raster->pixels(0)[x], bmp.table[size_t(bmp.rows[2][size_t(x)])]),
+            "the bottom row of a cut 8-bit file is not whole");
+    require(same(raster->pixels(2)[x], bmp.table[0]),
+            "a pixel past the end of a cut 8-bit file is not palette index 0");
+  }
+  require(same(raster->pixels(1)[0], bmp.table[size_t(bmp.rows[1][0])]),
+          "the pixel kept of a cut row is wrong");
+  require(same(raster->pixels(1)[1], bmp.table[0]) &&
+              same(raster->pixels(1)[2], bmp.table[0]),
+          "a pixel past the end of a cut 8-bit file is not palette index 0");
+}
+
 // A 16-bit bit-field bitmap holds its channel masks right after the 40 byte
 // header, or inside a larger one. The same two pixels of pure 5-6-5 green
 // open the same either way: no red, which a 5-5-5 reading would leave.
@@ -473,6 +532,8 @@ int main(int argc, char* argv[]) {
     runLengthCodedPalettes(storage.path());
     largerHeadersKeepTheirColourTable(storage.path());
     unknownHeaderSizesAreRefused(storage.path());
+    depthsWithoutAReaderAreRefused(storage.path());
+    truncatedEightBitFileOpens(storage.path());
     bitFieldMasksOfALargerHeader(storage.path());
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << std::endl;

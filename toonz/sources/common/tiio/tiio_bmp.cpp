@@ -403,6 +403,14 @@ while (hd->biPad > 0)
     m_lineSize              = lx * 4;
     break;
   }
+  // A bit depth and compression no line reader decodes would leave the rows as
+  // they were in the caller's buffer.
+  if (m_readLineMethod == &BmpReader::readNoLine)
+    throw TImageException(
+        TFilePath(), "Invalid BMP: no reader for " +
+                         std::to_string(m_header.biBitCount) +
+                         " bits per pixel with compression " +
+                         std::to_string(m_header.biCompression));
   m_lineSize += 3 - ((m_lineSize + 3) & 3);
   fseek(m_chan, m_header.bfOffBits, SEEK_SET);
 }
@@ -510,8 +518,10 @@ int BmpReader::read8Line(char *buffer, int x0, int x1, int shrink) {
   TPixel32 *endPix = pix + x1 - x0 + 1;
 
   while (pix < endPix) {
-    int value = getc(m_chan);
-    *pix++    = m_cmap[value];
+    // The end of a truncated file leaves index 0, as run-length codes do
+    // for the pixels they leave out.
+    const int value = getc(m_chan);
+    *pix++          = m_cmap[value == EOF ? 0 : value];
     if (pix < endPix && shrink > 1) {
       skipBytes(shrink - 1);
       pix += (shrink - 1);
