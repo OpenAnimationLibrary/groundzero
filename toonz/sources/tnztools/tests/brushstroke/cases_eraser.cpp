@@ -396,10 +396,9 @@ void checkEraserBuildersAlone(Fixture& f) {
       TRectD changed;
       gesture.start(raster, TPointD(samples[0].x, samples[0].y), settings);
       for (size_t i = 1; i + 1 < samples.size(); ++i)
-        gesture.drag(raster, TPointD(samples[i].x, samples[i].y), settings,
-                     changed);
+        gesture.drag(raster, TPointD(samples[i].x, samples[i].y), changed);
       gesture.release(raster, TPointD(samples.back().x, samples.back().y),
-                      settings, changed);
+                      changed);
       gesture.finish();
       delete gesture.tiles();
     });
