@@ -19,10 +19,3 @@ Apply records one undo transaction for the operation. Undo and redo restore both
 the corresponding geometry and saved fill assignments. This does not invent a
 fill for newly closed regions: the proposed preview shows the actual topology
 and colors that will be accepted, including lost or newly unfilled regions.
-
-Native UI checks in `toonz/sources/toonz/fillworkflowintegrationtest.cpp` drive
-Control Point Editor cancellation, Apply, undo/redo and Escape, then repeat the
-review/apply/recovery path across two drawings for Free Deform and Envelope.
-They also switch tools during both single-drawing and multi-drawing reviews,
-and assert that reviewing and cancelling do not dirty the scene or add history.
-The native host fixture registers these checks; execution is pending CI.
