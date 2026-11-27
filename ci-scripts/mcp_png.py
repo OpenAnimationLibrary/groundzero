@@ -135,3 +135,58 @@ def decode_png(data: bytes) -> tuple[int, int, list[Pixel]]:
             )
         )
     return width, height, rgba
+
+
+def decode_png16(data: bytes) -> tuple[int, int, list[Pixel]]:
+    """Validate PNG chunk checksums and decode a non-interlaced sixteen-bit RGBA PNG.
+
+    Returns:
+        The width, height and every pixel as straight (not premultiplied) values from 0 to
+        65535, top row first. This reader shares no code with libpng or the native writer.
+    """
+    header: tuple[int, ...] = ()
+    compressed = bytearray()
+    ended = False
+    for kind, content in _chunks(data):
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", content)
+        elif kind == b"IDAT":
+            compressed.extend(content)
+        elif kind == b"IEND":
+            ended = True
+            break
+    if not ended or not header or not compressed:
+        raise ValueError("PNG is missing its header, image data, or end marker")
+    width, height, depth, color, compression, filtering, interlace = header
+    if (depth, color, compression, filtering, interlace) != (16, 6, 0, 0, 0):
+        raise ValueError("PNG must be non-interlaced sixteen-bit RGBA")
+    if not 0 < width <= 2048 or not 0 < height <= 2048:
+        raise ValueError("PNG dimensions exceed the acceptance-test bound")
+    raw = _unfilter(zlib.decompress(compressed), width, height, 8)
+    values = struct.unpack(f">{width * height * 4}H", raw)
+    pixels = [
+        (values[index], values[index + 1], values[index + 2], values[index + 3])
+        for index in range(0, len(values), 4)
+    ]
+    return width, height, pixels
+
+
+def write_png16(path: Path, width: int, height: int, pixels: list[Pixel]) -> None:
+    """Write a sixteen-bit RGBA PNG of straight pixel values, top row first, unfiltered."""
+
+    def chunk(kind: bytes, content: bytes) -> bytes:
+        crc = zlib.crc32(kind + content)
+        return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", crc)
+
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for pixel in pixels[y * width : (y + 1) * width]:
+            rows.extend(struct.pack(">4H", *pixel))
+    header = struct.pack(">IIBBBBB", width, height, 16, 6, 0, 0, 0)
+    path.write_bytes(
+        SIGNATURE
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes(rows)))
+        + chunk(b"IEND", b"")
+    )

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -31,6 +32,11 @@ COLORS = (
     (16, 224, 240, 128),
     (208, 32, 224, 128),
 )
+
+
+def _fidelity_rate(fidelity: dict[str, Any]) -> Fraction:
+    rate = fidelity["frame_rate"]
+    return Fraction(rate["numerator"], rate["denominator"])
 
 
 def _media_directory(case: NativeAcceptance) -> Path:
@@ -138,6 +144,25 @@ def _check_artifact(case: NativeAcceptance, artifact: dict[str, Any]) -> Path:
         case.assertEqual(artifact[key], value, key)
     case.assertIs(artifact["audio"], False)
     case.assertNotIn("image", artifact)
+    fidelity = artifact["fidelity"]
+    case.assertEqual(
+        {key: fidelity[key] for key in ("format", "profile", "sample", "bit_depth", "alpha")},
+        {
+            "format": "mp4",
+            "profile": "opaque8-mp4",
+            "sample": "uint8",
+            "bit_depth": 8,
+            "alpha": "opaque",
+        },
+    )
+    case.assertEqual(fidelity["frame_count"], len(COLORS))
+    case.assertEqual(_fidelity_rate(fidelity), Fraction(FRAME_RATE))
+    case.assertEqual(fidelity["color_space"]["range"], "limited")
+    case.assertIsNone(fidelity["audio"])
+    case.assertEqual(
+        fidelity["conversions"],
+        ["yuv420_subsampling", "lossy_video_codec", "alpha_flattened_black"],
+    )
     relative = Path(artifact["workspace_relative_path"])
     case.assertFalse(relative.is_absolute())
     path = (case.workspace / relative).resolve()
@@ -371,3 +396,119 @@ def movie_writer_failure_publishes_no_artifact(case: NativeAcceptance) -> None:
     _unpublished(case, job, "failed")
     case.assertEqual(case.success("scene.summary", {"document_id": document}), before)
     case.assertTrue(case.preview(document))
+
+
+# Rates a scene can hold that are not whole numbers: the decimal forms of the broadcast rates,
+# their exact fractions (as the doubles 24000/1001 and 30000/1001), 59.94 and 12.5.
+FRACTIONAL_RATES = (23.976, 29.97, 24000 / 1001, 30000 / 1001, 59.94, 12.5)
+RATE_FRAMES = 12
+
+
+def _rate_scene(case: NativeAcceptance, fps: float) -> str:
+    document = case.mutate(
+        "scene.create",
+        None,
+        name="Fractional rate",
+        width_px=64,
+        height_px=48,
+        width_in=0.5,
+        height_in=0.375,
+        frame_rate=fps,
+    )["document_id"]
+    effect = case.mutate("fx.create", document, type="colorCardFx", frame_count=RATE_FRAMES)
+    case.mutate("fx.terminal.set", document, fx_id=effect["fx_id"], enabled=True)
+    return document
+
+
+@acceptance_case
+def movie_carries_fractional_frame_rates(case: NativeAcceptance) -> None:
+    """Scenes at 23.976, 29.97, their exact fractions, 59.94 and 12.5 frames per second render
+    movies that ffprobe decodes at the scene's rate as a fraction, with every frame, and whose
+    artifact says the same fraction in its metadata and its fidelity record."""
+    _start_configured_worker(case, _media_directory(case))
+    for fps in FRACTIONAL_RATES:
+        with case.subTest(fps=fps):
+            document = _rate_scene(case, fps)
+            job = case.mutate(
+                "render.submit",
+                document,
+                profile="opaque8-mp4",
+                start_frame=0,
+                end_frame=RATE_FRAMES - 1,
+                step=1,
+                width=64,
+                height=48,
+            )
+            status = case.wait_job(job["job_id"])
+            case.assertEqual(status["status"], "completed", status)
+            artifact = case.success("job.result", {"job_id": job["job_id"]})["artifacts"][0]
+            path = (case.workspace / artifact["workspace_relative_path"]).resolve()
+            output = _run_tool(
+                case,
+                "ffprobe",
+                ["-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json"]
+                + [str(path)],
+            )
+            probe = json.loads(output)
+            stream = probe["streams"][0]
+            expected = Fraction(fps).limit_denominator(1001000)
+            case.assertEqual(Fraction(stream["avg_frame_rate"]), expected)
+            case.assertEqual(int(stream["nb_read_frames"]), RATE_FRAMES)
+            case.assertAlmostEqual(
+                float(probe["format"]["duration"]), RATE_FRAMES / float(expected), delta=0.002
+            )
+            case.assertEqual(artifact["frame_count"], RATE_FRAMES)
+            rational = artifact["frame_rate_rational"]
+            case.assertEqual(Fraction(rational["numerator"], rational["denominator"]), expected)
+            case.assertEqual(_fidelity_rate(artifact["fidelity"]), expected)
+            case.assertEqual(artifact["fidelity"]["frame_count"], RATE_FRAMES)
+
+
+def _with_stored_rate(case: NativeAcceptance, fps: float, stored: str) -> str:
+    """Save a scene, copy the package, write `stored` as the copy's frame rate and open it."""
+    document = _rate_scene(case, fps)
+    folder = case.workspace / f"saved-{stored}"
+    saved = case.mutate("scene.save_copy", document, directory=str(folder))
+    moved = case.workspace / f"moved-{stored}"
+    shutil.copytree(saved["package_directory"], moved)
+    scenes = sorted(moved.rglob("*.tnz"))
+    case.assertEqual(len(scenes), 1, scenes)
+    text = scenes[0].read_text(encoding="utf-8")
+    edited = re.sub(r"<fps>[^<]*</fps>", f"<fps>{stored}</fps>", text, count=1)
+    case.assertNotEqual(edited, text, "the scene file has no <fps> element to edit")
+    scenes[0].write_text(edited, encoding="utf-8")
+    return case.mutate("scene.open", None, path=str(moved))["document_id"]
+
+
+@acceptance_case
+def movie_refuses_a_frame_rate_it_cannot_carry(case: NativeAcceptance) -> None:
+    """A scene file that stores a rate below 1 or above 240 is refused for a movie in preflight
+    and at submission as unsupported_render_settings (mp4_frame_rate), before any job; an image
+    sequence of the same scene is not refused."""
+    _start_configured_worker(case, _media_directory(case))
+    for stored in ("0.5", "300"):
+        with case.subTest(stored=stored):
+            document = _with_stored_rate(case, 24, stored)
+            params = {
+                "document_id": document,
+                "expected_revision": case.revisions[document],
+                "kind": "sequence",
+                "profile": "opaque8-mp4",
+                "start_frame": 0,
+                "end_frame": 3,
+                "width": 64,
+                "height": 48,
+            }
+            report = case.success("render.preflight", params)
+            case.assertEqual(report["first_failure"], "dimensions")
+            check = next(row for row in report["checks"] if row["id"] == "dimensions")
+            case.assertEqual(check["code"], "unsupported_render_settings")
+            case.assertEqual(check["details"]["reason"], "mp4_frame_rate")
+            skipped = ("kind", "expected_revision")
+            submit = {key: value for key, value in params.items() if key not in skipped}
+            error = case.failure("render.submit", case.write_params(document, submit))
+            case.assertEqual(error["code"], "unsupported_render_settings", error)
+            case.assertEqual(error["details"]["reason"], "mp4_frame_rate")
+            case.assertFalse((case.workspace / "renders").exists())
+            png = {**params, "profile": "rgba8-png"}
+            case.assertTrue(case.success("render.preflight", png)["ready"])

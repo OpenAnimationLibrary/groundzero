@@ -13,20 +13,35 @@ import base64
 import hashlib
 import shutil
 import struct
+from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_exr import ExrImage, decode_exr_file
 from mcp_native_oracle import OracleError, compare_files, find_tcomposer, render_with_tcomposer
-from mcp_png import decode_png
+from mcp_png import decode_png, decode_png16
+from mcp_tiff import decode_tiff16
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 RED_HALF = (255, 0, 0, 128)
+OPAQUE = (200, 100, 50, 255)
 SIZE = {"width": 24, "height": 16}
+# A camera of 128 by 96 pixels at 128 pixels to the inch, rendered at its own size.
+CAMERA = {"width_px": 128, "height_px": 96, "width_in": 1.0, "height_in": 0.75}
+FRAME16 = {"width": 128, "height": 96}
+COLOR_SPACE = {
+    "transfer": "power",
+    "gamma": 2.2,
+    "referred": "display",
+    "display_lut": "never_applied",
+    "primaries": "unspecified",
+    "tagged": False,
+    "range": "full",
+}
 INTERMEDIATE = "fx_integer_intermediate"
 
 
@@ -286,3 +301,226 @@ def deep_profiles_match_the_native_batch_renderer(case: NativeAcceptance) -> Non
                 theirs = decode_exr_file(expected)
                 mine = _exr(case, artifact)
                 case.assertEqual(mine.samples, theirs.samples, profile)
+
+
+def _stage(case: NativeAcceptance, name: str) -> str:
+    return case.mutate("scene.create", None, name=name, **CAMERA)["document_id"]
+
+
+def _flat(case: NativeAcceptance, color: tuple[int, int, int, int]) -> str:
+    document = _stage(case, "Flat card")
+    effect = case.mutate("fx.create", document, type="colorCardFx", frame_count=1)["fx_id"]
+    case.mutate("fx.parameter.set", document, fx_id=effect, parameter="color", value=list(color))
+    case.mutate("fx.terminal.set", document, fx_id=effect, enabled=True)
+    return document
+
+
+def _gradient(case: NativeAcceptance) -> str:
+    """A radial gradient between two opaque colours over the whole frame (16-bit arithmetic)."""
+    document = _stage(case, "Gradient")
+    effect = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=1)["fx_id"]
+    values = {
+        "period": 40,
+        "innerperiod": 0,
+        "color1": [240, 200, 120, 255],
+        "color2": [8, 24, 200, 255],
+    }
+    for name, value in values.items():
+        case.mutate("fx.parameter.set", document, fx_id=effect, parameter=name, value=value)
+    case.mutate("fx.terminal.set", document, fx_id=effect, enabled=True)
+    return document
+
+
+def _frame(
+    case: NativeAcceptance,
+    document: str,
+    profile: str,
+    size: dict[str, int] | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
+    """Render frame 0 in `profile` and return its artifact."""
+    job = case.mutate(
+        "render.submit",
+        document,
+        profile=profile,
+        start_frame=0,
+        end_frame=0,
+        **(size or FRAME16),
+        **extra,
+    )
+    return _completed(case, job)[0]
+
+
+def _file(case: NativeAcceptance, artifact: dict[str, Any]) -> bytes:
+    data = (case.workspace / artifact["workspace_relative_path"]).read_bytes()
+    case.assertEqual(len(data), artifact["size_bytes"])
+    case.assertEqual(hashlib.sha256(data).hexdigest(), artifact["sha256"])
+    return data
+
+
+Decoded = tuple[int, int, list[tuple[int, int, int, int]]]
+
+
+def _png8(case: NativeAcceptance, artifact: dict[str, Any]) -> Decoded:
+    result = case.success("artifact.read", {"artifact_id": artifact["artifact_id"]})
+    return decode_png(base64.b64decode(result["image"]["data"]))
+
+
+def _png16(case: NativeAcceptance, artifact: dict[str, Any]) -> Decoded:
+    return decode_png16(_file(case, artifact))
+
+
+def _tiff16(case: NativeAcceptance, artifact: dict[str, Any]) -> Decoded:
+    image = decode_tiff16(_file(case, artifact))
+    case.assertEqual(image.extra_samples, [1], "the TIFF does not declare associated alpha")
+    return image.width, image.height, image.pixels
+
+
+def _rate(fidelity: dict[str, Any]) -> Fraction:
+    rate = fidelity["frame_rate"]
+    return Fraction(rate["numerator"], rate["denominator"])
+
+
+@acceptance_case
+def sixteen_bit_output_decodes_to_the_bit(case: NativeAcceptance) -> None:
+    """16-bit PNG and TIFF frames decode, with an independent reader, to the card's colour
+    widened to 16 bits exactly and to the same gradient values from both files, with more than
+    256 levels; 8-bit output is unchanged."""
+    card = _flat(case, OPAQUE)
+    widened = tuple(channel * 257 for channel in OPAQUE)
+    eight = _frame(case, card, "rgba8-png")
+    case.assertEqual(set(_png8(case, eight)[2]), {OPAQUE}, "8-bit output changed")
+    case.assertEqual((eight["fidelity"]["bit_depth"], eight["fidelity"]["sample"]), (8, "uint8"))
+    decoders = (("rgba16-png", "png16", _png16), ("rgba16-tiff", "tiff16", _tiff16))
+    for profile, kind, decode in decoders:
+        with case.subTest(profile=profile):
+            artifact = _frame(case, card, profile)
+            case.assertEqual(
+                (artifact["kind"], artifact["sample"], artifact["transfer"]),
+                (kind, "uint16", "power"),
+            )
+            width, height, pixels = decode(case, artifact)
+            case.assertEqual((width, height), (128, 96))
+            case.assertEqual(set(pixels), {widened}, "the card is not its colour times 257")
+            case.assertEqual(artifact["fidelity"]["bit_depth"], 16)
+            refused = case.failure("artifact.read", {"artifact_id": artifact["artifact_id"]})
+            case.assertEqual(refused["code"], "unsupported_artifact_kind")
+    gradient = _gradient(case)
+    decoded = {}
+    for profile, _kind, decode in decoders:
+        decoded[profile] = decode(case, _frame(case, gradient, profile))[2]
+    case.assertEqual(decoded["rgba16-png"], decoded["rgba16-tiff"], "the 16-bit files disagree")
+    levels = {pixel[0] for pixel in decoded["rgba16-png"]}
+    case.assertGreater(len(levels), 256, "no more than 8 bits of red were written")
+    narrow = _png8(case, _frame(case, gradient, "rgba8-png"))[2]
+    for wide, small in zip(decoded["rgba16-png"], narrow, strict=True):
+        for sixteen, eight_bit in zip(wide[:3], small[:3], strict=True):
+            case.assertLessEqual(abs(round(sixteen / 257) - eight_bit), 1, (wide, small))
+
+
+@acceptance_case
+def alpha_convention_is_declared_and_met_by_each_format(case: NativeAcceptance) -> None:
+    """A half-transparent red pixel comes back straight from a PNG, premultiplied from a TIFF
+    and an EXR, and the artifact and its fidelity record say which."""
+    document, _effect = _card(case, "Alpha card")
+    small = {"width": 24, "height": 16}
+    straight = {"rgba8-png": RED_HALF, "rgba16-png": (65535, 0, 0, 32896)}
+    for profile, expected in straight.items():
+        with case.subTest(profile=profile):
+            artifact = _frame(case, document, profile, small)
+            decode = _png8 if profile == "rgba8-png" else _png16
+            case.assertEqual(set(decode(case, artifact)[2]), {expected})
+            case.assertEqual((artifact["alpha"], artifact["fidelity"]["alpha"]), ("straight",) * 2)
+    tiff = _frame(case, document, "rgba16-tiff", small)
+    case.assertEqual(set(_tiff16(case, tiff)[2]), {(32896, 0, 0, 32896)})
+    case.assertEqual((tiff["alpha"], tiff["fidelity"]["alpha"]), ("premultiplied",) * 2)
+    for profile, rounded, depth in (
+        ("rgba-half-exr", _half, 16),
+        ("rgba-float-exr", _single, 32),
+    ):
+        with case.subTest(profile=profile):
+            artifact = _frame(case, document, profile, small)
+            _check_red(case, _exr(case, artifact), rounded)
+            fidelity = artifact["fidelity"]
+            case.assertEqual((artifact["alpha"], fidelity["alpha"]), ("premultiplied",) * 2)
+            case.assertEqual((fidelity["bit_depth"], fidelity["format"]), (depth, "exr"))
+            case.assertEqual(fidelity["color_space"]["transfer"], "linear")
+
+
+@acceptance_case
+def sixteen_bit_profiles_state_their_conversions(case: NativeAcceptance) -> None:
+    """The 16-bit profiles are listed with their sample and alpha; a float scene pipeline into
+    one must accept quantizing and clipping, an 8-bit one widening, and each acceptance is
+    recorded in the artifact's fidelity; a 16-bit profile no format carries is refused."""
+    table = {
+        row["profile"]: row for row in case.success("render.capabilities", {})["profile_table"]
+    }
+    for name, alpha in (("rgba16-png", "straight"), ("rgba16-tiff", "premultiplied")):
+        row = table[name]
+        case.assertEqual(
+            (row["sample"], row["alpha"], row["pipeline_bpp"], row["transfer"]),
+            ("uint16", alpha, 64, "power"),
+        )
+    document, _effect = _card(case, "Sixteen bit conversions")
+    sequence = {"start_frame": 0, "end_frame": 0, **SIZE}
+    cases = (
+        (128, "rgba16-png", ["quantize_to_16bit", "clip_hdr"], ["depremultiply_truncation"]),
+        (32, "rgba16-tiff", ["widen_8bit_pipeline"], []),
+    )
+    for bpp, profile, avoidable, inherent in cases:
+        with case.subTest(profile=profile, bpp=bpp):
+            case.mutate("scene.output.set", document, apply_to=["output"], settings={"bpp": bpp})
+            params = case.write_params(
+                document, {"profile": profile, "pipeline": "scene", **sequence}
+            )
+            error = case.failure("render.submit", params)
+            case.assertEqual(error["code"], "unaccepted_conversion", error)
+            case.assertEqual(error["details"]["conversions"], avoidable)
+            job = case.mutate(
+                "render.submit",
+                document,
+                profile=profile,
+                pipeline="scene",
+                accept_conversions=avoidable,
+                **sequence,
+            )
+            artifact = _completed(case, job)[0]
+            case.assertEqual(artifact["fidelity"]["conversions"], [*inherent, *avoidable])
+    case.mutate("scene.output.set", document, apply_to=["output"], settings={"bpp": 64})
+    native = _frame(case, document, "rgba16-png", SIZE, pipeline="scene")
+    case.assertEqual(native["fidelity"]["conversions"], ["depremultiply_truncation"])
+    refused = case.write_params(document, {"profile": "rgba16-mp4", **sequence})
+    case.schema_failure("render.submit", refused)
+
+
+@acceptance_case
+def fidelity_record_states_what_each_export_keeps(case: NativeAcceptance) -> None:
+    """Every PNG frame of a sequence and an EXR frame carry the fidelity record: format, depth,
+    colour space, alpha, the frame rate as a fraction, the frame count and what was converted."""
+    document, _effect = _card(case, "Fidelity card")
+    job = case.mutate(
+        "render.submit", document, profile="rgba8-png", start_frame=0, end_frame=1, **SIZE
+    )
+    for artifact in _completed(case, job):
+        case.assertEqual(
+            artifact["fidelity"],
+            {
+                "format": "png",
+                "profile": "rgba8-png",
+                "sample": "uint8",
+                "bit_depth": 8,
+                "color_space": COLOR_SPACE,
+                "alpha": "straight",
+                "frame_rate": {"numerator": 24, "denominator": 1},
+                "frame_count": 2,
+                "audio": None,
+                "conversions": ["depremultiply_truncation"],
+                "omissions": [],
+            },
+        )
+    case.mutate("scene.settings", document, frame_rate=23.976)
+    exr = _frame(case, document, "rgba-half-exr", SIZE)["fidelity"]
+    case.assertEqual(_rate(exr), Fraction(2997, 125))
+    case.assertEqual(exr["conversions"], ["half_float_range"])
+    linear = {**COLOR_SPACE, "transfer": "linear", "referred": "linear_light"}
+    case.assertEqual(exr["color_space"], linear)

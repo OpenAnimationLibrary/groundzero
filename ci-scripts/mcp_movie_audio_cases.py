@@ -17,8 +17,10 @@ from __future__ import annotations
 import array
 import hashlib
 import json
+import math
 import statistics
 import sys
+from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -465,3 +467,112 @@ def delivery_lists_audio_items(case: NativeAcceptance) -> None:
         case.failure("delivery.publish", case.write_params(None, request))["code"],
         "already_exists",
     )
+
+
+# The audio of a movie must equal the scene's sound within what the codec changes. AAC is
+# lossy, so the decoded samples are compared per frame by signal-to-error ratio, with the
+# bounds the editor's own movie audio test measured (FFmpeg 8.1: 25 dB or more per frame, a
+# hard first onset 13.9 dB): 15 dB per frame, 10 dB for the first.
+SINE_HZ = 440
+SINE_AMPLITUDE = 12000
+FRAME_SNR_DB = 15
+FIRST_FRAME_SNR_DB = 10
+LAG_SEARCH = 16
+WAVEFORM_RATES = ((23.976, 44100), (29.97, 48000), (25, 48000))
+
+
+def _sine(fps: float, rate: int, frames: int = START + FRAMES) -> Source:
+    """A mono 16-bit sine long enough for `frames` frames."""
+    count = int(frames * rate / fps) + 1 + rate // 4
+    samples = tuple(
+        (round(SINE_AMPLITUDE * math.sin(2 * math.pi * SINE_HZ * index / rate)),)
+        for index in range(count)
+    )
+    return Source(rate, "pcm_s16", samples)
+
+
+def _scene_with_sine(case: NativeAcceptance, fps: float, rate: int) -> tuple[str, Clip]:
+    document = _movie_scene(case, fps)
+    source = _sine(fps, rate)
+    level = _import(case, document, "Sine", wav_file(source))["level_id"]
+    column = _column(case, document)
+    clip = Clip(source, 0, 0, START + FRAMES)
+    _place(case, document, column, level, clip)
+    return document, clip
+
+
+def _snr_db(reference: Sequence[float], decoded: Sequence[float]) -> float:
+    signal = sum(value * value for value in reference)
+    noise = sum((value - other) ** 2 for value, other in zip(reference, decoded, strict=True))
+    return math.inf if noise == 0 else 10 * math.log10(signal / noise)
+
+
+def _best_lag(expected: Sequence[float], decoded: Sequence[float]) -> int:
+    """The shift of the decoded samples, within LAG_SEARCH, that fits the model best."""
+    margin = 2 * LAG_SEARCH
+    inner = range(margin, len(expected) - margin)
+
+    def error(lag: int) -> float:
+        return sum((expected[index] - decoded[index + lag]) ** 2 for index in inner)
+
+    return min(range(-LAG_SEARCH, LAG_SEARCH + 1), key=error)
+
+
+def _check_waveform(
+    case: NativeAcceptance, decoded: list[int], mix: Mix, fps: float, name: str
+) -> None:
+    """Every frame of the range, the last one included, decodes close to the model's mix."""
+    expected = [frame[0] for frame in mix.frames]
+    bounds = [mix_sample_count(START, START + frame, fps, mix.rate) for frame in range(FRAMES + 1)]
+    case.assertEqual(bounds[-1], len(expected), f"{name}: frames tile the mix")
+    case.assertGreaterEqual(len(decoded), len(expected), f"{name}: decoded length")
+    case.assertLess(len(decoded) - len(expected), EXTRA_SAMPLES, f"{name}: decoded length")
+    decoded = [*decoded, *([0] * (2 * LAG_SEARCH))]
+    lag = _best_lag(expected, decoded)
+    case.assertLessEqual(abs(lag), MEDIAN_LAG_SAMPLES, f"{name}: lag {lag}")
+    for frame in range(FRAMES):
+        first, last = bounds[frame], bounds[frame + 1]
+        ratio = _snr_db(expected[first:last], decoded[first + lag : last + lag])
+        floor = FIRST_FRAME_SNR_DB if frame == 0 else FRAME_SNR_DB
+        label = "last frame" if frame == FRAMES - 1 else f"frame {frame}"
+        case.assertGreaterEqual(ratio, floor, f"{name}: {label} decodes at {ratio:.1f} dB")
+
+
+@acceptance_case
+def movie_audio_waveform_matches_the_scene_sound(case: NativeAcceptance) -> None:
+    """The movie's decoded audio is the scene's sound: its stream has the mix's rate and
+    channels, its length is the mix's to the sample (the fidelity record's sample_count, with
+    at most one codec frame more decoded), and every frame, the last included, is within the
+    codec's tolerance of the model; the video rate in the record is the one ffprobe decoded."""
+    _start_worker(case)
+    for fps, rate in WAVEFORM_RATES:
+        name = f"{fps} fps, {rate} Hz"
+        with case.subTest(fps=fps, rate=rate):
+            document, clip = _scene_with_sine(case, fps, rate)
+            mix = _model(clip, fps)
+            job = case.mutate("render.submit", document, **_options())
+            movie, audio = _artifacts(case, job["job_id"], 2)
+            _check_audio_file(case, audio, mix, START, END, fps)
+            case.assertEqual(
+                len(mix.frames), mix_sample_count(START, END + 1, fps, rate), "mix length"
+            )
+            path = _owned(case, movie)
+            streams = _probe_streams(case, path)
+            stream = next(row for row in streams if row["codec_type"] == "audio")
+            video = next(row for row in streams if row["codec_type"] == "video")
+            recorded = movie["fidelity"]["audio"]
+            case.assertEqual(
+                (recorded["sample_rate"], recorded["channels"], recorded["sample_count"]),
+                (rate, 1, len(mix.frames)),
+                name,
+            )
+            case.assertEqual(recorded["codec"], stream["codec_name"])
+            case.assertEqual((int(stream["sample_rate"]), stream["channels"]), (rate, 1))
+            case.assertEqual(audio["fidelity"]["audio"]["sample_count"], len(mix.frames))
+            rate_record = movie["fidelity"]["frame_rate"]
+            case.assertEqual(
+                Fraction(rate_record["numerator"], rate_record["denominator"]),
+                Fraction(video["avg_frame_rate"]),
+            )
+            case.assertEqual(movie["fidelity"]["frame_count"], FRAMES)
+            _check_waveform(case, _decode_audio(case, path), mix, fps, name)

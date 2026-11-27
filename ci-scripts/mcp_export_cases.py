@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -329,6 +330,18 @@ def export_keeps_a_fractional_frame_rate(case: NativeAcceptance) -> None:
     case.assertAlmostEqual(animation["fr"], 23.976, places=3)
     case.assertEqual((animation["ip"], animation["op"]), (0, 4))
     case.assertEqual(sorted(s["ip"] for s in _layers(animation, 4)), [0, 2])
+    result = case.success("job.result", {"job_id": started["job_id"]})
+    fidelity = result["fidelity"]
+    case.assertEqual(
+        (fidelity["format"], fidelity["alpha"], fidelity["bit_depth"], fidelity["color_space"]),
+        ("lottie", "straight", None, None),
+    )
+    rate = fidelity["frame_rate"]
+    case.assertEqual(Fraction(rate["numerator"], rate["denominator"]), Fraction(2997, 125))
+    case.assertEqual(fidelity["frame_count"], animation["op"] - animation["ip"])
+    case.assertEqual(
+        fidelity["omissions"], list(dict.fromkeys(row["code"] for row in result["losses"]))
+    )
 
 
 @acceptance_case
