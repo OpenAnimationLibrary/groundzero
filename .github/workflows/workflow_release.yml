@@ -2,7 +2,9 @@ name: Release Archive
 
 # Builds the unsigned GroundZero release archives (macOS arm64 and Windows x64) from a clean
 # checkout, with none of the BUILD_*TESTS targets (the --test-native-ui hooks must not ship),
-# and qualifies each archive with the install cases. Neither archive is signed or notarized.
+# and qualifies each archive with the install cases and the installed fault cases (a kill, a
+# full disk, a hung-up client, injected into the installed application). Neither archive is
+# signed or notarized.
 #
 # Manual only. The automatic pull request checks are at their budget
 # (ci-scripts/check_ci_budget.rb counts every job of every workflow a pull request reaches,
@@ -154,6 +156,13 @@ jobs:
           "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_install_cases.py \
             --archive "$archive" --output "$RUNNER_TEMP/install-cases"
 
+      - name: Run the installed fault cases on the archive
+        run: |
+          set -euo pipefail
+          archive="$(ls "$RUNNER_TEMP"/release/GroundZero-*-macOS-arm64.zip)"
+          "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_installed_faults.py \
+            --archive "$archive" --output "$RUNNER_TEMP/installed-faults"
+
       - name: Retain the install case report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -161,6 +170,14 @@ jobs:
           name: groundzero-install-cases-macos-arm64-${{ github.sha }}
           path: ${{ runner.temp }}/install-cases
           if-no-files-found: ignore
+
+      - name: Retain the installed fault report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-installed-faults-macos-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/installed-faults/report.json
+          if-no-files-found: warn
 
       - name: Retain the release archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -322,6 +339,16 @@ jobs:
             --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "install-cases")
           exit $LASTEXITCODE
 
+      - name: Run the installed fault cases on the archive
+        shell: pwsh
+        run: |
+          $python = Join-Path $env:RUNNER_TEMP "release-python"
+          $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
+          if (-not $archive) { throw "The package step left no archive" }
+          & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_installed_faults.py `
+            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "installed-faults")
+          exit $LASTEXITCODE
+
       - name: Retain the install case report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -329,6 +356,14 @@ jobs:
           name: groundzero-install-cases-win-x64-${{ github.sha }}
           path: ${{ runner.temp }}\install-cases
           if-no-files-found: ignore
+
+      - name: Retain the installed fault report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-installed-faults-win-x64-${{ github.sha }}
+          path: ${{ runner.temp }}\installed-faults\report.json
+          if-no-files-found: warn
 
       - name: Retain the release archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
