@@ -2238,14 +2238,6 @@ TUINT32 ParsedPliImp::writePaletteWithAlphaTag(PaletteWithAlphaTag *tag) {
 
 /*=====================================================================*/
 
-#define SET_MINMAX                                                             \
-  if (p.x < minval) minval = (int)p.x;                                         \
-  if (p.y < minval) minval = (int)p.y;                                         \
-  if (p.x > maxval) maxval = (int)p.x;                                         \
-  if (p.y > maxval) maxval = (int)p.y;
-
-/*=====================================================================*/
-
 inline void ParsedPliImp::WRITE_UCHAR_FROM_DOUBLE(double dval) {
   assert(m_oChan);
   int ival = tround(dval);
@@ -2270,7 +2262,6 @@ TUINT32 ParsedPliImp::writeThickQuadraticChainTag(ThickQuadraticChainTag *tag) {
 
   int maxval = -(std::numeric_limits<int>::max)(),
       minval = (std::numeric_limits<int>::max)();
-  TPointD p;
   double scale;
   int i;
 
@@ -2279,17 +2270,24 @@ TUINT32 ParsedPliImp::writeThickQuadraticChainTag(ThickQuadraticChainTag *tag) {
 
   scale = m_precisionScale;
 
-  /*for ( i=0; i<tag->m_numCurves; i++)
-tag->m_curve[i] =  aff*tag->m_curve[i];*/
-
-  p = scale * tag->m_curve[0].getP0();
-  SET_MINMAX
-
+  // Every control point is moved to the nearest step of the grid, and the
+  // deltas are taken between these points: the reader adds them up to the
+  // points written here. A point a hair inside a grid line (for example
+  // -1.9999999 steps, as a deformer's inversion gives) is stored on that line,
+  // not one step away as truncation did.
+  std::vector<TPoint> steps(2 * (size_t)tag->m_numCurves + 1);
+  steps[0] = convert(scale * tag->m_curve[0].getP0());
   for (i = 0; i < (int)tag->m_numCurves; i++) {
-    p = scale * (tag->m_curve[i].getP1() - tag->m_curve[i].getP0());
-    SET_MINMAX
-    p = scale * (tag->m_curve[i].getP2() - tag->m_curve[i].getP1());
-    SET_MINMAX
+    steps[2 * i + 1] = convert(scale * tag->m_curve[i].getP1());
+    steps[2 * i + 2] = convert(scale * tag->m_curve[i].getP2());
+  }
+  std::vector<TPoint> deltas(steps.size());
+  deltas[0] = steps[0];
+  for (size_t k = 1; k < steps.size(); k++) deltas[k] = steps[k] - steps[k - 1];
+
+  for (const TPoint &delta : deltas) {
+    minval = std::min(minval, std::min(delta.x, delta.y));
+    maxval = std::max(maxval, std::max(delta.x, delta.y));
   }
 
   setDynamicTypeBytesNum(minval, maxval);
@@ -2305,10 +2303,6 @@ tag->m_curve[i] =  aff*tag->m_curve[i];*/
     offset = (int)writeTagHeader((UCHAR)PliTag::THICK_QUADRATIC_CHAIN_GOBJ,
                                  tagLength);
 
-  // assert(scale*tag->m_curve[0].getThickP0().x ==
-  // (double)(TINT32)(scale*tag->m_curve[0].getThickP0().x));
-  // assert(scale*tag->m_curve[0].getThickP0().y ==
-  // (double)(TINT32)(scale*tag->m_curve[0].getThickP0().y));
   double thickRatio = tag->m_maxThickness / 255.0;
 
   assert(tag->m_maxThickness <= 255);
@@ -2317,27 +2311,23 @@ tag->m_curve[i] =  aff*tag->m_curve[i];*/
 
   *m_oChan << maxThickness;
   thickRatio = maxThickness / 255.0;
-  writeDynamicData((TINT32)(scale * tag->m_curve[0].getThickP0().x));
-  writeDynamicData((TINT32)(scale * tag->m_curve[0].getThickP0().y));
+  writeDynamicData((TINT32)deltas[0].x);
+  writeDynamicData((TINT32)deltas[0].y);
   double thick = tag->m_curve[0].getThickP0().thick / thickRatio;
 
   WRITE_UCHAR_FROM_DOUBLE(thick < 0 ? 0 : thick);
 
   for (i = 0; i < (int)tag->m_numCurves; i++) {
-    TPoint dp =
-        convert(scale * (tag->m_curve[i].getP1() - tag->m_curve[i].getP0()));
+    const TPoint &first  = deltas[2 * i + 1];
+    const TPoint &second = deltas[2 * i + 2];
 
-    assert(dp.x == (double)(TINT32)dp.x);
-    assert(dp.y == (double)(TINT32)dp.y);
-
-    writeDynamicData((TINT32)dp.x);
-    writeDynamicData((TINT32)dp.y);
+    writeDynamicData((TINT32)first.x);
+    writeDynamicData((TINT32)first.y);
     thick = tag->m_curve[i].getThickP1().thick / thickRatio;
 
     WRITE_UCHAR_FROM_DOUBLE(thick < 0 ? 0 : thick);
-    dp = convert(scale * (tag->m_curve[i].getP2() - tag->m_curve[i].getP1()));
-    writeDynamicData((TINT32)dp.x);
-    writeDynamicData((TINT32)dp.y);
+    writeDynamicData((TINT32)second.x);
+    writeDynamicData((TINT32)second.y);
     thick = tag->m_curve[i].getThickP2().thick / thickRatio;
 
     WRITE_UCHAR_FROM_DOUBLE(thick < 0 ? 0 : thick);
