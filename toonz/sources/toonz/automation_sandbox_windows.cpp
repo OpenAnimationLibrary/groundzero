@@ -196,8 +196,16 @@ QVector<Grant> grantsFor(const HelperPolicy& policy,
       for (const QString& path : launch.readPaths)
         grants.append(
             {canonical(path, policy.kind, "named_file"), ReadAccess, false});
+    } else if (category == "named_directories") {
+      for (const QString& path : launch.readDirectories)
+        grants.append({canonical(path, policy.kind, "named_directory"),
+                       ReadAccess, true});
     }
   }
+  // A folder it may write it may also read (StageAccess includes both).
+  for (const QString& path : launch.writeDirectories)
+    grants.append(
+        {canonical(path, policy.kind, "write_directory"), StageAccess, true});
   return grants;
 }
 

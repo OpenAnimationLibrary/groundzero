@@ -582,6 +582,7 @@ set(SOURCES
     automation_scene_inventory.cpp
     automation_build_identity.cpp
     automation_helper_launch.cpp
+    automation_toonzlib_programs.cpp
     automation_sandbox.cpp
     automation_sandbox_macos.cpp
     automation_sandbox_windows.cpp

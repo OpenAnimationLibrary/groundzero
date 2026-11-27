@@ -11680,5 +11680,75 @@
     ]
    }
   ]
+ },
+ {
+  "id": "toonzlib-program-bypasses-launcher",
+  "file": "toonz/sources/toonzlib/thirdparty.cpp",
+  "native": true,
+  "find": "  if (!launcher) {\n    process.start(executable, arguments);\n    return;\n  }\n",
+  "replace": "  process.start(executable, arguments);\n  return;\n",
+  "why": "Every program toonzlib starts goes through the launcher the worker sets, so the writer's FFmpeg runs under its policy and sandbox (W7P-1, W7S-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "sandbox_toonzlib_programs_start_through_the_launcher_hook"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "native-write-directory-for-any-kind",
+  "file": "toonz/sources/toonz/automation_helper_launch.cpp",
+  "native": true,
+  "find": "  if (!launch.writeDirectories.isEmpty() && !policy.writesNamedDirectories)\n    refuseLaunch(launch, \"write_directories_not_allowed\");\n",
+  "replace": "",
+  "why": "Only the native FFmpeg may write the folders its start names; the probe and every helper write nothing outside staging (W7P-1).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationHelperLaunchTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "native-directory-may-be-the-disk",
+  "file": "toonz/sources/toonz/automation_helper_launch.cpp",
+  "native": true,
+  "find": "      if (QDir(directory).isRoot()) refuseLaunch(launch, \"directory_is_root\");\n",
+  "replace": "",
+  "why": "A named folder that is a filesystem root would give a program the whole disk (W7P-1).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationHelperLaunchTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "native-start-skips-tool-rules",
+  "file": "toonz/sources/toonz/automation_toonzlib_programs.cpp",
+  "native": true,
+  "find": "  if (!failure.isEmpty())\n    throw Error(\"internal_error\",\n                \"The configured media tools do not pass their rules: \" +",
+  "replace": "  if (false)\n    throw Error(\"internal_error\",\n                \"The configured media tools do not pass their rules: \" +",
+  "why": "A tool tree that breaks a rule (quarantined, writable, replaced) is not started by toonzlib either, so no Gatekeeper dialog can open for a headless call (R-PROG-5).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
  }
 ]

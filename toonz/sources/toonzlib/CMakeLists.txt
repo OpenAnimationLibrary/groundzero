@@ -510,6 +510,15 @@ if(BUILD_TDISTORT_TESTS)
     set_tests_properties(tdistort PROPERTIES LABELS regression)
 endif()
 
+# The access a program start has (thirdparty.h); it needs no Preferences, so it
+# runs with the editor's domain tests too.
+if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
+    add_executable(thirdparty_access_test tests/thirdparty_access_test.cpp)
+    target_link_libraries(thirdparty_access_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME thirdparty_access COMMAND thirdparty_access_test)
+    set_tests_properties(thirdparty_access PROPERTIES LABELS regression)
+endif()
+
 # Optional regression target for the Photoshop brush (ABR) reader.
 option(BUILD_ABR_TESTS "Build the ABR brush reader test" ${BUILD_TESTS})
 if(BUILD_ABR_TESTS)

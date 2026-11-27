@@ -4,7 +4,11 @@
 // trampoline.
 #include "automation_sandbox.h"
 
+#include "automation_configured_program.h"
 #include "automation_helper_launch.h"
+#include "automation_runtime.h"
+
+#include "thirdparty.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -119,6 +123,10 @@ HelperLaunch launchFor(const HelperPolicy& policy, const QString& staging) {
     launch.readPaths = QStringList{"/bin/sh"};
   if (policy.reads.contains("input_roots"))
     launch.inputRoots = QStringList{staging};
+  if (policy.reads.contains("named_directories"))
+    launch.readDirectories = QStringList{staging};
+  if (policy.writesNamedDirectories)
+    launch.writeDirectories = QStringList{staging};
   launch.arguments = QStringList{"--marker"};
   return launch;
 }
@@ -158,9 +166,9 @@ void everyRegisteredKindGetsAPlan() {
     require(plan.profile.contains("(deny network*)") &&
                 plan.profile.contains("(deny default)"),
             "A kind's profile does not deny the network");
-    if (policy.writesStaging)
+    if (policy.writesStaging || policy.writesNamedDirectories)
       require(plan.profile.contains("(subpath \"" + staging + "\")"),
-              "A kind that writes its staging folder cannot write it");
+              "A kind that writes a folder cannot write it");
     require(plan.program == self,
             "A sandboxed start does not run through this executable");
     if (policy.configuredProgram) {
@@ -200,12 +208,45 @@ void everyKindStartsUnderTheSandbox() {
 }
 
 void exclusionsAreTheRecordedOnes() {
-  QStringList recorded{"neural_helper", "mp4_writer_ffmpeg"};
+  QStringList recorded{"neural_helper"};
 #ifdef _WIN32
   recorded.append("scene_host_windows");
 #endif
   require(sandboxExclusions() == recorded,
           "The recorded sandbox exclusions changed without a new decision");
+}
+
+// toonzlib's program starts reach the launcher through the hook the worker
+// sets while it initializes. A start from a tool directory that breaks a rule
+// (no FFmpeg there, a quarantined one) is refused with the process left
+// unstarted as QProcess::FailedToStart, which every caller handles as a
+// program that is not there; a start from a directory that passes runs the
+// program under the native policy.
+void toonzlibStartsGoThroughTheLauncher() {
+  QProcess process;
+  ThirdParty::runFFmpeg(process, QStringList{"-version"});
+  const bool broken =
+      !toolTreeRuleFailure(mediaToolsSpec(),
+                           QFileInfo(ThirdParty::getFFmpegDir() + "/ffmpeg").absolutePath())
+           .isEmpty();
+  if (broken) {
+    require(process.state() == QProcess::NotRunning &&
+                process.error() == QProcess::FailedToStart,
+            "A start of a program from a tree that breaks a rule was not refused");
+    return;
+  }
+  require(process.waitForFinished(60000) &&
+              process.exitStatus() == QProcess::NormalExit,
+          "A start through the launcher hook did not run the program");
+}
+
+// Rhubarb, pdftoppm and otlut have no worker policy: the hook refuses them.
+void toonzlibProgramsWithoutAPolicyAreRefused() {
+  QProcess process;
+  ThirdParty::runPdfRenderer(process, QStringList{"-v"});
+  require(process.state() == QProcess::NotRunning &&
+              process.error() == QProcess::FailedToStart,
+          "A program the worker has no policy for was started");
 }
 
 void startRefusesACallersProfile() {
@@ -398,6 +439,64 @@ void trampolineContainsAProgram() {
           "A configured program's files are not where the profile allows");
 }
 
+// The native kinds run a program that writes where its caller asked: it can
+// write and read back the folder its start names, read the folder and the file
+// it names, and nothing else; a folder it may only read stays unwritable.
+void nativeProgramIsHeldToTheFoldersItNames() {
+  QTemporaryDir writeDirectory;
+  QTemporaryDir readDirectory;
+  QTemporaryDir outsideDirectory;
+  const QString written = canonicalTemporary(writeDirectory);
+  const QString read    = canonicalTemporary(readDirectory);
+  const QString outside = canonicalTemporary(outsideDirectory);
+  writeFile(read + "/frame.txt", "frame\n");
+  writeFile(outside + "/named.txt", "named\n");
+  writeFile(outside + "/secret.txt", "secret\n");
+  const QString script =
+      "if printf 'x\\n' > \"$1/made\"; then printf written; "
+      "else printf write_denied; fi; printf '|'; "
+      "if read -r line < \"$1/made\"; then printf readback; "
+      "else printf readback_denied; fi; printf '|'; "
+      "if read -r line < \"$2/frame.txt\"; then printf folder_read; "
+      "else printf folder_denied; fi; printf '|'; "
+      "if read -r line < \"$3\"; then printf file_read; "
+      "else printf file_denied; fi; printf '|'; "
+      "if read -r line < \"$4\"; then printf secret_read; "
+      "else printf secret_denied; fi; printf '|'; "
+      "if printf 'x\\n' > \"$4.new\"; then printf escaped; "
+      "else printf contained; fi; printf '|'; "
+      "if printf 'x\\n' > \"$2/new\"; then printf read_folder_written; "
+      "else printf read_folder_kept; fi";
+  HelperLaunch launch;
+  launch.kind             = HelperKinds::NativeFfmpeg;
+  launch.program          = "/bin/sh";
+  launch.arguments        = QStringList{"-c", script, "sh", written, read,
+                                 outside + "/named.txt",
+                                 outside + "/secret.txt"};
+  launch.readPaths        = QStringList{outside + "/named.txt"};
+  launch.readDirectories  = QStringList{read};
+  launch.writeDirectories = QStringList{written};
+  launch.standardInput    = true;
+  launch.standardError    = true;
+  const SandboxPlan plan =
+      planHelperSandbox(helperPolicy(HelperKinds::NativeFfmpeg), launch);
+  require(plan.profile.contains("(allow file-write* (subpath \"" + written +
+                                "\")") &&
+              !plan.profile.contains(outside + "/secret.txt"),
+          "The native profile does not write exactly the named folder");
+  QProcess process;
+  startHelper(process, launch);
+  require(process.waitForFinished(60000), "The native program did not finish");
+  require(QString::fromUtf8(process.readAllStandardOutput()) ==
+              "written|readback|folder_read|file_read|secret_denied|"
+              "contained|read_folder_kept",
+          "A native program is not held to the folders its start names");
+  require(!QFileInfo::exists(outside + "/secret.txt.new") &&
+              !QFileInfo::exists(read + "/new") &&
+              QFileInfo::exists(written + "/made"),
+          "A native program's files are not where its start allows");
+}
+
 void startWithoutAnExistingProgramIsRefused() {
   QTemporaryDir stagingDirectory;
   QProcess process;
@@ -490,12 +589,18 @@ void runAutomationSandboxTests() {
       {"every kind starts under the sandbox", everyKindStartsUnderTheSandbox},
       {"exclusions are the recorded ones", exclusionsAreTheRecordedOnes},
       {"start refuses a caller's profile", startRefusesACallersProfile},
+      {"toonzlib starts go through the launcher",
+       toonzlibStartsGoThroughTheLauncher},
+      {"toonzlib programs without a policy are refused",
+       toonzlibProgramsWithoutAPolicyAreRefused},
 #ifdef __APPLE__
       {"a helper cannot escape", helperCannotEscape},
       {"a helper fails closed", helperFailsClosed},
       {"the trampoline contains a program", trampolineContainsAProgram},
       {"a program that does not exist is refused",
        startWithoutAnExistingProgramIsRefused},
+      {"a native program is held to its folders",
+       nativeProgramIsHeldToTheFoldersItNames},
 #endif
   };
   for (const auto& test : cases) {

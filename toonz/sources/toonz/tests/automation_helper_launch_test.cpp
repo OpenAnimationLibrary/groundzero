@@ -32,7 +32,9 @@ Error refused(const std::function<void()>& call) {
 // automation_intake.cpp, automation_scene_access.cpp,
 // automation_conversion.cpp, automation_media.cpp, automation_runtime.cpp;
 // the program:* and lipsync_tools_probe kinds through the configured-program
-// runner, automation_configured_program.cpp).
+// runner, automation_configured_program.cpp; the native:* kinds through the
+// launcher hook toonzlib's program starts go through,
+// routeToonzlibProgramsThroughLauncher()).
 const QStringList& launchedKinds() {
   static const QStringList kinds{
       HelperKinds::ParseHelper,      HelperKinds::GraphicsProbe,
@@ -42,7 +44,8 @@ const QStringList& launchedKinds() {
       HelperKinds::MediaToolsProbe,  HelperKinds::ProgramFfprobe,
       HelperKinds::ProgramFfmpeg,    HelperKinds::ProgramRhubarb,
       HelperKinds::LipsyncToolsProbe, HelperKinds::SandboxProbe,
-      HelperKinds::MediaDecodeFull};
+      HelperKinds::MediaDecodeFull,  HelperKinds::NativeFfmpeg,
+      HelperKinds::NativeFfprobe};
   return kinds;
 }
 
@@ -68,8 +71,10 @@ void policiesAreComplete() {
   const QStringList classes{"parse_helper",      "media_tools",
                             "neural_helper",     "scene_host",
                             "conversion_helper", "lipsync_tools"};
-  const QStringList categories{"application", "staging",     "input_roots",
-                               "media_tools", "lipsync_tools", "named_files"};
+  const QStringList categories{"application",  "staging",
+                               "input_roots",  "media_tools",
+                               "lipsync_tools", "named_files",
+                               "named_directories"};
   for (const HelperPolicy& policy : helperPolicies()) {
     require(classes.contains(policy.processClass),
             "A helper policy names a process class tools cannot declare");
@@ -98,6 +103,17 @@ void policiesAreComplete() {
           "Only the graphics probe among parse helpers may use the GPU");
   require(helperPolicy(HelperKinds::SceneHost).reads.contains("input_roots"),
           "A scene host cannot read the levels of its scene");
+  // Only the programs that write where their caller asked may name write
+  // directories, and none of them is a self-launched helper.
+  for (const HelperPolicy& policy : helperPolicies())
+    require(!policy.writesNamedDirectories ||
+                (policy.configuredProgram &&
+                 policy.kind == HelperKinds::NativeFfmpeg),
+            "A kind other than the native FFmpeg may write named directories");
+  require(helperPolicy(HelperKinds::NativeFfmpeg).writesNamedDirectories &&
+              !helperPolicy(HelperKinds::NativeFfprobe)
+                   .writesNamedDirectories,
+          "The native writer cannot write its destination, or the probe can");
 }
 
 QString refusalReason(const HelperLaunch& launch) {
@@ -149,6 +165,42 @@ void startsOutsideThePolicyAreRefused() {
                   "internal_error" &&
               process.state() == QProcess::NotRunning,
           "An unregistered helper kind was started");
+}
+
+// The native kinds are given the folders their arguments name and nothing
+// that widens them: no staging directory, no write access for the probe, and
+// never a filesystem root.
+void nativeStartsOutsideThePolicyAreRefused() {
+  HelperLaunch writer;
+  writer.kind    = HelperKinds::NativeFfmpeg;
+  writer.program = "/nonexistent-ffmpeg";
+  writer.stagingDirectory = "/nonexistent-staging";
+  require(refusalReason(writer) == "staging_not_allowed",
+          "A native program was given a staging directory");
+  writer.stagingDirectory.clear();
+  writer.writeDirectories = QStringList{"/"};
+  require(refusalReason(writer) == "directory_is_root",
+          "A native program was allowed to write the whole disk");
+  writer.writeDirectories.clear();
+  writer.readDirectories = QStringList{"/"};
+  require(refusalReason(writer) == "directory_is_root",
+          "A native program was allowed to read the whole disk");
+  HelperLaunch probe;
+  probe.kind             = HelperKinds::NativeFfprobe;
+  probe.program          = "/nonexistent-ffprobe";
+  probe.writeDirectories = QStringList{"/nonexistent-folder"};
+  require(refusalReason(probe) == "write_directories_not_allowed",
+          "A native probe was allowed to write a folder");
+  HelperLaunch parse;
+  parse.kind             = HelperKinds::ParseHelper;
+  parse.stagingDirectory = "/nonexistent-staging";
+  parse.readDirectories  = QStringList{"/nonexistent-folder"};
+  require(refusalReason(parse) == "named_directories_not_allowed",
+          "A helper read a folder its policy does not allow");
+  parse.readDirectories.clear();
+  parse.writeDirectories = QStringList{"/nonexistent-folder"};
+  require(refusalReason(parse) == "write_directories_not_allowed",
+          "A helper wrote a folder its policy does not allow");
 }
 
 #ifndef _WIN32
@@ -204,6 +256,8 @@ void runAutomationHelperLaunchTests() {
       {"policies are complete", policiesAreComplete},
       {"starts outside the policy are refused",
        startsOutsideThePolicyAreRefused},
+      {"native starts outside the policy are refused",
+       nativeStartsOutsideThePolicyAreRefused},
 #ifndef _WIN32
       {"start configures the process", startConfiguresTheProcess},
 #endif

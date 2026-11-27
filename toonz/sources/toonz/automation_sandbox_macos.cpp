@@ -175,6 +175,10 @@ void addReads(SandboxRequest& request, const HelperPolicy& policy,
       for (const QString& path : launch.readPaths)
         request.readFiles.append(
             canonicalPath(path, "named_file", policy.kind));
+    } else if (category == "named_directories") {
+      for (const QString& path : launch.readDirectories)
+        request.readSubpaths.append(
+            canonicalPath(path, "named_directory", policy.kind));
     } else {
       unknownCategory(policy, category);
     }
@@ -206,6 +210,13 @@ SandboxRequest requestFor(const HelperPolicy& policy,
   if (policy.writesStaging)
     request.writeSubpaths.append(
         canonicalPath(launch.stagingDirectory, "staging", policy.kind));
+  // A folder it may write it may also read: the MP4 muxer reads back the file
+  // it wrote to move its index to the front.
+  for (const QString& path : launch.writeDirectories) {
+    const QString resolved = canonicalPath(path, "write_directory", policy.kind);
+    request.writeSubpaths.append(resolved);
+    request.readSubpaths.append(resolved);
+  }
   request.gpu = policy.gpu;
   // The graphics driver reads and writes its shader cache; refused, it tries
   // again on every start (P-SB-3).
