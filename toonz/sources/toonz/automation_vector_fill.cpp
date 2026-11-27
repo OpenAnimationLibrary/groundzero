@@ -421,7 +421,7 @@ bool areaHoldsRegion(const Area& area, const RegionRow& row) {
 bool areaHoldsStroke(const Area& area, const TStroke& stroke) {
   if (area.isRect) return area.rect.contains(stroke.getBBox());
   for (UINT index = 0; index < area.polygon->getRegionCount(); ++index)
-    if (area.polygon->getRegion(index)->contains(stroke)) return true;
+    if (area.polygon->getRegion(index)->contains(stroke, true)) return true;
   return false;
 }
 
