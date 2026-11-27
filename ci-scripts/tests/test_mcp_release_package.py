@@ -187,6 +187,111 @@ class LinkTests(unittest.TestCase):
                 package.reject_links(root)
 
 
+class LeaveOutTests(unittest.TestCase):
+    """Qt Virtual Keyboard is GPL v3 or commercial only: the package leaves it out."""
+
+    MAC = (
+        "Contents/Frameworks/QtVirtualKeyboard.framework/Versions/5/QtVirtualKeyboard",
+        "Contents/PlugIns/platforminputcontexts/libqtvirtualkeyboardplugin.dylib",
+        "Contents/PlugIns/virtualkeyboard/libqtvirtualkeyboard_pinyin.dylib",
+        "Contents/PlugIns/virtualkeyboard/libqtvirtualkeyboard_thai.dylib",
+    )
+    KEPT = (
+        "Contents/MacOS/OpenToonz",
+        "Contents/Frameworks/QtGui.framework/Versions/5/QtGui",
+        "Contents/PlugIns/platforms/libqcocoa.dylib",
+    )
+    WINDOWS = (
+        "Qt5VirtualKeyboard.dll",
+        "platforminputcontexts/qtvirtualkeyboardplugin.dll",
+        "virtualkeyboard/qtvirtualkeyboard_hangul.dll",
+        "virtualkeyboard/qtvirtualkeyboard_pinyin.dll",
+    )
+
+    def test_the_framework_the_plugin_and_the_plugin_folders_are_removed_and_nothing_else(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = Path(name) / "GroundZero.app"
+            for relative in (*self.MAC, *self.KEPT):
+                write(app / relative)
+            framework = app / "Contents/Frameworks/QtVirtualKeyboard.framework"
+            (framework / "QtVirtualKeyboard").symlink_to("Versions/5/QtVirtualKeyboard")
+            removed = package.leave_out(app)
+            self.assertEqual(
+                sorted(removed),
+                [
+                    "Contents/Frameworks/QtVirtualKeyboard.framework",
+                    "Contents/PlugIns/platforminputcontexts/libqtvirtualkeyboardplugin.dylib",
+                    "Contents/PlugIns/virtualkeyboard",
+                ],
+            )
+            for relative in self.KEPT:
+                self.assertTrue((app / relative).is_file(), relative)
+            self.assertFalse((app / "Contents/PlugIns/platforminputcontexts").exists())
+            self.assertFalse((app / "Contents/PlugIns/virtualkeyboard").exists())
+            self.assertFalse(framework.exists())
+            package.require_left_out_absent(app)
+
+    def test_the_dlls_and_plugin_folders_of_windows_are_removed_and_nothing_else(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = Path(name) / "GroundZero"
+            for relative in (
+                *self.WINDOWS,
+                "OpenToonz.exe",
+                "Qt5Gui.dll",
+                "platforms/qwindows.dll",
+            ):
+                write(app / relative)
+            package.leave_out(app)
+            self.assertEqual(
+                sorted(p.relative_to(app).as_posix() for p in app.rglob("*") if p.is_file()),
+                ["OpenToonz.exe", "Qt5Gui.dll", "platforms/qwindows.dll"],
+            )
+            self.assertFalse((app / "virtualkeyboard").exists())
+            self.assertFalse((app / "platforminputcontexts").exists())
+            package.require_left_out_absent(app)
+
+    def test_a_plugin_folder_that_holds_another_plugin_stays(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = Path(name) / "GroundZero"
+            write(app / "platforminputcontexts" / "qtvirtualkeyboardplugin.dll")
+            write(app / "platforminputcontexts" / "other.dll")
+            package.leave_out(app)
+            self.assertEqual(
+                [p.name for p in (app / "platforminputcontexts").iterdir()], ["other.dll"]
+            )
+
+    def test_a_link_is_removed_and_what_it_points_to_is_not_followed(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = Path(name) / "GroundZero"
+            outside = write(Path(name) / "outside" / "keep.txt")
+            app.mkdir()
+            (app / "virtualkeyboard").symlink_to(outside.parent)
+            self.assertEqual(package.leave_out(app), ["virtualkeyboard"])
+            self.assertFalse((app / "virtualkeyboard").is_symlink())
+            self.assertTrue(outside.is_file())
+
+    def test_a_package_that_still_holds_it_is_refused_with_the_paths_and_the_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = Path(name) / "GroundZero"
+            write(app / "OpenToonz.exe")
+            write(app / "Qt5VirtualKeyboard.dll")
+            with self.assertRaisesRegex(package.PackageError, "Qt Virtual Keyboard.*Qt5Virtual"):
+                package.require_left_out_absent(app)
+
+    def test_the_macos_package_leaves_it_out_between_the_deployment_and_the_closure(self) -> None:
+        """The framework's dependencies must not be rewritten, verified or copied back."""
+        source = Path(package.__file__).read_text(encoding="utf-8")
+        body = source.split("def prepare_macos", 1)[1].split("\ndef ", 1)[0]
+        self.assertLess(body.index("run(deploy)"), body.index("leave_out(layout.root)"))
+        self.assertLess(body.index("leave_out(layout.root)"), body.index("for step in (rewrite"))
+        windows = source.split("def prepare_windows", 1)[1].split("\ndef ", 1)[0]
+        self.assertIn("leave_out(layout.root)", windows)
+        whole = source.split("def package(", 1)[1].split("\ndef ", 1)[0]
+        self.assertLess(whole.index("require_left_out_absent"), whole.index("read_identity"))
+
+
 class TestOnlyProgramTests(unittest.TestCase):
     def test_the_macos_workflow_strips_every_test_only_program(self) -> None:
         """The disk image of the macOS workflow must not carry a program the release drops."""

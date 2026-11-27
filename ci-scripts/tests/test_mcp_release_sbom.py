@@ -385,25 +385,27 @@ class MacosTests(MacosFixture):
         self.assertNotIn("LICENSE.GPLv3", documents.notices)
         self.assertNotIn("LICENSE.QT-LICENSE-AGREEMENT", documents.notices)
 
-    def test_a_qt_module_under_the_gpl_is_listed_apart_from_the_lgpl_ones(self) -> None:
-        """Qt Virtual Keyboard is GPL v3 or commercial only, so it is not part of qt@5's LGPL."""
-        name = "virtualkeyboard/libqtvirtualkeyboard_pinyin.dylib"
-        image(self.qt / "plugins" / name, "vk")
-        image(self.app / "Contents" / "PlugIns" / name, "vk")
+    def test_a_package_that_holds_qt_virtual_keyboard_is_refused(self) -> None:
+        """Qt Virtual Keyboard is GPL v3 or commercial only: it is left out, never listed."""
+        held = (
+            "Frameworks/QtVirtualKeyboard.framework/Versions/5/QtVirtualKeyboard",
+            "PlugIns/platforminputcontexts/libqtvirtualkeyboardplugin.dylib",
+            "PlugIns/virtualkeyboard/libqtvirtualkeyboard_pinyin.dylib",
+        )
+        for name in held:
+            image(self.app / "Contents" / name, "vk")
+        with self.assertRaises(components.SbomError) as raised:
+            self.generate()
+        message = str(raised.exception)
+        for name in held:
+            self.assertIn(f"Contents/{name}: Qt Virtual Keyboard is GPL-3.0 or commercial", message)
+        self.assertIn("mcp_release_package.py removes it", message)
+
+    def test_the_bill_of_a_package_without_qt_virtual_keyboard_names_none_of_it(self) -> None:
         documents = self.generate()
-        by_name = {c["name"]: c for c in documents.sbom["components"]}
-        self.assertEqual(by_name["qt@5"]["licenses"], [{"license": {"id": "LGPL-3.0-only"}}])
-        part = by_name["qt@5 (Qt Virtual Keyboard)"]
-        self.assertEqual(part["licenses"], [{"license": {"id": "GPL-3.0-only"}}])
-        self.assertEqual(
-            [o["location"] for o in part["evidence"]["occurrences"]],
-            [f"Contents/PlugIns/{name}"],
-        )
-        self.assertNotIn(
-            f"Contents/PlugIns/{name}",
-            [o["location"] for o in by_name["qt@5"]["evidence"]["occurrences"]],
-        )
-        self.assertIn("--- LICENSE.GPLv3 ---", documents.notices)
+        self.assertNotIn("Virtual Keyboard", documents.notices)
+        self.assertNotIn("irtualkeyboard", json.dumps(documents.sbom))
+        self.assertNotIn("LICENSE.GPLv3", documents.notices)
 
     def test_a_copy_with_another_uuid_is_not_taken_for_the_origin(self) -> None:
         """Qt 5 and Qt 6 both have QtCore.framework; the UUID tells them apart."""
@@ -536,6 +538,21 @@ class WindowsTests(unittest.TestCase):
             sorted(o["location"] for o in own), ["OpenToonz.exe", "tnzcore.dll", "toonzlib.dll"]
         )
 
+    def test_qt_virtual_keyboard_dlls_and_plugin_folders_are_refused(self) -> None:
+        held = (
+            "Qt5VirtualKeyboard.dll",
+            "platforminputcontexts/qtvirtualkeyboardplugin.dll",
+            "virtualkeyboard/qtvirtualkeyboard_hangul.dll",
+        )
+        for name in held:
+            write(self.app / name)
+        with self.assertRaises(components.SbomError) as raised:
+            self.generate()
+        message = str(raised.exception)
+        for name in held:
+            self.assertIn(f"{name}: Qt Virtual Keyboard is GPL-3.0 or commercial", message)
+        self.assertNotIn("a DLL no entry", message)
+
     def test_unknown_dlls_are_all_named_in_one_error(self) -> None:
         write(self.app / "mystery.dll")
         write(self.app / "other" / "strange.dll")
@@ -600,10 +617,24 @@ class TableTests(unittest.TestCase):
         for expression, names in libraries.KEG_OVERRIDES.values():
             self.assertIsNone(components.license_problem(expression))
             self.assertTrue(names)
-        for parts in libraries.KEG_PARTS.values():
-            for _fragment, _label, expression, names in parts:
-                self.assertIsNone(components.license_problem(expression))
-                self.assertTrue(names)
+
+    def test_no_qt_plugin_folder_of_the_table_is_one_the_release_leaves_out(self) -> None:
+        for folder in libraries.QT_PLUGIN_FOLDERS:
+            self.assertIsNone(libraries.left_out_reason(f"{folder}/x.dll"), folder)
+
+    def test_a_path_is_left_out_when_one_of_its_components_names_qt_virtual_keyboard(self) -> None:
+        left_out = (
+            "Contents/Frameworks/QtVirtualKeyboard.framework/Versions/5/QtVirtualKeyboard",
+            "Contents/PlugIns/virtualkeyboard/libqtvirtualkeyboard_thai.dylib",
+            "Qt5VirtualKeyboard.dll",
+            "VirtualKeyboard/x",
+        )
+        for relative in left_out:
+            reason = libraries.left_out_reason(relative)
+            self.assertIn("Qt Virtual Keyboard", reason or "", relative)
+        kept = ("Contents/Frameworks/QtGui.framework/QtGui", "virtual/keyboard/x.dll", "a.dll")
+        for relative in kept:
+            self.assertIsNone(libraries.left_out_reason(relative), relative)
 
     def test_the_fallback_text_is_a_text_the_repository_keeps(self) -> None:
         found = components.fallback_text("LGPL-2.1-or-later")

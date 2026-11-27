@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -59,12 +60,17 @@ OWN_LIBRARIES = (
 KEG_OVERRIDES = {
     "qt@5": ("LGPL-3.0-only", ("LICENSE.LGPLv3",)),
 }
-# Files of a keg that are under another licence than the rest of it become a component of their
-# own: (path fragment, label, SPDX expression, licence files of the keg). Qt Virtual Keyboard
-# is offered under the GPL v3 or a commercial licence only, never the LGPL.
-KEG_PARTS = {
-    "qt@5": (("virtualkeyboard", "Qt Virtual Keyboard", "GPL-3.0-only", ("LICENSE.GPLv3",)),),
-}
+# What the release leaves out of the package: (a fragment of a lowercase path component, why).
+# mcp_release_package.py removes every path that has such a component, and the bill of materials
+# refuses an application that holds one. Qt Virtual Keyboard is offered under the GPL v3 or a
+# commercial licence only, never the LGPL, and the application does not use it: macdeployqt and
+# windeployqt copy it because the Qt installation has it.
+LEFT_OUT = (
+    (
+        "virtualkeyboard",
+        "Qt Virtual Keyboard is GPL-3.0 or commercial only and the application does not use it",
+    ),
+)
 QT_PLUGIN_FOLDERS = (
     "audio",
     "bearer",
@@ -76,7 +82,6 @@ QT_PLUGIN_FOLDERS = (
     "playlistformats",
     "printsupport",
     "styles",
-    "virtualkeyboard",
 )
 # Every thirdparty folder no component of STATIC or WINDOWS_PREBUILT accounts for, and why.
 NOT_SHIPPED = {
@@ -370,6 +375,37 @@ def is_macho(path: Path) -> bool:
         return stream.read(4) in MACHO_MAGIC
 
 
+def left_out_reason(relative: str) -> str | None:
+    """Return why the release leaves a path out, or None when it may ship.
+
+    Args:
+        relative: A path below the application folder, with "/" separators.
+    """
+    for component in relative.lower().split("/"):
+        for fragment, reason in LEFT_OUT:
+            if fragment in component:
+                return reason
+    return None
+
+
+def left_out_paths(application: Path) -> list[Path]:
+    """Return the files and folders of an application folder the release leaves out.
+
+    A folder that is left out is returned once, without what is inside it.
+
+    Args:
+        application: The application folder.
+    """
+    found = []
+    for current, folders, files in os.walk(application):
+        for name in sorted(folders + files):
+            path = Path(current) / name
+            if left_out_reason(path.relative_to(application).as_posix()):
+                found.append(path)
+        folders[:] = [f for f in folders if not left_out_reason(f)]
+    return found
+
+
 def mach_o_uuids(path: Path) -> frozenset[str]:
     """Return the LC_UUID values of a Mach-O file, read with otool.
 
@@ -448,9 +484,6 @@ def application_component(version: str, files: Iterable[str], problems: Problems
 # --- macOS ----------------------------------------------------------------------------------
 
 
-Part = tuple[str, str, tuple[str, ...]]
-
-
 @dataclass(frozen=True)
 class Keg:
     """A Homebrew keg: Cellar/<formula>/<version>."""
@@ -498,32 +531,13 @@ def keg_record(keg: Keg) -> dict[str, str]:
     }
 
 
-def keg_part(formula: str, relative: str) -> Part | None:
-    """Return (label, licence, licence files) of the KEG_PARTS entry a file falls under, or None.
-
-    Args:
-        formula: The keg's formula.
-        relative: The file's path in the archive.
-    """
-    for fragment, label, expression, names in KEG_PARTS.get(formula, ()):
-        if fragment in relative.lower():
-            return label, expression, names
-    return None
-
-
-def keg_component(
-    keg: Keg,
-    files: list[str],
-    problems: Problems,
-    part: Part | None = None,
-) -> Component:
-    """Make the component of one Homebrew keg, or of one licence part of it.
+def keg_component(keg: Keg, files: list[str], problems: Problems) -> Component:
+    """Make the component of one Homebrew keg.
 
     Args:
         keg: The keg.
         files: The archive files copied from it.
         problems: Where an unreadable record is noted.
-        part: (label, licence, licence files) of a KEG_PARTS entry, for the files it covers.
     """
     try:
         record = keg_record(keg)
@@ -531,16 +545,13 @@ def keg_component(
         problems.add(str(error))
         record = {"license": "", "source": "", "sha256": ""}
     expression, names = KEG_OVERRIDES.get(keg.formula, (record["license"], ()))
-    name = keg.formula
-    if part:
-        name, (expression, names) = f"{keg.formula} ({part[0]})", part[1:]
     chosen = [keg.path / n for n in names] or license_files(keg.path)
     texts = load_texts([p for p in chosen if p.is_file()])
     if not texts and (found := fallback_text(expression)):
         texts = (found,)
     hashes = (("SHA-256", record["sha256"]),) if record["sha256"] else ()
     return Component(
-        name=name,
+        name=keg.formula,
         version=keg.version,
         license=expression,
         source=record["source"],
@@ -590,6 +601,24 @@ def origin_of(
     return None
 
 
+def _origin_or_problem(
+    relative: str,
+    below: str,
+    roots: list[Path],
+    own: frozenset[str],
+    uuid_of: Callable[[Path], frozenset[str]],
+    problems: Problems,
+) -> Keg | None:
+    """Return the keg a bundled image was copied from, or record that none was found."""
+    keg = origin_of(below, roots, uuid_of, own)
+    if keg is None:
+        problems.add(
+            f"{relative}: no copy with the same Mach-O UUID in the library roots or "
+            "the Homebrew opt folders. Fix: pass its folder with --library-root"
+        )
+    return keg
+
+
 def macos_scan(
     application: Path,
     library_roots: Iterable[Path],
@@ -609,30 +638,25 @@ def macos_scan(
     libraries, plugins = library_candidates(library_roots)
     contents = application / "Contents"
     scan = Scan()
-    groups: dict[tuple[Keg, Part | None], list[str]] = {}
-    for path in sorted(contents.rglob("*")):
-        if not is_macho(path):
-            continue
+    groups: dict[Keg, list[str]] = {}
+    for path in (p for p in sorted(contents.rglob("*")) if is_macho(p)):
         relative = path.relative_to(application).as_posix()
         top, _, below = path.relative_to(contents).as_posix().partition("/")
-        if top == "MacOS":
+        if reason := left_out_reason(relative):
+            problems.add(f"{relative}: {reason}. Fix: mcp_release_package.py removes it")
+        elif top == "MacOS":
             scan.own.append(relative)
         elif top == "Resources" and below.startswith("mcp/node/"):
             scan.node.append(relative)
         elif top in {"Frameworks", "PlugIns"}:
             roots = plugins if top == "PlugIns" else libraries
-            keg = origin_of(below, roots, uuid_of, uuid_of(path))
-            if keg is None:
-                problems.add(
-                    f"{relative}: no copy with the same Mach-O UUID in the library roots or "
-                    "the Homebrew opt folders. Fix: pass its folder with --library-root"
-                )
-            else:
-                groups.setdefault((keg, keg_part(keg.formula, relative)), []).append(relative)
+            keg = _origin_or_problem(relative, below, roots, uuid_of(path), uuid_of, problems)
+            if keg is not None:
+                groups.setdefault(keg, []).append(relative)
         else:
             problems.add(f"{relative}: a Mach-O file in a place the bill of materials omits")
-    for (keg, part), files in groups.items():
-        scan.components.append(keg_component(keg, files, problems, part))
+    for keg, files in groups.items():
+        scan.components.append(keg_component(keg, files, problems))
     scan.components.extend(static_components("macos", build_tree, problems))
     return scan
 
@@ -653,16 +677,8 @@ def windows_scan(application: Path, build_tree: Path | None, problems: Problems)
     for path in sorted(application.rglob("*")):
         relative = path.relative_to(application).as_posix()
         place = _windows_place(relative.lower()) if path.is_file() else ""
-        if place == "node":
-            scan.node.append(relative)
-        elif place == "own":
-            scan.own.append(relative)
-        elif place == "dll":
-            owner = _windows_owner(relative.lower())
-            if owner is None:
-                problems.add(f"{relative}: a DLL no entry of WINDOWS_PREBUILT accounts for")
-            else:
-                matched[owner].append(relative)
+        if place:
+            _windows_file(scan, matched, place, relative, problems)
     for item in WINDOWS_PREBUILT:
         if matched[item.name]:
             scan.components.append(
@@ -670,6 +686,22 @@ def windows_scan(application: Path, build_tree: Path | None, problems: Problems)
             )
     scan.components.extend(static_components("windows", build_tree, problems))
     return scan
+
+
+def _windows_file(
+    scan: Scan, matched: dict[str, list[str]], place: str, relative: str, problems: Problems
+) -> None:
+    """Record one classified file of a Windows application folder in the scan."""
+    if reason := left_out_reason(relative):
+        problems.add(f"{relative}: {reason}. Fix: mcp_release_package.py removes it")
+    elif place == "node":
+        scan.node.append(relative)
+    elif place == "own":
+        scan.own.append(relative)
+    elif (owner := _windows_owner(relative.lower())) is None:
+        problems.add(f"{relative}: a DLL no entry of WINDOWS_PREBUILT accounts for")
+    else:
+        matched[owner].append(relative)
 
 
 def _windows_place(lowered: str) -> str:
