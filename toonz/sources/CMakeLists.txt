@@ -1145,6 +1145,11 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(cubicbezier_test PRIVATE tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME cubicbezier COMMAND cubicbezier_test)
     set_tests_properties(cubicbezier PROPERTIES TIMEOUT 60 LABELS regression)
+    # A cloned spectrum parameter holds its source's flags
+    add_executable(spectrumparamclone_test common/tparam/tests/spectrumparamclone_test.cpp)
+    target_link_libraries(spectrumparamclone_test PRIVATE tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME spectrumparamclone COMMAND spectrumparamclone_test)
+    set_tests_properties(spectrumparamclone PROPERTIES TIMEOUT 60 LABELS regression)
     # External-program effects start a program only when allowed, and only an
     # installed declaration's program
     add_executable(externalprogramgate_test tnzbase/tests/externalprogramgate_test.cpp)
