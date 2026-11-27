@@ -130,7 +130,12 @@ class SharedWorkers:
             self.retirements.append(reason)
             self.close()
         if self.worker is None:
-            self.start(case)
+            try:
+                self.start(case)
+            except BaseException:
+                self.retirements.append("the new worker did not answer its first call")
+                self.close()
+                raise
         assert self.worker is not None
         self.current = case._testMethodName
         self.cases += 1
@@ -150,6 +155,8 @@ class SharedWorkers:
             return self.retire_reason
         if self.worker.process.poll() is not None:
             return "the worker process ended"
+        if self.worker.out_of_step:
+            return self.worker.out_of_step
         if self.cases >= MAX_CASES:
             return f"{self.cases} cases served"
         if self.saves >= MAX_SAVES:

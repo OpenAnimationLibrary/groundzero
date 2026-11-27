@@ -218,6 +218,11 @@ class Worker:
     declarations: ClassVar[dict[Path, dict[str, dict[str, Any]]]] = {}
     # Seconds a call waits for its answer; `patient` raises it for a block of slow calls.
     call_timeout: float = 30.0
+    # Seconds a process may take to start before it can answer at all: the build digest, the
+    # journal, the first event-loop pass and, through the SDK client, three Node processes.
+    # On a machine at load 20 to 30 that took over 30 s; the first call and a close before
+    # any answer get this on top of their own bound.
+    startup_allowance: float = 30.0
 
     def __init__(
         self,
@@ -239,6 +244,11 @@ class Worker:
         # The native worker ends itself within 3 s of its input ending; the adapter in front
         # of it signals after 4 s and kills 2 s later, so an SDK client gets longer.
         self.exit_deadline = 8 if executable.name == SDK_CLIENT else 5
+        # Whether the process has answered a call, so it is past its start-up; and why its
+        # answers no longer match the calls (a call that got none leaves its late answer
+        # queued for the next).
+        self.answered = False
+        self.out_of_step = ""
         self.errors = log.open("wb")
         self.responses: Queue[bytes | Exception] = Queue()
         arguments = [
@@ -296,16 +306,22 @@ class Worker:
     def exchange(self, payload: bytes, *, timeout: float = 30) -> dict[str, Any]:
         """Send one line and require one bounded JSON object within the deadline."""
         assert self.process.stdin is not None
+        if self.out_of_step:
+            raise RuntimeError(f"Worker answers are out of step with the calls: {self.out_of_step}")
         self.process.stdin.write(payload + b"\n")
         self.process.stdin.flush()
+        if not self.answered:
+            timeout += self.startup_allowance
         try:
             response = self.responses.get(timeout=timeout)
         except Empty as error:
+            self.out_of_step = f"a call got no answer within {timeout}s"
             raise TimeoutError(
                 f"Native worker did not respond within {timeout}s: {self._diagnostic_tail()}"
             ) from error
         if isinstance(response, Exception):
             raise RuntimeError(f"Worker transport failed: {response}; {self._diagnostic_tail()}")
+        self.answered = True
         result = json.loads(response)
         if not isinstance(result, dict):
             raise AssertionError(f"Worker response must be an object: {result!r}")
@@ -413,11 +429,17 @@ class Worker:
             )
 
     def close(self) -> None:
-        """Close the transport and reap the original native process."""
+        """Close the transport and reap the original native process.
+
+        The exit deadline runs from the end of input once the process has started; a process
+        that has not answered yet may still be starting, so it first gets the start-up
+        allowance.
+        """
         if self.process.stdin is not None:
             self.process.stdin.close()
+        deadline = self.exit_deadline + (0 if self.answered else self.startup_allowance)
         try:
-            self.process.wait(timeout=self.exit_deadline)
+            self.process.wait(timeout=deadline)
         except subprocess.TimeoutExpired:
             self._record_stalled_exit()
             self.process.kill()
