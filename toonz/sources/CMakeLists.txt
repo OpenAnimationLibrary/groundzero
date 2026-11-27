@@ -1126,6 +1126,12 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(groupstrokeorder_test PRIVATE image tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME groupstrokeorder COMMAND groupstrokeorder_test)
     set_tests_properties(groupstrokeorder PROPERTIES TIMEOUT 60 LABELS regression)
+    # The native vector drawing operations (TVectorImage, TRegion) that the
+    # tools and the worker rely on
+    add_executable(vectorimage_test common/tvectorimage/tests/vectorimage_test.cpp)
+    target_link_libraries(vectorimage_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME vectorimage COMMAND vectorimage_test)
+    set_tests_properties(vectorimage PROPERTIES TIMEOUT 60 LABELS regression)
     # A scanned black-and-white image is written with the one-bit choice of the
     # writer's "Bits Per Pixel" property, where the format has one
     add_executable(bitsperpixel_test image/tests/bitsperpixel_test.cpp)

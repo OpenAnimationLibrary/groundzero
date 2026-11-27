@@ -228,6 +228,10 @@ int TVectorImage::addStrokeBelow(TStroke *stroke, const QSet<int> &aboveStyles,
 //-----------------------------------------------------------------------------
 
 void TVectorImage::moveStrokes(int fromIndex, int count, int moveBefore) {
+  // A move that canMoveStrokes refuses cuts a group in two, and regroupGhosts
+  // never gets past the second half of a group id it has already seen. The
+  // callers check first; a move they did not check changes nothing.
+  if (!m_imp->canMoveStrokes(fromIndex, count, moveBefore)) return;
 #ifdef _DEBUG
   m_imp->checkGroups();
 #endif
