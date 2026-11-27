@@ -8,8 +8,9 @@ The standard FX Intensity control can blend the effect with its source.
 
 The path is saved in the scene. Changing or disabling the Preferences LUT later
 does not change the FX. The file must remain available at the saved location on
-every rendering machine; this first version does not package LUT files or resolve
-project aliases. Copy the LUT and reselect its path when moving a scene.
+every rendering machine. LUT files are not packaged with the application and
+project aliases are not resolved. Copy the LUT and reselect its path when moving
+a scene.
 
 ## Comparing the look
 
@@ -51,16 +52,14 @@ file size and modification time require touching/resaving the file. An unavailab
 or malformed assigned file produces a render exception with the FX identifier
 and path instead of silently using an old LUT.
 
-## Regression tests
+## For developers
 
 Configure with `-DBUILD_LUT3D_TESTS=ON` and build `lut3dbake_test`. Run it with the
-normal OpenToonz runtime libraries on the search path. Windows CI runs this test
-after creating its application package and removes the test executable before
-publishing the package.
+normal OpenToonz runtime libraries on the search path.
 
 The executable compiles the production FX source and tests analytic nonlinear
 color transforms, cube and 3dl channel ordering, interpolation, domains, malformed
 files, 8/16-bit and float processing, partial/zero alpha, bypass, SDR clipping,
 file-change cache invalidation, missing-file failure, concurrent tiles, Unicode
 paths, and FX serialization. It does not exercise interactive file dialogs or
-compare the OpenGL display to an actual output encode; those remain manual checks.
+compare the OpenGL display to an actual output encode.
