@@ -1726,8 +1726,7 @@ QJsonObject withProperty(QJsonObject success, const QString& name,
   if (success.contains("oneOf")) {
     QJsonArray alternatives;
     for (const QJsonValue& alternative : success.value("oneOf").toArray())
-      alternatives.append(
-          withProperty(alternative.toObject(), name, property));
+      alternatives.append(withProperty(alternative.toObject(), name, property));
     success.insert("oneOf", alternatives);
     return success;
   }
@@ -1811,20 +1810,31 @@ namespace {
 // The tools that draw: what the brush, vector, raster, deformer bake and
 // in-between writes change is a picture.
 const QSet<QString>& drawingTools() {
-  static const QSet<QString> tools{
-      "brush.stroke",        "brush.stroke.range",
-      "brush.stroke.raster", "brush.erase",
-      "brush.erase.raster",  "vector.edit",
-      "vector.fill",         "vector.shape.add",
-      "vector.stroke.edit",  "vector.strokes.copy",
-      "vector.text.create",  "vector.transform",
-      "vector.group.create", "vector.group.remove",
-      "vector.order.move",   "vector.region.isolate_style",
-      "vector.role.set",     "vector.opacity.set",
-      "vector.opacity.profile.set", "raster.area.clear",
-      "raster.area.copy",    "raster.fill",
-      "deformer.bake",       "inbetween.generate",
-      "drawing.merge"};
+  static const QSet<QString> tools{"brush.stroke",
+                                   "brush.stroke.range",
+                                   "brush.stroke.raster",
+                                   "brush.erase",
+                                   "brush.erase.raster",
+                                   "vector.edit",
+                                   "vector.fill",
+                                   "vector.shape.add",
+                                   "vector.stroke.edit",
+                                   "vector.strokes.copy",
+                                   "vector.text.create",
+                                   "vector.transform",
+                                   "vector.group.create",
+                                   "vector.group.remove",
+                                   "vector.order.move",
+                                   "vector.region.isolate_style",
+                                   "vector.role.set",
+                                   "vector.opacity.set",
+                                   "vector.opacity.profile.set",
+                                   "raster.area.clear",
+                                   "raster.area.copy",
+                                   "raster.fill",
+                                   "deformer.bake",
+                                   "inbetween.generate",
+                                   "drawing.merge"};
   return tools;
 }
 
@@ -1832,15 +1842,21 @@ const QSet<QString>& drawingTools() {
 // outcome is an effect graph, a motion or a rig, which only a preview shows.
 // automation_fx_finishing_test requires every writing step tool to be here.
 const QSet<QString>& recipeTools() {
-  static const QSet<QString> tools{
-      "fx.create",           "fx.connect",
-      "fx.parameter.set",    "fx.parameter.set_key",
-      "fx.seexpr.apply",     "animation.set_keys",
-      "animation.insert_breakdown", "animation.set_cycle",
-      "object.create",       "object.parent",
-      "object.pivot.set",    "offset_layer.create",
-      "level.import",        "column.create",
-      "column.expose"};
+  static const QSet<QString> tools{"fx.create",
+                                   "fx.connect",
+                                   "fx.parameter.set",
+                                   "fx.parameter.set_key",
+                                   "fx.seexpr.apply",
+                                   "animation.set_keys",
+                                   "animation.insert_breakdown",
+                                   "animation.set_cycle",
+                                   "object.create",
+                                   "object.parent",
+                                   "object.pivot.set",
+                                   "offset_layer.create",
+                                   "level.import",
+                                   "column.create",
+                                   "column.expose"};
   return tools;
 }
 
@@ -1859,19 +1875,20 @@ QJsonObject visualReviewMarker(const QString& family) {
 }
 
 QJsonObject visualReviewSchema() {
-  return {{"type", "object"},
-          {"additionalProperties", false},
-          {"required", QJsonArray{"status", "family", "preview_tool"}},
-          {"properties",
-           QJsonObject{
-               {"status", QJsonObject{{"type", "string"},
-                                      {"enum",
-                                       QJsonArray{"awaiting_visual_review"}}}},
-               {"family", QJsonObject{{"type", "string"},
-                                      {"enum", QJsonArray{"drawing", "recipe"}}}},
-               {"preview_tool", QJsonObject{{"type", "string"},
-                                            {"enum",
-                                             QJsonArray{"render.preview"}}}}}}};
+  return {
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"required", QJsonArray{"status", "family", "preview_tool"}},
+      {"properties",
+       QJsonObject{
+           {"status",
+            QJsonObject{{"type", "string"},
+                        {"enum", QJsonArray{"awaiting_visual_review"}}}},
+           {"family", QJsonObject{{"type", "string"},
+                                  {"enum", QJsonArray{"drawing", "recipe"}}}},
+           {"preview_tool",
+            QJsonObject{{"type", "string"},
+                        {"enum", QJsonArray{"render.preview"}}}}}}};
 }
 
 bool changesFxGraph(const QString& tool) {

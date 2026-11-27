@@ -709,8 +709,8 @@ QJsonObject faultedEditIsRestored(const QString& name) {
   require(found != all.end(), "The restored FX case is missing: " + name);
   buildFixture(found->extra);
   Session session;
-  const QString before = savedDigest();
-  const History at     = history();
+  const QString before     = savedDigest();
+  const History at         = history();
   const QJsonObject params = session.params(found->fields(session));
   Live::resetMutationStarted(session.state());
   Live::setLiveCommitFault("fx", Live::LiveFaultStage::BeforeEntry);
@@ -728,8 +728,9 @@ QJsonObject faultedEditIsRestored(const QString& name) {
               !Live::mutationStarted(session.state()),
           name + ": a failure before the entry was not a restored edit");
   require(savedDigest() == before && history() == at,
-          name + ": a failure before the entry left the change or moved the "
-                 "history");
+          name +
+              ": a failure before the entry left the change or moved the "
+              "history");
   session.write(found->method, found->fields(session));
   require(history().index == at.index + 1 && savedDigest() != before,
           name + ": the edit did not add one entry once the fault was gone");

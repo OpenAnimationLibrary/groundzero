@@ -118,13 +118,13 @@ void scanAdmitsTheProfile() {
           "Frame use was not recorded");
   // A drawing number depends on where the sheet puts the drawing.
   const ExpressionScan cell = scanExpression("col2.cell");
-  require(cell.usesFrame && cell.references.size() == 1 &&
-              cell.references[0].object ==
-                  ExpressionReference::Object::Column &&
-              cell.references[0].index == 1 &&
-              cell.references[0].channel == "cell" &&
-              !cell.references[0].readsStageCurve(),
-          "A drawing number was read wrongly");
+  require(
+      cell.usesFrame && cell.references.size() == 1 &&
+          cell.references[0].object == ExpressionReference::Object::Column &&
+          cell.references[0].index == 1 &&
+          cell.references[0].channel == "cell" &&
+          !cell.references[0].readsStageCurve(),
+      "A drawing number was read wrongly");
   const ExpressionScan fx = scanExpression("1 + FX.Glow01.Color.r(f - 1)");
   require(!fx.usesFrame && fx.references.size() == 1 &&
               fx.references[0].object == ExpressionReference::Object::Fx &&
@@ -132,8 +132,7 @@ void scanAdmitsTheProfile() {
               fx.references[0].parameter == "Color" &&
               fx.references[0].leaf == "r" && fx.references[0].frameArgument &&
               fx.references[0].channel == "fx_parameter" &&
-              fx.references[0].position == 4 &&
-              fx.references[0].length == 11 &&
+              fx.references[0].position == 4 && fx.references[0].length == 11 &&
               fx.references[0].nativeToken() == "fx.Glow01" &&
               !fx.references[0].readsStageCurve(),
           "An effect reference was read wrongly");
@@ -395,14 +394,9 @@ void scanAgreesWithTheNativeParser() {
 // AndFxReferences checks.
 void scanRefusesWhatTheNativeParserMishandles() {
   const Sheet sheet;
-  const char* const texts[] = {"1 2",
-                               "1)",
-                               "(1))",
-                               "sin(1) cos(2)",
-                               "peg1.rot 3",
-                               "pulse(f;5,0)",
-                               "pulse(5,0)",
-                               "bump(f; 2, 0)"};
+  const char* const texts[] = {"1 2",           "1)",           "(1))",
+                               "sin(1) cos(2)", "peg1.rot 3",   "pulse(f;5,0)",
+                               "pulse(5,0)",    "bump(f; 2, 0)"};
   for (const char* text : texts) {
     require(!scanExpression(text).admitted(),
             std::string("The scan admitted ") + text);
@@ -606,9 +600,9 @@ void graphAdmitsCellAndFxReferences() {
   const auto admitted    = [&](const std::string& text) {
     drive(follower, text);
     require(!caught_or_null([&]() {
-              requireExpressionWrite(document, follower,
-                                     TStageObject::T_Angle, *rotation);
-            }),
+      requireExpressionWrite(document, follower, TStageObject::T_Angle,
+                             *rotation);
+    }),
             "A text was refused: " + text);
   };
   admitted("col1.cell + 1");
@@ -628,8 +622,7 @@ void graphAdmitsCellAndFxReferences() {
   // A parameter is found by its translated name, which a test does not load;
   // a label names it as it names plugin parameters.
   blur->getParams()->getParamVar("value")->getParam()->setUILabel("value");
-  const std::string id =
-      QString::fromStdWString(blur->getFxId()).toStdString();
+  const std::string id = QString::fromStdWString(blur->getFxId()).toStdString();
   admitted("fx." + id + ".value * 2 + fx." + id + ".value(f - 1)");
   validateAutomationExpressions(*document.scene);
   drive(follower, "fx.nosuchfx01.value");
@@ -644,8 +637,8 @@ void graphAdmitsCellAndFxReferences() {
               missingParameter.details.value("reason") == "fx_reference",
           "An effect reference that names no curve was admitted");
   drive(follower, "fx." + id + ".value + 1");
-  const Error dependents =
-      caught([&]() { requireNoExpressionFxReferences(document, blur.getPointer()); });
+  const Error dependents = caught(
+      [&]() { requireNoExpressionFxReferences(document, blur.getPointer()); });
   require(dependents.code == "has_dependents" &&
               dependents.details.value("dependents").toArray().size() == 1,
           "An effect an expression names was not a dependency");
@@ -656,7 +649,7 @@ void graphAdmitsCellAndFxReferences() {
 void similarShapeCycleNeedsARecordedUnit() {
   Document document(std::make_unique<ToonzScene>());
   TStageObject* follower = peg(document, 0);
-  const auto write = [&](const std::string& unit) {
+  const auto write       = [&](const std::string& unit) {
     TDoubleParamP curve(
         new TDoubleParam(*follower->getParam(TStageObject::T_X)));
     curve->clearKeyframes();

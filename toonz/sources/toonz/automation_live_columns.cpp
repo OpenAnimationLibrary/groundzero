@@ -330,8 +330,8 @@ SheetOutcome createColumn(SceneState& state, const QJsonObject& params) {
           created = sheet->getColumn(index);
           if (sheet->getColumnCount() != count + 1)
             throw Error("native_error", "The native column was not inserted.");
-          undo.reset(new LiveColumnInsertUndo(
-              sceneOf(state), sheet, index, "Column Create", ColumnSignals));
+          undo.reset(new LiveColumnInsertUndo(sceneOf(state), sheet, index,
+                                              "Column Create", ColumnSignals));
         });
         return undo;
       });

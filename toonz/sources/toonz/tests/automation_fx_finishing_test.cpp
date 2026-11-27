@@ -585,14 +585,14 @@ bool declaresVisualReview(const QJsonObject& descriptor) {
 
 void requireVisualReview(const QString& tool, const Catalog& catalog) {
   const QJsonObject descriptor = catalog.tools.at(tool);
-  const bool writes = descriptor.value("effects").toObject().value("document") ==
-                      "writes";
-  const bool family = !visualReviewFamily(tool).isEmpty();
+  const bool writes =
+      descriptor.value("effects").toObject().value("document") == "writes";
+  const bool family     = !visualReviewFamily(tool).isEmpty();
   const std::string who = tool.toStdString();
-  require(declaresVisualReview(descriptor) == family,
-          ("The visual_review marker is declared exactly for its families: " +
-           who)
-              .c_str());
+  require(
+      declaresVisualReview(descriptor) == family,
+      ("The visual_review marker is declared exactly for its families: " + who)
+          .c_str());
   require(!writes || family,
           ("A recipe step that writes the document lacks the visual_review "
            "marker: " +
@@ -615,9 +615,9 @@ void requireDrawingReview(const Catalog& catalog) {
               visualReviewFamily("scene.summary").isEmpty() &&
               visualReviewFamily("render.preview").isEmpty(),
           "The visual_review families changed");
-  require(visualReviewMarker("drawing").value("status") ==
-              "awaiting_visual_review",
-          "The visual_review marker changed");
+  require(
+      visualReviewMarker("drawing").value("status") == "awaiting_visual_review",
+      "The visual_review marker changed");
 }
 
 void requireRecipe(const QJsonObject& recipe, const Catalog& catalog,

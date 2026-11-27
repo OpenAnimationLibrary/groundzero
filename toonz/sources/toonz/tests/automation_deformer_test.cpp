@@ -308,9 +308,9 @@ void bakedPointsRoundToTheStoredGrid() {
   require(stroke->getControlPointCount() == int(points.size()),
           "Rounding changed the control point count");
   for (int index = 0; index < int(points.size()); ++index) {
-    const TThickPoint point = stroke->getControlPoint(index);
-    const std::pair<double, double> axes[] = {
-        {point.x, points[index].x}, {point.y, points[index].y}};
+    const TThickPoint point                = stroke->getControlPoint(index);
+    const std::pair<double, double> axes[] = {{point.x, points[index].x},
+                                              {point.y, points[index].y}};
     for (const auto& [value, original] : axes) {
       require(std::abs(value * StoredPliPrecision -
                        std::round(value * StoredPliPrecision)) < 1e-6,
@@ -319,8 +319,7 @@ void bakedPointsRoundToTheStoredGrid() {
               "A point moved by more than half a grid step");
     }
   }
-  require(stroke->getControlPoint(2).x == 2.5,
-          "A point on the grid was moved");
+  require(stroke->getControlPoint(2).x == 2.5, "A point on the grid was moved");
 }
 
 }  // namespace

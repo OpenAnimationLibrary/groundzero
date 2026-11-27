@@ -195,9 +195,9 @@ SheetOutcome applyCreate(SceneState& state, const QJsonObject& params) {
         std::unique_ptr<LiveUndo> undo;
         changeOrRestoreCreated(state, undo, [&]() {
           created = automationCreatePegbar(scene, name);
-          undo.reset(new LiveStageObjectInsertUndo(
-              "objects", "Create pegbar", &scene, rootSheet(state),
-              ObjectSignals, created));
+          undo.reset(new LiveStageObjectInsertUndo("objects", "Create pegbar",
+                                                   &scene, rootSheet(state),
+                                                   ObjectSignals, created));
         });
         return undo;
       });

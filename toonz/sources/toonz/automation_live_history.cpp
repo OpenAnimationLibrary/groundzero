@@ -387,15 +387,13 @@ void runRestoring(SceneState& state,
 
 void changeOrRestore(SceneState& state, const LiveUndo& undo,
                      const std::function<void()>& change) {
-  runRestoring(
-      state, [&undo]() { return &undo; }, change);
+  runRestoring(state, [&undo]() { return &undo; }, change);
 }
 
 void changeOrRestoreCreated(SceneState& state,
                             const std::unique_ptr<LiveUndo>& undo,
                             const std::function<void()>& change) {
-  runRestoring(
-      state, [&undo]() { return undo.get(); }, change);
+  runRestoring(state, [&undo]() { return undo.get(); }, change);
 }
 
 QJsonObject commitUndo(
