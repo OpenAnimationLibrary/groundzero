@@ -1059,8 +1059,8 @@ function registry plus `animCurve`, `sample_rgb` and `sample_alpha` (the worker 
 registry, each function with its fewest and most arguments, at first use, so a function that
 changes its arity is a changed registry too; a changed registry answers `UNAVAILABLE_BACKEND` with
 `details.cause: "registry_changed"` and admits no SeExpr effect: `fx.create` of either type
-answers `UNAVAILABLE_FX` with the same cause, and `fx.catalog` and `fx.recipe.list` report the
-types unavailable), refuses `printf` (`sprintf` is
+answers `UNAVAILABLE_FX` with the same cause, as does `scene.open` of a package that holds one,
+and `fx.catalog` and `fx.recipe.list` report the types unavailable), refuses `printf` (`sprintf` is
 allowed), and bounds the document to 256 KiB, a channel's source to 64 KiB, 128 active and 512
 stored controls, and a string control that names a file or a directory is refused. `width` and
 `height` are 1 to 4096, `fps` 1 to 240, `samplingRadius` 0 to 256 and `seed` an integer with

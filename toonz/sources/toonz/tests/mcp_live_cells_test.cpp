@@ -372,6 +372,16 @@ void faultedInsertIsOneUndoableEntry() {
       fixture.session, "cells", fixture.edit.tool, fixture.edit.live);
 }
 
+// W7CL-55: a step after the native change of a live row insert fails before
+// its entry exists: the sheet is restored and no entry is added.
+void faultedInsertIsRestored() {
+  Fixture fixture(1);
+  require(fixture.edit.tool == "cells.insert",
+          "The restored cell case is not the row insert");
+  LiveSheetTest::faultedEditIsRestored(fixture.session, "cells",
+                                       fixture.edit.tool, fixture.edit.live);
+}
+
 }  // namespace
 
 void runNativeLiveCellsTests() {
@@ -389,6 +399,7 @@ void runNativeLiveCellsTests() {
   unchangedEditAddsNothing();
   contextFollowsRows();
   faultedInsertIsOneUndoableEntry();
+  faultedInsertIsRestored();
   sceneSwitch(0);
 }
 

@@ -785,6 +785,14 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME sceneprecision COMMAND sceneprecision_test)
     set_tests_properties(sceneprecision PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A scene whose middle camera was deleted reopens with the cameras it had,
+    # not with a camera made for the missing id
+    add_executable(cameraids_test tests/cameraids_test.cpp)
+    target_link_libraries(cameraids_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME cameraids COMMAND cameraids_test)
+    set_tests_properties(cameraids PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 
 # Renders movies with sound through MovieRenderer and compares the audio that

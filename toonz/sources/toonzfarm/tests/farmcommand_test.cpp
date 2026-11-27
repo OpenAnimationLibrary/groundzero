@@ -282,6 +282,63 @@ void checkMalformedQuotingIsRefused() {
             << std::endl;
 }
 
+// The controller a server is told to report to (attachController) becomes the
+// host of the "-farm" argument of the renders it runs, so it is checked like
+// an argument: a host name, an address that is an IPv4 address or a host
+// name, and a port.
+void requireControllerAccepted(const QString& name, const QString& address,
+                               int port) {
+  const QString reason = TFarmCommand::checkController(name, address, port);
+  require(reason.isEmpty(), "refused the controller " + shown(name) + " at " +
+                                shown(address) + ":" + std::to_string(port) +
+                                " because " + shown(reason));
+}
+
+void requireControllerRefused(const QString& name, const QString& address,
+                              int port, const QString& expected) {
+  const QString reason = TFarmCommand::checkController(name, address, port);
+  require(!reason.isEmpty(), "accepted the controller " + shown(name) +
+                                 " at " + shown(address) + ":" +
+                                 std::to_string(port));
+  require(reason.contains(expected), "refused the controller " + shown(name) +
+                                         " for " + shown(reason) +
+                                         ", not for " + shown(expected));
+}
+
+void checkControllerDataIsChecked() {
+  requireControllerAccepted("farm-01.studio.local", "192.168.1.20", 8000);
+  requireControllerAccepted("controller_a", "controller_a", 65535);
+  requireControllerAccepted("C", "10.0.0.1", 1);
+
+  const QString name = "is not a host name";
+  requireControllerRefused("", "10.0.0.1", 8000, name);
+  requireControllerRefused("-farm", "10.0.0.1", 8000, name);
+  requireControllerRefused(".hidden", "10.0.0.1", 8000, name);
+  requireControllerRefused("two words", "10.0.0.1", 8000, name);
+  requireControllerRefused("a@b", "10.0.0.1", 8000, name);
+  requireControllerRefused("a\"b", "10.0.0.1", 8000, name);
+  requireControllerRefused("a;b", "10.0.0.1", 8000, name);
+  requireControllerRefused("a\nb", "10.0.0.1", 8000, name);
+  requireControllerRefused(QString("a") + QChar(0) + "b", "10.0.0.1", 8000,
+                           name);
+  requireControllerRefused(QString("a").repeated(254), "10.0.0.1", 8000, name);
+  requireControllerAccepted(QString("a").repeated(253), "10.0.0.1", 8000);
+
+  const QString address = "is not an IPv4 address or a host name";
+  requireControllerRefused("farm", "", 8000, address);
+  requireControllerRefused("farm", "-x", 8000, address);
+  requireControllerRefused("farm", "10.0.0.1 -o /etc/x", 8000, address);
+  requireControllerRefused("farm", "$(id)", 8000, address);
+  requireControllerRefused("farm", "[::1]", 8000, address);
+
+  const QString port = "is not between 1 and 65535";
+  requireControllerRefused("farm", "10.0.0.1", 0, port);
+  requireControllerRefused("farm", "10.0.0.1", -1, port);
+  requireControllerRefused("farm", "10.0.0.1", 65536, port);
+  std::cout << "  the controller a server is told to report to is checked"
+            << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -296,6 +353,7 @@ int main(int argc, char* argv[]) {
     checkUnexpectedArgumentsAreRefused();
     checkTheSceneArgumentIsChecked();
     checkMalformedQuotingIsRefused();
+    checkControllerDataIsChecked();
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     return 1;

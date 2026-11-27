@@ -764,6 +764,48 @@ def library_pose_set_naming_a_missing_object_is_refused_and_other_poses_stay(
     case.assertEqual(after["Mine"], before["Mine"])
 
 
+@acceptance_case
+def library_pose_set_naming_the_table_is_refused_and_the_scene_stays(
+    case: NativeAcceptance,
+) -> None:
+    """pose.base.set and pose.update refuse the table as a pose object (unsupported_target), so
+    a pose set that names it, written into the Library by hand, is refused the same way and the
+    scene's poses and revision stay as they were (DRW-21 #1); the set as published loads."""
+    root = library_root(case)
+    writer(case, root)
+    source = _poses(case)
+    case.mutate("pose.capture", source["document"], name="Reach", frame=5)
+    published = case.mutate(
+        "library.pose_set.publish",
+        source["document"],
+        name="Moves",
+        target={"mode": "new", "on_collision": "reject"},
+    )
+    path = root / "poses" / "Moves.tposes"
+    text = path.read_bytes()
+    case.assertIn(b"Peg1", text)
+    case.assertNotIn(b"Table", text)
+    target = _poses(case)
+    mine = target["document"]
+    case.mutate("pose.capture", mine, name="Mine", frame=3)
+    before = _offsets(case, mine)
+    revision = case.success("scene.summary", {"document_id": mine})["revision"]
+    path.write_bytes(text.replace(b"Peg1", b"Table"))
+    params = {"collision_policy": "refuse", "base_policy": "keep_scene_base", "name": "Moves"}
+    refused = case.failure(
+        "library.pose_set.load",
+        case.write_params(mine, {**params, "expected_file_revision": file_revision(path)}),
+    )
+    case.assertEqual(refused["code"], "unsupported_target", refused)
+    case.assertEqual(_offsets(case, mine), before)
+    case.assertEqual(case.success("scene.summary", {"document_id": mine})["revision"], revision)
+    path.write_bytes(text)
+    loaded = _load(case, mine, file_revision(path), collision_policy="refuse")
+    case.assertEqual(loaded["added"], ["Reach"])
+    case.assertEqual(sorted(_offsets(case, mine)), ["Mine", "Reach"])
+    case.assertEqual(published["poses"], 1)
+
+
 def _open_item(case: NativeAcceptance, name: str, pins: dict[str, Any]) -> dict[str, Any]:
     item = {"kind": "template", "name": name, **pins}
     params = {"library_item": item, "project_id": "standalone"}

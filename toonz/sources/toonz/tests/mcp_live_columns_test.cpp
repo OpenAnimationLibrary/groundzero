@@ -712,6 +712,18 @@ void faultedDeleteIsOneUndoableEntry() {
        {"children_policy", "reattach_to_parent"}});
 }
 
+// W7CL-55: a step after the native change of a live column update fails
+// before its entry exists: the column is restored and no entry is added.
+void faultedUpdateIsRestored() {
+  freshFixture();
+  LiveSheetTest::Session session;
+  const LiveSheetTest::ThreeWayCase edit = cases(session).at(2);
+  require(edit.tool == "column.update",
+          "The restored column case is not the update");
+  LiveSheetTest::faultedEditIsRestored(session, "columns", edit.tool,
+                                       edit.live);
+}
+
 void writeProbes() {
   QSaveFile file(QDir::current().filePath("mcp-live/columns-probes.json"));
   const QByteArray bytes =
@@ -749,6 +761,7 @@ void runNativeLiveColumnsTests() {
   duplicateBranch();
   contextFollowsColumnEdits();
   faultedDeleteIsOneUndoableEntry();
+  faultedUpdateIsRestored();
 }
 
 // ---------------------------------------------------- SDK journey phases

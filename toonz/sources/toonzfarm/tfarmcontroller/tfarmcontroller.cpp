@@ -1853,24 +1853,20 @@ void FarmController::taskCompleted(const QString &taskId, int exitCode) {
   if (itTask != m_tasks.end()) {
     CtrlFarmTask *task = itTask->second;
 
-    if (task->getCommandLine().contains("runcasm")) {
-      if (task->m_failedSteps == 0 && task->m_successfullSteps > 0)
-        task->m_status = Completed;
-      else
-        task->m_status = Aborted;
-    } else {
-      switch (exitCode) {
-      case 0:
-        task->m_status = Completed;
-        if (isAScript(task)) task->m_successfullSteps = task->m_stepCount;
-        break;
-      case RENDER_LICENSE_NOT_FOUND:
-        task->m_status = Waiting;
-        break;
-      default:
-        if (task->m_status != Suspended) task->m_status = Aborted;
-        break;
-      }
+    // The program's exit code decides, for every task: a server runs only
+    // tcomposer and tcleanup (FARM-1), so no command line judges its own
+    // outcome by a name it carries.
+    switch (exitCode) {
+    case 0:
+      task->m_status = Completed;
+      if (isAScript(task)) task->m_successfullSteps = task->m_stepCount;
+      break;
+    case RENDER_LICENSE_NOT_FOUND:
+      task->m_status = Waiting;
+      break;
+    default:
+      if (task->m_status != Suspended) task->m_status = Aborted;
+      break;
     }
 
     task->m_completionDate = QDateTime::currentDateTime();

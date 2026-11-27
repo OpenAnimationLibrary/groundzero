@@ -806,10 +806,12 @@ public:
     } else {
       DrawingUndo* entry = undo.get();
       result.insert("history", commitUndo(state, label, [&]() {
-                      entry->put(true);
-                      if (m_tool.kind == Kind::Vector)
-                        followed = followStrokeSelection(m_after.getPointer(),
-                                                         selected);
+                      changeOrRestore(state, *entry, [&]() {
+                        entry->put(true);
+                        if (m_tool.kind == Kind::Vector)
+                          followed = followStrokeSelection(m_after.getPointer(),
+                                                           selected);
+                      });
                       return std::unique_ptr<LiveUndo>(undo.release());
                     }));
       verifyCommitted();

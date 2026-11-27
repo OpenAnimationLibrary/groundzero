@@ -441,8 +441,10 @@ SheetOutcome applyPivot(SceneState& state, const QJsonObject& params) {
   const QJsonObject history = commitUndo(state, label(params, "Pivot"), [&]() {
     auto undo = std::make_unique<LiveStageObjectUndo>(&scene, rootSheet(state),
                                                       *object);
-    automationApplyPivot(scene, *object, plan, scratch);
-    undo->captureAfter();
+    changeOrRestore(state, *undo, [&]() {
+      automationApplyPivot(scene, *object, plan, scratch);
+      undo->captureAfter();
+    });
     return std::unique_ptr<LiveUndo>(std::move(undo));
   });
   notifyObjects(state, ObjectSignals);

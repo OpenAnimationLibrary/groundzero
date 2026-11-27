@@ -239,18 +239,21 @@ auto constraintForFx(Document& document, TFx* node, Action action) {
 
 // A SeExpr effect cannot exist while the worker's function registry is not
 // the pinned one (its profile refuses it), so the type is unavailable here,
-// as a catalog and a recipe report one that is not registered.
-void validateNewEffect(TFx* fx, const QString& type) {
+// as a catalog and a recipe report one that is not registered. It is the
+// answer of fx.create and of scene.open for a package that holds one.
+void validateAvailableEffect(TFx* fx) {
   try {
     validateAutomationFxProfile(fx);
   } catch (const Error& error) {
     if (error.code != "PARAMETER_CONSTRAINT" ||
         error.details.value("reason").toString() != "registry_changed")
       throw;
-    throw Error("UNAVAILABLE_FX",
-                "The worker's SeExpr function registry is not the one "
-                "procedure policy 1 pins, so this effect is not available.",
-                {{"type", type}, {"cause", "registry_changed"}});
+    throw Error(
+        "UNAVAILABLE_FX",
+        "The worker's SeExpr function registry is not the one "
+        "procedure policy 1 pins, so this effect is not available.",
+        {{"type", QString::fromStdString(fx->getFxType())},
+         {"cause", "registry_changed"}});
   }
 }
 
@@ -275,7 +278,7 @@ TFxP makeEffect(const QString& type) {
   if (!fx || fx->getFxType() != name)
     throw Error("NATIVE_FAILURE",
                 "Builtin factory returned an unexpected effect.");
-  validateNewEffect(fx, type);
+  validateAvailableEffect(fx);
   object.release();
   return TFxP(fx);
 }
@@ -1259,7 +1262,7 @@ void validateColumnOwnership(TColumnFx* fx, TXsheet* sheet) {
     if (wrapper->getZeraryFx()->getColumnFx() != wrapper)
       throw Error("INVALID_GRAPH",
                   "Generator does not belong to its column wrapper.");
-    validateAutomationFxProfile(wrapper->getZeraryFx());
+    validateAvailableEffect(wrapper->getZeraryFx());
   }
 }
 
@@ -1286,7 +1289,7 @@ void validateNode(TFx* fx, TXsheet* sheet) {
     throw Error("INVALID_GRAPH",
                 "A generator must be owned by a scene column wrapper.");
   requireEditable(fx);
-  validateAutomationFxProfile(fx);
+  validateAvailableEffect(fx);
 }
 
 void validateEdges(const std::set<TFx*>& members, FxDag* graph) {

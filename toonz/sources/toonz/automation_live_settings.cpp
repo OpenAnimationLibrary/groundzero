@@ -247,8 +247,10 @@ SheetOutcome applySettings(SceneState& state, const QJsonObject& params) {
       state,
       {"settings", params.value("operation_id").toString(), "Scene settings"},
       [&]() {
-        SceneShared::applySceneSettings(scene, change, params);
-        undo->captureAfter();
+        changeOrRestore(state, *undo, [&]() {
+          SceneShared::applySceneSettings(scene, change, params);
+          undo->captureAfter();
+        });
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   finish(
@@ -289,8 +291,10 @@ SheetOutcome applyOutput(SceneState& state, const QJsonObject& params) {
       state,
       {"settings", params.value("operation_id").toString(), "Output settings"},
       [&]() {
-        SceneShared::applyOutput(scene, change);
-        undo->captureAfter();
+        changeOrRestore(state, *undo, [&]() {
+          SceneShared::applyOutput(scene, change);
+          undo->captureAfter();
+        });
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   finish(

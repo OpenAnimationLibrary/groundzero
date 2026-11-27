@@ -1029,12 +1029,29 @@ void TSceneProperties::cloneCamerasFrom(TStageObjectTree *stageObjects) {
 
 //-----------------------------------------------------------------------------
 
+// The saved cameras carry no ids, and cloneCamerasFrom skips a camera the
+// tree no longer has, so a scene whose middle camera was deleted saves its
+// first and third cameras as two. The i-th saved camera therefore belongs to
+// the i-th camera the tree holds, not to CameraId(i), which would make a
+// camera the scene does not have (E23). A saved camera beyond those the tree
+// holds (a scene of the old format, whose cameras are only in the properties
+// list) gets a new object after the highest id held, which is CameraId(i)
+// when no id is missing.
 void TSceneProperties::cloneCamerasTo(TStageObjectTree *stageObjects) const {
   TDimension maxCameraRes(0, 0);
 
+  std::vector<int> held;
+  for (int i = 0; i < stageObjects->getStageObjectCount(); i++) {
+    const TStageObjectId id = stageObjects->getStageObject(i)->getId();
+    if (id.isCamera()) held.push_back(id.getIndex());
+  }
+  std::sort(held.begin(), held.end());
+  int nextIndex = held.empty() ? 0 : held.back() + 1;
+
   for (int i = 0; i < (int)m_cameras.size(); i++) {
+    const int index = i < (int)held.size() ? held[i] : nextIndex++;
     TStageObject *cameraPegbar =
-        stageObjects->getStageObject(TStageObjectId::CameraId(i));
+        stageObjects->getStageObject(TStageObjectId::CameraId(index));
     TCamera *camera = m_cameras[i];
 
     TDimension cameraRes = camera->getRes();

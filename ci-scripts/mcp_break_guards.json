@@ -2591,8 +2591,8 @@
  {
   "id": "live-curves-undo-image",
   "file": "toonz/sources/toonz/automation_live_curves.cpp",
-  "find": "    applyAnimationKeys(plan);\n    undo->captureAfter();",
-  "replace": "    undo->captureAfter();\n    applyAnimationKeys(plan);",
+  "find": "      applyAnimationKeys(plan);\n      undo->captureAfter();",
+  "replace": "      undo->captureAfter();\n      applyAnimationKeys(plan);",
   "why": "LiveCurveUndo's after image is taken after the change, so redo gives the edited curve back exactly.",
   "tests": [
    {
@@ -11206,7 +11206,8 @@
    {
     "kind": "acceptance",
     "names": [
-     "seexpr_types_are_unavailable_under_a_changed_registry"
+     "seexpr_types_are_unavailable_under_a_changed_registry",
+     "package_with_a_seexpr_effect_is_unavailable_under_a_changed_registry"
     ]
    }
   ]
@@ -11323,8 +11324,8 @@
   "id": "pose-update-keys-the-table",
   "file": "toonz/sources/toonz/automation_pose.cpp",
   "native": true,
-  "find": "  if (object->getId().isTable() ||\n      topObject(*document.scene, object->getId()) != object)\n    throw Error(\"unsupported_target\",\n                \"Poses name the top sheet's pegbars, columns and cameras.\");\n  return object;",
-  "replace": "  if (topObject(*document.scene, object->getId()) != object)\n    throw Error(\"unsupported_target\",\n                \"Poses name the top sheet's pegbars, columns and cameras.\");\n  return object;",
+  "find": "  if (object->getId().isTable() ||\n      topObject(*document.scene, object->getId()) != object)\n    refusePoseTarget();\n  return object;",
+  "replace": "  if (topObject(*document.scene, object->getId()) != object)\n    refusePoseTarget();\n  return object;",
   "why": "A pose names the top sheet's pegbars, columns and cameras, never the table, in pose.update as in pose.base.set (W7CL-57, confirmed by this guard on the code before the fix).",
   "tests": [
    {
@@ -11596,6 +11597,86 @@
     "kind": "acceptance",
     "names": [
      "filters_corner_pin_bilinear_follows_each_moved_corner"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "scene-open-seexpr-wrapper-registry-refusal",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "    validateAvailableEffect(wrapper->getZeraryFx());",
+  "replace": "    validateAutomationFxProfile(wrapper->getZeraryFx());",
+  "why": "scene.open of a package holding a SeExpr generator answers UNAVAILABLE_FX under a changed function registry, not the undeclared PARAMETER_CONSTRAINT.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "package_with_a_seexpr_effect_is_unavailable_under_a_changed_registry"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "scene-open-seexpr-filter-registry-refusal",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  requireEditable(fx);\n  validateAvailableEffect(fx);\n}",
+  "replace": "  requireEditable(fx);\n  validateAutomationFxProfile(fx);\n}",
+  "why": "scene.open of a package holding a SeExpr filter answers UNAVAILABLE_FX under a changed function registry, not the undeclared PARAMETER_CONSTRAINT.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "package_with_a_seexpr_effect_is_unavailable_under_a_changed_registry"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-set-load-accepts-the-table",
+  "file": "toonz/sources/toonz/automation_library_insert.cpp",
+  "native": true,
+  "find": "    requireAutomationPoseTarget(object);\n",
+  "replace": "    (void)object;\n",
+  "why": "A pose set that names the table is refused by library.pose_set.load as pose.update refuses it, so pose.apply cannot key the table from a loaded set.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_pose_set_naming_the_table_is_refused_and_the_scene_stays"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-failed-edit-not-restored",
+  "file": "toonz/sources/toonz/automation_live_history.cpp",
+  "native": true,
+  "find": "    details.insert(\"restored\", restored(state, undo));",
+  "replace": "    details.insert(\"restored\", true);",
+  "why": "A live edit that fails after its native change and before its history entry exists restores the change with the undo's own inverse, instead of leaving a half-applied edit nobody can undo (W7CL-55).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "faultedEditIsRestored"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-restored-edit-stays-started",
+  "file": "toonz/sources/toonz/automation_live_history.cpp",
+  "native": true,
+  "find": "  if (done) resetMutationStarted(state);",
+  "replace": "  (void)state;",
+  "why": "An edit that was restored is an ordinary failure: the service does not answer partially_applied and keeps its writes on.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "faultedEditIsRestored"
     ]
    }
   ]

@@ -18,17 +18,21 @@ int lastCommitEvents = 0;
 
 #ifdef BUILD_UI_PORT_TESTS
 QString commitFaultDomain;
+LiveFaultStage commitFaultStage = LiveFaultStage::AfterEntry;
 #endif
 
-// Whether the armed test fault fires for this commit: in test builds only,
-// once, for the armed domain (QLT-05 #4).
-bool commitFaultFires(const QString& domain) {
+// Whether the armed test fault fires at this stage of a commit: in test
+// builds only, once, for the armed domain (QLT-05 #4).
+bool commitFaultFires(const QString& domain, LiveFaultStage stage) {
 #ifdef BUILD_UI_PORT_TESTS
-  if (commitFaultDomain.isEmpty() || commitFaultDomain != domain) return false;
+  if (commitFaultDomain.isEmpty() || commitFaultDomain != domain ||
+      commitFaultStage != stage)
+    return false;
   commitFaultDomain.clear();
   return true;
 #else
   Q_UNUSED(domain);
+  Q_UNUSED(stage);
   return false;
 #endif
 }
@@ -332,6 +336,44 @@ QJsonArray OwnedEntries::recent(int count) const {
   return result;
 }
 
+namespace {
+
+// Runs the undo's own inverse after a failed change; false when it threw too.
+bool restoreAfterFailure(const LiveUndo& undo) {
+  try {
+    undo.undo();
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
+
+// Whether the undo's inverse put the scene back; the edit then made no change
+// the service must report as started.
+bool restored(SceneState& state, const LiveUndo& undo) {
+  const bool done = restoreAfterFailure(undo);
+  if (done) resetMutationStarted(state);
+  return done;
+}
+
+}  // namespace
+
+void changeOrRestore(SceneState& state, const LiveUndo& undo,
+                     const std::function<void()>& change) {
+  try {
+    change();
+    if (commitFaultFires(undo.domain(), LiveFaultStage::BeforeEntry))
+      throw commitFaultError();
+  } catch (const Error& error) {
+    QJsonObject details = error.details;
+    details.insert("restored", restored(state, undo));
+    throw Error(error.code, error.message, details);
+  } catch (...) {
+    throw Error("native_error", "A native step of the live edit failed.",
+                {{"restored", restored(state, undo)}});
+  }
+}
+
 QJsonObject commitUndo(
     SceneState& state, const CommitLabel& label,
     const std::function<std::unique_ptr<LiveUndo>()>& apply) {
@@ -355,7 +397,7 @@ QJsonObject commitUndo(
   const Position after      = position();
   const QString entryId     = recordHead(state, label, entry, entry);
   const QJsonObject history = resultHistory(state, before, after, 1, entryId);
-  if (commitFaultFires(label.domain))
+  if (commitFaultFires(label.domain, LiveFaultStage::AfterEntry))
     throw commitFaultError({{"history", history}});
   if (isolation.events())
     throw Error("gui_busy", "Events were processed during the live commit.",
@@ -375,7 +417,8 @@ QJsonObject commitBlock(SceneState& state, const CommitLabel& label,
   OpenBlock block(label, sceneLease(state));
   try {
     run();
-    if (block.changed() && commitFaultFires(label.domain))
+    if (block.changed() &&
+        commitFaultFires(label.domain, LiveFaultStage::AfterEntry))
       throw commitFaultError();
   } catch (const Error& error) {
     QJsonObject details = error.details;
@@ -477,7 +520,10 @@ QJsonObject historyStep(SceneState& state, const QJsonObject& params,
 int eventsDuringLastCommit() { return lastCommitEvents; }
 
 #ifdef BUILD_UI_PORT_TESTS
-void setLiveCommitFault(const QString& domain) { commitFaultDomain = domain; }
+void setLiveCommitFault(const QString& domain, LiveFaultStage stage) {
+  commitFaultDomain = domain;
+  commitFaultStage  = stage;
+}
 #endif
 
 }  // namespace Live

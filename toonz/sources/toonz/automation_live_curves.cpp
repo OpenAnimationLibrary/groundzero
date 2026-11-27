@@ -643,8 +643,10 @@ SheetOutcome applyKeys(SceneState& state, const QJsonObject& params,
                                                    sheet, notified);
   undo->addCurve(curve);
   const QJsonObject history = commitUndo(state, label(params, text), [&]() {
-    applyAnimationKeys(plan);
-    undo->captureAfter();
+    changeOrRestore(state, *undo, [&]() {
+      applyAnimationKeys(plan);
+      undo->captureAfter();
+    });
     return std::unique_ptr<LiveUndo>(std::move(undo));
   });
   requirePlanned(sameCurve(*curve, *planned));
