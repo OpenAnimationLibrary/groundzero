@@ -34,13 +34,14 @@ namespace StoryboardTiming {
 enum class CurveOwner { StageObject, FxParameter, SoundGain, Other };
 
 /// What stops a move. `kind` is one of invalid_range, locked_column,
-/// time_remap, stage_cycle, snapshot_budget, locked_channel, bake_required,
-/// sample_range, sample_budget.
+/// time_remap, stage_cycle, snapshot_budget, locked_channel, locked_object,
+/// bake_required, sample_range, sample_budget.
 struct Blocker {
   QString kind;
   QString text;
   int column            = -1;
   TDoubleParam *curve   = nullptr;
+  TStageObject *object  = nullptr;  ///< the locked stage object of locked_object
 };
 
 /// One animated curve of the sheet. `baked` is true when the curve cannot

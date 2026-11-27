@@ -114,6 +114,50 @@ void exposeLevelUndoRemovesTheColumnItCreated(const QString &drawing) {
           "Undo of Expose Level left the empty columns it created");
 }
 
+bool hasLockedObjectBlocker(const StoryboardTiming::Plan &plan,
+                            const TStageObject *object) {
+  for (const StoryboardTiming::Blocker &blocker : plan.blockers)
+    if (blocker.kind == "locked_object" && blocker.object == object)
+      return true;
+  return false;
+}
+
+// W7SB-1: the editor's storyboard move did not check locked stage objects
+// (the camera), which the worker's move refuses.
+void storyboardMoveRefusesALockedStageObject(const QString &drawing) {
+  reset();
+  TXshLevel *level = scene()->loadLevel(TFilePath(drawing));
+  require(level && level->getSimpleLevel(), "The drawing did not load");
+  const TFrameId fid = level->getSimpleLevel()->getFirstFid();
+  for (int row = 0; row < 8; ++row)
+    sheet()->setCell(row, 0, TXshCell(level, fid));
+  TStageObject *camera = sheet()->getStageObject(
+      TStageObjectId::CameraId(sheet()->getCameraColumnIndex()));
+  require(camera, "The sheet has no camera");
+  TDoubleParam *track = camera->getParam(TStageObject::T_Y);
+  track->setValue(0, 0.0);
+  track->setValue(7, 70.0);
+
+  const int history = TUndoManager::manager()->getHistoryCount();
+  camera->lock(true);
+  require(hasLockedObjectBlocker(
+              StoryboardTiming::planMove(sheet(), 1, 2, 6, true), camera),
+          "The plan did not name the locked camera as a blocker");
+  QString error;
+  require(!moveStoryboardTiming(sheet(), 1, 2, 6, &error, true) &&
+              !error.isEmpty() &&
+              TUndoManager::manager()->getHistoryCount() == history,
+          "The storyboard move went through a locked camera");
+
+  camera->lock(false);
+  require(!hasLockedObjectBlocker(
+              StoryboardTiming::planMove(sheet(), 1, 2, 6, true), camera),
+          "The unlocked camera still blocks the plan");
+  require(moveStoryboardTiming(sheet(), 1, 2, 6, &error, true) &&
+              TUndoManager::manager()->getHistoryCount() == history + 1,
+          "The storyboard move did not run with the camera unlocked");
+}
+
 }  // namespace
 
 void runEditorCommandNativeChecks() {
@@ -123,6 +167,7 @@ void runEditorCommandNativeChecks() {
   insertColumnOnEmptySheetUndoesExactly();
   loadLevelUndoRemovesTheColumnItCreated(drawing);
   exposeLevelUndoRemovesTheColumnItCreated(drawing);
+  storyboardMoveRefusesALockedStageObject(drawing);
   reset();
   std::cout << "editor-commands: PASS" << std::endl;
 }
