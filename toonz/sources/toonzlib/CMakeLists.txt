@@ -793,6 +793,15 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME cameraids COMMAND cameraids_test)
     set_tests_properties(cameraids PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # The rig state of a stage object (pins, IK root status, offset layers and
+    # published channels) is saved, loaded and baked without losing or
+    # changing what it holds
+    add_executable(stageobjectrig_test tests/stageobjectrig_test.cpp)
+    target_link_libraries(stageobjectrig_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME stageobjectrig COMMAND stageobjectrig_test)
+    set_tests_properties(stageobjectrig PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 
 # Renders movies with sound through MovieRenderer and compares the audio that

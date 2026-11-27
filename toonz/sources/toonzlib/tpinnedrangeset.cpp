@@ -175,6 +175,16 @@ void TPinnedRangeSet::saveData(TOStream &os) {
     os.closeChild();
   }
   if (m_placement != TAffine()) {
+    // The placement keeps an IK foot where it was pinned; six significant
+    // digits move it on reload. Restore the caller's stream mode, including
+    // when a write throws.
+    struct PrecisionScope {
+      TOStream &stream;
+      bool previous;
+      explicit PrecisionScope(TOStream &value)
+          : stream(value), previous(value.setFullPrecision(true)) {}
+      ~PrecisionScope() { stream.setFullPrecision(previous); }
+    } precision(os);
     os.openChild("placement");
     os << m_placement.a11 << m_placement.a12 << m_placement.a13;
     os << m_placement.a21 << m_placement.a22 << m_placement.a23;
