@@ -746,6 +746,9 @@ def _ids(case: NativeAcceptance, bake: dict[str, Any]) -> dict[int, list[str]]:
 
 
 def _same_rect(case: NativeAcceptance, found: dict[str, float], wanted: dict[str, float]) -> None:
+    """A reported rectangle names exactly its four sides (the output schema requires each) and
+    holds the wanted numbers."""
+    case.assertEqual(sorted(found), sorted(BOUNDS_SIDES))
     for side in BOUNDS_SIDES:
         case.assertAlmostEqual(found[side], wanted[side], places=6, msg=side)
 

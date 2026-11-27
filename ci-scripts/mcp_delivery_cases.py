@@ -161,6 +161,7 @@ def delivery_publishes_verified_render_files(case: NativeAcceptance) -> None:
         + (delivery / "delivery.json").stat().st_size,
     )
     case.assertEqual(published["content_sha256"], _tree_digest(delivery))
+    _require_published_fields(case, published, planned)
     manifest = json.loads((delivery / "delivery.json").read_bytes())
     _require_manifest(case, manifest, params, document, png)
     case.assertEqual(_visible(root / "shots"), ["take1"])
@@ -174,6 +175,42 @@ def delivery_publishes_verified_render_files(case: NativeAcceptance) -> None:
     after = _preflight(case, "shots/take1", items)
     case.assertEqual(_states(after)["collision"], ("fail", "already_exists"))
     case.assertEqual(_visible(root / "shots"), ["take1"])
+
+
+def _require_published_fields(
+    case: NativeAcceptance, published: dict[str, Any], planned: dict[str, Any]
+) -> None:
+    """The deferred publication's result carries every field its schema requires: the report
+    built before the copy (folders, what is not included) and the location the stored
+    directory is reported at, each row with all of its fields."""
+    case.assertEqual(
+        sorted(published),
+        sorted(
+            [
+                "bytes",
+                "content_sha256",
+                "files",
+                "folders",
+                "location",
+                "manifest_sha256",
+                "not_included",
+                "operation_id",
+                "published",
+            ]
+        ),
+    )
+    case.assertIs(published["published"], True)
+    case.assertEqual(published["not_included"], NOT_INCLUDED)
+    case.assertEqual(published["folders"], planned["plan"]["folders"])
+    for row in published["folders"]:
+        case.assertEqual(
+            sorted(row), ["bytes", "files", "folder", "job_id", "kind", "profile"], row
+        )
+    location = published["location"]
+    case.assertEqual(sorted(location), ["input_index", "path", "root", "root_sha256"])
+    case.assertIsNone(location["input_index"])
+    case.assertRegex(location["root_sha256"], r"^[0-9a-f]{64}$")
+    case.assertEqual(location, planned["plan"]["location"])
 
 
 def _require_manifest(

@@ -541,6 +541,52 @@ def _texture_refusals(test: NativeAcceptance, document: str, level: str, good: P
 
 
 @acceptance_case
+def palette_style_color_follows_the_main_color_of_the_style(test: NativeAcceptance) -> None:
+    """`color` is a style's main color: palette.inspect leaves it out for a style with none (a
+    texture), while palette.create_style, .update_style, .rename_style and .clone_style, whose
+    results require it, only handle solid, gradient and procedural styles, which all have one,
+    and refuse the texture (M40)."""
+    texture = test.inputs / "no-main-color.png"
+    write_fixture(texture)
+    document, level, textured = _textured_square(test, "No main color", texture)
+    test.assertNotIn("color", _inspect_all(test, document, level)[textured])
+    solid = test.mutate("palette.create_style", document, level_id=level, name="Solid", color=RED)
+    sky = test.mutate(
+        "palette.create_style",
+        document,
+        level_id=level,
+        name="Sky",
+        color=RED,
+        kind="linear_gradient",
+    )
+    test.assertEqual(solid["color"], RED)
+    test.assertIn("color", sky)
+    green = {"r": 1, "g": 2, "b": 3, "a": 255}
+    updated = test.mutate(
+        "palette.update_style", document, level_id=level, style_id=solid["style_id"], color=green
+    )
+    test.assertEqual(updated["color"], green)
+    for style in (solid["style_id"], sky["style_id"]):
+        target = {"level_id": level, "style_id": style}
+        renamed = test.mutate("palette.rename_style", document, **target, name=f"Named {style}")
+        copied = test.mutate(
+            "palette.clone_style", document, **target, name=f"Copy {style}", page_index=0
+        )
+        for result in (renamed, copied):
+            test.assertIn("color", result)
+            test.assertIn("color", _inspect_all(test, document, level)[result["style_id"]])
+    target = {"level_id": level, "style_id": textured}
+    for method, extra in (
+        ("palette.update_style", {"color": RED}),
+        ("palette.rename_style", {"name": "Renamed texture"}),
+        ("palette.clone_style", {"name": "Copied texture", "page_index": 0}),
+    ):
+        test.handler_failure(
+            method, test.write_params(document, {**target, **extra}), "unsupported_style"
+        )
+
+
+@acceptance_case
 def texture_document_owned(test: NativeAcceptance) -> None:
     """A texture is a PNG the document owns, pinned by hash, packaged and reopened (P-ST-5)."""
     first, second = test.inputs / "first.png", test.inputs / "second.png"

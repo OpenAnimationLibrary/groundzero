@@ -131,6 +131,34 @@ def vector_edit_plans_dry_runs_and_accepted_losses(case: NativeAcceptance) -> No
 
 
 @acceptance_case
+def vector_region_boxes_may_pass_the_coordinate_bound_by_the_radius(
+    case: NativeAcceptance,
+) -> None:
+    """A region box includes the stroke radius, so a painted loop at the coordinate bound drawn
+    with the widest stroke has one past 32768 (M37); the plan of vector.edit and vector.regions
+    report it, within the 33023 their output schemas admit (32768 and the 255 radius limit).
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Edge regions")
+    target = _drawing(case, document, "Edge")
+    case.mutate("vector.edit", document, **_edit(target, [_add(_square(100, 255, (32600, 0)))]))
+    paint = _style(case, document, target["level_id"], FILL)
+    _fill(case, document, target, (32600, 0), paint)
+    query = {"document_id": document, **target, "expected_revision": case.revisions[document]}
+    listed = case.success("vector.regions", {**query, "query": "all"})["regions"]
+    remove = _edit(target, [{"action": "delete", "index": 0}], dry_run=True)
+    plan = case.success("vector.edit", case.write_params(document, remove))["plan"]
+    case.assertEqual([row["style_id"] for row in plan["regions"]["lost"]], [paint])
+    for row in (*listed, *plan["regions"]["lost"]):
+        for side in ("x0", "x1", "y0", "y1"):
+            case.assertLessEqual(abs(row["bbox"][side]), 33023, row)
+        case.assertGreater(row["bbox"]["x1"], 32768, row)
+        case.assertLessEqual(abs(row["internal_point"]["x"]), 33023, row)
+
+
+@acceptance_case
 def vector_plans_are_declared_and_group_spans_carry_digests(case: NativeAcceptance) -> None:
     """vector.edit declares dry_run plan_only; vector.structure spans carry content digests.
 

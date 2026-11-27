@@ -1555,11 +1555,26 @@
     ]
   },
   "delivery.publish": {
-    "handler": "publish",
+    "handler": null,
     "read": [
+      "bytes",
+      "class",
+      "content_sha256",
+      "files",
+      "folder",
+      "folders",
+      "input_index",
       "job_id",
       "kind",
-      "profile"
+      "location",
+      "manifest_sha256",
+      "not_included",
+      "path",
+      "profile",
+      "published",
+      "reason",
+      "root",
+      "root_sha256"
     ]
   },
   "drawing.analysis.submit": {
@@ -3278,7 +3293,11 @@
       "warning",
       "width",
       "x",
-      "y"
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
     ]
   },
   "job.status": {
@@ -3794,14 +3813,10 @@
   "palette.clone_style": {
     "handler": "cloneStyle",
     "read": [
-      "a",
       "angle_deg",
-      "b",
       "color",
-      "g",
       "main_color",
       "point_color",
-      "r",
       "radius_percent",
       "size",
       "smooth_percent",
@@ -3828,14 +3843,10 @@
   "palette.create_style": {
     "handler": "createStyle",
     "read": [
-      "a",
       "angle_deg",
-      "b",
       "color",
-      "g",
       "main_color",
       "point_color",
-      "r",
       "radius_percent",
       "size",
       "smooth_percent",
@@ -4074,14 +4085,10 @@
   "palette.rename_style": {
     "handler": "renameStyle",
     "read": [
-      "a",
       "angle_deg",
-      "b",
       "color",
-      "g",
       "main_color",
       "point_color",
-      "r",
       "radius_percent",
       "size",
       "smooth_percent",
@@ -4197,14 +4204,10 @@
   "palette.update_style": {
     "handler": "updateStyle",
     "read": [
-      "a",
       "angle_deg",
-      "b",
       "color",
-      "g",
       "main_color",
       "point_color",
-      "r",
       "radius_percent",
       "size",
       "smooth_percent",

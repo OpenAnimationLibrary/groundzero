@@ -424,11 +424,17 @@ class NativeAcceptance(unittest.TestCase):
                 self.failure(tool["name"], {"unrecognized_acceptance_argument": True})
         mcp_declaration_cases.descriptors_publish_declarations(self, tools)
 
-    @worker_only("runs the native domain tests, which only the worker's --test-domains flag starts")
-    def test_native_domain_regressions(self) -> None:
-        domain_workspace = self.directory / "domain-workspace"
+    def run_domain_tests(self, name: str, only: str = "") -> tuple[int, str]:
+        """Run the worker's --test-domains (the groups named in `only`, else all of them)."""
+        domain_workspace = self.directory / f"{name}-workspace"
         domain_workspace.mkdir()
-        with (self.directory / "native-domain-tests.log").open("wb") as log:
+        environment = {
+            key: value for key, value in os.environ.items() if key != "GROUNDZERO_DOMAIN_TESTS"
+        }
+        if only:
+            environment["GROUNDZERO_DOMAIN_TESTS"] = only
+        log_path = self.directory / f"{name}.log"
+        with log_path.open("wb") as log:
             result = subprocess.run(
                 [
                     str(self.executable),
@@ -445,9 +451,32 @@ class NativeAcceptance(unittest.TestCase):
                 stderr=subprocess.STDOUT,
                 timeout=300,
                 check=False,
+                env=environment,
             )
-        diagnostics = (self.directory / "native-domain-tests.log").read_bytes()[-4096:]
-        self.assertEqual(result.returncode, 0, diagnostics.decode("utf-8", errors="replace"))
+        return result.returncode, log_path.read_bytes().decode("utf-8", errors="replace")
+
+    @worker_only("runs the native domain tests, which only the worker's --test-domains flag starts")
+    def test_native_domain_run_reports_each_test(self) -> None:
+        """Every domain test run reports its own result and none stops the run: the tests named
+        after a name that matches no test still pass and are reported, the unknown name fails
+        by name, and the last line counts the tests selected."""
+        code, text = self.run_domain_tests(
+            "native-domain-selection",
+            "NoSuchDomainTest,AutomationTimingPlanTests,AutomationAssistanceTests",
+        )
+        self.assertEqual(code, 2, text[-4096:])
+        for passed in ("AutomationTimingPlanTests", "AutomationAssistanceTests"):
+            self.assertIn(f"domain test passed: {passed}\n", text)
+        self.assertIn("domain tests: NoSuchDomainTest: no domain test has this name\n", text)
+        self.assertNotIn("domain test passed: NoSuchDomainTest", text)
+        self.assertIn("domain tests: 1 of 3 failed\n", text)
+
+    @worker_only("runs the native domain tests, which only the worker's --test-domains flag starts")
+    def test_native_domain_regressions(self) -> None:
+        code, text = self.run_domain_tests("native-domain-tests")
+        domain_workspace = self.directory / "native-domain-tests-workspace"
+        self.assertEqual(code, 0, text[-4096:])
+        self.assertRegex(text, r"domain tests passed: [1-9][0-9]*\n")
         reports = json.loads((domain_workspace / "media-verifier-report.json").read_text())
         self.assertTrue(reports, "Native movie verifier cases did not run")
         self.assertIn("production-deadline", {report["case"] for report in reports})
