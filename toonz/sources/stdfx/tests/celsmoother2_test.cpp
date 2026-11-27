@@ -651,6 +651,8 @@ int main(int argc, char **argv) {
       TFxP fx = new CelSmoother2Fx;
       CelCameraBoxTest::checkInfiniteSourceCoversCamera(
           static_cast<TRasterFx &>(*fx), "Cel Smoother v2");
+      CelCameraBoxTest::checkInfiniteSourceRendersThroughRenderer(
+          static_cast<TRasterFx &>(*fx), "Cel Smoother v2");
     }
     std::cout << "PASS: complete smoother v2 rendering, gamma, concurrency and persistence\n";
     result = 0;

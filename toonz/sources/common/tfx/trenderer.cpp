@@ -1896,10 +1896,12 @@ bool TRendererImp::startRendering(
 
     double frame = renderData.m_frame;
 
-    std::string alias = fx->getAlias(frame, renderData.m_info);
+    // The alias is taken with the settings every tile of the frame is computed
+    // with, camera box included: an fx that covers an infinite source with the
+    // camera box (Cel Smoother v2) cannot tell its alias without it
+    std::string alias = fx->getAlias(frame, rs);
     if (renderData.m_fxRoot.m_frameB)
-      alias = alias +
-              renderData.m_fxRoot.m_frameB->getAlias(frame, renderData.m_info);
+      alias = alias + renderData.m_fxRoot.m_frameB->getAlias(frame, rs);
 
     // If the render contains offscreen render, then prepare the
     // QOffscreenSurface
