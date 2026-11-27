@@ -137,9 +137,13 @@ DVAPI TFilePath getStuffDir();
 DVAPI TFilePath getConfigDir();
 // DVAPI TFilePath getProfilesDir();
 
-// Linux/*BSD: seed the per-user stuff folder from the installed copy and
-// point SystemVar.ini at it. Call after the Q*Application exists. No-op on
-// Windows/macOS, in portable mode, with a custom root, or once seeded.
+// Prepare the per-user stuff folder. Call after the Q*Application exists. No-op
+// in portable mode and with a custom root (-TOONZROOT).
+// - Windows/macOS, when the application carries a stuff template (see
+//   tstuffsync.h): copy the template there on first use and, when the
+//   application's template changed, bring its unmodified files up to date.
+// - Linux/*BSD: seed the folder from the installed copy once and point
+//   SystemVar.ini at it.
 DVAPI void initUserStuffDir();
 
 // per l'utilizzo di ToonzLib senza che sia definita una TOONZROOT

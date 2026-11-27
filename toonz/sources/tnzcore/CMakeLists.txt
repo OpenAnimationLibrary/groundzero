@@ -121,6 +121,7 @@ set(HEADERS ${MOC_HEADERS}
     ../include/tipcmsg.h
     ../include/t32bitsrv_wrap.h
     ../include/tenv.h
+    ../include/tstuffsync.h
     ../include/tmeshimage.h
     ../include/tgldisplaylistsmanager.h
     ../include/tversion.h
@@ -247,6 +248,7 @@ set(SOURCES
     ../common/tipc/t32bitsrv_wrap.cpp
     ../common/tsystem/tsystempd.cpp
     ../common/tapptools/tenv.cpp
+    ../common/tapptools/tstuffsync.cpp
     ../common/tmeshimage/tmeshimage.cpp
     ../common/tmsgcore.cpp
     ../common/tvrender/tfont_qt.cpp
