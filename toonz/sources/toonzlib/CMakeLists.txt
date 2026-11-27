@@ -793,6 +793,13 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME cameraids COMMAND cameraids_test)
     set_tests_properties(cameraids PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # The native expression language and the curves that hold its text
+    add_executable(nativeexpression_test tests/nativeexpression_test.cpp)
+    target_link_libraries(nativeexpression_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME nativeexpression COMMAND nativeexpression_test)
+    set_tests_properties(nativeexpression PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 
 # Renders movies with sound through MovieRenderer and compares the audio that

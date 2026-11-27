@@ -269,7 +269,9 @@ public:
       , m_frame(std::move(frame)) {}
 
   double compute(double vars[3]) const override {
-    double f = m_frame->compute(vars);
+    // The frame of an expression counts from 1, the rows of the sheet from 0,
+    // as in the channel references (ParamCalculatorNode)
+    double f = m_frame->compute(vars) - 1;
     int i    = tfloor(f);
     f        = f - (double)i;
     TXshCell cell;
