@@ -216,8 +216,9 @@ void eraseFullColor(const TRasterImageP& image, const Gesture& gesture,
   const TRasterP raster = image->getRaster();
   const Gesture moved   = centred(gesture, raster);
   FullColorEraser::Settings native;
-  native.size    = settings.size;
-  native.opacity = settings.opacity;
+  native.size     = settings.size;
+  native.hardness = settings.hardness;
+  native.opacity  = settings.opacity;
   native.brushPad =
       ToolUtils::getBrushPad(settings.size, settings.hardness * 0.01);
   const auto& samples = moved.samples;
@@ -225,10 +226,10 @@ void eraseFullColor(const TRasterImageP& image, const Gesture& gesture,
   TRectD changed;
   eraser.start(raster, samples.front().position, native);
   for (size_t i = 1; i + 1 < samples.size(); ++i) {
-    eraser.drag(raster, samples[i].position, native, changed);
+    eraser.drag(raster, samples[i].position, changed);
     deadline.check();
   }
-  eraser.release(raster, samples.back().position, native, changed);
+  eraser.release(raster, samples.back().position, changed);
   eraser.finish();
   delete eraser.tiles();
 }

@@ -7,6 +7,7 @@
 #include <QThread>
 
 #include <map>
+#include <memory>
 #include <vector>
 
 #include "tlevel.h"
@@ -64,11 +65,15 @@ public:
   bool apply();
 
 private:
-  DVGui::ProgressDialog *m_progress;
-  MyThread *m_myThread;
-  Tracker *m_tracker;
-  int m_progressBarIndex;
-  bool m_stoppedProcess;
+  // Ends the run in progress: its thread, tracker and progress dialog.
+  void endRun();
+
+  DVGui::ProgressDialog *m_progress = nullptr;
+  MyThread *m_myThread              = nullptr;
+  Tracker *m_tracker                = nullptr;
+  int m_progressBarIndex            = 0;
+  bool m_stoppedProcess             = false;
+
 public slots:
   //! Se la vettorializzazione e' andata a buon fine chiude il popup.
   void onTrack();
@@ -89,8 +94,8 @@ class Tracker {
   int m_variationWindow;
   int m_indexFrameStart;
   int m_framesNumber;
-  short m_trackerCount;
-  int *m_numstart;
+  short m_trackerCount = 0;
+  std::unique_ptr<int[]> m_numstart;
   // TLevel::Iterator m_currentFrameIt;
   int m_currentFrame;
   int m_num;
@@ -100,11 +105,11 @@ class Tracker {
   int m_trackerRegionIndex;
   TPointD m_rasterOrigin;
 
-  CObjectTracker *m_pObjectTracker[30];
+  CObjectTracker *m_pObjectTracker[30] = {};
 
   TRaster32P m_raster_prev;
   TRaster32P m_raster;
-  TRaster32P *m_raster_template;
+  TRaster32P *m_raster_template = nullptr;
   TrackerObjectsSet *m_trackerObjectsSet;
   DummyProcessor *m_processor;
 
@@ -162,12 +167,6 @@ class MyThread final : public QThread {
 public:
   MyThread(Tracker *tracker);
   void run() override;
-  // Ritorna 0 se non c'è stato alcun errore nell'esecuzione del thread
-  // altrimenti ritorna il codice di errore del tracker
-  int getLastError() { return m_trackerError; };
-
-private:
-  int m_trackerError;
 };
 
 #endif  // TRACKERPOPUP_H

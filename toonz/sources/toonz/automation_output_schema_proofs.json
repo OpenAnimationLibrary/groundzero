@@ -423,12 +423,11 @@
   },
   "assistance.neural.preview": {
     "handler": "submitNeural",
-    "read": [],
-    "carried": {
-      "code": "cross_file_name",
-      "message": "cross_file_name",
-      "phase": "cross_file_name"
-    }
+    "read": [
+      "code",
+      "message",
+      "phase"
+    ]
   },
   "assistants.edit": {
     "handler": "editObjects",
@@ -567,10 +566,9 @@
   },
   "audio.mixdown": {
     "handler": "mixdown",
-    "read": [],
-    "carried": {
-      "column_id": "cross_file_name"
-    }
+    "read": [
+      "column_id"
+    ]
   },
   "audio.waveform": {
     "handler": "automationWaveform",
@@ -2971,6 +2969,7 @@
     "read": [
       "blocker_total",
       "blockers",
+      "code",
       "destination",
       "document_id",
       "execution",
@@ -2992,10 +2991,7 @@
       "source_directory",
       "source_kind",
       "summary"
-    ],
-    "carried": {
-      "code": "if_block"
-    }
+    ]
   },
   "intake.provenance": {
     "handler": "provenance",
@@ -3456,15 +3452,14 @@
   },
   "library.list": {
     "handler": "listItems",
-    "read": [],
-    "carried": {
-      "items": "lambda_or_virtual",
-      "kind": "lambda_or_virtual",
-      "listing_revision": "cross_file_name",
-      "next_offset": "lambda_or_virtual",
-      "skipped": "lambda_or_virtual",
-      "total": "lambda_or_virtual"
-    }
+    "read": [
+      "items",
+      "kind",
+      "listing_revision",
+      "next_offset",
+      "skipped",
+      "total"
+    ]
   },
   "library.thumbnail": {
     "handler": "itemThumbnail",

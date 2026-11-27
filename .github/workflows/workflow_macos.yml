@@ -590,8 +590,10 @@ jobs:
         run: |
           set -euo pipefail
           cd toonz/build/toonz
-          cmake -E rm -f OpenToonz.app/Contents/MacOS/mcp_ffprobe_fixture
-          test ! -e OpenToonz.app/Contents/MacOS/mcp_ffprobe_fixture
+          for helper in mcp_ffprobe_fixture mcp_fake_rhubarb; do
+            cmake -E rm -f "OpenToonz.app/Contents/MacOS/$helper"
+            test ! -e "OpenToonz.app/Contents/MacOS/$helper"
+          done
           python3 "$GITHUB_WORKSPACE/ci-scripts/macos_bundle.py" --verify OpenToonz.app
           echo "Creating DMG..."
           ATTEMPT=1

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -11,9 +12,11 @@ import subprocess
 import tempfile
 import time
 import traceback
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
+from mcp_cpu_load import cpu_load
 from mcp_live_drawing_oracle import DRAWING_TOOLS
 from mcp_live_drawing_oracle import verify_fixture as verify_drawings
 from mcp_live_sheet_oracle import SHEET_TOOLS, verify_fixture
@@ -505,7 +508,20 @@ def parse_arguments() -> argparse.Namespace:
     for option in (*inputs, "output"):
         parser.add_argument(f"--{option}", type=Path, required=True)
     parser.add_argument("--windows-mesa", type=Path)
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="run the journey this many times, each in its own folder of the output (M10)",
+    )
+    parser.add_argument(
+        "--load",
+        action="store_true",
+        help="keep one spinning process per core busy for the whole run (M10)",
+    )
     arguments = parser.parse_args()
+    if arguments.repeat < 1:
+        parser.error("--repeat must be at least 1")
     for name in inputs:
         setattr(arguments, name, getattr(arguments, name).resolve(strict=True))
     arguments.output = arguments.output.resolve()
@@ -515,17 +531,16 @@ def parse_arguments() -> argparse.Namespace:
     return arguments
 
 
-def main() -> int:
-    """Emit retained evidence and CI annotations for every failed qualification.
+def run_once(arguments: argparse.Namespace) -> int:
+    """Run the qualification once and write its report.
+
+    Args:
+        arguments: Parsed paths for the real application and official SDK fixture; its
+            output folder receives the evidence and report.
 
     Returns:
         Zero only when the native app and every SDK client complete all checks.
     """
-    try:
-        arguments = parse_arguments()
-    except (OSError, ValueError):
-        annotation("Live MCP GUI setup failed", traceback.format_exc())
-        return 1
     report: dict[str, Any] = {"status": "failed", "profile": "normal-app-live-mcp"}
     try:
         parent = None if os.name == "nt" else "/tmp"
@@ -542,6 +557,28 @@ def main() -> int:
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return 0 if report["status"] == "passed" else 1
+
+
+def main() -> int:
+    """Emit retained evidence and CI annotations for every failed qualification.
+
+    Returns:
+        Zero only when every run of the native app and its SDK clients completed all checks.
+    """
+    try:
+        arguments = parse_arguments()
+    except (OSError, ValueError):
+        annotation("Live MCP GUI setup failed", traceback.format_exc())
+        return 1
+    failures = 0
+    with cpu_load() if arguments.load else nullcontext():
+        for number in range(1, arguments.repeat + 1):
+            run = copy.copy(arguments)
+            if arguments.repeat > 1:
+                run.output = arguments.output / f"run-{number}"
+                run.output.mkdir()
+            failures += run_once(run) != 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

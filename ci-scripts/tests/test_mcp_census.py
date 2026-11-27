@@ -188,6 +188,17 @@ class CensusFailureCases(unittest.TestCase):
         tool["inputSchema"]["properties"]["profile"]["enum"] = ["rgba8-png"]
         self.assert_reports(self.live(), "format mp4: the catalog does not show")
 
+    def test_aifc_is_a_supported_format_that_the_import_description_names(self) -> None:
+        row = next(entry for entry in self.census["formats"] if entry["id"] == "aifc")
+        self.assertEqual(row["state"], "supported")
+        self.assertEqual(row["evidence"]["tool"], "audio.import")
+        source = (census_check.ROOT / "toonz/sources/toonz/automation_audio.cpp").read_text(
+            encoding="utf-8"
+        )
+        declaration = source.split('"audio.import",', 1)[1].split("{{", 1)[0]
+        description = "".join(re.findall(r'"([^"]*)"', declaration))
+        self.assertIn(row["evidence"]["text"], description)
+
     def test_format_evidence_tool_missing_from_the_catalog_fails(self) -> None:
         self.capabilities["tools"] = [
             t for t in self.capabilities["tools"] if t["name"] != "lipsync.import"

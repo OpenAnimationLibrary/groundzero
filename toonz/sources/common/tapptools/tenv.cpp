@@ -882,6 +882,9 @@ bool TEnv::setArgPathValue(std::string key, std::string value) {
   if (key == getRootVarName()) {
     TFilePath rootPath(value);
     eg->setStuffDir(rootPath);
+    // initUserStuffDir() reads the root back to respect an explicit
+    // -TOONZROOT.
+    eg->setArgPathValue(key, value);
     for (auto itr = systemPathMap.begin(); itr != systemPathMap.end(); ++itr) {
       std::string k   = getSystemVarPrefix() + (*itr).first;
       std::string val = value + "\\" + (*itr).second;

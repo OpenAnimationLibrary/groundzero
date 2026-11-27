@@ -245,16 +245,20 @@ bool TrackerPopup::apply() {
 
   if (framesNumber <= 0) return false;
 
+  // A run that is still going keeps its tracker, thread and dialog.
+  if (m_tracker) return false;
   m_tracker =
       new Tracker(threshold, sensitivity, manageOcclusion, variationWindow,
                   frameStart, framesNumber);
   if (!m_tracker->getLastError().isEmpty()) {
     DVGui::warning(m_tracker->getLastError());
+    endRun();
     return false;
   }
 
   if (!m_tracker->loadNextFrame()) {
     DVGui::warning(m_tracker->getLastError());
+    endRun();
     return false;
   }
 
@@ -278,13 +282,13 @@ bool TrackerPopup::apply() {
 }
 void TrackerPopup::startNewThread() {
   // Interruzione del processing da parte dell'utente
-  if (m_stoppedProcess) return;
+  if (m_stoppedProcess || !m_tracker) return;
   m_tracker->applyTrackedKeys();
   QString lastError = m_tracker->getLastError();
   if (lastError != "") {
     QMessageBox::critical(this, "Tracking Error", lastError);
-    m_progress->close();
     m_tracker->finish();
+    endRun();
     return;
   }
   int progressBarMaxValue = m_tracker->getFramesNumber() - 1;
@@ -294,24 +298,46 @@ void TrackerPopup::startNewThread() {
     // The next frame is rasterized here, on the application thread.
     if (!m_tracker->loadNextFrame()) {
       QMessageBox::critical(this, "Tracking Error", m_tracker->getLastError());
-      m_progress->close();
       m_tracker->finish();
+      endRun();
       return;
     }
     m_myThread->start();
   } else {
-    m_progress->close();
     m_tracker->finish();
+    endRun();
     close();
   }
 }
 void TrackerPopup::stopProcessing() {
+  if (!m_tracker) return;
   m_myThread->quit();
   m_stoppedProcess = true;
   m_myThread->wait();
   m_tracker->applyTrackedKeys();
   m_tracker->finish();
+  endRun();
 }
+
+//-----------------------------------------------------------------------------
+
+void TrackerPopup::endRun() {
+  if (m_myThread) {
+    m_myThread->wait();
+    m_myThread->deleteLater();
+    m_myThread = nullptr;
+  }
+  if (m_progress) {
+    // Closing the dialog emits canceled(); the run is over already.
+    disconnect(m_progress, SIGNAL(canceled()), this, SLOT(stopProcessing()));
+    m_progress->close();
+    m_progress->deleteLater();
+    m_progress = nullptr;
+  }
+  delete m_tracker;
+  m_tracker = nullptr;
+}
+
 //-----------------------------------------------------------------------------
 
 void TrackerPopup::onTrack() { apply(); }
@@ -341,6 +367,8 @@ Tracker::Tracker(double threshold, double sensitivity, int manageOcclusion,
 Tracker::~Tracker() {
   int i = 0;
   for (i = 0; i < m_trackerCount; i++) delete m_pObjectTracker[i];
+  delete[] m_raster_template;
+  delete m_processor;
 }
 
 //-----------------------------------------------------------------------------
@@ -463,11 +491,7 @@ bool Tracker::setup() {
   }
 
   // # start frame
-  std::unique_ptr<int[]> m_numstart(new int[m_trackerCount]);
-  if (!m_numstart) {
-    m_lastErrorCode = 1;
-    return false;
-  }
+  m_numstart = std::make_unique<int[]>(m_trackerCount);
 
   TImageP imagep = tool->getImage(false);
   if (!imagep) {

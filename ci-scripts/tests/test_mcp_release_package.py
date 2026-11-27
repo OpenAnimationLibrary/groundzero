@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import plistlib
 import sys
 import tarfile
 import tempfile
@@ -182,6 +183,28 @@ class LinkTests(unittest.TestCase):
             (root / "link").symlink_to("real.txt")
             with self.assertRaisesRegex(package.PackageError, "link"):
                 package.reject_links(root)
+
+
+class TestOnlyProgramTests(unittest.TestCase):
+    def test_the_macos_workflow_strips_every_test_only_program(self) -> None:
+        """The disk image of the macOS workflow must not carry a program the release drops."""
+        workflow = package.SOURCE / ".github" / "workflows" / "workflow_macos.yml"
+        text = workflow.read_text(encoding="utf-8")
+        step = text.split("- name: Create Artifact", 1)[1].split("hdiutil", 1)[0]
+        for name in package.TEST_ONLY:
+            self.assertIn(name, step, f"{name} is not removed before the disk image is made")
+
+
+class BundleInfoTests(unittest.TestCase):
+    def test_the_application_is_named_for_the_product_and_keeps_its_executable(self) -> None:
+        """Finder and the menu bar show GroundZero; the executable, which tools find, stays."""
+        template = package.SOURCE / "toonz" / "cmake" / "BundleInfo.plist.in"
+        info = plistlib.loads(template.read_bytes())
+        self.assertEqual(info["CFBundleName"], "GroundZero")
+        self.assertEqual(info["CFBundleDisplayName"], "GroundZero")
+        self.assertEqual(info["CFBundleExecutable"], "OpenToonz")
+        for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription"):
+            self.assertTrue(info[key].startswith("GroundZero "), key)
 
 
 if __name__ == "__main__":
