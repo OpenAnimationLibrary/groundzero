@@ -95,6 +95,41 @@ def _fail_render(case: NativeAcceptance, document: str) -> dict[str, Any]:
 
 
 @acceptance_case(shared_worker=True)
+def preset_of_another_program_is_refused_and_the_effect_kept(case: NativeAcceptance) -> None:
+    """W7SE-1: a preset saved with program A does not apply to an effect holding program B.
+
+    A SeExpr effect's parameters follow its program, so the two effects have different parameter
+    counts; copying one container into the other would run past the shorter one. The apply is
+    refused with `INCOMPATIBLE_PRESET` before anything is copied, the program, parameters and
+    revision stay as they were, and the same preset still applies to an effect that holds
+    program A.
+    """
+    document = _scene(case)
+    gain = {"id": "gain", "name": "gain", "type": "scalar", "value": 0.5, "min": 0, "max": 1}
+    bias = {"id": "bias", "name": "bias", "type": "scalar", "value": 0.25, "min": 0, "max": 1}
+    one, two = [gain], [gain, bias]
+    source = _generator(case, document)
+    _apply(case, document, source, _program("[$u * gain, $v, 0.5]", "1", one))
+    saved = case.mutate(
+        "fx.preset.save", document, fx_id=source, directory=str(case.workspace / "program-a")
+    )
+    other = _generator(case, document)
+    _apply(case, document, other, _program("[$u * gain, $v * bias, 0.5]", "1", two))
+    before = (_inspect(case, document, other), _parameters(case, document, other))
+    revision = case.revisions[document]
+    params = case.write_params(document, {"fx_id": other, "directory": saved["preset_directory"]})
+    error = case.failure("fx.preset.apply", params)
+    case.assertEqual(error["code"], "INCOMPATIBLE_PRESET", error)
+    after = (_inspect(case, document, other), _parameters(case, document, other))
+    case.assertEqual(after, before)
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(summary["revision"], revision)
+    same = _generator(case, document)
+    _apply(case, document, same, _program("[$u * gain, $v, 0.5]", "1", one))
+    case.mutate("fx.preset.apply", document, fx_id=same, directory=saved["preset_directory"])
+
+
+@acceptance_case(shared_worker=True)
 def invalid_draft_keeps_source_and_revision(case: NativeAcceptance) -> None:
     """FXR-14 #1 and F1: a draft that fails the policy changes neither the program nor the revision,
     and validate reports it with positions without changing anything."""
