@@ -71,6 +71,49 @@ void insertColumnOnEmptySheetUndoesExactly() {
   }
 }
 
+// E29: Load Level into the empty column past the last one creates that
+// column; undo removed the cells only and left the column.
+void loadLevelUndoRemovesTheColumnItCreated(const QString &drawing) {
+  for (const int column : {0, 2}) {
+    reset();
+    IoCmd::LoadResourceArguments args{TFilePath(drawing)};
+    args.importPolicy    = IoCmd::LoadResourceArguments::LOAD;
+    args.renamePolicy    = IoCmd::LoadResourceArguments::RenamePolicy::NEVER;
+    args.convertPolicy   = IoCmd::LoadResourceArguments::ConvertPolicy::NEVER;
+    args.cachingBehavior = IoCmd::LoadResourceArguments::ON_DEMAND;
+    args.row0            = 0;
+    args.col0            = column;
+    args.expose          = true;
+    require(IoCmd::loadResources(args, false) == 1, "The drawing did not load");
+    require(columns() == column + 1 && !sheet()->getCell(0, column).isEmpty(),
+            "Load Level did not expose into the chosen column");
+    undo();
+    require(columns() == 0,
+            "Undo of Load Level left the empty column it created");
+    redo();
+    require(columns() == column + 1 && !sheet()->getCell(0, column).isEmpty(),
+            "Redo of Load Level did not restore the column and its cells");
+    undo();
+    require(columns() == 0, "Undo after redo left the column behind");
+  }
+}
+
+// E29, same cause in Expose Level: the cells go into a column past the last.
+void exposeLevelUndoRemovesTheColumnItCreated(const QString &drawing) {
+  reset();
+  TXshLevel *level = scene()->loadLevel(TFilePath(drawing));
+  require(level && level->getSimpleLevel(), "The drawing did not load");
+  TXshSimpleLevel *simple = level->getSimpleLevel();
+  const std::vector<TFrameId> fids{simple->getFirstFid()};
+  require(IoCmd::exposeLevel(simple, 0, 2, fids, false, false),
+          "Expose Level failed");
+  require(columns() == 3 && !sheet()->getCell(0, 2).isEmpty(),
+          "Expose Level did not fill the chosen column");
+  undo();
+  require(columns() == 0,
+          "Undo of Expose Level left the empty columns it created");
+}
+
 }  // namespace
 
 void runEditorCommandNativeChecks() {
@@ -78,6 +121,8 @@ void runEditorCommandNativeChecks() {
   require(directory.isValid(), "Cannot prepare the disposable fixture folder");
   const QString drawing = writeDrawing(directory);
   insertColumnOnEmptySheetUndoesExactly();
+  loadLevelUndoRemovesTheColumnItCreated(drawing);
+  exposeLevelUndoRemovesTheColumnItCreated(drawing);
   reset();
   std::cout << "editor-commands: PASS" << std::endl;
 }

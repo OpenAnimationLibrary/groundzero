@@ -1,6 +1,7 @@
 #include "toonzqt/uitranslations.h"
 #include <memory>
 #include <cwctype>
+#include <limits>
 #include <exception>
 
 #include "iocommand.h"
@@ -433,6 +434,22 @@ bool beforeCellsInsert(TXsheet *xsh, int row, int &col, int rowCount,
 }
 
 //===========================================================================
+// removeColumnsCreatedPast(xsh, columnCountBefore)
+//
+// Exposing cells in a column past the last one creates that column and the
+// empty ones before it. Undo clears the cells; this removes the trailing empty
+// columns the command created so the sheet is as it was.
+//---------------------------------------------------------------------------
+
+void removeColumnsCreatedPast(TXsheet *xsh, int columnCountBefore) {
+  while (xsh->getColumnCount() > columnCountBefore) {
+    TXshColumn *last = xsh->getColumn(xsh->getColumnCount() - 1);
+    if (last && !last->isEmpty()) return;
+    xsh->removeColumn(xsh->getColumnCount() - 1);
+  }
+}
+
+//===========================================================================
 // getLevelType(actualLevelPath)
 //---------------------------------------------------------------------------
 
@@ -491,6 +508,7 @@ class LoadLevelUndo final : public TUndo {
   TFilePath m_levelSetFolder;
   int m_row, m_col, m_rowCount;
   bool m_columnInserted;
+  int m_columnCountBefore;
   std::vector<TXshCell> m_cells;
   bool m_isFirstTime;
 
@@ -502,6 +520,7 @@ public:
       , m_col(0)
       , m_rowCount(0)
       , m_columnInserted(false)
+      , m_columnCountBefore((std::numeric_limits<int>::max)())
       , m_isFirstTime(true) {}
   void setLevel(TXshLevel *xl) { m_level = xl; }
   void setLevelSetFolder(const TFilePath &levelSetFolder) {
@@ -521,6 +540,7 @@ public:
   void setColumnInserted(bool columnInserted) {
     m_columnInserted = columnInserted;
   }
+  void setColumnCountBefore(int count) { m_columnCountBefore = count; }
 
   void undo() const override {
     TApp *app = TApp::instance();
@@ -550,6 +570,7 @@ public:
         }
       }
     }
+    removeColumnsCreatedPast(xsh, m_columnCountBefore);
     app->getCurrentXsheet()->notifyXsheetChanged();
     if (app->getCurrentFrame()->isEditingLevel() &&
         app->getCurrentLevel()->getLevel() == m_level.getPointer())
@@ -1456,6 +1477,7 @@ TXshLevel *loadLevel(ToonzScene *scene,
       int levelType = xl->getType();
       TXshColumn::ColumnType newLevelColumnType =
           TXshColumn::toColumnType(levelType);
+      const int columnCountBefore = scene->getXsheet()->getColumnCount();
       bool columnInserted =
           beforeCellsInsert(scene->getXsheet(), row0, col0, xl->getFrameCount(),
                             newLevelColumnType);
@@ -1468,6 +1490,7 @@ TXshLevel *loadLevel(ToonzScene *scene,
       else
         undo->setCells(scene->getXsheet(), row0, col0, xl->getFrameCount());
       undo->setColumnInserted(columnInserted);
+      undo->setColumnCountBefore(columnCountBefore);
     }
     if (row1 != -1 || col1 != -1)
       replaceUndo = new LoadAndReplaceLevelUndo(xl->getSimpleLevel(), row0,
@@ -1559,7 +1582,8 @@ TXshLevel *loadExrBinding(
     std::vector<TFrameId> fids = requestedFids;
     if (fids.empty()) exrLevel->getFids(fids);
 
-    const bool columnInserted = beforeCellsInsert(
+    const int columnCountBefore = scene->getXsheet()->getColumnCount();
+    const bool columnInserted   = beforeCellsInsert(
         scene->getXsheet(), row0, col0, exrLevel->getFrameCount(),
         TXshColumn::toColumnType(exrLevel->getType()));
     scene->getXsheet()->exposeLevel(row0, col0, exrLevel, fids, xFrom, xTo,
@@ -1570,6 +1594,7 @@ TXshLevel *loadExrBinding(
         frameCount > 0 ? frameCount : exrLevel->getFrameCount();
     undo->setCells(scene->getXsheet(), row0, col0, exposedCount);
     undo->setColumnInserted(columnInserted);
+    undo->setColumnCountBefore(columnCountBefore);
   }
 
   if (undo) TUndoManager::manager()->add(undo);
@@ -1616,6 +1641,7 @@ class ExposeLevelUndo final : public TUndo {
   int m_col;
   int m_frameCount;
   bool m_insertEmptyColumn;
+  int m_columnCountBefore = (std::numeric_limits<int>::max)();
   ExposeType m_type;
 
 public:
@@ -1637,13 +1663,15 @@ public:
   }
 
   void setFids(const std::vector<TFrameId> &fids) { m_fids = fids; }
+  void setColumnCountBefore(int count) { m_columnCountBefore = count; }
 
   void undo() const override {
     TApp *app    = TApp::instance();
     TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
-    if (m_insertEmptyColumn)
+    if (m_insertEmptyColumn) {
       xsh->removeColumn(m_col);
-    else {
+      removeColumnsCreatedPast(xsh, m_columnCountBefore);
+    } else {
       xsh->removeCells(m_row, m_col, m_frameCount);
       if (m_type == eNone) xsh->insertCells(m_row, m_col, m_frameCount);
       if (m_type == eOverWrite) {
@@ -1651,8 +1679,9 @@ public:
         if (!m_oldCells.empty())
           xsh->setCells(m_row, m_col, m_frameCount, &m_oldCells[0]);
       }
-      app->getCurrentXsheet()->notifyXsheetChanged();
+      removeColumnsCreatedPast(xsh, m_columnCountBefore);
     }
+    app->getCurrentXsheet()->notifyXsheetChanged();
   }
 
   void redo() const override {
@@ -3592,8 +3621,9 @@ bool IoCmd::exposeLevel(TXshSimpleLevel *sl, int row, int col,
   TApp *app    = TApp::instance();
   TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
   assert(xsh);
-  int frameCount         = fids.size();
-  bool insertEmptyColumn = false;
+  int frameCount              = fids.size();
+  bool insertEmptyColumn      = false;
+  const int columnCountBefore = xsh->getColumnCount();
   if (!insert && !overWrite)
     insertEmptyColumn = beforeCellsInsert(
         xsh, row, col, fids.size(), TXshColumn::toColumnType(sl->getType()));
@@ -3602,6 +3632,7 @@ bool IoCmd::exposeLevel(TXshSimpleLevel *sl, int row, int col,
   if (overWrite) type = eOverWrite;
   ExposeLevelUndo *undo =
       new ExposeLevelUndo(sl, row, col, frameCount, insertEmptyColumn, type);
+  undo->setColumnCountBefore(columnCountBefore);
   xsh->exposeLevel(row, col, sl, fids, overWrite);
   undo->setFids(fids);
   TUndoManager::manager()->add(undo);
