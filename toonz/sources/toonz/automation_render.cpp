@@ -297,6 +297,8 @@ static QJsonObject effectiveOutput(const Plan& plan) {
 struct Artifact final {
   RenderProfile profile = RenderProfile::Rgba8Png;
   QJsonObject movieMetadata;
+  // What the file keeps and gives up (fidelityRecord).
+  QJsonObject fidelity;
   QString relativePath;
   QDateTime lastModified;
   QString id;
@@ -307,29 +309,34 @@ struct Artifact final {
   int height   = 0;
   qint64 bytes = 0;
 
-  bool exr() const { return profileInfo(profile).linearOutput; }
+  // Only the 8-bit PNG is served inline by artifact.read; every other
+  // artifact is a verified file named by its metadata.
+  bool inlineImage() const { return profile == RenderProfile::Rgba8Png; }
 
   QJsonObject metadata() const {
-    if (profileInfo(profile).movie) {
+    const ProfileInfo& info = profileInfo(profile);
+    if (info.movie) {
       QJsonObject result = movieMetadata;
       result.insert("artifact_id", id);
-      result.insert("kind", "movie");
-      result.insert("mime_type", "video/mp4");
+      result.insert("kind", info.kind);
+      result.insert("mime_type", info.mimeType);
+      result.insert("fidelity", fidelity);
       return result;
     }
-    QJsonObject result{{"kind", exr() ? "exr" : "image"},
+    QJsonObject result{{"kind", info.kind},
                        {"artifact_id", id},
                        {"frame", frame},
                        {"width", width},
                        {"height", height},
-                       {"mime_type", exr() ? "image/x-exr" : "image/png"},
+                       {"mime_type", info.mimeType},
                        {"size_bytes", double(bytes)},
                        {"sha256", sha256},
-                       {"alpha", profileInfo(profile).alpha}};
-    if (exr()) {
-      result.insert("profile", profileInfo(profile).name);
-      result.insert("sample", profileInfo(profile).sample);
-      result.insert("transfer", "linear");
+                       {"alpha", info.alpha},
+                       {"fidelity", fidelity}};
+    if (!inlineImage()) {
+      result.insert("profile", info.name);
+      result.insert("sample", info.sample);
+      result.insert("transfer", info.linearOutput ? "linear" : "power");
       result.insert("workspace_relative_path", relativePath);
     }
     return result;
@@ -398,10 +405,57 @@ static Artifact verifyExrOutput(const QString& path, int frame,
   return artifact;
 }
 
+// A 16-bit PNG or TIFF frame: its header must describe one whole RGBA frame of
+// 16-bit samples and the profile's alpha at the requested size, and a PNG must
+// decode.
+static Artifact verifyRaster16Output(const QString& path, int frame,
+                                     const Request& request,
+                                     const QString& id) {
+  const ProfileInfo& info = profileInfo(request.profile);
+  const QByteArray data   = readOutput(path, info.frameFileLimit);
+  const bool png          = request.profile == RenderProfile::Rgba16Png;
+  const RasterFacts facts = png ? readPngFacts(data) : readTiffFacts(data);
+  const TDimension size   = request.outputSize();
+  if (facts.width != size.lx || facts.height != size.ly)
+    throw Error("invalid_artifact",
+                "The rendered image dimensions differ from the request.");
+  if (facts.bitsPerSample != 16 || facts.samplesPerPixel != 4 ||
+      facts.alpha != info.alpha)
+    throw Error("invalid_artifact",
+                "The rendered image samples or alpha differ from the profile.",
+                {{"bits_per_sample", facts.bitsPerSample},
+                 {"samples_per_pixel", facts.samplesPerPixel},
+                 {"alpha", facts.alpha}});
+  if (png) {
+    QBuffer buffer;
+    buffer.setData(data);
+    if (!buffer.open(QIODevice::ReadOnly))
+      throw Error("artifact_read_failed",
+                  "The PNG decoder buffer could not be opened.");
+    QImageReader reader(&buffer, "png");
+    if (reader.read().isNull())
+      throw Error("invalid_artifact",
+                  "The rendered 16-bit PNG cannot be decoded.");
+  }
+  Artifact artifact;
+  artifact.profile      = request.profile;
+  artifact.id           = id;
+  artifact.path         = path;
+  artifact.frame        = frame;
+  artifact.width        = facts.width;
+  artifact.height       = facts.height;
+  artifact.bytes        = data.size();
+  artifact.sha256       = sha256Hex(data);
+  artifact.lastModified = QFileInfo(path).lastModified();
+  return artifact;
+}
+
 static Artifact verifyOutput(const QString& path, int frame,
                              const Request& request, const QString& id) {
   if (profileInfo(request.profile).linearOutput)
     return verifyExrOutput(path, frame, request, id);
+  if (profileInfo(request.profile).channelBits == 16)
+    return verifyRaster16Output(path, frame, request, id);
   const QByteArray data = readOutput(path, kFrameBytes);
   QBuffer buffer;
   buffer.setData(data);
@@ -1059,8 +1113,61 @@ public:
     audioPublished  = true;
   }
 
+  // What one frame of a sequence keeps and gives up; the sequence's rate is
+  // the scene's.
+  QJsonObject frameFidelity() const {
+    return fidelityRecord(request.profile, pipeline,
+                          effective.value("conversions").toArray(),
+                          effective.value("omissions").toArray(),
+                          approximateRate(frameRate), request.count(),
+                          QJsonValue(QJsonValue::Null));
+  }
+
+  // The movie's own fidelity: the rate and audio as the verification decoded
+  // them, and the sample count of the mix the encoder was given.
+  QJsonObject movieFidelity(const QJsonObject& metadata) const {
+    const QJsonObject rational = metadata.value("frame_rate_rational").toObject();
+    RationalRate rate;
+    rate.numerator   = qint64(rational.value("numerator").toDouble());
+    rate.denominator = qint64(rational.value("denominator").toDouble(1));
+    QJsonValue audio(QJsonValue::Null);
+    if (request.audio == RenderAudio::SceneMix) {
+      const QJsonObject track = metadata.value("audio").toObject();
+      audio = QJsonObject{{"codec", track.value("codec")},
+                          {"sample_rate", track.value("sample_rate")},
+                          {"channels", track.value("channels")},
+                          {"sample_count", double(audioFile->sampleCount)},
+                          {"duration_seconds", track.value("duration_seconds")}};
+    }
+    return fidelityRecord(request.profile, pipeline,
+                          effective.value("conversions").toArray(),
+                          effective.value("omissions").toArray(), rate,
+                          request.count(), audio);
+  }
+
+  // audio.wav keeps the mix as written: PCM at the mix's format, no colour.
+  QJsonObject audioFidelity() const {
+    const QJsonObject format = audioFile->format;
+    const QJsonObject audio{{"codec", format.value("codec")},
+                            {"sample_rate", format.value("sample_rate")},
+                            {"channels", format.value("channels")},
+                            {"sample_count", double(audioFile->sampleCount)}};
+    return {{"format", "wav"},
+            {"profile", QJsonValue(QJsonValue::Null)},
+            {"sample", format.value("codec")},
+            {"bit_depth", format.value("bits_per_sample")},
+            {"color_space", QJsonValue(QJsonValue::Null)},
+            {"alpha", "none"},
+            {"frame_rate", approximateRate(frameRate).toJson()},
+            {"frame_count", request.count()},
+            {"audio", audio},
+            {"conversions", QJsonArray()},
+            {"omissions", QJsonArray()}};
+  }
+
   QJsonObject audioMetadata() const {
     QJsonObject result = audioFile->metadata();
+    result.insert("fidelity", audioFidelity());
     result.insert("artifact_id", audioArtifactId);
     result.insert("workspace_relative_path",
                   QDir(workspace).relativeFilePath(audioFile->path));
@@ -1209,6 +1316,7 @@ public:
     metadata.insert("start_frame", request.start);
     metadata.insert("end_frame", request.end);
     metadata.insert("step", request.step);
+    artifact.fidelity      = movieFidelity(metadata);
     artifact.movieMetadata = std::move(metadata);
     bytes                  = artifact.bytes;
     artifacts.push_back(std::move(artifact));
@@ -1239,6 +1347,7 @@ public:
           QString::fromStdWString(path.getWideString()), nextVerification,
           request, jobRegistry(*context).newArtifactId());
       artifact.relativePath = QDir(workspace).relativeFilePath(artifact.path);
+      artifact.fidelity     = frameFidelity();
       bytes += artifact.bytes;
       if (bytes > request.reserveBytes())
         throw Error("render_limit",
@@ -1288,7 +1397,7 @@ static Property* writerProperty(TPropertyGroup* properties, const char* name) {
                        : nullptr;
   if (!property)
     throw Error("render_unavailable",
-                "The native EXR writer lacks one of its fixed options.",
+                "The native image writer lacks one of its fixed options.",
                 {{"option", name}});
   return property;
 }
@@ -1306,6 +1415,27 @@ static void configureExr(RenderJob& job, TOutputProperties& output) {
       ->setValue(L"Store Image as Scanlines");
   writerProperty<TDoubleProperty>(properties, "Color Space Gamma")
       ->setValue(job.pipeline.gamma);
+}
+
+// 16-bit PNG: RGBA written from the 64-bit raster, straight alpha.
+static void configurePng16(TOutputProperties& output) {
+  configurePng(output);
+  writerProperty<TBoolProperty>(output.getFileFormatProperties("png"),
+                                "16 Bit Channels")
+      ->setValue(true);
+}
+
+// 16-bit TIFF: RGBA written from the 64-bit raster as associated alpha,
+// uncompressed and little-endian, so the file does not depend on the platform
+// or on the editor's saved TIFF preferences.
+static void configureTiff16(TOutputProperties& output) {
+  TPropertyGroup* properties = output.getFileFormatProperties("tif");
+  writerProperty<TEnumProperty>(properties, "Bits Per Pixel")
+      ->setValue(L"64(RGBM)");
+  writerProperty<TEnumProperty>(properties, "Compression Type")
+      ->setValue(L"None");
+  writerProperty<TEnumProperty>(properties, "Byte Ordering")
+      ->setValue(L"IBM PC");
 }
 
 static void configureMovie(RenderJob& job, TOutputProperties& output) {
@@ -1360,6 +1490,10 @@ static void configureSnapshot(RenderJob& job) {
     configureMovie(job, *output);
   else if (profileInfo(job.request.profile).linearOutput)
     configureExr(job, *output);
+  else if (job.request.profile == RenderProfile::Rgba16Png)
+    configurePng16(*output);
+  else if (job.request.profile == RenderProfile::Rgba16Tiff)
+    configureTiff16(*output);
   else
     configurePng(*output);
 #ifdef BUILD_UI_PORT_TESTS
@@ -1532,6 +1666,15 @@ private:
       return check.fail("unsupported_render_settings",
                         "MP4 requires step 1 and even output width and height.",
                         {{"reason", "mp4_even_dimensions_step_1"}});
+    if (movie() && !movieFrameRateCarried(m_plan.frameRate))
+      return check.fail(
+          "unsupported_render_settings",
+          "MP4 carries frame rates from 1 to 240 per second; change the "
+          "scene's frame rate.",
+          {{"reason", "mp4_frame_rate"},
+           {"frame_rate", m_plan.frameRate},
+           {"minimum", MinMovieFrameRate},
+           {"maximum", MaxMovieFrameRate}});
     if (!m_plan.framesValid())
       return check.skip("not_run", "frame_range_failed");
     if (request.count() > kMaxFrames || request.reserveBytes() > RenderJobBytes)
@@ -2129,10 +2272,10 @@ static QJsonValue submitNeural(Context& context, const QJsonObject& params) {
   return job->record();
 }
 
-// Movies and EXR frames are served as verified file metadata, so their files
-// must still be the ones verified at publication.
+// Every artifact but the 8-bit PNG is served as verified file metadata, so its
+// file must still be the one verified at publication.
 static void validateFileArtifact(Context& context, const Artifact& artifact) {
-  if (!profileInfo(artifact.profile).movie && !artifact.exr()) return;
+  if (artifact.inlineImage()) return;
   const QString path = context.resolvePath(artifact.path, false);
   const QFileInfo info(path);
   validateOutputFile(info, artifact.path, artifact.bytes);
@@ -2327,11 +2470,11 @@ static QJsonValue renditionOfInline(const QJsonValue& value,
 static QJsonValue readImageArtifact(Context& context, const RenderJob& job,
                                     const Artifact& artifact,
                                     const Rendition& rendition) {
-  if (artifact.profile != RenderProfile::Rgba8Png)
+  if (!artifact.inlineImage())
     throw Error(
         "unsupported_artifact_kind",
-        "Movie and EXR artifacts are served as verified file "
-        "metadata by job.result, not inline.",
+        "Movie, EXR, 16-bit PNG and TIFF artifacts are served as verified "
+        "file metadata by job.result, not inline.",
         {{"kind", artifact.metadata().value("kind")}, {"hint", "job.result"}});
   const QString path = context.resolvePath(artifact.path, false);
   if (path != artifact.path)
@@ -2390,12 +2533,15 @@ static QJsonObject renderCapabilities(Context& context) {
   ensureMediaProbe(context);
   std::unique_ptr<Tiio::Writer> writer(Tiio::makeWriter("png"));
   std::unique_ptr<Tiio::Writer> exr(Tiio::makeWriter("exr"));
+  std::unique_ptr<Tiio::Writer> tiff(Tiio::makeWriter("tif"));
   QJsonArray profiles;
   if (graphicsState(context).usable()) {
     if (writer) profiles.append("rgba8-png");
     if (mediaState(context).usable()) profiles.append("opaque8-mp4");
     if (exr) profiles.append("rgba-half-exr");
     if (exr) profiles.append("rgba-float-exr");
+    if (writer) profiles.append("rgba16-png");
+    if (tiff) profiles.append("rgba16-tiff");
   }
   QJsonArray table;
   for (const QString& name : profileNames()) {
@@ -2518,7 +2664,7 @@ static std::vector<std::pair<QString, QJsonObject>> fidelitySchemas() {
                                  {"enum", QJsonArray::fromStringList(
                                               avoidableConversionKinds())}}},
            {"minItems", 1},
-           {"maxItems", 5}}}};
+           {"maxItems", int(avoidableConversionKinds().size())}}}};
 }
 
 QJsonArray renderOperations() {
@@ -2578,10 +2724,12 @@ QJsonArray renderOperations() {
                    preview, {"document_id", "frame"}),
       jobOperation("render.submit",
                    "Start a bounded immutable image-sequence or movie job in "
-                   "an output profile (8-bit PNG, opaque MP4, half or float "
-                   "EXR); avoidable precision or setting losses must be "
-                   "accepted by name. MP4 requires even dimensions and step "
-                   "1.",
+                   "an output profile (8-bit or 16-bit PNG, 16-bit TIFF, opaque "
+                   "MP4, half or float EXR); avoidable precision or setting "
+                   "losses must be accepted by name. MP4 requires even "
+                   "dimensions, step 1 and a frame rate from 1 to 240. Every "
+                   "artifact reports a fidelity record of what its file keeps "
+                   "and gives up.",
                    sequence, {"document_id", "start_frame", "end_frame"}),
       operation(
           "artifact.read",

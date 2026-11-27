@@ -12,8 +12,10 @@
 #include <QTemporaryDir>
 #include <QtEndian>
 
+#include <cmath>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace GroundzeroAutomation {
 namespace {
@@ -39,8 +41,20 @@ RenderPipeline pipeline(int bpp, const QString& source = "profile_default") {
 
 void profileTable() {
   require(profileNames() == QStringList({"rgba8-png", "opaque8-mp4",
-                                         "rgba-half-exr", "rgba-float-exr"}),
+                                         "rgba-half-exr", "rgba-float-exr",
+                                         "rgba16-png", "rgba16-tiff"}),
           "The profile names changed");
+  require(profileInfo(RenderProfile::Rgba16Png).defaultBpp == 64 &&
+              profileInfo(RenderProfile::Rgba16Tiff).defaultBpp == 64 &&
+              profileInfo(RenderProfile::Rgba16Png).reserveBytesPerPixel == 8,
+          "16-bit profiles do not render in a 16-bit pipeline by default");
+  require(QString(profileInfo(RenderProfile::Rgba16Png).alpha) == "straight" &&
+              QString(profileInfo(RenderProfile::Rgba16Tiff).alpha) ==
+                  "premultiplied" &&
+              QString(profileInfo(RenderProfile::RgbaHalfExr).alpha) ==
+                  "premultiplied" &&
+              QString(profileInfo(RenderProfile::Rgba8Png).alpha) == "straight",
+          "A format's alpha convention changed");
   require(
       profileInfo(RenderProfile::RgbaHalfExr).reserveBytesPerPixel == 8 &&
           profileInfo(RenderProfile::RgbaFloatExr).reserveBytesPerPixel == 16,
@@ -49,7 +63,7 @@ void profileTable() {
           "EXR does not render in a float pipeline by default");
   bool refused = false;
   try {
-    profileFromText("rgba16-png");
+    profileFromText("rgba32-png");
   } catch (const Error& error) {
     refused = error.code == "invalid_params";
   }
@@ -77,6 +91,15 @@ void inherentConversions() {
                 false)
               .isEmpty(),
           "A float EXR from a float pipeline converted something");
+  require(kinds(renderConversions(RenderProfile::Rgba16Png, pipeline(64), none,
+                                  {}, {}),
+                false) == QStringList{"depremultiply_truncation"},
+          "16-bit PNG lists other than its inherent conversion");
+  require(kinds(renderConversions(RenderProfile::Rgba16Tiff, pipeline(64),
+                                  none, {}, {}),
+                false)
+              .isEmpty(),
+          "A 16-bit TIFF from a 16-bit pipeline converted something");
 }
 
 void avoidableConversions() {
@@ -93,6 +116,19 @@ void avoidableConversions() {
                                   none, {}, {}),
                 true) == QStringList{"linearize_quantized"},
           "An 8-bit pipeline to EXR was not linearized at integer depth");
+  require(kinds(renderConversions(RenderProfile::Rgba16Png, pipeline(128), none,
+                                  {}, {}),
+                true) == QStringList({"quantize_to_16bit", "clip_hdr"}),
+          "A float pipeline to 16-bit PNG did not quantize and clip");
+  require(kinds(renderConversions(RenderProfile::Rgba16Tiff, pipeline(32),
+                                  none, {}, {}),
+                true) == QStringList{"widen_8bit_pipeline"},
+          "An 8-bit pipeline to 16-bit TIFF was not reported as widened");
+  require(kinds(renderConversions(RenderProfile::Rgba16Png, pipeline(64), none,
+                                  {}, {}),
+                true)
+              .isEmpty(),
+          "A 16-bit pipeline to 16-bit PNG lost something avoidable");
   EffectPrecision integer;
   integer.fxId = "fx_a";
   EffectPrecision floating;
@@ -349,6 +385,167 @@ void oldScenesLoadNewOptionsOff() {
           "A new option in use did not load back on");
 }
 
+
+QByteArray pngHeader(quint32 width, quint32 height, quint8 depth,
+                     quint8 colorType, quint8 interlace) {
+  QByteArray data("\x89PNG\r\n\x1a\n", 8);
+  QByteArray header;
+  const auto big = [&header](quint32 value) {
+    for (int shift = 24; shift >= 0; shift -= 8)
+      header.append(char((value >> shift) & 0xff));
+  };
+  big(13);
+  header.append("IHDR");
+  big(width);
+  big(height);
+  header.append(char(depth));
+  header.append(char(colorType));
+  header.append(char(0));
+  header.append(char(0));
+  header.append(char(interlace));
+  big(0);
+  return data + header;
+}
+
+// A little-endian TIFF with one directory; `tags` are {tag, type, count,
+// value} with the value inline.
+struct TiffTag {
+  quint16 tag, type;
+  quint32 count, value;
+};
+
+QByteArray tiff(const std::vector<TiffTag>& tags, int pixelBytes,
+                bool bits16 = true) {
+  QByteArray data("II", 2);
+  const auto little = [&data](quint32 value, int bytes) {
+    for (int index = 0; index < bytes; ++index)
+      data.append(char((value >> (8 * index)) & 0xff));
+  };
+  little(42, 2);
+  little(8, 4);
+  little(quint32(tags.size()), 2);
+  const quint32 after = 8 + 2 + 12 * quint32(tags.size()) + 4;
+  for (const TiffTag& entry : tags) {
+    little(entry.tag, 2);
+    little(entry.type, 2);
+    little(entry.count, 4);
+    little(entry.value == 0xffffffff ? after : entry.value, 4);
+  }
+  little(0, 4);
+  // BitsPerSample's four shorts at `after`, then the pixels.
+  for (int index = 0; index < 4; ++index) little(bits16 ? 16 : 8, 2);
+  data.append(QByteArray(pixelBytes, '\0'));
+  return data;
+}
+
+void rasterFacts() {
+  const RasterFacts png =
+      readPngFacts(pngHeader(24, 16, 16, 6, 0));
+  require(png.width == 24 && png.height == 16 && png.bitsPerSample == 16 &&
+              png.samplesPerPixel == 4 && png.alpha == "straight",
+          "A 16-bit RGBA PNG header was misread");
+  bool refused = false;
+  try {
+    readPngFacts(pngHeader(24, 16, 16, 2, 0));
+  } catch (const Error& error) {
+    refused = error.code == "invalid_artifact";
+  }
+  require(refused, "An RGB PNG was taken for an RGBA one");
+  refused = false;
+  try {
+    readPngFacts(pngHeader(24, 16, 16, 6, 1));
+  } catch (const Error& error) {
+    refused = error.code == "invalid_artifact";
+  }
+  require(refused, "An interlaced PNG was accepted");
+
+  const std::vector<TiffTag> tags{
+      {256, 4, 1, 3}, {257, 4, 1, 2}, {258, 3, 4, 0xffffffff}, {259, 3, 1, 1},
+      {262, 3, 1, 2}, {277, 3, 1, 4},  {284, 3, 1, 1},          {338, 3, 1, 1},
+      {273, 4, 1, 0}, {279, 4, 1, 48}};
+  std::vector<TiffTag> placed = tags;
+  const quint32 pixels = 8 + 2 + 12 * quint32(tags.size()) + 4 + 8;
+  placed.back().value  = 48;
+  placed[8].value      = pixels;
+  const RasterFacts facts = readTiffFacts(tiff(placed, 48));
+  require(facts.width == 3 && facts.height == 2 && facts.bitsPerSample == 16 &&
+              facts.samplesPerPixel == 4 && facts.alpha == "premultiplied",
+          "A 16-bit RGBA TIFF directory was misread");
+  refused = false;
+  try {
+    std::vector<TiffTag> unspecified = placed;
+    unspecified[7].value             = 2;
+    readTiffFacts(tiff(unspecified, 48));
+  } catch (const Error& error) {
+    refused = error.code == "invalid_artifact";
+  }
+  require(refused, "A TIFF with unassociated alpha was accepted");
+  refused = false;
+  try {
+    std::vector<TiffTag> shortStrips = placed;
+    shortStrips.back().value         = 40;
+    readTiffFacts(tiff(shortStrips, 48));
+  } catch (const Error& error) {
+    refused = error.code == "invalid_artifact";
+  }
+  require(refused, "A TIFF whose strips miss pixels was accepted");
+}
+
+void rationalRates() {
+  const struct {
+    double fps;
+    qint64 numerator, denominator;
+  } rates[] = {{24, 24, 1},         {12.5, 25, 2},
+               {23.976, 2997, 125}, {29.97, 2997, 100},
+               {24000.0 / 1001.0, 24000, 1001},
+               {30000.0 / 1001.0, 30000, 1001}};
+  for (const auto& row : rates) {
+    const RationalRate rate = approximateRate(row.fps);
+    require(rate.numerator == row.numerator &&
+                rate.denominator == row.denominator,
+            "A frame rate was not reduced to its fraction");
+  }
+  require(approximateRate(0).numerator == 0 &&
+              approximateRate(std::nan("")).numerator == 0,
+          "A rate that is not positive was given a fraction");
+  require(movieFrameRateCarried(23.976) && movieFrameRateCarried(1) &&
+              movieFrameRateCarried(240) && !movieFrameRateCarried(0.5) &&
+              !movieFrameRateCarried(241) && !movieFrameRateCarried(0) &&
+              !movieFrameRateCarried(std::nan("")),
+          "The movie frame rate bounds changed");
+}
+
+void fidelityRecords() {
+  RenderPipeline sixteen = pipeline(64);
+  const std::vector<Conversion> conversions = renderConversions(
+      RenderProfile::Rgba16Png, sixteen, {}, {}, {});
+  QJsonArray rows;
+  for (const Conversion& conversion : conversions)
+    rows.append(conversion.toJson());
+  const QJsonArray omissions{QJsonObject{{"setting", "shrink"}, {"scene", 2}}};
+  const QJsonObject png = fidelityRecord(
+      RenderProfile::Rgba16Png, sixteen, rows, omissions,
+      approximateRate(23.976), 5, QJsonValue(QJsonValue::Null));
+  require(png.value("format") == "png" && png.value("bit_depth") == 16 &&
+              png.value("sample") == "uint16" && png.value("alpha") == "straight" &&
+              png.value("frame_count") == 5 && png.value("audio").isNull(),
+          "A 16-bit PNG's fidelity names the wrong format, depth or alpha");
+  const QJsonObject rate = png.value("frame_rate").toObject();
+  require(rate.value("numerator") == 2997 && rate.value("denominator") == 125,
+          "A fidelity record lost the frame rate's fraction");
+  require(png.value("conversions").toArray() ==
+              QJsonArray{"depremultiply_truncation"} &&
+              png.value("omissions").toArray() == QJsonArray{"shrink"},
+          "A fidelity record did not list what was converted and omitted");
+  const QJsonObject exr = fidelityRecord(
+      RenderProfile::RgbaFloatExr, pipeline(128), {}, {},
+      approximateRate(24), 1, QJsonValue(QJsonValue::Null));
+  require(exr.value("alpha") == "premultiplied" &&
+              exr.value("bit_depth") == 32 &&
+              exr.value("color_space").toObject().value("transfer") == "linear",
+          "A float EXR's fidelity is not premultiplied linear 32-bit");
+}
+
 }  // namespace
 
 void runAutomationRenderProfileTests() {
@@ -357,6 +554,9 @@ void runAutomationRenderProfileTests() {
   avoidableConversions();
   omissionsAndSceneSettings();
   exrFacts();
+  rasterFacts();
+  rationalRates();
+  fidelityRecords();
   renderAudioModes();
   oldScenesLoadNewOptionsOff();
 }

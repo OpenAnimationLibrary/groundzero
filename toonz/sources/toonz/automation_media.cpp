@@ -34,6 +34,18 @@ double rate(const QString& text) {
   return numerator / denominator;
 }
 
+// The two integers of an "n/d" rate as ffprobe wrote them.
+QJsonObject rateFraction(const QString& text) {
+  const QStringList parts = text.split('/');
+  bool validNumerator = false, validDenominator = false;
+  const qint64 numerator   = parts.value(0).toLongLong(&validNumerator);
+  const qint64 denominator = parts.value(1).toLongLong(&validDenominator);
+  if (parts.size() != 2 || !validNumerator || !validDenominator ||
+      numerator <= 0 || denominator <= 0)
+    return {};
+  return {{"numerator", double(numerator)}, {"denominator", double(denominator)}};
+}
+
 bool validStream(const QJsonObject& stream,
                  const MovieVerificationConfig& config) {
   return stream.value("codec_type").toString() == "video" &&
@@ -76,6 +88,8 @@ QJsonObject movieTiming(const QJsonObject& stream, const QString& durationText,
     return {};
   return {{"frame_count", count},
           {"frame_rate", fps},
+          {"frame_rate_rational",
+           rateFraction(stream.value("avg_frame_rate").toString())},
           {"duration_seconds", duration}};
 }
 

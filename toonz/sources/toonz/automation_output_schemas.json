@@ -8350,6 +8350,244 @@
         "minLength": 0,
         "type": "string"
       },
+      "fidelity": {
+        "additionalProperties": false,
+        "properties": {
+          "alpha": {
+            "enum": [
+              "straight",
+              "premultiplied",
+              "opaque",
+              "none"
+            ],
+            "type": "string"
+          },
+          "audio": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "channels": {
+                    "maximum": 64,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "codec": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "duration_seconds": {
+                    "maximum": 1000000000.0,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "sample_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "sample_rate": {
+                    "maximum": 10000000,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "channels",
+                  "codec",
+                  "sample_count",
+                  "sample_rate"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "bit_depth": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer"
+              }
+            ]
+          },
+          "color_space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "display_lut": {
+                    "const": "never_applied",
+                    "type": "string"
+                  },
+                  "gamma": {
+                    "maximum": 10,
+                    "minimum": 0.1,
+                    "type": "number"
+                  },
+                  "primaries": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "range": {
+                    "enum": [
+                      "full",
+                      "limited"
+                    ],
+                    "type": "string"
+                  },
+                  "referred": {
+                    "enum": [
+                      "display",
+                      "linear_light"
+                    ],
+                    "type": "string"
+                  },
+                  "tagged": {
+                    "type": "boolean"
+                  },
+                  "transfer": {
+                    "enum": [
+                      "power",
+                      "linear"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "display_lut",
+                  "gamma",
+                  "primaries",
+                  "range",
+                  "referred",
+                  "tagged",
+                  "transfer"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "conversions": {
+            "items": {
+              "enum": [
+                "depremultiply_truncation",
+                "yuv420_subsampling",
+                "lossy_video_codec",
+                "alpha_flattened_black",
+                "half_float_range",
+                "quantize_to_8bit",
+                "clip_hdr",
+                "fx_integer_intermediate",
+                "linearize_quantized",
+                "output_setting_ignored",
+                "hdr_source_quantized",
+                "raw_data_as_display",
+                "lut_sdr_clip",
+                "quantize_to_16bit",
+                "widen_8bit_pipeline"
+              ],
+              "type": "string"
+            },
+            "maxItems": 32,
+            "minItems": 0,
+            "type": "array"
+          },
+          "format": {
+            "enum": [
+              "png",
+              "tiff",
+              "exr",
+              "mp4",
+              "wav",
+              "lottie"
+            ],
+            "type": "string"
+          },
+          "frame_count": {
+            "maximum": 1000001,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "frame_rate": {
+            "additionalProperties": false,
+            "properties": {
+              "denominator": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "numerator": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "denominator",
+              "numerator"
+            ],
+            "type": "object"
+          },
+          "omissions": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 0,
+            "type": "array"
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "enum": [
+                  "rgba8-png",
+                  "opaque8-mp4",
+                  "rgba-half-exr",
+                  "rgba-float-exr",
+                  "rgba16-png",
+                  "rgba16-tiff"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "sample": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "alpha",
+          "audio",
+          "bit_depth",
+          "color_space",
+          "conversions",
+          "format",
+          "frame_count",
+          "frame_rate",
+          "omissions",
+          "profile",
+          "sample"
+        ],
+        "type": "object"
+      },
       "frame": {
         "maximum": 1.7976931348623157e+308,
         "minimum": -1.7976931348623157e+308,
@@ -8765,6 +9003,7 @@
                   "sample": {
                     "enum": [
                       "uint8",
+                      "uint16",
                       "half",
                       "float"
                     ],
@@ -8896,7 +9135,9 @@
                     "output_setting_ignored",
                     "hdr_source_quantized",
                     "raw_data_as_display",
-                    "lut_sdr_clip"
+                    "lut_sdr_clip",
+                    "quantize_to_16bit",
+                    "widen_8bit_pipeline"
                   ],
                   "type": "string"
                 },
@@ -9052,7 +9293,9 @@
               "rgba8-png",
               "opaque8-mp4",
               "rgba-half-exr",
-              "rgba-float-exr"
+              "rgba-float-exr",
+              "rgba16-png",
+              "rgba16-tiff"
             ],
             "type": "string"
           },
@@ -9399,7 +9642,9 @@
           "rgba8-png",
           "opaque8-mp4",
           "rgba-half-exr",
-          "rgba-float-exr"
+          "rgba-float-exr",
+          "rgba16-png",
+          "rgba16-tiff"
         ],
         "type": "string"
       },
@@ -53605,6 +53850,7 @@
                       "sample": {
                         "enum": [
                           "uint8",
+                          "uint16",
                           "half",
                           "float"
                         ],
@@ -53736,7 +53982,9 @@
                         "output_setting_ignored",
                         "hdr_source_quantized",
                         "raw_data_as_display",
-                        "lut_sdr_clip"
+                        "lut_sdr_clip",
+                        "quantize_to_16bit",
+                        "widen_8bit_pipeline"
                       ],
                       "type": "string"
                     },
@@ -53879,7 +54127,9 @@
                   "rgba8-png",
                   "opaque8-mp4",
                   "rgba-half-exr",
-                  "rgba-float-exr"
+                  "rgba-float-exr",
+                  "rgba16-png",
+                  "rgba16-tiff"
                 ],
                 "type": "string"
               },
@@ -54246,7 +54496,9 @@
               "rgba8-png",
               "opaque8-mp4",
               "rgba-half-exr",
-              "rgba-float-exr"
+              "rgba-float-exr",
+              "rgba16-png",
+              "rgba16-tiff"
             ],
             "type": "string"
           },
@@ -56626,6 +56878,246 @@
         "properties": {
           "artifacts": {
             "items": {
+              "properties": {
+                "fidelity": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "alpha": {
+                      "enum": [
+                        "straight",
+                        "premultiplied",
+                        "opaque",
+                        "none"
+                      ],
+                      "type": "string"
+                    },
+                    "audio": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "channels": {
+                              "maximum": 64,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "codec": {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "duration_seconds": {
+                              "maximum": 1000000000.0,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "sample_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "sample_rate": {
+                              "maximum": 10000000,
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "channels",
+                            "codec",
+                            "sample_count",
+                            "sample_rate"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "bit_depth": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "maximum": 64,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    "color_space": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "display_lut": {
+                              "const": "never_applied",
+                              "type": "string"
+                            },
+                            "gamma": {
+                              "maximum": 10,
+                              "minimum": 0.1,
+                              "type": "number"
+                            },
+                            "primaries": {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "range": {
+                              "enum": [
+                                "full",
+                                "limited"
+                              ],
+                              "type": "string"
+                            },
+                            "referred": {
+                              "enum": [
+                                "display",
+                                "linear_light"
+                              ],
+                              "type": "string"
+                            },
+                            "tagged": {
+                              "type": "boolean"
+                            },
+                            "transfer": {
+                              "enum": [
+                                "power",
+                                "linear"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "display_lut",
+                            "gamma",
+                            "primaries",
+                            "range",
+                            "referred",
+                            "tagged",
+                            "transfer"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "conversions": {
+                      "items": {
+                        "enum": [
+                          "depremultiply_truncation",
+                          "yuv420_subsampling",
+                          "lossy_video_codec",
+                          "alpha_flattened_black",
+                          "half_float_range",
+                          "quantize_to_8bit",
+                          "clip_hdr",
+                          "fx_integer_intermediate",
+                          "linearize_quantized",
+                          "output_setting_ignored",
+                          "hdr_source_quantized",
+                          "raw_data_as_display",
+                          "lut_sdr_clip",
+                          "quantize_to_16bit",
+                          "widen_8bit_pipeline"
+                        ],
+                        "type": "string"
+                      },
+                      "maxItems": 32,
+                      "minItems": 0,
+                      "type": "array"
+                    },
+                    "format": {
+                      "enum": [
+                        "png",
+                        "tiff",
+                        "exr",
+                        "mp4",
+                        "wav",
+                        "lottie"
+                      ],
+                      "type": "string"
+                    },
+                    "frame_count": {
+                      "maximum": 1000001,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "frame_rate": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "denominator": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "numerator": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "denominator",
+                        "numerator"
+                      ],
+                      "type": "object"
+                    },
+                    "omissions": {
+                      "items": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 16,
+                      "minItems": 0,
+                      "type": "array"
+                    },
+                    "profile": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "enum": [
+                            "rgba8-png",
+                            "opaque8-mp4",
+                            "rgba-half-exr",
+                            "rgba-float-exr",
+                            "rgba16-png",
+                            "rgba16-tiff"
+                          ],
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "sample": {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "alpha",
+                    "audio",
+                    "bit_depth",
+                    "color_space",
+                    "conversions",
+                    "format",
+                    "frame_count",
+                    "frame_rate",
+                    "omissions",
+                    "profile",
+                    "sample"
+                  ],
+                  "type": "object"
+                }
+              },
               "type": "object"
             },
             "maxItems": 121,
@@ -56849,6 +57341,7 @@
                               "sample": {
                                 "enum": [
                                   "uint8",
+                                  "uint16",
                                   "half",
                                   "float"
                                 ],
@@ -56980,7 +57473,9 @@
                                 "output_setting_ignored",
                                 "hdr_source_quantized",
                                 "raw_data_as_display",
-                                "lut_sdr_clip"
+                                "lut_sdr_clip",
+                                "quantize_to_16bit",
+                                "widen_8bit_pipeline"
                               ],
                               "type": "string"
                             },
@@ -57123,7 +57618,9 @@
                           "rgba8-png",
                           "opaque8-mp4",
                           "rgba-half-exr",
-                          "rgba-float-exr"
+                          "rgba-float-exr",
+                          "rgba16-png",
+                          "rgba16-tiff"
                         ],
                         "type": "string"
                       },
@@ -57484,7 +57981,9 @@
                       "rgba8-png",
                       "opaque8-mp4",
                       "rgba-half-exr",
-                      "rgba-float-exr"
+                      "rgba-float-exr",
+                      "rgba16-png",
+                      "rgba16-tiff"
                     ],
                     "type": "string"
                   },
@@ -61251,6 +61750,244 @@
             "minimum": 0,
             "type": "integer"
           },
+          "fidelity": {
+            "additionalProperties": false,
+            "properties": {
+              "alpha": {
+                "enum": [
+                  "straight",
+                  "premultiplied",
+                  "opaque",
+                  "none"
+                ],
+                "type": "string"
+              },
+              "audio": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channels": {
+                        "maximum": 64,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "codec": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "duration_seconds": {
+                        "maximum": 1000000000.0,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "sample_count": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "sample_rate": {
+                        "maximum": 10000000,
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "channels",
+                      "codec",
+                      "sample_count",
+                      "sample_rate"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "bit_depth": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "maximum": 64,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                ]
+              },
+              "color_space": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "display_lut": {
+                        "const": "never_applied",
+                        "type": "string"
+                      },
+                      "gamma": {
+                        "maximum": 10,
+                        "minimum": 0.1,
+                        "type": "number"
+                      },
+                      "primaries": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "range": {
+                        "enum": [
+                          "full",
+                          "limited"
+                        ],
+                        "type": "string"
+                      },
+                      "referred": {
+                        "enum": [
+                          "display",
+                          "linear_light"
+                        ],
+                        "type": "string"
+                      },
+                      "tagged": {
+                        "type": "boolean"
+                      },
+                      "transfer": {
+                        "enum": [
+                          "power",
+                          "linear"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "display_lut",
+                      "gamma",
+                      "primaries",
+                      "range",
+                      "referred",
+                      "tagged",
+                      "transfer"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "conversions": {
+                "items": {
+                  "enum": [
+                    "depremultiply_truncation",
+                    "yuv420_subsampling",
+                    "lossy_video_codec",
+                    "alpha_flattened_black",
+                    "half_float_range",
+                    "quantize_to_8bit",
+                    "clip_hdr",
+                    "fx_integer_intermediate",
+                    "linearize_quantized",
+                    "output_setting_ignored",
+                    "hdr_source_quantized",
+                    "raw_data_as_display",
+                    "lut_sdr_clip",
+                    "quantize_to_16bit",
+                    "widen_8bit_pipeline"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 32,
+                "minItems": 0,
+                "type": "array"
+              },
+              "format": {
+                "enum": [
+                  "png",
+                  "tiff",
+                  "exr",
+                  "mp4",
+                  "wav",
+                  "lottie"
+                ],
+                "type": "string"
+              },
+              "frame_count": {
+                "maximum": 1000001,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "frame_rate": {
+                "additionalProperties": false,
+                "properties": {
+                  "denominator": {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "numerator": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "denominator",
+                  "numerator"
+                ],
+                "type": "object"
+              },
+              "omissions": {
+                "items": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "minItems": 0,
+                "type": "array"
+              },
+              "profile": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "enum": [
+                      "rgba8-png",
+                      "opaque8-mp4",
+                      "rgba-half-exr",
+                      "rgba-float-exr",
+                      "rgba16-png",
+                      "rgba16-tiff"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "sample": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "alpha",
+              "audio",
+              "bit_depth",
+              "color_space",
+              "conversions",
+              "format",
+              "frame_count",
+              "frame_rate",
+              "omissions",
+              "profile",
+              "sample"
+            ],
+            "type": "object"
+          },
           "files": {
             "items": {
               "additionalProperties": false,
@@ -61413,6 +62150,7 @@
           "composition",
           "content_layers",
           "editable_layers",
+          "fidelity",
           "files",
           "files_total",
           "format",
@@ -61882,6 +62620,7 @@
                       "sample": {
                         "enum": [
                           "uint8",
+                          "uint16",
                           "half",
                           "float"
                         ],
@@ -62013,7 +62752,9 @@
                         "output_setting_ignored",
                         "hdr_source_quantized",
                         "raw_data_as_display",
-                        "lut_sdr_clip"
+                        "lut_sdr_clip",
+                        "quantize_to_16bit",
+                        "widen_8bit_pipeline"
                       ],
                       "type": "string"
                     },
@@ -62156,7 +62897,9 @@
                   "rgba8-png",
                   "opaque8-mp4",
                   "rgba-half-exr",
-                  "rgba-float-exr"
+                  "rgba-float-exr",
+                  "rgba16-png",
+                  "rgba16-tiff"
                 ],
                 "type": "string"
               },
@@ -62538,7 +63281,9 @@
               "rgba8-png",
               "opaque8-mp4",
               "rgba-half-exr",
-              "rgba-float-exr"
+              "rgba-float-exr",
+              "rgba16-png",
+              "rgba16-tiff"
             ],
             "type": "string"
           },
@@ -84765,6 +85510,7 @@
             "sample": {
               "enum": [
                 "uint8",
+                "uint16",
                 "half",
                 "float"
               ],
@@ -85046,6 +85792,7 @@
                       "sample": {
                         "enum": [
                           "uint8",
+                          "uint16",
                           "half",
                           "float"
                         ],
@@ -85177,7 +85924,9 @@
                         "output_setting_ignored",
                         "hdr_source_quantized",
                         "raw_data_as_display",
-                        "lut_sdr_clip"
+                        "lut_sdr_clip",
+                        "quantize_to_16bit",
+                        "widen_8bit_pipeline"
                       ],
                       "type": "string"
                     },
@@ -85320,7 +86069,9 @@
                   "rgba8-png",
                   "opaque8-mp4",
                   "rgba-half-exr",
-                  "rgba-float-exr"
+                  "rgba-float-exr",
+                  "rgba16-png",
+                  "rgba16-tiff"
                 ],
                 "type": "string"
               },
@@ -85625,6 +86376,7 @@
                   "sample": {
                     "enum": [
                       "uint8",
+                      "uint16",
                       "half",
                       "float"
                     ],
@@ -85756,7 +86508,9 @@
                     "output_setting_ignored",
                     "hdr_source_quantized",
                     "raw_data_as_display",
-                    "lut_sdr_clip"
+                    "lut_sdr_clip",
+                    "quantize_to_16bit",
+                    "widen_8bit_pipeline"
                   ],
                   "type": "string"
                 },
@@ -85912,7 +86666,9 @@
               "rgba8-png",
               "opaque8-mp4",
               "rgba-half-exr",
-              "rgba-float-exr"
+              "rgba-float-exr",
+              "rgba16-png",
+              "rgba16-tiff"
             ],
             "type": "string"
           },
@@ -86259,7 +87015,9 @@
           "rgba8-png",
           "opaque8-mp4",
           "rgba-half-exr",
-          "rgba-float-exr"
+          "rgba-float-exr",
+          "rgba16-png",
+          "rgba16-tiff"
         ],
         "type": "string"
       },
@@ -86709,6 +87467,7 @@
                   "sample": {
                     "enum": [
                       "uint8",
+                      "uint16",
                       "half",
                       "float"
                     ],
@@ -86840,7 +87599,9 @@
                     "output_setting_ignored",
                     "hdr_source_quantized",
                     "raw_data_as_display",
-                    "lut_sdr_clip"
+                    "lut_sdr_clip",
+                    "quantize_to_16bit",
+                    "widen_8bit_pipeline"
                   ],
                   "type": "string"
                 },
@@ -86996,7 +87757,9 @@
               "rgba8-png",
               "opaque8-mp4",
               "rgba-half-exr",
-              "rgba-float-exr"
+              "rgba-float-exr",
+              "rgba16-png",
+              "rgba16-tiff"
             ],
             "type": "string"
           },
@@ -87343,7 +88106,9 @@
           "rgba8-png",
           "opaque8-mp4",
           "rgba-half-exr",
-          "rgba-float-exr"
+          "rgba-float-exr",
+          "rgba16-png",
+          "rgba16-tiff"
         ],
         "type": "string"
       },

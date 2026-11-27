@@ -422,7 +422,10 @@ def mp4_refused_without_encoder(case: NativeAcceptance) -> None:
     tools = stub_media_tools(case, "no-encoder-tools", " V....D mpeg4  MPEG-4 part 2")
     _use_worker(case, "no-encoder", media_tools=tools)
     capabilities = case.success("render.capabilities", {})
-    case.assertEqual(capabilities["profiles"], ["rgba8-png", "rgba-half-exr", "rgba-float-exr"])
+    case.assertEqual(
+        capabilities["profiles"],
+        ["rgba8-png", "rgba-half-exr", "rgba-float-exr", "rgba16-png", "rgba16-tiff"],
+    )
     case.assertIs(capabilities["mp4"]["encoder_available"], False)
     case.assertNotIn("graphics_backend", capabilities)
     document = case.create("No encoder")

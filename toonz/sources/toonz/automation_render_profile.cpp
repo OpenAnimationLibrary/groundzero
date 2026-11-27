@@ -13,7 +13,9 @@
 
 #include <QtEndian>
 
+#include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace GroundzeroAutomation {
 
@@ -23,13 +25,18 @@ constexpr qint64 MiB = 1024 * 1024;
 
 const ProfileInfo Profiles[] = {
     {RenderProfile::Rgba8Png, "rgba8-png", "png", 32, 4, 20 * MiB, "uint8",
-     "straight", false, false},
+     "straight", false, false, "png", "image", "image/png", 8},
     {RenderProfile::Opaque8Mp4, "opaque8-mp4", "mp4", 32, 4, 0, "uint8",
-     "opaque", true, false},
+     "opaque", true, false, "mp4", "movie", "video/mp4", 8},
     {RenderProfile::RgbaHalfExr, "rgba-half-exr", "exr", 128, 8, 40 * MiB,
-     "half", "premultiplied", false, true},
+     "half", "premultiplied", false, true, "exr", "exr", "image/x-exr", 16},
     {RenderProfile::RgbaFloatExr, "rgba-float-exr", "exr", 128, 16, 72 * MiB,
-     "float", "premultiplied", false, true}};
+     "float", "premultiplied", false, true, "exr", "exr", "image/x-exr", 32},
+    {RenderProfile::Rgba16Png, "rgba16-png", "png", 64, 8, 40 * MiB, "uint16",
+     "straight", false, false, "png", "png16", "image/png", 16},
+    {RenderProfile::Rgba16Tiff, "rgba16-tiff", "tif", 64, 8, 40 * MiB,
+     "uint16", "premultiplied", false, false, "tiff", "tiff16", "image/tiff",
+     16}};
 
 // OpenEXR's numbers for the two compressions the profiles write and the lines
 // each stores per chunk.
@@ -55,6 +62,7 @@ void addInherent(std::vector<Conversion>& result, RenderProfile profile) {
   QStringList kinds;
   switch (profile) {
   case RenderProfile::Rgba8Png:
+  case RenderProfile::Rgba16Png:
     kinds = QStringList{"depremultiply_truncation"};
     break;
   case RenderProfile::Opaque8Mp4:
@@ -65,6 +73,7 @@ void addInherent(std::vector<Conversion>& result, RenderProfile profile) {
     kinds = QStringList{"half_float_range"};
     break;
   case RenderProfile::RgbaFloatExr:
+  case RenderProfile::Rgba16Tiff:
     break;
   }
   for (const QString& kind : kinds) {
@@ -294,7 +303,8 @@ QStringList avoidableConversionKinds() {
   return {"quantize_to_8bit",        "clip_hdr",
           "fx_integer_intermediate", "linearize_quantized",
           "output_setting_ignored",  "hdr_source_quantized",
-          "raw_data_as_display",     "lut_sdr_clip"};
+          "raw_data_as_display",     "lut_sdr_clip",
+          "quantize_to_16bit",       "widen_8bit_pipeline"};
 }
 
 namespace {
@@ -335,9 +345,15 @@ std::vector<Conversion> renderConversions(
   std::vector<Conversion> result;
   addInherent(result, profile);
   addColorConversions(result, profile, pipeline, effects, accepted);
-  const bool exr = profileInfo(profile).linearOutput;
-  if (!exr && pipeline.bpp > 32)
+  const ProfileInfo& info = profileInfo(profile);
+  const bool exr          = info.linearOutput;
+  const bool sixteen      = !exr && info.channelBits == 16;
+  if (!exr && !sixteen && pipeline.bpp > 32)
     result.push_back(avoidable("quantize_to_8bit", accepted));
+  if (sixteen && pipeline.bpp == 128)
+    result.push_back(avoidable("quantize_to_16bit", accepted));
+  if (sixteen && pipeline.bpp == 32)
+    result.push_back(avoidable("widen_8bit_pipeline", accepted));
   if (!exr && pipeline.bpp == 128)
     result.push_back(avoidable("clip_hdr", accepted));
   if (exr && pipeline.bpp < 128)
@@ -375,10 +391,33 @@ std::vector<Conversion> renderConversions(
   return result;
 }
 
+namespace {
+
+// How a written file's values relate to light: shared by the colour report
+// and a file's fidelity record.
+QJsonObject outputColorSpace(const ProfileInfo& info,
+                             const RenderPipeline& pipeline) {
+  return {{"transfer", info.linearOutput ? "linear" : "power"},
+          {"gamma", pipeline.gamma},
+          {"referred", info.linearOutput ? "linear_light" : "display"},
+          // No automation path applies the editor's display LUT
+          // (LutCalibrator) to a render (w8-colour section 2).
+          {"display_lut", "never_applied"},
+          {"primaries", "unspecified"},
+          {"tagged", false},
+          {"range", info.movie ? "limited" : "full"}};
+}
+
+}  // namespace
+
 QJsonObject colorReport(RenderProfile profile, const RenderPipeline& pipeline,
                         const SceneOutputFacts& scene) {
   const ProfileInfo& info = profileInfo(profile);
   const int channelBits   = pipeline.bpp / 4;
+  QJsonObject output      = outputColorSpace(info, pipeline);
+  output.insert("sample", info.sample);
+  output.insert("channels", info.movie ? "rgb" : "rgba");
+  output.insert("alpha", info.alpha);
   return {
       {"pipeline", QJsonObject{{"source", pipeline.source},
                                {"bpp", pipeline.bpp},
@@ -386,22 +425,219 @@ QJsonObject colorReport(RenderProfile profile, const RenderPipeline& pipeline,
                                {"float", pipeline.bpp == 128},
                                {"linear", pipeline.linear},
                                {"gamma", pipeline.gamma}}},
-      {"output",
-       QJsonObject{{"sample", info.sample},
-                   {"channels", info.movie ? "rgb" : "rgba"},
-                   {"alpha", info.alpha},
-                   {"transfer", info.linearOutput ? "linear" : "power"},
-                   {"gamma", pipeline.gamma},
-                   {"referred", info.linearOutput ? "linear_light" : "display"},
-                   // No automation path applies the editor's display LUT
-                   // (LutCalibrator) to a render (w8-colour section 2).
-                   {"display_lut", "never_applied"},
-                   {"primaries", "unspecified"},
-                   {"tagged", false},
-                   {"range", info.movie ? "limited" : "full"}}},
+      {"output", output},
       {"scene_settings", QJsonObject{{"bpp", scene.bpp},
                                      {"linear", scene.linear},
                                      {"gamma", scene.gamma}}}};
+}
+
+QJsonObject RationalRate::toJson() const {
+  return {{"numerator", double(numerator)}, {"denominator", double(denominator)}};
+}
+
+bool movieFrameRateCarried(double fps) {
+  return std::isfinite(fps) && fps >= MinMovieFrameRate &&
+         fps <= MaxMovieFrameRate;
+}
+
+RationalRate approximateRate(double fps) {
+  constexpr qint64 TermLimit = 1001000;
+  RationalRate none;
+  none.numerator = 0;
+  if (!std::isfinite(fps) || fps <= 0 || fps > double(TermLimit)) return none;
+  // Continued fraction convergents h/k, stopped at the limit or when the
+  // fraction is as close to `fps` as a double can say.
+  qint64 previousH = 0, h = 1, previousK = 1, k = 0;
+  double rest = fps;
+  for (int step = 0; step < 40; ++step) {
+    const double whole = std::floor(rest);
+    if (whole > double(TermLimit)) break;
+    const qint64 term = qint64(whole);
+    const qint64 nextH = term * h + previousH;
+    const qint64 nextK = term * k + previousK;
+    if (nextH > TermLimit || nextK > TermLimit) break;
+    previousH = h;
+    previousK = k;
+    h         = nextH;
+    k         = nextK;
+    const double fraction = rest - whole;
+    if (k > 0 && std::fabs(fps - double(h) / double(k)) <= fps * 1e-13) break;
+    if (fraction <= 0) break;
+    rest = 1.0 / fraction;
+  }
+  RationalRate result;
+  result.numerator   = h;
+  result.denominator = k > 0 ? k : 1;
+  return result;
+}
+
+QJsonObject fidelityRecord(RenderProfile profile, const RenderPipeline& pipeline,
+                           const QJsonArray& conversions,
+                           const QJsonArray& omissions,
+                           const RationalRate& rate, int frames,
+                           const QJsonValue& audio) {
+  const ProfileInfo& info = profileInfo(profile);
+  QJsonArray kinds;
+  for (const QJsonValue& row : conversions) {
+    const QString kind = row.toObject().value("kind").toString();
+    if (!kinds.contains(kind)) kinds.append(kind);
+  }
+  QJsonArray settings;
+  for (const QJsonValue& row : omissions)
+    settings.append(row.toObject().value("setting").toString());
+  return {{"format", info.format},
+          {"profile", info.name},
+          {"sample", info.sample},
+          {"bit_depth", info.channelBits},
+          {"color_space", outputColorSpace(info, pipeline)},
+          {"alpha", info.alpha},
+          {"frame_rate", rate.toJson()},
+          {"frame_count", frames},
+          {"audio", audio},
+          {"conversions", kinds},
+          {"omissions", settings}};
+}
+
+namespace {
+
+// Reads the numbers of a PNG or TIFF header, in the file's byte order.
+class HeaderBytes final {
+public:
+  HeaderBytes(const QByteArray& data, bool bigEndian)
+      : m_data(data), m_big(bigEndian) {}
+
+  quint16 uint16(qint64 position) const {
+    const uchar* bytes = bytesAt(position, 2);
+    return m_big ? qFromBigEndian<quint16>(bytes)
+                 : qFromLittleEndian<quint16>(bytes);
+  }
+
+  quint32 uint32(qint64 position) const {
+    const uchar* bytes = bytesAt(position, 4);
+    return m_big ? qFromBigEndian<quint32>(bytes)
+                 : qFromLittleEndian<quint32>(bytes);
+  }
+
+  qint64 size() const { return m_data.size(); }
+
+  [[noreturn]] static void fail(const QString& message) {
+    throw Error("invalid_artifact", message);
+  }
+
+private:
+  const uchar* bytesAt(qint64 position, qint64 count) const {
+    if (position < 0 || position + count > m_data.size())
+      fail("The image file is truncated.");
+    return reinterpret_cast<const uchar*>(m_data.constData()) + position;
+  }
+
+  const QByteArray& m_data;
+  bool m_big;
+};
+
+constexpr quint16 TiffWidth       = 256;
+constexpr quint16 TiffLength      = 257;
+constexpr quint16 TiffBits        = 258;
+constexpr quint16 TiffCompression = 259;
+constexpr quint16 TiffPhotometric = 262;
+constexpr quint16 TiffStripOffset = 273;
+constexpr quint16 TiffSamples     = 277;
+constexpr quint16 TiffStripBytes  = 279;
+constexpr quint16 TiffPlanar      = 284;
+constexpr quint16 TiffExtra       = 338;
+constexpr quint16 TiffShort       = 3;
+constexpr quint16 TiffLong        = 4;
+
+// One directory entry's values: a SHORT or LONG array held inline or at an
+// offset.
+std::vector<quint32> tiffValues(const HeaderBytes& reader, qint64 entry) {
+  const quint16 type  = reader.uint16(entry + 2);
+  const quint32 count = reader.uint32(entry + 4);
+  if ((type != TiffShort && type != TiffLong) || count == 0 || count > 65536)
+    HeaderBytes::fail("A TIFF tag has an unexpected form.");
+  const qint64 width  = type == TiffShort ? 2 : 4;
+  const qint64 where  = width * count <= 4 ? entry + 8
+                                           : qint64(reader.uint32(entry + 8));
+  std::vector<quint32> values;
+  for (quint32 index = 0; index < count; ++index)
+    values.push_back(type == TiffShort ? reader.uint16(where + width * index)
+                                       : reader.uint32(where + width * index));
+  return values;
+}
+
+quint32 tiffOne(const std::map<quint16, std::vector<quint32>>& tags,
+                quint16 tag) {
+  const auto found = tags.find(tag);
+  if (found == tags.end() || found->second.size() != 1)
+    HeaderBytes::fail("A TIFF tag is missing or repeated.");
+  return found->second.front();
+}
+
+}  // namespace
+
+RasterFacts readPngFacts(const QByteArray& data) {
+  static const char Signature[] = "\x89PNG\r\n\x1a\n";
+  if (data.size() < 33 || data.left(8) != QByteArray(Signature, 8) ||
+      data.mid(12, 4) != "IHDR")
+    HeaderBytes::fail("Not a PNG file.");
+  const HeaderBytes reader(data, true);
+  const quint8 colorType = quint8(data[25]);
+  const quint8 interlace = quint8(data[28]);
+  if (colorType != 6 || interlace != 0)
+    HeaderBytes::fail("The PNG is not a non-interlaced RGBA image.");
+  RasterFacts facts;
+  facts.width           = int(reader.uint32(16));
+  facts.height          = int(reader.uint32(20));
+  facts.bitsPerSample   = quint8(data[24]);
+  facts.samplesPerPixel = 4;
+  facts.alpha           = "straight";
+  return facts;
+}
+
+RasterFacts readTiffFacts(const QByteArray& data) {
+  if (data.size() < 8 || (data.left(2) != "II" && data.left(2) != "MM"))
+    HeaderBytes::fail("Not a TIFF file.");
+  const HeaderBytes reader(data, data.left(2) == "MM");
+  if (reader.uint16(2) != 42) HeaderBytes::fail("Not a classic TIFF file.");
+  const qint64 directory = reader.uint32(4);
+  const quint16 entries  = reader.uint16(directory);
+  std::map<quint16, std::vector<quint32>> tags;
+  for (int index = 0; index < entries; ++index) {
+    const qint64 entry = directory + 2 + 12 * index;
+    const quint16 tag  = reader.uint16(entry);
+    tags[tag]          = tiffValues(reader, entry);
+  }
+  RasterFacts facts;
+  facts.width           = int(tiffOne(tags, TiffWidth));
+  facts.height          = int(tiffOne(tags, TiffLength));
+  facts.samplesPerPixel = int(tiffOne(tags, TiffSamples));
+  const std::vector<quint32>& bits = tags[TiffBits];
+  if (bits.empty() ||
+      std::count(bits.begin(), bits.end(), bits.front()) != qint64(bits.size()) ||
+      int(bits.size()) != facts.samplesPerPixel)
+    HeaderBytes::fail("The TIFF samples differ in depth.");
+  facts.bitsPerSample = int(bits.front());
+  const quint32 extra = tiffOne(tags, TiffExtra);
+  if (tiffOne(tags, TiffCompression) != 1 || tiffOne(tags, TiffPlanar) != 1 ||
+      tiffOne(tags, TiffPhotometric) != 2 || facts.samplesPerPixel != 4 ||
+      extra != 1)
+    HeaderBytes::fail(
+        "The TIFF is not uncompressed contiguous RGB with associated alpha.");
+  facts.alpha = "premultiplied";
+  const std::vector<quint32>& offsets = tags[TiffStripOffset];
+  const std::vector<quint32>& counts  = tags[TiffStripBytes];
+  qint64 total                        = 0;
+  if (offsets.empty() || offsets.size() != counts.size())
+    HeaderBytes::fail("The TIFF strips are inconsistent.");
+  for (size_t index = 0; index < counts.size(); ++index) {
+    if (qint64(offsets[index]) + counts[index] > reader.size())
+      HeaderBytes::fail("A TIFF strip lies outside the file.");
+    total += counts[index];
+  }
+  if (total != qint64(facts.width) * facts.height * facts.samplesPerPixel *
+                   (facts.bitsPerSample / 8))
+    HeaderBytes::fail("The TIFF strips do not hold exactly its pixels.");
+  return facts;
 }
 
 ExrFacts readExrFacts(const QByteArray& data) {
