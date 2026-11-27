@@ -2591,8 +2591,8 @@
  {
   "id": "live-curves-undo-image",
   "file": "toonz/sources/toonz/automation_live_curves.cpp",
-  "find": "    applyAnimationKeys(plan);\n    undo->captureAfter();",
-  "replace": "    undo->captureAfter();\n    applyAnimationKeys(plan);",
+  "find": "      applyAnimationKeys(plan);\n      undo->captureAfter();",
+  "replace": "      undo->captureAfter();\n      applyAnimationKeys(plan);",
   "why": "LiveCurveUndo's after image is taken after the change, so redo gives the edited curve back exactly.",
   "tests": [
    {
