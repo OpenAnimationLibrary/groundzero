@@ -4,10 +4,30 @@ This local stdio server exposes the typed automation operations implemented by
 Groundzero. Detached sessions own separate native processes and documents. Live
 sessions attach to an editor explicitly launched with live automation enabled.
 
+## Documentation
+
+- [Install](docs/install.md): the macOS and Windows archives, the macOS quarantine step,
+  where your files go, update.
+- [Set up and connect a client](docs/connect.md): the editor's Windows > Live Automation
+  panel and its copy buttons, the same without the editor, and `doctor`.
+- [Troubleshooting](docs/troubleshooting.md): `doctor`, `doctor --bundle`, the logs and where
+  they are, the refusals you are most likely to meet.
+- [Uninstall, disable and roll back](docs/uninstall-and-rollback.md): what is left behind, and
+  how to return to the previous release.
+- [Schema compatibility](docs/compatibility.md): the versions this build reads and refuses.
+- [Known limits](docs/known-limits.md) and the [changelog](CHANGELOG.md), which lists the
+  differences from earlier builds.
+- [Third-party programs](#third-party-programs): FFmpeg, the LZO helpers and the licence
+  notices.
+
 ## Quick start
 
-1. Install Node.js 22 (22.12 or later), GroundZero, and this adapter from the same
-   build as GroundZero.
+1. Install GroundZero from its release archive ([Install](docs/install.md)). The archive
+   carries this adapter and the Node.js that runs it, so nothing else is needed; the
+   `/opt/groundzero-mcp/dist/cli.js` below stands for the adapter inside the application
+   (`GroundZero.app/Contents/Resources/mcp/dist/cli.js` on macOS). To work from a source
+   checkout instead, install Node.js 22 (22.12 or later) and this adapter from the same build
+   as GroundZero.
 2. Check the setup:
 
    ```sh
@@ -3994,7 +4014,7 @@ have no verified helper containment.
 
 ## Live editor sessions
 
-The simplest way: in the editor, open **Window > Live Automation**, choose Inspect only
+The simplest way: in the editor, open **Windows > Live Automation**, choose Inspect only
 or Edit, add the folders the agent may open and save, and press **Connect**. Live
 automation is off at every launch until you do. The panel shows the attached clients
 (with a Revoke button each), the agent's steps and whether each is still in the
@@ -4333,12 +4353,16 @@ does not interrupt it, and no live tool cancels one. Only work still queued can 
 A call that is waiting for the GUI thread is refused when its client disconnects
 (`gui_busy`), when the grant is revoked or stopped (`gui_busy`) and after 2 seconds
 (`deadline_exceeded`), and it never runs later; read `live.receipt` for its outcome. An edit
-that fails after the editor began changing the scene is not rolled back either. The error is
-`partially_applied` (`details.cause_code` names the failure, its `outcome` is `unknown`),
-live writes stop until the session is restarted, and its `history` says whether a step
-was added: a compound edit's native steps are kept as the one step the person's Undo
-reverses together (`entries_added` 1), and with `entries_added` 0 the changes made so far
-stay in the scene without a step of their own, so inspect the document before going on.
+that fails after the editor began changing the scene is undone with the edit's own inverse
+when the edit has built one: the error is the failure's own, its `details` carry `restored`
+true, the scene and its history are as they were and live writes stay on. Which edits have an
+inverse is not part of the contract; read `restored`. An edit that could not be undone
+(`restored` false, or none built) is not rolled back. The error is `partially_applied`
+(`details.cause_code` names the failure, its `outcome` is `unknown`), live writes stop until
+the session is restarted, and its `history` says whether a step was added: a compound edit's
+native steps are kept as the one step the person's Undo reverses together (`entries_added` 1),
+and with `entries_added` 0 the changes made so far stay in the scene without a step of their
+own, so inspect the document before going on.
 
 ## Tool index
 
@@ -4498,6 +4522,29 @@ the adapter and the live editor bridge add the rest.
   `live.session.get`, `live.session.set`, `live.status`, `live.vector.fill`,
   `live.vector.group.create`, `live.vector.group.remove`, `live.vector.order.move`
 <!-- tool-index:end -->
+
+## Third-party programs
+
+The release archives carry `NOTICES`, the licence of the application and of every third-party
+component with its text, and `sbom.json`, a CycloneDX 1.5 bill of materials
+(`GroundZero.app/Contents/Resources` on macOS, the application folder on Windows). Two
+programs are separate GPL programs that GroundZero starts as processes, not libraries linked
+into it, and `NOTICES` says where to get the exact source of each:
+
+- **FFmpeg** is not in the archive. You install it and name it: the editor's Preferences
+  (FFmpeg Path), or `--media-tools DIR` for MCP, which runs only the `ffmpeg` and `ffprobe`
+  of that folder. Its licence is the one of the build you install (the FFmpeg project builds
+  it under the LGPL or the GPL); take the program and its source from the same place, for
+  example from the project's own site, <https://ffmpeg.org/>.
+- **The LZO helpers**, `lzocompress` and `lzodecompress`, are in the archive next to the
+  editor's executable. They are programs under the GPL version 2 or later, built from
+  `thirdparty/lzo/driver` and the LZO 2.03 library in `thirdparty/lzo/2.03` of this
+  repository (the licence is in `thirdparty/lzo/2.03/COPYING`); the library's upstream is
+  <https://www.oberhumer.com/opensource/lzo/>. The editor starts them to compress and
+  decompress raster data and talks to them through their standard input and output.
+
+Qt Virtual Keyboard, which Qt offers only under the GPL version 3 or a commercial licence,
+is not shipped.
 
 ## Repository checks
 
