@@ -1,5 +1,6 @@
 // The person's session in the editor: frame, selection, current objects,
-// onion skin and open panels (W4 live core, item 15). This is the one live
+// onion skin, open panels and the Reference panel's view (W4 live core, item
+// 15; the Reference panel lifts D-SS-11 for live sessions). This is the one live
 // file that reads and sets the editor's current context (R-X1 to R-X3); no
 // creative edit reads it. A set never touches the document: it adds no
 // history entry, does not dirty the scene and keeps the document fingerprint.
@@ -13,6 +14,7 @@
 #include "keyframeselection.h"
 #include "floatingpanelcommand.h"
 #include "pane.h"
+#include "referencepanel.h"
 #include "sceneviewer.h"
 #include "tools/strokeselection.h"
 #include "tstroke.h"
@@ -44,8 +46,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMainWindow>
+#include <QSet>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <set>
 #include <typeinfo>
@@ -197,6 +201,44 @@ QJsonArray openPanels() {
   return result;
 }
 
+TPanel* openPanel(const QString& type) {
+  if (QMainWindow* window = app()->getMainWindow())
+    for (TPanel* panel : window->findChildren<TPanel*>())
+      if (panel->isVisible() &&
+          QString::fromStdString(panel->getPanelType()) == type)
+        return panel;
+  return nullptr;
+}
+
+// The Reference panel the person has open, or none.
+ReferencePanel* referencePanel() {
+  TPanel* panel = openPanel("ReferencePanel");
+  return panel ? dynamic_cast<ReferencePanel*>(panel->widget()) : nullptr;
+}
+
+QJsonObject referenceViewJson(const ReferenceViewState& view) {
+  return {{"fit", view.autoFit},
+          {"zoom", view.zoom},
+          {"pan", QJsonObject{{"x", view.pan.x()}, {"y", view.pan.y()}}},
+          {"rotation_degrees", view.rotation * 90},
+          {"flip_horizontal", view.flipH},
+          {"flip_vertical", view.flipV}};
+}
+
+// The Reference panel's shown image and view: the panel's pan, zoom, rotation
+// and flip are user-environment state the detached worker cannot reach.
+QJsonObject referencePanelJson() {
+  ReferencePanel* panel = referencePanel();
+  if (!panel || !panel->hasImage())
+    return {{"open", panel != nullptr},
+            {"image", QJsonValue()},
+            {"view", QJsonValue()}};
+  return {{"open", true},
+          {"image", QJsonObject{{"name", panel->currentFileName().left(255)},
+                                {"layer_id", panel->currentLayerId()}}},
+          {"view", referenceViewJson(panel->viewState())}};
+}
+
 QString sessionToken(SceneState& state, const QJsonObject& view) {
   QJsonObject covered = view;
   covered.insert("instance_id", instanceOf(state));
@@ -220,7 +262,8 @@ QJsonObject observe(SceneState& state) {
        QJsonObject{
            {"enabled",
             app()->getCurrentOnionSkin()->getOnionSkinMask().isEnabled()}}},
-      {"panels", openPanels()}};
+      {"panels", openPanels()},
+      {"reference_panel", referencePanelJson()}};
   view.insert("session_token", sessionToken(state, view));
   view.insert("scene_epoch", QString::number(epochOf(state)));
   return view;
@@ -337,12 +380,12 @@ std::function<void()> selectionChange(SceneState& state,
 }
 
 void requireSessionFields(const QJsonObject& params) {
-  for (const char* key :
-       {"frame", "selection", "onion_skin", "panels", "viewer_fit"})
+  for (const char* key : {"frame", "selection", "onion_skin", "panels",
+                          "viewer_fit", "reference_panel"})
     if (params.contains(key)) return;
   throw Error("invalid_params",
-              "Give at least one of frame, selection, onion_skin, panels or "
-              "viewer_fit.");
+              "Give at least one of frame, selection, onion_skin, panels, "
+              "viewer_fit or reference_panel.");
 }
 
 // Presentation actions (S2, D-LC-19): onion skin, panels and viewer fit.
@@ -356,15 +399,6 @@ std::function<void()> onionChange(const QJsonObject& onion) {
     handle->setOnionSkinMask(mask);
     handle->notifyOnionSkinMaskChanged();
   };
-}
-
-TPanel* openPanel(const QString& type) {
-  if (QMainWindow* window = app()->getMainWindow())
-    for (TPanel* panel : window->findChildren<TPanel*>())
-      if (panel->isVisible() &&
-          QString::fromStdString(panel->getPanelType()) == type)
-        return panel;
-  return nullptr;
 }
 
 std::function<void()> panelsChange(const QJsonObject& panels) {
@@ -387,6 +421,98 @@ std::function<void()> panelsChange(const QJsonObject& panels) {
       OpenFloatingPanel::getOrOpenFloatingPanel(type.toStdString());
     if (TPanel* panel = raise.isEmpty() ? nullptr : openPanel(raise))
       panel->raise();
+  };
+}
+
+double finiteNumber(const QJsonValue& value, const char* name, double low,
+                    double high) {
+  const double number = value.toDouble(std::nan(""));
+  if (!value.isDouble() || !(number >= low && number <= high))
+    throw Error("invalid_params",
+                QString("reference_panel.%1 is outside its range.").arg(name),
+                {{"field", name}, {"minimum", low}, {"maximum", high}});
+  return number;
+}
+
+bool booleanField(const QJsonValue& value, const char* name) {
+  if (!value.isBool())
+    throw Error("invalid_params",
+                QString("reference_panel.%1 is true or false.").arg(name),
+                {{"field", name}});
+  return value.toBool();
+}
+
+// The Reference panel's view after the request: given fields replace the
+// current ones; zoom or pan stop the panel fitting the image to its size, and
+// fit makes it fit again.
+ReferenceViewState requestedReferenceView(const ReferenceViewState& current,
+                                          const QJsonObject& request) {
+  ReferenceViewState view = current;
+  const bool placed = request.contains("zoom") || request.contains("pan");
+  if (request.contains("fit") && placed)
+    throw Error("invalid_params",
+                "reference_panel.fit refits the image; it cannot be given "
+                "with zoom or pan.");
+  if (request.contains("zoom"))
+    view.zoom = finiteNumber(request.value("zoom"), "zoom", 0.01, 64);
+  if (request.contains("pan")) {
+    const QJsonObject pan = request.value("pan").toObject();
+    view.pan = QPointF(finiteNumber(pan.value("x"), "pan.x", -1e6, 1e6),
+                       finiteNumber(pan.value("y"), "pan.y", -1e6, 1e6));
+  }
+  if (request.contains("rotation_degrees")) {
+    const double degrees =
+        finiteNumber(request.value("rotation_degrees"), "rotation_degrees", 0,
+                     270);
+    if (std::fmod(degrees, 90.0) != 0.0)
+      throw Error("invalid_params",
+                  "reference_panel.rotation_degrees is 0, 90, 180 or 270.",
+                  {{"field", "rotation_degrees"}});
+    view.rotation = int(degrees / 90.0);
+  }
+  if (request.contains("flip_horizontal"))
+    view.flipH = booleanField(request.value("flip_horizontal"),
+                              "flip_horizontal");
+  if (request.contains("flip_vertical"))
+    view.flipV = booleanField(request.value("flip_vertical"), "flip_vertical");
+  if (request.contains("fit") && booleanField(request.value("fit"), "fit"))
+    view.autoFit = true;
+  else if (placed)
+    view.autoFit = false;
+  return view;
+}
+
+// The Reference panel's view as a request says, checked before any change.
+std::function<void()> referencePanelChange(const QJsonObject& request) {
+  static const QSet<QString> known{"zoom",           "pan",
+                                   "rotation_degrees", "flip_horizontal",
+                                   "flip_vertical",  "fit"};
+  if (request.isEmpty())
+    throw Error("invalid_params",
+                "reference_panel gives at least one of zoom, pan, "
+                "rotation_degrees, flip_horizontal, flip_vertical or fit.");
+  for (const QString& key : request.keys())
+    if (!known.contains(key))
+      throw Error("invalid_params",
+                  "reference_panel does not take that field.",
+                  {{"field", key.left(64)}});
+  ReferencePanel* panel = referencePanel();
+  if (!panel)
+    throw Error("unsupported_target",
+                "The Reference panel is not open; open it with panels.open "
+                "ReferencePanel.");
+  if (!panel->hasImage())
+    throw Error("unsupported_target", "The Reference panel shows no image.");
+  const ReferenceViewState view =
+      requestedReferenceView(panel->viewState(), request);
+  return [panel, view]() {
+    if (!panel->setViewState(view))
+      throw Error("unsupported_target", "The Reference panel shows no image.");
+    const ReferenceViewState applied = panel->viewState();
+    if (applied.rotation != view.rotation || applied.flipH != view.flipH ||
+        applied.flipV != view.flipV || applied.autoFit != view.autoFit)
+      throw Error("native_error",
+                  "The Reference panel did not take the requested view.");
   };
 }
 
@@ -417,6 +543,10 @@ std::vector<std::pair<QString, std::function<void()>>> sessionChanges(
                          panelsChange(params.value("panels").toObject()));
   if (params.value("viewer_fit").toBool())
     changes.emplace_back("viewer_fit", fitChange());
+  if (params.contains("reference_panel"))
+    changes.emplace_back(
+        "reference_panel",
+        referencePanelChange(params.value("reference_panel").toObject()));
   return changes;
 }
 

@@ -318,6 +318,7 @@ QJsonObject metaFileSummary(const TFilePath& input) {
 QJsonObject summarize(Context& context, const QString& kind) {
   if (kind.startsWith("image_decode:"))
     return intakeDecodeSummary(context, kind.mid(13));
+  if (kind == "psd_layers") return intakePsdLayersSummary(context);
   if (kind.startsWith("brush_preset:"))
     return brushPresetSummary(context, kind.mid(13));
   if (kind.startsWith("brush_preset_edit:"))

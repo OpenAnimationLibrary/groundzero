@@ -1304,7 +1304,7 @@ warnings, so the helper first decodes each JPEG again with the application's tur
 stopping at the first warning: a damaged entropy stream ("Corrupt JPEG data", "Premature
 end of data segment") is refused as `invalid_asset` with the reason `corrupt_data`.
 
-- `intake.preflight` reads headers only, never decodes and changes nothing. Each file
+- `intake.preflight` reads headers, decodes no pixels and changes nothing. Each file
   row gives its format from the file's signature (PNG, JPEG, TIFF, GIF, BMP, WebP, PSD,
   OpenEXR, SVG, MP4 and others by name), size, sample depth, pixel format, alpha
   (`channel`, `transparency_chunk` or `none`), DPI (`pHYs`, TIFF resolution, JFIF density,
@@ -1314,7 +1314,14 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   size and DPI, alpha count), the frame-rate handling (images carry no rate; one source
   frame is one row at the scene's rate), the destination name's collision, whether a link
   is possible, `execution` (`inline` or `job`), the blockers and a `plan_digest`. Rows are
-  paged with `offset` and `limit` (default 64).
+  paged with `offset` and `limit` (default 64). A PSD row also carries `psd`: its layer
+  table, read by the contained decoder from a private copy (at most eight PSD files a call;
+  the others say `reason: probe_limit`), with each layer's `id`, `name`, bounds (`left`,
+  `top`, `width`, `height`), `opacity` (0 to 255) and `visible`, topmost first and at most
+  256, as the editor's Reference panel lists them. A PSD the decoder cannot read is
+  `invalid_asset`. `psd_layer` is checked against the table: a layer the file lacks is a
+  blocker `psd_layer_missing`, and `psd_layer` with a file that is not a PSD is
+  `psd_layer_not_psd`.
 - `intake.import` makes one RGBA8 level. Every choice the editor asks in a dialog is an
   argument: `storage` (`copy` writes a byte-identical private copy of each file and
   returns the manifest of copies with their SHA-256; `link` copies nothing and keeps the
@@ -1339,6 +1346,18 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   Passing the preflight's `plan_digest`
   refuses the import with `source_changed` when a file changed since. Nothing is ever
   overwritten.
+- A PSD (8 or 16 bit greyscale or RGB; CMYK, indexed, bitmap and 32-bit files and the large
+  document format are `unsupported_format` with reason `psd_color_mode`, `psd_depth` or
+  `psb_large_document`) imports through the contained decoder, always as a job, and shows
+  its merged image, or with `psd_layer` the layer of that id as the layer is drawn on the
+  canvas, transparent elsewhere. A layer's own opacity, visibility and blend mode are
+  reported by the preflight and not applied. The private copy is the decoded PNG, not the
+  PSD, so a package carries pixels and no PSD parser is needed to reopen it; the record keeps
+  the PSD's size and SHA-256 as the source's, and `psd_layer`. A PSD has no density, so
+  `dpi_policy` is `value`. `straight_alpha_premultiplied` and, for a layer,
+  `psd_layer_on_canvas` join the conversion steps. `on_existing: reuse_identical` treats a
+  different `psd_layer` as a difference, and `intake.refresh` decodes the same layer again.
+  `storage: link` is refused for a PSD (`psd_requires_copy`).
 - `exposure: reference_column` makes the level's column a reference: native preview off,
   camera stand on, so it shows in the viewer and never renders. It needs `reference_opacity`
   (0 to 255, the native camera-stand opacity byte) and `frame_count` (1 to 100,000 frames
@@ -1348,7 +1367,9 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   `exposure` gives `kind`, `opacity`, `preview_visible` and `camstand_visible`. Which member
   shows, the span, opacity, lock, viewer visibility and placement are the ordinary
   `cells.*`, `column.update` and `object.*` tools; `reference.list` reads them back. Text,
-  layout, groups and pan, zoom, rotate and flip of a board stay in PureRef.
+  layout and groups of a board stay in PureRef; the pan, zoom, rotation and flip of the
+  editor's Reference panel are live session state (`live.session.get` and
+  `live.session.set`, `reference_panel`), not reachable from the detached worker.
 - `source_kind: pureref_snapshot` reads a folder the editor's PureRef import saved:
   `source_directory` holds `manifest.json` (version 1, at most 16 MiB; `generation` named
   `import-<letters or digits>`, `includeImages`, and `items` of 1 to 4096 `{file, label}`
@@ -2065,11 +2086,13 @@ flag: always true), the first and last frame and cell count, the runs of cells i
 (`shown`: frame range, level and drawing; 64 at most), and for each level it shows the
 level's intake record (`recorded`, `storage`, `source_kind`, `source_directory` and up to 64
 `members` with their SHA-256 and label). It states `scope: scene`,
-`user_profile_reference_panel: not_accessible_from_worker`,
+`user_profile_reference_panel: not_accessible_from_worker` (the editor Reference panel's
+view is not reachable here),
 `board_editing: external_pureref_only`, the `view_operations` that change a reference
 (`cells.set` for the member, `cells.*` for the span, `column.update` for opacity, viewer
-visibility and lock, `object.*` for placement) and `external_only` (text, layout, groups,
-board editing, pan, zoom, rotate and flip). There is no registry: `column.update` turning
+visibility and lock, `object.*` for placement, and `panel_view`: `live.session.set` for the
+Reference panel's pan, zoom, rotation and flip, live only) and `external_only` (text,
+layout, groups and board editing). There is no registry: `column.update` turning
 preview on makes the column ordinary artwork and `reference.list` stops listing it.
 
 `level.remove` takes the plan's per-level `removal_digest` (optional): it is recomputed for
@@ -4236,10 +4259,20 @@ drawing write is `gui_busy` (`pointer_held`, `drawing_compute`). Results over th
 `shared-library`, since their detached tools are in core and core takes no new tools.
 
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
-left the scene are counted as `gone`), current column, object, FX and level, onion skin
-and open panels, with a `session_token`. `live.session.set` sets the frame, a `none`,
-`cells` or `columns` selection, the onion skin, open or raised panels, or a viewer fit only if the person changed nothing since that token
-(`session_changed` otherwise). It never touches the document: no history step, no
+left the scene are counted as `gone`), current column, object, FX and level, onion skin,
+open panels and the Reference panel, with a `session_token`. `reference_panel` gives
+`open`, the shown `image` (`name`, the file name only, and `layer_id`, 0 for a flattened
+image) and its `view`: `fit` (the panel fits the image to its size until a zoom or pan is
+set), `zoom`, `pan` (`x`, `y` in panel pixels from the centre), `rotation_degrees`,
+`flip_horizontal` and `flip_vertical`; `image` and `view` are null while the panel is
+closed or empty. `live.session.set` sets the frame, a `none`, `cells` or `columns`
+selection, the onion skin, open or raised panels, a viewer fit, or the open Reference
+panel's view (`reference_panel`: any of `zoom` 0.01 to 64, `pan`, `rotation_degrees` 0, 90,
+180 or 270, the two flips, or `fit: true`; `fit` is not given with `zoom` or `pan`) only if
+the person changed nothing since that token (`session_changed` otherwise). A closed panel
+or one with no image is `unsupported_target`, a value out of range is `invalid_params` and
+nothing changes. The panel keeps the view with the image in the person's user settings,
+as when they set it by hand. It never touches the document: no history step, no
 dirty flag, the same fingerprint. No other live tool reads or sets the selection,
 frame or clipboard.
 

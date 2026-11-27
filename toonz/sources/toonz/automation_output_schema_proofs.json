@@ -2976,13 +2976,16 @@
       "files",
       "frame_rate",
       "generation",
+      "id",
       "importable",
       "include_images",
       "inline_limits",
+      "left",
       "link_available",
       "manifest_sha256",
       "next_offset",
       "offset",
+      "opacity",
       "plan_digest",
       "revision",
       "selection",
@@ -2990,7 +2993,9 @@
       "snapshot",
       "source_directory",
       "source_kind",
-      "summary"
+      "summary",
+      "top",
+      "visible"
     ]
   },
   "intake.provenance": {

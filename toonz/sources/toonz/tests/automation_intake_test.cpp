@@ -227,6 +227,65 @@ void testSignatures() {
             std::string("signature of ") + test.format);
 }
 
+QByteArray bigEndian16(quint16 value) {
+  QByteArray bytes(2, '\0');
+  bytes[0] = char(value >> 8);
+  bytes[1] = char(value & 0xff);
+  return bytes;
+}
+
+// The 26 bytes the PSD specification fixes at the start of every file.
+QByteArray psdHeader(int version, int channels, int rows, int cols, int depth,
+                     int mode) {
+  return QByteArray("8BPS") + bigEndian16(quint16(version)) +
+         QByteArray(6, '\0') + bigEndian16(quint16(channels)) +
+         bigEndian(quint32(rows)) + bigEndian(quint32(cols)) +
+         bigEndian16(quint16(depth)) + bigEndian16(quint16(mode));
+}
+
+// A PSD is read from its fixed header alone: pixel layout, alpha and what the
+// native reader cannot decode are named without parsing the layer table.
+void testPsdHeaders() {
+  const ImageHeader rgba =
+      readImageHeader(psdHeader(1, 4, 6, 8, 8, 3), "a.psd");
+  require(rgba.valid && rgba.unsupported.isEmpty(), "an RGBA PSD is valid");
+  require(rgba.width == 8 && rgba.height == 6 && rgba.bitDepth == 8,
+          "the PSD size and depth are the header's");
+  require(rgba.pixelFormat() == "rgba8" && rgba.alpha == "channel",
+          "four channels of an RGB PSD are RGBA");
+  require(!rgba.dpiKnown, "a PSD header carries no density");
+  const ImageHeader deep =
+      readImageHeader(psdHeader(1, 3, 6, 8, 16, 3), "a.psd");
+  require(deep.pixelFormat() == "rgb16" && deep.alpha == "none",
+          "three 16-bit channels are rgb16 without alpha");
+  const ImageHeader grey =
+      readImageHeader(psdHeader(1, 2, 6, 8, 8, 1), "a.psd");
+  require(grey.pixelFormat() == "grey_alpha8", "greyscale with alpha");
+  const struct {
+    QByteArray head;
+    const char* unsupported;
+  } refused[] = {{psdHeader(2, 3, 6, 8, 8, 3), "psb_large_document"},
+                 {psdHeader(1, 4, 6, 8, 8, 4), "psd_color_mode"},
+                 {psdHeader(1, 3, 6, 8, 8, 2), "psd_color_mode"},
+                 {psdHeader(1, 3, 6, 8, 32, 3), "psd_depth"},
+                 {psdHeader(1, 1, 6, 8, 1, 0), "psd_color_mode"}};
+  for (const auto& test : refused) {
+    const ImageHeader header = readImageHeader(test.head, "a.psd");
+    require(header.valid && header.unsupported == test.unsupported,
+            std::string("a PSD is refused as ") + test.unsupported);
+  }
+  const QByteArray broken[] = {
+      QByteArray("8BPS\0\1\0\0", 8), psdHeader(3, 3, 6, 8, 8, 3),
+      psdHeader(1, 0, 6, 8, 8, 3),   psdHeader(1, 3, 0, 8, 8, 3),
+      psdHeader(1, 3, 6, 8, 7, 3),   psdHeader(1, 3, 6, 8, 8, 12)};
+  for (const QByteArray& head : broken)
+    require(!readImageHeader(head, "a.psd").valid,
+            "a malformed PSD header is not valid");
+  require(storedExtension("psd") == "png" && decoderExtension("psd") == "psd" &&
+              storedExtension("tiff") == "tif",
+          "a PSD is kept as a PNG copy; every other format keeps its own");
+}
+
 void testSequenceNames() {
   require(parseSequenceName("shot.0007.png", "shot", "png").number == 7,
           "padded frame");
@@ -308,6 +367,7 @@ void runAutomationIntakeTests(Context&) {
   testMalformedHeaders();
   testSignatures();
   testOtherHeaderReaders();
+  testPsdHeaders();
   testSequenceNames();
   testNativeSequencePath();
   testSvgWriter();

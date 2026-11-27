@@ -1,9 +1,13 @@
 #include "tests/mcp_live_session_test.h"
 
+#include <QDir>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMetaObject>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -13,6 +17,7 @@
 #include "cellselection.h"
 #include "mainwindow.h"
 #include "pane.h"
+#include "referencepanel.h"
 #include "toonz/onionskinmask.h"
 #include "toonz/tonionskinmaskhandle.h"
 #include "tapp.h"
@@ -471,6 +476,104 @@ void presentationAndRoomsKeepDocument() {
             .toStdString());
 }
 
+ReferencePanel* referencePanel() {
+  for (TPanel* panel :
+       TApp::instance()->getMainWindow()->findChildren<TPanel*>())
+    if (panel->getPanelType() == "ReferencePanel")
+      if (auto* reference = dynamic_cast<ReferencePanel*>(panel->widget()))
+        return reference;
+  return nullptr;
+}
+
+QJsonObject referenceSession(Session& session) {
+  return session.get().value("reference_panel").toObject();
+}
+
+// The Reference panel's pan, zoom, rotation and flip are session state, lifting
+// D-SS-11 for live sessions: read with the image the panel shows, set only
+// after every field is checked, kept with the image, and never the document.
+void referencePanelView() {
+  Session session;
+  const Document before = session.document();
+  session.set(token(session),
+              {{"panels", QJsonObject{{"open", QJsonArray{"ReferencePanel"}}}}});
+  ReferencePanel* panel = referencePanel();
+  require(panel && referenceSession(session).value("open").toBool(),
+          "live.session.set did not open the Reference panel");
+  while (panel->hasImage())
+    QMetaObject::invokeMethod(panel, "onRemoveImage", Qt::DirectConnection);
+  require(referenceSession(session).value("image").isNull() &&
+              referenceSession(session).value("view").isNull(),
+          "an empty Reference panel reported an image");
+  require(session.refused(token(session),
+                          {{"reference_panel", QJsonObject{{"zoom", 2}}}}) ==
+              "unsupported_target",
+          "A view set on a panel without an image was not refused");
+  QTemporaryDir folder;
+  require(folder.isValid(), "no temporary folder");
+  const QString path = QDir(folder.path()).filePath("reference.png");
+  QImage image(40, 30, QImage::Format_ARGB32);
+  image.fill(Qt::red);
+  require(image.save(path, "PNG") && panel->loadImage(path),
+          "the Reference panel did not load an image");
+  QJsonObject shown = referenceSession(session);
+  require(shown.value("image").toObject().value("name") == "reference.png" &&
+              shown.value("image").toObject().value("layer_id") == 0 &&
+              shown.value("view").toObject().value("fit").toBool(),
+          "the Reference panel's image or fit state was not read");
+  session.set(token(session),
+              {{"reference_panel",
+                QJsonObject{{"zoom", 2.5},
+                            {"pan", QJsonObject{{"x", 10}, {"y", -4}}},
+                            {"rotation_degrees", 90},
+                            {"flip_horizontal", true}}}});
+  const QJsonObject view = referenceSession(session).value("view").toObject();
+  const QJsonObject pan  = view.value("pan").toObject();
+  require(!view.value("fit").toBool() && view.value("zoom") == 2.5 &&
+              pan.value("x") == 10 && pan.value("y") == -4 &&
+              view.value("rotation_degrees") == 90 &&
+              view.value("flip_horizontal").toBool() &&
+              !view.value("flip_vertical").toBool(),
+          "the Reference panel did not take the view");
+  const ReferenceViewState state = panel->viewState();
+  require(state.zoom == 2.5 && state.rotation == 1 && state.flipH &&
+              !state.autoFit && state.pan == QPointF(10, -4),
+          "the panel's own state differs from what was read");
+  session.set(token(session),
+              {{"reference_panel", QJsonObject{{"flip_horizontal", false}}}});
+  require(!panel->viewState().flipH && panel->viewState().zoom == 2.5,
+          "a flip alone changed more than the flip");
+  for (const QJsonObject& request :
+       {QJsonObject{{"zoom", 100}}, QJsonObject{{"zoom", 0}},
+        QJsonObject{{"rotation_degrees", 45}},
+        QJsonObject{{"pan", QJsonObject{{"x", 1}}}},
+        QJsonObject{{"flip_vertical", "yes"}}, QJsonObject{{"depth", 3}},
+        QJsonObject{{"fit", true}, {"zoom", 1}}, QJsonObject()})
+    require(session.refused(token(session), {{"reference_panel", request}}) ==
+                "invalid_params",
+            "a bad Reference panel request was not refused");
+  require(panel->viewState().zoom == 2.5 && panel->viewState().rotation == 1,
+          "a refused request changed the view");
+  const QString stale = token(session);
+  ReferenceViewState moved = panel->viewState();
+  moved.pan                = QPointF(1, 1);
+  require(panel->setViewState(moved), "the panel did not take a pan");
+  require(session.refused(stale,
+                          {{"reference_panel", QJsonObject{{"zoom", 3}}}}) ==
+              "session_changed",
+          "a pan the person made after the read was not detected");
+  session.set(token(session),
+              {{"reference_panel", QJsonObject{{"fit", true}}}});
+  require(panel->viewState().autoFit &&
+              referenceSession(session).value("view").toObject().value("fit")
+                  .toBool(),
+          "fit did not refit the image");
+  while (panel->hasImage())
+    QMetaObject::invokeMethod(panel, "onRemoveImage", Qt::DirectConnection);
+  require(session.document() == before,
+          "a Reference panel view change touched the document");
+}
+
 }  // namespace
 
 namespace {
@@ -502,6 +605,7 @@ void runNativeLiveSessionTests() {
   named("editorContextHelpers", editorContextHelpers);
   named("deletedMemberNotActionable", deletedMemberNotActionable);
   named("presentationAndRoomsKeepDocument", presentationAndRoomsKeepDocument);
+  named("referencePanelView", referencePanelView);
   TApp::instance()->getCurrentSelection()->setSelection(nullptr);
   TApp::instance()->getCurrentFrame()->setFrame(0);
 }

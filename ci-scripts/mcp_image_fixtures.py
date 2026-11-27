@@ -10,6 +10,8 @@ from __future__ import annotations
 import struct
 import subprocess
 import zlib
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from mcp_png import SIGNATURE
@@ -117,6 +119,76 @@ def tga(*, alpha: bool = True) -> bytes:
         for red, green, blue, opacity in row:
             pixels.extend(bytes([blue, green, red]) + (bytes([opacity]) if alpha else b""))
     return header + pixels
+
+
+@dataclass(frozen=True)
+class PsdLayer:
+    """One solid-colour layer of a PSD: bounds on the canvas and a straight-alpha colour."""
+
+    name: str
+    left: int
+    top: int
+    width: int
+    height: int
+    colour: Pixel
+    opacity: int = 255
+    visible: bool = True
+
+
+def _psd_sample(value: int, depth: int) -> bytes:
+    return bytes([value]) if depth == 8 else struct.pack(">H", value * 257)
+
+
+def _psd_layer(layer: PsdLayer, depth: int) -> tuple[bytes, bytes]:
+    """Return the layer record and its channel data: transparency, then red, green, blue."""
+    red, green, blue, alpha = layer.colour
+    count = layer.width * layer.height
+    planes = [(-1, alpha), (0, red), (1, green), (2, blue)]
+    data = [b"\x00\x00" + _psd_sample(value, depth) * count for _, value in planes]
+    name = layer.name.encode("latin-1")
+    pascal = bytes([len(name)]) + name
+    pascal += bytes(-len(pascal) % 4)
+    extra = struct.pack(">II", 0, 0) + pascal
+    record = struct.pack(
+        ">iiiiH", layer.top, layer.left, layer.top + layer.height, layer.left + layer.width, 4
+    )
+    for (identifier, _), channel in zip(planes, data, strict=True):
+        record += struct.pack(">hI", identifier, len(channel))
+    record += b"8BIM" + b"norm" + bytes([layer.opacity, 0, 0 if layer.visible else 2, 0])
+    return record + struct.pack(">I", len(extra)) + extra, b"".join(data)
+
+
+def psd(
+    width: int = WIDTH,
+    height: int = HEIGHT,
+    *,
+    layers: tuple[PsdLayer, ...] = (),
+    merged: Callable[[int, int], Pixel] | None = None,
+    depth: int = 8,
+    alpha: bool = True,
+    mode: int = 3,
+    version: int = 1,
+) -> bytes:
+    """An uncompressed RGB PSD: its layers (bottom first) and a merged image, row 0 on top.
+
+    The merged image carries alpha only when the file has layers, because the format stores
+    that flag in the sign of the layer count. `merged` defaults to the shared pixel pattern.
+    """
+    channels = 4 if alpha else 3
+    pixel = merged or (lambda x, y: pattern(x, y, alpha=alpha))
+    header = b"8BPS" + struct.pack(">H", version) + bytes(6)
+    header += struct.pack(">HIIHH", channels, height, width, depth, mode)
+    records = [_psd_layer(layer, depth) for layer in layers]
+    table = b"".join(record for record, _ in records) + b"".join(data for _, data in records)
+    table = struct.pack(">h", -len(layers) if alpha else len(layers)) + table
+    table += bytes(len(table) % 2)
+    info = struct.pack(">I", len(table)) + table + struct.pack(">I", 0) if layers else b""
+    image = struct.pack(">H", 0)
+    for channel in range(channels):
+        for y in range(height):
+            for x in range(width):
+                image += _psd_sample(pixel(x, y)[channel], depth)
+    return header + struct.pack(">I", 0) * 2 + struct.pack(">I", len(info)) + info + image
 
 
 def jpeg(ffmpeg: Path, directory: Path, size: int = 16, *, detailed: bool = False) -> bytes:

@@ -207,7 +207,7 @@ void requireLevelShape(const IntakeSource& source, const QString& extension,
   for (const Member& member : members) {
     if (member.fate == Fate::Absent) continue;
     const ImageHeader& header = member.current.header;
-    if (decoderExtension(header.format) != extension)
+    if (storedExtension(header.format) != extension)
       throw Error("invalid_params",
                   "A refreshed file has another format than the level's.",
                   {{"reason", "mixed_formats"}, {"name", member.current.name}});
@@ -332,10 +332,15 @@ QJsonArray publishFiles(const std::vector<Member>& members,
                     "Cannot place a private copy in the level store.",
                     {{"drawing_id", drawingId(TFrameId(member.number))}});
       placed.append(target);
-      const QJsonObject row = needsStaging(member)
-                                  ? QJsonObject{{"bytes", double(member.copy.bytes)},
-                                                {"sha256", member.copy.sha256}}
-                                  : member.recorded;
+      // A PSD's recorded row keeps its source digests and, apart, its copy's.
+      QJsonObject row = member.recorded;
+      if (row.contains("copy_sha256")) {
+        row.insert("bytes", row.value("copy_bytes"));
+        row.insert("sha256", row.value("copy_sha256"));
+      }
+      if (needsStaging(member))
+        row = QJsonObject{{"bytes", double(member.copy.copyBytes)},
+                          {"sha256", member.copy.copySha256}};
       copies.append(QJsonObject{
           {"drawing_id", drawingId(TFrameId(member.number))},
           {"source_name", needsStaging(member)

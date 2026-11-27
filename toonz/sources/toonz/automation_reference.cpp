@@ -160,7 +160,8 @@ QJsonObject viewOperations() {
           {"opacity", "column.update"},
           {"viewer_visibility", "column.update"},
           {"lock", "column.update"},
-          {"placement", "object.*"}};
+          {"placement", "object.*"},
+          {"panel_view", "live.session.set"}};
 }
 
 QJsonValue listReferences(Context& context, const QJsonObject& params) {
@@ -198,8 +199,7 @@ QJsonValue listReferences(Context& context, const QJsonObject& params) {
       {"board_editing", "external_pureref_only"},
       {"view_operations", viewOperations()},
       {"external_only",
-       QJsonArray{"text", "layout", "groups", "board_editing",
-                  "pan_zoom_rotate_flip"}}};
+       QJsonArray{"text", "layout", "groups", "board_editing"}}};
 }
 
 }  // namespace

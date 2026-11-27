@@ -338,7 +338,9 @@ def write_inputs(journey: Journey) -> None:
     (journey.inputs / CLEANUP_SCAN).write_bytes(cleanup_page())
     formats = journey.inputs / "formats"
     formats.mkdir()
-    (formats / "layers.png").write_bytes(b"8BPS\x00\x01\x00\x00")
+    # A Photoshop large document (version 2): named as psd and refused, as intake reads PSD only.
+    large = b"8BPS\x00\x02" + bytes(6) + b"\x00\x03\x00\x00\x00\x04\x00\x00\x00\x04\x00\x08\x00\x03"
+    (formats / "layers.png").write_bytes(large)
 
 
 def create_scene(session: Session) -> str:
@@ -1084,7 +1086,7 @@ def unsupported_format(session: Session, journey: Journey, document: str) -> str
     row = report["files"][0]
     require((row["format"], row["status"]) == ("psd", "unsupported_format"), f"{row}")
     require(not report["importable"], "a Photoshop file was called importable")
-    return "format: intake.preflight names layers.png as psd, unsupported_format"
+    return "format: intake.preflight names layers.png as psd (a large document), unsupported_format"
 
 
 def unsupported_style(session: Session, document: str, backdrop: str) -> str:
