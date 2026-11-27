@@ -70,7 +70,7 @@ jobs:
         status=0
         # Run every check, and report each failing one as an annotation with
         # the start of its output, so the failure reads without the full log
-        for check in mcp_census mcp_revision_matrix mcp_schema_keys mcp_schema_required; do
+        for check in mcp_census mcp_revision_matrix mcp_release_matrix mcp_schema_keys mcp_schema_required; do
           output="$RUNNER_TEMP/$check.txt"
           if python3 "ci-scripts/$check.py" > "$output" 2>&1; then
             cat "$output"
