@@ -472,6 +472,15 @@ QString Context::privateDirectory(const QString& name) const {
   return QDir(m_privateRoot).filePath(name);
 }
 QStringList Context::inputRoots() const { return m_inputRoots; }
+void Context::requireDeferredCapacity() const {
+  if (deferredWrites < MaximumDeferredWrites) return;
+  throw Error("resource_limit",
+              "The worker already runs its maximum of publications in the "
+              "background; wait for one to be answered.",
+              {{"limit", "deferred_writes"},
+               {"maximum", MaximumDeferredWrites}});
+}
+
 void Context::markMutationStarted() { m_mutationStarted = true; }
 void Context::resetMutationStarted() {
   m_mutationStarted = false;

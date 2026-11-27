@@ -11831,5 +11831,67 @@
     ]
    }
   ]
+ },
+ {
+  "id": "deferred-publication-copies-on-the-application-thread",
+  "file": "toonz/sources/toonz/automation_root_publish.cpp",
+  "find": "    m_thread = std::thread([this, ready = std::move(ready)]() {\n      try {\n        m_plan.publication->copy();\n      } catch (...) {\n        m_failure = std::current_exception();\n      }\n      ready();\n    });\n",
+  "replace": "    try {\n      m_plan.publication->copy();\n    } catch (...) {\n      m_failure = std::current_exception();\n    }\n    ready();\n",
+  "why": "A save or delivery into an output root copies its files on a thread of its own, so the worker keeps answering other requests while gigabytes are copied (M2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "output_root_save_leaves_the_application_thread_free",
+     "delivery_publish_leaves_the_application_thread_free"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "deferred-write-retry-runs-again",
+  "file": "toonz/sources/toonz/automation_dispatch.cpp",
+  "find": "  if (parked != m_pending.end()) refuseParked(*parked->second, key);\n",
+  "replace": "",
+  "why": "A retry of a write the worker is still carrying out is refused, never run a second time beside the first (M2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "output_root_save_retried_while_copying_is_not_run_again"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTests"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "publication-cancel-is-ignored",
+  "file": "toonz/sources/toonz/automation_root_publish.cpp",
+  "find": "void RootPublication::cancel() { m_state->cancelled.store(true); }\n",
+  "replace": "void RootPublication::cancel() {}\n",
+  "why": "A worker whose input ends stops the copy of a publication under way and removes its staging container instead of leaving it for a later worker (M2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "output_root_save_ended_mid_copy_leaves_no_output",
+     "delivery_ended_mid_copy_leaves_nothing"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFilesTests"
+    ]
+   }
+  ],
+  "native": true
  }
 ]

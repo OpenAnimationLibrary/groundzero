@@ -10,6 +10,7 @@
 #include <QStringList>
 #include <QVector>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -171,6 +172,35 @@ struct Document final {
   TStageObject* object(const QString& id) const;
 };
 
+// A write whose last steps wait for work on a thread of its own, such as the
+// copy of a publication into an output root. The handler snapshots what the
+// work needs on the application thread, hands the work to the context
+// (Context::deferred) and returns; the dispatcher then keeps serving requests
+// and answers this one, with the journal's outcome and the receipt of any
+// write, when the work has ended. Only a write that leaves its document's
+// revision as it was may defer.
+class DeferredWrite {
+public:
+  virtual ~DeferredWrite() = default;
+  // Application thread, once, after the handler returned: begin the work.
+  // `ready` is called once, from any thread, when the work has ended, whatever
+  // its outcome.
+  virtual void start(std::function<void()> ready) = 0;
+  // Application thread, after `ready`: the result the handler would have
+  // returned, or the Error the write fails with. The remaining steps of the
+  // write (a journal registration, the last rename) run here, with the
+  // context as the write left it.
+  virtual QJsonValue finish() = 0;
+  // Any thread: the work stops at its next step; nothing it made stays.
+  virtual void cancel() = 0;
+  // Application thread: cancel, wait for the work to end and remove what it
+  // made. Safe at any time, started or not, and once the write has finished.
+  virtual void abandon() = 0;
+};
+
+// Deferred writes one worker holds at once, each with a thread of its own.
+constexpr int MaximumDeferredWrites = 4;
+
 class Context final {
 public:
   // privateRoot, inside the workspace, holds the worker project and the copies
@@ -256,6 +286,14 @@ public:
   QMap<QString, OutputRootGrant> outputRoots;
   // The private per-process runtime directory inside the workspace.
   QString runtimeDirectory;
+  // Set by a handler that defers its write (DeferredWrite); the dispatcher
+  // takes it right after the handler returns and counts it in deferredWrites
+  // until the write is answered.
+  std::unique_ptr<DeferredWrite> deferred;
+  int deferredWrites = 0;
+  // Refuse with resource_limit while the worker holds its maximum of deferred
+  // writes; a handler that defers calls it before it does any work.
+  void requireDeferredCapacity() const;
   // Set by the dispatcher while a write runs: the effect class of its tool
   // (memory, publication or job) and its operation_id; empty outside a write.
   QString writeClass;

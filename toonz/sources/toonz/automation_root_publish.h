@@ -1,11 +1,18 @@
 #pragma once
 
+#include "automation.h"
+
 #include <QByteArray>
 #include <QJsonObject>
 #include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
+
+#include <exception>
+#include <functional>
+#include <memory>
+#include <thread>
 
 namespace GroundzeroAutomation {
 
@@ -64,6 +71,90 @@ QString publishToRoot(Context& context, const QString& staged,
                       const RootTarget& target,
                       const QVector<StagedEntry>& entries,
                       const QJsonObject& intent, const QString& failureCode);
+
+// publishToRoot in three steps, so that the copy, which is nearly all of its
+// time, can run on a thread of its own while the application thread keeps
+// answering requests: begin and commit run on the application thread (the
+// journal and the context belong to it), copy on any one thread in between.
+// The steps have the failure windows of publishToRoot, in the same order;
+// publishToRoot is begin, copy and commit in turn.
+class RootPublication final {
+public:
+  // The checks, the journal's stage record and the staging container of
+  // publishToRoot, before any file is copied. A durable write must name its
+  // operation in the context. Takes the test write faults that fire during
+  // copy() from the context now, since the context is not read on its thread.
+  //
+  // Throws:
+  //   Error: as publishToRoot up to its first copied file.
+  static std::unique_ptr<RootPublication> begin(
+      Context& context, const QString& staged, const RootTarget& target,
+      const QVector<StagedEntry>& entries, const QJsonObject& intent,
+      const QString& failureCode);
+  // Removes the staging container and everything copied into it unless commit
+  // published them. Not while copy() runs.
+  ~RootPublication();
+  RootPublication(const RootPublication&)            = delete;
+  RootPublication& operator=(const RootPublication&) = delete;
+
+  // Copies every entry into the container, hashes it while written, syncs it,
+  // reopens it and checks it again; then, for a durable write, reads the
+  // digest of the staged tree its intent names. Reads no context. Once, after
+  // begin.
+  //
+  // Throws:
+  //   Error: as publishToRoot's copy, verify and flush steps, and, after
+  //   cancel(), failureCode with details.reason cancelled.
+  void copy();
+  // From any thread: copy() stops at its next step and throws. Nothing it
+  // copied stays once the publication is destroyed.
+  void cancel();
+  // After copy() returned: the journal's publication intent, the no-replace
+  // rename and the flush of the parent; returns the published directory's
+  // path below the root in its stored spelling, as publishToRoot does.
+  //
+  // Throws:
+  //   Error: as publishToRoot from its intent on.
+  QString commit(Context& context);
+
+private:
+  struct State;
+  explicit RootPublication(std::unique_ptr<State> state);
+  std::unique_ptr<State> m_state;
+};
+
+// The DeferredWrite of a publication whose handler has begun it: the copy
+// runs on a thread of its own (the application thread keeps serving requests),
+// and the commit, with the write's last steps, runs when it has ended.
+class DeferredPublication final : public DeferredWrite {
+public:
+  struct Plan {
+    // The begun publication.
+    std::unique_ptr<RootPublication> publication;
+    // What the copy reads from, such as a private staging directory; released
+    // once the write has ended, whichever way.
+    std::shared_ptr<void> held;
+    // The write's result, from the published directory's path below the root
+    // in its stored spelling; runs on the application thread after the commit.
+    std::function<QJsonValue(const QString& stored)> result;
+    // Optional: adds to a failure of the copy or the commit what the write
+    // reports about it.
+    std::function<void(Error&)> describeFailure;
+  };
+  DeferredPublication(Context& context, Plan plan);
+  ~DeferredPublication() override;
+
+  void start(std::function<void()> ready) override;
+  QJsonValue finish() override;
+  void cancel() override;
+  void abandon() override;
+
+private:
+  Context& m_context;
+  Plan m_plan;
+  std::thread m_thread;
+  std::exception_ptr m_failure;
+};
 
 // Before any work: the target's parent exists, is writable and does not hold
 // the name. Throws missing_parent, already_exists, package_write_failed (not

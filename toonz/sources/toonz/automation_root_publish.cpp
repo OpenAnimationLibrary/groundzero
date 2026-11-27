@@ -8,7 +8,13 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QMap>
+#include <QSet>
 #include <QUuid>
+
+#include <atomic>
+#include <chrono>
+#include <system_error>
+#include <thread>
 
 #ifndef _WIN32
 #include <dirent.h>
@@ -43,11 +49,33 @@ QString stagingContainerName(const QString& operationId) {
 
 #ifdef _WIN32
 
-QString publishToRoot(Context&, const QString&, const RootTarget&,
-                      const QVector<StagedEntry>&, const QJsonObject&,
-                      const QString&) {
+struct RootPublication::State {};
+
+RootPublication::RootPublication(std::unique_ptr<State> state)
+    : m_state(std::move(state)) {}
+
+RootPublication::~RootPublication() = default;
+
+std::unique_ptr<RootPublication> RootPublication::begin(
+    Context&, const QString&, const RootTarget&, const QVector<StagedEntry>&,
+    const QJsonObject&, const QString&) {
   throw Error("root_unavailable",
               "Output roots are not available on this platform yet.");
+}
+
+void RootPublication::copy() {}
+
+void RootPublication::cancel() {}
+
+QString RootPublication::commit(Context&) { return {}; }
+
+QString publishToRoot(Context& context, const QString& staged,
+                      const RootTarget& target,
+                      const QVector<StagedEntry>& entries,
+                      const QJsonObject& intent, const QString& failureCode) {
+  return RootPublication::begin(context, staged, target, entries, intent,
+                                failureCode)
+      ->commit(context);
 }
 
 ContainerCleanup removeAbandonedContainer(const QString&, const QString&,
@@ -275,11 +303,17 @@ Error systemCopyError(const QString& code, const QString& message,
   return copyError(code, message, stage, file, systemReason(errno));
 }
 
+Error cancelledError(const QString& code, const QString& file) {
+  return copyError(code, "The publication was cancelled; nothing was published.",
+                   "copy", file, "cancelled");
+}
+
 // Copies one staged file into the container and proves the copy. With
 // `noSpace` (test fault publish:no-space) its first write fails as on a full
-// volume.
+// volume. A cancellation ends the copy at the next chunk.
 void copyEntry(const QString& staged, const StagedEntry& entry, int directory,
-               const QString& code, bool noSpace) {
+               const QString& code, bool noSpace,
+               const std::atomic<bool>& cancelled) {
   const QString name = nameOf(entry.path);
   const QString from =
       entry.source.isEmpty() ? staged + '/' + entry.path : entry.source;
@@ -299,6 +333,7 @@ void copyEntry(const QString& staged, const StagedEntry& entry, int directory,
   QByteArray buffer(int(CopyChunkBytes), Qt::Uninitialized);
   qint64 copied = 0;
   while (!failed) {
+    if (cancelled.load()) throw cancelledError(code, entry.path);
     const ssize_t got =
         ::read(source.get(), buffer.data(), size_t(buffer.size()));
     if (got < 0 && errno == EINTR) continue;
@@ -360,18 +395,75 @@ void changeStagedFile(const QString& path) {
                {"published", false}});
 }
 
-void copyAll(Context& context, const QString& staged, const RootTarget& target,
+// The test write faults that fire while a copy runs on a thread of its own,
+// taken from the context when the publication begins: the context belongs to
+// the application thread, and so does the write it describes.
+class CopyFaults final {
+public:
+  explicit CopyFaults(const Context& context) {
+#ifdef BUILD_UI_PORT_TESTS
+    for (const char* point : {"publish:staged-changed", "publish:no-space",
+                              "publish:copying", "publish:copied"})
+      if (context.writeFaultArmed(point)) m_armed.insert(QString(point));
+    m_mode = context.writeFaultMode;
+#else
+    Q_UNUSED(context);
+#endif
+  }
+
+  // As writeFaultFires: crash ends the process; hold waits up to ten seconds
+  // (less once the publication is cancelled) and fires.
+  bool fires(const char* point, const std::atomic<bool>& cancelled) const {
+#ifdef BUILD_UI_PORT_TESTS
+    if (!m_armed.contains(QString(point))) return false;
+    if (m_mode == "crash") std::_Exit(WriteFaultCrashExitCode);
+    if (m_mode == "hold")
+      for (int tick = 0; tick < 1000 && !cancelled.load(); ++tick)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return true;
+#else
+    Q_UNUSED(point);
+    Q_UNUSED(cancelled);
+    return false;
+#endif
+  }
+
+  bool holds() const {
+#ifdef BUILD_UI_PORT_TESTS
+    return m_mode == "hold";
+#else
+    return false;
+#endif
+  }
+
+private:
+#ifdef BUILD_UI_PORT_TESTS
+  QSet<QString> m_armed;
+  QString m_mode;
+#endif
+};
+
+void copyAll(const QString& staged, const RootTarget& target,
              const QVector<StagedEntry>& entries, Container& container,
-             const QString& code) {
-  if (writeFaultFires(context, "publish:staged-changed") && !entries.isEmpty())
+             const QString& code, const CopyFaults& faults,
+             const std::atomic<bool>& cancelled) {
+  if (faults.fires("publish:staged-changed", cancelled) && !entries.isEmpty())
     changeStagedFile(entries.first().source.isEmpty()
                          ? staged + '/' + entries.first().path
                          : entries.first().source);
   if (container.directory(target.name) < 0)
     throw systemCopyError(code, "Cannot create the package in its container.",
                           "stage", QString());
+  // Test fault publish:copying, between the files of a copy under way: fail
+  // mode stops it, hold mode only keeps it there.
+  const int midway = std::min(1, int(entries.size()) - 1);
   for (int index = 0; index < entries.size(); ++index) {
     const StagedEntry& entry = entries.at(index);
+    if (cancelled.load()) throw cancelledError(code, entry.path);
+    if (index == midway && faults.fires("publish:copying", cancelled) &&
+        !faults.holds())
+      throw copyError(code, "Cannot copy a file into the output root.", "copy",
+                      entry.path, "io_error");
     const QString inner      = directoryOf(entry.path);
     const QString folder =
         inner.isEmpty() ? target.name : target.name + '/' + inner;
@@ -381,8 +473,8 @@ void copyAll(Context& context, const QString& staged, const RootTarget& target,
                             "copy", entry.path);
     container.created(folder + '/' + nameOf(entry.path));
     const bool noSpace =
-        index == 1 && writeFaultFires(context, "publish:no-space");
-    copyEntry(staged, entry, directory, code, noSpace);
+        index == 1 && faults.fires("publish:no-space", cancelled);
+    copyEntry(staged, entry, directory, code, noSpace, cancelled);
     verifyEntry(entry, directory, code);
   }
   if (!container.syncAll())
@@ -411,30 +503,73 @@ bool rootDirectoryExists(const QString& rootPath, const QString& relative) {
   return directory.get() >= 0;
 }
 
-QString publishToRoot(Context& context, const QString& staged,
-                      const RootTarget& target,
-                      const QVector<StagedEntry>& entries,
-                      const QJsonObject& intent, const QString& failureCode) {
-  const Descriptor parent(openRootDirectory(target.rootPath, target.parent));
-  if (parent.get() < 0)
+struct RootPublication::State {
+  State(QString stagedPath, RootTarget where, QVector<StagedEntry> files,
+        QJsonObject intentFields, QString code, int parentDescriptor,
+        const QString& containerName, CopyFaults copyFaults)
+      : staged(std::move(stagedPath))
+      , target(std::move(where))
+      , entries(std::move(files))
+      , intent(std::move(intentFields))
+      , failureCode(std::move(code))
+      , faults(std::move(copyFaults))
+      , parent(parentDescriptor)
+      , container(parent.get(), containerName) {}
+
+  // The parent as the file system spells it, so the recorded location is the
+  // one text that reaches the package again; read again at the rename, since
+  // the parent may have been moved meanwhile.
+  QString stored() const {
+    const QString above = storedRelativePath(target.rootPath, parent.get());
+    return above.isEmpty() ? target.name : above + '/' + target.name;
+  }
+
+  const QString staged;
+  const RootTarget target;
+  const QVector<StagedEntry> entries;
+  const QJsonObject intent;
+  const QString failureCode;
+  const CopyFaults faults;
+  bool durable      = false;
+  bool wantsDigest  = false;
+  QString content;
+  std::atomic<bool> cancelled{false};
+  // The parent is declared before the container, which removes its files
+  // through it.
+  Descriptor parent;
+  Container container;
+};
+
+RootPublication::RootPublication(std::unique_ptr<State> state)
+    : m_state(std::move(state)) {}
+
+RootPublication::~RootPublication() = default;
+
+std::unique_ptr<RootPublication> RootPublication::begin(
+    Context& context, const QString& staged, const RootTarget& target,
+    const QVector<StagedEntry>& entries, const QJsonObject& intent,
+    const QString& failureCode) {
+  const QString name = stagingContainerName(context.writeOperation.isEmpty()
+                                                ? QUuid::createUuid().toString()
+                                                : context.writeOperation);
+  auto state = std::make_unique<State>(
+      staged, target, entries, intent, failureCode,
+      openRootDirectory(target.rootPath, target.parent), name,
+      CopyFaults(context));
+  if (state->parent.get() < 0)
     throw Error("missing_parent", "Create the package parent directory first.");
   FileIdentity existing;
-  if (identityAt(parent.get(), target.name, &existing))
+  if (identityAt(state->parent.get(), target.name, &existing))
     throw Error("already_exists",
                 "Choose a new package directory; existing paths are not "
                 "overwritten.");
   context.markMutationStarted();
-  // The parent as the file system spells it, so the recorded location is
-  // the one text that reaches the package again.
-  const auto stored = [&] {
-    const QString above = storedRelativePath(target.rootPath, parent.get());
-    return above.isEmpty() ? target.name : above + '/' + target.name;
-  };
-  const QJsonObject location = outputLocation(context, target.root, stored());
-  const QString name = stagingContainerName(context.writeOperation.isEmpty()
-                                                ? QUuid::createUuid().toString()
-                                                : context.writeOperation);
-  const bool durable = context.writeClass == "publication";
+  const QJsonObject location =
+      outputLocation(context, target.root, state->stored());
+  state->durable = context.writeClass == "publication";
+  state->wantsDigest = state->durable && workspaceJournal(context) &&
+                       !context.writeOperation.isEmpty() &&
+                       !intent.contains("content_sha256");
   const QJsonObject listing = intent.contains("delivery")
                                   ? intent.value("delivery").toObject()
                                   : intent.value("package").toObject();
@@ -442,46 +577,76 @@ QString publishToRoot(Context& context, const QString& staged,
                      {"manifest_bytes", listing.value("manifest_bytes")}};
   if (listing.contains("manifest_name"))
     listed.insert("manifest_name", listing.value("manifest_name"));
-  if (durable) recordPublicationStage(context, location, name, listed);
-  Container container(parent.get(), name);
-  if (!container.make() || writeFaultFires(context, "publish:staged-container"))
+  if (state->durable) recordPublicationStage(context, location, name, listed);
+  if (!state->container.make() ||
+      writeFaultFires(context, "publish:staged-container"))
     throw systemCopyError(failureCode, "Cannot create the staging container.",
                           "stage", QString());
-  copyAll(context, staged, target, entries, container, failureCode);
-  if (writeFaultFires(context, "publish:copied"))
-    throw copyError(failureCode, "Cannot publish the copied package.", "copy",
-                    QString());
+  return std::unique_ptr<RootPublication>(new RootPublication(std::move(state)));
+}
+
+void RootPublication::copy() {
+  State& state = *m_state;
+  copyAll(state.staged, state.target, state.entries, state.container,
+          state.failureCode, state.faults, state.cancelled);
+  if (state.faults.fires("publish:copied", state.cancelled))
+    throw copyError(state.failureCode, "Cannot publish the copied package.",
+                    "copy", QString());
+  if (state.cancelled.load())
+    throw cancelledError(state.failureCode, QString());
+  if (state.wantsDigest) state.content = journalContentDigest(state.staged);
+}
+
+void RootPublication::cancel() { m_state->cancelled.store(true); }
+
+QString RootPublication::commit(Context& context) {
+  State& state = *m_state;
   // The parent may have been moved meanwhile: the package goes where its
   // pinned descriptor is, and the intent names that place.
-  if (durable)
-    recordPublicationIntentAt(context, staged,
-                              outputLocation(context, target.root, stored()),
-                              intent);
-  switch (renameBetween(container.descriptor(), target.name, parent.get(),
-                        target.name)) {
+  if (state.durable) {
+    QJsonObject intent = state.intent;
+    if (state.wantsDigest) intent.insert("content_sha256", state.content);
+    recordPublicationIntentAt(
+        context, state.staged,
+        outputLocation(context, state.target.root, state.stored()), intent);
+  }
+  switch (renameBetween(state.container.descriptor(), state.target.name,
+                        state.parent.get(), state.target.name)) {
   case PublishResult::Published:
     break;
   case PublishResult::Unsupported:
-    refuseUnsupported(context, parent.get());
+    refuseUnsupported(context, state.parent.get());
   case PublishResult::Exists:
-    throw copyError(failureCode,
+    throw copyError(state.failureCode,
                     "Cannot publish: the name appeared before the rename and "
                     "was kept.",
                     "publish", QString(), "name_taken");
   case PublishResult::Failed:
-    throw systemCopyError(failureCode, "Cannot publish: the move failed.",
-                          "publish", QString());
+    throw systemCopyError(state.failureCode,
+                          "Cannot publish: the move failed.", "publish",
+                          QString());
   }
-  container.published();
+  state.container.published();
   writeFaultFires(context, "publish:renamed");
-  const bool flushed = fullSync(parent.get());
-  container.discard();
+  const bool flushed = fullSync(state.parent.get());
+  state.container.discard();
   if (!flushed)
-    throw stagedWriteError(failureCode,
+    throw stagedWriteError(state.failureCode,
                            "The package was published but its folder could "
                            "not be flushed to disk.",
                            "flush", QString(), true);
-  return stored();
+  return state.stored();
+}
+
+QString publishToRoot(Context& context, const QString& staged,
+                      const RootTarget& target,
+                      const QVector<StagedEntry>& entries,
+                      const QJsonObject& intent, const QString& failureCode) {
+  const auto publication =
+      RootPublication::begin(context, staged, target, entries, intent,
+                             failureCode);
+  publication->copy();
+  return publication->commit(context);
 }
 
 namespace {
@@ -718,5 +883,54 @@ TrashCleanup finishTrash(const QString& rootPath, const QString& parent,
 }
 
 #endif
+
+DeferredPublication::DeferredPublication(Context& context, Plan plan)
+    : m_context(context), m_plan(std::move(plan)) {}
+
+DeferredPublication::~DeferredPublication() { abandon(); }
+
+void DeferredPublication::start(std::function<void()> ready) {
+  try {
+    m_thread = std::thread([this, ready = std::move(ready)]() {
+      try {
+        m_plan.publication->copy();
+      } catch (...) {
+        m_failure = std::current_exception();
+      }
+      ready();
+    });
+  } catch (const std::system_error&) {
+    m_failure = std::make_exception_ptr(
+        Error("resource_limit",
+              "Cannot start a thread to copy the files; nothing was "
+              "published.",
+              {{"limit", "threads"}}));
+    ready();
+  }
+}
+
+QJsonValue DeferredPublication::finish() {
+  if (m_thread.joinable()) m_thread.join();
+  QString stored;
+  try {
+    if (m_failure) std::rethrow_exception(m_failure);
+    stored = m_plan.publication->commit(m_context);
+  } catch (Error& error) {
+    if (m_plan.describeFailure) m_plan.describeFailure(error);
+    throw;
+  }
+  return m_plan.result(stored);
+}
+
+void DeferredPublication::cancel() {
+  if (m_plan.publication) m_plan.publication->cancel();
+}
+
+void DeferredPublication::abandon() {
+  cancel();
+  if (m_thread.joinable()) m_thread.join();
+  m_plan.publication.reset();
+  m_plan.held.reset();
+}
 
 }  // namespace GroundzeroAutomation

@@ -860,46 +860,89 @@ QJsonObject boundProject(Context& context, const QJsonValue& recorded) {
       {{"project_id", id}, {"reason", reason}, {"hint", "project.list"}});
 }
 
+// A package written and verified in private staging, with the intent its
+// publication records.
+struct StagedPackage final {
+  std::shared_ptr<PrivateDirectory> staging;
+  std::shared_ptr<Package> package;
+  QJsonObject intent;
+};
+
+// Validates `scene` and writes and verifies its package in private staging,
+// after the checks of a target that does not exist yet.
+StagedPackage stagePackage(Context& context, ToonzScene& scene,
+                           const QString& revision, const PackageTarget& target,
+                           const PackageExtras& extras) {
+  if (target.root == "workspace")
+    requireWorkspaceTarget(target.absolute);
+  else
+    requireRootTarget(rootTarget(target));
+  validateAutomationScene(scene);
+  StagedPackage staged;
+  staged.staging = std::make_shared<PrivateDirectory>(context.runtimeDirectory +
+                                                      "/package-XXXXXX");
+  if (!staged.staging->isValid())
+    throw stagedWriteError("package_write_failed",
+                           "Cannot create a private package staging directory.",
+                           "stage", QString(), false);
+  staged.package = std::make_shared<Package>(
+      writeVerified(context, scene, revision, staged.staging->path(), extras));
+  staged.package->registration = registrationFields(context, *staged.package);
+  if (!staged.package->registration.isEmpty())
+    staged.intent = {{"package", staged.package->registration}};
+  return staged;
+}
+
 // Validates `scene`, writes and verifies it in private staging and publishes
 // it at `target`, never replacing.
 Package publishScene(Context& context, ToonzScene& scene,
                      const QString& revision, const PackageTarget& target,
                      const PackageExtras& extras) {
-  const bool workspace = target.root == "workspace";
-  if (workspace)
-    requireWorkspaceTarget(target.absolute);
-  else
-    requireRootTarget(rootTarget(target));
-  validateAutomationScene(scene);
-  PrivateDirectory staging(context.runtimeDirectory + "/package-XXXXXX");
-  if (!staging.isValid())
-    throw stagedWriteError("package_write_failed",
-                           "Cannot create a private package staging directory.",
-                           "stage", QString(), false);
-  Package package =
-      writeVerified(context, scene, revision, staging.path(), extras);
-  package.registration = registrationFields(context, package);
-  const QJsonObject intent =
-      package.registration.isEmpty()
-          ? QJsonObject()
-          : QJsonObject{{"package", package.registration}};
-  if (!workspace) {
+  StagedPackage staged = stagePackage(context, scene, revision, target, extras);
+  Package& package     = *staged.package;
+  if (target.root != "workspace") {
     // The private staging stays private: its files are copied, never moved.
     package.storedRelative =
-        publishToRoot(context, staging.path(), rootTarget(target),
-                      stagedEntries(package), intent, "package_write_failed");
+        publishToRoot(context, staged.staging->path(), rootTarget(target),
+                      stagedEntries(package), staged.intent,
+                      "package_write_failed");
     return package;
   }
-  publishStaged(context, staging.path(), target.absolute,
+  publishStaged(context, staged.staging->path(), target.absolute,
                 "package_write_failed",
-                "Cannot publish the verified package directory.", intent);
-  staging.setAutoRemove(false);
+                "Cannot publish the verified package directory.",
+                staged.intent);
+  staged.staging->setAutoRemove(false);
   return package;
 }
 
-Package publishPackage(Context& context, Document& document,
-                       const PackageTarget& target,
-                       const PackageExtras& extras) {
+// publishScene into an output root with the copy deferred: the package is
+// written and verified here, and the context holds the publication, whose
+// copy runs on a thread of its own, as the write's deferred work. `result`
+// builds the write's result once the package is published.
+void deferScenePublication(
+    Context& context, ToonzScene& scene, const QString& revision,
+    const PackageTarget& target, const PackageExtras& extras,
+    std::function<QJsonValue(const Package&)> result) {
+  context.requireDeferredCapacity();
+  const StagedPackage staged =
+      stagePackage(context, scene, revision, target, extras);
+  DeferredPublication::Plan plan;
+  plan.publication = RootPublication::begin(
+      context, staged.staging->path(), rootTarget(target),
+      stagedEntries(*staged.package), staged.intent, "package_write_failed");
+  plan.held   = staged.staging;
+  plan.result = [package = staged.package,
+                 result  = std::move(result)](const QString& stored) {
+    package->storedRelative = stored;
+    return result(*package);
+  };
+  context.deferred = std::make_unique<DeferredPublication>(context, std::move(plan));
+}
+
+// What publishPackage writes beside the scene: the document's own records.
+PackageExtras documentExtras(Context& context, Document& document,
+                             const PackageExtras& extras) {
   PackageExtras written = extras;
   written.intake        = intakeManifest(document);
   written.project       = projectManifest(context, document);
@@ -907,8 +950,14 @@ Package publishPackage(Context& context, Document& document,
   written.soundOrigins  = automationSoundOrigins(document);
   written.resources =
       automationResourceManifest(document, extras.resourcesInStore);
+  return written;
+}
+
+Package publishPackage(Context& context, Document& document,
+                       const PackageTarget& target,
+                       const PackageExtras& extras) {
   return publishScene(context, *document.scene, document.revisionText(), target,
-                      written);
+                      documentExtras(context, document, extras));
 }
 
 // A package admitted for scene.open or scene.package_info.
@@ -1170,21 +1219,60 @@ QJsonObject publishedRecord(Context& context, const Package& package,
   return result;
 }
 
+// What scene.save_copy reports beyond the published package's record.
+QJsonObject savedCopyRecord(Context& context, const Package& package,
+                            const PackageTarget& target,
+                            const QJsonArray& dropped,
+                            const QJsonObject& provenance,
+                            const QString& documentId,
+                            const QString& revision) {
+  QJsonObject result = publishedRecord(context, package, target);
+  result.insert("trailing_empty_columns_dropped", dropped);
+  result.insert("provenance",
+                provenance.isEmpty() ? QJsonValue() : QJsonValue(provenance));
+  result.insert("document_id", documentId);
+  result.insert("revision", revision);
+  return result;
+}
+
+// Into an output root the copy is deferred (DeferredWrite): the package is
+// written and verified here, on the application thread, which is the
+// snapshot; the copy of its files, which can be gigabytes, runs on a thread of
+// its own; the rename, the registration and the answer come back here. What
+// the result reports of the document is read once the package is staged and
+// kept, since the document may change or go before the copy ends.
+void deferSaveCopy(Context& context, Document& document,
+                   const PackageTarget& target) {
+  const auto dropped = std::make_shared<QJsonArray>();
+  const QString id   = document.id;
+  const QString revision   = document.revisionText();
+  const QJsonObject provenance = document.provenance;
+  deferScenePublication(
+      context, *document.scene, revision, target,
+      documentExtras(context, document,
+                     {document.provenance, document.sourceScene, {}}),
+      [&context, target, dropped, id, revision,
+       provenance](const Package& package) -> QJsonValue {
+        return savedCopyRecord(context, package, target, *dropped, provenance,
+                               id, revision);
+      });
+  *dropped = droppedColumns(document);
+}
+
 QJsonObject saveCopy(Context& context, const QJsonObject& params) {
   Document& document = context.document(requiredString(params, "document_id"));
   const PackageTarget target =
       packageTarget(context, params, "directory", true);
+  if (target.root != "workspace") {
+    deferSaveCopy(context, document, target);
+    return {};
+  }
   const Package package =
       publishPackage(context, document, target,
                      {document.provenance, document.sourceScene, {}});
-  QJsonObject result = publishedRecord(context, package, target);
-  result.insert("trailing_empty_columns_dropped", droppedColumns(document));
-  result.insert("provenance", document.provenance.isEmpty()
-                                  ? QJsonValue()
-                                  : QJsonValue(document.provenance));
-  result.insert("document_id", document.id);
-  result.insert("revision", document.revisionText());
-  return result;
+  return savedCopyRecord(context, package, target, droppedColumns(document),
+                         document.provenance, document.id,
+                         document.revisionText());
 }
 
 // Durably names the package a write reads, so package.remove refuses to

@@ -491,15 +491,38 @@ void describeProgress(Error& error, const QVector<StagedEntry>& entries,
   error.details.insert("container_left", left);
 }
 
-QJsonObject publish(Context& context, const QJsonObject& params) {
+// What a delivery reports once published: the digests and sizes known before
+// the copy, to which its location is added.
+QJsonObject publishedReport(const Plan& plan,
+                            const QVector<StagedEntry>& entries,
+                            const QByteArray& manifest, const QString& content) {
+  qint64 bytes = 0;
+  for (const StagedEntry& entry : entries) bytes += entry.size;
+  return {{"published", true},
+          {"manifest_sha256", sha256Text(manifest)},
+          {"content_sha256", content},
+          {"files", entries.size()},
+          {"bytes", double(bytes)},
+          {"folders", folderSummaries(plan)},
+          {"not_included", notIncluded(plan)}};
+}
+
+// The delivery is planned, checked and its manifest written here, on the
+// application thread; the copy of its files, up to the render lane's 4 GiB,
+// runs on a thread of its own (DeferredWrite) so the worker keeps answering;
+// the rename and the answer come back here. A copy that fails reports how far
+// it got, file by file.
+void publish(Context& context, const QJsonObject& params) {
+  context.requireDeferredCapacity();
   const Plan plan              = makePlan(context, params);
   const DestinationFacts facts = observeOutputDestination(context, plan.target);
   const QByteArray manifest =
       manifestBytes(context, plan, params, context.writeOperation);
   refuseFailedCheck(runChecks(context, plan, facts, manifest.size()), plan);
-  PrivateDirectory staging(context.runtimeDirectory + "/delivery-XXXXXX");
-  QFile file(staging.filePath(ManifestName));
-  if (!staging.isValid() || !file.open(QIODevice::WriteOnly) ||
+  auto staging = std::make_shared<PrivateDirectory>(context.runtimeDirectory +
+                                                    "/delivery-XXXXXX");
+  QFile file(staging->filePath(ManifestName));
+  if (!staging->isValid() || !file.open(QIODevice::WriteOnly) ||
       file.write(manifest) != manifest.size() || !file.flush())
     throw Error("io_error", "Cannot write the delivery manifest privately.",
                 {{"stage", "manifest"}});
@@ -508,26 +531,31 @@ QJsonObject publish(Context& context, const QJsonObject& params) {
   const QString content              = treeDigest(entries);
   const RootTarget target{plan.target.root, plan.target.rootPath,
                           plan.target.parent, plan.target.name};
-  QString stored;
+  const QString container = stagingContainerName(context.writeOperation);
+  DeferredPublication::Plan deferred;
   try {
-    stored = publishToRoot(context, staging.path(), target, entries,
-                           publicationIntent(context, manifest, content),
-                           FailureCode);
+    deferred.publication =
+        RootPublication::begin(context, staging->path(), target, entries,
+                               publicationIntent(context, manifest, content),
+                               FailureCode);
   } catch (Error& error) {
-    describeProgress(error, entries, plan.target,
-                     stagingContainerName(context.writeOperation));
+    describeProgress(error, entries, plan.target, container);
     throw;
   }
-  qint64 bytes = 0;
-  for (const StagedEntry& entry : entries) bytes += entry.size;
-  return {{"published", true},
-          {"location", outputLocation(context, plan.target.root, stored)},
-          {"manifest_sha256", sha256Text(manifest)},
-          {"content_sha256", content},
-          {"files", entries.size()},
-          {"bytes", double(bytes)},
-          {"folders", folderSummaries(plan)},
-          {"not_included", notIncluded(plan)}};
+  deferred.held            = staging;
+  deferred.describeFailure = [entries, where = plan.target,
+                              container](Error& error) {
+    describeProgress(error, entries, where, container);
+  };
+  deferred.result = [&context,
+                     report = publishedReport(plan, entries, manifest, content),
+                     root   = plan.target.root](const QString& stored) {
+    QJsonObject result = report;
+    result.insert("location", outputLocation(context, root, stored));
+    return QJsonValue(result);
+  };
+  context.deferred =
+      std::make_unique<DeferredPublication>(context, std::move(deferred));
 }
 
 QJsonObject destinationSchema() {
@@ -604,7 +632,10 @@ QJsonArray deliveryOperations() {
 QJsonValue executeDelivery(Context& context, const QString& method,
                            const QJsonObject& params) {
   if (method == "delivery.preflight") return preflight(context, params);
-  if (method == "delivery.publish") return publish(context, params);
+  if (method == "delivery.publish") {
+    publish(context, params);
+    return QJsonObject();
+  }
   throw Error("method_not_found", "The delivery operation is not available.");
 }
 
