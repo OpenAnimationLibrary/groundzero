@@ -132,9 +132,18 @@ public:
   void load(const TFilePath &path,
             bool withProgressDialog = false);  //!  Loads a scene from file.
 
-  // Unknown top-level scene tags are skipped during load rather than treated
-  // as malformed data. They are recorded so saving can warn that the skipped
-  // data cannot be round-tripped by this version of OpenToonz.
+  // Unknown top-level scene tags are kept as they were read: every save of
+  // the whole scene writes them back, with their attributes and content
+  // unchanged, after the data this version knows. Scene data an older or
+  // newer version added is thus not lost by opening and saving the scene.
+  // A tag past the limits below, or one the scene had no room to keep, is
+  // skipped instead and recorded as unrecognized: saving cannot write it back.
+  static constexpr size_t maxOpaqueSceneTags  = 256;
+  static constexpr size_t maxOpaqueSceneBytes = size_t(64) << 20;
+
+  const std::vector<TIStream::VerbatimTag> &getOpaqueSceneTags() const {
+    return m_opaqueSceneTags;
+  }
   bool hasUnrecognizedSceneData() const {
     return !m_unrecognizedSceneTags.empty();
   }
@@ -142,6 +151,15 @@ public:
     return m_unrecognizedSceneTags;
   }
   void clearUnrecognizedSceneData() { m_unrecognizedSceneTags.clear(); }
+
+  // The tags a loader below the top level skipped while the scene file was
+  // read, as paths from the root tag ("tnz/xsheet/pegbars/pegbar/x"), once
+  // each. They are not written back by a save: the file they came from holds
+  // them. getSkippedNestedTagCount() counts every skip, the list is capped.
+  const std::vector<std::string> &getSkippedNestedTags() const {
+    return m_skippedNestedTags;
+  }
+  size_t getSkippedNestedTagCount() const { return m_skippedNestedTagCount; }
 
   /*! \return   The \a coded path to be used for import. */
 
@@ -319,6 +337,9 @@ private:
                      // TXshSimpleLevel::load().
 
   std::vector<std::string> m_unrecognizedSceneTags;
+  std::vector<TIStream::VerbatimTag> m_opaqueSceneTags;
+  std::vector<std::string> m_skippedNestedTags;
+  size_t m_skippedNestedTagCount = 0;
   std::string m_loadedSceneGenerator;
 
 private:

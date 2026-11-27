@@ -11799,5 +11799,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "scene-save-writes-kept-tags",
+  "file": "toonz/sources/toonzlib/toonzscene.cpp",
+  "find": "  if (!subxsh)\n    for (const TIStream::VerbatimTag &tag : m_opaqueSceneTags)",
+  "replace": "  if (false)\n    for (const TIStream::VerbatimTag &tag : m_opaqueSceneTags)",
+  "why": "A save of the whole scene writes back the unknown top-level tags the scene kept.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unknown_scene_data_is_kept_through_edit_and_save"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "import-plan-lists-kept-opaque",
+  "file": "toonz/sources/toonz/automation_import.cpp",
+  "find": "    m_plan.keptOpaque = keptOpaqueSceneTags(*m_document.scene);",
+  "replace": "    m_plan.keptOpaque = QJsonArray();",
+  "why": "The import plan lists the unknown scene tags the import keeps.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unknown_scene_data_is_kept_through_edit_and_save"
+    ]
+   }
+  ]
  }
 ]

@@ -65,6 +65,11 @@ struct ImportPlan final {
   // Per kept level with a palette: what the import does to its styles
   // (w5-vector VD palette_mapping).
   QJsonArray paletteMappings;
+  // Content the editable scene holds without interpreting it, or leaves to
+  // the attached source scene: unknown top-level scene tags and the tags a
+  // nested loader skipped (automation_kept_opaque.h). Not a loss: nothing in
+  // it is dropped, so accept_losses never names it.
+  QJsonArray keptOpaque;
 
   bool importable() const {
     return blockedLimit.isEmpty() && unclassified.empty() && forbidden.empty();

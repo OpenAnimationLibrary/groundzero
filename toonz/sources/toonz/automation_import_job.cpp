@@ -7,6 +7,7 @@
 #include "automation_files.h"
 #include "automation_fx_profile.h"
 #include "automation_jobs.h"
+#include "automation_kept_opaque.h"
 #include "automation_package.h"
 #include "automation_scene_host.h"
 
@@ -240,7 +241,10 @@ QJsonObject sourceObject(Document& document) {
 
 QJsonObject provenanceObject(Document& document, const QString& planDigest,
                              const QJsonArray& applied) {
+  // The nested tags only the source copy holds; the scene itself holds the
+  // top-level ones and lists them from its own tags.
   return {{"kind", "import"},
+          {"kept_opaque", keptOpaqueNestedTags(*document.scene, "source_copy")},
           {"source", sourceObject(document)},
           {"importer",
            QJsonObject{{"profile", "worker-generated-v1"},
@@ -351,6 +355,7 @@ public:
                     {"levels", when(m_levels)},
                     {"drawings", when(m_drawings)},
                     {"losses_applied", m_applied},
+                    {"kept_opaque", m_plan.keptOpaque},
                     {"source_copy", true},
                     {"adopted_documents", 0}});
     return result;

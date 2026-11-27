@@ -3071,7 +3071,7 @@ in its host, decoding and writing nothing. It re-checks the pinned sources first
 (`details.reason: "editable_document"`). Every item the editable profile cannot hold
 falls into one loss kind with its `effect`, a `count` and up to `sample_limit` (1-16,
 default 8) samples naming its level, column or effect handle: `unrecognized_scene_tag`
-(dropped; the parser kept only its name), `sub_xsheet` (its cells are cleared and
+(dropped: a top-level tag past the editor's 256-tag or 64 MiB keeping limits), `sub_xsheet` (its cells are cleared and
 its sheet is not imported; what lies inside goes with it), `fx_not_admitted` (an
 effect outside `builtin-2d-v2`, external code or a file resource, removed with its
 links bridged from its first input), `fx_value_out_of_range` (values clamped into the
@@ -3082,6 +3082,16 @@ and float rasters become 8-bit RGBA), `style_not_admitted` (linked styles and
 classes outside `styles-v1` become solid styles of their main colour), `column_not_admitted` (palette,
 mesh and sound-text columns), `exposure_not_admitted` (cells naming a drawing the
 level lacks) and `library_origin` (Linked Library and studio palette links).
+`kept_opaque` lists what the import does not lose and does not interpret: a
+`scene_tag` is a top-level scene tag the editor does not know (`kept_in: "scene"`, with
+its `bytes`), which the editable scene holds verbatim and every save writes back
+unchanged; a `nested_tag` is a tag a native loader skipped below the top level, named by
+its path from the root tag (`kept_in: "source_copy"`): the editable scene does not hold
+it, the attached source scene holds it byte for byte. The same list is in the job
+record's `import`, in the provenance (nested tags) and in `scene.summary`
+(`kept_opaque`, for an open read-only document `source_file`); a package records the
+digest of its kept scene tags as `opaque_sha256` and `scene.open` refuses one whose
+scene does not match it. No loss kind covers it, so `accept_losses` never names it.
 `palette_mappings` states per kept vector or Toonz raster level what the import does
 to its palette: `styles`, `kept`, `converted_to_solid` (each `{style_id, kind,
 native_tag}`, `kind` one of `non_solid`, `studio_linked`, `animated_non_solid`; at

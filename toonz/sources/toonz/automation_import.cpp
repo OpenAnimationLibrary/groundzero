@@ -1,5 +1,6 @@
 #include "automation_import.h"
 #include <QFileInfo>
+#include "automation_kept_opaque.h"
 #include "automation_fx_profile_types.h"
 #include "automation_fx_seexpr.h"
 #include "automation_resources.h"
@@ -138,6 +139,7 @@ public:
 
   ImportPlan run() {
     rows();
+    kept();
     levels();
     effects();
     columns();
@@ -248,6 +250,13 @@ private:
 
   void rows() {
     for (const ContentRow& entry : m_source.rows) row(entry);
+  }
+
+  void kept() {
+    m_plan.keptOpaque = keptOpaqueSceneTags(*m_document.scene);
+    for (const QJsonValue& item :
+         keptOpaqueNestedTags(*m_document.scene, "source_copy"))
+      m_plan.keptOpaque.append(item);
   }
 
   // Levels that are not simple drawing levels: a sub-xsheet is emptied, a
@@ -650,6 +659,7 @@ QJsonObject importPlan(Context& context, const QJsonObject& params) {
           {"conversions", conversionArray(plan)},
           {"estimate", plan.estimate},
           {"palette_mappings", plan.paletteMappings},
+          {"kept_opaque", plan.keptOpaque},
           {"source_copy", "attach"}};
 }
 
@@ -691,7 +701,8 @@ QString importPlanDigest(const ImportPlan& plan, const QString& fingerprint) {
                               {"source_fingerprint", fingerprint},
                               {"blockers", blockerArray(plan, -1, itemObject)},
                               {"losses", lossArray(plan, -1, itemObject)},
-                              {"conversions", conversionArray(plan)}};
+                              {"conversions", conversionArray(plan)},
+                              {"kept_opaque", plan.keptOpaque}};
   return "plan:" + QString::fromLatin1(digestOf(canonical));
 }
 
@@ -699,7 +710,8 @@ QByteArray importPlanShape(const ImportPlan& plan) {
   return QJsonDocument(
              QJsonObject{{"blockers", blockerArray(plan, -1, shapeObject)},
                          {"losses", lossArray(plan, -1, shapeObject)},
-                         {"conversions", conversionArray(plan)}})
+                         {"conversions", conversionArray(plan)},
+                         {"kept_opaque", plan.keptOpaque}})
       .toJson(QJsonDocument::Compact);
 }
 

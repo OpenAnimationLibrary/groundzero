@@ -113,17 +113,19 @@ def _structured_scene(case: NativeAcceptance, worker: Worker, scene: Path) -> No
 
 
 def _unsafe_scene(case: NativeAcceptance, worker: Worker, scene: Path) -> None:
-    """An external program, a missing level and an unknown top-level tag."""
+    """An external program and a missing level are losses; an unknown top-level tag is kept."""
     opened = open_scene(case, worker, scene, "standalone")
     result = plan(case, worker, opened["document_id"], sample_limit=1)
     found = losses(result)
-    case.assertTrue(
-        {"fx_not_admitted", "level_load_failed", "unrecognized_scene_tag"} <= set(found), result
-    )
+    case.assertTrue({"fx_not_admitted", "level_load_failed"} <= set(found), result)
     case.assertEqual(found["fx_not_admitted"]["effect"], "dropped")
     case.assertIn("externalProgramFx", found["fx_not_admitted"]["samples"][0]["detail"])
     case.assertEqual(found["level_load_failed"]["samples"][0]["name"], "Cel")
-    case.assertEqual(found["unrecognized_scene_tag"]["samples"][0]["name"], "gzFutureData")
+    case.assertNotIn("unrecognized_scene_tag", found)
+    case.assertEqual(
+        result["kept_opaque"],
+        [{"kind": "scene_tag", "name": "gzFutureData", "kept_in": "scene", "bytes": 6}],
+    )
     _assert_bounded(case, result, 1)
     case.assertEqual(result["source_copy"], "attach")
     discard(case, worker, opened["document_id"])

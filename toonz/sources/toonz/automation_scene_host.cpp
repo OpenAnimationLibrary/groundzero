@@ -1,4 +1,5 @@
 #include "automation_scene_host.h"
+#include "automation_kept_opaque.h"
 #include "automation_conversion.h"
 #include "automation_files.h"
 #include "automation_meta_model.h"
@@ -679,6 +680,9 @@ QJsonObject sourceReport(ReadOnlyScene& source, ToonzScene& scene) {
   const auto& unrecognized = scene.getUnrecognizedSceneTags();
   for (const std::string& tag : unrecognized)
     if (tags.size() < 32) tags.append(QString::fromStdString(tag).left(128));
+  QJsonArray kept = keptOpaqueSceneTags(scene);
+  for (const QJsonValue& item : keptOpaqueNestedTags(scene, "source_file"))
+    kept.append(item);
   const auto version = scene.getVersionNumber();
   int digested       = 0;
   for (const SourcePin& pin : source.pins)
@@ -690,6 +694,7 @@ QJsonObject sourceReport(ReadOnlyScene& source, ToonzScene& scene) {
            QString("%1.%2").arg(version.first).arg(version.second)},
           {"unrecognized_scene_tags", tags},
           {"unrecognized_tag_count", int(unrecognized.size())},
+          {"kept_opaque", kept},
           {"source_fingerprint", source.fingerprint},
           {"pinned_file_count", int(source.pins.size())},
           {"content_pinned_file_count", digested}};
