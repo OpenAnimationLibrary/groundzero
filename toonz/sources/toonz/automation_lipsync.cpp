@@ -26,6 +26,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <tuple>
 #include <vector>
 
 namespace GroundzeroAutomation {
@@ -60,6 +61,35 @@ struct Analysis final {
 };
 
 std::map<QString, Analysis> analyses;
+
+// The digest of the offline mix of one frame range, as last made at one
+// document revision. Every committed mutation advances the revision, so a hit
+// is the digest of the mix as it is now, and lipsync.apply need not mix up to
+// 600 seconds of audio again on the application thread (W7P-4).
+struct MixDigest final {
+  QString revision;
+  QString digest;
+};
+
+using MixKey = std::tuple<QString, int, int>;
+std::map<MixKey, MixDigest> mixDigests;
+
+void rememberMixDigest(const Document& document, int start, int end,
+                       const QString& digest) {
+  if (mixDigests.size() >= std::size_t(MaxAnalyses)) mixDigests.clear();
+  mixDigests[{document.id, start, end}] = {document.revisionText(), digest};
+}
+
+QString mixDigestAt(Document& document, int start, int end) {
+  const auto found = mixDigests.find({document.id, start, end});
+  if (found != mixDigests.end() &&
+      found->second.revision == document.revisionText())
+    return found->second.digest;
+  const AutomationOfflineMix mix = automationOfflineMix(document, start, end);
+  const QString digest = QString::fromLatin1(automationTrackSha256(mix.track));
+  rememberMixDigest(document, start, end, digest);
+  return digest;
+}
 
 [[noreturn]] void invalid(const QString& message, QJsonObject details = {}) {
   throw Error("invalid_params", message, details);
@@ -578,7 +608,8 @@ Target readTarget(Document& document, const QJsonObject& params) {
 }
 
 // Whether the linked audio is still what the analysis was made from: a source
-// level's PCM digest, or the digest of the mix of the linked frame range.
+// level's PCM digest, or the digest of the mix of the linked frame range
+// (remixed only when the document's revision is not the one it was made at).
 bool linkedAudioUnchanged(Context& context, const QJsonObject& link) {
   Document& document = context.document(link.value("document_id").toString());
   const QString expected = link.value("pcm_sha256").toString();
@@ -586,10 +617,8 @@ bool linkedAudioUnchanged(Context& context, const QJsonObject& link) {
     TXshLevel* level = document.level(link.value("level_id").toString());
     return automationSoundPcmSha256(document, level) == expected;
   }
-  const AutomationOfflineMix mix =
-      automationOfflineMix(document, link.value("start_frame").toInt(),
-                           link.value("end_frame").toInt());
-  return QString::fromLatin1(automationTrackSha256(mix.track)) == expected;
+  return mixDigestAt(document, link.value("start_frame").toInt(),
+                     link.value("end_frame").toInt()) == expected;
 }
 
 void requireFreshLink(Context& context, const Analysis& analysis) {
@@ -885,12 +914,14 @@ LipsyncAudio lipsyncAnalysisAudio(Document& document, const QJsonObject& audio) 
     const int start = audio.value("start_frame").toInt();
     const int end   = audio.value("end_frame").toInt();
     const AutomationOfflineMix mix = automationOfflineMix(document, start, end);
+    const QString digest =
+        QString::fromLatin1(automationTrackSha256(mix.track));
+    rememberMixDigest(document, start, end, digest);
     result.track = mix.track;
     result.link  = {{"document_id", document.id},
                     {"start_frame", start},
                     {"end_frame", end},
-                    {"pcm_sha256",
-                     QString::fromLatin1(automationTrackSha256(mix.track))},
+                    {"pcm_sha256", digest},
                     {"frame_rate", fps}};
   } else {
     invalid("audio.kind must be source or mix.");
