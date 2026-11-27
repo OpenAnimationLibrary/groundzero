@@ -534,6 +534,52 @@ void polygonCuttingARegionHoldsNothing(Context& context) {
   context.removeDocument(fixture.document->id);
 }
 
+// A polygon that cuts a diagonal stroke at both ends but holds its middle
+// does not hold the stroke: neither the worker nor the native lasso fill of
+// lines recolours it, and a polygon around it does (W8-42).
+void polygonCuttingAStrokeHoldsNothing(Context& context) {
+  auto fixture        = vectorLevel(context, "Polygon cut stroke");
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(path({{-25, -25}, {125, 125}}, 1.0));
+  install(context, fixture, image);
+  const int style = addSolid(fixture, 65);
+  const std::vector<TPointD> cut{{50, -30}, {130, 50}, {50, 130}, {-30, 50}};
+  const auto lasso    = lassoOf(cut);
+  const auto expected = replay(fixture.image());
+  require(
+      !expected->selectFill(TRectD(), lasso.get(), style, false, false, true),
+      "The native lasso fill recoloured a stroke the lasso cuts through");
+  const auto before = strokeStyles(fixture.image());
+  const auto result =
+      call(context, "vector.fill",
+           fillTargets(fixture, style, {polygonTarget(polygonJson(cut))},
+                       policy("lines")));
+  require(result.value("filled")
+                  .toArray()
+                  .at(0)
+                  .toObject()
+                  .value("strokes_total")
+                  .toInt() == 0,
+          "A polygon that cuts through a stroke was said to hold it");
+  require(!result.value("changed").toBool() &&
+              strokeStyles(fixture.image()) == before,
+          "A polygon that cuts through a stroke recoloured it");
+  const std::vector<TPointD> around{
+      {50, -150}, {250, 50}, {50, 250}, {-150, 50}};
+  const auto held =
+      call(context, "vector.fill",
+           fillTargets(fixture, style, {polygonTarget(polygonJson(around))},
+                       policy("lines")));
+  const auto lassoAround = lassoOf(around);
+  require(expected->selectFill(TRectD(), lassoAround.get(), style, false, false,
+                               true),
+          "The native lasso fill missed a stroke it holds");
+  require(held.value("changed").toBool() &&
+              strokeStyles(fixture.image()) == strokeStyles(expected),
+          "A polygon around a stroke differs from the native lasso fill");
+  context.removeDocument(fixture.document->id);
+}
+
 // The worker applies the rectangle rule to a polygon (P-VW-5): regions inside
 // the polygon, nested ones with include_nested. The native polygon fill
 // reaches nested regions too, as the rectangle fill does (BUGS.md M38).
@@ -1061,6 +1107,8 @@ void runAutomationVectorFillTests(Context& context) {
   step("polygonFillEqualsNative", polygonFillEqualsNative, context);
   step("polygonHonoursNestedPolicy", polygonHonoursNestedPolicy, context);
   step("polygonCuttingARegionHoldsNothing", polygonCuttingARegionHoldsNothing,
+       context);
+  step("polygonCuttingAStrokeHoldsNothing", polygonCuttingAStrokeHoldsNothing,
        context);
   step("lineFillEqualsNative", lineFillEqualsNative, context);
   step("emptyOnlySkipsPaint", emptyOnlySkipsPaint, context);

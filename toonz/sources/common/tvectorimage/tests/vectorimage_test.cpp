@@ -63,6 +63,36 @@ void refusedMoveChangesNothing() {
   require(depths(image) == levels, "a refused move changed the groups");
 }
 
+// canMoveStrokes and moveStrokes read the strokes they are told to move: a
+// first stroke, a count or a place the drawing does not have read past its
+// strokes, with or without groups (W8-45). They are refused, and a move that
+// names them changes nothing.
+void moveRangesAreChecked() {
+  for (bool grouped : {false, true}) {
+    TVectorImageP image = strokes(5);
+    if (grouped) image->group(3, 2);
+    const auto order = ids(image);
+    struct Move {
+      int first, count, before;
+    };
+    const Move refused[] = {{-1, 1, 2}, {5, 1, 0}, {7, 1, 0},  {3, 3, 0},
+                            {0, 6, 0},  {0, 0, 2}, {0, -1, 2}, {0, 1, 6},
+                            {0, 1, -1}, {1, 3, 2}, {1, 3, 3}};
+    for (const Move& move : refused) {
+      require(!image->canMoveStrokes(move.first, move.count, move.before),
+              "a move outside the drawing was allowed");
+      image->moveStrokes(move.first, move.count, move.before);
+      require(ids(image) == order, "a refused move changed the stroke order");
+    }
+    require(image->canMoveStrokes(0, 1, 3) && image->canMoveStrokes(0, 1, 5) &&
+                image->canMoveStrokes(0, 5, 0) &&
+                image->canMoveStrokes(2, 1, 0),
+            "a move inside the drawing was refused");
+    require(image->canMoveStrokes(2, 1, 2) && image->canMoveStrokes(2, 1, 3),
+            "a move that leaves the order as it is was refused");
+  }
+}
+
 // The same subgroup moves to the front of its group, which keeps it whole.
 void allowedMoveStillMoves() {
   TVectorImageP image = strokes(5);
@@ -211,6 +241,39 @@ void lassoKeepsPaintedNestedRegions() {
           "an unpainted-only lasso fill painted over a painted nested region");
 }
 
+// The rectangle fill decided "only unpainted" for the top-level regions and
+// then painted every region nested in them: a painted hole was repainted, and
+// an unpainted island under a painted ring was skipped (W8-43). It is decided
+// region by region now, as the lasso fill does.
+void rectangleFillDecidesOnlyUnpaintedPerRegion() {
+  const TRectD around(-10, -10, 110, 110);
+  TVectorImageP paintedHole = ringWithIsland();
+  paintedHole->getRegion(0)->getSubregion(0)->setStyle(3);
+  require(paintedHole->selectFill(around, nullptr, 7, true, true, false),
+          "an unpainted-only rectangle fill hit nothing");
+  require(regionStyles(paintedHole) == (std::vector<int>{7, 3, 7}),
+          "an unpainted-only rectangle fill painted over a painted hole");
+  TVectorImageP paintedRing = ringWithIsland();
+  paintedRing->getRegion(0)->setStyle(3);
+  require(paintedRing->selectFill(around, nullptr, 7, true, true, false),
+          "an unpainted-only rectangle fill skipped what is nested in a ring");
+  require(regionStyles(paintedRing) == (std::vector<int>{3, 7, 7}),
+          "an unpainted-only rectangle fill missed the hole and the island");
+  TVectorImageP lasso = ringWithIsland();
+  lasso->getRegion(0)->setStyle(3);
+  std::unique_ptr<TStroke> loop(square(-10, -10, 120));
+  require(lasso->selectFill(TRectD(), loop.get(), 7, true, true, false),
+          "an unpainted-only lasso fill hit nothing");
+  require(regionStyles(lasso) == regionStyles(paintedRing),
+          "the lasso and the rectangle paint a painted ring differently");
+  TVectorImageP everything = ringWithIsland();
+  everything->getRegion(0)->getSubregion(0)->setStyle(3);
+  require(everything->selectFill(around, nullptr, 7, false, true, false),
+          "a rectangle fill hit nothing");
+  require(regionStyles(everything) == (std::vector<int>{7, 7, 7}),
+          "a rectangle fill that paints painted regions left one unpainted");
+}
+
 // The one region of a drawing made of `stroke`.
 TVectorImageP drawingOf(TStroke* stroke) {
   TVectorImageP image = new TVectorImage();
@@ -280,6 +343,24 @@ TStroke* line(double x0, double y0, double x1, double y1) {
       {x0, y0, 1}, {(x0 + x1) / 2, (y0 + y1) / 2, 1}, {x1, y1, 1}});
   result->setStyle(1);
   return result;
+}
+
+// The lines form of the lasso fill held a stroke by its middle point alone:
+// a lasso that cut a stroke at both ends but held its middle recoloured it
+// (W8-42). It holds a stroke only if it does not cross it.
+void lassoThatCutsAStrokeDoesNotRecolourIt() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(line(-25, -25, 125, 125));
+  std::unique_ptr<TStroke> cut(diamond(80));
+  require(!image->selectFill(TRectD(), cut.get(), 7, false, false, true),
+          "a lasso that cuts through a stroke recoloured it");
+  require(image->getStroke(0)->getStyle() == 1,
+          "a lasso that cuts through a stroke changed its style");
+  std::unique_ptr<TStroke> around(diamond(200));
+  require(image->selectFill(TRectD(), around.get(), 7, false, false, true),
+          "a lasso around a stroke hit nothing");
+  require(image->getStroke(0)->getStyle() == 7,
+          "a lasso around a stroke did not recolour it");
 }
 
 // Two strokes that meet at a right angle in (10, 0): one from (0, 0), one to
@@ -425,12 +506,17 @@ int main() {
   try {
     run("refusedMoveChangesNothing", refusedMoveChangesNothing);
     run("allowedMoveStillMoves", allowedMoveStillMoves);
+    run("moveRangesAreChecked", moveRangesAreChecked);
     run("lassoFillsNestedRegions", lassoFillsNestedRegions);
     run("lassoReachesANestedRegionAlone", lassoReachesANestedRegionAlone);
     run("lassoKeepsPaintedNestedRegions", lassoKeepsPaintedNestedRegions);
+    run("rectangleFillDecidesOnlyUnpaintedPerRegion",
+        rectangleFillDecidesOnlyUnpaintedPerRegion);
     run("lassoThatCutsARegionDoesNotHoldIt", lassoThatCutsARegionDoesNotHoldIt);
     run("lassoFillSkipsACutRegion", lassoFillSkipsACutRegion);
     run("crossingTestKeepsNestedRegions", crossingTestKeepsNestedRegions);
+    run("lassoThatCutsAStrokeDoesNotRecolourIt",
+        lassoThatCutsAStrokeDoesNotRecolourIt);
     run("smoothJoinJoinsAndRoundsTheCorner", smoothJoinJoinsAndRoundsTheCorner);
     run("coincidentCopyKeepsThePaintedRegion",
         coincidentCopyKeepsThePaintedRegion);

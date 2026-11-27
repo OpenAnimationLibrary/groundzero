@@ -229,8 +229,10 @@ int TVectorImage::addStrokeBelow(TStroke *stroke, const QSet<int> &aboveStyles,
 
 void TVectorImage::moveStrokes(int fromIndex, int count, int moveBefore) {
   // A move that canMoveStrokes refuses cuts a group in two, and regroupGhosts
-  // never gets past the second half of a group id it has already seen. The
-  // callers check first; a move they did not check changes nothing.
+  // never gets past the second half of a group id it has already seen; one
+  // that names strokes or a place the drawing does not have reads past its
+  // strokes. The callers check first; a move they did not check changes
+  // nothing.
   if (!m_imp->canMoveStrokes(fromIndex, count, moveBefore)) return;
 #ifdef _DEBUG
   m_imp->checkGroups();
@@ -343,7 +345,12 @@ TStroke *TVectorImage::Imp::removeStroke(int index, bool doComputeRegions) {
     if (doComputeRegions) computeRegions();
   }
 
-  return stroke->m_s;
+  // The caller owns the stroke now. What is left of its slot, the VIStroke
+  // and the edges it owns, goes with it; the VIStroke would delete the stroke.
+  TStroke *removed = stroke->m_s;
+  stroke->m_s      = nullptr;
+  delete stroke;
+  return removed;
 }
 
 //-----------------------------------------------------------------------------
@@ -884,8 +891,11 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
         for (UINT i = 0; i < m_strokes.size(); i++) {
           if (!inCurrentGroup(i)) continue;
 
+          // A lasso that cuts a stroke does not hold it, whatever it holds of
+          // its middle.
           TStroke *s1 = m_strokes[i]->m_s;
-          if ((!onlyUnfilled || s1->getStyle() == 0) && r0->contains(*s1)) {
+          if ((!onlyUnfilled || s1->getStyle() == 0) &&
+              r0->contains(*s1, true)) {
             s1->setStyle(newStyleId);
             hitSome = true;
           }
@@ -908,8 +918,7 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
       if (m_insideGroup != TGroupId() && index >= 0 &&
           !m_insideGroup.isParentOf(m_strokes[index]->m_groupId))
         continue;
-      if (!onlyUnfilled || m_regions[i]->getStyle() == 0)
-        hitSome |= m_regions[i]->selectFill(selArea, newStyleId);
+      hitSome |= m_regions[i]->selectFill(selArea, newStyleId, onlyUnfilled);
     }
 #else
 
@@ -920,8 +929,7 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
         !m_insideGroup.isParentOf(
             m_strokes[m_regions[i]->getEdge(0)->m_index]->m_groupId))
       continue;
-    if (!onlyUnfilled || m_regions[i]->getStyle() == 0)
-      hitSome |= m_regions[i]->selectFill(selArea, newStyleId);
+    hitSome |= m_regions[i]->selectFill(selArea, newStyleId, onlyUnfilled);
   }
 #endif
 
@@ -2624,25 +2632,6 @@ TThread::Mutex *TVectorImage::getMutex() const { return m_imp->m_mutex; }
 
 //-------------------------------------------------------------------
 
-void TVectorImage::areaFill(TStroke *stroke, int index, bool m_onlyUnfilled) {
-  TVectorImage v;
-  v.addStroke(stroke);
-  v.findRegions();
-
-  for (UINT i = 0; i < v.getRegionCount(); i++)
-    for (UINT j = 0; j < getRegionCount(); j++) {
-      if (m_imp->m_insideGroup != TGroupId() &&
-          !m_imp->m_insideGroup.isParentOf(
-              m_imp->m_strokes[getRegion(j)->getEdge(0)->m_index]->m_groupId))
-        continue;
-
-      if (v.getRegion(i)->contains(*getRegion(j)))
-        getRegion(j)->setStyle(index);
-    }
-
-  v.removeStroke(0);
-}
-
 VIStroke *cloneVIStroke(VIStroke *vs) { return new VIStroke(*vs); }
 
 void deleteVIStroke(VIStroke *vs) {
@@ -3109,6 +3098,14 @@ bool TVectorImage::canMoveStrokes(int strokeIndex, int count,
 
 bool TVectorImage::Imp::canMoveStrokes(int strokeIndex, int count,
                                        int moveBefore) const {
+  // The strokes to move must exist, and they go before a stroke or to the end
+  // of the drawing, not into the middle of themselves.
+  const int size = (int)m_strokes.size();
+  if (strokeIndex < 0 || count < 1 || count > size - strokeIndex) return false;
+  if (moveBefore < 0 || moveBefore > size) return false;
+  if (moveBefore > strokeIndex && moveBefore < strokeIndex + count)
+    return false;
+
   if (m_maxGroupId <= 1)  // non ci sono gruppi!
     return true;
 

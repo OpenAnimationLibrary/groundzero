@@ -1132,6 +1132,16 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(vectorimage_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME vectorimage COMMAND vectorimage_test)
     set_tests_properties(vectorimage PROPERTIES TIMEOUT 60 LABELS regression)
+    # removeStroke hands the stroke to its caller and frees the rest of its
+    # slot; the leak sanitizer, linked into this executable alone on Linux,
+    # finds a slot left behind
+    add_executable(vectorimage_removestroke_test common/tvectorimage/tests/removestroke_test.cpp)
+    target_link_libraries(vectorimage_removestroke_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+        target_link_options(vectorimage_removestroke_test PRIVATE -fsanitize=leak)
+    endif()
+    add_test(NAME vectorimage_removestroke COMMAND vectorimage_removestroke_test)
+    set_tests_properties(vectorimage_removestroke PROPERTIES TIMEOUT 60 LABELS regression)
     # A scanned black-and-white image is written with the one-bit choice of the
     # writer's "Bits Per Pixel" property, where the format has one
     add_executable(bitsperpixel_test image/tests/bitsperpixel_test.cpp)

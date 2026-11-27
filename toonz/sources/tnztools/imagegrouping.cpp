@@ -31,26 +31,16 @@ namespace {
 //-----------------------------------------------------------------------------
 
 // parentDepth is the depth of the entered group the selection belongs to: the
-// new group is made inside it.
-void groupWithoutUndo(TVectorImage* vimg, StrokeSelection* selection,
+// new group is made inside it. Returns false, with the drawing and the
+// selection as they were, when the selected strokes cannot be gathered
+// because a raise would cut a group in two.
+bool groupWithoutUndo(TVectorImage* vimg, StrokeSelection* selection,
                       int parentDepth) {
-  int count = 0, fromStroke = -1, lastSelected = -1;
-
+  if (!TGroupCommand::gatherSelection(vimg, selection)) return false;
+  int count = 0, fromStroke = -1;
   for (int i = 0; i < (int)vimg->getStrokeCount(); i++)
     if (selection->isSelected(i)) {
-      if (fromStroke == -1)
-        fromStroke = i;
-      else if (lastSelected != i - 1)  // non sono contigui gli stroke
-                                       // selezionati: faccio affiorare quelli
-                                       // sotto
-      {
-        int j = 0;
-        for (j = 0; j < count; j++) selection->select(fromStroke + j, false);
-        vimg->moveStrokes(fromStroke, count, i);
-        fromStroke = i - count;
-        for (j = 0; j < count; j++) selection->select(fromStroke + j, true);
-      }
-      lastSelected = i;
+      if (fromStroke == -1) fromStroke = i;
       count++;
     }
 
@@ -58,6 +48,7 @@ void groupWithoutUndo(TVectorImage* vimg, StrokeSelection* selection,
 
   vimg->group(fromStroke, count, parentDepth);
   TTool::getApplication()->getCurrentTool()->getTool()->notifyImageChanged();
+  return true;
 }
 
 //-----------------------------------------------------------------------------
@@ -542,6 +533,55 @@ UCHAR TGroupCommand::getGroupingOptions() {
 
 //-----------------------------------------------------------------------------
 
+namespace {
+
+// A raise of the strokes selected so far to the next selected stroke.
+struct Raise {
+  int first, count, before;
+};
+
+// Puts the strokes back where the raises took them from, last raise first.
+void undoRaises(TVectorImage* vimg, const std::vector<Raise>& raises) {
+  for (auto raise = raises.rbegin(); raise != raises.rend(); ++raise)
+    vimg->moveStrokes(raise->before - raise->count, raise->count, raise->first);
+}
+
+}  // namespace
+
+bool TGroupCommand::gatherSelection(TVectorImage* vimg,
+                                    StrokeSelection* selection) {
+  const StrokeSelection original(*selection);
+  std::vector<Raise> raises;
+  int count = 0, fromStroke = -1, lastSelected = -1;
+
+  for (int i = 0; i < (int)vimg->getStrokeCount(); i++)
+    if (selection->isSelected(i)) {
+      if (fromStroke == -1)
+        fromStroke = i;
+      else if (lastSelected != i - 1)  // non sono contigui gli stroke
+                                       // selezionati: faccio affiorare quelli
+                                       // sotto
+      {
+        if (!vimg->canMoveStrokes(fromStroke, count, i)) {
+          undoRaises(vimg, raises);
+          *selection = original;
+          return false;
+        }
+        raises.push_back({fromStroke, count, i});
+        int j = 0;
+        for (j = 0; j < count; j++) selection->select(fromStroke + j, false);
+        vimg->moveStrokes(fromStroke, count, i);
+        fromStroke = i - count;
+        for (j = 0; j < count; j++) selection->select(fromStroke + j, true);
+      }
+      lastSelected = i;
+      count++;
+    }
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
 void TGroupCommand::group() {
   if (!(getGroupingOptions() & GROUP)) return;
 
@@ -559,7 +599,12 @@ void TGroupCommand::group() {
 
   QMutexLocker lock(vimg->getMutex());
   const int parentDepth = vimg->isInsideGroup();
-  groupWithoutUndo(vimg, m_sel, parentDepth);
+  if (!groupWithoutUndo(vimg, m_sel, parentDepth)) {
+    DVGui::error(QObject::tr(
+        "The selection cannot be grouped. Gathering it would cut a group in "
+        "two."));
+    return;
+  }
   TXshSimpleLevel *level =
       TTool::getApplication()->getCurrentLevel()->getSimpleLevel();
   TUndoManager::manager()->add(new GroupUndo(

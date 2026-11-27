@@ -22,6 +22,7 @@
 
 #include <QJsonArray>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <memory>
@@ -335,7 +336,7 @@ std::vector<TThickPoint> line(double y, double thick) {
 }
 
 // Joining folds different opacity scalars into a profile; joins across
-// groups, smooth joins and nested strokes are refused (P-VW-8).
+// groups, plain or smooth, and nested strokes are refused (P-VW-8).
 void joinRulesAndRefusals(Context& context) {
   auto fixture = vectorLevel(context, "Joins");
   call(context, fixture, "vector.edit",
@@ -349,20 +350,19 @@ void joinRulesAndRefusals(Context& context) {
       TFrameId(1), VectorBase::canonicalVector(
                        context, image, fixture.level->getPalette(), TFrameId(1))
                        .image);
-  const QJsonObject smooth{
+  const QJsonObject plain{
       {"first", QJsonObject{{"index", 0}, {"end", "end"}}},
       {"second", QJsonObject{{"index", 1}, {"end", "start"}}},
-      {"smooth", true},
+      {"smooth", false},
       {"keep_properties_of", "first"}};
-  refused(context, fixture, "vector.stroke.edit", strokeEdit("join", smooth),
-          "unsupported_geometry", "smooth_join_unavailable",
-          "A smooth join was accepted");
-  auto cross = smooth;
-  cross.insert("smooth", false);
-  cross.insert("second", QJsonObject{{"index", 2}, {"end", "start"}});
-  refused(context, fixture, "vector.stroke.edit", strokeEdit("join", cross),
-          "unsupported_grouping", "cross_group_join",
-          "A join across groups was accepted");
+  for (const bool smooth : {false, true}) {
+    auto cross = plain;
+    cross.insert("smooth", smooth);
+    cross.insert("second", QJsonObject{{"index", 2}, {"end", "start"}});
+    refused(context, fixture, "vector.stroke.edit", strokeEdit("join", cross),
+            "unsupported_grouping", "cross_group_join",
+            "A join across groups was accepted");
+  }
   refused(
       context, fixture, "vector.stroke.edit",
       strokeEdit("split", {{"index", 0}, {"positions", QJsonArray{0.5, 0.5}}}),
@@ -371,8 +371,6 @@ void joinRulesAndRefusals(Context& context) {
   refused(context, fixture, "vector.stroke.edit",
           strokeEdit("split", {{"index", 0}}), "invalid_params",
           "operation_fields", "A split without positions was accepted");
-  auto plain = smooth;
-  plain.insert("smooth", false);
   const auto joined =
       call(context, fixture, "vector.stroke.edit", strokeEdit("join", plain));
   const TStroke& stroke = *drawing(fixture)->getStroke(0);
@@ -384,6 +382,102 @@ void joinRulesAndRefusals(Context& context) {
               std::abs(stroke.getOpacityAtLength(length * 0.95) - 0.5) < 1e-3,
           "The folded profile changed the opacity along a piece");
   context.removeDocument(fixture.document->id);
+}
+
+QJsonObject cornerEnds(bool smooth) {
+  return {{"first", QJsonObject{{"index", 0}, {"end", "end"}}},
+          {"second", QJsonObject{{"index", 1}, {"end", "start"}}},
+          {"smooth", smooth},
+          {"keep_properties_of", "first"}};
+}
+
+// Two straight strokes at a right angle, 5 units apart: one ends at (0, 0),
+// the other starts at (4, 3).
+Fixture cornerFixture(Context& context, const QString& name) {
+  auto fixture = vectorLevel(context, name);
+  call(context, fixture, "vector.edit",
+       edit({addStroke({{-10, 0, 1}, {-5, 0, 1}, {0, 0, 1}}, false),
+             addStroke({{4, 3, 1}, {4, 8, 1}, {4, 13, 1}}, false)}));
+  return fixture;
+}
+
+double coordinate(const QJsonObject& point, const char* axis) {
+  return point.value(axis).toDouble(1e9);
+}
+
+bool closeTo(const QJsonObject& point, double x, double y, double tolerance) {
+  return std::abs(coordinate(point, "x") - x) <= tolerance &&
+         std::abs(coordinate(point, "y") - y) <= tolerance;
+}
+
+bool closeTo(const TThickPoint& point, double x, double y, double tolerance) {
+  return std::abs(point.x - x) <= tolerance &&
+         std::abs(point.y - y) <= tolerance;
+}
+
+// M42: a smooth join moves both end points to one joint and the plan and
+// the result name them; a plain join moves none and says so.
+void smoothJoinMovesBothEnds(Context& context) {
+  constexpr double kStep = 0.02;
+  auto fixture           = cornerFixture(context, "SmoothJoin");
+  auto preview           = cornerEnds(true);
+  preview.insert("dry_run", true);
+  const QString before = digest(fixture);
+  const auto dry =
+      call(context, fixture, "vector.stroke.edit", strokeEdit("join", preview));
+  require(!dry.value("changed").toBool() && digest(fixture) == before &&
+              !context.mutationStarted(),
+          "A dry run of a smooth join changed the drawing");
+  const auto joined      = call(context, fixture, "vector.stroke.edit",
+                                strokeEdit("join", cornerEnds(true)));
+  const QJsonArray moved = joined.value("moved_end_points").toArray();
+  require(moved == dry.value("moved_end_points").toArray() && moved.size() == 2,
+          "The dry run and the join name different moved end points");
+  const QJsonObject first = moved[0].toObject(), second = moved[1].toObject();
+  require(first.value("stroke") == "first" && first.value("end") == "end" &&
+              first.value("previous_index").toInt(-1) == 0 &&
+              second.value("stroke") == "second" &&
+              second.value("end") == "start" &&
+              second.value("previous_index").toInt(-1) == 1,
+          "The moved end points name the wrong strokes or ends");
+  require(closeTo(first.value("from").toObject(), 0, 0, kStep) &&
+              closeTo(second.value("from").toObject(), 4, 3, kStep),
+          "The moved end points do not start where the ends were");
+  const QJsonObject joint = first.value("to").toObject();
+  require(joint == second.value("to").toObject(),
+          "A smooth join left the two ends apart");
+  // The native weights (exp(-0.01 * length)) put the joint at
+  // (-0.262, 3.762) for these strokes.
+  require(closeTo(joint, -0.262, 3.762, kStep) &&
+              first.value("moved_by").toDouble() > 3 &&
+              second.value("moved_by").toDouble() > 3,
+          "The joint is not where the native smooth join puts it");
+  require(std::abs(joined.value("endpoint_moved_by").toDouble(-1) -
+                   std::max(first.value("moved_by").toDouble(),
+                            second.value("moved_by").toDouble())) < 1e-9,
+          "endpoint_moved_by is not the farthest move");
+  require(drawing(fixture)->getStrokeCount() == 1,
+          "The smooth join did not leave one stroke");
+  const TStroke& stroke = *drawing(fixture)->getStroke(0);
+  require(stroke.getControlPointCount() == 5 &&
+              closeTo(stroke.getControlPoint(0), -10, 0, kStep) &&
+              closeTo(stroke.getControlPoint(4), 4, 13, kStep) &&
+              closeTo(stroke.getControlPoint(2), coordinate(joint, "x"),
+                      coordinate(joint, "y"), 1e-6),
+          "The joined stroke does not hold the joint between its far ends");
+  context.removeDocument(fixture.document->id);
+
+  auto bridged          = cornerFixture(context, "PlainJoin");
+  const auto plain      = call(context, bridged, "vector.stroke.edit",
+                               strokeEdit("join", cornerEnds(false)));
+  const TStroke& bridge = *drawing(bridged)->getStroke(0);
+  require(plain.value("moved_end_points").toArray().isEmpty() &&
+              plain.value("endpoint_moved_by").isNull() &&
+              bridge.getControlPointCount() == 7 &&
+              closeTo(bridge.getControlPoint(2), 0, 0, kStep) &&
+              closeTo(bridge.getControlPoint(4), 4, 3, kStep),
+          "A plain join moved an end point or reported a move");
+  context.removeDocument(bridged.document->id);
 }
 
 // DRW-08 #1 and F2: width by normalized arc position, separate from
@@ -445,6 +539,7 @@ void runAutomationVectorGeometryTests(Context& context) {
   shapeRefusals(context);
   structuralEditsKeepFill(context);
   joinRulesAndRefusals(context);
+  smoothJoinMovesBothEnds(context);
   widthByArcPosition(context);
   std::cout << "automation-vector-geometry-test: shapes, stroke edits, width "
                "PASS"

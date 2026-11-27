@@ -593,6 +593,42 @@ def nested_group_fill_paints_the_nested_region(case: NativeAcceptance) -> None:
 
 
 @acceptance_case
+def polygon_that_cuts_a_stroke_does_not_recolour_it(case: NativeAcceptance) -> None:
+    """A polygon holds a stroke for a lines fill only if it does not cross it (W8-42).
+
+    A diamond of reach 8 cuts the diagonal stroke at (-4, -4) and (4, 4) though it holds its
+    middle: nothing is recoloured. A diamond of reach 14 holds the stroke whole.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("CutStroke")
+    target = _drawing(case, document, "CutStroke")
+    paint = _style(case, document, target["level_id"], RED)
+    diagonal = _add(_path([(-5, -5), (5, 5)], 0.25), closed=False)
+    case.mutate("vector.edit", document, **_edit(target, [diagonal]))
+
+    def diamond(reach: float) -> dict[str, Any]:
+        corners = [(0, -reach), (reach, 0), (0, reach), (-reach, 0)]
+        return {"area": {"polygon": [{"x": x, "y": y} for x, y in corners]}}
+
+    def styles() -> list[int]:
+        read = {"document_id": document, **target, "offset": 0, "limit": 8}
+        return [row["style_id"] for row in case.success("vector.inspect", read)["strokes"]]
+
+    before = _digest(case, document, target)
+    cut = _fill(case, document, target, paint, [diamond(8)], kind="lines")
+    case.assertEqual((cut["changed"], cut["filled"][0]["strokes_total"]), (False, 0))
+    case.assertEqual(
+        _digest(case, document, target), before, "a cutting polygon changed the drawing"
+    )
+    case.assertEqual(styles(), [1])
+    around = _fill(case, document, target, paint, [diamond(14)], kind="lines")
+    case.assertEqual((around["changed"], around["filled"][0]["strokes_total"]), (True, 1))
+    case.assertEqual(styles(), [paint])
+
+
+@acceptance_case
 def vector_fill_tools_declare_their_plans(case: NativeAcceptance) -> None:
     """The fill tools offer dry runs; vector.regions is a read in the vector toolset.
 

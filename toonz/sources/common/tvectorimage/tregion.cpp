@@ -1195,10 +1195,11 @@ int TRegion::fill(const TPointD &p, int styleId) {
 
 //-----------------------------------------------------------------------------
 
-bool TRegion::selectFill(const TRectD &selArea, int styleId) {
+bool TRegion::selectFill(const TRectD &selArea, int styleId,
+                         bool onlyUnfilled) {
   bool hitSomeRegions = false;
 
-  if (selArea.contains(getBBox())) {
+  if (selArea.contains(getBBox()) && (!onlyUnfilled || getStyle() == 0)) {
     hitSomeRegions = true;
     setStyle(styleId);
   }
@@ -1206,8 +1207,8 @@ bool TRegion::selectFill(const TRectD &selArea, int styleId) {
   int regNum = m_imp->m_includedRegionArray.size();
 
   for (int i = 0; i < regNum; i++)
-    hitSomeRegions |=
-        m_imp->m_includedRegionArray[i]->selectFill(selArea, styleId);
+    hitSomeRegions |= m_imp->m_includedRegionArray[i]->selectFill(
+        selArea, styleId, onlyUnfilled);
 
   return hitSomeRegions;
 }
