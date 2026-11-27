@@ -241,9 +241,9 @@ async function importOnce(io, client, root) {
 }
 
 // live.intake.import: the two-frame PNG sequence the runner put under src/ becomes a linked
-// level in a new column; a folder outside is refused. On the package's sheet, which has no
-// column, the agent's undo removes the level and its cells and the editor keeps one empty
-// column; from that sheet the import is one step the agent undoes and redoes exactly.
+// level in a new column; a folder outside is refused. The package's sheet has no column: the
+// import adds exactly one, and the agent's undo and redo of that one step give back the
+// document as it was and as the import made it, the sheet with no column included.
 async function importSequence(io, client, root) {
   const start = await io.inspect(client);
   await io.failure(
@@ -252,20 +252,10 @@ async function importSequence(io, client, root) {
     importRequest(start, root, { source_directory: ".." }),
     "path_denied",
   );
+  assert.deepEqual(start.columns, [], "The package's sheet has a column");
   const first = await importOnce(io, client, root);
-  await io.success(client, "live.history.undo", {
-    instance_id: first.after.instance_id,
-    scene_epoch: first.after.scene_epoch,
-    operation_id: randomUUID(),
-    entry_id: first.imported.history.entry_id,
-    history_token: first.after.history.token,
-  });
-  const undone = await io.inspect(client);
-  assert.deepEqual(undone.levels, []);
-  assert(undone.columns.length > 0, "The sheet has no column to import beside");
-  assert(undone.columns.every((column) => column.exposures.length === 0));
-  const second = await importOnce(io, client, root);
-  await io.roundTrip(client, "live.intake.import", second.before, second.imported);
+  assert.equal(first.after.columns.length, 1, "The import left a column besides its own");
+  await io.roundTrip(client, "live.intake.import", first.before, first.imported);
 }
 
 // live.document.save and live.document.hash: scene_only writes the opened scene file in place

@@ -634,6 +634,45 @@ QJsonObject importUndoRemovesLevel(const QString& folder) {
   return facts;
 }
 
+// M25: on a sheet with no column the import adds exactly one column (the
+// editor's Insert Column no longer adds an empty one beside it, E30), and one
+// Undo leaves the sheet as it was: the Load's undo (E29) and the column
+// insert's undo both go, so no empty column stays. Redo brings back the same
+// level in the same single column.
+void importOnEmptySheetUndoesExactly(const QString& folder) {
+  const QString caseFolder = folder + "/import-empty";
+  writePngs(caseFolder + "/src", "seq", 3, 120);
+  Session session(importRoots(caseFolder));
+  require(sheet()->getColumnCount() == 0 && sheet()->getFrameCount() == 0 &&
+              scene()->getLevelSet()->getLevelCount() == 0,
+          "The empty-sheet fixture is not empty");
+  const QJsonObject before = session.inspect();
+  requireResultCurrent(
+      session, session.import(importFields(rootLabel(caseFolder), "link")));
+  TXshLevel* level = scene()->getLevelSet()->getLevel(L"seq");
+  require(level && sheet()->getColumnCount() == 1 &&
+              sheet()->getCell(2, 0).m_level.getPointer() == level &&
+              session.inspect().value("columns").toArray().size() == 1,
+          "The import on an empty sheet left a column besides its own");
+  require(history()->undo() && !scene()->getLevelSet()->getLevel(L"seq"),
+          "Undo of the import on an empty sheet kept the level");
+  const QJsonObject undone = session.inspect();
+  for (const char* section : {"columns", "levels", "stage_objects"})
+    require(undone.value(section).toArray().size() ==
+                before.value(section).toArray().size(),
+            QString("Undo of the import on an empty sheet changed the %1")
+                .arg(section));
+  require(sheet()->getColumnCount() == 0 && sheet()->getFrameCount() == 0,
+          "Undo of the import on an empty sheet left an empty column");
+  require(history()->redo() &&
+              scene()->getLevelSet()->getLevel(L"seq") == level &&
+              sheet()->getColumnCount() == 1 &&
+              sheet()->getCell(2, 0).m_level.getPointer() == level,
+          "Redo of the import on an empty sheet did not restore its level");
+  require(history()->undo() && sheet()->getColumnCount() == 0,
+          "Final undo of the import on an empty sheet left a column");
+}
+
 // PRD-06 F5 and the refusals that need no change: a level of that name
 // (dirty), a folder outside the roots, a stale fingerprint, a 16-bit PNG.
 void importRefusals(const QString& folder) {
@@ -740,6 +779,8 @@ void runNativeLiveIntakeTests(const QString& folder) {
   importMatchesDetached(folder, "copy");
   reset();
   probes.insert("import_undo", importUndoRemovesLevel(folder));
+  reset();
+  importOnEmptySheetUndoesExactly(folder);
   reset();
   importRefusals(folder);
   reset();
