@@ -1264,6 +1264,14 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Network)
     add_test(NAME farmauth COMMAND farmauth_test)
     set_tests_properties(farmauth PROPERTIES TIMEOUT 120 LABELS regression)
+
+    # The Windows controller's bounded connection test gives the attempt's own
+    # answer within its time
+    add_executable(farmprobe_test toonzfarm/tests/farmprobe_test.cpp)
+    target_include_directories(farmprobe_test PRIVATE toonzfarm/include)
+    target_link_libraries(farmprobe_test PRIVATE Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME farmprobe COMMAND farmprobe_test)
+    set_tests_properties(farmprobe PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 add_subdirectory(glb)
 add_subdirectory(stdfx)

@@ -3,6 +3,7 @@
 #include "tfarmauth.h"
 #include "tfarmcontroller.h"
 #include "tfarmexecutor.h"
+#include "tfarmprobe.h"
 #include "tfarmserver.h"
 #include "tsystem.h"
 #include "tconvert.h"
@@ -472,50 +473,19 @@ static bool doTestConnection(const QString &hostName, const QString &addr,
 }
 
 //------------------------------------------------------------------------------
-#ifdef _WIN32
-class ConnectionTest final : public TThread::Runnable {
-public:
-  ConnectionTest(const FarmServerProxy *server, HANDLE hEvent)
-      : m_server(server), m_hEvent(hEvent) {}
 
-  void run() override;
-
-  const FarmServerProxy *m_server;
-  HANDLE m_hEvent;
-};
-
-void ConnectionTest::run() {
-  bool res = doTestConnection(m_server->m_hostName, m_server->m_addr,
-                              m_server->m_port);
-
-  SetEvent(m_hEvent);
-}
-
-#endif
-
-//------------------------------------------------------------------------------
-
+// On Windows the attempt runs on a thread of its own and the caller waits for
+// its answer at most `timeout` milliseconds; elsewhere it blocks as the system
+// does.
 bool FarmServerProxy::testConnection(int timeout) {
 #ifdef _WIN32
-
-  HANDLE hEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
-  if (!hEvent) {
-    // se fallisce la creazione dell'evento ci provo comunque
-    // senza timeout
-    return doTestConnection(m_hostName, m_addr, m_port);
-  }
-
-  TThread::Executor executor;
-  executor.addTask(new ConnectionTest(this, hEvent));
-
-  DWORD rr = WaitForSingleObject(hEvent, timeout);
-  CloseHandle(hEvent);
-
-  if (rr == WAIT_TIMEOUT)
-    return false;
-  else
-    return true;
-
+  const QString hostName = m_hostName;
+  const QString addr     = m_addr;
+  const int port         = m_port;
+  return TFarmProbe::answersWithin(
+      std::chrono::milliseconds(timeout), [hostName, addr, port] {
+        return doTestConnection(hostName, addr, port);
+      });
 #else
   return doTestConnection(m_hostName, m_addr, m_port);
 #endif
