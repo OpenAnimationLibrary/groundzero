@@ -1,8 +1,8 @@
 #include "automation_activity.h"
 
-#ifdef __APPLE__
 #include <QCoreApplication>
 
+#ifdef __APPLE__
 #include <AppKit/AppKit.h>
 #endif
 
@@ -29,6 +29,15 @@ void prepareHeadlessProcess() {
                         reason:@"Automation process answering its protocol"]
       retain];
   (void)activity;
+#endif
+}
+
+void completeFirstEventPass() {
+  QCoreApplication::sendPostedEvents();
+#ifdef __APPLE__
+  // The first message to the class runs its +initialize, which the first
+  // window update of the event loop would otherwise run.
+  [NSTextInputContext class];
 #endif
 }
 

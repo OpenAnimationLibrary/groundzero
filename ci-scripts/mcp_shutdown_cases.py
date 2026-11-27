@@ -99,6 +99,17 @@ def end_of_input_during_a_render_cleans_up(case: NativeAcceptance) -> None:
 
 
 @acceptance_case(
+    worker_only="needs --test-render-fault startup-posted-work, which the adapter never passes"
+)
+def end_of_input_at_start_leaves_queued_work_to_start_up(case: NativeAcceptance) -> None:
+    """Input ending as a worker starts: the work its start-up queued for the application
+    thread runs before any input is read, so the teardown ends the process, not the deadline."""
+    mcp_failure_cases._fault_worker(case, "posted", "--test-render-fault", "startup-posted-work")
+    _elapsed, code = close_and_time(case, case.worker)
+    case.assertEqual(code, 0, "the shutdown deadline ended the process")
+
+
+@acceptance_case(
     worker_only="needs --test-render-fault slow-render-thread, which the adapter never passes"
 )
 def end_of_input_while_a_render_thread_holds_a_tile_ends_cleanly(case: NativeAcceptance) -> None:

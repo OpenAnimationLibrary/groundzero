@@ -18,4 +18,12 @@ namespace GroundzeroAutomation {
 // Does nothing on other systems.
 void prepareHeadlessProcess();
 
+// Run, before any input is read, the one-time set-up that the application
+// thread would otherwise do in the first pass of its event loop: the work
+// start-up queued for it (the shader effects' GL context) and, on macOS,
+// AppKit's text input set-up, which loads frameworks on its first use. Each
+// can take seconds on a busy machine; done after the input has ended, it
+// would run out the shutdown deadline before the teardown.
+void completeFirstEventPass();
+
 }  // namespace GroundzeroAutomation

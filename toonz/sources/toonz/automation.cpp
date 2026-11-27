@@ -143,6 +143,11 @@ constexpr int maximumLineBytes      = 8 * 1024 * 1024;
 constexpr int quitRetryMilliseconds = 50;
 // Lines read ahead of the request being answered.
 constexpr int pendingLineLimit = 64;
+#ifdef BUILD_UI_PORT_TESTS
+// Longer than the shutdown deadline, so that work left for the event loop
+// after the input has ended runs it out.
+constexpr unsigned long StartupPostedWorkMs = 4000;
+#endif
 
 struct Options {
   QString workspace;
@@ -1294,6 +1299,16 @@ int executeWorker(QApplication& application, QFile& output,
         writeResponse(output, response);
         return true;
       });
+#ifdef BUILD_UI_PORT_TESTS
+  // --test-render-fault startup-posted-work: start-up queues seconds of work
+  // for the application thread, as the shader effects' GL context takes on a
+  // busy machine.
+  if (context.renderFault == "startup-posted-work")
+    QMetaObject::invokeMethod(
+        &application,
+        []() { QThread::msleep(StartupPostedWorkMs); }, Qt::QueuedConnection);
+#endif
+  completeFirstEventPass();
   reader.start();
   const int result = application.exec();
   reader.eventLoopReturned();
