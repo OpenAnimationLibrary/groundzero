@@ -1,5 +1,6 @@
 #include "automation.h"
 #include "automation_dispatch.h"
+#include "automation_effects.h"
 #include "automation_fx_cache.h"
 #include "automation_fx_profile_types.h"
 #include "automation_fx.h"
@@ -568,6 +569,57 @@ void requireReview(const QJsonObject& recipe, const QJsonArray& steps) {
           "A review names the frames it covers");
 }
 
+// W7CL-47: a tool that writes what a picture shows declares the
+// visual_review marker in its success shape and says which family it is in;
+// a recipe step that writes the document is always one.
+bool declaresVisualReview(const QJsonObject& descriptor) {
+  const QJsonArray shapes =
+      descriptor.value("outputSchema").toObject().value("oneOf").toArray();
+  return !shapes.isEmpty() && shapes.at(0)
+                                  .toObject()
+                                  .value("properties")
+                                  .toObject()
+                                  .value("visual_review")
+                                  .isObject();
+}
+
+void requireVisualReview(const QString& tool, const Catalog& catalog) {
+  const QJsonObject descriptor = catalog.tools.at(tool);
+  const bool writes = descriptor.value("effects").toObject().value("document") ==
+                      "writes";
+  const bool family = !visualReviewFamily(tool).isEmpty();
+  const std::string who = tool.toStdString();
+  require(declaresVisualReview(descriptor) == family,
+          ("The visual_review marker is declared exactly for its families: " +
+           who)
+              .c_str());
+  require(!writes || family,
+          ("A recipe step that writes the document lacks the visual_review "
+           "marker: " +
+           who)
+              .c_str());
+}
+
+void requireDrawingReview(const Catalog& catalog) {
+  for (const QString& tool :
+       {"brush.stroke", "brush.stroke.raster", "brush.erase", "vector.edit",
+        "vector.fill", "vector.shape.add", "raster.fill", "deformer.bake"}) {
+    const std::string who = tool.toStdString();
+    require(catalog.tools.count(tool) == 1,
+            ("A drawing tool is missing from the catalog: " + who).c_str());
+    require(visualReviewFamily(tool) == "drawing" &&
+                declaresVisualReview(catalog.tools.at(tool)),
+            ("A drawing tool lacks the visual_review marker: " + who).c_str());
+  }
+  require(visualReviewFamily("fx.create") == "recipe" &&
+              visualReviewFamily("scene.summary").isEmpty() &&
+              visualReviewFamily("render.preview").isEmpty(),
+          "The visual_review families changed");
+  require(visualReviewMarker("drawing").value("status") ==
+              "awaiting_visual_review",
+          "The visual_review marker changed");
+}
+
 void requireRecipe(const QJsonObject& recipe, const Catalog& catalog,
                    const std::map<QString, QSet<QString>>& parameters) {
   QSet<QString> inputs, steps;
@@ -581,6 +633,7 @@ void requireRecipe(const QJsonObject& recipe, const Catalog& catalog,
     const QJsonObject step = value.toObject();
     require(catalog.tools.count(step.value("tool").toString()) == 1,
             "A recipe step names an unknown tool");
+    requireVisualReview(step.value("tool").toString(), catalog);
     requirePlaceholders(step.value("arguments"), inputs, steps);
     const QString id = step.value("id").toString();
     require(!steps.contains(id), "Recipe step ids must be unique");
@@ -721,6 +774,7 @@ void recipeCatalog(Context& context) {
       parameters[value.toObject().value("type").toString()].insert(
           parameter.toObject().value("name").toString());
   const Catalog catalog = liveCatalog(context);
+  requireDrawingReview(catalog);
   QSet<QString> ids;
   for (const QJsonValue& value : recipes) {
     const QJsonObject recipe = value.toObject();

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_drawing_cases import _style
-from mcp_style_remap_cases import _usage_job
+from mcp_style_remap_cases import SPACE, _square, _usage_job
 from mcp_text_cases import _pixels
 from mcp_worker import Worker
 
@@ -850,3 +850,33 @@ def removed_style_is_not_attachable_to_a_toonz_raster_brush(case: NativeAcceptan
     _refuses_removed_style(case, document, args, removed)
     case.assertEqual(inspect(case, document, level)["content_digest"], before)
     _raster_stroke(case, document, level, toonz_brush(kept))
+
+
+@acceptance_case
+def drawing_results_await_visual_review(case: NativeAcceptance) -> None:
+    """A drawing write that changes the drawing returns the server's visual_review marker, in the
+    brush and the vector family alike: status awaiting_visual_review, family drawing, and the
+    preview tool to look with. The tool's output schema declares the marker. A dry run, which
+    changes nothing, and a read of the drawing carry none (W7CL-47)."""
+    document = case.create("Drawing review")
+    level = vector_level(case, document)
+    marker = {
+        "status": "awaiting_visual_review",
+        "family": "drawing",
+        "preview_tool": "render.preview",
+    }
+    planned = preview(case, document, stroke_args(level))
+    case.assertNotIn("visual_review", planned)
+    stroked = case.mutate("brush.stroke", document, **stroke_args(level))
+    case.assertEqual(stroked["visual_review"], marker)
+    target = {"level_id": level, "drawing_id": DRAWING, **SPACE}
+    edited = case.mutate("vector.edit", document, **target, edits=[_square(0)])
+    case.assertEqual(edited["visual_review"], marker)
+    case.assertNotIn("visual_review", inspect(case, document, level))
+    tools = {tool["name"]: tool for tool in case.capabilities()["tools"]}
+    for name in ("brush.stroke", "brush.erase", "vector.edit", "vector.fill", "raster.fill"):
+        shape = tools[name]["outputSchema"]["oneOf"][0]["properties"]
+        case.assertEqual(
+            shape["visual_review"]["properties"]["family"]["enum"], ["drawing", "recipe"]
+        )
+        case.assertFalse(shape["visual_review"]["additionalProperties"], name)

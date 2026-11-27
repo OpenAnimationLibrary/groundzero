@@ -646,6 +646,18 @@ worker that issued it (`document_<8 hex>_<uuid>`), and an earlier worker's ID is
 refused with `document_not_found`, `details.reason` `other_worker` (with
 `worker_instance_id` and `worker_alive`) or `not_issued`.
 
+A write that changes what a picture shows returns `visual_review {status:
+"awaiting_visual_review", family, preview_tool: "render.preview"}` beside its result, and
+declares it in its output schema: the result has not been looked at, so a client reports
+success only after it has previewed the frames the change reaches (`render.preview`, then
+`artifact.read`). `family` is `drawing` for the brush, vector, raster, deformer bake and
+in-between writes and `recipe` for the tools the steps of `fx.recipe.list` write with
+(`fx.create`, `fx.connect`, `fx.parameter.set`, `fx.parameter.set_key`, `fx.seexpr.apply`,
+the `animation.*` key writes, `object.create`, `object.parent`, `object.pivot.set`,
+`offset_layer.create`, `level.import`, `column.create`, `column.expose`). A dry run, a write
+that changes nothing and a read carry no marker. The server does not track the review: the
+marker is the same for any client, and the live (`live.*`) tools do not carry it.
+
 ### The workspace journal and durable receipts
 
 The worker keeps one journal per workspace in `<workspace>/.groundzero/journal`,

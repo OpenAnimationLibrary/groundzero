@@ -45,6 +45,16 @@ QStringList outputSchemaNames();
 // Whether the effect table says the tool can change a document's FX graph.
 bool changesFxGraph(const QString& tool);
 
+// The family of tools whose successful writes change what a picture shows, so
+// their results carry a visual_review marker until a client has looked at a
+// preview: "drawing" for the brush, vector, raster, deformer bake and
+// in-between writes, "recipe" for the tools an fx recipe's steps write with.
+// Empty for every other tool. The marker is client-neutral: a plain result
+// field the server adds, declared in the tool's output schema (W7CL-47).
+QString visualReviewFamily(const QString& tool);
+QJsonObject visualReviewMarker(const QString& family);
+QJsonObject visualReviewSchema();
+
 // Whether a successful write advances the revision of its document.
 bool advancesRevision(const QJsonObject& descriptor);
 
