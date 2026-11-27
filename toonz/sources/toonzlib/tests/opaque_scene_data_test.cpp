@@ -15,6 +15,9 @@
 //                                     recorded as unrecognized
 //   skipped_nested_tags_are_recorded  an unknown effect parameter is skipped
 //                                     by the loader and named by its path
+//   capture_limit_counts_content_only content exactly as long as the limit is
+//                                     kept, one byte more is refused, and the
+//                                     stream goes on after the end tag (W8-39)
 
 #include "toonz/preferences.h"
 #include "toonz/toonzscene.h"
@@ -161,6 +164,34 @@ void skippedNestedTagsAreRecorded(const QString& dir) {
           "a nested skip was kept as top-level data");
 }
 
+// The limit of captureCurrentTag counts the text between the begin and end
+// tags and not the end tag itself.
+void captureLimitCountsContentOnly(const QString& dir) {
+  const std::string content = "ab<c x='1'>d</c><e/>fg";
+  const QString path = write(dir, "capture.tnz",
+                             QByteArray("<root><big>") + content.c_str() +
+                                 "</big><next>1</next></root>");
+  const auto capture = [&path, &content](size_t limit, std::string& after) {
+    TIStream is(filePath(path));
+    std::string name;
+    require(is.matchTag(name) && name == "root", "no root tag");
+    require(is.matchTag(name) && name == "big", "no big tag");
+    TIStream::VerbatimTag tag;
+    const bool kept = is.captureCurrentTag(name, tag, limit);
+    require(is.matchTag(after), "the stream does not go on after the tag");
+    require(kept ? tag.content == content : tag.content.empty(),
+            "the captured content is wrong");
+    return kept;
+  };
+  std::string after;
+  require(capture(content.size(), after) && after == "next",
+          "content exactly at the limit was refused");
+  require(capture(content.size() + 100, after) && after == "next",
+          "content under the limit was refused");
+  require(!capture(content.size() - 1, after) && after == "next",
+          "content past the limit was kept");
+}
+
 struct Case {
   const char* name;
   void (*run)(const QString&);
@@ -169,7 +200,8 @@ struct Case {
 const Case kCases[] = {
     {"top_level_tags_survive_a_save", topLevelTagsSurviveASave},
     {"tags_past_the_limit_are_reported", tagsPastTheLimitAreReported},
-    {"skipped_nested_tags_are_recorded", skippedNestedTagsAreRecorded}};
+    {"skipped_nested_tags_are_recorded", skippedNestedTagsAreRecorded},
+    {"capture_limit_counts_content_only", captureLimitCountsContentOnly}};
 
 }  // namespace
 

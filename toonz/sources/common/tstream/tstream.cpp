@@ -876,23 +876,25 @@ void TIStream::Imp::recordSkippedTag(const std::string &path) {
 
 bool TIStream::Imp::skipCurrentTag(std::string *capture, size_t limit) {
   bool kept = true;
-  // Reads one character, keeping it when a capture is wanted and it fits.
-  const auto next = [this, capture, limit, &kept]() {
-    const int c = getNextChar();
-    if (c >= 0 && capture && kept) {
-      if (capture->size() >= limit) {
-        kept = false;
-        capture->clear();
-      } else {
-        capture->push_back(char(c));
-      }
+  // Keeps one character of the content when a capture is wanted and it fits.
+  const auto keep = [capture, limit, &kept](int c) {
+    if (!capture || !kept) return;
+    if (capture->size() >= limit) {
+      kept = false;
+      capture->clear();
+    } else {
+      capture->push_back(char(c));
     }
+  };
+  // Reads one character and keeps it.
+  const auto next = [this, &keep]() {
+    const int c = getNextChar();
+    if (c >= 0) keep(c);
     return c;
   };
   if (m_currentTag.m_type == StreamTag::BeginEndTag) return true;
   std::istream &is = *m_is;
   int level        = 1;
-  size_t tagStart  = 0;
   int c;
   for (;;) {
     if (is.eof()) break;  // unexpected eof
@@ -903,25 +905,29 @@ bool TIStream::Imp::skipCurrentTag(std::string *capture, size_t limit) {
     }
 
     // tag found
-    tagStart = capture ? capture->size() : 0;
-    c        = next();
+    getNextChar();
+    c = getNextChar();
     if (c < 0) break;
 
-    c = next();
-    if (c < 0) break;
+    if (c == '/' && level == 1) {
+      // the end tag of the skipped tag: it is not content, so it is read
+      // without being kept and never counts against the limit
+      do c = getNextChar();
+      while (c >= 0 && c != '>');
+      if (c < 0) break;  // unexpected eof
+      m_tagStack.pop_back();
+      m_currentTag = StreamTag();
+      break;
+    }
+    keep('<');
+    keep(c);
 
     if (c == '/') {
-      // end tag
+      // end tag of a tag inside the skipped one
       do c = next();
       while (c >= 0 && c != '>');
       if (c < 0) break;  // unexpected eof
-      if (--level <= 0) {
-        // m_currentTag.m_type = StreamTag::EndTag;
-        if (capture && kept) capture->resize(tagStart);
-        m_tagStack.pop_back();
-        m_currentTag = StreamTag();
-        break;
-      }
+      --level;
     } else {
       // tag
       int oldC;
