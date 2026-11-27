@@ -1,6 +1,7 @@
 
 
 // TnzFarm includes
+#include "tfarmauth.h"
 #include "tfarmcontroller.h"
 
 // TnzLib includes
@@ -578,6 +579,14 @@ int main(int argc, char *argv[]) {
   }
 
   if (UseRenderFarm) {
+    // The controller answers only a peer that knows the farm secret, which the
+    // farm server that started this cleanup left in the environment
+    const QString secretError = TFarmAuth::takeSecretFromEnvironment();
+    if (!secretError.isEmpty()) {
+      cerr << secretError.toStdString() << endl;
+      return -2;
+    }
+
     TFarmControllerFactory factory;
     factory.create(QString::fromStdString(FarmControllerName),
                    FarmControllerPort, &FarmController);

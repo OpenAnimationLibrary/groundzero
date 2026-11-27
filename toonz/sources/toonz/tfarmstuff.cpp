@@ -3,6 +3,7 @@
 #include "tfarmstuff.h"
 #include "tsystem.h"
 #include "ttcpip.h"
+#include "tfarmauth.h"
 #include "tfarmcontroller.h"
 #include "tenv.h"
 
@@ -12,6 +13,16 @@ namespace {
 
 ControllerData CtrlData;
 TFarmController *FarmController = 0;
+
+// The controller answers only a peer that knows the farm secret, which is in
+// the farm root's config folder with the controller's address
+void loadFarmSecret(const TFilePath &farmRoot) {
+  QByteArray secret;
+  const QString reason =
+      TFarmAuth::loadSecret(TFarmAuth::secretFilePath(farmRoot), secret);
+  if (!reason.isEmpty()) throw TException(reason.toStdWString());
+  TFarmAuth::setProcessSecret(secret);
+}
 
 }  // anonymous namespace
 
@@ -23,6 +34,7 @@ TFarmController *TFarmStuff::getTFarmController() {
     TFilePath fp    = groot + "config" + "controller.txt";
 
     ::loadControllerData(fp, CtrlData);
+    loadFarmSecret(groot);
 
     TFarmControllerFactory factory;
     // int ret =

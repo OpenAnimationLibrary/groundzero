@@ -1244,6 +1244,18 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME farmcommand COMMAND farmcommand_test)
     set_tests_properties(farmcommand PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Farm peers answer only a peer that proves it knows the farm secret:
+    # proofs, the secret file, refusal of peers that do not (wrong, replayed
+    # or no proof, the previous protocol, malformed frames), a server that
+    # does not know the secret, and a render through the real proxies
+    add_executable(farmauth_test toonzfarm/tests/farmauth_test.cpp)
+    target_include_directories(farmauth_test PRIVATE toonzfarm/include)
+    target_link_libraries(farmauth_test PRIVATE tfarm tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui
+        Qt${QT_VERSION_MAJOR}::Network)
+    add_test(NAME farmauth COMMAND farmauth_test)
+    set_tests_properties(farmauth PROPERTIES TIMEOUT 120 LABELS regression)
 endif()
 add_subdirectory(glb)
 add_subdirectory(stdfx)

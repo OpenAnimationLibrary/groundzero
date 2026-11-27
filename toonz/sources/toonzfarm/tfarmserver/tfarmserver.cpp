@@ -1,5 +1,6 @@
 
 #include "tfarmserver.h"
+#include "tfarmauth.h"
 #include "tfarmcommand.h"
 #include "tfarmexecutor.h"
 #include "tfarmcontroller.h"
@@ -289,6 +290,11 @@ public:
 
   QString execute(const std::vector<QString> &argv) override;
 
+  // A peer that does not prove it knows the farm secret is not answered
+  void onPeerRefused(const QString &reason) override {
+    m_userLog->warning(reason + "\n\n");
+  }
+
   // TFarmServer overrides
   int addTask(const QString &taskid, const QString &cmdline) override;
   int terminateTask(const QString &taskid) override;
@@ -387,9 +393,16 @@ void Task::run() {
 
   m_log->info(startMsg);
 
+  // tcomposer and tcleanup report to the controller, which answers only a peer
+  // that knows the farm secret: the server hands them its own
+  QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+  environment.insert(TFarmAuth::cEnvironmentVariable,
+                     QString::fromLatin1(TFarmAuth::processSecret()));
+
   QProcess process;
   process.setProgram(m_command.program);
   process.setArguments(m_command.arguments);
+  process.setProcessEnvironment(environment);
   process.start();
   process.waitForFinished(-1);
 
@@ -762,6 +775,21 @@ void FarmServerService::onStart(int argc, char *argv[]) {
 
   std::string appverinfo = tver.getAppVersionInfo("Farm Server") + "\n\n";
   m_userLog->info(appverinfo.c_str());
+
+  // Only peers that know the farm secret are answered, so without it the
+  // server does not start
+  QByteArray secret;
+  QString secretError =
+      TFarmAuth::loadSecret(TFarmAuth::secretFilePath(gRootDir), secret);
+  if (!secretError.isEmpty()) {
+    secretError = "Unable to start the Server\n" + secretError + "\n";
+    m_userLog->error(secretError);
+    addToMessageLog(secretError.toStdString());
+
+    // exit the program
+    setStatus(TService::Stopped, NO_ERROR, 0);
+  }
+  TFarmAuth::setProcessSecret(secret);
 
   // legge dal file di configurazione dei server il numero di porta da
   // utilizzare

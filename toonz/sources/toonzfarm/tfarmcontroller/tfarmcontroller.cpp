@@ -1,5 +1,6 @@
 
 
+#include "tfarmauth.h"
 #include "tfarmcontroller.h"
 #include "tfarmexecutor.h"
 #include "tfarmserver.h"
@@ -593,6 +594,11 @@ public:
   // TFarmExecutor interface implementation
 
   QString execute(const vector<QString> &argv) override;
+
+  // A peer that does not prove it knows the farm secret is not answered
+  void onPeerRefused(const QString &reason) override {
+    m_userLog->warning(reason + "\n\n");
+  }
 
   // TFarmController interface methods implementation
 
@@ -2276,6 +2282,21 @@ void ControllerService::onStart(int argc, char *argv[]) {
     // exit the program
     setStatus(TService::Stopped, NO_ERROR, 0);
   }
+
+  // Only peers that know the farm secret are answered, so without it the
+  // controller does not start
+  QByteArray secret;
+  QString secretError =
+      TFarmAuth::loadSecret(TFarmAuth::secretFilePath(globalRoot), secret);
+  if (!secretError.isEmpty()) {
+    secretError = "Unable to start the Controller\n" + secretError + "\n";
+    m_userLog->error(secretError);
+    addToMessageLog(secretError);
+
+    // exit the program
+    setStatus(TService::Stopped, NO_ERROR, 0);
+  }
+  TFarmAuth::setProcessSecret(secret);
 
   int port = 8000;
   QString hostName, addr;
