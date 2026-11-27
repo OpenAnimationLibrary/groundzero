@@ -76,12 +76,36 @@ void clonedStrokesFreeTheirEdges() {
   }
 }
 
+// removeStrokes with deleteThem false leaves the TStrokes to the caller and,
+// like removeStroke, frees what is left of their slots (W8-55). The strokes
+// the caller kept are whole, and they go back into the drawing.
+void keptStrokesAreTheCallers() {
+  for (bool recompute : {true, false}) {
+    TVectorImageP image = overlappingSquares()->clone();
+    TStroke* first      = image->getStroke(0);
+    TStroke* second     = image->getStroke(1);
+    const int points    = first->getControlPointCount();
+    image->removeStrokes(std::vector<int>{0, 1}, false, recompute);
+    std::unique_ptr<TStroke> keptFirst(first);
+    std::unique_ptr<TStroke> keptSecond(second);
+    require(image->getStrokeCount() == 0, "the drawing kept the removed strokes");
+    require(keptFirst->getControlPointCount() == points,
+            "a stroke the caller kept is not whole");
+    image->addStroke(keptFirst.release());
+    image->addStroke(keptSecond.release());
+    image->findRegions();
+    require(image->getStrokeCount() == 2 && image->getRegionCount() > 1,
+            "the kept strokes cannot go back into the drawing");
+  }
+}
+
 }  // namespace
 
 int main() {
   try {
     removedStrokeIsTheCallers();
     clonedStrokesFreeTheirEdges();
+    keptStrokesAreTheCallers();
   } catch (const std::exception& error) {
     std::cerr << "vectorimage-removestroke-test: " << error.what() << std::endl;
     return 1;
