@@ -2442,6 +2442,9 @@ void TStageObject::loadData(TIStream &is) {
           }
           is.matchEndTag();
         }
+        if (findOffsetLayer(layer.m_name) >= 0)
+          throw TException("TStageObject::loadData. duplicate offset layer: " +
+                           ::to_string(layer.m_name));
         insertOffsetLayer(-1, layer);
         is.matchEndTag();
       }
@@ -2468,6 +2471,9 @@ void TStageObject::loadData(TIStream &is) {
                              tagName);
           is.matchEndTag();
         }
+        if (findPublishedChannel(port.m_name) >= 0)
+          throw TException("TStageObject::loadData. duplicate port: " +
+                           ::to_string(port.m_name));
         m_published.push_back(port);
         is.matchEndTag();
       }

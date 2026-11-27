@@ -179,6 +179,50 @@ void checkCameraPortsKeepTheirChannel(const QString& directory) {
             << std::endl;
 }
 
+// W6R-4 (NF-R-4): the editor keeps layer and port names unique, because the
+// weights and the ports find their layer by name. A scene file with two layers
+// or two ports of one name was loaded, and the second one then answered to
+// the first one's curve. It is refused.
+bool loadIsRefused(const QString& path, const std::string& expectedWord) {
+  TXsheetP sheet = new TXsheet();
+  try {
+    loadObject(*objectOf(sheet, TStageObjectId::PegbarId(1)), path);
+  } catch (const TException& error) {
+    const std::string message = ::to_string(error.getMessage());
+    require(message.find(expectedWord) != std::string::npos,
+            "the refusal does not name the duplicate: " + message);
+    return true;
+  }
+  return false;
+}
+
+void checkDuplicateNamesAreRefusedOnLoad(const QString& directory) {
+  TXsheetP sheet       = new TXsheet();
+  TStageObject* object = objectOf(sheet, TStageObjectId::PegbarId(1));
+  object->insertOffsetLayer(-1, object->createOffsetLayer(L"Arm"));
+  object->insertOffsetLayer(-1, object->createOffsetLayer(L"Leg"));
+  object->insertPublishedChannel(-1, portOf(L"Slide", TStageObject::T_X));
+  object->insertPublishedChannel(-1, portOf(L"Lift", TStageObject::T_Y));
+  const QString distinct = QDir(directory).filePath("distinct.xml");
+  saveObject(*object, distinct);
+  require(!loadIsRefused(distinct, "Arm"),
+          "an object with distinct layer and port names was refused");
+
+  object->insertOffsetLayer(-1, object->createOffsetLayer(L"Arm"));
+  const QString layers = QDir(directory).filePath("layers.xml");
+  saveObject(*object, layers);
+  require(loadIsRefused(layers, "Arm"),
+          "two offset layers named Arm were loaded");
+  object->removeOffsetLayer(2);
+
+  object->insertPublishedChannel(-1, portOf(L"Slide", TStageObject::T_Z));
+  const QString ports = QDir(directory).filePath("ports.xml");
+  saveObject(*object, ports);
+  require(loadIsRefused(ports, "Slide"), "two ports named Slide were loaded");
+  std::cout << "  duplicate layer and port names are refused on load"
+            << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -189,6 +233,7 @@ int main(int argc, char* argv[]) {
     checkAPinnedPlacementReopensExactly(directory.path());
     checkAnIkRootStaysIkAtAFrameWithoutAPin();
     checkCameraPortsKeepTheirChannel(directory.path());
+    checkDuplicateNamesAreRefusedOnLoad(directory.path());
   } catch (const TException& error) {
     std::cerr << "FAIL: " << ::to_string(error.getMessage()) << std::endl;
     return 1;
