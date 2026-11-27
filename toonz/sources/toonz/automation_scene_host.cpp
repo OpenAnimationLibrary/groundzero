@@ -486,43 +486,29 @@ void pinLevelFiles(Loader& loader, const TFilePath& decoded) {
   if (!hook.isEmpty()) loader.pin(hook.getQString());
 }
 
-// A PLI file older than 5.5 loads as an empty level, without an error; the
-// worker says so. The version is the two bytes after the magic, as the reader
-// reads them.
-QString olderPliVersion(const TFilePath& decoded) {
-  if (decoded.getType() != "pli") return QString();
-  QFile file;
-  if (openApprovedFile(file, decoded.getQString()) != OpenResult::Opened)
-    return QString();
-  const QByteArray header = file.read(6);
-  if (header.size() < 6 || !header.startsWith("PLIM")) return QString();
-  const int major = static_cast<unsigned char>(header.at(4));
-  const int minor = static_cast<unsigned char>(header.at(5));
-  const bool older = major < 5 || (major == 5 && minor < 5);
-  return older ? QString("%1.%2").arg(major).arg(minor) : QString();
-}
-
 // Reader pre-check: refuses before native load() can open a modal dialog or
 // read a file outside the roots. Returns the load status, or empty to load.
 QString precheck(Loader& loader, TXshSimpleLevel* level,
                  const TFilePath& decoded) {
-  const QString older = olderPliVersion(decoded);
-  if (!older.isEmpty()) {
-    loader.row(level, "level_load_failed",
-               QString("The level file was saved by an older version of its "
-                       "format (%1) than this build reads (5.5 and later).")
-                   .arg(older));
-    return "failed";
-  }
   TLevelReaderP reader(decoded);
   if (!reader) return "failed";
   TLevelP info;
   try {
     info = reader->loadInfo();
   } catch (const TImageVersionException& error) {
+    const QString reads = error.isOlder() ? " (5.5 and later)" : QString();
     loader.row(level, "level_load_failed",
-               QString("The level file was saved by a newer version of its "
-                       "format (%1.%2) than this build reads.")
+               QString("The level file was saved by %1 version of its "
+                       "format (%2.%3) than this build reads%4.")
+                   .arg(error.isOlder() ? "an older" : "a newer")
+                   .arg(error.getMajor())
+                   .arg(error.getMinor())
+                   .arg(reads));
+    return "failed";
+  } catch (const TPaletteVersionException& error) {
+    loader.row(level, "level_load_failed",
+               QString("The level's palette was saved by a newer version of "
+                       "its format (%1.%2) than this build reads.")
                    .arg(error.getMajor())
                    .arg(error.getMinor()));
     return "failed";

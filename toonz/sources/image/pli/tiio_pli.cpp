@@ -996,9 +996,12 @@ TLevelP TLevelReaderPli::loadInfo() {
     m_pli = new ParsedPli(getFilePath());
     UINT majorVersionNumber, minorVersionNumber;
     m_pli->getVersion(majorVersionNumber, minorVersionNumber);
+    // A file older than 5.5 has no frames this reader can give; say which
+    // version it is rather than hand back an empty level.
     if (majorVersionNumber <= 5 &&
         (majorVersionNumber != 5 || minorVersionNumber < 5))
-      return m_level;
+      throw TImageVersionException(getFilePath(), majorVersionNumber,
+                                   minorVersionNumber, true);
     TPalette *palette = 0;
         try {
       m_pli->loadInfo(m_readPalette, palette, m_contentHistory);

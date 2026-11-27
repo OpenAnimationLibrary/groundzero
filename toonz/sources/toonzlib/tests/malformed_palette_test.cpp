@@ -30,6 +30,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -190,12 +191,48 @@ void textures(const Context& c) {
                 QDir(c.dir).filePath("missing..png"), &scene, 128);
 }
 
+// A palette newer than the loader reads fails with an error that names its
+// version and the newest one the loader reads (W8-59); the newest still loads.
+void newerVersion(const Context& c) {
+  const QByteArray saved = "71 0";
+  require(c.seed.contains(saved), "the saved palette has no version 71 0");
+  loadPalette(writeFile(c.dir, "version-71-0", c.seed));
+  std::cout << "  version-71-0: loaded" << std::endl;
+  const std::pair<int, int> newer[] = {{71, 1}, {72, 0}, {150, 3}};
+  for (const auto& version : newer) {
+    const std::string named =
+        std::to_string(version.first) + "." + std::to_string(version.second);
+    // The version is the first thing a palette saves
+    QByteArray text = c.seed;
+    text.replace(text.indexOf(saved), saved.size(),
+                 QByteArray::number(version.first) + " " +
+                     QByteArray::number(version.second));
+    bool typed = false;
+    std::string message;
+    try {
+      loadPalette(writeFile(c.dir, QString::fromStdString("version-" + named),
+                            text));
+    } catch (const TPaletteVersionException& e) {
+      typed   = e.getMajor() == version.first && e.getMinor() == version.second;
+      message = ::to_string(e.getMessage());
+    }
+    require(typed, named + ": the palette did not fail with its version");
+    require(message.find(named) != std::string::npos &&
+                message.find("71.0") != std::string::npos,
+            named + ": the message names the versions wrongly: " + message);
+    std::cout << "  version-" << named << ": rejected (" << message << ")"
+              << std::endl;
+  }
+}
+
 struct Case {
   const char* name;
   void (*run)(const Context&);
 };
 
-const Case kCases[] = {{"fids", referenceFrames}, {"texture", textures}};
+const Case kCases[] = {{"fids", referenceFrames},
+                       {"texture", textures},
+                       {"version", newerVersion}};
 
 }  // namespace
 

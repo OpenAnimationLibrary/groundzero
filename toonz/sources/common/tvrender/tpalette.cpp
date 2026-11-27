@@ -807,6 +807,18 @@ void TPalette::saveData(TOStream &os) {
 
 //-------------------------------------------------------------------
 
+TPaletteVersionException::TPaletteVersionException(int major, int minor,
+                                                   int newestMajor,
+                                                   int newestMinor)
+    : TException("palette, unsupported version number " +
+                 std::to_string(major) + "." + std::to_string(minor) +
+                 " (newer than the " + std::to_string(newestMajor) + "." +
+                 std::to_string(newestMinor) + " this version reads)")
+    , m_major(major)
+    , m_minor(minor) {}
+
+//-------------------------------------------------------------------
+
 void TPalette::loadData(TIStream &is) {
   m_styles.clear();
   clearPointerContainer(m_pages);
@@ -817,8 +829,10 @@ void TPalette::loadData(TIStream &is) {
   while (is.openChild(tagName)) {
     if (tagName == "version") {
       is >> version.first >> version.second;
-      if (version > VersionNumber(71, 0))
-        throw TException("palette, unsupported version number");
+      const VersionNumber newest(71, 0);
+      if (version > newest)
+        throw TPaletteVersionException(version.first, version.second,
+                                       newest.first, newest.second);
     } else if (tagName == "styles") {
       while (!is.eos())  // I think while(is.openChild(tagName))
       {                  // would be better. However, I don't trust
