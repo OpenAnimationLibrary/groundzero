@@ -47,10 +47,20 @@ void correspondence() {
   require(manual, "automatic matching replaced manual choice");
   require(review.unmatchedFirst.size() == 1 && review.unmatchedLast.empty(),
           "unmatched stroke list wrong");
+  // The manual pairs that were not used are reported, never dropped silently.
+  require(review.skippedManual.size() == 2 &&
+              review.skippedManual[0].first == 1 &&
+              review.skippedManual[0].last == 0 &&
+              review.skippedManual[0].reason == TInbetween::StrokeNamedTwice &&
+              review.skippedManual[1].first == -1 &&
+              review.skippedManual[1].reason == TInbetween::PairOutOfRange,
+          "skipped manual pairs not reported");
   TInbetween tween(first, last, {{1,1}}, options);
   auto result = tween.tween(.5);
   require(result->getStrokeCount() == review.pairs.size(), "review/commit assignment diverged");
   auto defaults = TInbetween::reviewCorrespondence(first, last, {}, {});
+  require(defaults.skippedManual.empty(),
+          "a review without manual pairs reported skipped pairs");
   require(defaults.pairs[0].first == 0 && defaults.pairs[0].last == 0 &&
           defaults.pairs[1].first == 1 && defaults.pairs[1].last == 1,
           "legacy index order changed");

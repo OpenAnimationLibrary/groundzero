@@ -1289,11 +1289,18 @@ void runVectorMorphNativeChecks() {
           "copied drawing inherited another drawing's saved pairing");
   require(StrokeSelection::getInbetweenZoneHints(level,TFrameId(1),TFrameId(3)).size() == 1,
           "saved native zone did not resolve");
+  // W6I-2: hints that resolve are not counted as lost.
+  require(StrokeSelection::countUnresolvedInbetweenHints(level,TFrameId(1),TFrameId(3)) == 0,
+          "resolving saved hints were counted as unresolved");
   std::unique_ptr<TStroke> removed(new TStroke(*first->getStroke(2)));
   first->removeStroke(2,false);
   require(StrokeSelection::getInbetweenStrokePairs(level,TFrameId(1),TFrameId(3)).empty() &&
               StrokeSelection::getInbetweenZoneHints(level,TFrameId(1),TFrameId(3)).empty(),
           "deleted member left a stale pair or zone active");
+  // W6I-2: the pair and the zone left out above are counted, so the Inbetween
+  // dialog can tell the person instead of inbetweening from another pairing.
+  require(StrokeSelection::countUnresolvedInbetweenHints(level,TFrameId(1),TFrameId(3)) == 2,
+          "hints that no longer resolve were not counted");
   first->addStroke(removed.release());
   require(StrokeSelection::getInbetweenStrokePairs(level,TFrameId(3),TFrameId(1)) ==
               TInbetween::StrokeCorrespondence{{0,2}}, "reverse saved pairing did not follow drawings");

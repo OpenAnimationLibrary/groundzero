@@ -460,7 +460,7 @@ public:
 
   ~OrderStrokesUndo() {}
 
-  QString getHistoryString() {
+  QString getHistoryString() override {
     return UiTranslations::text(QObject::tr(
                "Sort Vector Strokes With Palette Order Level : %1 Frame : %2"))
         .arg(QString::fromStdWString(m_level->getName()))
@@ -1084,6 +1084,26 @@ std::vector<std::pair<int, int>> StrokeSelection::getInbetweenStrokePairs(
     if (a >= 0 && b >= 0) result.emplace_back(a, b);
   }
   return result;
+}
+int StrokeSelection::countUnresolvedInbetweenHints(TXshSimpleLevel *level,
+                                                   const TFrameId &first,
+                                                   const TFrameId &last) {
+  if (!level) return 0;
+  TVectorImageP firstImage = level->getFrame(first, false), lastImage = level->getFrame(last, false);
+  int unresolved = 0;
+  for (const auto &value : resolvedHintRecords(level, first, last)) {
+    const auto record = value.toObject();
+    bool valid = MorphHints::resolve(record["first"].toObject(), firstImage) >= 0 &&
+                 MorphHints::resolve(record["last"].toObject(), lastImage) >= 0;
+    if (record["kind"].toString() == "zone") {
+      for (const auto &anchor : record["firstMembers"].toArray())
+        if (MorphHints::resolve(anchor.toObject(), firstImage) < 0) valid = false;
+      for (const auto &anchor : record["lastMembers"].toArray())
+        if (MorphHints::resolve(anchor.toObject(), lastImage) < 0) valid = false;
+    }
+    if (!valid) ++unresolved;
+  }
+  return unresolved;
 }
 std::vector<std::pair<TRectD, TRectD>> StrokeSelection::getInbetweenZoneHints(
     TXshSimpleLevel *level, const TFrameId &first, const TFrameId &last) {

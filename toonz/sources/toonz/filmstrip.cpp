@@ -2258,6 +2258,8 @@ void FilmstripFrames::inbetween() {
                                settings.value("InbetweenSlowEnd", 0).toInt());
     m_inbetweenDialog->setAutoMatch(
         settings.value("InbetweenAutoMatch", false).toBool());
+    m_inbetweenDialog->setUnresolvedHintCount(
+        StrokeSelection::countUnresolvedInbetweenHints(level.getPointer(), range.first, range.second));
     m_inbetweenDialog->setStrokePairCount(int(strokePairs.size()));
     m_inbetweenDialog->setZoneHintCount(int(zoneHints.size()));
     m_inbetweenDialog->setUnmatchedPolicy(settings.value("InbetweenUnmatchedPolicy", 0).toInt());
@@ -3182,6 +3184,18 @@ void InbetweenDialog::schedulePreview() {
   if (m_reviewTable) m_reviewTable->setProperty("previewReady", false);
   if (m_previewTimer) m_previewTimer->start();
 }
+// What the review left out of the hints the person set, so that the drawing
+// is never inbetweened from a different correspondence without being told.
+QString InbetweenDialog::hintNotes(const TInbetween::CorrespondenceReview &review) const {
+  QString notes;
+  if (!review.skippedManual.empty())
+    notes += " " + tr("%1 manual pair(s) were not used: a stroke is outside its drawing or is named by an earlier pair.")
+                       .arg(int(review.skippedManual.size()));
+  if (m_unresolvedHints > 0)
+    notes += " " + tr("%1 saved hint(s) name strokes that are no longer in these drawings and were not used. Pair them again.")
+                       .arg(m_unresolvedHints);
+  return notes;
+}
 void InbetweenDialog::refreshPreview() {
   m_previewValid = false;
   m_applyButton->setEnabled(false);
@@ -3218,7 +3232,7 @@ void InbetweenDialog::refreshPreview() {
     m_lastPreview->setImage(m_lastImage, bounds);
     if (options.m_unmatchedPolicy == TInbetween::FadeUnmatched &&
         TInbetween::fadeHasPaintedBoundaries(m_firstImage, m_lastImage, review)) {
-      m_reviewStatus->setText(tr("Fade cannot animate unmatched strokes that bound painted regions, including holes and nested fills. Match those boundaries or choose Hold, Shrink/grow, or Omit. No drawing was changed."));
+      m_reviewStatus->setText(tr("Fade cannot animate unmatched strokes that bound painted regions, including holes and nested fills. Match those boundaries or choose Hold, Shrink/grow, or Omit. No drawing was changed.") + hintNotes(review));
       m_resultPreview->setImage(TVectorImageP(), bounds);
       return;
     }
@@ -3233,7 +3247,7 @@ void InbetweenDialog::refreshPreview() {
     TVectorImageP result = t <= 0 ? m_firstImage : t >= 1 ? m_lastImage : tween.tween(time);
     m_resultPreview->setImage(result, bounds);
     m_reviewStatus->setText(tr("%1 pairs; %2 disappearing and %3 appearing strokes. Select a row to highlight its source strokes. Preview: %4%.")
-        .arg(int(review.pairs.size())).arg(int(review.unmatchedFirst.size())).arg(int(review.unmatchedLast.size())).arg(m_previewPosition->value()));
+        .arg(int(review.pairs.size())).arg(int(review.unmatchedFirst.size())).arg(int(review.unmatchedLast.size())).arg(m_previewPosition->value()) + hintNotes(review));
     m_reviewTable->setProperty("previewReady", true);
     m_previewValid = true;
     m_applyButton->setEnabled(true);

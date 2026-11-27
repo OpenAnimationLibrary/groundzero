@@ -51,9 +51,20 @@ public:
     int first, last;
     MatchSource source;
   };
+  //! Why a manual pair was not used.
+  enum SkipReason {
+    PairOutOfRange,   //!< a stroke index outside its image
+    StrokeNamedTwice  //!< a stroke already taken by an earlier manual pair
+  };
+  struct SkippedPair {
+    int first, last;
+    SkipReason reason;
+  };
   struct CorrespondenceReview {
     std::vector<ResolvedPair> pairs;
     std::vector<int> unmatchedFirst, unmatchedLast;
+    //! The manual pairs the review did not use, in the order given.
+    std::vector<SkippedPair> skippedManual;
   };
 
   //! A pair of zones: the strokes of the first image whose centroid is inside
