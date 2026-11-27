@@ -121,8 +121,7 @@ QString definitionDigest(const QJsonValue& value) {
 // other keys on their first evaluation, which no save carries. An expression
 // or file key is saved without its value, and a file key's copy is named by
 // its field and the package's own path, so only the field is compared. Units
-// are compared by their API name: the stream writes the degree sign as the
-// six characters \u00b0 and reads them back verbatim.
+// are compared by their API name.
 QJsonObject definitionKey(const TDoubleKeyframe& key) {
   const bool unitSaved = key.m_type == TDoubleKeyframe::Expression ||
                          key.m_type == TDoubleKeyframe::File;

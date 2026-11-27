@@ -12,6 +12,7 @@
 #include "tfxparam.h"
 #include "tparamset.h"
 #include "tparser.h"
+#include "tstream.h"
 #include "tunit.h"
 #include "toonz/fxdag.h"
 #include "toonz/tstageobject.h"
@@ -23,8 +24,11 @@
 #include "toonz/txsheet.h"
 #include "toonz/tcolumnfxset.h"
 
+#include <QByteArray>
 #include <QCoreApplication>
+#include <QFile>
 #include <QString>
+#include <QTemporaryDir>
 
 #include <cmath>
 #include <iostream>
@@ -230,6 +234,75 @@ void replacedSimilarShapeKeyEvaluatesItsNewText() {
   curve->clearKeyframes();
 }
 
+// A curve written to a scene stream and read back
+TDoubleParamP savedAndLoaded(TDoubleParam &curve, const QString &measure,
+                             const TSyntax::Grammar *grammar,
+                             const QString &file, QByteArray *bytes) {
+  QTemporaryDir directory;
+  require(directory.isValid(), "no temporary directory");
+  const QString name = directory.filePath(file);
+  const TFilePath path(name.toStdWString());
+  {
+    TOStream stream(path);
+    require(stream.checkStatus(), "the curve could not be written");
+    stream.openChild("curve");
+    curve.saveData(stream);
+    stream.closeChild();
+  }
+  QFile written(name);
+  require(written.open(QIODevice::ReadOnly), "the written curve cannot be read");
+  if (bytes) *bytes = written.readAll();
+  TDoubleParamP loaded(new TDoubleParam);
+  loaded->setMeasureName(measure.toStdString());
+  loaded->setGrammar(grammar);
+  TIStream stream(path);
+  std::string tag;
+  require(stream.matchTag(tag) && tag == "curve", "the curve root is missing");
+  loaded->loadData(stream);
+  require(stream.matchEndTag(), "the curve root was not closed");
+  return loaded;
+}
+
+// W6E-6, W6X-3: the stream writes the degree sign of an expression key's unit
+// as the six characters \u00b0, which keeps the file ASCII, and read them back
+// verbatim, so after a reload the unit name matched no unit and the first
+// evaluation rewrote it. loadData now turns the characters back into the sign;
+// the file still holds what older editors read.
+void degreeUnitSurvivesSaveAndLoad() {
+  const std::string degree = "\xc2\xb0";
+  TXsheet sheet;
+  const TSyntax::Grammar *grammar = sheet.getStageObjectTree()->getGrammar();
+  TDoubleParamP curve(new TDoubleParam);
+  curve->setGrammar(grammar);
+  curve->setMeasureName("angle");
+  curve->setKeyframe(key(0, 0, TDoubleKeyframe::Expression, "frame"));
+  curve->setKeyframe(key(10, 0, TDoubleKeyframe::Linear));
+  require(curve->getKeyframe(0).m_unitName == degree,
+          "an angle expression did not take the degree unit");
+
+  QByteArray bytes;
+  TDoubleParamP loaded =
+      savedAndLoaded(*curve, "angle", grammar, "degree.tnz", &bytes);
+  require(bytes.contains("u00b0"),
+          "the scene no longer writes the degree sign as \\u00b0");
+  require(!bytes.contains(QByteArray::fromStdString(degree)),
+          "the scene wrote a raw degree sign");
+  require(loaded->getKeyframe(0).m_unitName == degree,
+          "a reloaded degree unit kept the escaped name");
+  expectNear(loaded->getValue(4), curve->getValue(4),
+             "a reloaded degree expression evaluated differently");
+
+  // A key with no unit still reloads with none
+  TDoubleParamP plain(new TDoubleParam);
+  plain->setGrammar(grammar);
+  plain->setKeyframe(key(0, 0, TDoubleKeyframe::Expression, "frame"));
+  plain->setKeyframe(key(10, 0, TDoubleKeyframe::Linear));
+  TDoubleParamP reloaded =
+      savedAndLoaded(*plain, "", grammar, "plain.tnz", nullptr);
+  require(reloaded->getKeyframe(0).m_unitName == plain->getKeyframe(0).m_unitName,
+          "a key with no unit changed its unit name on reload");
+}
+
 // cycle() reads the owner's own earlier frames, which is no reference cycle
 void cycleFunctionStillReadsEarlierFrames() {
   TXsheet sheet;
@@ -348,6 +421,7 @@ int main(int argc, char **argv) {
     trailingTokensAreRefused();
     fxReferenceNeedsACurve();
     replacedSimilarShapeKeyEvaluatesItsNewText();
+    degreeUnitSurvivesSaveAndLoad();
     std::cout << "nativeexpression: PASS\n";
     return 0;
   } catch (const std::exception &error) {

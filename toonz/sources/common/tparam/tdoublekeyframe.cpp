@@ -5,6 +5,17 @@
 #include "tconvert.h"
 #include "tunit.h"
 
+namespace {
+// The scene stream writes the degree sign of a unit name as the six characters
+// \u00b0, so the file holds ASCII only; loadData reads them back as the sign,
+// which is the name the unit extensions answer to.
+const std::string &degreeSign() {
+  static const std::string sign = QString::fromStdWString(L"\u00b0").toStdString();
+  return sign;
+}
+const char *const degreeEscape = "\\u00b0";
+}  // namespace
+
 TDoubleKeyframe::TDoubleKeyframe(double frame, double value)
     : m_type(Linear)
     , m_prevType(None)
@@ -62,10 +73,7 @@ void TDoubleKeyframe::saveData(TOStream &os) const {
     break;
   }
   std::string unitName = m_unitName != "" ? m_unitName : "default";
-  // Dirty resolution. Because the degree sign is converted to unexpected
-  // string...
-  if (QString::fromStdWString(L"\u00b0").toStdString() == unitName)
-    unitName = "\\u00b0";
+  if (unitName == degreeSign()) unitName = degreeEscape;
   switch (m_type) {
   case Constant:
   case Exponential:
@@ -171,6 +179,9 @@ void TDoubleKeyframe::loadData(TIStream &is) {
   }
   if (!is.matchEndTag()) throw TException(tagName + " : missing endtag");
   if (seExpr) m_expressionText = "seexpr1:" + m_expressionText;
-  if (m_unitName == "default") m_unitName = "";
+  if (m_unitName == "default")
+    m_unitName = "";
+  else if (m_unitName == degreeEscape)
+    m_unitName = degreeSign();
   m_isKeyframe                            = true;
 }

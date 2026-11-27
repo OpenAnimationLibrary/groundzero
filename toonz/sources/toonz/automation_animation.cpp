@@ -39,9 +39,6 @@ QString expressionApiUnit(const std::string& native) {
       {"''", "inch"},
       {"cm", "cm"},
       {"mm", "mm"},
-      // The scene stream writes the degree sign as the six characters
-      // \u00b0 and reads them back verbatim.
-      {"\\u00b0", "degree"},
       {"%", "percent"},
       {"\xc2\xb0", "degree"},
       {"*", "factor"}};
