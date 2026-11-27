@@ -215,6 +215,14 @@ def _applications() -> tuple[dict[int, int], int]:
     return {int(pid): int(policy) for pid, policy in pairs.items()}, front
 
 
+def _command(pid: int) -> str:
+    """The executable path of a running process, or an empty string once it has ended."""
+    listing = subprocess.run(
+        ["ps", "-o", "comm=", "-p", str(pid)], capture_output=True, text=True, check=False
+    )
+    return listing.stdout.strip()
+
+
 def _helper(worker: Worker) -> int:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -252,14 +260,19 @@ def automation_processes_stay_in_the_background(case: NativeAcceptance) -> None:
     prober.process.stdin.flush()
     helper = _helper(prober)
     policies, now_front = _applications()
-    for name, pid in (
-        ("worker", case.worker.process.pid),
-        ("scene host", hosts[0][0]),
-        ("probe worker", prober.process.pid),
-        ("probe helper", helper),
-    ):
+    automation = {
+        "worker": case.worker.process.pid,
+        "scene host": hosts[0][0],
+        "probe worker": prober.process.pid,
+        "probe helper": helper,
+    }
+    for name, pid in automation.items():
         case.assertNotEqual(policies.get(pid, 2), 0, f"The {name} is a regular application")
-    case.assertEqual(now_front, front, "An automation process took focus")
+    if now_front != front:
+        # Someone else's application may come to the front meanwhile (Safari did, in a full
+        # run); no automation process of this or another test may be it.
+        case.assertNotIn(now_front, automation.values(), "An automation process took focus")
+        case.assertNotIn("OpenToonz", _command(now_front), "An automation process took focus")
     case.assertTrue(case.preview(case.create("Background")).startswith(b"\x89PNG"))
     params = {"document_id": opened["document_id"], "expected_revision": "0"}
     case.success("scene.discard", {**params, "operation_id": "background-discard"})
