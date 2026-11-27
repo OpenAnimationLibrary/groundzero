@@ -6,6 +6,7 @@
 
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
+#include "texpression.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
 #include "toonz/tstageobjecttree.h"
@@ -163,6 +164,43 @@ void referenceCycleDoesNotOverflowTheStack() {
   third->clearKeyframes();
 }
 
+// W6E-3: Parser::parse took the first expression of a text and ignored the
+// tokens after it, so "1 2" evaluated to 1 where checkSyntax reported the
+// extra tokens. The parse now fails at the first token that belongs to no
+// expression, as the syntax check does.
+void trailingTokensAreRefused() {
+  TXsheet sheet;
+  pegbarRotation(sheet, 0);
+  TExpression expression;
+  expression.setGrammar(sheet.getStageObjectTree()->getGrammar());
+  for (const char *text :
+       {"1 2", "1)", "(1))", "sin(1) cos(2)", "peg1.rot 3"}) {
+    expression.setText(text);
+    require(!expression.isValid(),
+            std::string("an expression with trailing tokens was valid: ") + text);
+    require(!expression.getError().empty(),
+            std::string("trailing tokens gave no error: ") + text);
+  }
+  expression.setText("1 2");
+  require(!expression.isValid() && expression.getErrorPos().first == 2,
+          "the error did not point at the first extra token");
+  for (const char *text :
+       {"1", "(1)", "sin(1)", "peg1.rot + 3", "peg1.rot(frame - 1) * 2"}) {
+    expression.setText(text);
+    require(expression.isValid(),
+            std::string("a well-formed expression was refused: ") + text +
+                ": " + expression.getError());
+  }
+
+  // A curve with such a text answers with its default, as for any text that
+  // does not parse
+  TDoubleParam *curve = unitlessX(sheet, 0);
+  setExpression(curve, "1 2");
+  expectNear(curve->getValue(2), 0,
+             "an expression with trailing tokens still evaluated");
+  curve->clearKeyframes();
+}
+
 // cycle() reads the owner's own earlier frames, which is no reference cycle
 void cycleFunctionStillReadsEarlierFrames() {
   TXsheet sheet;
@@ -186,6 +224,7 @@ int main(int argc, char **argv) {
     cellReferenceReadsTheCurrentRow();
     referenceCycleDoesNotOverflowTheStack();
     cycleFunctionStillReadsEarlierFrames();
+    trailingTokensAreRefused();
     std::cout << "nativeexpression: PASS\n";
     return 0;
   } catch (const std::exception &error) {
