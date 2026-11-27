@@ -261,7 +261,10 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_castShadowFx": {"color": [0, 0, 255, 255], "fade": 20},
     "STD_colorEmbossFx": {"intensity": 1, "radius": 2},
     "STD_colourScriptFx": {"hue": 90, "lightness": 40},
-    "STD_cornerPinFx": {"distort_type": 1, "value": 50},
+    # The texture is the source, so the default quads give its pixels back with either
+    # distortion, and "value" acts only in the add and subtract modes; the moved corner
+    # shifts the texture off the source.
+    "STD_cornerPinFx": {"distort_type": 1, "top_right_a": [800, 800], "value": 50},
     "STD_edgeExtendFx": {"radius": 3, "extendAlpha": 1},
     "STD_fadeFx": {"value": 25},
     "STD_hsvKeyFx": {"invert": True},
