@@ -939,10 +939,53 @@ std::string domainFailure() {
   }
 }
 
-// Runs every domain test, in order, whatever an earlier one did, and names
-// each failure; a failure can leave state that makes a later test fail too.
+using DomainTest = std::pair<const char*, std::function<void()>>;
+
+// Runs the tests named in `only` (every test when it is empty), in order,
+// whatever an earlier one did; a failure can leave state that makes a later
+// test fail too. Each test's result is printed: a pass as "domain test
+// passed", a failure with its cause, and a name that matches no test as a
+// failure, so a mistyped or removed name cannot pass unseen. The last line
+// counts the tests selected.
+int runDomainTests(const std::vector<DomainTest>& tests,
+                   const QStringList& only) {
+  int selected = 0;
+  int failed   = 0;
+  for (const QString& name : only) {
+    bool known = false;
+    for (const auto& test : tests)
+      known = known || name == QString::fromLatin1(test.first);
+    if (known) continue;
+    ++selected;
+    ++failed;
+    std::cerr << "automation-worker: domain tests: " << name.toStdString()
+              << ": no domain test has this name\n";
+  }
+  for (const auto& [name, run] : tests) {
+    if (!only.isEmpty() && !only.contains(QString::fromLatin1(name))) continue;
+    ++selected;
+    try {
+      run();
+      std::cerr << "automation-worker: domain test passed: " << name << '\n';
+    } catch (...) {
+      ++failed;
+      std::cerr << "automation-worker: domain tests: " << name << ": "
+                << domainFailure() << '\n';
+    }
+  }
+  if (failed == 0) {
+    std::cerr << "automation-worker: domain tests passed: " << selected << '\n';
+    return 0;
+  }
+  std::cerr << "automation-worker: domain tests: " << failed << " of "
+            << selected << " failed\n";
+  return 2;
+}
+
+// Runs the domain tests, all of them or the groups GROUNDZERO_DOMAIN_TESTS
+// names (Name,Name).
 int domainTestResult(Context& context) {
-  const std::vector<std::pair<const char*, std::function<void()>>> tests{
+  const std::vector<DomainTest> tests{
       // First: the registry holds only the application's own types.
       {"AutomationFxAdmissionTests", [] { runAutomationFxAdmissionTests(); }},
       {"AutomationFxRegistryTests", [] { runAutomationFxRegistryTests(); }},
@@ -1081,24 +1124,9 @@ int domainTestResult(Context& context) {
       {"AutomationDrawingAnalysisTests",
        [&context] { runAutomationDrawingAnalysisTests(context); }},
   };
-  // GROUNDZERO_DOMAIN_TESTS=Name,Name runs only the named tests.
-  const QStringList only = qEnvironmentVariable("GROUNDZERO_DOMAIN_TESTS")
-                               .split(',', Qt::SkipEmptyParts);
-  int failed = 0;
-  for (const auto& [name, run] : tests) {
-    if (!only.isEmpty() && !only.contains(QString::fromLatin1(name))) continue;
-    try {
-      run();
-    } catch (...) {
-      ++failed;
-      std::cerr << "automation-worker: domain tests: " << name << ": "
-                << domainFailure() << '\n';
-    }
-  }
-  if (failed == 0) return 0;
-  std::cerr << "automation-worker: domain tests: " << failed << " of "
-            << tests.size() << " failed\n";
-  return 2;
+  return runDomainTests(tests,
+                        qEnvironmentVariable("GROUNDZERO_DOMAIN_TESTS")
+                            .split(',', Qt::SkipEmptyParts));
 }
 
 int executeDomainTests(QApplication& application, Context& context) {
