@@ -14,6 +14,9 @@
 class TDoubleParam;
 class TStageObject;
 class TXsheet;
+namespace TSyntax {
+class Grammar;
+}
 
 namespace GroundzeroAutomation {
 
@@ -93,6 +96,12 @@ private:
   const ExpressionCurveInfo* referenceCurve(const ExpressionSegment& segment,
                                             std::size_t reference) const;
 };
+
+// Whether the native checker of `grammar` finds `text` a complete, correct
+// expression. A reference to an effect's curve resolves only then (SA-7): the
+// grammar of a sheet looks the effect up by id and the parameter by name.
+bool nativeSyntaxCorrect(const TSyntax::Grammar* grammar,
+                         const std::string& text);
 
 // The native token of a stage object: table, col<n>, peg<n>, cam<n>.
 QString nativeObjectToken(TStageObject* object);

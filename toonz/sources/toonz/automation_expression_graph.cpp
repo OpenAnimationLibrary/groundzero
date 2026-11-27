@@ -98,13 +98,9 @@ void checkFileSegment(int channel, const TDoubleKeyframe& key,
 // the native checker decides whether the text resolves (SA-7); the target of
 // such a reference is no stage object.
 void requireFxReferences(TXsheet& sheet, ExpressionSegment& segment) {
-  const TSyntax::Grammar* grammar = sheet.getStageObjectTree()->getGrammar();
-  if (grammar) {
-    TSyntax::Parser checker(grammar);
-    std::vector<TSyntax::SyntaxToken> tokens;
-    if (checker.checkSyntax(tokens, segment.text) == TSyntax::Parser::Correct)
-      return;
-  }
+  if (nativeSyntaxCorrect(sheet.getStageObjectTree()->getGrammar(),
+                          segment.text))
+    return;
   for (const ExpressionReference& reference : segment.scan.references)
     if (reference.object == ExpressionReference::Object::Fx)
       return failSegment(
@@ -192,6 +188,14 @@ double offsetCost(TStageObject* object, int channel) {
 }
 
 }  // namespace
+
+bool nativeSyntaxCorrect(const TSyntax::Grammar* grammar,
+                         const std::string& text) {
+  if (!grammar) return false;
+  TSyntax::Parser checker(grammar);
+  std::vector<TSyntax::SyntaxToken> tokens;
+  return checker.checkSyntax(tokens, text) == TSyntax::Parser::Correct;
+}
 
 QString nativeObjectToken(TStageObject* object) {
   const TStageObjectId id = object->getId();

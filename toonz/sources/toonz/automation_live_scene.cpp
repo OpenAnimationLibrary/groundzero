@@ -7,6 +7,7 @@
 #include "automation_live_w6.h"
 #include "automation_animation.h"
 #include "automation_expression.h"
+#include "automation_expression_graph.h"
 #include "automation_expression_scan.h"
 #include "automation_live_sheet.h"
 #include "automation_live_intake.h"
@@ -211,15 +212,27 @@ bool expressionKey(const TDoubleKeyframe& key) {
          key.m_type == TDoubleKeyframe::SimilarShape;
 }
 
+bool namesEffect(const ExpressionScan& scan) {
+  for (const ExpressionReference& reference : scan.references)
+    if (reference.object == ExpressionReference::Object::Fx) return true;
+  return false;
+}
+
 // AM-LC-2-2: expression and similar-shape keys are present data on a stage
-// base channel whose keys the detached expression profile admits (its scan
-// and its curve check); anywhere else they leave the profile, as before.
+// base channel whose keys the detached expression profile admits (its scan,
+// its curve check and, for a key that names an effect, the sheet's own
+// resolution: the grammar the curve carries, as expression.validate reads it,
+// W8-28); anywhere else they leave the profile, as before.
 bool expressionsAdmitted(const TDoubleParam& curve, CyclePolicy cycles,
                          int stageChannel) {
   if (stageChannel < 0 || !expressionChannel(stageChannel)) return false;
   for (int index = 0; index < curve.getKeyframeCount(); ++index) {
     const TDoubleKeyframe& key = curve.getKeyframe(index);
-    if (expressionKey(key) && !scanExpression(key.m_expressionText).admitted())
+    if (!expressionKey(key)) continue;
+    const ExpressionScan scan = scanExpression(key.m_expressionText);
+    if (!scan.admitted()) return false;
+    if (namesEffect(scan) &&
+        !nativeSyntaxCorrect(curve.getGrammar(), key.m_expressionText))
       return false;
   }
   return animationUnsupportedReason(
