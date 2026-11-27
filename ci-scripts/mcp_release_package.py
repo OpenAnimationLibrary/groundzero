@@ -16,9 +16,11 @@ application reports. The archive holds one folder, installed by unpacking it:
   macOS    GroundZero.app (CFBundleExecutable stays OpenToonz)
              Contents/Resources/stuff-template/, stuff-template.id   read-only stuff
              Contents/Resources/mcp/{dist,node_modules,node/bin/node,package.json,release.json}
+             Contents/Resources/NOTICES, sbom.json   third-party licences, CycloneDX 1.5 bill
   Windows  GroundZero\\ OpenToonz.exe, ...
              stuff-template\\, stuff-template.id
              mcp\\{dist,node_modules,node\\node.exe,package.json,release.json}
+             NOTICES, sbom.json
 
 The application never writes its own folder: the user's stuff (profiles, layouts, library,
 projects) is a copy of stuff-template kept in the per-user folder, which TEnv seeds on first
@@ -28,9 +30,11 @@ Steps: copy the application; (macOS) macdeployqt over it and its helpers, then
 ci-scripts/macos_bundle.py to rewrite and verify the dependency closure; install the stuff
 template; build the adapter from tools/mcp (its dist/, and node_modules with the production
 dependencies of the lockfile only); add the pinned Node.js 22.23.5, checked against its
-SHA-256 (from --node-archive, or downloaded); add NOTICES and sbom.json when given; run the
-packaged application once to read its build identity and write mcp/release.json from it;
-zip. The adapter compares release.json with the application it starts and refuses a mismatch.
+SHA-256 (from --node-archive, or downloaded); run the packaged application once to read its
+build identity; add NOTICES and sbom.json (the ones given, else made from the package by
+mcp_release_sbom.py, which fails on any component it cannot name a licence for) and write
+mcp/release.json from the identity; zip. The adapter compares release.json with the
+application it starts and refuses a mismatch.
 
 The archive is neither signed nor notarized. On macOS, a person who downloaded it removes
 the quarantine mark, or opens the application once with a right click and Open:
@@ -60,6 +64,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from mcp_release_components import SbomError
+from mcp_release_sbom import NodeRelease, generate
 
 SOURCE = Path(__file__).resolve().parents[1]
 NODE_VERSION = "22.23.5"
@@ -355,21 +362,47 @@ def install_template(resources: Path) -> str:
     return identifier
 
 
-def add_extras(layout: Layout, arguments: argparse.Namespace) -> None:
-    """Copy the notices and the bill of materials the caller gave into the application.
+def library_roots(arguments: argparse.Namespace) -> list[Path]:
+    """Return the folders macOS libraries are copied from: the given ones, else the defaults.
+
+    Args:
+        arguments: The parsed command line.
+    """
+    return arguments.library_roots or [Path(r) for r in DEFAULT_LIBRARY_ROOTS if Path(r).is_dir()]
+
+
+def add_extras(layout: Layout, arguments: argparse.Namespace, platform: str, version: str) -> None:
+    """Add NOTICES and sbom.json: the ones the caller gave, and made ones for what is missing.
 
     Args:
         layout: The platform's layout.
         arguments: The parsed command line.
+        platform: "macos" or "windows".
+        version: The version the packaged application reports.
     """
     notices, sbom = arguments.notices, arguments.sbom
-    if notices is not None:
-        target = layout.resources / "NOTICES"
-        if notices.is_dir():
-            shutil.copytree(notices, target)
-        else:
-            shutil.copy2(notices, target)
-    if sbom is not None:
+    made = None
+    if notices is None or sbom is None:
+        archive, sha256 = NODE_ARCHIVES[platform]
+        made = generate(
+            layout.root,
+            platform,
+            version=version,
+            node=NodeRelease(NODE_VERSION, archive, sha256),
+            build_tree=arguments.build_tree.resolve(strict=True),
+            library_roots=library_roots(arguments) if platform == "macos" else (),
+        )
+    target = layout.resources / "NOTICES"
+    if notices is None and made is not None:
+        target.write_text(made.notices, encoding="utf-8")
+    elif notices is not None and notices.is_dir():
+        shutil.copytree(notices, target)
+    elif notices is not None:
+        shutil.copy2(notices, target)
+    if sbom is None and made is not None:
+        text = json.dumps(made.sbom, indent=2) + "\n"
+        (layout.resources / "sbom.json").write_text(text, encoding="utf-8")
+    elif sbom is not None:
         shutil.copy2(sbom, layout.resources / "sbom.json")
 
 
@@ -497,9 +530,8 @@ def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespac
     deploy = [str(arguments.macdeployqt), str(layout.root), "-verbose=1", "-always-overwrite"]
     deploy += [f"-executable={helpers / helper}" for helper in HELPERS]
     closure = str(SOURCE / "ci-scripts" / "macos_bundle.py")
-    roots = arguments.library_roots or [Path(r) for r in DEFAULT_LIBRARY_ROOTS if Path(r).is_dir()]
     rewrite = [sys.executable, closure, str(layout.root)]
-    for root in roots:
+    for root in library_roots(arguments):
         rewrite += ["--library-root", str(root)]
     for step in (deploy, rewrite, [sys.executable, closure, "--verify", str(layout.root)]):
         run(step)
@@ -569,12 +601,12 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
             prepare_windows(layout, build_tree)
         identifier = install_template(layout.resources)
         install_adapter(layout, adapter, node_root)
-        add_extras(layout, arguments)
         if platform == "macos":
             closure = SOURCE / "ci-scripts" / "macos_bundle.py"
             run([sys.executable, str(closure), "--verify", str(layout.root)])
         with clean_environment():
             identity = read_identity(layout.executable)
+        add_extras(layout, arguments, platform, identity["version"])
         write_release(layout, identity)
         packed = make_archive(layout, identity["version"], output)
     return {
@@ -590,7 +622,7 @@ def main(argv: list[str] | None = None) -> int:
     """Package and print the summary as JSON."""
     try:
         summary = package(parse_arguments(argv))
-    except (PackageError, OSError) as error:
+    except (PackageError, SbomError, OSError) as error:
         print(f"::error title=Release package::{error}", file=sys.stderr)
         return 1
     print(json.dumps(summary, indent=2))

@@ -13,7 +13,10 @@ needs a desktop session: it starts the real editor and ends it after --editor-se
 Cases (each is named in report.json with what it proved):
   archive_verifies             the checksum file matches; the archive holds one application
                                folder with the template, adapter, Node and a release.json that
-                               agrees with the application's build identity
+                               agrees with the application's build identity; NOTICES and a
+                               CycloneDX 1.5 sbom.json of the application's version account
+                               for every Mach-O image and DLL of the folder and name a licence
+                               for each component
   location_spaces              a folder with spaces: doctor exits 0 (a 16 px render through the
   location_unicode             bundled adapter and Node) and the editor starts, and nothing is
   location_read_only           written into the application folder or beside it; user state is
@@ -60,6 +63,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp_release_package import sha256_file, template_identifier
+from mcp_release_sbom import unaccounted_files
 
 MAC = sys.platform == "darwin"
 APPLICATION = "GroundZero.app" if MAC else "GroundZero"
@@ -583,8 +587,30 @@ def case_archive_verifies(context: Context) -> dict[str, Any]:
         "typescript" not in {p.name for p in (adapter(app) / "node_modules").iterdir()},
         "a development dependency is installed",
     )
+    bill = require_bill_of_materials(app, record["version"])
     remove(app.parent)
-    return {"version": record["version"], "build_digest": digest}
+    return {"version": record["version"], "build_digest": digest, **bill}
+
+
+def require_bill_of_materials(app: Path, version: str) -> dict[str, int]:
+    """Require NOTICES and a complete, licensed sbom.json in an unpacked application.
+
+    Args:
+        app: The unpacked application.
+        version: The version release.json names.
+    """
+    notices = resources(app) / "NOTICES"
+    require(notices.is_file() and notices.stat().st_size > 0, "the archive has no NOTICES")
+    bill = json.loads((resources(app) / "sbom.json").read_text(encoding="utf-8"))
+    kind = (bill.get("bomFormat"), bill.get("specVersion"))
+    require(kind == ("CycloneDX", "1.5"), f"sbom.json is not a CycloneDX 1.5 document: {kind}")
+    root = bill["metadata"]["component"]
+    require(root["version"] == version, f"sbom.json describes {root['version']}, not {version}")
+    unlicensed = [c["name"] for c in [root, *bill["components"]] if not c.get("licenses")]
+    require(not unlicensed, f"components with no licence in sbom.json: {unlicensed}")
+    unlisted = unaccounted_files(bill, app)
+    require(not unlisted, f"files no component of sbom.json accounts for: {unlisted[:10]}")
+    return {"sbom_components": len(bill["components"]) + 1}
 
 
 def case_location(context: Context, name: str, folder: str, read_only: bool) -> dict[str, Any]:
@@ -796,6 +822,19 @@ CASES: tuple[tuple[str, Callable[[Context], dict[str, Any]]], ...] = (
 )
 
 
+def annotate(case: str, error: str) -> None:
+    """Show a failed case on the GitHub run, which the full log is not always reachable from.
+
+    Args:
+        case: The case's name.
+        error: What the case reported; its tail is shown.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    text = error[-1500:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::error title=Install case {case}::{text}", flush=True)
+
+
 def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
     """Run the cases, each to its end whatever the others did, and return the report.
 
@@ -818,6 +857,7 @@ def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
         print(f"{name}: {outcome['status']} ({outcome['seconds']} s)", flush=True)
         if outcome["status"] == "failed":
             print(outcome["error"], file=sys.stderr, flush=True)
+            annotate(name, outcome["error"])
     report["status"] = (
         "passed" if all(c["status"] == "passed" for c in report["cases"].values()) else "failed"
     )
