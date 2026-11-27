@@ -28,7 +28,7 @@ tool family says what was built and checked; the release's capability matrix has
 
 | Limit | Detail |
 | --- | --- |
-| Edits cannot be cancelled once started | A live edit that has begun runs to completion on the editor's main thread; a disconnect, a revoke or *Stop Live Automation* does not interrupt it. Only queued work is refused. An edit that fails after it began changing the scene is not rolled back (`partially_applied`) and live writes stop until the session restarts. |
+| Edits cannot be cancelled once started | A live edit that has begun runs to completion on the editor's main thread; a disconnect, a revoke or *Stop Live Automation* does not interrupt it. Only queued work is refused. An edit that fails after it began changing the scene is undone with its own inverse when it has one (`details.restored`); one that cannot be undone is not rolled back (`partially_applied`) and live writes stop until the session restarts. |
 | No live rendering or file operations | A live session edits the open scene. Render and file work happen in a detached session. |
 | Folders | Open and save in a live session reach only the folders you added in the panel. |
 

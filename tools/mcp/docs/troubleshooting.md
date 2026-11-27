@@ -18,10 +18,8 @@ line per check, `ok`, `note` or `FAIL`, and exits 0 when no check failed and 1 o
 | Check | A failure usually means | What to do |
 | --- | --- | --- |
 | Node.js | Node.js is older than 22.12 | Use the Node.js in the application's `mcp/node` folder, or install Node.js 22 |
-| Setup | An option is wrong, or you gave a live option | The line names it; `doctor` checks detached sessions, so leave out `--live-session` |
-| Application | No application was found, or the one named does not run | Pass `--executable` with `GroundZero.app` or the editor's executable (see the README's [Defaults](../README.md#defaults)) |
-| Workspace | The default workspace cannot be made, or the folder is refused | Pass `--folder` with an existing absolute folder that is not your home folder |
-| Release / Match | The adapter's `release.json` is damaged, or the application is another release | Reinstall from one archive; do not mix files of two releases |
+| Setup | An option is wrong, no application was found or the one named does not run, the workspace folder is refused, or you gave a live option | The line names the cause. Pass `--executable` with `GroundZero.app` or the editor's executable (README, [Defaults](../README.md#defaults)); pass `--folder` with an existing absolute folder that is not your home folder; leave out `--live-session`, since `doctor` checks detached sessions |
+| Release | The adapter's `release.json` is damaged, or the application's build is not the release the adapter shipped with | Reinstall from one archive; do not mix files of two releases |
 | Server | The server did not start or list its tools | The message and the server's own standard error follow the line |
 | Worker | The native worker started but did not answer | Reinstall; if it repeats, make a bundle (below) |
 | Render | The server works but the test render failed | The message says why; rendering needs a logged-in desktop session |
@@ -104,7 +102,7 @@ documentation for where.
 | `LIVE_INCOMPATIBLE` | live attach | The editor and the connector differ in protocol or build. Start both from one release. |
 | `permission_denied` | live write | The panel is in *Inspect only*, or the scene file or folder is not one you added in the panel. |
 | `gui_busy`, `deadline_exceeded` | live call | The editor's main thread is busy. A call that is still queued is refused with `gui_busy` when its client disconnects or its grant is revoked or stopped, and with `deadline_exceeded` after 2 seconds; it never runs later. Read `live.receipt` for the outcome before you retry. |
-| `partially_applied` | live write | The edit failed after the editor began changing the scene. Live writes stop until the session is restarted; inspect the document first. |
+| `partially_applied` | live write | The edit failed after the editor began changing the scene and could not be undone. Live writes stop until the session is restarted; inspect the document first. An edit that was undone reports the failure itself with `details.restored` true instead. |
 
 The README names the start-up messages in full under
 [Connect a client](../README.md#connect-a-client), and the journal and live codes under

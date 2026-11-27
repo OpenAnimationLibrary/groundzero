@@ -93,6 +93,18 @@ shows now.
   grid of 1/16384 unit instead of 1/128, so a baked point stays within 1/32768 unit of the
   deformed value instead of 1/256. Drawings baked earlier are not touched.
 
+**MCP tools**
+
+- **A live edit that fails partway is restored.** Live column and camera create and
+  duplicate, pegbar create and column move undo themselves with the edit's own inverse when a later
+  step fails: the error carries `details.restored` true, no history entry is added and live
+  writes stay on. Before, the session answered `partially_applied` and turned live writes
+  off. An edit that cannot be undone still answers `partially_applied`.
+- **`fx.macro.create` and `subxsheet.collapse` refuse to take away an effect a stage
+  expression names** (`has_dependents`, reason `expression_references`), as `fx.delete` does.
+  They used to leave an expression that no longer resolved, which the next expression write,
+  save or reopen refused. The collapse plan reports a blocking item and is not admissible.
+
 **Render farm**
 
 - **The farm needs a shared secret.** The controller and the servers start only with a secret in
