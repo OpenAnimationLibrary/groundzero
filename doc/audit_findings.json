@@ -1382,8 +1382,8 @@
         "toonz/sources/toonz/batchtaskviewintegrationtest.cpp"
       ],
       "baseline_behavior": "Queued/assigned runners and dependency traversal borrow live task pointers after display status permits removal; workers and the local server mutate task state across threads, and process cancellation crosses QObject threads.",
-      "patched_invariant": "Workers execute immutable value plans with worker-owned QProcess objects. Controller records protect affected identities until withdrawal or completed run retirement; only GUI callbacks mutate live tasks. Unrelated idle edits and queued progress for unchanged identities remain available.",
-      "scenario": "Gate queued, assigned and terminal work; stop/remove/edit; inject real executor pre/post-acceptance faults and worker failure; verify graph/command compatibility, selective cancellation, queued identity checks, and real child startup/polling/reaping.",
+      "patched_invariant": "Workers execute immutable value plans with worker-owned QProcess objects. Controller records protect affected identities until withdrawal or completed run retirement; only GUI callbacks mutate live tasks. Unrelated idle edits remain available.",
+      "scenario": "Gate queued, assigned and terminal work; stop/remove/edit; inject real executor pre/post-acceptance faults and worker failure; verify graph/command compatibility, selective cancellation, and real child startup/polling/reaping.",
       "tests": [
         {
           "suite": "native_batch",
@@ -1396,7 +1396,6 @@
             "exerciseSubmissionFailure",
             "exerciseWorkerException",
             "exerciseRetiredOutcomes",
-            "exerciseQueuedProgressIdentity",
             "exerciseSharedDependencyCancellation",
             "exerciseChildCancellation",
             "exerciseCapturedCommands",

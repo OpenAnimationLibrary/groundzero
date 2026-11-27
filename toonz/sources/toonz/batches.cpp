@@ -154,9 +154,6 @@ struct BatchExecutionState {
   quint64 generation      = 1;
   quint64 nextIncarnation = 1;
   quint64 nextSubmission  = 1;
-  std::shared_ptr<const std::map<QString, BatchTaskExecution::Identity>>
-      progressIdentities = std::make_shared<
-          const std::map<QString, BatchTaskExecution::Identity>>();
   std::map<QString, quint64> incarnations;
   std::map<quint64, BatchExecutionRecord> records;
   std::map<quint64, std::set<quint64>> members;
@@ -171,15 +168,6 @@ using BatchTaskExecution::Identity;
 using BatchTaskExecution::Node;
 using BatchTaskExecution::Outcome;
 using BatchTaskExecution::Plan;
-
-std::shared_ptr<const std::map<QString, Identity>> taskIdentities(
-    const std::map<QString, quint64>& incarnations, quint64 generation) {
-  auto identities = std::make_shared<std::map<QString, Identity>>();
-  for (const auto& entry : incarnations)
-    identities->emplace(entry.first,
-                        Identity{entry.first, generation, entry.second});
-  return identities;
-}
 
 void collectTasks(TFarmTask* task, std::map<QString, TFarmTask*>& tasks) {
   if (!task || task->m_id.isEmpty() || !tasks.emplace(task->m_id, task).second)
@@ -538,13 +526,6 @@ void retireMembership(BatchesController& controller, BatchExecutionState& state,
   }
 }
 
-void recordProgress(TFarmTask& task, bool successful) {
-  if (successful)
-    ++task.m_successfullSteps;
-  else
-    ++task.m_failedSteps;
-}
-
 void restorePrepared(BatchesController& controller,
                      const BatchExecutionState& state,
                      const std::vector<PreparedTask>& previous) {
@@ -749,23 +730,6 @@ void BatchesController::shutdownExecution() {
   }
 }
 
-void BatchesController::postTaskProgress(const QString& id, bool successful) {
-  const auto identities = std::atomic_load(&m_execution->progressIdentities);
-  const auto found      = identities->find(id);
-  if (found == identities->end()) return;
-  const Identity identity = found->second;
-  QPointer<BatchesController> receiver(this);
-  BatchCallbackMessage([receiver, identity, successful] {
-    if (!receiver || receiver->m_execution->closing) return;
-    auto* task = receiver->liveTask(identity);
-    if (!task) return;
-    recordProgress(*task, successful);
-    if (auto* parent = receiver->getTask(task->m_parentId))
-      recordProgress(*parent, successful);
-    receiver->notify();
-  }).send();
-}
-
 #ifdef BUILD_UI_PORT_TESTS
 void BatchesController::setExecutionTestHooks(
     std::shared_ptr<BatchTaskExecution::TestHooks> hooks) {
@@ -909,14 +873,12 @@ void BatchesController::addTask(const QString &id, TFarmTask *task,
     tasks.emplace(entry);
     incarnations.emplace(entry.first, m_execution->nextIncarnation++);
   }
-  auto identities = taskIdentities(incarnations, m_execution->generation);
   for (const auto& entry : added) {
     entry.second->m_status         = Suspended;
     entry.second->m_submissionDate = QDateTime::currentDateTime();
   }
   m_tasks.swap(tasks);
   m_execution->incarnations.swap(incarnations);
-  std::atomic_store(&m_execution->progressIdentities, std::move(identities));
   if (doUpdate) update();
 }
 
@@ -959,7 +921,6 @@ void BatchesController::removeTask(const QString& id) {
   collectTasks(task, removed);
   auto incarnations = m_execution->incarnations;
   for (const auto& entry : removed) incarnations.erase(entry.first);
-  auto identities = taskIdentities(incarnations, m_execution->generation);
   if (dynamic_cast<TFarmTaskGroup*>(task)) suspendFarmTask(id);
   for (const auto& entry : m_tasks)
     if (auto* group = dynamic_cast<TFarmTaskGroup*>(entry.second))
@@ -969,7 +930,6 @@ void BatchesController::removeTask(const QString& id) {
     m_farmIdsTable.erase(entry.first);
   }
   m_execution->incarnations.swap(incarnations);
-  std::atomic_store(&m_execution->progressIdentities, std::move(identities));
   std::unique_ptr<TFarmTask> owner(task);
   connectExitPrompt();
   m_dirtyFlag = true;
@@ -979,13 +939,11 @@ void BatchesController::removeTask(const QString& id) {
 //------------------------------------------------------------------------------
 
 void BatchesController::releaseTasks() {
-  auto identities = taskIdentities({}, m_execution->generation + 1);
   auto owners     = taskOwners(m_tasks);
   m_tasks.clear();
   m_farmIdsTable.clear();
   m_execution->incarnations.clear();
   ++m_execution->generation;
-  std::atomic_store(&m_execution->progressIdentities, std::move(identities));
   m_filepath  = TFilePath();
   m_dirtyFlag = false;
   notify();
@@ -1037,12 +995,10 @@ std::vector<std::unique_ptr<TFarmTask>> BatchesController::replaceChunks(
           "A replacement chunk ID is already used by another task");
     incarnations.emplace(child->m_id, m_execution->nextIncarnation++);
   }
-  auto identities = taskIdentities(incarnations, m_execution->generation);
   auto retired    = replaceGroupChildren(group, children);
   m_tasks.swap(tasks);
   m_execution->incarnations.swap(incarnations);
   for (const auto& entry : removed) m_farmIdsTable.erase(entry.first);
-  std::atomic_store(&m_execution->progressIdentities, std::move(identities));
   return retired;
 }
 
@@ -1360,7 +1316,6 @@ void BatchesController::doLoad(const TFilePath& fp) {
     entry.second->m_status         = Suspended;
     entry.second->m_submissionDate = QDateTime::currentDateTime();
   }
-  auto identities  = taskIdentities(incarnations, m_execution->generation + 1);
   const auto roots = taskRoots(m_tasks);
   std::vector<std::unique_ptr<TFarmTask>> previousOwners;
   previousOwners.reserve(roots.size());
@@ -1371,7 +1326,6 @@ void BatchesController::doLoad(const TFilePath& fp) {
   m_execution->incarnations.swap(incarnations);
   m_farmIdsTable.clear();
   ++m_execution->generation;
-  std::atomic_store(&m_execution->progressIdentities, std::move(identities));
   m_dirtyFlag = false;
   notify();
 }

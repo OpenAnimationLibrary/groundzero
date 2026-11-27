@@ -99,13 +99,8 @@ Outcomes carry submission and node values. Application checks require a live
 record, matching list generation, and matching task incarnation before mutation.
 Internal identities are not serialized or added to farm wire messages.
 
-`postTaskProgress` atomically reads an immutable ID-to-identity snapshot from the
-server thread. The queued callback performs task lookup and counter updates on
-the application thread after matching generation/incarnation. Adding or removing
-an unrelated idle task preserves pending progress for unchanged identities.
-Previously queued progress cannot target a replacement object with the same ID.
-A message first arriving after ID reuse still lacks a wire-level run identity;
-that limitation is retained below.
+A farm message that first arrives after ID reuse still lacks a wire-level run
+identity; that limitation is retained below.
 
 Clear/load is refused while affected work remains pending or active. Once safe,
 lookup indexes and selections are detached before distinct ownership roots are
@@ -150,7 +145,6 @@ slots; the repair does not expose new UI controls.
 | `exerciseLoadAliasesAndDuplicates` | Historical flat child aliases retain one identity; conflicting duplicate IDs cannot replace the list. |
 | `exerciseInvalidSerializedOwnership` | Serialized self-cycle, duplicate-child and shared-child graphs are rejected while prior list identity, dirty state and owners remain intact. |
 | `exerciseRetiredOutcomes` | Replayed terminal outcomes from a retired submission cannot modify a replacement task. |
-| `exerciseQueuedProgressIdentity` | Queued progress survives unrelated membership edits and is rejected after same-ID replacement or list replacement. |
 | `exerciseSharedDependencyCancellation`, `exerciseChildCancellation` | Root cancellation does not cancel another owner; individual child cancellation preserves sibling execution. |
 | `exerciseCapturedCommands`, `exerciseDependencyOrder`, `exerciseGroupCardinality` | Composer/cleanup arguments, repeated/diamond/suspended dependencies, and child cardinality remain compatible. |
 | `exerciseStartAllEligibility`, `exerciseRejectedCycles`, `exerciseCompletedStepFallback` | Whole-batch eligibility, rejection before publication, and nonzero-exit progress fallback are preserved. |

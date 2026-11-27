@@ -61,10 +61,6 @@ public:
   quint64 taskGeneration() const;
 #endif
 
-  // Legacy farm messages have no run token. Deliver their values on this
-  // object's thread.
-  void postTaskProgress(const QString& id, bool successful);
-
   int getTaskCount() const;
   QString getTaskId(int index) const;
   TFarmTask *getTask(int index) const;
