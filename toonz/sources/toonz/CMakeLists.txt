@@ -282,6 +282,7 @@ set(HEADERS
     automation_files.h
     automation_package.h
     automation_import.h
+    automation_kept_opaque.h
     automation_production.h
     automation_root_publish.h
     automation_delivery.h
@@ -552,6 +553,7 @@ set(SOURCES
     automation_preflight.cpp
     automation_import.cpp
     automation_import_job.cpp
+    automation_kept_opaque.cpp
     automation_root_publish.cpp
     automation_delivery.cpp
     automation_export.cpp

@@ -118,7 +118,8 @@ def _check_adopted(case: NativeAcceptance, opened: dict[str, Any], digest: str) 
     case.assertEqual(
         (source["root"], source["relative_path"]), ("input_root", "corpus/Unsafe/shot_c.tnz")
     )
-    case.assertEqual(source["unrecognized_scene_tags"], ["gzFutureData"])
+    case.assertEqual(source["unrecognized_scene_tags"], [])
+    case.assertEqual(provenance["kept_opaque"], [])
     case.assertNotIn(str(case.inputs), json.dumps(provenance))
 
 
@@ -177,6 +178,82 @@ def unknown_tags_import_with_source_copy(case: NativeAcceptance) -> None:
 
 def _doc(opened: dict[str, Any]) -> dict[str, Any]:
     return {"document_id": opened["document_id"], "expected_revision": opened["revision"]}
+
+
+KEPT_TAG = b"<gzFutureData> kept </gzFutureData>"
+KEPT_ITEM = {"kind": "scene_tag", "name": "gzFutureData", "kept_in": "scene", "bytes": 6}
+
+
+def _kept(case: NativeAcceptance, worker: Worker, opened: dict[str, Any]) -> list[dict[str, Any]]:
+    summary = call(case, worker, "scene.summary", {"document_id": opened["document_id"]})
+    return summary["kept_opaque"]
+
+
+@acceptance_case
+def skipped_nested_tags_are_listed_as_kept_in_the_source_copy(case: NativeAcceptance) -> None:
+    """A parameter the editor's effect loader skips is not silent: the plan, the job record, the
+    provenance and scene.summary list it, and every package carries the scene that holds it."""
+    scenes = corpus(case)
+    worker = case.worker
+    folder = case.inputs / "corpus" / "Skipped"
+    shutil.copytree(scenes["B"].parent, folder)
+    text = scenes["B"].read_text()
+    text, count = re.subn(
+        r"(<STD_blurFx id='\d+'>\s*<params>)", r"\1<gzFutureParam> 7 </gzFutureParam>", text, 1
+    )
+    case.assertEqual(count, 1)
+    scene = folder / "shot_skipped.tnz"
+    scene.write_text(text)
+    document = open_scene(case, worker, scene, "standalone")["document_id"]
+    result = plan(case, worker, document)
+    (item,) = result["kept_opaque"]
+    shape = (item["kind"], item["kept_in"], item["bytes"])
+    case.assertEqual(shape, ("nested_tag", "source_copy", None))
+    case.assertTrue(item["name"].endswith("STD_blurFx/params/gzFutureParam"), item)
+    record = imported(case, worker, document)
+    case.assertEqual(record["import"]["kept_opaque"], [item])
+    opened = adopt(case, worker, record["job_id"])
+    case.assertEqual(opened["provenance"]["kept_opaque"], [item])
+    case.assertEqual(_kept(case, worker, opened), [item])
+    package = save(case, worker, opened["document_id"], opened["revision"], "kept-nested")
+    copy = (package / "provenance" / "source-scene.tnz").read_bytes()
+    case.assertIn(b"<gzFutureParam> 7 </gzFutureParam>", copy)
+    discard(case, worker, document)
+
+
+@acceptance_case
+def unknown_scene_data_is_kept_through_edit_and_save(case: NativeAcceptance) -> None:
+    """The unknown tag of an old scene is not a loss: it is reported as kept, written into the
+    package scene, and still there after an edit, a save, a reopen and a second save."""
+    scenes = corpus(case)
+    worker = case.worker
+    document = open_scene(case, worker, scenes["C"], "standalone")["document_id"]
+    result = plan(case, worker, document)
+    case.assertNotIn("unrecognized_scene_tag", {row["kind"] for row in result["losses"]})
+    case.assertEqual(result["kept_opaque"], [KEPT_ITEM])
+    record = imported(case, worker, document)
+    case.assertEqual(record["import"]["kept_opaque"], [KEPT_ITEM])
+    opened = adopt(case, worker, record["job_id"])
+    case.assertEqual(_kept(case, worker, opened), [KEPT_ITEM])
+
+    edited = call(
+        case,
+        worker,
+        "scene.settings",
+        {**_doc(opened), "frame_rate": 30, "operation_id": _op(case)},
+    )
+    first = save(case, worker, opened["document_id"], edited["revision"], "kept-first")
+    manifest = json.loads((first / "manifest.json").read_text())
+    case.assertRegex(manifest["opaque_sha256"], "^[0-9a-f]{64}$")
+    case.assertIn(KEPT_TAG, (first / "scene.tnz").read_bytes())
+
+    reopened = call(case, worker, "scene.open", {"path": str(first), "operation_id": _op(case)})
+    case.assertEqual(_kept(case, worker, reopened), [KEPT_ITEM])
+    second = save(case, worker, reopened["document_id"], reopened["revision"], "kept-second")
+    case.assertIn(KEPT_TAG, (second / "scene.tnz").read_bytes())
+    again = json.loads((second / "manifest.json").read_text())
+    case.assertEqual(again["opaque_sha256"], manifest["opaque_sha256"])
+    discard(case, worker, document)
 
 
 @acceptance_case

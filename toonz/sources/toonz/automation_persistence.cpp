@@ -23,6 +23,7 @@
 #include "automation_sheet_record.h"
 #include "automation_color_model.h"
 #include "automation_package.h"
+#include "automation_kept_opaque.h"
 #include "automation_palette_links.h"
 #include "automation_palette_types.h"
 #include "automation_projects.h"
@@ -503,6 +504,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
     package.manifest.insert(entry.key(), entry.value());
   const QString tags = automationTagsDigest(scene);
   if (!tags.isEmpty()) package.manifest.insert("tags_sha256", tags);
+  const QString opaque = opaqueSceneDigest(scene);
+  if (!opaque.isEmpty()) package.manifest.insert("opaque_sha256", opaque);
   const QJsonObject cast = automationCastOrganizationRecord(scene);
   if (!cast.isEmpty()) package.manifest.insert("cast_organization", cast);
   if (!definitions.isEmpty())
@@ -722,6 +725,11 @@ std::unique_ptr<ToonzScene> reopenPackage(
       package.manifest.value("tags_sha256").toString())
     throw Error("invalid_package",
                 "Reopened storyboard panels differ from the published scene.");
+  if (opaqueSceneDigest(*scene) !=
+      package.manifest.value("opaque_sha256").toString())
+    throw Error("invalid_package",
+                "Reopened scene data this version does not interpret differs "
+                "from the published scene.");
   validateAutomationScene(*scene);
   requireAutomationCastOrganization(package.manifest, *scene);
   requireAutomationSheetRecord(package.manifest, *scene);

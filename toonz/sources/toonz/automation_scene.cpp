@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_kept_opaque.h"
 #include "automation_animation.h"
 #include "automation_animation_keys.h"
 #include "automation_animation_targets.h"
@@ -257,6 +258,7 @@ QJsonValue sceneSummary(Context& context, const QJsonObject& params) {
   const QJsonObject nesting = nestingSummary(*document.scene);
   for (auto it = nesting.begin(); it != nesting.end(); ++it)
     result.insert(it.key(), it.value());
+  result.insert("kept_opaque", keptOpaqueItems(document));
   return result;
 }
 

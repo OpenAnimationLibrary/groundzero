@@ -26211,6 +26211,50 @@
               }
             ]
           },
+          "kept_opaque": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "kept_in": {
+                  "enum": [
+                    "scene",
+                    "source_copy",
+                    "source_file"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "scene_tag",
+                    "nested_tag"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "maxItems": 1024,
+            "minItems": 0,
+            "type": "array"
+          },
           "levels": {
             "oneOf": [
               {
@@ -55160,6 +55204,50 @@
                   }
                 ]
               },
+              "kept_opaque": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    "kept_in": {
+                      "enum": [
+                        "scene",
+                        "source_copy",
+                        "source_file"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "scene_tag",
+                        "nested_tag"
+                      ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "maxLength": 65536,
+                      "minLength": 0,
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "maxItems": 1024,
+                "minItems": 0,
+                "type": "array"
+              },
               "levels": {
                 "oneOf": [
                   {
@@ -56525,6 +56613,50 @@
                       "type": "null"
                     }
                   ]
+                },
+                "kept_opaque": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bytes": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        ]
+                      },
+                      "kept_in": {
+                        "enum": [
+                          "scene",
+                          "source_copy",
+                          "source_file"
+                        ],
+                        "type": "string"
+                      },
+                      "kind": {
+                        "enum": [
+                          "scene_tag",
+                          "nested_tag"
+                        ],
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 65536,
+                        "minLength": 0,
+                        "type": "string"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 1024,
+                  "minItems": 0,
+                  "type": "array"
                 },
                 "levels": {
                   "oneOf": [
@@ -58598,6 +58730,50 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "kept_opaque": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bytes": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              ]
+                            },
+                            "kept_in": {
+                              "enum": [
+                                "scene",
+                                "source_copy",
+                                "source_file"
+                              ],
+                              "type": "string"
+                            },
+                            "kind": {
+                              "enum": [
+                                "scene_tag",
+                                "nested_tag"
+                              ],
+                              "type": "string"
+                            },
+                            "name": {
+                              "maxLength": 65536,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "maxItems": 1024,
+                        "minItems": 0,
+                        "type": "array"
                       },
                       "levels": {
                         "oneOf": [
@@ -63893,6 +64069,50 @@
                     "type": "null"
                   }
                 ]
+              },
+              "kept_opaque": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    "kept_in": {
+                      "enum": [
+                        "scene",
+                        "source_copy",
+                        "source_file"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "scene_tag",
+                        "nested_tag"
+                      ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "maxLength": 65536,
+                      "minLength": 0,
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "maxItems": 1024,
+                "minItems": 0,
+                "type": "array"
               },
               "levels": {
                 "oneOf": [
@@ -92084,6 +92304,50 @@
               }
             ]
           },
+          "kept_opaque": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "kept_in": {
+                  "enum": [
+                    "scene",
+                    "source_copy",
+                    "source_file"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "scene_tag",
+                    "nested_tag"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "maxItems": 1024,
+            "minItems": 0,
+            "type": "array"
+          },
           "levels": {
             "oneOf": [
               {
@@ -93274,6 +93538,50 @@
               }
             ]
           },
+          "kept_opaque": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "kept_in": {
+                  "enum": [
+                    "scene",
+                    "source_copy",
+                    "source_file"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "scene_tag",
+                    "nested_tag"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "maxItems": 1024,
+            "minItems": 0,
+            "type": "array"
+          },
           "levels": {
             "oneOf": [
               {
@@ -93937,6 +94245,50 @@
       },
       "importable": {
         "type": "boolean"
+      },
+      "kept_opaque": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "kept_in": {
+              "enum": [
+                "scene",
+                "source_copy",
+                "source_file"
+              ],
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "scene_tag",
+                "nested_tag"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
       },
       "losses": {
         "items": {
@@ -95356,6 +95708,50 @@
             "minimum": 0,
             "type": "integer"
           },
+          "kept_opaque": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "kept_in": {
+                  "enum": [
+                    "scene",
+                    "source_copy",
+                    "source_file"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "scene_tag",
+                    "nested_tag"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "maxItems": 1024,
+            "minItems": 0,
+            "type": "array"
+          },
           "pinned_file_count": {
             "maximum": 65536,
             "minimum": 1,
@@ -96302,6 +96698,11 @@
         "maxItems": 5,
         "minItems": 5,
         "type": "array"
+      },
+      "opaque_sha256": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
       },
       "package_id": {
         "maxLength": 72,
@@ -97664,6 +98065,50 @@
                   "executable_sha256"
                 ],
                 "type": "object"
+              },
+              "kept_opaque": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    "kept_in": {
+                      "enum": [
+                        "scene",
+                        "source_copy",
+                        "source_file"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "scene_tag",
+                        "nested_tag"
+                      ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "maxLength": 65536,
+                      "minLength": 0,
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "maxItems": 1024,
+                "minItems": 0,
+                "type": "array"
               },
               "kind": {
                 "const": "import"
@@ -99068,6 +99513,50 @@
         "maximum": 1.7976931348623157e+308,
         "minimum": -1.7976931348623157e+308,
         "type": "number"
+      },
+      "kept_opaque": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "kept_in": {
+              "enum": [
+                "scene",
+                "source_copy",
+                "source_file"
+              ],
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "scene_tag",
+                "nested_tag"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
       },
       "levels": {
         "items": {

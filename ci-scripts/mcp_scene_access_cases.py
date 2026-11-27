@@ -519,8 +519,13 @@ def _journey_b(case: NativeAcceptance, worker: Worker, scene: Path) -> str:
 def _journey_c(case: NativeAcceptance, worker: Worker, scene: Path) -> str:
     opened = open_scene(case, worker, scene, "standalone")
     reasons = {row["reason"] for row in opened["content"]["unsupported"]}
-    case.assertTrue({"external_code", "missing_file", "unrecognized_scene_tag"} <= reasons, reasons)
-    case.assertEqual(opened["source"]["unrecognized_scene_tags"], ["gzFutureData"])
+    case.assertTrue({"external_code", "missing_file"} <= reasons, reasons)
+    case.assertNotIn("unrecognized_scene_tag", reasons)
+    case.assertEqual(opened["source"]["unrecognized_scene_tags"], [])
+    case.assertEqual(
+        opened["source"]["kept_opaque"],
+        [{"kind": "scene_tag", "name": "gzFutureData", "kept_in": "scene", "bytes": 6}],
+    )
     case.assertFalse(opened["render"]["renderable"])
     rules = {row["rule"] for row in opened["render"]["blockers"]}
     case.assertIn("anywhere", rules)
@@ -546,7 +551,8 @@ def _journey_c(case: NativeAcceptance, worker: Worker, scene: Path) -> str:
             case, worker, "scene.validate", {"document_id": document, "expected_revision": "0"}
         )["items"]
     }
-    case.assertTrue({"externalCodeFx", "missingDependency", "unrecognizedSceneData"} <= codes)
+    case.assertTrue({"externalCodeFx", "missingDependency"} <= codes)
+    case.assertNotIn("unrecognizedSceneData", codes)
     return document
 
 
