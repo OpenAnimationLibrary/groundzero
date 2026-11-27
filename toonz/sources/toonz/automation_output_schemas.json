@@ -8396,12 +8396,7 @@
                     "type": "integer"
                   }
                 },
-                "required": [
-                  "channels",
-                  "codec",
-                  "sample_count",
-                  "sample_rate"
-                ],
+                "required": [],
                 "type": "object"
               }
             ]
@@ -8465,15 +8460,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "display_lut",
-                  "gamma",
-                  "primaries",
-                  "range",
-                  "referred",
-                  "tagged",
-                  "transfer"
-                ],
+                "required": [],
                 "type": "object"
               }
             ]
@@ -8533,10 +8520,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "denominator",
-              "numerator"
-            ],
+            "required": [],
             "type": "object"
           },
           "omissions": {
@@ -8573,19 +8557,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "alpha",
-          "audio",
-          "bit_depth",
-          "color_space",
-          "conversions",
-          "format",
-          "frame_count",
-          "frame_rate",
-          "omissions",
-          "profile",
-          "sample"
-        ],
+        "required": [],
         "type": "object"
       },
       "frame": {
@@ -56925,12 +56897,7 @@
                               "type": "integer"
                             }
                           },
-                          "required": [
-                            "channels",
-                            "codec",
-                            "sample_count",
-                            "sample_rate"
-                          ],
+                          "required": [],
                           "type": "object"
                         }
                       ]
@@ -56994,15 +56961,7 @@
                               "type": "string"
                             }
                           },
-                          "required": [
-                            "display_lut",
-                            "gamma",
-                            "primaries",
-                            "range",
-                            "referred",
-                            "tagged",
-                            "transfer"
-                          ],
+                          "required": [],
                           "type": "object"
                         }
                       ]
@@ -57062,10 +57021,7 @@
                           "type": "integer"
                         }
                       },
-                      "required": [
-                        "denominator",
-                        "numerator"
-                      ],
+                      "required": [],
                       "type": "object"
                     },
                     "omissions": {
@@ -57102,19 +57058,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "alpha",
-                    "audio",
-                    "bit_depth",
-                    "color_space",
-                    "conversions",
-                    "format",
-                    "frame_count",
-                    "frame_rate",
-                    "omissions",
-                    "profile",
-                    "sample"
-                  ],
+                  "required": [],
                   "type": "object"
                 }
               },
@@ -61796,12 +61740,7 @@
                         "type": "integer"
                       }
                     },
-                    "required": [
-                      "channels",
-                      "codec",
-                      "sample_count",
-                      "sample_rate"
-                    ],
+                    "required": [],
                     "type": "object"
                   }
                 ]
@@ -61865,15 +61804,7 @@
                         "type": "string"
                       }
                     },
-                    "required": [
-                      "display_lut",
-                      "gamma",
-                      "primaries",
-                      "range",
-                      "referred",
-                      "tagged",
-                      "transfer"
-                    ],
+                    "required": [],
                     "type": "object"
                   }
                 ]
@@ -61933,10 +61864,7 @@
                     "type": "integer"
                   }
                 },
-                "required": [
-                  "denominator",
-                  "numerator"
-                ],
+                "required": [],
                 "type": "object"
               },
               "omissions": {
@@ -61973,19 +61901,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "alpha",
-              "audio",
-              "bit_depth",
-              "color_space",
-              "conversions",
-              "format",
-              "frame_count",
-              "frame_rate",
-              "omissions",
-              "profile",
-              "sample"
-            ],
+            "required": [],
             "type": "object"
           },
           "files": {
@@ -62150,7 +62066,6 @@
           "composition",
           "content_layers",
           "editable_layers",
-          "fidelity",
           "files",
           "files_total",
           "format",
