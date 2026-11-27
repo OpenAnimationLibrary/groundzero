@@ -1065,7 +1065,11 @@ async function packagedAdapter(root: string, build: ReportedRelease): Promise<st
   await mkdir(mcp, { recursive: true });
   await cp(join(source, "dist"), join(mcp, "dist"), { recursive: true });
   await copyFile(join(source, "package.json"), join(mcp, "package.json"));
-  await symlink(await realpath(join(source, "node_modules")), join(mcp, "node_modules"));
+  await symlink(
+    await realpath(join(source, "node_modules")),
+    join(mcp, "node_modules"),
+    "junction",
+  );
   const record = { schema: 1, ...build, protocol_version: 6, adapter_version: "0.1.0" };
   await writeFile(join(mcp, "release.json"), JSON.stringify(record));
   return join(mcp, "dist", "cli.js");
