@@ -362,7 +362,7 @@ class Walk:
         )
         found = list(declaration.finditer(code, definition.start, definition.end))
         if len(found) != 1:
-            return None
+            return None if found else self._captured(definition, name)
         kind, terminator, opening = found[0].group(1), found[0].group(2), found[0].end(2)
         assigned = terminator == ";" and kind != "QJsonArray"
         if self.escapes(definition, name, found[0].end(), assigned=assigned):
@@ -382,6 +382,19 @@ class Walk:
         if value is None or value.array or not value.producers:
             return value
         return self._with_edits(definition, name, (found[0].start(), use), value)
+
+    def _captured(self, definition: Definition, name: str) -> Value | None:
+        """The objects a lambda's init-capture (`[report = build(x)]`) holds, when the lambda's
+        definition starts at its capture list (a function's starts at its return type)."""
+        code = self.code(definition)
+        if code[definition.head] != "[":
+            return None
+        captures = closing(code, definition.head, definition.start)
+        found = list(re.finditer(rf"[\[,]\s*{name}\s*=(?!=)", code[definition.head : captures]))
+        if len(found) != 1:
+            return None
+        begin = definition.head + found[0].end()
+        return self.value(definition, begin, expression_end(code, begin, captures))
 
     def _array(
         self, definition: Definition, name: str, terminator: str, opening: int

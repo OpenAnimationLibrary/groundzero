@@ -239,6 +239,117 @@ class RegistrationsTest(unittest.TestCase):
         self.assertEqual(second, {"a"})
 
 
+DISPATCH = """
+namespace GroundzeroAutomation {
+QJsonValue execute(Context& context, const QString& method, const QJsonObject& params) {
+  if (method == "demo.tool") {
+    start(context, params);
+    return QJsonObject();
+  }
+  throw Error("method_not_found", "none");
+}
+}
+"""
+
+
+def starter(lambda_: str, before: str = "") -> str:
+    """A function that starts a deferred write whose plan keeps `lambda_` as its result."""
+    return f"""
+namespace GroundzeroAutomation {{
+QJsonObject buildReport(const Plan& plan) {{ return {{{{"published", true}}, {{"files", 1}}}}; }}
+QJsonObject place(const QString& stored) {{ return {{{{"root", stored}}}}; }}
+void start(Context& context, const QJsonObject& params) {{
+  {before}
+  DeferredPublication::Plan deferred;
+  deferred.result = {lambda_};
+  context.deferred = std::make_unique<DeferredPublication>(context, std::move(deferred));
+}}
+}}
+"""
+
+
+COPIED = """[&context, report = buildReport(plan)](const QString& stored) {
+    QJsonObject result = report;
+    result.insert("location", place(stored));
+    return QJsonValue(result);
+  }"""
+
+
+class DeferredWriteTest(unittest.TestCase):
+    """A write finished off the application thread answers with its plan's result lambda."""
+
+    SCHEMA = {
+        "type": "object",
+        "required": ["published", "files", "location"],
+        "properties": {
+            "published": {"const": True},
+            "files": {"type": "integer"},
+            "location": {
+                "type": "object",
+                "required": ["root"],
+                "properties": {"root": {"type": "string"}},
+            },
+        },
+    }
+
+    def deferred_keys(self, lambda_: str, before: str = "") -> set[str]:
+        return keys({"automation_a.cpp": DISPATCH, "automation_b.cpp": starter(lambda_, before)})
+
+    def problems(self, lambda_: str) -> list[str]:
+        texts = {
+            Path("automation_a.cpp"): DISPATCH,
+            Path("automation_b.cpp"): starter(lambda_),
+        }
+        source = required.tree(texts)
+        return required.problems({"demo.tool": self.SCHEMA}, {"demo.tool": {"read": []}}, source)
+
+    def test_the_keys_of_a_captured_report_and_an_inserted_one_are_proven(self) -> None:
+        """The lambda copies its captured report and adds `location`: both are written on every
+        success path, the branch itself returns an empty object (W8-52)."""
+        self.assertEqual(self.deferred_keys(COPIED), {"published", "files", "location"})
+
+    def test_the_handler_is_the_function_that_starts_the_write(self) -> None:
+        texts = {Path("automation_a.cpp"): DISPATCH, Path("automation_b.cpp"): starter(COPIED)}
+        found = required.proven(required.tree(texts))
+        self.assertEqual(found["demo.tool"][0], "start")
+
+    def test_a_key_the_starting_function_writes_outside_the_lambda_is_not_proven(self) -> None:
+        before = 'QJsonObject noise{{"noise", 1}};'
+        self.assertEqual(self.deferred_keys(COPIED, before), {"published", "files", "location"})
+
+    def test_a_captured_report_the_lambda_does_not_return_is_not_proven(self) -> None:
+        lambda_ = """[report = buildReport(plan)](const QString& stored) {
+    return QJsonValue(place(stored));
+  }"""
+        self.assertEqual(self.deferred_keys(lambda_), {"root"})
+
+    def test_a_key_inserted_under_a_condition_is_not_proven(self) -> None:
+        lambda_ = """[report = buildReport(plan)](const QString& stored) {
+    QJsonObject result = report;
+    if (stored.isEmpty()) result.insert("location", place(stored));
+    return QJsonValue(result);
+  }"""
+        self.assertEqual(self.deferred_keys(lambda_), {"published", "files"})
+
+    def test_a_start_without_a_result_lambda_proves_nothing(self) -> None:
+        texts = {Path("automation_a.cpp"): DISPATCH, Path("automation_b.cpp"): starter("nullptr")}
+        found = required.proven(required.tree(texts))
+        self.assertEqual(found["demo.tool"][1], set())
+
+    def test_a_field_of_the_returned_location_is_proven_by_its_builder(self) -> None:
+        self.assertEqual(self.problems(COPIED), [])
+
+    def test_a_location_written_under_a_condition_is_still_a_problem(self) -> None:
+        lambda_ = """[report = buildReport(plan)](const QString& stored) {
+    QJsonObject result = report;
+    if (stored.isEmpty()) result.insert("location", place(stored));
+    return QJsonValue(result);
+  }"""
+        found = self.problems(lambda_)
+        self.assertEqual(len(found), 1)
+        self.assertIn("location is required", found[0])
+
+
 class IndexTest(unittest.TestCase):
     def test_definitions_keep_their_namespace_and_class(self) -> None:
         code = masked(
