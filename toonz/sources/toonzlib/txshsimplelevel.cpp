@@ -1505,6 +1505,16 @@ void TXshSimpleLevel::updateReadOnly() {
 
 //-----------------------------------------------------------------------------
 
+namespace {
+
+// A DPI keeps every digit of the double: std::to_string cuts it to six
+// decimals, so a DPI such as 96.1234567 read back as 96.123457
+std::string exactDpiText(double dpi) {
+  return QString::number(dpi, 'g', 17).toStdString();
+}
+
+}  // namespace
+
 void TXshSimpleLevel::saveData(TOStream& os) {
   os << m_name;
 
@@ -1512,8 +1522,8 @@ void TXshSimpleLevel::saveData(TOStream& os) {
   if (getProperties()->getDpiPolicy() == LevelProperties::DP_CustomDpi) {
     TPointD dpi = getProperties()->getDpi();
     if (dpi.x != 0 && dpi.y != 0) {
-      attr["dpix"] = std::to_string(dpi.x);
-      attr["dpiy"] = std::to_string(dpi.y);
+      attr["dpix"] = exactDpiText(dpi.x);
+      attr["dpiy"] = exactDpiText(dpi.y);
     }
   } else {
     attr["dpiType"] = "image";
@@ -1524,8 +1534,8 @@ void TXshSimpleLevel::saveData(TOStream& os) {
     if (getType() == MESH_XSHLEVEL) {
       TPointD dpi = getProperties()->getDpi();
       if (dpi.x != 0 && dpi.y != 0) {
-        attr["dpix"] = std::to_string(dpi.x);
-        attr["dpiy"] = std::to_string(dpi.y);
+        attr["dpix"] = exactDpiText(dpi.x);
+        attr["dpiy"] = exactDpiText(dpi.y);
       }
     }
   }
