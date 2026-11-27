@@ -433,6 +433,4 @@ def output_root_save_failed_mid_copy_leaves_no_output(case: NativeAcceptance) ->
     case.assertEqual(os.listdir(root), [])
     case.assertEqual(staging_left(case.workspace), [])
     case.assertEqual(case.failure("scene.save_copy", save), error)
-    case.assertEqual(
-        case.success("scene.summary", {"document_id": document})["revision"], revision
-    )
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)

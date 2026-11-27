@@ -579,8 +579,10 @@ def case_archive_verifies(context: Context) -> dict[str, Any]:
     held = sorted(shipped & {"portablestuff", "mcp_fake_rhubarb", "mcp_ffprobe_fixture"})
     require(not held, f"the archive holds programs or folders it must not: {held}")
     require(node_program(app).is_file(), "no bundled Node.js")
-    require("typescript" not in {p.name for p in (adapter(app) / "node_modules").iterdir()},
-            "a development dependency is installed")
+    require(
+        "typescript" not in {p.name for p in (adapter(app) / "node_modules").iterdir()},
+        "a development dependency is installed",
+    )
     remove(app.parent)
     return {"version": record["version"], "build_digest": digest}
 
