@@ -799,6 +799,7 @@ protected:
 
 class InsertEmptyColumnsUndo final : public ColumnCommandUndo {
   std::vector<std::pair<int, int>> m_columnBlocks;
+  mutable int m_columnCountBefore = 0;
 
 public:
   InsertEmptyColumnsUndo(const std::vector<int> &indices, bool insertAfter) {
@@ -858,9 +859,10 @@ void InsertEmptyColumnsUndo::redo() const {
   TApp *app    = TApp::instance();
   TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
 
-  // If this is the very first column, add one now since there is always
-  // 1 visible on the screen but its not actually there yet.
-  if (!xsh->getColumnCount()) xsh->insertColumn(0);
+  // On a sheet with no columns the viewer still draws one empty placeholder;
+  // only the requested blocks are inserted. Inserting past the last column
+  // also creates the empty columns in between, which undo removes again.
+  m_columnCountBefore = xsh->getColumnCount();
 
   std::vector<std::pair<int, int>>::const_reverse_iterator bt,
       bEnd = m_columnBlocks.rend();
@@ -882,6 +884,8 @@ void InsertEmptyColumnsUndo::undo() const {
       bEnd = m_columnBlocks.end();
   for (bt = m_columnBlocks.begin(); bt != bEnd; ++bt)
     for (int n = 0; n != bt->second; ++n) xsh->removeColumn(bt->first);
+  while (xsh->getColumnCount() > m_columnCountBefore)
+    xsh->removeColumn(xsh->getColumnCount() - 1);
 
   app->getCurrentScene()->setDirtyFlag(true);
   app->getCurrentXsheet()->notifyXsheetChanged();

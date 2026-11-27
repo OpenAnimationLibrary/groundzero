@@ -133,6 +133,7 @@ set(HEADERS
     ../include/toonz/stageunits.h
     ../include/toonz/stage2.h
     ../include/toonz/stageobjectutil.h
+    ../include/toonz/sheetframeshift.h
     ../include/toonz/stageplayer.h
     ../include/toonz/stagevisitor.h
     ../include/toonz/studiopalette.h
@@ -283,6 +284,7 @@ set(SOURCES
     stage.cpp
     stage2.cpp
     stageobjectutil.cpp
+    sheetframeshift.cpp
     stageplayer.cpp
     stagevisitor.cpp
     strokegenerator.cpp
@@ -720,6 +722,20 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME childstack_lifetime COMMAND childstack_lifetime_test)
     set_tests_properties(childstack_lifetime PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Insert Frame and Remove Frame move every track that follows the rows
+    add_executable(sheetframeshift_test tests/sheetframeshift_test.cpp)
+    target_link_libraries(sheetframeshift_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME sheetframeshift COMMAND sheetframeshift_test)
+    set_tests_properties(sheetframeshift PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Tracker objects with a gap in their ids are numbered by position
+    add_executable(trackerobjects_test tests/trackerobjects_test.cpp)
+    target_link_libraries(trackerobjects_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME trackerobjects COMMAND trackerobjects_test)
+    set_tests_properties(trackerobjects PROPERTIES TIMEOUT 60 LABELS regression)
 
     add_executable(centerline_colors_test tests/centerline_colors_test.cpp)
     target_link_libraries(centerline_colors_test PRIVATE

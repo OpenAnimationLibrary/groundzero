@@ -133,6 +133,12 @@ public:
   //! that can be found in the specified images, for use with TInbetween.
   static std::vector<std::pair<int, int>> getInbetweenStrokePairs(
       TXshSimpleLevel *level, const TFrameId &first, const TFrameId &last);
+  //! The hints saved for these two drawings that name strokes no longer found
+  //! in them: getInbetweenStrokePairs() and getInbetweenZoneHints() leave them
+  //! out, so the Inbetween dialog tells the person how many.
+  static int countUnresolvedInbetweenHints(TXshSimpleLevel *level,
+                                           const TFrameId &first,
+                                           const TFrameId &last);
   //! Zone hints for the Inbetween command: the first call records the
   //! bounding box of the selection on the first key drawing, the second call
   //! (on the other key drawing) records the target box, saved with the scene.

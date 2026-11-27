@@ -362,6 +362,8 @@ class InbetweenDialog final : public DVGui::Dialog {
   TVectorImageP m_firstImage, m_lastImage;
   TInbetween::StrokeCorrespondence m_manualPairs;
   std::vector<std::pair<TRectD, TRectD>> m_zones;
+  int m_unresolvedHints = 0;
+  QString hintNotes(const TInbetween::CorrespondenceReview &review) const;
   void refreshPreview();
   void schedulePreview();
 
@@ -387,6 +389,10 @@ public:
   // the stroke pairs option is shown only when there are pairs to use
   void setStrokePairCount(int count);
   bool useStrokePairs() const;
+
+  // the saved hints that no longer match these drawings, left out of the
+  // preview and named in its status line
+  void setUnresolvedHintCount(int count) { m_unresolvedHints = count; }
 
   // same for the zone hints set with Add Inbetween Zone Hint from Selection
   void setZoneHintCount(int count);

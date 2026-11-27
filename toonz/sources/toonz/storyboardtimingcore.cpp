@@ -183,8 +183,8 @@ void collectCurves(TXsheet *sheet, Plan &plan) {
 Plan planMove(TXsheet *sheet, int first, int last, int insertion, bool allowBake) {
   Plan plan;
   auto block = [&plan](const QString &kind, const QString &text, int column = -1,
-                       TDoubleParam *curve = nullptr) {
-    plan.blockers.push_back(Blocker{kind, text, column, curve});
+                       TDoubleParam *curve = nullptr, TStageObject *object = nullptr) {
+    plan.blockers.push_back(Blocker{kind, text, column, curve, object});
   };
   if (!sheet || first < 0 || last < first || last >= sheet->getFrameCount() ||
       insertion < 0 || insertion > sheet->getFrameCount()) {
@@ -243,6 +243,16 @@ Plan planMove(TXsheet *sheet, int first, int last, int insertion, bool allowBake
       block("locked_channel",
             QObject::tr("A Function Editor channel is locked. Unlock all animated channels in this xsheet before moving storyboard timing."),
             -1, entry.curve);
+  // A locked stage object keeps its curves, the camera's included, where
+  // they are; moving them would edit what the lock protects.
+  std::set<TStageObject *> lockedObjects;
+  for (const auto &entry : plan.curves)
+    if (entry.stageObject && entry.stageObject->isLocked() &&
+        lockedObjects.insert(entry.stageObject).second)
+      block("locked_object",
+            QObject::tr("Unlock the stage object %1 before moving its curves.")
+                .arg(QString::fromStdString(entry.stageObject->getName())),
+            -1, nullptr, entry.stageObject);
   std::set<int> cuts{plan.start + int(plan.source.size())};
   cuts.insert(plan.start - 1);
   const auto &source = plan.source;

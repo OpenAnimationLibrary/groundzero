@@ -101,5 +101,6 @@ if(TARGET tnzcore)
     target_include_directories(rastertext_test PRIVATE ../../include)
     target_link_libraries(rastertext_test PRIVATE tnzcore ${TEST_QT_LIBS})
     add_test(NAME rastertext COMMAND rastertext_test)
-    set_tests_properties(rastertext PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set_tests_properties(rastertext PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                                               TIMEOUT 300 LABELS regression)
 endif()

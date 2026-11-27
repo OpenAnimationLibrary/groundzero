@@ -17,6 +17,7 @@
 #include <QRadialGradient>
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #undef DVAPI
@@ -37,7 +38,10 @@ namespace ToonzRasterEraser {
 //! The "Mode" option: what is erased.
 enum Target { Lines, Areas, LinesAndAreas };
 
-//! What the tool read from the application and its options at every event.
+//! The value of the tool's "Mode" option that stands for \b target.
+DVAPI const std::wstring& modeName(Target target);
+
+//! What the tool read from the application and its options at the press.
 struct Settings {
   int size        = 10;     //!< the Size option, in pixels
   double hardness = 100;    //!< the Hardness option
@@ -49,9 +53,12 @@ struct Settings {
 };
 
 //! The Normal mode: a round eraser dragged over the drawing. Positions are
-//! those of the pointer once the tool has centred them on a pixel. The hard
-//! engine is taken at Hardness 100, with Pencil and for Areas, the soft one
-//! otherwise; the tool decides it again at every event, and so does this.
+//! those of the pointer once the tool has centred them on a pixel. The engine
+//! (hard at Hardness 100, with Pencil and for Areas, soft otherwise) and every
+//! option are taken once, at start(), and kept for the whole gesture: options
+//! changed while the pointer is down apply to the next gesture. Events that
+//! arrive without a start() (the tool switched its Type in mid-drag) do
+//! nothing.
 class DVAPI Gesture {
 public:
   Gesture();
@@ -61,13 +68,13 @@ public:
   void start(const TRasterCM32P& raster, const TPointD& position,
              const Settings& settings);
   //! Erases up to \b position. Returns false if the soft engine found the
-  //! pointer too close to its last point and did nothing; else \b changed is
-  //! what the piece covers, in raster coordinates.
+  //! pointer too close to its last point, or no gesture is active, and did
+  //! nothing; else \b changed is what the piece covers, in raster coordinates.
   bool drag(const TRasterCM32P& raster, const TPointD& position,
-            const Settings& settings, TRectD& changed);
+            TRectD& changed);
 
-  //! Whether an event with \b settings goes to the hard engine.
-  bool takesHard(const Settings& settings) const;
+  //! The options start() took; what an undo has to replay the gesture with.
+  const Settings& settings() const;
   bool hardActive() const;
   bool softActive() const;
 
@@ -76,7 +83,7 @@ public:
   //! The last piece of the soft engine, at the release. Returns false if the
   //! gesture was a single point; else \b changed is what the piece covers.
   bool releaseSoft(const TRasterCM32P& raster, const TPointD& position,
-                   const Settings& settings, TRectD& changed);
+                   TRectD& changed);
   //! Ends the soft engine and returns its points, as its undo replays them.
   std::vector<TThickPoint> finishSoft();
 

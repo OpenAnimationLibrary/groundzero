@@ -56,8 +56,11 @@ public:
   //! single point; else \b changed is what the piece covers.
   bool release(const TRasterP& raster, const TPointD& position,
                const Settings& settings, TRectD& changed);
+  //! Whether start() ran and finish() has not. Events that arrive without a
+  //! start() (the tool switched its Type in mid-drag) do nothing.
+  bool active() const;
   //! Ends the gesture, stops saving and returns the points, as the undo
-  //! replays them.
+  //! replays them. Returns no points if no gesture is active.
   std::vector<TThickPoint> finish();
 
   //! What was saved of the raster since start(). The tiles are the caller's.

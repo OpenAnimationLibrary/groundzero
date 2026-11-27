@@ -62,7 +62,6 @@ posethumbnail run by the full ctest of tests_linux.yml only
 processprogress run by the full ctest of tests_linux.yml only
 purerefboard run by the pure reference board step of workflow_linux.yml (standalone build)
 pythonengine run by the full ctest of tests_linux.yml only
-rastertext run by the full ctest of tests_linux.yml only
 referencecolormatch run by the particle cache steps of the three build workflows (ctest -R ^referencecolormatch$)
 rigmapping run by the full ctest of tests_linux.yml only
 scenechecker run by the full ctest of tests_linux.yml only

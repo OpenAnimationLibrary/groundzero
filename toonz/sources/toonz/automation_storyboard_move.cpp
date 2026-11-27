@@ -339,6 +339,8 @@ void addCoreBlockers(MovePlan& plan, const std::map<TDoubleParam*, QString>& own
     const auto owner = owners.find(blocker.curve);
     if (blocker.curve && owner != owners.end())
       extra.insert("owner_id", owner->second);
+    if (blocker.object)
+      extra.insert("object_id", plan.document->idForObject(blocker.object));
     plan.blocking.append(blockingItem(blocker.kind, blocker.text, extra));
   }
   if (needBake > 0)
@@ -507,20 +509,6 @@ QJsonArray planRuns(const MovePlan& plan) {
   return runs;
 }
 
-// The locks of the move: a locked stage object whose curves would move,
-// camera included, which the editor's command does not check.
-void addObjectLocks(MovePlan& plan) {
-  QSet<TStageObject*> seen;
-  for (const Entry& entry : plan.core.curves) {
-    TStageObject* object = entry.stageObject;
-    if (!object || !object->isLocked() || seen.contains(object)) continue;
-    seen.insert(object);
-    plan.blocking.append(blockingItem(
-        "locked_object", "Unlock the stage object before moving its curves.",
-        {{"object_id", plan.document->idForObject(object)}}));
-  }
-}
-
 void sortCurves(std::vector<CurveRecord>& records) {
   std::stable_sort(records.begin(), records.end(),
                    [](const CurveRecord& a, const CurveRecord& b) {
@@ -601,7 +589,6 @@ MovePlan buildPlan(Context& context, const QJsonObject& params) {
   if (!plan.inPlace) {
     curves = describeCurves(plan, owners);
     addCoreBlockers(plan, owners);
-    addObjectLocks(plan);
     // The snapshot budget stops the core before curves are collected; the
     // exposure walk is skipped with it.
     bool overBudget = false;

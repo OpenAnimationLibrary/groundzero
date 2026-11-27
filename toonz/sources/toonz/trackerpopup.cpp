@@ -20,6 +20,8 @@
 
 // TnzLib includes
 #include "toonz/hook.h"
+#include "toonz/tstageobjecttree.h"
+#include "tundo.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshcell.h"
 #include "toonz/toonzscene.h"
@@ -140,6 +142,34 @@ TRaster32P loadFrame(int frame, const TAffine &affine) {
 }
 
 //-----------------------------------------------------------------------------
+
+// The hooks of the tracked level before and after one tracking run.
+class TrackerUndo final : public TUndo {
+  TXshLevelP m_level;
+  HookSet m_before, m_after;
+
+  void assign(const HookSet &hooks) const {
+    HookSet *target = m_level->getHookSet();
+    if (!target) return;
+    *target      = hooks;
+    TApp *app    = TApp::instance();
+    app->getCurrentXsheet()->getXsheet()->getStageObjectTree()->invalidateAll();
+    app->getCurrentScene()->setDirtyFlag(true);
+    app->getCurrentXsheet()->notifyXsheetChanged();
+  }
+
+public:
+  TrackerUndo(const TXshLevelP &level, const HookSet &before,
+              const HookSet &after)
+      : m_level(level), m_before(before), m_after(after) {}
+
+  void undo() const override { assign(m_before); }
+  void redo() const override { assign(m_after); }
+  int getSize() const override { return sizeof(*this) + 2 * sizeof(HookSet); }
+  QString getHistoryString() override { return QObject::tr("Track Hooks"); }
+};
+
+//-----------------------------------------------------------------------------
 }  // namespace
 //-----------------------------------------------------------------------------
 
@@ -172,10 +202,6 @@ TrackerPopup::TrackerPopup(QWidget *parent, Qt::WindowFlags flags)
   m_variationWindow->setFixedHeight(WidgetHeight);
   addWidget(m_variationWindow);
 
-  m_activeBackground = new CheckBox(tr("Include Background"));
-  m_activeBackground->setFixedHeight(WidgetHeight);
-  addWidget(m_activeBackground);
-
   endVLayout();
 
   // Bottone Convert
@@ -190,7 +216,6 @@ TrackerPopup::TrackerPopup(QWidget *parent, Qt::WindowFlags flags)
 bool TrackerPopup::apply() {
   float threshold      = m_threshold->getValue();
   float sensitivity    = m_sensitivity->getValue() / 1000;
-  int activeBackground = m_activeBackground->isChecked();
   int manageOcclusion  = 0;
   int variationWindow  = m_variationWindow->isChecked();
 
@@ -221,9 +246,14 @@ bool TrackerPopup::apply() {
   if (framesNumber <= 0) return false;
 
   m_tracker =
-      new Tracker(threshold, sensitivity, activeBackground, manageOcclusion,
-                  variationWindow, frameStart, framesNumber);
+      new Tracker(threshold, sensitivity, manageOcclusion, variationWindow,
+                  frameStart, framesNumber);
   if (!m_tracker->getLastError().isEmpty()) {
+    DVGui::warning(m_tracker->getLastError());
+    return false;
+  }
+
+  if (!m_tracker->loadNextFrame()) {
     DVGui::warning(m_tracker->getLastError());
     return false;
   }
@@ -249,19 +279,29 @@ bool TrackerPopup::apply() {
 void TrackerPopup::startNewThread() {
   // Interruzione del processing da parte dell'utente
   if (m_stoppedProcess) return;
+  m_tracker->applyTrackedKeys();
   QString lastError = m_tracker->getLastError();
   if (lastError != "") {
     QMessageBox::critical(this, "Tracking Error", lastError);
     m_progress->close();
+    m_tracker->finish();
     return;
   }
   int progressBarMaxValue = m_tracker->getFramesNumber() - 1;
   m_progressBarIndex++;
   m_progress->setValue(m_progressBarIndex);
   if (m_progressBarIndex < progressBarMaxValue) {
+    // The next frame is rasterized here, on the application thread.
+    if (!m_tracker->loadNextFrame()) {
+      QMessageBox::critical(this, "Tracking Error", m_tracker->getLastError());
+      m_progress->close();
+      m_tracker->finish();
+      return;
+    }
     m_myThread->start();
   } else {
     m_progress->close();
+    m_tracker->finish();
     close();
   }
 }
@@ -269,6 +309,8 @@ void TrackerPopup::stopProcessing() {
   m_myThread->quit();
   m_stoppedProcess = true;
   m_myThread->wait();
+  m_tracker->applyTrackedKeys();
+  m_tracker->finish();
 }
 //-----------------------------------------------------------------------------
 
@@ -278,13 +320,11 @@ void TrackerPopup::onTrack() { apply(); }
 // TrackerPopup
 //-----------------------------------------------------------------------------
 
-Tracker::Tracker(double threshold, double sensitivity, int activeBackground,
-                 int manageOcclusion, int variationWindow, int frameStart,
-                 int framesNumber)
+Tracker::Tracker(double threshold, double sensitivity, int manageOcclusion,
+                 int variationWindow, int frameStart, int framesNumber)
     : m_affine() {
   m_threshold        = threshold;
   m_sensitivity      = sensitivity;
-  m_activeBackground = activeBackground;
   m_manageOcclusion  = manageOcclusion;
   m_variationWindow  = variationWindow;
   m_indexFrameStart  = frameStart;
@@ -335,6 +375,8 @@ bool Tracker::setup() {
     m_lastErrorCode = 2;
     return false;
   }
+  m_xshLevel    = xl;
+  m_hooksBefore = *hookSet;
   m_trackerObjectsSet = hookSet->getTrackerObjectsSet();
   if (!m_trackerObjectsSet ||
       m_trackerObjectsSet->getTrackerObjectsCount() == 0) {
@@ -375,11 +417,12 @@ bool Tracker::setup() {
 
   // # elements to track
   m_trackerCount = 0;
-  int k          = 0;
+  m_hooksPerObject.clear();
+  int k = 0;
   for (k = 0; k < (int)m_trackerObjectsSet->getTrackerObjectsCount(); k++) {
-    m_trackerCount =
-        m_trackerCount +
-        m_trackerObjectsSet->getObjectFromIndex(k)->getHooksCount();
+    TrackerObject *object = m_trackerObjectsSet->getObjectFromIndex(k);
+    m_hooksPerObject[object->getId()] = object->getHooksCount();
+    m_trackerCount += object->getHooksCount();
   }
   if (m_trackerCount <= 0 || m_trackerCount > 30) {
     m_lastErrorCode = 3;
@@ -630,16 +673,49 @@ bool Tracker::setup() {
 
 //-----------------------------------------------------------------------------
 
-bool Tracker::trackCurrentFrame() {
+bool Tracker::loadNextFrame() {
   m_raster_prev = m_raster;
-
-  // update Current Frame;
-  m_raster = loadFrame(m_currentFrame, m_affine);
+  m_currentFid  = getFidFromFrame(m_currentFrame);
+  m_raster      = loadFrame(m_currentFrame, m_affine);
   if (!m_raster) {
     m_lastErrorCode = 1;
     return false;
   }
   m_processor->process(m_raster);
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
+void Tracker::applyTrackedKeys() {
+  for (const PendingKey &key : m_pendingKeys) {
+    TrackerObject *object = m_trackerObjectsSet->getObject(key.objectId);
+    Hook *hook            = object ? object->getHook(key.hookIndex) : nullptr;
+    if (!hook) continue;
+    hook->setAPos(key.fid, key.pos);
+    m_keysWritten = true;
+  }
+  m_pendingKeys.clear();
+}
+
+//-----------------------------------------------------------------------------
+
+void Tracker::finish() {
+  if (!m_keysWritten || !m_xshLevel) return;
+  m_keysWritten = false;
+  HookSet *hooks = m_xshLevel->getHookSet();
+  if (!hooks) return;
+  TUndoManager::manager()->add(
+      new TrackerUndo(m_xshLevel, m_hooksBefore, *hooks));
+  TApp *app = TApp::instance();
+  app->getCurrentXsheet()->getXsheet()->getStageObjectTree()->invalidateAll();
+  app->getCurrentScene()->setDirtyFlag(true);
+  app->getCurrentXsheet()->notifyXsheetChanged();
+}
+
+//-----------------------------------------------------------------------------
+
+bool Tracker::trackCurrentFrame() {
   short app1 = 0;
   app1       = m_numobjactive;
 
@@ -716,13 +792,10 @@ bool Tracker::trackCurrentFrame() {
     double globalx = m_rasterOrigin.x + m_pObjectTracker[i]->GetPosition().X;
     double globaly = m_rasterOrigin.y - m_pObjectTracker[i]->GetPosition().Y;
 
-    Hook *hook =
-        m_trackerObjectsSet->getObject(objectId)->getHook(m_trackerRegionIndex);
-    hook->setAPos(getFidFromFrame(m_currentFrame),
-                  m_affine.inv() * TPointD(globalx, globaly));
+    m_pendingKeys.push_back({objectId, m_trackerRegionIndex, m_currentFid,
+                             m_affine.inv() * TPointD(globalx, globaly)});
     m_trackerRegionIndex++;
-    if (m_trackerRegionIndex >=
-        m_trackerObjectsSet->getObject(objectId)->getHooksCount()) {
+    if (m_trackerRegionIndex >= m_hooksPerObject[objectId]) {
       m_trackerRegionIndex = 0;
     }
   }

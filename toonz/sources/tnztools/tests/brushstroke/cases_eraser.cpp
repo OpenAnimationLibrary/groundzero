@@ -359,15 +359,15 @@ void checkEraserBuildersAlone(Fixture& f) {
                     settings);
       for (size_t i = 1; i + 1 < samples.size(); ++i)
         gesture.drag(raster, TPointD(samples[i].x, samples[i].y) + centred,
-                     settings, changed);
-      if (gesture.takesHard(settings)) {
+                     changed);
+      if (gesture.hardActive()) {
         ColorType colorType;
         bool selective;
         gesture.finishHard(colorType, selective);
       } else {
         gesture.releaseSoft(
             raster, TPointD(samples.back().x, samples.back().y) + centred,
-            settings, changed);
+            changed);
         gesture.finishSoft();
       }
       gesture.closeTiles();

@@ -893,8 +893,16 @@ TInbetween::CorrespondenceReview TInbetween::reviewCorrespondence(
   std::vector<bool> usedFirst(n, false), usedLast(m, false);
   auto append = [&](const StrokeCorrespondence &pairs, MatchSource source) {
     for (const auto &p : pairs) {
-      if (p.first < 0 || p.first >= n || p.second < 0 || p.second >= m ||
-          usedFirst[p.first] || usedLast[p.second]) continue;
+      const bool outOfRange =
+          p.first < 0 || p.first >= n || p.second < 0 || p.second >= m;
+      if (outOfRange || usedFirst[p.first] || usedLast[p.second]) {
+        // Only what the person chose is reported; the other sources offer
+        // candidates that are meant to give way to earlier choices.
+        if (source == ManualMatch)
+          result.skippedManual.push_back(
+              {p.first, p.second, outOfRange ? PairOutOfRange : StrokeNamedTwice});
+        continue;
+      }
       result.pairs.push_back({p.first, p.second, source});
       usedFirst[p.first] = usedLast[p.second] = true;
     }

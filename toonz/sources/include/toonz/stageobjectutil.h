@@ -6,6 +6,8 @@
 // TnzCore includes
 #include "tundo.h"
 
+#include <vector>
+
 // TnzExt includes
 #include "ext/plasticskeletondeformation.h"
 
@@ -284,6 +286,10 @@ public:
 
 void DVAPI insertFrame(TDoubleParam *param, int frame);
 void DVAPI removeFrame(TDoubleParam *param, int frame);
+
+//! Every curve of \b obj that follows the frames: its channels, those of its
+//! offset layers and its Plastic channels.
+std::vector<TDoubleParam *> DVAPI curvesOf(TStageObject *obj);
 
 void DVAPI insertFrame(TStageObject *obj, int frame);
 void DVAPI removeFrame(TStageObject *obj, int frame);

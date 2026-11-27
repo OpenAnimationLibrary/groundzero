@@ -194,16 +194,15 @@ void eraseToonzRaster(const TToonzImageP& image, const Gesture& gesture,
   TRectD changed;
   eraser.start(raster, samples.front().position + offset, native);
   for (size_t i = 1; i + 1 < samples.size(); ++i) {
-    eraser.drag(raster, samples[i].position + offset, native, changed);
+    eraser.drag(raster, samples[i].position + offset, changed);
     deadline.check();
   }
-  if (eraser.takesHard(native)) {
+  if (eraser.hardActive()) {
     ColorType colorType;
     bool selective;
     eraser.finishHard(colorType, selective);
   } else {
-    eraser.releaseSoft(raster, samples.back().position + offset, native,
-                       changed);
+    eraser.releaseSoft(raster, samples.back().position + offset, changed);
     eraser.finishSoft();
   }
   eraser.closeTiles();

@@ -1,6 +1,7 @@
 
 
 #include "toonz/hook.h"
+#include <iterator>
 #include "tstream.h"
 #include "tfilepath.h"
 
@@ -390,28 +391,29 @@ TrackerObject *TrackerObjectsSet::getObject(int objectId) {
     return NULL;
 }
 
+// The objects are numbered by position in id order. Their ids need not be
+// consecutive: deleting object 0 leaves 1 and 2.
 TrackerObject *TrackerObjectsSet::getObjectFromIndex(int index) {
   assert(index >= 0 && index < (int)m_trackerObjects.size());
-  return m_trackerObjects[index];
+  if (index < 0 || index >= (int)m_trackerObjects.size()) return nullptr;
+  std::map<int, TrackerObject *>::iterator it = m_trackerObjects.begin();
+  std::advance(it, index);
+  return it->second;
 }
 
 // return objectIndex, return -1 if objectId doesn't exist
 int TrackerObjectsSet::getIndexFromId(int objectId) {
-  int index = -1;
-  int i     = 0;
-  for (i = 0; i < (int)m_trackerObjects.size(); i++) {
-    int id = m_trackerObjects[i]->getId();
-    if (id == objectId) {
-      index = i;
-      break;
-    }
-  }
-  return index;
+  std::map<int, TrackerObject *>::iterator it = m_trackerObjects.find(objectId);
+  if (it == m_trackerObjects.end()) return -1;
+  return (int)std::distance(m_trackerObjects.begin(), it);
 }
 
 int TrackerObjectsSet::getIdFromIndex(int index) {
   assert(index >= 0 && index < (int)m_trackerObjects.size());
-  return m_trackerObjects[index]->getId();
+  if (index < 0 || index >= (int)m_trackerObjects.size()) return -1;
+  std::map<int, TrackerObject *>::iterator it = m_trackerObjects.begin();
+  std::advance(it, index);
+  return it->first;
 }
 
 // add new object, return new object Id

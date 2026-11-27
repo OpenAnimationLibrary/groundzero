@@ -1,5 +1,6 @@
 #include "nativeuiintegrationtest.h"
 #include "batchtaskintegrationtest.h"
+#include "editorcommandsintegrationtest.h"
 #include "workflowlifetimeintegrationtest.h"
 #include "rasterpasteintegrationtest.h"
 #include "custompanelintegrationtest.h"
@@ -1713,6 +1714,7 @@ int runNativeUiIntegrationTest(QMainWindow *window) {
       return 1;
     }
     runRenderProgressNativeChecks();
+    runEditorCommandNativeChecks();
     exerciseWorkflowRoomLifetime(window);
     exerciseWorkflowSwitching(window);
     exerciseNativeUi(window);

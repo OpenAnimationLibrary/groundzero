@@ -14,21 +14,6 @@
 
 namespace {
 
-// The values of the tool's "Mode" option, which the soft engine takes.
-const std::wstring& modeName(ToonzRasterEraser::Target target) {
-  static const std::wstring lines = L"Lines", areas = L"Areas",
-                            all = L"Lines & Areas";
-  switch (target) {
-  case ToonzRasterEraser::Lines:
-    return lines;
-  case ToonzRasterEraser::Areas:
-    return areas;
-  case ToonzRasterEraser::LinesAndAreas:
-    return all;
-  }
-  return all;
-}
-
 bool pencilLike(const ToonzRasterEraser::Settings& settings) {
   return settings.pencil || settings.target == ToonzRasterEraser::Areas;
 }
@@ -39,9 +24,25 @@ bool isHard(const ToonzRasterEraser::Settings& settings) {
 
 }  // namespace
 
+const std::wstring& ToonzRasterEraser::modeName(Target target) {
+  static const std::wstring lines = L"Lines", areas = L"Areas",
+                            all = L"Lines & Areas";
+  switch (target) {
+  case Lines:
+    return lines;
+  case Areas:
+    return areas;
+  case LinesAndAreas:
+    return all;
+  }
+  return all;
+}
+
 //-----------------------------------------------------------------------------
 
 struct ToonzRasterEraser::Gesture::State {
+  Settings settings;
+
   TTileSaverCM32* tileSaver = nullptr;
   TTileSetCM32* tileSet     = nullptr;
 
@@ -64,6 +65,18 @@ void ToonzRasterEraser::Gesture::start(const TRasterCM32P& raster,
                                        const TPointD& fixedPos,
                                        const Settings& settings) {
   State& s = *m_state;
+  // A gesture whose release never came (the tool lost the pointer) is dropped
+  // with what it saved: the caller never took its tiles.
+  delete s.normalEraser;
+  s.normalEraser = nullptr;
+  delete s.bluredBrush;
+  s.bluredBrush = nullptr;
+  if (s.tileSaver) {
+    delete s.tileSaver;
+    delete s.tileSet;
+    s.tileSaver = nullptr;
+  }
+  s.settings = settings;
   TThickPoint intPos;
   /*-- When Areas type is selected, always use the same erasing method as
    * Pencil --*/
@@ -107,8 +120,9 @@ void ToonzRasterEraser::Gesture::start(const TRasterCM32P& raster,
 
 //-----------------------------------------------------------------------------
 
-bool ToonzRasterEraser::Gesture::takesHard(const Settings& settings) const {
-  return m_state->normalEraser && isHard(settings);
+const ToonzRasterEraser::Settings& ToonzRasterEraser::Gesture::settings()
+    const {
+  return m_state->settings;
 }
 
 bool ToonzRasterEraser::Gesture::hardActive() const {
@@ -123,11 +137,11 @@ bool ToonzRasterEraser::Gesture::softActive() const {
 
 bool ToonzRasterEraser::Gesture::drag(const TRasterCM32P& raster,
                                       const TPointD& fixedPos,
-                                      const Settings& settings,
                                       TRectD& invalidateRect) {
-  State& s          = *m_state;
-  TPointD rasCenter = raster->getCenterD();
-  if (takesHard(settings)) {
+  State& s                 = *m_state;
+  const Settings& settings = s.settings;
+  TPointD rasCenter        = raster->getCenterD();
+  if (s.normalEraser) {
     TPointD pp(fixedPos.x, fixedPos.y);
     TThickPoint intPos;
     if (pencilLike(settings))
@@ -152,6 +166,7 @@ bool ToonzRasterEraser::Gesture::drag(const TRasterCM32P& raster,
     }
     invalidateRect = ToolUtils::getBounds(points, settings.size);
   } else {
+    if (!s.bluredBrush) return false;
     assert(s.workRas.getPointer() && s.backupRas.getPointer());
 
     TThickPoint old = s.points.back();
@@ -197,7 +212,8 @@ bool ToonzRasterEraser::Gesture::drag(const TRasterCM32P& raster,
 
 std::vector<TThickPoint> ToonzRasterEraser::Gesture::finishHard(
     ColorType& colorType, bool& selective) {
-  State& s                        = *m_state;
+  State& s = *m_state;
+  if (!s.normalEraser) return {};
   std::vector<TThickPoint> points = s.normalEraser->getPointsSequence();
   colorType                       = s.colorTypeEraser;
   selective                       = s.normalEraser->isSelective();
@@ -210,10 +226,10 @@ std::vector<TThickPoint> ToonzRasterEraser::Gesture::finishHard(
 
 bool ToonzRasterEraser::Gesture::releaseSoft(const TRasterCM32P& raster,
                                              const TPointD& fixedPos,
-                                             const Settings& settings,
                                              TRectD& invalidateRect) {
-  State& s = *m_state;
-  if (s.points.size() == 1) return false;
+  State& s                 = *m_state;
+  const Settings& settings = s.settings;
+  if (!s.bluredBrush || s.points.size() == 1) return false;
   TPointD rasCenter = raster->getCenterD();
   TThickPoint point(fixedPos + rasCenter, settings.size);
   s.points.push_back(point);
@@ -232,7 +248,8 @@ bool ToonzRasterEraser::Gesture::releaseSoft(const TRasterCM32P& raster,
 }
 
 std::vector<TThickPoint> ToonzRasterEraser::Gesture::finishSoft() {
-  State& s    = *m_state;
+  State& s = *m_state;
+  if (!s.bluredBrush) return {};
   s.backupRas = TRasterCM32P();
   s.workRas   = TRaster32P();
   delete s.bluredBrush;
