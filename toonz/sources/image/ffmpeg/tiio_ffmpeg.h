@@ -62,6 +62,11 @@ public:
   Ffmpeg();
   ~Ffmpeg();
 
+  // A frame rate as ffmpeg's -framerate argument: fifteen digits, as many as a
+  // double keeps. The default six turn 24000/1001 (23.976023976...) into
+  // 23.976, a different rate.
+  static QString frameRateArgument(double fps);
+
   // Creates optimized intermediate PNG image (used in the old flow)
   void createIntermediateImage(const TImageP &image, int frameIndex);
 

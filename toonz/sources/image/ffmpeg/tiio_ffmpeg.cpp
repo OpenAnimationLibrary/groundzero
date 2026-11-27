@@ -139,6 +139,10 @@ TFilePath Ffmpeg::getFfmpegCache() const {
 
 void Ffmpeg::setFrameRate(double fps) { m_frameRate = fps; }
 
+QString Ffmpeg::frameRateArgument(double fps) {
+  return QString::number(fps, 'g', 15);
+}
+
 void Ffmpeg::setPath(const TFilePath &path) {
   if (m_infoCached) {
     // Reader metadata belongs to its source. Do not reset an export's frame

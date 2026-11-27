@@ -106,7 +106,7 @@ void TLevelWriterWebm::buildFfmpegArgs(QStringList &preIArgs,
   outLy += (outLy % 2);
 
   // Input settings
-  preIArgs << "-framerate" << QString::number(m_frameRate);
+  preIArgs << "-framerate" << Ffmpeg::frameRateArgument(m_frameRate);
 
   // Codec selection (VP9 only)
   postIArgs << "-c:v" << "libvpx-vp9";

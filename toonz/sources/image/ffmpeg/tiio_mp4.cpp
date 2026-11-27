@@ -106,10 +106,8 @@ void TLevelWriterMp4::buildFfmpegArgs(QStringList &preIArgs,
   int finalBitrate = (int)tempRate;
   int crf          = 51 - (m_vidQuality * 51 / 100);
 
-  // Fifteen digits, as many as a double keeps: the default six turned
-  // 24000/1001 (23.976023976...) into 23.976, a different rate.
   preIArgs << "-framerate";
-  preIArgs << QString::number(m_frameRate, 'g', 15);
+  preIArgs << Ffmpeg::frameRateArgument(m_frameRate);
 
   postIArgs << "-pix_fmt";
   postIArgs << "yuv420p";
