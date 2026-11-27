@@ -1809,6 +1809,10 @@ if(BUILD_UI_PORT_TESTS)
             Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)
         if(name STREQUAL "themeapplication")
             add_test(NAME ui_${name} COMMAND ui_${name}_test "${CMAKE_SOURCE_DIR}/../../stuff/config/qss")
+        elseif(name STREQUAL "diagnosticswriter")
+            # The sentinels the MCP adapter's redaction tests read too (tools/mcp/src/redact.test.ts).
+            add_test(NAME ui_${name} COMMAND ui_${name}_test
+                "${CMAKE_SOURCE_DIR}/../../tools/mcp/fixtures/redaction-sentinels.json")
         else()
             add_test(NAME ui_${name} COMMAND ui_${name}_test)
         endif()

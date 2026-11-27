@@ -4,6 +4,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
 #include <QTemporaryDir>
 #include <iostream>
 #include <stdexcept>
@@ -31,7 +35,50 @@ Record message(const QString &text, Severity severity = Severity::Info) {
   result.severity = severity;
   return result;
 }
-void run() {
+void requireCase(bool condition, const QString &name, const char *message) {
+  if (!condition) throw std::runtime_error((name + ": " + message).toStdString());
+}
+
+// The sentinels both redactors are held to. The adapter's redact.test.ts reads
+// the same file, so the editor's rules and the adapter's cannot drift apart
+// unnoticed: a rule one of them loses fails its own suite.
+void sharedSentinelsHold(const QString &fixture) {
+  QFile file(fixture);
+  require(file.open(QIODevice::ReadOnly), "open the shared redaction sentinels");
+  QJsonParseError parse;
+  const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parse);
+  require(parse.error == QJsonParseError::NoError && document.isObject(),
+          "the shared redaction sentinels are JSON");
+  const QJsonObject root = document.object();
+  const QJsonArray rules = root.value("rules").toArray();
+  QSet<QString> listed, covered;
+  for (const QJsonValue &rule : rules) listed.insert(rule.toString());
+  require(rules.size() >= 12 && listed.size() == rules.size(),
+          "the shared sentinels list their rules once each");
+  for (const QJsonValue &value : root.value("cases").toArray()) {
+    const QJsonObject planted = value.toObject();
+    const QString name = planted.value("name").toString();
+    const QString text = redactSecrets(planted.value("input").toString());
+    requireCase(listed.contains(planted.value("rule").toString()), name,
+                "names a rule the fixture does not list");
+    covered.insert(planted.value("rule").toString());
+    for (const QJsonValue &gone : planted.value("absent").toArray())
+      requireCase(!text.contains(gone.toString()), name,
+                  "a shared sentinel reached the output");
+    for (const QJsonValue &kept : planted.value("present").toArray())
+      requireCase(text.contains(kept.toString()), name,
+                  "text that must remain is gone");
+  }
+  require(covered == listed, "a rule of the shared sentinels has no case");
+  const QJsonArray plain = root.value("unchanged").toArray();
+  require(!plain.isEmpty(), "the shared sentinels hold texts that are no secret");
+  for (const QJsonValue &value : plain)
+    requireCase(redactSecrets(value.toString()) == value.toString(), value.toString(),
+                "text that is no secret was changed");
+}
+
+void run(const QString &sentinelsFile) {
+  sharedSentinelsHold(sentinelsFile);
   QTemporaryDir temporary;
   require(temporary.isValid(), "temporary directory available");
   const QString directory = temporary.path() + QString::fromUtf8("/diagnostics-\xe7\xbb\x98\xe5\x9b\xbe");
@@ -222,6 +269,9 @@ void run() {
 }  // namespace
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
-  try { run(); std::cout << "native diagnostic writer passed\n"; return 0; }
+  try {
+    require(app.arguments().size() > 1, "pass the shared redaction sentinels file");
+    run(app.arguments().at(1));
+    std::cout << "native diagnostic writer passed\n"; return 0; }
   catch (const std::exception &error) { std::cerr << error.what() << '\n'; return 1; }
 }
