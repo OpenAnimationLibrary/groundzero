@@ -581,12 +581,13 @@ std::vector<ExpressionDependent> expressionDependents(TXsheet& sheet,
   return found;
 }
 
-void requireNoExpressionFxReferences(Document& document, TFx* fx) {
+QJsonArray expressionFxReferenceRows(Document& document, TXsheet& sheet,
+                                     TFx* fx) {
   const QString id = QString::fromStdWString(fx->getFxId()).toLower();
-  if (id.isEmpty()) return;
   QJsonArray rows;
+  if (id.isEmpty()) return rows;
   forEachExpressionKey(
-      *document.scene->getXsheet(),
+      sheet,
       [&](TStageObject* owner, int channel, int, const TDoubleKeyframe& native,
           const ExpressionScan& scan) {
         for (const ExpressionReference& reference : scan.references)
@@ -596,6 +597,12 @@ void requireNoExpressionFxReferences(Document& document, TFx* fx) {
             return;
           }
       });
+  return rows;
+}
+
+void requireNoExpressionFxReferences(Document& document, TFx* fx) {
+  const QJsonArray rows =
+      expressionFxReferenceRows(document, *document.scene->getXsheet(), fx);
   if (rows.isEmpty()) return;
   throw Error("has_dependents",
               "Expressions name this effect; rebind them (expression.rebind) "

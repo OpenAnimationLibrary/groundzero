@@ -179,6 +179,11 @@ struct ExpressionDependent final {
 std::vector<ExpressionDependent> expressionDependents(TXsheet& sheet,
                                                       TStageObject* object);
 
+// The keys of `sheet`'s stage curves whose expressions name the effect by its
+// id, one row per curve ({object_id, channel, frame}); empty when none.
+QJsonArray expressionFxReferenceRows(Document& document, TXsheet& sheet,
+                                     TFx* fx);
+
 // Refuses with has_dependents (reason expression_references) when the
 // expression of a stage curve of `document` names the effect by its id: the
 // reference would no longer resolve.
