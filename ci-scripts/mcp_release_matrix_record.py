@@ -5,7 +5,7 @@
 RUN.json is the file `mcp_release_journeys.py` wrote: the identity the installed worker reported,
 the archive and its release record, the result of each deciding case in the raw worker and through
 the MCP client, the status of each journey script and step, and each installed-fault case. The run
-becomes the latest of its platform and the document is regenerated. `--live` is the `report.json`
+becomes the latest of its platform. `--live` is the `report.json`
 of `mcp_live.py`; it counts for J16 only when it names the build digest the run's identity
 reports. The command refuses in CI, without a reason, and a run the check would fail.
 """
@@ -20,10 +20,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-import mcp_census
-import mcp_release_journey_registry as registry_module
 import mcp_release_matrix as matrix
-from mcp_release_matrix_text import render_document
 
 RUN_KEYS = ("platform", "recorded", "build", "identity", "cases", "journeys", "faults")
 
@@ -55,7 +52,7 @@ def run_entry(run: dict[str, Any], reason: str, live: dict[str, str] | None) -> 
 
 
 def record(run_path: Path, reason: str, live_path: Path | None) -> str:
-    """Store a run as the latest of its platform and regenerate the document."""
+    """Store a run as the latest of its platform."""
     if os.environ.get("CI"):
         raise SystemExit("the matrix is never recorded in CI; run this by hand")
     if len(reason.strip()) < matrix.MINIMUM_REASON:
@@ -63,17 +60,14 @@ def record(run_path: Path, reason: str, live_path: Path | None) -> str:
     entry = run_entry(
         json.loads(run_path.read_text(encoding="utf-8")), reason, live_evidence(live_path)
     )
-    data, census = matrix.load_data(), mcp_census.load_census()
+    data = matrix.load_data()
     name = f"{entry['platform']}-{time.strftime('%Y%m%d-%H%M%S')}"
     problems = matrix.run_problems(name, entry, data)
     if problems:
         raise SystemExit("\n".join(problems))
     data["runs"][name] = entry
     data["platforms"][entry["platform"]]["latest_run"] = name
-    registry = registry_module.load_registry()
     matrix.DATA_PATH.write_text(matrix.dump_data(data), encoding="utf-8")
-    model = matrix.build_model(data, census, registry)
-    matrix.DOCUMENT_PATH.write_text(render_document(model), encoding="utf-8")
     return name
 
 

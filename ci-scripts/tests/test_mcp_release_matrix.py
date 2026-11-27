@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_release_matrix as matrix
@@ -378,16 +381,20 @@ class RunRecordTest(unittest.TestCase):
             any("differ from the census" in item for item in matrix.check_data(data, census()))
         )
 
-    def test_a_stored_document_that_differs_from_the_generated_one_is_stale(self) -> None:
+    def test_the_document_is_written_only_to_the_path_the_caller_gives(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "mcp_release_matrix.md"
+            path = Path(folder) / "matrix.md"
+            arguments = ["mcp_release_matrix.py", "--document", str(path)]
+            with (
+                mock.patch.object(sys, "argv", arguments),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                status = matrix.main()
+            self.assertEqual(status, 0)
             self.assertTrue(
-                any("does not exist" in item for item in matrix.check_document("new", path))
+                path.read_text(encoding="utf-8").startswith("# Release capability matrix")
             )
-            path.write_text("old", encoding="utf-8")
-            self.assertTrue(any("stale" in item for item in matrix.check_document("new", path)))
-            path.write_text("new", encoding="utf-8")
-            self.assertEqual(matrix.check_document("new", path), [])
+            self.assertEqual([item.name for item in Path(folder).iterdir()], ["matrix.md"])
 
 
 if __name__ == "__main__":
