@@ -760,6 +760,16 @@ void sceneSwitch() {
           "A live curve edit across a scene switch was not scene_changed");
 }
 
+// QLT-05 #4: a step after the native change of a live cycle toggle fails:
+// one owned entry, one Undo restores the sheet.
+void faultedCycleIsOneUndoableEntry() {
+  freshFixture();
+  LiveSheetTest::Session session;
+  LiveSheetTest::faultedEditIsOneUndoableEntry(
+      session, "curves", "animation.set_cycle",
+      cycleInput(handleOf(session, pegName), true));
+}
+
 void writeProbes() {
   std::cout
       << "mcp-live-curves P-LS11: "
@@ -805,6 +815,7 @@ void runNativeLiveCurvesTests() {
   receiptIsBounded();
   probes["write_after_cycle_enabled"] = writeAfterCycle();
   cycleStaysWritable();
+  faultedCycleIsOneUndoableEntry();
   sceneSwitch();
   writeProbes();
   std::cout << "mcp-live-curves-native: PASS" << std::endl;

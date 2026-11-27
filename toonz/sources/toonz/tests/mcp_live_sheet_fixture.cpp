@@ -20,6 +20,7 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_domains.h"
+#include "automation_live_history.h"
 #include "menubarcommandids.h"
 #include "tapp.h"
 #include "tundo.h"
@@ -310,6 +311,51 @@ void oneEntryThreeWays(Session& session, const ThreeWayCase& edit) {
   require(editor == after,
           "The editor's route and the live tool saved different scenes");
   oracle.finish(edit.tool, edit.detached);
+}
+
+void faultedEditIsOneUndoableEntry(Session& session, const QString& domain,
+                                   const QString& tool,
+                                   const QJsonObject& fields) {
+  const auto check = [&](bool condition, const char* message) {
+    require(condition,
+            (domain + " " + tool + ": " + message).toUtf8().constData());
+  };
+  const QString before     = savedDigest();
+  const History at         = history();
+  const QJsonObject params = session.params(fields);
+  Live::resetMutationStarted(session.state());
+  Live::setLiveCommitFault(domain);
+  QString code;
+  QJsonObject details;
+  try {
+    Live::runDomainTool(session.state(), "live." + tool, params);
+  } catch (const Error& error) {
+    code    = error.code;
+    details = error.details;
+  }
+  Live::setLiveCommitFault({});
+  const QJsonObject added = details.value("history").toObject();
+  const QString entry     = added.value("entry_id").toString();
+  check(code == "native_error" && added.value("entries_added").toInt() == 1 &&
+            !entry.isEmpty() && Live::mutationStarted(session.state()),
+        "A failure after the native change was not reported as one started, "
+        "owned entry");
+  const auto* owned = Live::ownedEntries(session.state())->find(entry);
+  check(owned && owned->alive, "The failed edit's entry is not owned");
+  check(history().index == at.index + 1 && history().count == at.index + 1,
+        "The failed edit did not leave exactly one history entry");
+  check(savedDigest() != before,
+        "A failure after the native change hid the change it left");
+  TUndoManager::manager()->undo();
+  check(savedDigest() == before && history().index == at.index &&
+            history().count == at.index + 1,
+        "One Undo did not give back the scene and the history position");
+  TUndoManager::manager()->redo();
+  check(savedDigest() != before && history().index == at.index + 1,
+        "Redo of the failed edit did not give its change again");
+  TUndoManager::manager()->undo();
+  check(session.refused("live." + tool, params) == "stale_target",
+        "The fingerprint read before the failed edit was still current");
 }
 
 // ------------------------------------------------------------ FX gestures

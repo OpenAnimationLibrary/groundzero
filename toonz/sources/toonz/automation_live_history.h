@@ -129,5 +129,14 @@ QJsonObject historyStep(SceneState& state, const QJsonObject& params,
 // Test hooks: a commit observes events dispatched while it runs (R-C2).
 int eventsDuringLastCommit();
 
+#ifdef BUILD_UI_PORT_TESTS
+// Test hook of the GUI suite (QLT-05 #4): the next commit of `domain` (the
+// CommitLabel's) fails once, after its native change and its history entry
+// exist, as a later step of a multi-step edit would. The commit throws
+// native_error with the `history` of the entry it left; nothing is rolled
+// back. Empty clears.
+void setLiveCommitFault(const QString& domain);
+#endif
+
 }  // namespace Live
 }  // namespace GroundzeroAutomation

@@ -615,6 +615,16 @@ void renumberedCurrentCameraFollows() {
   freshFixture();
 }
 
+// QLT-05 #4: a step after the native change of a live camera create fails:
+// one owned entry, one Undo restores the sheet.
+void faultedCreateIsOneUndoableEntry() {
+  Fixture fixture(0);
+  require(fixture.edit.tool == "camera.create",
+          "The faulted camera case is not the create");
+  LiveSheetTest::faultedEditIsOneUndoableEntry(
+      fixture.session, "camera", fixture.edit.tool, fixture.edit.live);
+}
+
 }  // namespace
 
 void runNativeLiveCameraTests() {
@@ -638,6 +648,7 @@ void runNativeLiveCameraTests() {
   refusals();
   removedCurrentCameraFallsBack();
   renumberedCurrentCameraFollows();
+  faultedCreateIsOneUndoableEntry();
   sceneSwitch();
   std::cout << "mcp-live-camera-native: PASS" << std::endl;
 }

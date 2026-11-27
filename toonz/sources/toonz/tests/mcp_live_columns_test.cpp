@@ -697,6 +697,21 @@ void contextFollowsColumnEdits() {
   TUndoManager::manager()->undo();
 }
 
+// QLT-05 #4: a step after the native change of a live delete of a column
+// with its effect branch fails: one owned entry, one Undo restores the sheet.
+void faultedDeleteIsOneUndoableEntry() {
+  freshFixture();
+  blurAfter(1);
+  TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+  TUndoManager::manager()->reset();
+  LiveSheetTest::Session session;
+  LiveSheetTest::faultedEditIsOneUndoableEntry(
+      session, "columns", "column.delete",
+      {{"column_id", columnHandle(session, 1)},
+       {"fx_policy", "delete_exclusive"},
+       {"children_policy", "reattach_to_parent"}});
+}
+
 void writeProbes() {
   QSaveFile file(QDir::current().filePath("mcp-live/columns-probes.json"));
   const QByteArray bytes =
@@ -733,6 +748,7 @@ void runNativeLiveColumnsTests() {
   deleteDisconnectAndAgentUndo();
   duplicateBranch();
   contextFollowsColumnEdits();
+  faultedDeleteIsOneUndoableEntry();
 }
 
 // ---------------------------------------------------- SDK journey phases

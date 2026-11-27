@@ -107,6 +107,18 @@ struct ThreeWayCase final {
 // ci-scripts/mcp_live_sheet_oracle.py, which adds the detached route.
 void oneEntryThreeWays(Session& session, const ThreeWayCase& edit);
 
+// QLT-05 #4: one live tool of `domain` (the commit's CommitLabel domain) run
+// with the commit fault armed, so a step after the native change fails. The
+// failure is the contract's partial outcome, not a rollback: native_error
+// with one owned history entry, the mutation marked started and the change
+// in the scene; one Undo gives back the saved scene and the history position
+// exactly, Redo gives the change again, and the fingerprint read before the
+// edit is stale (a retry never applies it twice). `fields` are the tool's
+// own, as for session.write(); `tool` is without the "live." prefix.
+void faultedEditIsOneUndoableEntry(Session& session, const QString& domain,
+                                   const QString& tool,
+                                   const QJsonObject& fields);
+
 // A gesture the person holds in the editor's own widgets. press() opens the
 // widget on the current scene, presses on what shows `fx` and returns the
 // release; `reason` is the busy reason the live FX contract names for it.

@@ -16,6 +16,28 @@ namespace {
 
 int lastCommitEvents = 0;
 
+#ifdef BUILD_UI_PORT_TESTS
+QString commitFaultDomain;
+#endif
+
+// Whether the armed test fault fires for this commit: in test builds only,
+// once, for the armed domain (QLT-05 #4).
+bool commitFaultFires(const QString& domain) {
+#ifdef BUILD_UI_PORT_TESTS
+  if (commitFaultDomain.isEmpty() || commitFaultDomain != domain) return false;
+  commitFaultDomain.clear();
+  return true;
+#else
+  Q_UNUSED(domain);
+  return false;
+#endif
+}
+
+Error commitFaultError(const QJsonObject& details = {}) {
+  return Error("native_error",
+               "Test fault: a step after the native change failed.", details);
+}
+
 QString newEntryId() {
   return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
@@ -333,6 +355,8 @@ QJsonObject commitUndo(
   const Position after      = position();
   const QString entryId     = recordHead(state, label, entry, entry);
   const QJsonObject history = resultHistory(state, before, after, 1, entryId);
+  if (commitFaultFires(label.domain))
+    throw commitFaultError({{"history", history}});
   if (isolation.events())
     throw Error("gui_busy", "Events were processed during the live commit.",
                 eventLoopError(history));
@@ -351,6 +375,8 @@ QJsonObject commitBlock(SceneState& state, const CommitLabel& label,
   OpenBlock block(label, sceneLease(state));
   try {
     run();
+    if (block.changed() && commitFaultFires(label.domain))
+      throw commitFaultError();
   } catch (const Error& error) {
     QJsonObject details = error.details;
     details.insert("history", failedBlock(state, label, block, before));
@@ -449,6 +475,10 @@ QJsonObject historyStep(SceneState& state, const QJsonObject& params,
 }
 
 int eventsDuringLastCommit() { return lastCommitEvents; }
+
+#ifdef BUILD_UI_PORT_TESTS
+void setLiveCommitFault(const QString& domain) { commitFaultDomain = domain; }
+#endif
 
 }  // namespace Live
 }  // namespace GroundzeroAutomation
