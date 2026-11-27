@@ -1510,8 +1510,8 @@ QJsonArray audioOperations() {
   QJsonArray catalog;
   QJsonObject importTool = tool(
       "audio.import",
-      "Import a WAV or AIFF file, or a decoded audio_decode job, as a sound "
-      "source after bounded validation.",
+      "Import a WAV, AIFF or uncompressed AIFC file, or a decoded "
+      "audio_decode job, as a sound source after bounded validation.",
       {{"path", stringSchema(4096)},
        {"decoded_job_id", stringSchema(80)},
        {"name", boundedNameSchema(128)}},

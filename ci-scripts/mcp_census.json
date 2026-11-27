@@ -153,8 +153,12 @@
     "AIFC"
    ],
    "role": "sound import",
-   "state": "refused",
-   "reason": "audio.import returns unsupported_format"
+   "state": "supported",
+   "evidence": {
+    "kind": "description",
+    "tool": "audio.import",
+    "text": "AIFC"
+   }
   },
   {
    "id": "papagayo_dat",
