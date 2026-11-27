@@ -456,12 +456,13 @@ void admissionRefusesWhatTheLoadersCannotHold(Context& context) {
   refuses("an annotation frame past its texts");
 }
 
-// A scene file listing more note colors or cell marks than the model holds
-// fails to load; it used to write past the lists.
+// A scene file listing more note colors, cell marks or color filters than the
+// model holds fails to load; it used to write past the lists.
 void loadersRefuseOverlongLists(Context& context) {
   Fixture fixture(context);
   ToonzScene& scene = *fixture.document.scene;
   scene.getProperties()->setCellMark({"Edited", TPixel32(1, 2, 3)}, 0);
+  scene.getProperties()->setColorFilter({"Edited", TPixel32(1, 2, 3)}, 1);
   const TFilePath path = scene.getProject()->getScenesPath() + "lists.tnz";
   scene.saveCopy(path);
   QFile file(path.getQString());
@@ -470,7 +471,8 @@ void loadersRefuseOverlongLists(Context& context) {
   file.close();
   const std::pair<const char*, const char*> edits[] = {
       {"</noteColors>", " 1 2 3 255 </noteColors>"},
-      {"</cellMarks>", " extra 1 2 3 255 </cellMarks>"}};
+      {"</cellMarks>", " extra 1 2 3 255 </cellMarks>"},
+      {"</colorFilters>", " extra 1 2 3 255 </colorFilters>"}};
   int number = 0;
   for (const auto& edit : edits) {
     require(saved.contains(edit.first), "the saved scene lacks a list");

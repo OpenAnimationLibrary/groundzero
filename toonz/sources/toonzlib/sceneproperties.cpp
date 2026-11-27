@@ -985,6 +985,8 @@ void TSceneProperties::loadData(TIStream &is, bool isLoadingProject) {
         TPixel32 color;
         std::string name;
         is >> name >> color;
+        if (i >= m_colorFilters.size())
+          throw TException("a scene lists more than eleven color filters");
         m_colorFilters.replace(i, {QString::fromStdString(name), color});
         i++;
       }
