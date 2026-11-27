@@ -972,9 +972,23 @@ effects using each, `status`); `detail: "full"` with a `resource_id` adds what t
 (EXR parts, layers, channels with pixel type and sampling, deep parts; LUT format, mesh and
 domain; particle cache frames each `ok` or `missing_attribute`, motion and baked appearance;
 image size), and `verify: true` re-hashes the store copies (`ok`, `changed`, `missing`).
-`resource.remove` refuses a resource an effect uses (`in_use`). A saved package carries every
-resource under `resources/` with its hashes in the manifest; reopening it hashes each file
-again (`invalid_package` with `resource_id`, `file` and `cause` `changed` or `missing`
+`resource.remove` refuses a resource an effect uses (`in_use`). A store entry is kept only
+while something holds it: an open document of any live worker of the workspace (each worker
+lists its documents' entries in `.groundzero-resources/.holds/<worker instance>`; the file of a
+worker that has died holds nothing and is removed) or a render, export or particle job folder
+whose snapshot manifest (`renders/<job>/snapshot/manifest.json`) names it with location `store`
+(a finished job keeps its manifest, and so its hold, until `job.discard` or the end of its
+worker). Nothing else keeps an entry, and no caller removes one: `resource.remove`,
+`scene.discard` of a document that listed resources, `job.discard`, a render or particle job
+that ends without keeping its folder, and every worker start retire the entries nothing holds.
+A sweep takes an exclusive lock on `.groundzero-resources/.lock`, renames each unheld entry to
+`.retired-<entry>-<uuid>`, releases the lock and then removes the renamed folders; a worker
+that dies in between leaves folders the next sweep removes, never a half-removed entry under
+its own name. An import or package open pins its entries under the same lock before it
+publishes or reads them, so a sweep never retires what another worker just admitted.
+`resource.list` and `scene.summary` read only the document's own registry, never the store.
+A saved package carries every resource under `resources/` with its hashes in the manifest;
+reopening it hashes each file again (`invalid_package` with `resource_id`, `file` and `cause` `changed` or `missing`
 otherwise), and the scene file's paths are never trusted: effects are pointed at the
 worker's own verified store copy. Before every render job and preview the files of each
 resource an effect reads are checked again; a changed one fails the render as

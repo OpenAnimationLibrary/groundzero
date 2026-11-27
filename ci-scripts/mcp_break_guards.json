@@ -7891,6 +7891,52 @@
   ]
  },
  {
+  "id": "resource-retire-keeps-unheld-entries",
+  "file": "toonz/sources/toonz/automation_resource_store.cpp",
+  "native": true,
+  "find": "      if (!held.contains(name) &&\n          !retireEntry(directory, sweep, entry, result, doomed))\n        return \"rename_failed\";\n",
+  "replace": "      if (false &&\n          !retireEntry(directory, sweep, entry, result, doomed))\n        return \"rename_failed\";\n",
+  "why": "W7CL-66: a sweep renames every store entry no document, job or live worker holds, so a discarded document's entries leave the store.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resource_entries_are_retired_when_their_document_is_discarded",
+     "resource_entry_stays_while_another_document_holds_it"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationResourceTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "resource-retire-ignores-job-manifests",
+  "file": "toonz/sources/toonz/automation_resource_store.cpp",
+  "native": true,
+  "find": "    if (QFileInfo::exists(manifest) && !manifestHolds(manifest, held))\n      return \"manifest_unreadable\";\n",
+  "replace": "    if (false)\n      return \"manifest_unreadable\";\n",
+  "why": "W7CL-66: an entry a render job's snapshot manifest names with location store is held until the job's folder is gone.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resource_entry_stays_while_a_running_render_reads_it",
+     "resource_entry_waits_for_a_finished_render_job_to_be_released"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationResourceTests"
+    ]
+   }
+  ]
+ },
+ {
   "id": "cast-folder-sibling-names",
   "file": "toonz/sources/toonz/automation_cast.cpp",
   "native": true,
