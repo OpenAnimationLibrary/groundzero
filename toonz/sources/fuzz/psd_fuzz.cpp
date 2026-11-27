@@ -12,9 +12,9 @@
 //
 // No known issues are listed: inputs that crash the reader are reported as
 // failures, with the commands that reproduce them. The seeds include the
-// shapes that crashed it before (see doc/loader_known_issues.md): a one pixel
-// image, a 1 bit image of any width, fewer channels than the color mode
-// needs, and ZIP compressed layer channels.
+// shapes that crashed it before: a one pixel image, a 1 bit image of any
+// width, fewer channels than the color mode needs, and ZIP compressed layer
+// channels.
 
 #include "fuzzdriver.h"
 

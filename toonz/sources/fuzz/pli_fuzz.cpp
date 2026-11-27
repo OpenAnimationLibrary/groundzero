@@ -394,8 +394,8 @@ void load(const QString &path) {
   if (!error.empty()) throw std::runtime_error(error);
 }
 
-// The issues above are fixed in the reader (see doc/loader_known_issues.md),
-// so no input is skipped any more; scanPli() only finds the length fields.
+// The issues above are fixed in the reader, so no input is skipped; scanPli()
+// only finds the length fields.
 const otfuzz::Harness kHarness = {"pli",     "pli", false,
                                   makeSeeds, load,  nullptr};
 
