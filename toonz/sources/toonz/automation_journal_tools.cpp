@@ -73,9 +73,9 @@ QJsonObject journalSummary(const Journal& journal) {
 }
 
 QJsonObject operationStatus(Context& context, const QJsonObject& params) {
-  const QString id      = requiredString(params, "operation_id");
-  Journal& journal      = readableJournal(context);
-  const auto* operation = journal.find(id);
+  const QString id     = requiredString(params, "operation_id");
+  Journal& journal     = readableJournal(context);
+  const auto operation = journal.find(id);
   QJsonObject result{
       {"operation_id", id},
       {"state", journal.state() == "damaged" ? "unknown_damaged" : "not_found"},
@@ -150,23 +150,24 @@ QJsonObject listOperations(Context& context, const QJsonObject& params) {
   QJsonValue next;
   int scanned   = 0;
   bool complete = true;
-  for (const JournalOperation* operation : journal.operationsNewestFirst()) {
-    if (double(operation->admittedSeq) >= before) continue;
+  journal.forEachNewestFirst([&](const JournalOperation& operation) {
+    if (double(operation.admittedSeq) >= before) return true;
     if (scanned >= MaximumScannedOperations) {
       complete = false;
-      break;
+      return false;
     }
     ++scanned;
-    const QString state = operationState(journal, *operation);
+    const QString state = operationState(journal, operation);
     if (!listed(stateFilter, state) ||
-        !fromWorker(workerFilter, operation->writer == journal.instance()))
-      continue;
+        !fromWorker(workerFilter, operation.writer == journal.instance()))
+      return true;
     if (rows.size() == limit) {
       next = rows.last().toObject().value("admitted_seq");
-      break;
+      return false;
     }
-    rows.append(operationRow(journal, *operation, state));
-  }
+    rows.append(operationRow(journal, operation, state));
+    return true;
+  });
   return {{"operations", rows},
           {"next_before_seq", next},
           {"scanned", scanned},

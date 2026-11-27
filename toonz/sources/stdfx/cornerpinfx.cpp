@@ -479,70 +479,79 @@ void CornerPinFx::doCompute(TTile &tile, double frame,
 
     inRect *= inBBox;
 
-    if (myIsEmpty(inRect)) return;
+    if (myIsEmpty(inRect)) {
+      // None of the texture lands on this tile: it is transparent here. The
+      // tile still goes on to be composed with the part of the image that is
+      // not textured - returning now would leave the source's own pixels in
+      // place of the texture.
+      TRasterP emptyRas(tileRas->create(tileRas->getLx(), tileRas->getLy()));
+      emptyRas->clear();
+      textureTile.m_pos = tile.m_pos;
+      textureTile.setRaster(emptyRas);
+    } else {
+      TDimension inRectSize(tceil(inRect.getLx()), tceil(inRect.getLy()));
 
-    TDimension inRectSize(tceil(inRect.getLx()), tceil(inRect.getLy()));
+      TTile inTile;
+      m_texture->allocateAndCompute(inTile, inRect.getP00(), inRectSize,
+                                    tileRas, frame, riNew);
 
-    TTile inTile;
-    m_texture->allocateAndCompute(inTile, inRect.getP00(), inRectSize, tileRas,
-                                  frame, riNew);
+      // Get the source quad
+      TPointD p00_b = m_p00_b->getValue(frame);
+      TPointD p10_b = m_p10_b->getValue(frame);
+      TPointD p01_b = m_p01_b->getValue(frame);
+      TPointD p11_b = m_p11_b->getValue(frame);
 
-    // Get the source quad
-    TPointD p00_b = m_p00_b->getValue(frame);
-    TPointD p10_b = m_p10_b->getValue(frame);
-    TPointD p01_b = m_p01_b->getValue(frame);
-    TPointD p11_b = m_p11_b->getValue(frame);
+      // Get destination quad
+      TPointD p00_a = m_p00_a->getValue(frame);
+      TPointD p10_a = m_p10_a->getValue(frame);
+      TPointD p01_a = m_p01_a->getValue(frame);
+      TPointD p11_a = m_p11_a->getValue(frame);
 
-    // Get destination quad
-    TPointD p00_a = m_p00_a->getValue(frame);
-    TPointD p10_a = m_p10_a->getValue(frame);
-    TPointD p01_a = m_p01_a->getValue(frame);
-    TPointD p11_a = m_p11_a->getValue(frame);
+      double scale = 0;
+      scale        = std::max(scale, norm(p10_a - p00_a) / norm(p10_b - p00_b));
+      scale        = std::max(scale, norm(p01_a - p00_a) / norm(p01_b - p00_b));
+      scale        = std::max(scale, norm(p11_a - p10_a) / norm(p11_b - p10_b));
+      scale        = std::max(scale, norm(p11_a - p01_a) / norm(p11_b - p01_b));
 
-    double scale = 0;
-    scale        = std::max(scale, norm(p10_a - p00_a) / norm(p10_b - p00_b));
-    scale        = std::max(scale, norm(p01_a - p00_a) / norm(p01_b - p00_b));
-    scale        = std::max(scale, norm(p11_a - p10_a) / norm(p11_b - p10_b));
-    scale        = std::max(scale, norm(p11_a - p01_a) / norm(p11_b - p01_b));
+      TAffine A_1B(getPort1Affine(frame));
+      TAffine B(ri.m_affine * A_1B);
+      scale *= sqrt(fabs(B.det()));
 
-    TAffine A_1B(getPort1Affine(frame));
-    TAffine B(ri.m_affine * A_1B);
-    scale *= sqrt(fabs(B.det()));
+      if (ri.m_isSwatch)
+        if (scale > 1) scale = 1;
 
-    if (ri.m_isSwatch)
-      if (scale > 1) scale = 1;
+      p00_b = riNew.m_affine * p00_b;
+      p10_b = riNew.m_affine * p10_b;
+      p01_b = riNew.m_affine * p01_b;
+      p11_b = riNew.m_affine * p11_b;
 
-    p00_b = riNew.m_affine * p00_b;
-    p10_b = riNew.m_affine * p10_b;
-    p01_b = riNew.m_affine * p01_b;
-    p11_b = riNew.m_affine * p11_b;
+      p00_a = ri.m_affine * p00_a;
+      p10_a = ri.m_affine * p10_a;
+      p01_a = ri.m_affine * p01_a;
+      p11_a = ri.m_affine * p11_a;
 
-    p00_a = ri.m_affine * p00_a;
-    p10_a = ri.m_affine * p10_a;
-    p01_a = ri.m_affine * p01_a;
-    p11_a = ri.m_affine * p11_a;
+      PerspectiveDistorter perpDistorter(
+          p00_b - inTile.m_pos, p10_b - inTile.m_pos, p01_b - inTile.m_pos,
+          p11_b - inTile.m_pos, p00_a, p10_a, p01_a, p11_a);
 
-    PerspectiveDistorter perpDistorter(
-        p00_b - inTile.m_pos, p10_b - inTile.m_pos, p01_b - inTile.m_pos,
-        p11_b - inTile.m_pos, p00_a, p10_a, p01_a, p11_a);
+      BilinearDistorter bilDistorter(p00_b - inTile.m_pos, p10_b - inTile.m_pos,
+                                     p01_b - inTile.m_pos, p11_b - inTile.m_pos,
+                                     p00_a, p10_a, p01_a, p11_a);
 
-    BilinearDistorter bilDistorter(p00_b - inTile.m_pos, p10_b - inTile.m_pos,
-                                   p01_b - inTile.m_pos, p11_b - inTile.m_pos,
-                                   p00_a, p10_a, p01_a, p11_a);
+      TDistorter *distorter;
+      if (m_distortType->getValue() == PERSPECTIVE)
+        distorter = &perpDistorter;
+      else if (m_distortType->getValue() == BILINEAR)
+        distorter = &bilDistorter;
+      else
+        assert(0);
 
-    TDistorter *distorter;
-    if (m_distortType->getValue() == PERSPECTIVE)
-      distorter = &perpDistorter;
-    else if (m_distortType->getValue() == BILINEAR)
-      distorter = &bilDistorter;
-    else
-      assert(0);
-
-    TRasterP textureRas(tileRas->create(tileRas->getLx(), tileRas->getLy()));
-    distort(textureRas, inTile.getRaster(), *distorter, convert(tile.m_pos),
-            TRop::Bilinear);
-    textureTile.m_pos = tile.m_pos;
-    textureTile.setRaster(textureRas);
+      TRasterP textureRas(tileRas->create(tileRas->getLx(), tileRas->getLy()));
+      distort(textureRas, inTile.getRaster(), *distorter, convert(tile.m_pos),
+              TRop::Bilinear);
+      textureTile.m_pos = tile.m_pos;
+      textureTile.setRaster(textureRas);
+    }
   }
 
   // Then, apply the texture

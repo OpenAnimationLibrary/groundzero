@@ -212,6 +212,7 @@ set(HEADERS
     automation_configured_program.h
     automation_jobs.h
     automation_journal.h
+    automation_journal_stubs.h
     automation_fx_parameter_kinds.h
     automation_fx_kinds_titles.h
     automation_fx_profile.h
@@ -587,6 +588,7 @@ set(SOURCES
     automation_configured_program.cpp
     automation_jobs.cpp
     automation_journal.cpp
+    automation_journal_stubs.cpp
     automation_journal_tools.cpp
     automation_live.cpp
     automation_live_protocol.cpp
@@ -1485,7 +1487,8 @@ endif()
 if(BUILD_UI_PORT_TESTS)
     add_executable(mcp_path_test
         automation_context.cpp automation_error.cpp automation_path.cpp
-        automation_journal.cpp automation_files.cpp automation_ownership.cpp
+        automation_journal.cpp automation_journal_stubs.cpp
+        automation_files.cpp automation_ownership.cpp
         automation_root_publish.cpp automation_animation.cpp
         automation_bake_report.cpp tests/automation_path_test.cpp)
     target_include_directories(mcp_path_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QtEndian>
 #include <QUuid>
 
 #include <algorithm>
@@ -45,7 +46,7 @@ namespace {
 
 constexpr int FormatVersion       = 1;
 constexpr int RecordVersion       = 1;
-constexpr int CheckpointVersion   = 1;
+constexpr int CheckpointVersion   = 2;
 // A recovery that read more than this writes a checkpoint.
 constexpr qint64 CheckpointReadBytes = 1024 * 1024;
 constexpr int MaximumTreeFiles    = 8192;
@@ -634,10 +635,23 @@ void Journal::apply(const QJsonObject& record) {
     m_writers.insert(w, record);
     m_writerOrder.removeAll(w);
     m_writerOrder.append(w);
-  } else if (type == "admit" || type == "stub") {
-    const auto previous = m_operations.constFind(id);
-    if (previous != m_operations.constEnd() && !previous->stubState.isEmpty())
-      --m_stubCount;
+  } else if (type == "stub") {
+    JournalStub stub;
+    stub.operationId     = id;
+    stub.method          = record.value("method").toString();
+    stub.argumentsSha256 = QByteArray::fromHex(
+        record.value("arguments_sha256").toString().toLatin1());
+    stub.authorityDigest = record.value("authority_digest").toString();
+    stub.documentId      = record.value("document_id").toString();
+    stub.effectClass     = record.value("effect_class").toString();
+    stub.writer          = w;
+    stub.state           = record.value("state").toString();
+    stub.admittedSeq     = integer(record, "seq");
+    stub.admittedAtMs    = integer(record, "t");
+    stub.lastSeq         = stub.admittedSeq;
+    m_operations.remove(id);
+    m_stubs.insert(stub);
+  } else if (type == "admit") {
     JournalOperation operation;
     operation.operationId     = id;
     operation.method          = intern(record.value("method").toString());
@@ -651,18 +665,15 @@ void Journal::apply(const QJsonObject& record) {
     operation.admittedSeq  = integer(record, "seq");
     operation.admittedAtMs = integer(record, "t");
     operation.lastSeq      = operation.admittedSeq;
-    if (type == "stub") {
-      operation.stubState = intern(record.value("state").toString());
-      ++m_stubCount;
-    }
+    if (m_stubs.contains(id)) m_stubs.remove({id});
     m_operations.insert(id, operation);
   } else if (type == "release" || type == "stage" || type == "intent" ||
              type == "pin" || type == "outcome" || type == "reconcile" ||
              type == "shared_stage") {
     const auto found = m_operations.find(id);
     // A stub keeps nothing of its operation: a line compaction left behind
-    // in a later segment is not read into it.
-    if (found == m_operations.end() || !found->stubState.isEmpty()) return;
+    // in a later segment is found in no full receipt and is not read.
+    if (found == m_operations.end()) return;
     found->lastSeq = std::max(found->lastSeq, integer(record, "seq"));
     if (type == "release" && found->writer == w && found->outcome.isEmpty())
       m_operations.erase(found);
@@ -803,7 +814,7 @@ bool Journal::admit(const QJsonObject& fields) {
   bool admitted = false;
   const bool appended =
       append({record}, m_start.limits.lockWaitMs, true, [this, &id, &admitted] {
-        admitted = !m_operations.contains(id);
+        admitted = !m_operations.contains(id) && !m_stubs.contains(id);
         return admitted;
       });
   if (appended) return admitted;
@@ -836,8 +847,8 @@ void Journal::pin(const QJsonObject& fields) {
 const JournalOperation* Journal::pinning(const QJsonObject& location,
                                          const QString& except) const {
   for (const JournalOperation& operation : m_operations) {
-    if (operation.operationId == except || !operation.stubState.isEmpty() ||
-        !operation.outcome.isEmpty() || !operation.reconcile.isEmpty())
+    if (operation.operationId == except || !operation.outcome.isEmpty() ||
+        !operation.reconcile.isEmpty())
       continue;
     for (const QJsonObject* record :
          {&operation.stage, &operation.intent, &operation.pin})
@@ -953,9 +964,36 @@ QJsonObject Journal::response(const JournalOperation& operation) const {
   return QJsonDocument::fromJson(bytes).object();
 }
 
-const JournalOperation* Journal::find(const QString& operationId) const {
+const JournalOperation* Journal::findFull(const QString& operationId) const {
   const auto found = m_operations.constFind(operationId);
   return found == m_operations.constEnd() ? nullptr : &found.value();
+}
+
+namespace {
+
+JournalOperation operationOf(const JournalStub& stub) {
+  JournalOperation operation;
+  operation.operationId     = stub.operationId;
+  operation.method          = stub.method;
+  operation.argumentsSha256 = stub.argumentsSha256;
+  operation.authorityDigest = stub.authorityDigest;
+  operation.documentId      = stub.documentId;
+  operation.effectClass     = stub.effectClass;
+  operation.writer          = stub.writer;
+  operation.admittedSeq     = stub.admittedSeq;
+  operation.admittedAtMs    = stub.admittedAtMs;
+  operation.lastSeq         = stub.lastSeq;
+  operation.stubState       = stub.state;
+  return operation;
+}
+
+}  // namespace
+
+std::optional<JournalOperation> Journal::find(
+    const QString& operationId) const {
+  if (const JournalOperation* full = findFull(operationId)) return *full;
+  if (const auto stub = m_stubs.find(operationId)) return operationOf(*stub);
+  return std::nullopt;
 }
 
 bool Journal::writerAlive(const QString& instance) const {
@@ -1148,11 +1186,11 @@ JournalVerdict Journal::reconcile(const JournalOperation& operation) {
                       {"writer", operation.writer},
                       {"verdict", stored}}},
          m_start.limits.outcomeLockWaitMs, true, [this, &id] {
-           const JournalOperation* current = find(id);
+           const JournalOperation* current = findFull(id);
            return current && current->outcome.isEmpty() &&
                   current->reconcile.isEmpty();
          });
-  const JournalOperation* current = find(id);
+  const JournalOperation* current = findFull(id);
   return current && !current->reconcile.isEmpty() ? verdict(*current)
                                                   : computed;
 }
@@ -1161,7 +1199,7 @@ void Journal::reconcileDead() {
   std::vector<JournalOperation> interrupted;
   for (const JournalOperation& operation : m_operations)
     if (operation.outcome.isEmpty() && operation.reconcile.isEmpty() &&
-        operation.stubState.isEmpty() && !writerAlive(operation.writer))
+        !writerAlive(operation.writer))
       interrupted.push_back(operation);
   for (const JournalOperation& operation : interrupted) reconcile(operation);
   const int operations = int(interrupted.size());
@@ -1382,19 +1420,37 @@ qint64 Journal::blobBytes() const {
   return bytes;
 }
 
-std::vector<const JournalOperation*> Journal::operationsNewestFirst() const {
-  std::vector<const JournalOperation*> result;
+void Journal::walkNewestFirst(
+    const std::function<bool(const JournalOperation*, int)>& visit) const {
+  std::vector<const JournalOperation*> full;
+  full.reserve(std::size_t(m_operations.size()));
   for (const JournalOperation& operation : m_operations)
-    result.push_back(&operation);
-  std::sort(result.begin(), result.end(),
+    full.push_back(&operation);
+  std::sort(full.begin(), full.end(),
             [](const JournalOperation* a, const JournalOperation* b) {
               return a->admittedSeq > b->admittedSeq;
             });
-  return result;
+  std::size_t next = 0;
+  int stub         = m_stubs.size() - 1;
+  while (next < full.size() || stub >= 0) {
+    const bool fullFirst =
+        stub < 0 || (next < full.size() &&
+                     full[next]->admittedSeq > m_stubs.admittedSeqAt(stub));
+    const bool more =
+        fullFirst ? visit(full[next++], -1) : visit(nullptr, stub--);
+    if (!more) return;
+  }
+}
+
+void Journal::forEachNewestFirst(
+    const std::function<bool(const JournalOperation&)>& visit) const {
+  walkNewestFirst([this, &visit](const JournalOperation* full, int stub) {
+    return full ? visit(*full) : visit(operationOf(m_stubs.at(stub)));
+  });
 }
 
 qint64 Journal::horizonSeq() const {
-  qint64 oldest = 0;
+  qint64 oldest = m_stubs.size() > 0 ? m_stubs.admittedSeqAt(0) : 0;
   for (const JournalOperation& operation : m_operations)
     if (oldest == 0 || operation.admittedSeq < oldest)
       oldest = operation.admittedSeq;
@@ -1410,22 +1466,40 @@ QByteArray hashedLine(const QJsonObject& record) {
   return sha256Hex(json) + ' ' + json + '\n';
 }
 
+// The state a stub keeps of a full receipt: the one it settled in, or
+// interrupted when it never settled.
+QString settledState(const JournalOperation& operation) {
+  const QString state = operation.outcome.value("state").toString();
+  return state.isEmpty() ? QString("interrupted") : state;
+}
+
 // The stub an old, settled operation is compacted to: enough to refuse a
 // retry with receipt_expired, nothing of its result.
 QJsonObject stubRecord(const QJsonObject& admit,
                        const JournalOperation& operation) {
-  QString state = operation.stubState;
-  if (state.isEmpty())
-    state = operation.outcome.isEmpty()
-                ? QString("interrupted")
-                : operation.outcome.value("state").toString();
   QJsonObject stub;
   for (const char* key :
        {"v", "seq", "t", "w", "operation_id", "arguments_sha256",
         "authority_digest", "method", "document_id", "effect_class"})
     stub.insert(key, admit.value(QLatin1String(key)));
   stub.insert("type", "stub");
-  stub.insert("state", state);
+  stub.insert("state", settledState(operation));
+  return stub;
+}
+
+JournalStub stubOf(const JournalOperation& operation) {
+  JournalStub stub;
+  stub.operationId     = operation.operationId;
+  stub.method          = operation.method;
+  stub.argumentsSha256 = operation.argumentsSha256;
+  stub.authorityDigest = operation.authorityDigest;
+  stub.documentId      = operation.documentId;
+  stub.effectClass     = operation.effectClass;
+  stub.writer          = operation.writer;
+  stub.state           = settledState(operation);
+  stub.admittedSeq     = operation.admittedSeq;
+  stub.admittedAtMs    = operation.admittedAtMs;
+  stub.lastSeq         = operation.lastSeq;
   return stub;
 }
 
@@ -1443,21 +1517,22 @@ Journal::Retention Journal::retention() const {
   Retention plan;
   int full  = 0;
   int stubs = 0;
-  for (const JournalOperation* operation : operationsNewestFirst()) {
-    if (operation->stubState.isEmpty()) {
+  walkNewestFirst([&](const JournalOperation* operation, int stub) {
+    if (operation) {
       const bool settled =
           !operation->outcome.isEmpty() || !operation->reconcile.isEmpty();
-      if (++full <= m_start.limits.fullReceipts || !settled) continue;
+      if (++full <= m_start.limits.fullReceipts || !settled) return true;
       plan.operations.insert(
           operation->operationId,
           ++stubs <= m_start.limits.receiptStubs ? "stub" : "forget");
+      plan.ranges.emplace_back(operation->admittedSeq, operation->lastSeq);
     } else if (++stubs > m_start.limits.receiptStubs) {
-      plan.operations.insert(operation->operationId, "forget");
-    } else {
-      continue;
+      plan.operations.insert(m_stubs.operationIdAt(stub), "forget");
+      plan.ranges.emplace_back(m_stubs.admittedSeqAt(stub),
+                               m_stubs.lastSeqAt(stub));
     }
-    plan.ranges.emplace_back(operation->admittedSeq, operation->lastSeq);
-  }
+    return true;
+  });
   const auto points = [&plan](const QVector<qint64>& seqs) {
     for (const qint64 seq : seqs) plan.ranges.emplace_back(seq, seq);
   };
@@ -1478,14 +1553,22 @@ Journal::Retention Journal::retention() const {
       points(m_packageSeqs.value(packages.at(index)));
     }
   }
-  if (journalBytes() > m_start.limits.journalBytes && m_segments.size() > 1)
+  if (journalBytes() > m_start.limits.journalBytes && m_segments.size() > 1) {
+    const qint64 oldest = m_segments.front()->lastSeq;
     for (const JournalOperation& operation : m_operations)
-      if (operation.admittedSeq <= m_segments.front()->lastSeq &&
-          (!operation.outcome.isEmpty() || !operation.reconcile.isEmpty() ||
-           !operation.stubState.isEmpty())) {
+      if (operation.admittedSeq <= oldest &&
+          (!operation.outcome.isEmpty() || !operation.reconcile.isEmpty())) {
         plan.operations.insert(operation.operationId, "forget");
         plan.ranges.emplace_back(operation.admittedSeq, operation.lastSeq);
       }
+    for (int index = 0;
+         index < m_stubs.size() && m_stubs.admittedSeqAt(index) <= oldest;
+         ++index) {
+      plan.operations.insert(m_stubs.operationIdAt(index), "forget");
+      plan.ranges.emplace_back(m_stubs.admittedSeqAt(index),
+                               m_stubs.lastSeqAt(index));
+    }
+  }
   return plan;
 }
 
@@ -1505,8 +1588,8 @@ bool beyond(qint64 count, qint64 limit) {
 
 bool Journal::overLimits() const {
   const JournalLimits& limits = m_start.limits;
-  if (beyond(m_operations.size() - m_stubCount, limits.fullReceipts) ||
-      beyond(m_stubCount, limits.receiptStubs) ||
+  if (beyond(m_operations.size(), limits.fullReceipts) ||
+      beyond(m_stubs.size(), limits.receiptStubs) ||
       beyond(m_jobs.size(), limits.jobs))
     return true;
   qint64 packages      = 0;
@@ -1657,38 +1740,41 @@ QByteArray Journal::keptLine(const QByteArray& same, const QJsonObject& record,
   const QString fate = plan.operations.value(id);
   if (id.isEmpty() || fate.isEmpty() || (fate == "stub" && type == "stub"))
     return same;
-  if (fate == "stub" && type == "admit")
-    return hashedLine(stubRecord(record, *find(id)));
+  if (fate == "stub" && type == "admit") {
+    const JournalOperation* operation = findFull(id);
+    return operation ? hashedLine(stubRecord(record, *operation)) : same;
+  }
   return {};
 }
 
 bool Journal::forgetCompacted(const Segment& segment, const Retention& plan) {
   bool changed = false;
+  QSet<QString> forgotten;
+  std::vector<JournalStub> converted;
   for (auto it = plan.operations.constBegin(); it != plan.operations.constEnd();
        ++it) {
     const auto found = m_operations.find(it.key());
-    if (found == m_operations.end() || found->admittedSeq > segment.lastSeq)
-      continue;
-    changed = true;
-    if (it.value() == "forget") {
-      if (!found->stubState.isEmpty())
-        --m_stubCount;
-      else
-        noteCompacted(*found);
-      m_operations.erase(found);
+    if (found == m_operations.end()) {
+      if (it.value() == "forget" && m_stubs.admittedSeqOf(it.key()) >= 0 &&
+          m_stubs.admittedSeqOf(it.key()) <= segment.lastSeq) {
+        forgotten.insert(it.key());
+        changed = true;
+      }
       continue;
     }
-    if (!found->stubState.isEmpty()) continue;
+    if (found->admittedSeq > segment.lastSeq) continue;
+    changed = true;
     noteCompacted(*found);
-    ++m_stubCount;
-    found->stubState =
-        intern(stubRecord(QJsonObject{}, *found).value("state").toString());
-    found->outcome = found->intent = found->reconcile = QJsonObject();
-    found->stage = found->pin = QJsonObject();
-    found->responseSegment.clear();
-    found->sharedStages   = QJsonArray();
-    found->responseOffset = -1;
+    if (it.value() == "stub") converted.push_back(stubOf(*found));
+    m_operations.erase(found);
   }
+  // In admission order, so each lands at the end of the table.
+  std::sort(converted.begin(), converted.end(),
+            [](const JournalStub& a, const JournalStub& b) {
+              return a.admittedSeq < b.admittedSeq;
+            });
+  for (const JournalStub& stub : converted) m_stubs.insert(stub);
+  if (!forgotten.isEmpty()) m_stubs.remove(forgotten);
   // The lines of planned jobs and packages in this segment are gone.
   const auto dropPoints = [&segment, &changed](QVector<qint64>& seqs) {
     const int before = seqs.size();
@@ -1760,8 +1846,6 @@ QCborMap operationCbor(const JournalOperation& operation) {
                {QStringLiteral("s"), operation.admittedSeq},
                {QStringLiteral("t"), operation.admittedAtMs},
                {QStringLiteral("l"), operation.lastSeq}};
-  if (!operation.stubState.isEmpty())
-    row.insert(QStringLiteral("x"), operation.stubState);
   const std::pair<const char*, const QJsonObject*> records[] = {
       {"g", &operation.stage},
       {"n", &operation.intent},
@@ -1836,6 +1920,7 @@ void Journal::writeCheckpoint() {
   QCborArray operations;
   for (const JournalOperation& operation : m_operations)
     operations.append(operationCbor(operation));
+  const QByteArray stubs = m_stubs.serialize();
   QCborArray order;
   for (const QString& writer : m_writerOrder) order.append(writer);
   const QCborMap root{
@@ -1845,6 +1930,7 @@ void Journal::writeCheckpoint() {
       {QStringLiteral("at_seq"), m_lastSeq},
       {QStringLiteral("segments"), segments},
       {QStringLiteral("operations"), operations},
+      {QStringLiteral("stub_count"), m_stubs.size()},
       {QStringLiteral("writers"), recordsCbor(m_writers)},
       {QStringLiteral("writer_order"), order},
       {QStringLiteral("jobs"), recordsCbor(m_jobs)},
@@ -1852,13 +1938,23 @@ void Journal::writeCheckpoint() {
       {QStringLiteral("packages"), recordsCbor(m_packages)},
       {QStringLiteral("package_seqs"), seqsCbor(m_packageSeqs)},
       {QStringLiteral("damage"), QCborValue::fromJsonValue(m_damage)}};
-  const QByteArray payload = root.toCborValue().toCbor();
-  const QString staged     = path("checkpoint.tmp");
-  const int descriptor     = openFile(staged, O_WRONLY | O_CREAT | O_TRUNC);
+  // The body: the length of the CBOR map, the map, then the stub table's
+  // bytes, which the start reads in place and not through CBOR.
+  const QByteArray map = root.toCborValue().toCbor();
+  QByteArray length;
+  length.resize(8);
+  qToLittleEndian<quint64>(quint64(map.size()), length.data());
+  QCryptographicHash digest(QCryptographicHash::Sha256);
+  digest.addData(length);
+  digest.addData(map);
+  digest.addData(stubs);
+  const QString staged = path("checkpoint.tmp");
+  const int descriptor = openFile(staged, O_WRONLY | O_CREAT | O_TRUNC);
   if (descriptor < 0) return;
   const bool written =
-      fullyWritten(descriptor, sha256Hex(payload) + '\n' + payload) &&
-      flushDescriptor(descriptor);
+      fullyWritten(descriptor, digest.result().toHex() + '\n') &&
+      fullyWritten(descriptor, length) && fullyWritten(descriptor, map) &&
+      fullyWritten(descriptor, stubs) && flushDescriptor(descriptor);
   closeFile(descriptor);
   // A checkpoint that cannot be written leaves the next start a longer read.
   if (!written || !replaceFile(staged, path("checkpoint"))) {
@@ -1875,8 +1971,12 @@ bool Journal::loadCheckpoint() {
   if (bytes.size() < 66 || bytes.at(64) != '\n') return false;
   const QByteArray payload =
       QByteArray::fromRawData(bytes.constData() + 65, bytes.size() - 65);
-  if (sha256Hex(payload) != bytes.left(64)) return false;
-  const QCborMap root = QCborValue::fromCbor(payload).toMap();
+  if (sha256Hex(payload) != bytes.left(64) || payload.size() < 8) return false;
+  const quint64 mapSize = qFromLittleEndian<quint64>(payload.constData());
+  if (mapSize > quint64(payload.size() - 8)) return false;
+  const QByteArray map =
+      QByteArray::fromRawData(payload.constData() + 8, qsizetype(mapSize));
+  const QCborMap root = QCborValue::fromCbor(map).toMap();
   if (root.value(QStringLiteral("format")).toString() !=
           "groundzero-journal-checkpoint" ||
       root.value(QStringLiteral("version")).toInteger() != CheckpointVersion)
@@ -1894,8 +1994,15 @@ bool Journal::loadCheckpoint() {
             row.value(QStringLiteral("tail")).toByteArray())
       return false;
   }
+  // The stubs first: a table that does not load rejects the checkpoint
+  // before anything of the index is replaced.
+  const qsizetype stubOffset = 8 + qsizetype(mapSize);
+  JournalStubTable stubs;
+  if (!stubs.load(payload.constData() + stubOffset,
+                  payload.size() - stubOffset) ||
+      stubs.size() != root.value(QStringLiteral("stub_count")).toInteger())
+    return false;
   QHash<QString, JournalOperation> operations;
-  int stubs = 0;
   for (const QCborValue& value :
        root.value(QStringLiteral("operations")).toArray()) {
     const QCborMap row = value.toMap();
@@ -1913,7 +2020,6 @@ bool Journal::loadCheckpoint() {
     operation.admittedSeq     = row.value(QStringLiteral("s")).toInteger();
     operation.admittedAtMs    = row.value(QStringLiteral("t")).toInteger();
     operation.lastSeq         = row.value(QStringLiteral("l")).toInteger();
-    operation.stubState       = intern(text("x"));
     operation.stage           = json(row.value(QStringLiteral("g")));
     operation.intent          = json(row.value(QStringLiteral("n")));
     operation.pin             = json(row.value(QStringLiteral("p")));
@@ -1923,11 +2029,10 @@ bool Journal::loadCheckpoint() {
     operation.responseOffset  = row.value(QStringLiteral("ro")).toInteger(-1);
     operation.sharedStages =
         row.value(QStringLiteral("h")).toJsonValue().toArray();
-    if (!operation.stubState.isEmpty()) ++stubs;
     operations.insert(operation.operationId, operation);
   }
   m_operations = std::move(operations);
-  m_stubCount  = stubs;
+  m_stubs      = std::move(stubs);
   m_writers    = recordsOf(root.value(QStringLiteral("writers")).toMap());
   m_writerOrder.clear();
   for (const QCborValue& writer :
@@ -1958,8 +2063,8 @@ void Journal::resetIndex() {
   m_packages.clear();
   m_jobSeqs.clear();
   m_packageSeqs.clear();
+  m_stubs.clear();
   m_damage             = QJsonArray();
-  m_stubCount          = 0;
   m_lastSeq            = 0;
   m_checkpointSeq      = 0;
   m_checkpointRejected = false;
@@ -1971,11 +2076,7 @@ QJsonObject Journal::status() const {
   qint64 segmentBytes = 0;
   for (const auto& segment : m_segments) segmentBytes += segment->size;
   const qint64 blobs = blobBytes();
-  int full           = 0;
-  int stubs          = 0;
-  for (const JournalOperation& operation : m_operations)
-    ++(operation.stubState.isEmpty() ? full : stubs);
-  int packages = 0;
+  int packages       = 0;
   for (const QJsonObject& record : m_packages)
     packages += record.value("expired").toBool() ? 0 : 1;
   QJsonArray writers;
@@ -2015,8 +2116,8 @@ QJsonObject Journal::status() const {
           {"segment_bytes", double(segmentBytes)},
           {"blob_bytes", double(blobs)},
           {"limits", m_start.limits.report()},
-          {"retained", QJsonObject{{"full_receipts", full},
-                                   {"receipt_stubs", stubs},
+          {"retained", QJsonObject{{"full_receipts", int(m_operations.size())},
+                                   {"receipt_stubs", m_stubs.size()},
                                    {"packages", packages},
                                    {"jobs", m_jobs.size()}}},
           {"horizon", QJsonObject{{"seq", horizon ? QJsonValue(double(horizon))

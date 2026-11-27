@@ -12,7 +12,9 @@
 #include <QUuid>
 
 #include <chrono>
+#include <cstring>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -76,8 +78,8 @@ void twoWritersShareOneSequence(const QString& workspace) {
           "a second worker admitted an operation already admitted");
   require(second->admit(admission("op-b", "memory")), "op-b refused");
   first->refresh();
-  const JournalOperation* a = first->find("op-a");
-  const JournalOperation* b = first->find("op-b");
+  const auto a = first->find("op-a");
+  const auto b = first->find("op-b");
   require(a && b && b->admittedSeq > a->admittedSeq,
           "sequences do not increase across writers");
   require(first->outcome("op-a", {{"result", QJsonObject{{"done", true}}}},
@@ -95,8 +97,8 @@ void largeResultsGoToBlobs(const QString& workspace) {
   const QJsonObject response{
       {"result", QJsonObject{{"text", QString(40000, 'x')}}}};
   require(journal->outcome("op-large", response, {}), "large outcome refused");
-  const JournalOperation* operation = journal->find("op-large");
-  const QString blob = operation->outcome.value("blob").toString();
+  const auto operation = journal->find("op-large");
+  const QString blob   = operation->outcome.value("blob").toString();
   require(blob.size() == 64, "a 40 KB result was stored inline");
   require(journal->response(*operation) == response, "the blob differs");
   QFile file(workspace + "/.groundzero/journal/blobs/" + blob);
@@ -125,7 +127,8 @@ void tornTailIsQuarantined(const QString& workspace) {
                   .value("truncated_tail_bytes")
                   .toInt() == 11,
           "the torn tail was not cut off");
-  require(journal->find("op-whole"), "a whole record was lost with the tail");
+  require(journal->find("op-whole").has_value(),
+          "a whole record was lost with the tail");
   require(!QDir(workspace + "/.groundzero/journal/quarantine")
                .entryList({"tail-*"}, QDir::Files)
                .isEmpty(),
@@ -485,6 +488,9 @@ void maintenanceKeepsTheLimits(const QString& workspace) {
   }
   const QJsonObject retained = journal->status().value("retained").toObject();
   require(retained.value("receipt_stubs").toInt() > 0, "nothing became a stub");
+  // The stub limit is 8 and its margin 1: the 18 oldest stubs were forgotten.
+  require(retained.value("receipt_stubs").toInt() <= 9,
+          "stubs beyond the stub limit were kept");
   require(!journal->find("op-0") || !journal->find("op-0")->stubState.isEmpty(),
           "the oldest operation kept its full receipt");
   require(journal->find("op-29") && journal->find("op-29")->stubState.isEmpty(),
@@ -501,8 +507,7 @@ void maintenanceKeepsTheLimits(const QString& workspace) {
   // them; the index keeps no inline response.
   for (const auto& source : {journal, reader})
     for (int index = 26; index < 30; ++index) {
-      const JournalOperation* kept =
-          source->find("op-" + QString::number(index));
+      const auto kept = source->find("op-" + QString::number(index));
       require(kept && !kept->outcome.contains("response") &&
                   source->response(*kept) ==
                       QJsonObject{{"result", QJsonObject{{"n", index}}}},
@@ -543,8 +548,7 @@ void checkpointBoundsTheStartRead(const QString& workspace) {
           "sealing a segment wrote no checkpoint");
   const auto receiptsMatch = [](const Journal& journal) {
     for (int index = 0; index < 40; ++index) {
-      const JournalOperation* kept =
-          journal.find("op-" + QString::number(index));
+      const auto kept = journal.find("op-" + QString::number(index));
       if (!kept || journal.response(*kept) != numbered(index)) return false;
     }
     return true;
@@ -632,6 +636,257 @@ void retentionWithinLimitsRewritesNothing(const QString& workspace) {
           "a journal past the margin of its limits was not compacted");
 }
 
+// A stub as the journal's own 262,144 would be: a 36-character id, a document
+// shared by eight neighbours (every eighth has none), a few writers.
+JournalStub numberedStub(int index, qint64 seq) {
+  JournalStub stub;
+  stub.operationId     = QString("%1-0000-4000-8000-%2")
+                             .arg(index, 8, 16, QChar('0'))
+                             .arg(index, 12, 16, QChar('0'));
+  stub.method          = index % 7 == 0 ? "library.write" : "scene.create";
+  stub.argumentsSha256 = QCryptographicHash::hash(QByteArray::number(index),
+                                                  QCryptographicHash::Sha256);
+  stub.authorityDigest = QString(64, 'u');
+  stub.documentId =
+      index % 8 == 7 ? QString() : "document-" + QString::number(index / 8);
+  stub.effectClass  = "memory";
+  stub.writer       = "writer-" + QString::number(index / 50000);
+  stub.state        = index % 5 == 0 ? "failed" : "completed";
+  stub.admittedSeq  = seq;
+  stub.admittedAtMs = 1700000000000 + index;
+  stub.lastSeq      = seq + index % 3;
+  return stub;
+}
+
+bool sameStub(const JournalStub& a, const JournalStub& b) {
+  return a.operationId == b.operationId && a.method == b.method &&
+         a.argumentsSha256 == b.argumentsSha256 &&
+         a.authorityDigest == b.authorityDigest &&
+         a.documentId == b.documentId && a.effectClass == b.effectClass &&
+         a.writer == b.writer && a.state == b.state &&
+         a.admittedSeq == b.admittedSeq && a.admittedAtMs == b.admittedAtMs &&
+         a.lastSeq == b.lastSeq;
+}
+
+// The table keeps its stubs in the order of their admission, finds each by
+// id (also non-ASCII and the longest ids), rewrites a stub read again,
+// replaces one admitted again, and removes a set in one pass without losing
+// the others.
+void stubTableKeepsOrderAndLookup() {
+  JournalStubTable table;
+  for (const int index : {1, 2, 4, 5})
+    table.insert(numberedStub(index, index * 10));
+  table.insert(numberedStub(3, 30));
+  require(table.size() == 5, "the stubs were not all held");
+  for (int index = 0; index < 5; ++index)
+    require(table.admittedSeqAt(index) == (index + 1) * 10 &&
+                table.at(index).operationId ==
+                    numberedStub(index + 1, 0).operationId,
+            "a stub admitted out of order was not placed by its admission");
+  const JournalStub third = numberedStub(3, 30);
+  require(table.find(third.operationId) &&
+              sameStub(*table.find(third.operationId), third) &&
+              table.lastSeqAt(2) == third.lastSeq,
+          "a stub does not come back as it went in");
+  require(!table.find("absent") && !table.contains("absent") &&
+              table.admittedSeqOf("absent") == -1,
+          "a stub that was never held was found");
+
+  JournalStub again = third;
+  again.state       = "failed";
+  again.documentId  = "another-document";
+  table.insert(again);
+  require(table.size() == 5 &&
+              table.find(again.operationId)->state == "failed" &&
+              table.find(again.operationId)->documentId == "another-document",
+          "a stub read again was not rewritten in place");
+  JournalStub later = third;
+  later.admittedSeq = 45;
+  later.lastSeq     = 45;
+  table.insert(later);
+  require(table.size() == 5 && table.admittedSeqAt(3) == 45 &&
+              table.admittedSeqOf(later.operationId) == 45 &&
+              table.admittedSeqAt(2) == 40,
+          "a stub admitted again did not replace the earlier one");
+
+  JournalStub unusual = numberedStub(9, 90);
+  unusual.operationId =
+      QString::fromUtf8("op-\xC3\xA9-\xE5\x8B\x95\xE7\x94\xBB");
+  table.insert(unusual);
+  JournalStub longest     = numberedStub(10, 100);
+  longest.operationId     = QString(128, QChar(0x52D5));
+  longest.state           = QString();
+  longest.argumentsSha256 = QByteArray(7, 'x');
+  table.insert(longest);
+  const std::optional<JournalStub> kept = table.find(longest.operationId);
+  require(table.find(unusual.operationId) && kept &&
+              kept->state == "interrupted" &&
+              kept->argumentsSha256 == QByteArray(32, '\0'),
+          "an unusual id, an empty state or a damaged digest was not held "
+          "as documented");
+
+  QSet<QString> doomed{numberedStub(1, 0).operationId, unusual.operationId,
+                       "absent"};
+  require(table.remove(doomed) == 2 && table.size() == 5,
+          "a set of stubs was not removed");
+  require(!table.contains(unusual.operationId) &&
+              table.find(numberedStub(2, 0).operationId) &&
+              table.find(numberedStub(4, 0).operationId)->documentId ==
+                  numberedStub(4, 0).documentId &&
+              table.find(longest.operationId),
+          "removing stubs lost others or their text");
+}
+
+// A table written out and read back is the same stub for stub; one that was
+// cut, extended, mislabeled, out of order or holding an id twice is refused
+// and left empty.
+void stubTableRoundTripsAndRefusesDamage() {
+  JournalStubTable table;
+  for (int index = 0; index < 500; ++index)
+    table.insert(numberedStub(index, 1000 + (index * 37) % 500 * 3));
+  const QByteArray bytes = table.serialize();
+  JournalStubTable read;
+  require(
+      read.load(bytes.constData(), bytes.size()) && read.size() == table.size(),
+      "a table did not load");
+  for (int index = 0; index < table.size(); ++index)
+    require(sameStub(table.at(index), read.at(index)),
+            "a stub changed on its way through a checkpoint");
+  require(read.find(numberedStub(499, 0).operationId).has_value(),
+          "a loaded table cannot look an id up");
+
+  const auto refused = [](const QByteArray& damaged) {
+    JournalStubTable victim;
+    const bool loaded = victim.load(damaged.constData(), damaged.size());
+    return !loaded && victim.size() == 0;
+  };
+  require(refused(bytes.left(bytes.size() - 1)), "a cut table was read");
+  require(refused(bytes + "x"), "an extended table was read");
+  QByteArray wrong = bytes;
+  wrong[0]         = 'X';
+  require(refused(wrong), "a table of another format was read");
+
+  // Two stubs whose strings are one character each: the fields' tables take
+  // 9 bytes apiece after the 16-byte header, the records 80 each.
+  JournalStubTable two;
+  for (const int index : {1, 2}) {
+    JournalStub stub = numberedStub(index, index * 10);
+    stub.method = stub.authorityDigest = stub.effectClass = "m";
+    stub.writer = stub.state = "m";
+    two.insert(stub);
+  }
+  const QByteArray pair     = two.serialize();
+  constexpr int FirstRecord = 16 + 5 * 9;
+  require(!refused(pair), "a well-formed pair was refused");
+  QByteArray repeated = pair;
+  std::memcpy(repeated.data() + FirstRecord + 80 + 52,
+              pair.constData() + FirstRecord + 52, 4);
+  require(refused(repeated), "a table holding an id twice was read");
+  QByteArray unordered = pair;
+  const qint64 late    = 99;
+  std::memcpy(unordered.data() + FirstRecord + 32, &late, 8);
+  require(refused(unordered), "a table out of order was read");
+  QByteArray stray     = pair;
+  const quint32 beyond = 0x7fffffff;
+  std::memcpy(stray.data() + FirstRecord + 52, &beyond, 4);
+  require(refused(stray), "an offset beyond the text was followed");
+}
+
+// At the journal's full limit (262,144 stubs) the table holds about 130 bytes
+// a stub, against some 340 bytes of heap objects and their fragmentation
+// when each was a JournalOperation: fixed 80-byte records, a 36-character id
+// as 40 bytes of text, a document id shared by its neighbours and 8 bytes of
+// lookup. Stubs inserted one by one hold at most 160 with their growth slack,
+// the same read back 144, and removing the oldest sixteenth leaves the rest
+// as it was.
+void stubTableAtTheFullLimitIsSmall() {
+  constexpr int Limit = 262144;
+  JournalStubTable table;
+  for (int index = 0; index < Limit; ++index)
+    table.insert(numberedStub(index, 100 + index));
+  require(table.size() == Limit, "the full limit of stubs was not held");
+  require(table.bytesHeld() <= qint64(Limit) * 160,
+          "262,144 stubs hold more than 160 bytes each");
+  const QByteArray bytes = table.serialize();
+  JournalStubTable read;
+  require(read.load(bytes.constData(), bytes.size()),
+          "the table at its limit did not load");
+  require(read.bytesHeld() <= qint64(Limit) * 144,
+          "a loaded table of 262,144 stubs holds more than 144 bytes each");
+  for (const int index : {0, 1, Limit / 2, Limit - 1})
+    require(sameStub(*read.find(numberedStub(index, 0).operationId),
+                     numberedStub(index, 100 + index)),
+            "an old stub was not answered as it was written");
+  QSet<QString> oldest;
+  for (int index = 0; index < Limit / 16; ++index)
+    oldest.insert(read.operationIdAt(index));
+  require(
+      read.remove(oldest) == Limit / 16 && read.size() == Limit - Limit / 16,
+      "the oldest sixteenth was not removed");
+  require(!read.contains(numberedStub(0, 0).operationId) &&
+              sameStub(*read.find(numberedStub(Limit - 1, 0).operationId),
+                       numberedStub(Limit - 1, 100 + Limit - 1)) &&
+              read.bytesHeld() <= qint64(Limit) * 144,
+          "removing the oldest stubs changed the others or grew the table");
+}
+
+// Compacted operations are answered from the stub table as they were from the
+// index of full receipts, listed newest first among the full ones, and carried
+// through the checkpoint: a worker that starts from it holds the same stubs.
+void stubsSurviveCompactionAndTheCheckpoint(const QString& workspace) {
+  Journal::Start start;
+  start.workspace           = workspace;
+  start.instance            = uuid();
+  start.runtimeName         = "runtime_" + uuid();
+  start.authorityDigest     = "authority";
+  start.limits.segmentBytes = 4096;
+  start.limits.fullReceipts = 4;
+  start.limits.receiptStubs = 200;
+  auto journal              = Journal::open(start);
+  settle(*journal, 0, 60);
+  for (int index = 0; index < 8; ++index)
+    journal->recordJob({{"job_id", "job-" + QString::number(index)},
+                        {"record", QJsonObject{{"pad", QString(900, 'j')}}}});
+  for (int step = 0; step < 64; ++step) journal->maintain();
+  const QJsonObject retained = journal->status().value("retained").toObject();
+  require(retained.value("full_receipts").toInt() == 4 &&
+              retained.value("receipt_stubs").toInt() == 56,
+          "compaction did not leave 4 full receipts and 56 stubs");
+  const auto old = journal->find("op-0");
+  require(old && old->stubState == "completed" &&
+              old->method == "scene.create" &&
+              old->authorityDigest == "authority" &&
+              old->argumentsSha256 == QByteArray(32, '\xaa') &&
+              old->outcome.isEmpty() && old->admittedSeq > 0,
+          "an old operation did not come back as the stub it became");
+  qint64 previous = std::numeric_limits<qint64>::max();
+  int listed      = 0;
+  journal->forEachNewestFirst([&](const JournalOperation& operation) {
+    require(operation.admittedSeq < previous,
+            "operations were not listed newest first");
+    previous = operation.admittedSeq;
+    ++listed;
+    return true;
+  });
+  require(listed == 60 && journal->horizonSeq() == old->admittedSeq,
+          "the stubs and full receipts were not listed together");
+  auto reader = openJournal(workspace, uuid(), "runtime_" + uuid());
+  const QJsonObject recovery =
+      reader->status().value("last_recovery").toObject();
+  require(recovery.value("checkpoint_seq").toDouble() > 0 &&
+              reader->status().value("retained").toObject() == retained,
+          "a worker started from the checkpoint holds other receipts");
+  const auto same = reader->find("op-0");
+  require(same && same->stubState == old->stubState &&
+              same->admittedSeq == old->admittedSeq &&
+              same->admittedAtMs == old->admittedAtMs &&
+              same->argumentsSha256 == old->argumentsSha256 &&
+              same->writer == old->writer,
+          "a stub read from the checkpoint differs from the one written");
+  require(!journal->admit(admission("op-0", "memory")),
+          "an operation that is a stub was admitted again");
+}
+
 void reservedPathsAreRefused(Context& context) {
   for (const QString& path : {QString(".groundzero"), QString(".groundzero/x"),
                               QString(".GROUNDZERO/journal/FORMAT")}) {
@@ -662,6 +917,10 @@ void runAutomationJournalTests(Context& context) {
   maintenanceKeepsTheLimits(fresh()->path());
   checkpointBoundsTheStartRead(fresh()->path());
   retentionWithinLimitsRewritesNothing(fresh()->path());
+  stubTableKeepsOrderAndLookup();
+  stubTableRoundTripsAndRefusesDamage();
+  stubTableAtTheFullLimitIsSmall();
+  stubsSurviveCompactionAndTheCheckpoint(fresh()->path());
   sharedVerdictsFollowTheFiles(fresh()->path());
   sharedStagingIsRemovedByTheRootHolder(fresh()->path());
   reservedPathsAreRefused(context);

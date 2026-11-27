@@ -1,5 +1,7 @@
 #pragma once
 
+#include "automation_journal_stubs.h"
+
 #include <QHash>
 #include <QMap>
 #include <QSet>
@@ -11,6 +13,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -50,7 +53,9 @@ struct JournalLimits final {
   QJsonObject report() const;
 };
 
-// What the journal holds for one operation id.
+// What the journal holds for one operation id. A compacted operation is held
+// as a stub (automation_journal_stubs.h) and rebuilt into this on a lookup:
+// only stubState, the fields every stub has and its sequences are set.
 struct JournalOperation final {
   QString operationId;
   QString method;
@@ -82,7 +87,8 @@ struct JournalOperation final {
   // The staging entries a shared write made: {role, root_sha256, paths[]}
   // per shared_stage record.
   QJsonArray sharedStages;
-  // Set for an operation compacted to a stub: its state then.
+  // Set for an operation compacted to a stub: its state then. The index of
+  // full receipts never holds one.
   QString stubState;
 };
 
@@ -140,8 +146,9 @@ public:
 
   // Reads what other workers appended since the last read; takes no lock.
   void refresh();
-  // The operation as last read, or null.
-  const JournalOperation* find(const QString& operationId) const;
+  // The operation as last read, or empty. A copy: a compacted operation is
+  // rebuilt from its stub.
+  std::optional<JournalOperation> find(const QString& operationId) const;
   // Whether the worker instance that wrote records is running.
   bool writerAlive(const QString& instance) const;
   // The full instance id of a worker whose id starts with `prefix`, or empty.
@@ -218,8 +225,10 @@ public:
   QString storeBlob(const QByteArray& bytes);
   QByteArray readBlob(const QString& digest, qint64 bytes) const;
 
-  // Operations, newest admission first, for operation.list.
-  std::vector<const JournalOperation*> operationsNewestFirst() const;
+  // Calls `visit` with each operation, newest admission first, until it
+  // returns false; for operation.list.
+  void forEachNewestFirst(
+      const std::function<bool(const JournalOperation&)>& visit) const;
   qint64 horizonSeq() const;
 
   // journal.status.
@@ -302,13 +311,24 @@ private:
   Segment& writableSegment(qint64 nextSeq, qint64 bytes);
   QString path(const QString& name) const;
   void listSegments();
+  // The operation of a full receipt (never a stub), or null.
+  const JournalOperation* findFull(const QString& operationId) const;
+  // Calls `visit` with each operation, newest admission first, as a full
+  // receipt (and a stub index of -1) or as the stub at that index of m_stubs
+  // (and null), until it returns false.
+  void walkNewestFirst(
+      const std::function<bool(const JournalOperation*, int)>& visit) const;
 
   Start m_start;
   QString m_root;
   QString m_reason;
   int m_lockDescriptor = -1;
   std::vector<std::unique_ptr<Segment>> m_segments;
+  // The operations that are not stubs: settled within the full receipt limit,
+  // or not settled yet.
   QHash<QString, JournalOperation> m_operations;
+  // The compacted operations, held compactly: up to 262,144 of them.
+  JournalStubTable m_stubs;
   QHash<QString, QJsonObject> m_writers;
   QStringList m_writerOrder;
   QHash<QString, QJsonObject> m_jobs;
@@ -317,7 +337,6 @@ private:
   // compaction drops or marks together.
   QHash<QString, QVector<qint64>> m_jobSeqs;
   QHash<QString, QVector<qint64>> m_packageSeqs;
-  int m_stubCount = 0;
   QStringList m_compacted;
   QSet<QString> m_strings;
   // What the last recovery read: the checkpoint's sequence (0 without one)
