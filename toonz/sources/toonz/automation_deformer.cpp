@@ -585,33 +585,6 @@ void requireNewFrames(const BakeRequest& request,
   }
 }
 
-// Rounds every control point to the nearest step of the native PLI grid
-// (1/128 native unit). The native writer truncates coordinates toward zero,
-// so a deformed point just inside a grid line would be stored one step away;
-// a point on the grid is stored exactly and the live render, which draws the
-// unrounded points, differs by at most half a step.
-void roundToStoredGrid(TVectorImage& image) {
-  std::vector<int> changed;
-  std::vector<TStroke*> before;
-  std::vector<TThickPoint> points;
-  for (UINT index = 0; index < image.getStrokeCount(); ++index) {
-    TStroke* stroke = image.getStroke(index);
-    before.push_back(new TStroke(*stroke));
-    changed.push_back(static_cast<int>(index));
-    points.clear();
-    stroke->getControlPoints(points);
-    for (TThickPoint& point : points) {
-      point.x = std::round(point.x * REGION_COMPUTING_PRECISION) /
-                REGION_COMPUTING_PRECISION;
-      point.y = std::round(point.y * REGION_COMPUTING_PRECISION) /
-                REGION_COMPUTING_PRECISION;
-    }
-    stroke->reshape(points.data(), static_cast<int>(points.size()));
-  }
-  if (!changed.empty()) image.notifyChangedStrokes(changed, before);
-  for (TStroke* stroke : before) delete stroke;
-}
-
 Baked bakeTarget(Context& context, Document& document, TXsheet* sheet,
                  const Chain& chain, const Target& target,
                  const TFrameId& output) {
@@ -798,6 +771,26 @@ QJsonValue bakeDeformers(Context& context, const QJsonObject& params) {
 }
 
 }  // namespace
+
+void roundToStoredGrid(TVectorImage& image) {
+  std::vector<int> changed;
+  std::vector<TStroke*> before;
+  std::vector<TThickPoint> points;
+  for (UINT index = 0; index < image.getStrokeCount(); ++index) {
+    TStroke* stroke = image.getStroke(index);
+    before.push_back(new TStroke(*stroke));
+    changed.push_back(static_cast<int>(index));
+    points.clear();
+    stroke->getControlPoints(points);
+    for (TThickPoint& point : points) {
+      point.x = std::round(point.x * StoredPliPrecision) / StoredPliPrecision;
+      point.y = std::round(point.y * StoredPliPrecision) / StoredPliPrecision;
+    }
+    stroke->reshape(points.data(), static_cast<int>(points.size()));
+  }
+  if (!changed.empty()) image.notifyChangedStrokes(changed, before);
+  for (TStroke* stroke : before) delete stroke;
+}
 
 Document& automationDeformerDocument(Context& context,
                                      const QJsonObject& params) {
