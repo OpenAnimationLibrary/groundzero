@@ -1838,14 +1838,13 @@ bool TLevelColumnFx::doGetBBox(double frame, TRectD &bBox,
     if (!img) return false;
     bBox = img->getBBox();
 
-    // Deform Strokes: the strokes keep their thickness where they move
+    // Deform Strokes: the bounds of the deformed strokes, which are the ones a
+    // drawing stored with those strokes has. Bounds wider than that, made by
+    // adding the thickness to the outline's, let the fringe of the
+    // antialiasing show on a side where the stored drawing's tile ends.
     TVectorImageP vi = img;
-    if (vi && hasStrokeDeformers(info.m_data)) {
-      double thickness = 0.0;
-      for (int i = 0; i < (int)vi->getStrokeCount(); ++i)
-        thickness = std::max(thickness, vi->getStroke(i)->getMaxThickness());
-      bBox = strokeDeformedBounds(bBox, thickness, info.m_data, frame);
-    }
+    if (vi && hasStrokeDeformers(info.m_data))
+      bBox = applyStrokeDeformers(vi, info.m_data, frame)->getBBox();
   }
 
   // Add the enlargement of the bbox due to Tzp render data

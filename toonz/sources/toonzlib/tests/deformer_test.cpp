@@ -1326,15 +1326,21 @@ void testStrokeDeformers() {
             "strokes: the level's drawing was deformed");
   }
 
-  // The bounds hold the deformed drawing
-  TRectD bounds = strokeDeformedBounds(
-      vi->getBBox(), vi->getStroke(0)->getMaxThickness(), data, 0.0);
-  TRectD box = deformed->getBBox();
-  require(bounds.contains(box), "strokes: the bounds miss the drawing");
-  require(strokeDeformedBounds(vi->getBBox(), 4.0,
-                               std::vector<TRasterFxRenderDataP>(), 0.0) ==
-              vi->getBBox(),
-          "strokes: bounds change without deformers");
+  // The bounds of the deformed drawing are those of a drawing that stores the
+  // same strokes (BUGS W6D-2): the tile of the live render ends where the
+  // tile of the stored one does
+  TVectorImageP stored(new TVectorImage());
+  std::vector<TThickPoint> placed;
+  for (const TThickPoint &p : points)
+    placed.push_back(
+        TThickPoint(2.0 * p.x + 5.0, 2.0 * p.y - 3.0, p.thick));
+  stored->addStroke(new TStroke(placed));
+  const TRectD box = deformed->getBBox(), storedBox = stored->getBBox();
+  require(std::fabs(box.x0 - storedBox.x0) < 1e-4 &&
+              std::fabs(box.y0 - storedBox.y0) < 1e-4 &&
+              std::fabs(box.x1 - storedBox.x1) < 1e-4 &&
+              std::fabs(box.y1 - storedBox.y1) < 1e-4,
+          "strokes: the bounds differ from those of the stored strokes");
 
   // The cache tells deformers apart by their keys
   TStrokeDeformerRenderData a(translate, "k"), b(scale, "k"),

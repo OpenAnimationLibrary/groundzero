@@ -81,12 +81,4 @@ DVAPI TVectorImageP applyStrokeDeformers(
     const TVectorImageP &vi, const std::vector<TRasterFxRenderDataP> &data,
     double frame);
 
-//! Returns a rect bounding the drawing bounded by bbox, whose thickest stroke
-//! has thickness maxThickness, once deformed by the stroke deformers of data.
-//! The strokes keep their thickness, so the bounds of their deformed
-//! centerlines are enlarged by it.
-DVAPI TRectD strokeDeformedBounds(
-    const TRectD &bbox, double maxThickness,
-    const std::vector<TRasterFxRenderDataP> &data, double frame);
-
 #endif  // STROKEDEFORMERDATA_H
