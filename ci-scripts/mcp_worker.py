@@ -34,6 +34,27 @@ TYPES: dict[str, tuple[type, ...]] = {
 }
 
 
+def short_scratch(chosen: Path | None = None) -> Path:
+    """The folder a recording run keeps its worker's files in, made when it is missing.
+
+    The worker's socket paths have a length limit, so the folder is the one given or, when none
+    is, a short one in the system's temporary folder (/tmp where there is one). It is returned
+    canonical, as the worker compares canonical paths and /tmp is a link on macOS.
+
+    Args:
+        chosen: A folder the caller asked for, or None for the default.
+
+    Returns:
+        The folder, resolved and existing.
+    """
+    if chosen is None:
+        short = Path("/tmp")
+        chosen = (short if short.is_dir() else Path(tempfile.gettempdir())) / "gzq"
+    folder = chosen.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 class SchemaViolation(AssertionError):
     """A value outside a published schema, with the path of the first offending field."""
 
