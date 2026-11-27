@@ -4,7 +4,7 @@
 // parameters and frame handling (trackerpopup.cpp setup and
 // trackCurrentFrame): rows map to raw cells of one column, frames above
 // 1,024 by 768 are downsampled, threshold B is 0.6 times the threshold,
-// occlusion and "Include Background" are off. A target lost in a frame has
+// occlusion and background matching are off. A target lost in a frame has
 // no position: Predict3D is never called (TA-6). The application thread
 // prepares one frame per tick (vector frames rasterized there through one
 // TOfflineGL per job, TA-8); a single-thread pool tracks it.

@@ -149,8 +149,7 @@ void validateHookKeys(Hook& hook, const HookSpace& space,
 }
 
 // TA-2: tracker regions on hooks with keys, positive sides of at most four
-// inches, at most 30 per level, object ids dense from 0. The native popup
-// dereferences a null for a gap in the ids (getObjectFromIndex).
+// inches, at most 30 per level, object ids dense from 0.
 void validateTrackerRegions(HookSet& hooks, const HookSpace& space) {
   std::set<int> ids;
   int regions = 0;
