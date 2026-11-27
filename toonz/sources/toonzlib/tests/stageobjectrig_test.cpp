@@ -123,6 +123,62 @@ void checkAnIkRootStaysIkAtAFrameWithoutAPin() {
             << std::endl;
 }
 
+// A stage object written to and read from a scene file, as the scene does
+void saveObject(TStageObject& object, const QString& path) {
+  TOStream os(toPath(path));
+  require(os.checkStatus(), "cannot open the file to save the object");
+  os.openChild("object");
+  object.saveData(os);
+  os.closeChild();
+}
+
+void loadObject(TStageObject& object, const QString& path) {
+  TIStream is(toPath(path));
+  std::string tag;
+  require(is.matchTag(tag) && tag == "object", "no object tag");
+  object.loadData(is);
+  is.matchEndTag();
+}
+
+TStageObject* objectOf(const TXsheetP& sheet, const TStageObjectId& id) {
+  return sheet->getStageObjectTree()->getStageObject(id, true);
+}
+
+TStageObject::PublishedChannel portOf(const std::wstring& name,
+                                      TStageObject::Channel channel) {
+  TStageObject::PublishedChannel port;
+  port.m_name    = name;
+  port.m_channel = channel;
+  return port;
+}
+
+// W6R-4 (NF-R-3): a port on the focus or the aperture of a camera was saved
+// without its channel and reopened as a port on X.
+void checkCameraPortsKeepTheirChannel(const QString& directory) {
+  TXsheetP saved       = new TXsheet();
+  TStageObject* camera = objectOf(saved, TStageObjectId::CameraId(0));
+  camera->insertPublishedChannel(-1, portOf(L"Focus", TStageObject::T_FocusZ));
+  camera->insertPublishedChannel(-1, portOf(L"Blur", TStageObject::T_Aperture));
+  camera->insertPublishedChannel(-1, portOf(L"Slide", TStageObject::T_X));
+  const QString path = QDir(directory).filePath("camera.xml");
+  saveObject(*camera, path);
+
+  TXsheetP reopened  = new TXsheet();
+  TStageObject* back = objectOf(reopened, TStageObjectId::CameraId(0));
+  loadObject(*back, path);
+  require(back->getPublishedChannelCount() == 3,
+          "the camera ports did not reopen");
+  const TStageObject::Channel expected[3] = {
+      TStageObject::T_FocusZ, TStageObject::T_Aperture, TStageObject::T_X};
+  for (int i = 0; i < 3; ++i)
+    require(back->getPublishedChannel(i).m_channel == expected[i],
+            "port " + std::to_string(i) + " reopened on channel " +
+                std::to_string(back->getPublishedChannel(i).m_channel) +
+                " instead of " + std::to_string(expected[i]));
+  std::cout << "  camera focus and aperture ports keep their channel"
+            << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -132,6 +188,7 @@ int main(int argc, char* argv[]) {
     require(directory.isValid(), "no temporary directory");
     checkAPinnedPlacementReopensExactly(directory.path());
     checkAnIkRootStaysIkAtAFrameWithoutAPin();
+    checkCameraPortsKeepTheirChannel(directory.path());
   } catch (const TException& error) {
     std::cerr << "FAIL: " << ::to_string(error.getMessage()) << std::endl;
     return 1;
