@@ -1,7 +1,8 @@
 
-
 #include "ttcpip.h"
 #include "tconvert.h"
+#include "tfarmauth.h"
+#include "tfarmwire.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -41,20 +42,14 @@ TTcpIpClient::~TTcpIpClient() {
 
 //------------------------------------------------------------------------------
 
+void TTcpIpClient::setSecret(const QByteArray &secret) { m_secret = secret; }
+
+//------------------------------------------------------------------------------
+
 int TTcpIpClient::connect(const QString &hostName, const QString &addrStr,
                           int port, int &sock) {
-  /*
-    if (!addrStr.empty())
-    {
-      unsigned long ipAddr = inet_addr(addrStr.c_str());
-    }
-  */
   struct hostent *he = gethostbyname(hostName.toUtf8());
   if (!he) {
-#ifdef _WIN32
-    int err = WSAGetLastError();
-#else
-#endif
     return HOST_UNKNOWN;
   }
 
@@ -92,277 +87,70 @@ int TTcpIpClient::connect(const QString &hostName, const QString &addrStr,
 #endif
   }
 
+  TFarmWire::prepareSocket(socket_id);
   sock = socket_id;
   return OK;
 }
-
-/*
-int TTcpIpClient::connect(const std::string &hostName, const std::string
-&addrStr, int port, int &sock)
-{
-  struct hostent *he = gethostbyname (hostName.c_str());
-  if (!he)
-  {
-#ifdef _WIN32
-    int err = WSAGetLastError();
-#else
-#endif
-    return HOST_UNKNOWN;
-  }
-
-  int socket_id = socket (AF_INET, SOCK_STREAM,0);
-
-  struct sockaddr_in addr;
-  memset((char*)&addr, 0, sizeof addr);
-  addr.sin_family = he->h_addrtype;
-  addr.sin_port = htons(port);
-  memcpy((char *)&(addr.sin_addr), he->h_addr, he->h_length);
-
-  int rcConnect = ::connect (socket_id, (struct sockaddr *)&(addr), sizeof
-addr);
-  if (rcConnect == SOCKET_ERROR)
-  {
-    sock = -1;
-#ifdef _WIN32
-    int err = WSAGetLastError();
-    switch (err)
-    {
-     case WSAECONNREFUSED:
-        return CONNECTION_REFUSED;
-     case WSAETIMEDOUT:
-        return CONNECTION_TIMEDOUT;
-     default:
-        return CONNECTION_FAILED;
-    }
-#else
-    return CONNECTION_FAILED;
-#endif
-  }
-
-  sock = socket_id;
-  return OK;
-}
-*/
 
 //------------------------------------------------------------------------------
 
 int TTcpIpClient::disconnect(int sock) {
-#ifdef _WIN32
-  closesocket(sock);
-#else
-  close(sock);
-#endif
-
+  TFarmWire::closeSocket(sock);
   return OK;
 }
 
 //------------------------------------------------------------------------------
 
 int TTcpIpClient::send(int sock, const QString &data) {
-  std::string dataUtf8 = data.toStdString();
-
-  QString header("#$#THS01.00");
-  header += QString::number((int)dataUtf8.size());
-  header += "#$#THE";
-
-  std::string packet = header.toStdString() + dataUtf8;
-
-  //  string packet = data;;
-
-  int nLeft = packet.size();
-  int idx   = 0;
-  while (nLeft > 0) {
-#ifdef _WIN32
-    int ret = ::send(sock, packet.c_str() + idx, nLeft, 0);
-#else
-    int ret = write(sock, packet.c_str() + idx, nLeft);
-#endif
-
-    if (ret == SOCKET_ERROR) {
-// Error
-#ifdef _WIN32
-      int err = WSAGetLastError();
-#else
-#endif
-      return SEND_FAILED;
-    }
-    nLeft -= ret;
-    idx += ret;
-  }
-
-  shutdown(sock, 1);
-  return OK;
+  QString reply;
+  return send(sock, data, reply);
 }
 
 //------------------------------------------------------------------------------
 
-static int readData(int sock, QString &data) {
-  int cnt = 0;
-  char buff[1024];
-  memset(buff, 0, sizeof(buff));
-
-#ifdef _WIN32
-  if ((cnt = recv(sock, buff, sizeof(buff), 0)) < 0) {
-    int err = WSAGetLastError();
-    // GESTIRE L'ERRORE SPECIFICO
-    return -1;
-  }
-#else
-  if ((cnt = read(sock, buff, sizeof(buff))) < 0) {
-    printf("socket read failure %d\n", errno);
-    perror("network server");
-    close(sock);
-    return -1;
-  }
-#endif
-
-  if (cnt == 0) return 0;
-
-  std::string aa(buff);
-  int x1 = aa.find("#$#THS01.00");
-  x1 += sizeof("#$#THS01.00") - 1;
-  int x2 = aa.find("#$#THE");
-
-  std::string ssize;
-  for (int i = x1; i < x2; ++i) ssize.push_back(buff[i]);
-
-  int size = std::stoi(ssize);
-
-  data = QString(buff + x2 + sizeof("#$#THE") - 1);
-  size -= data.size();
-
-  while (size > 0) {
-    memset(buff, 0, sizeof(buff));
-
-#ifdef _WIN32
-    if ((cnt = recv(sock, buff, sizeof(buff), 0)) < 0) {
-      int err = WSAGetLastError();
-      // GESTIRE L'ERRORE SPECIFICO
-      return -1;
-    }
-#else
-    if ((cnt = read(sock, buff, sizeof(buff))) < 0) {
-      printf("socket read failure %d\n", errno);
-      perror("network server");
-      close(sock);
-      return -1;
-    }
-#endif
-    else if (cnt == 0) {
-      break;  // break out of loop
-    } else if (cnt < (int)sizeof(buff)) {
-      data += QString(buff);
-      // break;  // break out of loop
-    } else {
-      data += QString(buff);
-    }
-
-    size -= cnt;
-  }
-
-  if (data.size() < size) return -1;
-
-  return 0;
-}
-
-#if 0
-
-int readData(int sock, string &data)
-{
-  int cnt = 0;
-  char buff[1024];
-
-  do
-  {
-    memset (buff,0,sizeof(buff));
-
-#ifdef _WIN32
-    if (( cnt = recv(sock, buff, sizeof(buff), 0)) < 0 )
-    {
-      int err = WSAGetLastError();
-      // GESTIRE L'ERRORE SPECIFICO
-      return -1;
-    }
-#else
-    if (( cnt = read (sock, buff, sizeof(buff))) < 0 )
-    {
-      printf("socket read failure %d\n", errno);
-      perror("network server");
-      close(sock);
-      return -1;
-    }
-#endif
-    else
-    if (cnt == 0)
-      break;  // break out of loop
-
-    data += string(buff);
-  }
-  while (cnt != 0);  // do loop condition
-
-  return 0;
-}
-
-#endif
-
-// #define PRIMA
-
-#ifdef PRIMA
-
-int readData(int sock, string &data) {
-  int cnt = 0;
-  char buff[1024];
-
-  do {
-    memset(buff, 0, sizeof(buff));
-
-#ifdef _WIN32
-    if ((cnt = recv(sock, buff, sizeof(buff), 0)) < 0) {
-      int err = WSAGetLastError();
-      // GESTIRE L'ERRORE SPECIFICO
-      return -1;
-    }
-#else
-    if ((cnt = read(sock, buff, sizeof(buff))) < 0) {
-      printf("socket read failure %d\n", errno);
-      perror("network server");
-      close(sock);
-      return -1;
-    }
-#endif
-    else if (cnt == 0) {
-      break;  // break out of loop
-    } else if (cnt < sizeof(buff)) {
-      data += string(buff);
-      // break;  // break out of loop
-    } else {
-      data += string(buff);
-    }
-  } while (cnt != 0);  // do loop condition
-
-  return 0;
-}
-
-#endif
-
-//------------------------------------------------------------------------------
-
+// The server speaks first: its nonce. The request answers it with a nonce of
+// the client's own, and a proof that binds the request to both. The reply is
+// read only when its proof, made over the same nonces, checks.
 int TTcpIpClient::send(int sock, const QString &data, QString &reply) {
-  if (data.size() > 0) {
-    int ret = send(sock, data);
-    if (ret == 0) ret = readData(sock, reply);
-    return ret;
-  }
+  reply.clear();
+  if (data.isEmpty()) return OK;
 
+  const QByteArray secret =
+      m_secret.isEmpty() ? TFarmAuth::processSecret() : m_secret;
+  if (!TFarmAuth::checkSecret(secret).isEmpty()) return SECRET_MISSING;
+
+  TFarmWire::setTimeouts(sock, TFarmWire::cHandshakeTimeoutMs,
+                         TFarmWire::cHandshakeTimeoutMs);
+
+  QByteArray serverNonce;
+  if (TFarmWire::readFrame(sock, TFarmAuth::cNonceLength, serverNonce) !=
+      TFarmWire::ReadStatus::Ok)
+    return RECEIVE_FAILED;
+  if (!TFarmAuth::isNonce(serverNonce)) return AUTHENTICATION_FAILED;
+
+  const QByteArray clientNonce = TFarmAuth::newNonce();
+  const QByteArray request     = data.toUtf8();
+  QByteArray payload           = clientNonce;
+  payload += TFarmAuth::proof(secret, TFarmAuth::Role::Request, serverNonce,
+                              clientNonce, request);
+  payload += request;
+  if (!TFarmWire::sendFrame(sock, payload)) return SEND_FAILED;
+
+  // The server may take as long as the request needs to answer
+  TFarmWire::setTimeouts(sock, 0, TFarmWire::cHandshakeTimeoutMs);
+
+  QByteArray frame;
+  if (TFarmWire::readFrame(sock, TFarmWire::cMaxReplySize, frame) !=
+          TFarmWire::ReadStatus::Ok ||
+      frame.size() < TFarmAuth::cProofLength)
+    return AUTHENTICATION_FAILED;
+
+  const QByteArray body     = frame.mid(TFarmAuth::cProofLength);
+  const QByteArray expected = TFarmAuth::proof(
+      secret, TFarmAuth::Role::Reply, serverNonce, clientNonce, body);
+  if (!TFarmAuth::sameProof(frame.left(TFarmAuth::cProofLength), expected))
+    return AUTHENTICATION_FAILED;
+
+  reply = QString::fromUtf8(body);
   return OK;
 }
-
-/*
-int TTcpIpClient::send(int sock, const std::string &data, string &reply)
-{
-  int ret = send(sock, data);
-  if (ret == 0)
-    ret = readData(sock, reply);
-  return ret;
-}
-*/

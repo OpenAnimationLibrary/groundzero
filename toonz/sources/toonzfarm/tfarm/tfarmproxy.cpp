@@ -18,13 +18,13 @@ QString TFarmProxy::sendToStub(const QString &data) {
 
   QString reply;
   ret = client.send(sock, data, reply);
-  if (ret != OK) {
-    client.disconnect(sock);
-    throw CantConnectToStub(m_hostName, m_addr, m_port);
-  }
-
   client.disconnect(sock);
-  return reply;
+
+  if (ret == OK) return reply;
+  if (ret == SECRET_MISSING || ret == AUTHENTICATION_FAILED)
+    throw FarmAuthenticationFailed(m_hostName, m_addr, m_port,
+                                   ret == SECRET_MISSING);
+  throw CantConnectToStub(m_hostName, m_addr, m_port);
 }
 
 //------------------------------------------------------------------------------
@@ -47,6 +47,24 @@ TString CantConnectToStub::getMessage() const {
   msg += m_hostName.toStdString();
   msg += " on port ";
   msg += std::to_string(m_port);
+
+  return ::to_wstring(msg);
+}
+
+//==============================================================================
+
+TString FarmAuthenticationFailed::getMessage() const {
+  std::string msg;
+  if (m_secretMissing)
+    msg = "No usable farm secret is set, so " + m_hostName.toStdString() +
+          " on port " + std::to_string(m_port) +
+          " was not contacted. The secret is the first line of "
+          "config/secret.txt in the farm root: at least 32 characters.";
+  else
+    msg = m_hostName.toStdString() + " on port " + std::to_string(m_port) +
+          " did not accept the farm secret, or its reply does not prove that "
+          "it knows it. Check that config/secret.txt in the farm root holds "
+          "the same secret on every farm machine.";
 
   return ::to_wstring(msg);
 }

@@ -1,5 +1,6 @@
 set(HEADERS
     ../include/service.h
+    ../../include/tfarmauth.h
     ../../include/tfarmcommand.h
     ../../include/tfarmcontroller.h
     ../include/tfarmexecutor.h
@@ -8,10 +9,12 @@ set(HEADERS
     ../../include/tfarmserver.h
     ../../include/tfarmtask.h
     ../include/tlog.h
+    ../include/tfarmwire.h
 )
 
 set(SOURCES
     service.cpp
+    tfarmauth.cpp
     tfarmcommand.cpp
     tfarmcontroller_c.cpp
     tfarmexecutor.cpp
@@ -19,6 +22,7 @@ set(SOURCES
     tfarmserver_c.cpp
     tfarmserverstub.cpp
     tfarmtask.cpp
+    tfarmwire.cpp
     tlog.cpp
     ttcpipclient.cpp
     ttcpipserver.cpp
