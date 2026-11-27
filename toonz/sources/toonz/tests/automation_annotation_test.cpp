@@ -497,6 +497,23 @@ void loadersRefuseOverlongLists(Context& context) {
   }
 }
 
+// A column file can carry a cell with frame number 0 or less; reading or
+// writing its text indexed before the level's list.
+void soundTextLevelHoldsNothingBeforeTheFirstFrame() {
+  TXshSoundTextLevelP level = new TXshSoundTextLevel(L"texts");
+  level->setFrameText(0, "first");
+  level->setFrameText(-1, "before");
+  require(level->getFrameText(-1).isEmpty() &&
+              level->getFrameText(-7).isEmpty(),
+          "text was read before the first frame");
+  require(level->getFrameText(0) == "first",
+          "a write before the first frame changed the first text");
+  TXshSoundTextLevelP empty = new TXshSoundTextLevel(L"empty");
+  empty->setFrameText(-1, "before");
+  require(empty->getFrameText(0).isEmpty() && empty->getFrameText(-1).isEmpty(),
+          "a write before the first frame made text");
+}
+
 void annotationColumnsAreMadeReadAndDeleted(Context& context) {
   Fixture fixture(context);
   const QJsonObject made = result(
@@ -601,6 +618,7 @@ void runAutomationAnnotationTests(Context& context) {
   storyboardPanelsBelongToTheirSheet(context);
   annotationColumnsAreMadeReadAndDeleted(context);
   loadersRefuseOverlongLists(context);
+  soundTextLevelHoldsNothingBeforeTheFirstFrame();
   editorHtmlOutsideTheModelReadsAsPlainText();
   noteTextIsWrittenByTheWorker(context);
   handlesLimitsAndNoOps(context);
