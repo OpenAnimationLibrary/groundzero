@@ -1147,6 +1147,37 @@ const QString kPlaceholder     = QStringLiteral("\x1e");
 const QString kLinkPlaceholder = QStringLiteral("\x1elink:");
 }  // namespace
 
+namespace {
+
+// The FX Schematic gives a node that has no position one whenever it
+// rebuilds, which the editor's own notifications make it do inside a live edit
+// (M29). That placement is the editor's view of the graph, not an edit of it:
+// a node already placed that moves, and a placement beside another change,
+// still count.
+bool placedBySchematic(const QJsonObject& item) {
+  if (item.value("kind") != "node" || item.value("change") != "changed")
+    return false;
+  return item.value("before").toObject().value("position").isNull() &&
+         !item.value("after").toObject().value("position").isNull();
+}
+
+// The entry without the schematic's placement; false when nothing else of the
+// node changed.
+bool withoutPlacement(QJsonObject& item) {
+  if (!placedBySchematic(item)) return true;
+  QJsonArray kept;
+  for (const QJsonValue& aspect : item.value("aspects").toArray())
+    if (aspect.toString() != "position") kept.append(aspect);
+  if (kept.isEmpty()) return false;
+  QJsonObject after = item.value("after").toObject();
+  after["position"] = QJsonValue();
+  item["after"]     = after;
+  item["aspects"]   = kept;
+  return true;
+}
+
+}  // namespace
+
 struct FxGraphChange::Impl final {
   TXsheet* sheet = nullptr;
   FxGraphJournal journal;
@@ -1227,6 +1258,7 @@ QJsonObject FxGraphChange::delta(const QString& tool, const QJsonObject& params,
                                           currentState(impl.journal, key)),
                                     name)
                            .toObject();
+    if (!withoutPlacement(item)) continue;
     item.insert("cause",
                 cause(tool, requested, impl.namedKey(key, name), item));
     entries.append(item);

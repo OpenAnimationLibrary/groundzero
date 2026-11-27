@@ -144,5 +144,8 @@ struct FxGesture final {
 std::vector<FxGesture> fxGestures();
 // Closes the floating panels the gestures opened.
 void closeFxGesturePanels();
+// Opens the FX Schematic on the FX graph without notifying the sheet: it
+// places the nodes it has no position for only when a notification reaches it.
+void showFxSchematic();
 
 }  // namespace LiveSheetTest

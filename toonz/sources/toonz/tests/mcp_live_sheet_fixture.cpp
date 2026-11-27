@@ -509,6 +509,13 @@ std::vector<FxGesture> fxGestures() {
           {"function_sheet_drag", "function_editor_drag", pressFunctionSheet}};
 }
 
+void showFxSchematic() {
+  auto* viewer = qobject_cast<SchematicViewer*>(
+      shown("SchematicViewer", MI_OpenSchematic));
+  require(viewer, "The schematic viewer is not the editor's");
+  viewer->setStageSchematicViewed(false);
+}
+
 void closeFxGesturePanels() {
   QWidget* main = TApp::instance()->getMainWindow();
   if (auto* viewer =

@@ -32,6 +32,7 @@
 #include "tdoubleparam.h"
 #include "tests/mcp_live_sheet_fixture.h"
 #include "tfx.h"
+#include "tfxattributes.h"
 #include "tparamcontainer.h"
 #include "tundo.h"
 #include "tzeraryfx.h"
@@ -1064,6 +1065,32 @@ QJsonValue refusedWhileHeld(const LiveSheetTest::FxGesture& gesture,
   return reasons;
 }
 
+// M29: with the FX Schematic shown, an effect that has no schematic position
+// yet is placed by the schematic when the edit's own notification reaches it,
+// inside the commit. Every live FX write still succeeds beside such a node,
+// as one history entry: the placement is not a change outside the edit.
+QJsonObject schematicPlacementIsNotOutsideChange() {
+  QJsonObject tools;
+  LiveSheetTest::showFxSchematic();
+  for (const Case& entry : onePerTool()) {
+    progress("unplaced " + entry.method);
+    buildFixture(entry.extra);
+    const TPointD placed = findFx(L"Blur")->getAttributes()->getDagNodePos();
+    require(placed == TConst::nowhere,
+            entry.method + ": the fixture's Blur is placed before the edit");
+    Session session;
+    const QJsonObject params = session.params(entry.fields(session));
+    const History start      = history();
+    const QJsonObject result = session.run(entry.method, params);
+    requireOneEntry(result, start, entry.method + " beside unplaced nodes");
+    tools[entry.method] =
+        result.value("history").toObject().value("entries_added");
+  }
+  LiveSheetTest::closeFxGesturePanels();
+  TApp::instance()->getCurrentFx()->setFx(nullptr);
+  return {{"case", "schematic_placement"}, {"tools", tools}};
+}
+
 // R-O3, D-LF-16: every live FX write waits for a schematic node or link
 // drag, an FX Settings slider and a function spreadsheet press, changing
 // nothing while the person holds one.
@@ -1179,7 +1206,8 @@ QJsonObject run() {
         silentRefusal, secondRouteThrows, faultedGeneratorIsRestored,
         faultedOutputIsRestored, agentUndo, sceneSwitch, targetDeleted,
         outputRefusals, typesNotLive, generatorUnlink,
-        generatorKeepsEmptyColumn, keyIgnoresPreferences, busyGestures}) {
+        generatorKeepsEmptyColumn, keyIgnoresPreferences,
+        schematicPlacementIsNotOutsideChange, busyGestures}) {
     progress(QString("proof %1").arg(++index));
     proofs.append(proof());
   }
