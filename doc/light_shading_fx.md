@@ -1,8 +1,8 @@
 # Light Shading FX
 
-`Light Shading` (`lightShadingFx`, `stdfx/lightshadingfx.cpp`) is the first
-version of the Harmony-style Light Shading, Volume, Glue and Shine nodes
-(item B6 in `doc/master_plan.md`). It sits next to Tone / Highlight in the
+`Light Shading` (`lightShadingFx`, `stdfx/lightshadingfx.cpp`) shades a drawing
+with a radial or directional light, with a Matte port to limit the shading
+(Glue) and a highlight band (Shine). It sits next to Tone / Highlight in the
 Light category and works on the same principle: it only changes the colour of
 the Source and keeps its alpha, so the shading never leaves the drawing.
 
@@ -55,5 +55,5 @@ the box blur are plain functions in `stdfx/lightshading.h`, tested by
 
 ## Compatibility
 
-A new FX with new parameters. Scenes that do not use it save and render as
-before. A scene that uses it cannot be opened with builds that lack the FX.
+Scenes that do not use the FX are not affected. A scene that uses it cannot be
+opened with builds that lack the FX.
