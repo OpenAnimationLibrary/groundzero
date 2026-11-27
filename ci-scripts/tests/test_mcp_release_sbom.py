@@ -385,6 +385,26 @@ class MacosTests(MacosFixture):
         self.assertNotIn("LICENSE.GPLv3", documents.notices)
         self.assertNotIn("LICENSE.QT-LICENSE-AGREEMENT", documents.notices)
 
+    def test_a_qt_module_under_the_gpl_is_listed_apart_from_the_lgpl_ones(self) -> None:
+        """Qt Virtual Keyboard is GPL v3 or commercial only, so it is not part of qt@5's LGPL."""
+        name = "virtualkeyboard/libqtvirtualkeyboard_pinyin.dylib"
+        image(self.qt / "plugins" / name, "vk")
+        image(self.app / "Contents" / "PlugIns" / name, "vk")
+        documents = self.generate()
+        by_name = {c["name"]: c for c in documents.sbom["components"]}
+        self.assertEqual(by_name["qt@5"]["licenses"], [{"license": {"id": "LGPL-3.0-only"}}])
+        part = by_name["qt@5 (Qt Virtual Keyboard)"]
+        self.assertEqual(part["licenses"], [{"license": {"id": "GPL-3.0-only"}}])
+        self.assertEqual(
+            [o["location"] for o in part["evidence"]["occurrences"]],
+            [f"Contents/PlugIns/{name}"],
+        )
+        self.assertNotIn(
+            f"Contents/PlugIns/{name}",
+            [o["location"] for o in by_name["qt@5"]["evidence"]["occurrences"]],
+        )
+        self.assertIn("--- LICENSE.GPLv3 ---", documents.notices)
+
     def test_a_copy_with_another_uuid_is_not_taken_for_the_origin(self) -> None:
         """Qt 5 and Qt 6 both have QtCore.framework; the UUID tells them apart."""
         qt6 = self.keg("qtbase", "6.11.1", "LGPL-3.0-only", {"LICENSE": "qt6\n"})
@@ -580,6 +600,10 @@ class TableTests(unittest.TestCase):
         for expression, names in libraries.KEG_OVERRIDES.values():
             self.assertIsNone(components.license_problem(expression))
             self.assertTrue(names)
+        for parts in libraries.KEG_PARTS.values():
+            for _fragment, _label, expression, names in parts:
+                self.assertIsNone(components.license_problem(expression))
+                self.assertTrue(names)
 
     def test_the_fallback_text_is_a_text_the_repository_keeps(self) -> None:
         found = components.fallback_text("LGPL-2.1-or-later")

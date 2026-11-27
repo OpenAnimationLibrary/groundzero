@@ -59,6 +59,12 @@ OWN_LIBRARIES = (
 KEG_OVERRIDES = {
     "qt@5": ("LGPL-3.0-only", ("LICENSE.LGPLv3",)),
 }
+# Files of a keg that are under another licence than the rest of it become a component of their
+# own: (path fragment, label, SPDX expression, licence files of the keg). Qt Virtual Keyboard
+# is offered under the GPL v3 or a commercial licence only, never the LGPL.
+KEG_PARTS = {
+    "qt@5": (("virtualkeyboard", "Qt Virtual Keyboard", "GPL-3.0-only", ("LICENSE.GPLv3",)),),
+}
 QT_PLUGIN_FOLDERS = (
     "audio",
     "bearer",
@@ -442,6 +448,9 @@ def application_component(version: str, files: Iterable[str], problems: Problems
 # --- macOS ----------------------------------------------------------------------------------
 
 
+Part = tuple[str, str, tuple[str, ...]]
+
+
 @dataclass(frozen=True)
 class Keg:
     """A Homebrew keg: Cellar/<formula>/<version>."""
@@ -489,13 +498,32 @@ def keg_record(keg: Keg) -> dict[str, str]:
     }
 
 
-def keg_component(keg: Keg, files: list[str], problems: Problems) -> Component:
-    """Make the component of one Homebrew keg from what Homebrew recorded for it.
+def keg_part(formula: str, relative: str) -> Part | None:
+    """Return (label, licence, licence files) of the KEG_PARTS entry a file falls under, or None.
+
+    Args:
+        formula: The keg's formula.
+        relative: The file's path in the archive.
+    """
+    for fragment, label, expression, names in KEG_PARTS.get(formula, ()):
+        if fragment in relative.lower():
+            return label, expression, names
+    return None
+
+
+def keg_component(
+    keg: Keg,
+    files: list[str],
+    problems: Problems,
+    part: Part | None = None,
+) -> Component:
+    """Make the component of one Homebrew keg, or of one licence part of it.
 
     Args:
         keg: The keg.
         files: The archive files copied from it.
         problems: Where an unreadable record is noted.
+        part: (label, licence, licence files) of a KEG_PARTS entry, for the files it covers.
     """
     try:
         record = keg_record(keg)
@@ -503,13 +531,16 @@ def keg_component(keg: Keg, files: list[str], problems: Problems) -> Component:
         problems.add(str(error))
         record = {"license": "", "source": "", "sha256": ""}
     expression, names = KEG_OVERRIDES.get(keg.formula, (record["license"], ()))
-    chosen = [keg.path / name for name in names] or license_files(keg.path)
+    name = keg.formula
+    if part:
+        name, (expression, names) = f"{keg.formula} ({part[0]})", part[1:]
+    chosen = [keg.path / n for n in names] or license_files(keg.path)
     texts = load_texts([p for p in chosen if p.is_file()])
     if not texts and (found := fallback_text(expression)):
         texts = (found,)
     hashes = (("SHA-256", record["sha256"]),) if record["sha256"] else ()
     return Component(
-        name=keg.formula,
+        name=name,
         version=keg.version,
         license=expression,
         source=record["source"],
@@ -578,7 +609,7 @@ def macos_scan(
     libraries, plugins = library_candidates(library_roots)
     contents = application / "Contents"
     scan = Scan()
-    kegs: dict[Keg, list[str]] = {}
+    groups: dict[tuple[Keg, Part | None], list[str]] = {}
     for path in sorted(contents.rglob("*")):
         if not is_macho(path):
             continue
@@ -597,10 +628,11 @@ def macos_scan(
                     "the Homebrew opt folders. Fix: pass its folder with --library-root"
                 )
             else:
-                kegs.setdefault(keg, []).append(relative)
+                groups.setdefault((keg, keg_part(keg.formula, relative)), []).append(relative)
         else:
             problems.add(f"{relative}: a Mach-O file in a place the bill of materials omits")
-    scan.components.extend(keg_component(keg, files, problems) for keg, files in kegs.items())
+    for (keg, part), files in groups.items():
+        scan.components.append(keg_component(keg, files, problems, part))
     scan.components.extend(static_components("macos", build_tree, problems))
     return scan
 
