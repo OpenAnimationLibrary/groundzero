@@ -852,7 +852,8 @@ bool TVectorImage::Imp::fillRegionsInLasso(const TRegion &lasso,
                                            bool onlyUnfilled) {
   bool hitSome = false;
   if (regionInCurrentGroup(*region) &&
-      (!onlyUnfilled || region->getStyle() == 0) && lasso.contains(*region)) {
+      (!onlyUnfilled || region->getStyle() == 0) &&
+      lasso.contains(*region, true)) {
     region->setStyle(newStyleId);
     hitSome = true;
   }

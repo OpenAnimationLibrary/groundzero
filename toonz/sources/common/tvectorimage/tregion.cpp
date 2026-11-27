@@ -13,6 +13,7 @@
 #include "tcg/poly_ops.h"
 
 // STD includes
+#include <algorithm>
 #include <set>
 
 // DEFINE_CLASS_CODE(TEdge, 40)
@@ -97,7 +98,7 @@ public:
   }
 
   bool contains(const TPointD &p) const;
-  bool contains(const TRegion::Imp &p) const;
+  bool contains(const TRegion::Imp &p, bool mayIntersect) const;
 
   // this function returns true only if p is contained in the region, taking
   // into account holes in it.
@@ -111,6 +112,7 @@ public:
   void computeScanlineIntersections(double y,
                                     std::vector<double> &intersections) const;
   bool thereAreintersections(const TStroke &s) const;
+  bool boundariesCross(const TRegion::Imp &r) const;
 
   int leftScanlineIntersections(const TPointD &p, double(TPointD::*h),
                                 double(TPointD::*v)) const;
@@ -461,8 +463,8 @@ void TRegion::checkRegion() { m_imp->checkRegion(); }
 #endif
 //-----------------------------------------------------------------------------
 
-bool TRegion::contains(const TRegion &r) const {
-  return m_imp->contains(*r.m_imp);
+bool TRegion::contains(const TRegion &r, bool mayIntersect) const {
+  return m_imp->contains(*r.m_imp, mayIntersect);
 }
 
 //-----------------------------------------------------------------------------
@@ -1012,8 +1014,38 @@ bool TRegion::contains(const TEdge &e) const {
 // Una regione contiene un'altra se  non hanno strokes in comune e un qualsiasi
 // punto
 // della seconda e' contenuto nella prima.
+// One point decides only for regions that never cross, as those of one
+// drawing. With mayIntersect (a lasso, for example) a crossing of the two
+// boundaries rules containment out.
 
-bool TRegion::Imp::contains(const TRegion::Imp &r) const {
+namespace {
+
+// Whether the parameter w of a stroke lies strictly inside the edge. A
+// crossing at an end of the edge is the edge touching the other region, not
+// cutting through it.
+bool insideEdge(const TEdge &edge, double w) {
+  const double margin = 1e-6;
+  return w > std::min(edge.m_w0, edge.m_w1) + margin &&
+         w < std::max(edge.m_w0, edge.m_w1) - margin;
+}
+
+}  // namespace
+
+bool TRegion::Imp::boundariesCross(const TRegion::Imp &r) const {
+  for (UINT i = 0; i < m_edge.size(); i++)
+    for (UINT j = 0; j < r.m_edge.size(); j++) {
+      std::vector<DoublePair> crossings;
+      if (!intersect(m_edge[i]->m_s, r.m_edge[j]->m_s, crossings, true))
+        continue;
+      for (const DoublePair &crossing : crossings)
+        if (insideEdge(*m_edge[i], crossing.first) &&
+            insideEdge(*r.m_edge[j], crossing.second))
+          return true;
+    }
+  return false;
+}
+
+bool TRegion::Imp::contains(const TRegion::Imp &r, bool mayIntersect) const {
   if (!getBBox().contains(r.getBBox())) return false;
 
   for (UINT i = 0; i < r.m_edge.size(); i++)
@@ -1034,7 +1066,8 @@ for ( i=0; i<r.m_edge.size(); i++)
   }
 */
   TEdge *e = r.m_edge[0];
-  return contains(e->m_s->getThickPoint((e->m_w0 + e->m_w1) / 2.0));
+  if (!contains(e->m_s->getThickPoint((e->m_w0 + e->m_w1) / 2.0))) return false;
+  return !mayIntersect || !boundariesCross(r);
 }
 
 //-----------------------------------------------------------------------------

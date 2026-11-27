@@ -95,6 +95,51 @@ TStroke* square(double x, double y, double size) {
   return result;
 }
 
+// A closed square of side `size` at (x, y) that starts in the middle of its
+// bottom side, so the middle of its only edge is the middle of its top side.
+TStroke* squareFromSideMiddle(double x, double y, double size) {
+  const double half = size / 2;
+  auto* result      = new TStroke(std::vector<TThickPoint>{{x + half, y, 1},
+                                                      {x + size * 0.75, y, 1},
+                                                      {x + size, y, 1},
+                                                      {x + size, y + half, 1},
+                                                      {x + size, y + size, 1},
+                                                      {x + half, y + size, 1},
+                                                      {x, y + size, 1},
+                                                      {x, y + half, 1},
+                                                      {x, y, 1},
+                                                      {x + size * 0.25, y, 1},
+                                                      {x + half, y, 1}});
+  result->setSelfLoop(true);
+  result->setStyle(1);
+  return result;
+}
+
+// A closed polygon through `corners`, the lasso of the polygon fill.
+TStroke* polygon(const std::vector<TPointD>& corners) {
+  std::vector<TThickPoint> points;
+  for (size_t index = 0; index < corners.size(); ++index) {
+    const TPointD& a = corners[index];
+    const TPointD& b = corners[(index + 1) % corners.size()];
+    points.emplace_back(a.x, a.y, 1);
+    points.emplace_back((a.x + b.x) / 2, (a.y + b.y) / 2, 1);
+  }
+  points.emplace_back(corners[0].x, corners[0].y, 1);
+  auto* result = new TStroke(points);
+  result->setSelfLoop(true);
+  result->setStyle(1);
+  return result;
+}
+
+// A diamond around (50, 50): it holds the points whose distances to the centre
+// add up to at most `reach`.
+TStroke* diamond(double reach) {
+  return polygon({{50, 50 - reach},
+                  {50 + reach, 50},
+                  {50, 50 + reach},
+                  {50 - reach, 50}});
+}
+
 void collectStyles(const TRegion* region, std::vector<int>& styles) {
   styles.push_back(region->getStyle());
   for (UINT index = 0; index < region->getSubregionCount(); ++index)
@@ -164,6 +209,69 @@ void lassoKeepsPaintedNestedRegions() {
           "an unpainted-only lasso fill painted over a painted nested region");
 }
 
+// The one region of a drawing made of `stroke`.
+TVectorImageP drawingOf(TStroke* stroke) {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(stroke);
+  image->findRegions();
+  require(image->getRegionCount() == 1, "the stroke must make one region");
+  return image;
+}
+
+// Regions of two drawings, as a lasso and the drawing it is dropped on, are
+// not one planar arrangement: the lasso can cut through a region and still
+// hold the point that decided containment (BUGS.md M39). The square's first
+// edge is the whole loop, its middle the middle of the top side, which a
+// diamond of reach 80 holds although it cuts off all four corners.
+void lassoThatCutsARegionDoesNotHoldIt() {
+  TVectorImageP cut    = drawingOf(diamond(80));
+  TVectorImageP around = drawingOf(diamond(120));
+  TVectorImageP target = drawingOf(squareFromSideMiddle(0, 0, 100));
+  const TRegion* region = target->getRegion(0);
+  require(cut->getRegion(0)->contains(*region),
+          "the one-point test must still hold the square: it is the test of "
+          "regions of one drawing");
+  require(!cut->getRegion(0)->contains(*region, true),
+          "a diamond that cuts off the corners holds the square");
+  require(around->getRegion(0)->contains(*region, true),
+          "a diamond around the square does not hold it");
+}
+
+// The same lasso, through the fill: the cut region stays unpainted, the one
+// the lasso holds is painted.
+void lassoFillSkipsACutRegion() {
+  TVectorImageP image = drawingOf(squareFromSideMiddle(0, 0, 100));
+  std::unique_ptr<TStroke> cut(diamond(80));
+  require(!image->selectFill(TRectD(), cut.get(), 7, false, true, false),
+          "a lasso that cuts off the corners painted the square");
+  require(regionStyles(image) == (std::vector<int>{0}),
+          "a lasso that cuts off the corners changed a style");
+  std::unique_ptr<TStroke> around(diamond(120));
+  require(image->selectFill(TRectD(), around.get(), 7, false, true, false),
+          "a lasso around the square hit nothing");
+  require(regionStyles(image) == (std::vector<int>{7}),
+          "a lasso around the square did not paint it");
+}
+
+// Regions of one drawing never cross, so asking for the crossing test does
+// not change what a ring holds: the hole and the island are inside it, the
+// island is not around the ring.
+void crossingTestKeepsNestedRegions() {
+  TVectorImageP image = ringWithIsland();
+  const TRegion* ring = image->getRegion(0);
+  const TRegion* hole = ring->getSubregion(0);
+  const TRegion* island = hole->getSubregion(0);
+  for (bool mayIntersect : {false, true}) {
+    require(ring->contains(*hole, mayIntersect) &&
+                ring->contains(*island, mayIntersect) &&
+                hole->contains(*island, mayIntersect),
+            "a region does not hold what is nested in it");
+    require(!island->contains(*ring, mayIntersect) &&
+                !hole->contains(*ring, mayIntersect),
+            "a nested region holds the region around it");
+  }
+}
+
 void run(const char* name, void (*test)()) {
   try {
     test();
@@ -181,10 +289,13 @@ int main() {
     run("lassoFillsNestedRegions", lassoFillsNestedRegions);
     run("lassoReachesANestedRegionAlone", lassoReachesANestedRegionAlone);
     run("lassoKeepsPaintedNestedRegions", lassoKeepsPaintedNestedRegions);
+    run("lassoThatCutsARegionDoesNotHoldIt", lassoThatCutsARegionDoesNotHoldIt);
+    run("lassoFillSkipsACutRegion", lassoFillSkipsACutRegion);
+    run("crossingTestKeepsNestedRegions", crossingTestKeepsNestedRegions);
   } catch (const std::exception& error) {
     std::cerr << "vectorimage-test: " << error.what() << std::endl;
     return 1;
   }
-  std::cout << "vectorimage-test: group moves, lasso fills PASS" << std::endl;
+  std::cout << "vectorimage-test: group moves, lasso fills, region containment PASS" << std::endl;
   return 0;
 }
