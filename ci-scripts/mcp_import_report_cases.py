@@ -100,7 +100,8 @@ def _expected(alphas: list[int]) -> list[tuple[int, ...]]:
 
 @acceptance_case
 def indexed_source_palette_mapping(case: NativeAcceptance) -> None:
-    """Report the format and palette expansion of indexed PNG and BMP sources.
+    """Report the format and palette expansion of indexed PNG and BMP sources, and read back
+    the pixels of both: a BMP's palette colours reach the drawing, not a grey of their red.
 
     Args:
         case: A fresh native worker acceptance fixture.
@@ -131,8 +132,8 @@ def indexed_source_palette_mapping(case: NativeAcceptance) -> None:
         row["palette_mapping"],
         {"kind": "expanded_to_rgba8", "entries": 4, "transparent_entries": 0},
     )
-    # The pixels of a palette BMP are not checked: its helper decode loses the colours
-    # (BUGS.md M33), which this report does not hide: the source is still indexed8.
+    # A BMP palette has no alpha: every entry is opaque, with the colours of the table.
+    case.assertEqual(_pixels(case, document, bmp["level"]["level_id"]), _expected([]))
     provenance = case.success(
         "intake.provenance", {"document_id": document, "level_id": png["level"]["level_id"]}
     )
