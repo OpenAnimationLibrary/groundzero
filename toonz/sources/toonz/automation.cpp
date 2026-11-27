@@ -893,6 +893,16 @@ void injectChildFault(const QString& fault) {
   if (fault == "crash") std::abort();
   if (fault == "hang")
     for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
+  if (fault == "flood") {
+    // 64 MiB on the standard output, past every child output bound, then
+    // wait: a missing bound shows as a timeout instead of an endless stream.
+    const std::string block(1024 * 1024, 'x');
+    for (int index = 0; index < 64; ++index) {
+      std::fwrite(block.data(), 1, block.size(), stdout);
+      std::fflush(stdout);
+    }
+    for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
+  }
   if (fault != "memory") return;
   // 4 GiB, past every child memory bound, then wait: a missing bound shows as
   // a timeout instead of exhausting the machine.

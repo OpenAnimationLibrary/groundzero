@@ -367,7 +367,8 @@ std::unique_ptr<ToonzScene> createRenderSnapshot(
 void validateAutomationScene(ToonzScene& scene);
 
 #ifdef BUILD_UI_PORT_TESTS
-// Test-only: crash, hang or grow memory in a child process (empty: nothing).
+// Test-only: crash, hang, flood the output or grow memory in a child process
+// (empty: nothing).
 void injectChildFault(const QString& fault);
 void runAutomationFxTests(Context& context);
 void runAutomationFxAuthoringTests(Context& context);

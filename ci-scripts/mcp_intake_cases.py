@@ -674,6 +674,34 @@ def intake_helper_crash_fails_the_job_and_leaves_nothing(case: NativeAcceptance)
     case.assertEqual(_left_behind(case), before)
 
 
+@acceptance_case(worker_only="needs --test-child-fault flood, which the adapter never passes")
+def intake_decoder_output_past_its_bound_fails_the_job(case: NativeAcceptance) -> None:
+    """A contained decoder that writes without end is killed at the output bound (W7B-1).
+
+    The fault writes 64 MiB and then waits. An unbounded supervisor would let it run to the
+    10 s deadline and name `decoder_timeout`; the bound ends it first and names
+    `decoder_crashed`, like every other helper's output overrun, leaving nothing behind.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    from mcp_failure_cases import _fault_worker
+
+    _fault_worker(case, "decoder-flood", "--test-child-fault", "flood")
+    document = case.create("Flood")
+    source = case.inputs / "flood"
+    source.mkdir()
+    (source / "scan.tif").write_bytes(fixtures.tiff())
+    before = _left_behind(case)
+    selection = _source(source, file_names=["scan.tif"])
+    started = _import(case, document, **selection, name="Flood", dpi_policy="value", dpi=72)
+    final = case.wait_job(started["job"]["job_id"])
+    case.assertEqual((final["status"], final["failure"]["code"]), ("failed", "invalid_asset"))
+    case.assertIn("decoder_crashed", final["failure"]["message"])
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["levels"], [])
+    case.assertEqual(_left_behind(case), before)
+
+
 @acceptance_case(worker_only="needs a crash fault and a second worker on the same workspace")
 def intake_retry_after_a_lost_worker_never_duplicates(case: NativeAcceptance) -> None:
     """PRD-06 #4 across workers: a retried import never makes a second set of copies.

@@ -81,10 +81,10 @@ QVector<HelperPolicy> registeredPolicies() {
       parse,
       selfHelper(GraphicsProbe, "parse_helper", true, GraphicsProbeDeadlineMs,
                  SharedParseMemoryBytes, 8 * MiB),
-      // The decoder's reply is one line beside the PNG it writes; its
-      // supervisor does not bound the output (BUGS.md, w7-base).
+      // The decoder's reply is one line beside the PNG it writes; the
+      // supervisor kills it past this bound like the other helpers.
       selfHelper(ImageDecode, "parse_helper", false, SharedParseDeadlineMs,
-                 SharedParseMemoryBytes, -1),
+                 SharedParseMemoryBytes, 1 * MiB),
       host,
       // The exporter renders raster drawings with the native level writers,
       // never through OpenGL; the reply is one line.
