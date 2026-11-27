@@ -496,6 +496,10 @@ void ToonzScene::loadResources(bool withProgressDialog) {
 
 //-----------------------------------------------------------------------------
 
+VersionNumber ToonzScene::currentVersionNumber() { return l_currentVersion; }
+
+//-----------------------------------------------------------------------------
+
 void ToonzScene::loadTnzFile(const TFilePath &fp) {
   bool reading22 = false;
   m_unrecognizedSceneTags.clear();

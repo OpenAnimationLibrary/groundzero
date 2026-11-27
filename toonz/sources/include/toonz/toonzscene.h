@@ -307,6 +307,9 @@ If \b scene is in +scenes/name.tnz return name,
   void setVersionNumber(VersionNumber version) { m_versionNumber = version; }
   VersionNumber getVersionNumber() { return m_versionNumber; }
 
+  //! The version every scene file saved by this build is stamped with.
+  static VersionNumber currentVersionNumber();
+
   // if the path is codable with $scenefolder alias, replace it and return true
   bool codeFilePathWithSceneFolder(TFilePath &path) const;
 
