@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// A palette BMP opens with the colours of its palette. The image reader loaded
-// every palette BMP as a greymap taken from the red channel of the palette's
-// colours, so a red, green, blue, white palette opened as grey levels that
-// kept only the red of each entry. A BMP whose palette is grey still opens as
-// a greymap.
+// A palette BMP (1, 4 or 8 bits per pixel) opens with the colours of its
+// palette. The image reader loaded every palette BMP as a greymap taken from
+// the red channel of the palette's colours, so a red, green, blue, white
+// palette opened as grey levels that kept only the red of each entry. A BMP
+// whose palette is grey still opens as a greymap. A 4-bit BMP also read one
+// byte per pixel, so every row after the first was shifted.
 //
 // The test writes palette BMPs byte by byte, opens them with the native image
 // reader and compares every pixel with the palette entry its index names.
@@ -141,6 +142,13 @@ void colourPaletteOpensWithItsColours(const QString& directory,
     }
 }
 
+std::vector<TPixel32> sixteenColours() {
+  std::vector<TPixel32> table;
+  for (int i = 0; i < 16; ++i)
+    table.push_back(TPixel32(i * 16, 255 - i * 9, (i * 53) % 256, 255));
+  return table;
+}
+
 void eightBitPaletteWithItsEntriesOnly(const QString& directory) {
   PaletteBmp bmp;
   bmp.bitCount = 8;
@@ -158,6 +166,17 @@ void eightBitPaletteWithAFullTable(const QString& directory) {
   // A width of 3 leaves one byte of padding in every row.
   bmp.rows = {{0, 17, 255}, {128, 1, 99}, {254, 3, 200}};
   colourPaletteOpensWithItsColours(directory, "full256.bmp", bmp);
+}
+
+void fourBitPalette(const QString& directory) {
+  PaletteBmp bmp;
+  bmp.bitCount = 4;
+  bmp.table    = sixteenColours();
+  // A width of 5 leaves one byte of padding in every row.
+  bmp.rows = {{0, 1, 2, 3, 4}, {15, 14, 13, 12, 11}, {5, 5, 9, 9, 0}};
+  colourPaletteOpensWithItsColours(directory, "four.bmp", bmp);
+  bmp.rows = {{0, 1, 2, 3, 4, 5, 6, 7}, {8, 9, 10, 11, 12, 13, 14, 15}};
+  colourPaletteOpensWithItsColours(directory, "four8.bmp", bmp);
 }
 
 void oneBitPaletteWithColour(const QString& directory) {
@@ -206,6 +225,7 @@ int main(int argc, char* argv[]) {
     initImageIo();
     eightBitPaletteWithItsEntriesOnly(storage.path());
     eightBitPaletteWithAFullTable(storage.path());
+    fourBitPalette(storage.path());
     oneBitPaletteWithColour(storage.path());
     greyPaletteStillOpensAsAGreymap(storage.path());
   } catch (const std::exception& error) {

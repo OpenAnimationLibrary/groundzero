@@ -411,29 +411,19 @@ pix[j] = m_cmap[(value>>(7-j))&1];
 
 int BmpReader::read4Line(char *buffer, int x0, int x1, int shrink) {
   TPixel32 *pix = (TPixel32 *)buffer;
-  pix += 2 * x0;
-  if (x0 > 0) skipBytes(x0 / 2);
-  TPixel32 *endPix = pix + x1 - x0 + 1;
 
-  int value;
-  while (pix + 2 <= endPix) {
-    value  = getc(m_chan);
-    pix[0] = m_cmap[value & 0xF];
-    pix[1] = m_cmap[(value >> 4) & 0xF];
-    // pix+=2*shrink;
-    pix++;
-    // if(pix+2<=endPix && shrink>1) skipBytes(shrink-1);
-  }
-  if (pix < endPix) {
-    value  = getc(m_chan);
-    pix[0] = m_cmap[value & 0xF];
-  }
-  if ((m_info.m_lx - x1) / 2 > 0) {
-    skipBytes((m_info.m_lx - x1) / 2);
+  // A byte holds two pixels, the first in its high nibble.
+  const int firstByte = x0 / 2;
+  const int lastByte  = x1 / 2;
+  skipBytes(firstByte);
+  for (int byte = firstByte; byte <= lastByte; ++byte) {
+    const int value = getc(m_chan);
+    if (2 * byte >= x0) pix[2 * byte] = m_cmap[(value >> 4) & 0xF];
+    if (2 * byte + 1 <= x1) pix[2 * byte + 1] = m_cmap[value & 0xF];
   }
 
-  int bytes = (m_info.m_lx + 1) / 2;
-  if (m_lineSize - bytes) skipBytes(m_lineSize - bytes);
+  // The rest of the row, with its padding to a multiple of four bytes
+  skipBytes(m_lineSize - (lastByte + 1));
   return 0;
 }
 
