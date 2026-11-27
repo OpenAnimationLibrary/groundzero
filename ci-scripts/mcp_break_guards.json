@@ -11442,5 +11442,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "library-recovery-never-retired",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "    retireSettledRecovery(context, journal->takeCompacted());\n",
+  "replace": "    (void)journal;\n",
+  "why": "A Library write retires the recovery folders of earlier writes whose receipts the journal compacted; without it every delete leaves a folder for good (425 in one lane of the 3 h soak).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_recovery_of_settled_writes_is_retired"
+    ]
+   }
+  ]
  }
 ]
