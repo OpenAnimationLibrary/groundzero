@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "tiio_bmp.h"
@@ -41,12 +42,31 @@ typedef struct {
 
 } BMP_HEADER;
 
-const int BMP_WIN_SIZE = 40;
-const int BMP_OS2_SIZE = 64;
+// Sizes of the bitmap info header: the OS/2 1.x core header, and the Windows
+// header with its larger forms (the 52 and 56 byte ones, V4 and V5), and the
+// OS/2 2.x one. Each larger one begins with the 40 bytes of the Windows one.
+const int BMP_CORE_SIZE = 12;
+const int BMP_WIN_SIZE  = 40;
+const int BMP_OS2_SIZE  = 64;
 
-const int BMP_BI_RGB  = 0;
-const int BMP_BI_RLE8 = 1;
-const int BMP_BI_RLE4 = 2;
+const int BMP_BI_RGB       = 0;
+const int BMP_BI_RLE8      = 1;
+const int BMP_BI_RLE4      = 2;
+const int BMP_BI_BITFIELDS = 3;
+
+bool isWindowsInfoHeaderSize(UINT size) {
+  switch (size) {
+  case BMP_WIN_SIZE:
+  case 52:
+  case 56:
+  case BMP_OS2_SIZE:
+  case 108:
+  case 124:
+    return true;
+  default:
+    return false;
+  }
+}
 
 //=========================================================
 
@@ -201,8 +221,12 @@ void BmpReader::readHeader() {
   m_header.bfOffBits = getint(m_chan);
   m_header.biSize    = getint(m_chan);
 
-  if ((int)m_header.biSize == BMP_WIN_SIZE ||
-      (int)m_header.biSize == BMP_OS2_SIZE) {
+  // The channel masks of a bit-field bitmap: in the header from 52 bytes on,
+  // after the 40 byte header otherwise.
+  UINT bitMasks[3]   = {0, 0, 0};
+  bool masksInHeader = false;
+
+  if (isWindowsInfoHeaderSize(m_header.biSize)) {
     m_header.biWidth         = getint(m_chan);
     m_header.biHeight        = getint(m_chan);
     m_header.biPlanes        = getshort(m_chan);
@@ -213,8 +237,19 @@ void BmpReader::readHeader() {
     m_header.biYPelsPerMeter = getint(m_chan);
     m_header.biClrUsed       = getint(m_chan);
     m_header.biClrImportant  = getint(m_chan);
-  } else  // old bitmap format
-  {
+
+    // The colour table and the pixels follow the whole header, not the first
+    // 40 bytes of it.
+    int extension = int(m_header.biSize) - BMP_WIN_SIZE;
+    if (extension >= 12 && m_header.biSize != BMP_OS2_SIZE &&
+        m_header.biCompression == BMP_BI_BITFIELDS) {
+      for (UINT &mask : bitMasks) mask = getint(m_chan);
+      masksInHeader = true;
+      extension -= 12;
+    }
+    skipBytes(extension);
+  } else if ((int)m_header.biSize == BMP_CORE_SIZE) {
+    // old bitmap format
     m_header.biWidth    = getshort(m_chan);
     m_header.biHeight   = getshort(m_chan);
     m_header.biPlanes   = getshort(m_chan);
@@ -231,6 +266,10 @@ void BmpReader::readHeader() {
     m_header.biYPelsPerMeter = 0;
     m_header.biClrUsed       = 0;
     m_header.biClrImportant  = 0;
+  } else {
+    throw TImageException(TFilePath(),
+                          "Invalid BMP: unsupported header size " +
+                              std::to_string(m_header.biSize));
   }
   m_header.biPad = 0;
 
@@ -243,7 +282,7 @@ void BmpReader::readHeader() {
   // Top-down bitmaps are never compressed, and the bytes of a compressed one
   // could not be told from rows.
   if (m_topDown && m_header.biCompression != BMP_BI_RGB &&
-      m_header.biCompression != 3)
+      m_header.biCompression != BMP_BI_BITFIELDS)
     throw TImageException(TFilePath(),
                           "Invalid BMP: a top-down bitmap is compressed");
 
@@ -343,13 +382,10 @@ while (hd->biPad > 0)
     m_info.m_samplePerPixel = 3;
     if (m_header.biCompression == 0)  // BI_RGB
       m_readLineMethod = &BmpReader::read16m555Line;
-    else if (m_header.biCompression == 3)  // BI_BITFIELDS
-    {
-      unsigned int rmask = 0, gmask = 0, bmask = 0;
-      rmask = getint(m_chan);
-      gmask = getint(m_chan);
-      bmask = getint(m_chan);
-      if (gmask == 0x7E0)
+    else if (m_header.biCompression == BMP_BI_BITFIELDS) {
+      if (!masksInHeader)
+        for (UINT &mask : bitMasks) mask = getint(m_chan);
+      if (bitMasks[1] == 0x7E0)
         m_readLineMethod = &BmpReader::read16m565Line;
       else
         m_readLineMethod = &BmpReader::read16m555Line;
@@ -367,6 +403,14 @@ while (hd->biPad > 0)
     m_lineSize              = lx * 4;
     break;
   }
+  // A bit depth and compression no line reader decodes would leave the rows as
+  // they were in the caller's buffer.
+  if (m_readLineMethod == &BmpReader::readNoLine)
+    throw TImageException(
+        TFilePath(), "Invalid BMP: no reader for " +
+                         std::to_string(m_header.biBitCount) +
+                         " bits per pixel with compression " +
+                         std::to_string(m_header.biCompression));
   m_lineSize += 3 - ((m_lineSize + 3) & 3);
   fseek(m_chan, m_header.bfOffBits, SEEK_SET);
 }
@@ -474,8 +518,10 @@ int BmpReader::read8Line(char *buffer, int x0, int x1, int shrink) {
   TPixel32 *endPix = pix + x1 - x0 + 1;
 
   while (pix < endPix) {
-    int value = getc(m_chan);
-    *pix++    = m_cmap[value];
+    // The end of a truncated file leaves index 0, as run-length codes do
+    // for the pixels they leave out.
+    const int value = getc(m_chan);
+    *pix++          = m_cmap[value == EOF ? 0 : value];
     if (pix < endPix && shrink > 1) {
       skipBytes(shrink - 1);
       pix += (shrink - 1);

@@ -93,6 +93,34 @@ void moveRangesAreChecked() {
   }
 }
 
+// Moving strokes before themselves, or before the stroke that follows them,
+// leaves the order as it is. canMoveStrokes allows it, and in a debug build
+// Imp::moveStrokes used to assert that the strokes move (W8-56); it now
+// changes nothing, with or without groups.
+void identityMoveChangesNothing() {
+  for (bool grouped : {false, true}) {
+    TVectorImageP image = strokes(5);
+    if (grouped) {
+      image->group(3, 2);
+      image->group(0, 5);
+    }
+    const auto order  = ids(image);
+    const auto levels = depths(image);
+    struct Move {
+      int first, count, before;
+    };
+    const Move identities[] = {{2, 1, 2}, {2, 1, 3}, {0, 5, 0},
+                               {0, 5, 5}, {3, 2, 3}, {3, 2, 5}};
+    for (const Move& move : identities) {
+      require(image->canMoveStrokes(move.first, move.count, move.before),
+              "a move that leaves the order as it is was refused");
+      image->moveStrokes(move.first, move.count, move.before);
+      require(ids(image) == order, "an identity move changed the stroke order");
+      require(depths(image) == levels, "an identity move changed the groups");
+    }
+  }
+}
+
 // The same subgroup moves to the front of its group, which keeps it whole.
 void allowedMoveStillMoves() {
   TVectorImageP image = strokes(5);
@@ -507,6 +535,7 @@ int main() {
     run("refusedMoveChangesNothing", refusedMoveChangesNothing);
     run("allowedMoveStillMoves", allowedMoveStillMoves);
     run("moveRangesAreChecked", moveRangesAreChecked);
+    run("identityMoveChangesNothing", identityMoveChangesNothing);
     run("lassoFillsNestedRegions", lassoFillsNestedRegions);
     run("lassoReachesANestedRegionAlone", lassoReachesANestedRegionAlone);
     run("lassoKeepsPaintedNestedRegions", lassoKeepsPaintedNestedRegions);

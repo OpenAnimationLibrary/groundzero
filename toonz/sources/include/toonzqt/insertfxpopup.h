@@ -31,6 +31,7 @@
 class QTreeWidget;
 class QTreeWidgetItem;
 class TFx;
+class TXsheet;
 
 #include <QIcon>
 
@@ -89,6 +90,10 @@ public:
   void setApplication(TApplication *app);
 
   TFx *createFx();
+
+  //! The xsheet of the application the popup works on; null before
+  //! setApplication().
+  TXsheet *getCurrentXsheet() const;
 
 private:
   void makeItem(QTreeWidgetItem *parent, std::string fxid);

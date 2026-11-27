@@ -166,7 +166,10 @@ void FxTree::startFxDrag(QTreeWidgetItem *item) {
   FxsData *fxData = new FxsData();
   QList<TFxP> fxList;
   fxList.append(fx);
-  fxData->setFxs(fxList, QList<TFxCommand::Link>(), QList<int>(), 0);
+  // the xsheet lets the drag data carry scene resource paths as absolute
+  // paths, as copying the same effect does
+  fxData->setFxs(fxList, QList<TFxCommand::Link>(), QList<int>(),
+                 popup->getCurrentXsheet());
 
   QFontMetrics fm(QApplication::font());
   QRect textRect = fm.boundingRect(dragText).adjusted(-2, -2, 2, 2);
@@ -392,6 +395,12 @@ InsertFxPopup::InsertFxPopup(QWidget *parent, Qt::WindowFlags flags)
 //-------------------------------------------------------------------
 
 InsertFxPopup::~InsertFxPopup() {}
+
+//-------------------------------------------------------------------
+
+TXsheet *InsertFxPopup::getCurrentXsheet() const {
+  return m_app ? m_app->getCurrentXsheet()->getXsheet() : nullptr;
+}
 
 //-------------------------------------------------------------------
 

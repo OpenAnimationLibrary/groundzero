@@ -234,6 +234,9 @@ void TVectorImage::moveStrokes(int fromIndex, int count, int moveBefore) {
   // strokes. The callers check first; a move they did not check changes
   // nothing.
   if (!m_imp->canMoveStrokes(fromIndex, count, moveBefore)) return;
+  // The strokes go before themselves or before the stroke that follows them:
+  // they stay where they are, and Imp::moveStrokes asserts they move.
+  if (moveBefore == fromIndex || moveBefore == fromIndex + count) return;
 #ifdef _DEBUG
   m_imp->checkGroups();
 #endif
@@ -366,12 +369,16 @@ void TVectorImage::Imp::removeStrokes(const std::vector<int> &toBeRemoved,
                                       bool deleteThem, bool recomputeRegions) {
   QMutexLocker sl(m_mutex);
 
+  std::vector<VIStroke *> keptStrokes;
   for (int i = toBeRemoved.size() - 1; i >= 0; i--) {
     assert(i == 0 || toBeRemoved[i - 1] < toBeRemoved[i]);
     UINT index = toBeRemoved[i];
 
     eraseIntersection(index);
-    if (deleteThem) delete m_strokes[index];
+    if (deleteThem)
+      delete m_strokes[index];
+    else
+      keptStrokes.push_back(m_strokes[index]);
     m_strokes.erase(m_strokes.begin() + index);
   }
 
@@ -382,6 +389,13 @@ void TVectorImage::Imp::removeStrokes(const std::vector<int> &toBeRemoved,
       computeRegions();
     else
       m_areValidRegions = false;
+  }
+
+  // The caller keeps the TStrokes. What is left of their slots, the VIStrokes
+  // and the edges they own, goes now; a VIStroke would delete its stroke.
+  for (VIStroke *slot : keptStrokes) {
+    slot->m_s = nullptr;
+    delete slot;
   }
 }
 

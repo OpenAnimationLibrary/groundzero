@@ -1160,6 +1160,12 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(pli_style_range_test PRIVATE image colorfx tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME pli_style_range COMMAND pli_style_range_test)
     set_tests_properties(pli_style_range PROPERTIES TIMEOUT 60 LABELS regression)
+    # A PLI of a format version the reader does not read, older or newer, fails
+    # with an error that names the version
+    add_executable(pli_version_test image/tests/pli_version_test.cpp)
+    target_link_libraries(pli_version_test PRIVATE image tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME pli_version COMMAND pli_version_test)
+    set_tests_properties(pli_version PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 if(BUILD_TGL_BATCH_TESTS)
     add_subdirectory(common/tgl/tests tglbatchtests)

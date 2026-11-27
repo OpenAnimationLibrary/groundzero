@@ -308,8 +308,10 @@ def a_level_file_of_an_unsupported_format_version_fails_its_level_and_says_so(
 
     The scene opens; the level's load fails (levels_failed, one level_load_failed row) and the
     row of the vector file names the version the file says and this build does not read (151.0,
-    which is newer than 150.1, and 5.4, which is older than 5.5, the version the reader reads an
-    empty level from without an error). The untouched scene opens with no failed level.
+    which is newer than 150.1, and 5.4, which is older than 5.5, the oldest the reader reads), and
+    the row of the palette names its version (72.0, newer than 71.0). The reader gives each a typed
+    error of its own, so none of them is the generic "level reader rejected it". The untouched
+    scene opens with no failed level.
     """
     name = "mixed_levels"
     control = _open_level_variant(case, name, lambda folder: None)
@@ -330,5 +332,7 @@ def a_level_file_of_an_unsupported_format_version_fails_its_level_and_says_so(
     discard(case, case.worker, older["document_id"])
     palette = _open_level_variant(case, name, _newer_palette)
     case.assertEqual(palette["load"]["levels_failed"], 1, palette["load"])
-    case.assertEqual(len(_failed_levels(palette)), 1, palette["content"])
+    rows = _failed_levels(palette)
+    case.assertEqual(len(rows), 1, palette["content"])
+    case.assertIn("newer version of its format (72.0)", rows[0]["detail"])
     discard(case, case.worker, palette["document_id"])

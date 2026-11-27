@@ -330,8 +330,10 @@ private:
   bool m_standAlone;			  //!< Whether the scene is stand-alone 
                                   //(not in a project folder with scenes.xml inside).
 
-  VersionNumber m_versionNumber;  // last saved scene file version. Note that
-                                  // currently it is not match with OT version.
+  VersionNumber m_versionNumber;  // last saved scene file version, (0, 0)
+                                  // while the scene was neither loaded nor
+                                  // saved. Note that currently it is not
+                                  // match with OT version.
                                   // TODO: Revise VersionNumber with OT version
 
   bool m_isLoading;  // Set to true while loading the scene. Currently this flag

@@ -48,13 +48,20 @@ public:
 
 //===========================================================
 
+//! A file whose format version the reader does not read: \p older tells a
+//! version older than the oldest one it reads from a newer one. The message
+//! names the version.
 class DVAPI TImageVersionException final : public TException {
   TFilePath m_fp;
   int m_major, m_minor;
+  bool m_older;
 
 public:
-  TImageVersionException(const TFilePath &fp, int major, int minor);
+  TImageVersionException(const TFilePath &fp, int major, int minor,
+                         bool older = false);
   ~TImageVersionException() {}
+
+  bool isOlder() const { return m_older; }
 
   void getVersion(int &major, int &minor) const {
     major = m_major;

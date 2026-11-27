@@ -37,6 +37,8 @@ public:
   FxsData *clone() const override;
 
   //! Set the FxsData. FxsData<-QList<TFxP>
+  //! \p xsh may be null when \p columnIndexes is empty; the copied effects
+  //! then keep their resource paths as they are.
   void setFxs(const QList<TFxP> &selectedFxs, const QList<Link> &selectedLinks,
               const QList<int> &columnIndexes, TXsheet *xsh);
 
