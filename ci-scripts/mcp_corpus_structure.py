@@ -158,6 +158,12 @@ def _options(properties: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
+def _last_frame(cells: Any) -> int:
+    """The last frame a column's cells expose, or -1 when they expose none."""
+    filled = [index for index, cell in enumerate(cells) if cell] if isinstance(cells, list) else []
+    return filled[-1] if filled else -1
+
+
 def structure_of(
     summary: dict[str, Any],
     cells: list[dict[str, Any]],
@@ -176,6 +182,9 @@ def structure_of(
         {**{key: column.get(key) for key in COLUMN_FIELDS}, "cells": _cells(answer, labels)}
         for column, answer in zip(summary["columns"], cells, strict=True)
     ]
+    if emptied:
+        for column in columns:
+            column["last_frame"] = _last_frame(column["cells"])
     return {
         "frame_rate": summary["frame_rate"],
         "frame_count": summary["frame_count"],
