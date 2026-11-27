@@ -71,6 +71,11 @@ public:
   }
   void requestShutdown();
 
+  // Takes one of the TFarmWire::cMaxConnections places, false when none is
+  // free; every taken place is given back with leave()
+  bool admit();
+  void leave() { --m_connections; }
+
   int m_s;  // socket id
   int m_port;
   TTcpIpServer *m_server;  // back pointer
@@ -80,12 +85,15 @@ public:
 
   TThread::Mutex m_mutex;
 
+  // Tells the server's onPeerRefused who was refused and why
+  void refuse(int sock, const QString &reason);
+
 private:
   bool acceptRequest(int sock, Session &session, QString &data);
-  void refuse(int sock, const QString &reason);
   void wakeAcceptLoop();
 
   std::atomic<bool> m_shutdownRequested{false};
+  std::atomic<int> m_connections{0};
 
   QMutex m_sessionMutex;
   QHash<int, Session> m_sessions;
@@ -210,6 +218,15 @@ void TTcpIpServerImp::serve(int sock) {
 
 //---------------------------------------------------------------------
 
+bool TTcpIpServerImp::admit() {
+  int served = m_connections.load();
+  while (served < TFarmWire::cMaxConnections)
+    if (m_connections.compare_exchange_weak(served, served + 1)) return true;
+  return false;
+}
+
+//---------------------------------------------------------------------
+
 void TTcpIpServerImp::requestShutdown() {
   m_shutdownRequested = true;
   wakeAcceptLoop();
@@ -272,10 +289,13 @@ static void shutdown_cb(int) { signalShutdownRequested = 1; }
 
 //---------------------------------------------------------------------
 
+// Owns one place of the server's connections, taken by the accept loop, until
+// the connection is served or the task is dropped unrun
 class DataReader final : public TThread::Runnable {
 public:
   DataReader(int clientSocket, std::shared_ptr<TTcpIpServerImp> serverImp)
       : m_clientSocket(clientSocket), m_serverImp(std::move(serverImp)) {}
+  ~DataReader() override { m_serverImp->leave(); }
 
   void run() override { m_serverImp->serve(m_clientSocket); }
 
@@ -330,6 +350,13 @@ void TTcpIpServer::run() {
       if (m_imp->shutdownRequested()) {
         TFarmWire::closeSocket(t);
         break;
+      }
+
+      if (!m_imp->admit()) {
+        m_imp->refuse(t,
+                      "the server is serving the most connections it allows");
+        TFarmWire::closeSocket(t);
+        continue;
       }
 
       TThread::Executor executor;
