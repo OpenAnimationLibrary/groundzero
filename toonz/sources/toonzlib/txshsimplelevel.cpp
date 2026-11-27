@@ -1512,6 +1512,17 @@ void TXshSimpleLevel::saveData(TOStream& os) {
     }
   } else {
     attr["dpiType"] = "image";
+    // A mesh level has no image of its own to derive a DPI from, only the
+    // DPI its meshes state: keep the level's stated DPI beside the policy so
+    // the level reopens with it. The attributes are read as before: the
+    // image policy wins over them, as in every file that has both.
+    if (getType() == MESH_XSHLEVEL) {
+      TPointD dpi = getProperties()->getDpi();
+      if (dpi.x != 0 && dpi.y != 0) {
+        attr["dpix"] = std::to_string(dpi.x);
+        attr["dpiy"] = std::to_string(dpi.y);
+      }
+    }
   }
 
   if (getProperties()->getSubsampling() != 1) {

@@ -810,6 +810,13 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore tnzext image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME meshprecision COMMAND meshprecision_test)
     set_tests_properties(meshprecision PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A mesh level with the image DPI policy reopens with the DPI it stated
+    add_executable(meshleveldpi_test tests/meshleveldpi_test.cpp)
+    target_link_libraries(meshleveldpi_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME meshleveldpi COMMAND meshleveldpi_test)
+    set_tests_properties(meshleveldpi PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 
 # Renders movies with sound through MovieRenderer and compares the audio that
