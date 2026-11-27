@@ -872,9 +872,12 @@ void ToonzScene::writeSceneFile(const TFilePath &fp, TXsheet *subxsh) {
   // tag is written only when the scene uses poses (a pose, or a base set
   // with Set Base, which would otherwise be lost on save), so scenes that do
   // not use them stay readable by versions that reject unknown top-level tags.
+  // The entries on the empty trailing columns, which are not saved, are left
+  // out, or they would drive a column added after a reload.
   if (!subxsh && !m_poseLibrary->isEmpty()) {
     os.openChild("poses");
-    m_poseLibrary->saveData(os);
+    m_poseLibrary->withoutColumnsFrom(xsh->getFirstFreeColumnIndex())
+        .saveData(os);
     os.closeChild();
   }
 
