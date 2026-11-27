@@ -1120,6 +1120,12 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(groupstrokeorder_test PRIVATE image tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME groupstrokeorder COMMAND groupstrokeorder_test)
     set_tests_properties(groupstrokeorder PROPERTIES TIMEOUT 60 LABELS regression)
+    # A scanned black-and-white image is written with the one-bit choice of the
+    # writer's "Bits Per Pixel" property, where the format has one
+    add_executable(bitsperpixel_test image/tests/bitsperpixel_test.cpp)
+    target_link_libraries(bitsperpixel_test PRIVATE image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME bitsperpixel COMMAND bitsperpixel_test)
+    set_tests_properties(bitsperpixel PROPERTIES TIMEOUT 60 LABELS regression)
     # A style parameter stays inside its declared range, by default and
     # through a PLI save
     add_executable(pli_style_range_test image/tests/pli_style_range_test.cpp)

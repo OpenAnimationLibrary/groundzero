@@ -5,6 +5,7 @@
 #include "tiio_jpg.h"
 #include "tproperty.h"
 
+#include <cwchar>
 #include <map>
 
 //--------------------
@@ -155,6 +156,19 @@ TPropertyGroup *Tiio::makeWriterProperties(std::string ext) {
   TPropertyGroup *prop = TiioTable::instance()->findWriterProperties(ext);
   if (!prop) return new TPropertyGroup();
   return prop->clone();
+}
+
+bool Tiio::selectBlackAndWhite(TEnumProperty *bitsPerPixel) {
+  if (!bitsPerPixel) return false;
+  for (const std::wstring &choice : bitsPerPixel->getRange()) {
+    wchar_t *end        = nullptr;
+    const long bitCount = std::wcstol(choice.c_str(), &end, 10);
+    if (end != choice.c_str() && bitCount == 1) {
+      bitsPerPixel->setValue(choice);
+      return true;
+    }
+  }
+  return false;
 }
 
 void Tiio::defineReaderMaker(const char *ext, Tiio::ReaderMaker *fn) {

@@ -608,10 +608,7 @@ void TImageWriter::save(const TImageP &img) {
             ? (TEnumProperty *)m_properties->getProperty("Bits Per Pixel")
             : 0;
 
-    if (p && ri->isScanBW()) {
-      const std::vector<std::wstring> &range = p->getRange();
-      p->setValue(range[2]);  // Horrible. See tiio_tif.cpp (732 or near) -.-'
-    }
+    if (p && ri->isScanBW()) Tiio::selectBlackAndWhite(p);
 
     int bpp = p ? std::stoi(p->getValue()) : 32;
     // PNG offers no "Bits Per Pixel" choice: it has a 16-bit switch instead.

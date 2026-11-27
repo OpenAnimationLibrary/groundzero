@@ -698,12 +698,9 @@ Tiio::TifWriterProperties::TifWriterProperties()
 
   m_bitsPerPixel.addValue(L"24(RGB)");
   m_bitsPerPixel.addValue(L"48(RGB)");
-  m_bitsPerPixel.addValue(
-      L" 1(BW)");  // WATCH OUT! If you reorder this remember to look for
-  m_bitsPerPixel.addValue(L" 8(GREYTONES)");  // TRasterImage::isScanBW() usage
-                                              // that bpp choice index
-  // m_bitsPerPixel.addValue(L"16(GREYTONES)");                  // is HARDCODED
-  // nearby...                   -.-'
+  m_bitsPerPixel.addValue(L" 1(BW)");  // Tiio::selectBlackAndWhite finds it
+  m_bitsPerPixel.addValue(L" 8(GREYTONES)");
+  // m_bitsPerPixel.addValue(L"16(GREYTONES)");
   m_bitsPerPixel.addValue(L"32(RGBM)");
   m_bitsPerPixel.addValue(L"64(RGBM)");
 
