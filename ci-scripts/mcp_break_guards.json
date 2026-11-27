@@ -11458,5 +11458,81 @@
     ]
    }
   ]
+ },
+ {
+  "id": "journal-stub-table-grows-by-an-eighth",
+  "file": "toonz/sources/toonz/automation_journal_stubs.cpp",
+  "native": true,
+  "find": "  vector.reserve(std::max(\n      needed, vector.capacity() + vector.capacity() / 8 + MinimumGrowth));",
+  "replace": "  vector.reserve(std::max(needed, vector.capacity() * 2 + MinimumGrowth));",
+  "why": "The stub table grows by an eighth, so 262,144 stubs hold about 130 bytes each and not twice that in spare capacity: a worker's memory at the journal's limits stays small (W7CL-69).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "journal-compacted-operation-stays-a-full-receipt",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "    if (it.value() == \"stub\") converted.push_back(stubOf(*found));\n    m_operations.erase(found);",
+  "replace": "    if (it.value() == \"stub\") converted.push_back(stubOf(*found));",
+  "why": "An operation compacted to a stub leaves the index of full receipts; one that stays is held twice, and the memory the compact table saves is spent again (W7CL-69).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "old_receipts_become_stubs_and_expire"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "journal-forgotten-stubs-stay-in-the-table",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "  if (!forgotten.isEmpty()) m_stubs.remove(forgotten);",
+  "replace": "  (void)forgotten;",
+  "why": "Stubs beyond the 262,144 the journal keeps are removed from the table when their lines are compacted away, so the table, and the memory it holds, stays at its limit.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "journal-checkpoint-carries-the-stubs",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "  const QByteArray stubs = m_stubs.serialize();",
+  "replace": "  const QByteArray stubs = JournalStubTable().serialize();",
+  "why": "The checkpoint holds the stub table, so a worker starts on a journal at its limits without reading the 262,144 stub lines of its segments (W7CL-67, W7CL-69).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "journal_at_its_full_limits_stays_within_budget"
+    ]
+   }
+  ]
  }
 ]

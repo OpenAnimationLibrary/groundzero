@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import statistics
 import subprocess
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -687,15 +689,25 @@ def _journal_line(record: dict[str, Any]) -> bytes:
 
 
 def synthetic_journal(
-    workspace: Path, *, stubs: int, receipts: int, response_bytes: int
-) -> dict[str, int]:
+    workspace: Path,
+    *,
+    stubs: int,
+    receipts: int,
+    response_bytes: int,
+    authority: str = "0" * 64,
+    stub_id: Callable[[int], str] = lambda index: f"old-{index}",
+    stub_document: Callable[[int], str | None] = lambda _index: None,
+    stub_digests: dict[int, str] | None = None,
+) -> dict[str, Any]:
     """Write a journal as a dead worker leaves it: `stubs` compacted operations, then
-    `receipts` completed ones with inline responses, in 16 MiB segments; return its bytes
-    and last sequence."""
+    `receipts` completed ones with inline responses, in 16 MiB segments; return its bytes,
+    last sequence, writer and the time its records carry. A stub's id, document and
+    arguments digest come from the callables and the table (every other digest is 64 a's),
+    the authority digest is the one every record carries."""
     directory = workspace / ".groundzero" / "journal"
     directory.mkdir(parents=True)
     (directory / "FORMAT").write_bytes(b'{"format":"groundzero-journal","version":1}\n')
-    writer, authority, now = str(uuid.uuid4()), "0" * 64, int(time.time() * 1000)
+    writer, now = str(uuid.uuid4()), int(time.time() * 1000)
     state = {"seq": 0, "size": 0, "bytes": 0}
     segment: Any = None
 
@@ -724,8 +736,14 @@ def synthetic_journal(
         "document_id": None,
         "effect_class": "memory",
     }
+    digests = stub_digests or {}
     for index in range(stubs):
-        write({"type": "stub", "operation_id": f"old-{index}", "state": "completed", **admitted})
+        stub = {
+            **admitted,
+            "arguments_sha256": digests.get(index, admitted["arguments_sha256"]),
+            "document_id": stub_document(index),
+        }
+        write({"type": "stub", "operation_id": stub_id(index), "state": "completed", **stub})
     response = {"result": {"pad": "x" * response_bytes}}
     size = len(json.dumps(response, separators=(",", ":")))
     settled = {"state": "completed", "code": None, "job_id": None, "revision": "1", "bytes": size}
@@ -734,7 +752,7 @@ def synthetic_journal(
         outcome = {"operation_id": f"kept-{index}", "response": response, **settled}
         write({"type": "outcome", **outcome})
     segment.close()
-    return {"bytes": state["bytes"], "last_seq": state["seq"]}
+    return {"bytes": state["bytes"], "last_seq": state["seq"], "writer": writer, "at_ms": now}
 
 
 def resident_bytes(pid: int) -> int:
@@ -822,3 +840,144 @@ def calls_at_the_receipt_limit_stay_within_budget(case: NativeAcceptance) -> Non
     early = statistics.median(timings[:10])
     later = sorted(timings[10:])[int(0.9 * (len(timings) - 11))]
     case.assertLess(later, max(3 * early, early + 0.15), (early, later))
+
+
+FULL_STUBS = 262144
+FULL_RECEIPTS = 16384
+# The budget of a worker started on a journal at its designed limits, from the code: a stub is an
+# 80-byte record, its 36-character id as 40 bytes and 8 bytes of lookup, about 130 bytes
+# (34 MB for 262,144); a full receipt is a few objects, about 1.5 KB (24 MB for 16,384); the
+# checkpoint holding both is read once (45 MB, freed). 80 MiB over an empty workspace's worker is
+# the sum with its slack, where 340 bytes of heap objects for each of the 278,528 operations, and
+# the fragmentation they left, came to some 280 MB (W7CL-69). Reading the checkpoint is a
+# SHA-256 over its 45 MB and the parse of the receipts, well under the second and a half allowed.
+FULL_START_SECONDS = 1.5
+FULL_START_BYTES = 80 * 1024 * 1024
+RETRIED = {
+    "name": "Durable",
+    "width_px": 32,
+    "height_px": 32,
+    "width_in": 1,
+    "height_in": 1,
+    "frame_rate": 24,
+}
+
+
+def full_stub_id(index: int) -> str:
+    return f"{index:08x}-0000-4000-8000-{index:012x}"
+
+
+def full_stub_document(index: int) -> str | None:
+    return None if index % 8 == 7 else f"document-{index // 8}"
+
+
+def request_digest(method: str, params: dict[str, Any]) -> str:
+    """The SHA-256 the worker keeps of a request: its method and params as compact JSON with
+    sorted keys, which for ASCII text and integers is what the worker writes."""
+    text = json.dumps(
+        {"method": method, "params": params},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def journal_authority(workspace: Path) -> str:
+    """The authority digest a worker on `workspace` records in its first start record."""
+    segment = sorted((workspace / ".groundzero" / "journal").glob("seg-*.jsonl"))[0]
+    for line in segment.read_bytes().splitlines():
+        record = json.loads(line[65:])
+        if record.get("type") == "worker_start":
+            return record["authority_digest"]
+    raise AssertionError("the worker recorded no start")
+
+
+@acceptance_case(worker_only="starts raw workers on a synthetic workspace at the journal limits")
+def journal_at_its_full_limits_stays_within_budget(case: NativeAcceptance) -> None:
+    """A workspace whose journal holds its designed 16,384 full receipts and 262,144 stubs
+    (W7CL-69) starts, once its checkpoint is written, within 1.5 s and 80 MiB of the worker on
+    an empty workspace, holds every operation, and still answers an old stub as before: its
+    status, the refusal of its exact retry as receipt_expired and of a changed one as
+    operation_conflict, and the listing of operations newest first across full receipts and
+    stubs."""
+    empty, full = case.directory / "empty-workspace", case.directory / "full-workspace"
+    empty.mkdir()
+    full.mkdir()
+    base_seconds, base_rss, base = timed_start(case, empty, "empty")
+    base.close()
+    _seconds, _rss, probe = timed_start(case, full, "probe")
+    probe.close()
+    authority = journal_authority(full)
+    shutil.rmtree(full / ".groundzero" / "journal")
+    retried, changed = {**RETRIED, "operation_id": full_stub_id(7)}, full_stub_id(8)
+    digests = {
+        7: request_digest("scene.create", retried),
+        8: request_digest("scene.create", {**RETRIED, "operation_id": changed, "name": "Other"}),
+    }
+    written = synthetic_journal(
+        full,
+        stubs=FULL_STUBS,
+        receipts=FULL_RECEIPTS,
+        response_bytes=200,
+        authority=authority,
+        stub_id=full_stub_id,
+        stub_document=full_stub_document,
+        stub_digests=digests,
+    )
+    _seconds, first_rss, first = timed_start(case, full, "first-read")
+    recovery = recovery_of(first)
+    case.assertIsNone(recovery["checkpoint_seq"])
+    case.assertGreaterEqual(recovery["read_bytes"], written["bytes"])
+    first.close()
+    seconds, rss, worker = timed_start(case, full, "checkpointed")
+    recovery = recovery_of(worker)
+    case.assertGreaterEqual(recovery["checkpoint_seq"], written["last_seq"])
+    case.assertLess(recovery["read_bytes"], JOURNAL_SEGMENT_BYTES)
+    retained = worker.call("journal.status", {})["result"]["retained"]
+    case.assertEqual(
+        (retained["full_receipts"], retained["receipt_stubs"]), (FULL_RECEIPTS, FULL_STUBS)
+    )
+    case.assertLess(seconds, base_seconds + FULL_START_SECONDS, (seconds, base_seconds))
+    case.assertLess(rss, base_rss + FULL_START_BYTES, (rss, base_rss, first_rss))
+
+    def operation_status(name: str) -> dict[str, Any]:
+        return worker.call("operation.status", {"operation_id": name})["result"]
+
+    for index in (0, 8, FULL_STUBS // 2, FULL_STUBS - 1):
+        answer = operation_status(full_stub_id(index))
+        case.assertEqual(
+            (answer["state"], answer["method"], answer["authority_matches"], answer["retry"]),
+            ("expired", "scene.create", True, "refused_expired"),
+            answer,
+        )
+        case.assertEqual(answer["arguments_sha256"], digests.get(index, "a" * 64))
+        case.assertEqual(answer["document_id"], full_stub_document(index))
+        case.assertEqual(answer["recorded_at_ms"], written["at_ms"])
+        case.assertEqual(answer["recorded_by"]["worker_instance_id"], written["writer"])
+    expired = worker.call("scene.create", retried)["error"]
+    case.assertEqual(expired["code"], "receipt_expired", expired)
+    case.assertEqual(
+        (expired["details"]["state"], expired["details"]["method"]), ("completed", "scene.create")
+    )
+    case.assertIsNone(expired["details"]["document_id"])
+    other = {**RETRIED, "operation_id": changed}
+    case.assertEqual(worker.call("scene.create", other)["error"]["code"], "operation_conflict")
+    case.assertEqual(operation_status(full_stub_id(FULL_STUBS))["state"], "not_found")
+    for name in ("kept-0", f"kept-{FULL_RECEIPTS - 1}"):
+        answer = operation_status(name)
+        case.assertEqual(
+            (answer["state"], answer["retry"]), ("completed", "returns_recorded_result")
+        )
+    newest = worker.call("operation.list", {"state": "any", "limit": 3})["result"]
+    case.assertEqual(
+        [row["operation_id"] for row in newest["operations"]],
+        [f"kept-{FULL_RECEIPTS - 1 - index}" for index in range(3)],
+    )
+    before = operation_status("kept-0")["admitted_seq"]
+    oldest = worker.call("operation.list", {"state": "any", "limit": 2, "before_seq": before})
+    case.assertEqual(
+        [row["operation_id"] for row in oldest["result"]["operations"]],
+        [full_stub_id(FULL_STUBS - 1), full_stub_id(FULL_STUBS - 2)],
+    )
+    worker.close()
