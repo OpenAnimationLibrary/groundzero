@@ -6,10 +6,7 @@ sheet-scoped write (echoing the request's validated `sheet_path`), the import jo
 (reached through the job registry's virtual call), and rows built in loops (palette mappings,
 sub-xsheet blocking rows, shaped text runs). These fields are
 listed under `read` in automation_output_schema_proofs.json; the cases here read them where
-they are written. Fields whose writer the check cannot follow (the alternatives of a `oneOf`
-chosen by `kind`, a graph delta the dispatcher attaches) stay under `carried` with a
-`proven_by` link to the case that reads them, here or in another case file; the close runs
-those cases and `mcp_schema_required.py --promote-cases` moves the fields to `read`.
+they are written.
 """
 
 from __future__ import annotations

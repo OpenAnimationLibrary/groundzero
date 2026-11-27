@@ -5,7 +5,8 @@
 // with their stage objects. The pose library written with the scene must
 // drop its entries on those columns too (BUGS W6R-7): left in the file, they
 // name no object after a reload and drive the next column added at that
-// index. A level's custom DPI is written with all its digits (BUGS W8-22).
+// index. A level's custom DPI and colour space gamma are written with all their
+// digits (BUGS W8-22, W8-29).
 
 #include "toonz/levelproperties.h"
 #include "toonz/levelset.h"
@@ -115,6 +116,30 @@ void levelDpiKeepsItsDigits(const QString &dir) {
             << std::endl;
 }
 
+// W8-29: the colour space gamma of a level came back cut to six decimals
+void levelGammaKeepsItsDigits(const QString &dir) {
+  ToonzScene scene;
+  TProjectManager::instance()->initializeScene(&scene);
+  TXshLevel *drawing = scene.createNewLevel(PLI_XSHLEVEL, L"Photo");
+  require(drawing && drawing->getSimpleLevel(), "cannot create a vector level");
+  scene.getXsheet()->setCell(0, 0, TXshCell(drawing, TFrameId(1)));
+  const double gamma = 1.8123456789012345;
+  drawing->getSimpleLevel()->getProperties()->setColorSpaceGamma(gamma);
+
+  const TFilePath path(QDir(dir).filePath("gamma.tnz").toStdWString());
+  scene.saveCopy(path);
+  ToonzScene reopened;
+  reopened.loadTnzFile(path);
+  TXshLevel *level = reopened.getLevelSet()->getLevel(L"Photo");
+  require(level && level->getSimpleLevel(), "the reopened scene lost the level");
+  const double back = level->getSimpleLevel()->getProperties()->colorSpaceGamma();
+  require(back == gamma,
+          "the level's gamma came back as " + std::to_string(back) +
+              " from a gamma with more digits");
+  std::cout << "  level: a colour space gamma is saved with all its digits"
+            << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -130,6 +155,7 @@ int main(int argc, char *argv[]) {
     Preferences::instance()->setValue(compressSceneFiles, false);
     poseEntriesLeaveWithDroppedColumns(storage.path());
     levelDpiKeepsItsDigits(storage.path());
+    levelGammaKeepsItsDigits(storage.path());
   } catch (const std::exception &error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     return 1;

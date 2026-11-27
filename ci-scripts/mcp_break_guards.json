@@ -4446,7 +4446,7 @@
  {
   "id": "drawing-vector-edit-style-up-front",
   "file": "toonz/sources/toonz/automation_vector_edit.cpp",
-  "find": "  const int style   = styleId(edit, palette);",
+  "find": "  const int style   = pagedStyleId(edit, palette);",
   "replace": "  const int style   = edit.value(\"style_id\").toInt();",
   "why": "An unknown style refuses the whole vector.edit batch before any stroke is built (DRW-04 F1).",
   "native": true,
@@ -8682,11 +8682,11 @@
  },
  {
   "id": "storyboard-move-locked-object",
-  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "file": "toonz/sources/toonz/storyboardtimingcore.cpp",
   "native": true,
-  "find": "    if (!object || !object->isLocked() || seen.contains(object)) continue;\n",
-  "replace": "    if (true) continue;\n",
-  "why": "A locked stage object, the camera included, blocks the move of its curves, which the editor command does not check.",
+  "find": "    if (entry.stageObject && entry.stageObject->isLocked() &&\n",
+  "replace": "    if (entry.stageObject && false &&\n",
+  "why": "The shared planner blocks the move of a locked stage object's curves, the camera included, for the editor command and the worker alike (W7SB-1).",
   "tests": [
    {
     "kind": "domain",
@@ -10067,8 +10067,8 @@
   "id": "lipsync-mix-link-not-compared",
   "file": "toonz/sources/toonz/automation_lipsync.cpp",
   "native": true,
-  "find": "  return QString::fromLatin1(automationTrackSha256(mix.track)) == expected;\n",
-  "replace": "  return true;\n",
+  "find": "  return mixDigestAt(document, link.value(\"start_frame\").toInt(),\n                     link.value(\"end_frame\").toInt()) == expected;\n",
+  "replace": "  return !mixDigestAt(document, link.value(\"start_frame\").toInt(),\n                      link.value(\"end_frame\").toInt()).isNull();\n",
   "why": "lipsync.apply compares a mix analysis's digest with the mix of its range now, so a changed mix is stale_analysis.",
   "tests": [
    {
@@ -11145,32 +11145,6 @@
    {
     "kind": "unit",
     "pattern": "test_mcp_row_builders.py"
-   }
-  ]
- },
- {
-  "id": "carried-link-needs-its-case",
-  "file": "ci-scripts/mcp_schema_cases.py",
-  "find": "    if not path.is_file():\n        return False\n",
-  "replace": "    if not path.is_file():\n        return True\n",
-  "why": "A proven_by link to a case file that does not exist must be reported.",
-  "tests": [
-   {
-    "kind": "unit",
-    "pattern": "test_mcp_carried_cases.py"
-   }
-  ]
- },
- {
-  "id": "carried-promote-only-linked",
-  "file": "ci-scripts/mcp_schema_cases.py",
-  "find": "        for field in sorted(entry.pop(\"proven_by\", {})):",
-  "replace": "        for field in sorted(entry.get(\"carried\", {})):",
-  "why": "Only a field whose case ran moves from carried to read.",
-  "tests": [
-   {
-    "kind": "unit",
-    "pattern": "test_mcp_carried_cases.py"
    }
   ]
  },

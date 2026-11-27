@@ -433,6 +433,17 @@ void planEffects(Document& document, Collapse& collapse) {
     if (generated(fx, columns, memo)) collapse.effects.insert(fx);
   std::set<TFx*> moving = collapse.effects;
   moving.insert(columns.begin(), columns.end());
+  for (TFx* fx : collapse.effects) {
+    const QJsonArray rows =
+        expressionFxReferenceRows(document, *collapse.parent, fx);
+    if (rows.isEmpty()) continue;
+    collapse.blocks.push_back(
+        {"expression_references",
+         "has_dependents",
+         "A stage expression names an effect that moves into the sub-xsheet; "
+         "rebind it (expression.rebind) or bake it (expression.bake) first.",
+         {{"fx_id", document.idForFx(fx)}, {"dependents", rows}}});
+  }
   for (TFx* fx : moving) {
     if (fx->getLinkedFx() != fx)
       collapse.blocks.push_back({"linked_effect",

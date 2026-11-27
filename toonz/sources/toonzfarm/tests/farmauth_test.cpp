@@ -24,6 +24,7 @@
 #include "tfarmproxy.h"
 #include "tfarmserver.h"
 #include "tfarmtask.h"
+#include "tfarmwire.h"
 #include "ttcpip.h"
 #include "tthread.h"
 
@@ -587,6 +588,36 @@ void checkPeersThatOnlyConnectDoNotHoldUpTheFarm() {
             << std::endl;
 }
 
+// W8-31: each peer that connects and says nothing keeps a thread for the
+// handshake timeout, so the server serves a bounded number of connections at
+// once, closes the next at once and serves again when a place is free
+void checkAFloodOfSilentPeersIsBounded() {
+  Running<EchoServer> farm(cSecret);
+  QString reply;
+  {
+    std::vector<std::unique_ptr<RawPeer>> silent;
+    for (int i = 0; i < TFarmWire::cMaxConnections; ++i) {
+      silent.push_back(std::make_unique<RawPeer>(farm.port()));
+      silent.back()->serverNonce();
+    }
+    RawPeer excess(farm.port());
+    require(excess.refused(),
+            "a connection past the limit was kept open instead of closed");
+    require(farm.server().refusals().size() == 1 &&
+                farm.server().refusals().first().contains("most connections"),
+            "the refusal of a connection past the limit was not reported");
+  }
+
+  bool served = false;
+  for (int attempt = 0; attempt < 50 && !served; ++attempt) {
+    served = sendRequest(farm.port(), cSecret, cSomeCommand, reply) == OK;
+    if (!served) QThread::msleep(100);
+  }
+  require(served, "the server did not serve again once the silent peers left");
+  std::cout << "  a flood of silent peers is bounded and the server recovers"
+            << std::endl;
+}
+
 // A server that accepts anything and answers with a proof it cannot make
 void checkAServerThatDoesNotKnowTheSecretIsNotTrusted() {
   QTcpServer impostor;
@@ -839,6 +870,7 @@ int main(int argc, char* argv[]) {
     checkAPeerThatDoesNotKnowTheSecretIsRefused();
     checkPeersThatBreakTheProtocolAreRefused();
     checkPeersThatOnlyConnectDoNotHoldUpTheFarm();
+    checkAFloodOfSilentPeersIsBounded();
     checkAServerThatDoesNotKnowTheSecretIsNotTrusted();
     checkANormalFarmRender();
     std::cout << "farmauth: PASS" << std::endl;

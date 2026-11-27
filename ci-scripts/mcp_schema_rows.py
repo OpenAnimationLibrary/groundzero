@@ -15,7 +15,7 @@ field to its builders, the way the code assembles the result:
 A builder writes a key on every path when each of its `return` statements carries it. The field
 is proven when the builders of every place the schema requires it write it. Anything the walk
 cannot follow (a chained call, an array filled by a helper, a literal built from a loop) proves
-nothing, and the field stays under `carried` until a reviewer reads it.
+nothing, and the field is required only when a reviewer lists it under `read`.
 """
 
 from __future__ import annotations

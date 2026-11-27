@@ -1324,3 +1324,53 @@ def explode_can_delete_the_definition_with_its_last_instance(case: NativeAccepta
     case.assertEqual(summary["definitions"], 0)
     case.assertEqual(_frames(case, document, frames), before)
     case.mutate("scene.save_copy", document, directory=str(case.workspace / "exploded"))
+
+
+@acceptance_case(shared_worker=True)
+def collapse_blocks_an_effect_a_stage_expression_names(case: NativeAcceptance) -> None:
+    """W8-27: subxsheet.collapse blocks a plan whose moving effect a stage expression names
+    (fx.<id>), because the effect would leave the parent sheet and the reference would stop
+    resolving; the blocker names the effect and the key, the write is refused before any change,
+    and the same collapse is admitted once no expression names the effect."""
+    document = case.create("Collapse")
+    level = _quadrants(case, document)
+    column = _art_column(case, document, level, "Blurred")
+    source = _column_fx(case, document, column["column_id"])
+    blur = case.mutate("fx.create", document, type="STD_blurFx")
+    case.mutate("fx.connect", document, fx_id=blur["fx_id"], port="Source", source_fx_id=source)
+    case.mutate("fx.terminal.set", document, fx_id=source, enabled=False)
+    case.mutate("fx.terminal.set", document, fx_id=blur["fx_id"], enabled=True)
+    follower = case.mutate("object.create", document, kind="pegbar", name="Follower")["object_id"]
+    channel = {"channel": "rotation", "unit": "degree"}
+    named = [
+        {
+            "frame": 0,
+            "interpolation": "expression",
+            "expression": {"text": f"fx.{blur['name']}.value * 0 + 3", "unit": "degree"},
+        },
+        {"frame": 11, "value": 0, "interpolation": "linear"},
+    ]
+    case.mutate("animation.set_keys", document, object_id=follower, **channel, keys=named)
+    columns = [column["column_id"]]
+    plan = _collapse(case, document, column_ids=columns, dry_run=True)
+    case.assertFalse(plan["plan"]["admissible"])
+    rows = [row for row in plan["plan"]["blocking"] if row["reason"] == "expression_references"]
+    case.assertEqual(len(rows), 1, plan["plan"]["blocking"])
+    case.assertEqual(rows[0]["fx_id"], blur["fx_id"])
+    case.assertEqual(rows[0]["dependents"][0]["object_id"], follower)
+    error = _refused(
+        case,
+        "subxsheet.collapse",
+        document,
+        "has_dependents",
+        column_ids=columns,
+        name="Inner",
+        peg_policy="bring_parent_pegbars",
+        expression_policy="refuse_breaking",
+        plan_digest=plan["plan_digest"],
+    )
+    case.assertEqual(error["details"]["reason"], "expression_references")
+    plain = [{"frame": 0, "value": 5, "interpolation": "linear"}]
+    case.mutate("animation.set_keys", document, object_id=follower, **channel, keys=plain)
+    plan = _collapse(case, document, column_ids=columns, dry_run=True)
+    case.assertTrue(plan["plan"]["admissible"], plan["plan"]["blocking"])

@@ -341,6 +341,22 @@ void testDecodedScenePath(const QString &root) {
     auto *clone = dynamic_cast<OpenExrAovFx *>(owner.getPointer());
     require(clone != nullptr, "The render clone is not an EXR AOV");
     resolveSceneFxResources(clone, &scene);
+    // The FX Settings panel lists the parts, layers and channels through the
+    // same interface (W8-30): the original cannot read the alias, so the panel
+    // asks the scene-resolved effect it is given.
+    bool listed = true;
+    try {
+      original.getAovChoices(TFxAovChoiceKind::Part, 0.0);
+    } catch (const std::exception &) {
+      listed = false;
+    } catch (const TException &) {
+      listed = false;
+    }
+    require(!listed, "An undecoded alias was listed as an EXR file");
+    require(clone->getAovChoices(TFxAovChoiceKind::Part, 0.0).size() == 2,
+            "The resolved effect did not list the parts of the decoded EXR");
+    require(!clone->getAovSummary(0.0).empty(),
+            "The resolved effect did not summarize the decoded EXR");
     expect(pixel(renderFloat(*clone), 1, 2).r, 0.1f,
            "The render clone did not read the decoded EXR sequence");
     require(clone->filePath() == TFilePath(coded.toStdWString()) &&

@@ -6,13 +6,17 @@
 #include "automation_live_history.h"
 
 #include "tapp.h"
+#include "tconvert.h"
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
+#include "tfx.h"
 #include "trasterimage.h"
 #include "tundo.h"
+#include "toonz/fxdag.h"
 #include "toonz/hook.h"
 #include "toonz/levelset.h"
 #include "toonz/poselibrary.h"
+#include "toonz/tcolumnfxset.h"
 #include "toonz/timeremap.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
@@ -227,6 +231,37 @@ void w6ContentIsAdmittedAsPresent() {
           "The pose library is not in the snapshot");
 }
 
+// W8-28: an expression that names an effect is inside the profile only when
+// the sheet's own checker finds that effect's curve, as expression.validate
+// reads it. The scan alone reads the shape of an effect that is not there.
+void effectReferencesNeedTheSheetsResolution() {
+  Session session;
+  TStageObject* rig   = tree()->getStageObject(TStageObjectId::PegbarId(3));
+  TDoubleParam* angle = rig->getParam(TStageObject::T_Angle);
+  const TDoubleKeyframe original = angle->getKeyframe(0);
+  TFxP blur(TFx::create("STD_blurFx"));
+  require(blur.getPointer(), "The blur effect type is not registered");
+  FxDag* dag = sheet()->getFxDag();
+  dag->assignUniqueId(blur.getPointer());
+  dag->getInternalFxs()->addFx(blur.getPointer());
+  const std::string token = "fx." + ::to_string(blur->getFxId());
+  const auto leavesProfile = [&](const std::string& text) {
+    TDoubleKeyframe key  = original;
+    key.m_expressionText = text;
+    angle->setKeyframe(0, key);
+    return !session.inspect().value("unsupported").toArray().isEmpty();
+  };
+  const bool resolved = leavesProfile(token + ".value * 0 + 3");
+  const bool noEffect = leavesProfile("fx.nosuchfx99.value + 1");
+  const bool noCurve  = leavesProfile(token + ".nosuchparameter + 1");
+  angle->setKeyframe(0, original);
+  dag->getInternalFxs()->removeFx(blur.getPointer());
+  dag->removeFxId(blur.getPointer());
+  require(!resolved, "A resolved effect reference left the live profile");
+  require(noEffect, "A reference to an effect the sheet lacks was admitted");
+  require(noCurve, "A reference to a curve the effect lacks was admitted");
+}
+
 // An ordinary cell edit beside the W6 data is one history entry; agent undo
 // and redo step it exactly. A column created at the end moves no expression
 // and keeps the pose entry on its column.
@@ -397,6 +432,8 @@ void namedTest(const char* name, void (*test)()) {
 void runNativeLiveProfileTests() {
   buildW6Scene();
   namedTest("w6ContentIsAdmittedAsPresent", w6ContentIsAdmittedAsPresent);
+  namedTest("effectReferencesNeedTheSheetsResolution",
+            effectReferencesNeedTheSheetsResolution);
   namedTest("w6WritesRefusedByReason", w6WritesRefusedByReason);
   namedTest("personW6EditsMakeReadsStale", personW6EditsMakeReadsStale);
   namedTest("ordinaryWritesSucceed", ordinaryWritesSucceed);

@@ -28,6 +28,7 @@
 #include "toonz/txshlevelhandle.h"
 #include "toonz/tobjecthandle.h"
 #include "toonz/scenefx.h"
+#include "toonz/sceneresources.h"
 #include "toonz/toonzscene.h"
 #include "toonz/sceneproperties.h"
 #include "toonz/preferences.h"
@@ -2183,7 +2184,11 @@ void FxSettings::setCurrentFx() {
 
   // se al frame corrente non c'e' il livello a cui e' applicato l'effetto:
   // current=0, actual!=0
-  if (!currentFx) currentFx = actualFx->clone(false);
+  // The clone reads the scene's file aliases as the scene builder's does.
+  if (!currentFx) {
+    currentFx = actualFx->clone(false);
+    resolveSceneFxResources(currentFx.getPointer(), scene);
+  }
 
   actualFx->getAttributes()->enable(isEnabled);
   setFx(currentFx, actualFx);

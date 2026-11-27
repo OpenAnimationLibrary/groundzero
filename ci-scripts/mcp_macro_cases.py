@@ -258,3 +258,45 @@ def macro_preflight_and_boundary_edits_preserve_scene(case: NativeAcceptance) ->
     case.assertFalse(fx._node(case, document, macro_id)["terminal"])
     case.mutate("fx.terminal.set", document, fx_id=macro_id, enabled=True)
     case.assertTrue(fx._node(case, document, macro_id)["terminal"])
+
+
+@acceptance_case(shared_worker=True)
+def macro_refuses_an_effect_a_stage_expression_names(case: NativeAcceptance) -> None:
+    """W8-27: fx.macro.create refuses members that a stage expression names (fx.<id>), because
+    the originals leave the graph and the reference would stop resolving; it refuses before any
+    change (graph and revision stay), names the key, and works once no expression names them."""
+    document, artwork = fx._artwork_fixture(case)
+    blur = case.mutate("fx.create", document, type="STD_blurFx")
+    glow = case.mutate("fx.create", document, type="STD_glowFx")
+    case.mutate("fx.connect", document, fx_id=blur["fx_id"], port="Source", source_fx_id=artwork)
+    case.mutate(
+        "fx.connect", document, fx_id=glow["fx_id"], port="Source", source_fx_id=blur["fx_id"]
+    )
+    case.mutate("fx.terminal.set", document, fx_id=glow["fx_id"], enabled=True)
+    fx._output(case, document, glow["fx_id"])
+    follower = case.mutate("object.create", document, kind="pegbar", name="Follower")["object_id"]
+    channel = {"channel": "rotation", "unit": "degree"}
+    named = [
+        {
+            "frame": 0,
+            "interpolation": "expression",
+            "expression": {"text": f"fx.{blur['name']}.value * 0 + 3", "unit": "degree"},
+        },
+        {"frame": 24, "value": 0, "interpolation": "linear"},
+    ]
+    case.mutate("animation.set_keys", document, object_id=follower, **channel, keys=named)
+    graph = fx._graph(case, document)
+    revision = case.revisions[document]
+    params = {"fx_ids": [glow["fx_id"], blur["fx_id"]], "name": "Pair"}
+    error = case.failure("fx.macro.create", case.write_params(document, params))
+    case.assertEqual(
+        (error["code"], error["details"]["reason"]), ("has_dependents", "expression_references")
+    )
+    row = error["details"]["dependents"][0]
+    case.assertEqual((row["object_id"], row["channel"]), (follower, "rotation"))
+    case.assertEqual(fx._graph(case, document), graph)
+    case.assertEqual(case.revisions[document], revision)
+    plain = [{"frame": 0, "value": 5, "interpolation": "linear"}]
+    case.mutate("animation.set_keys", document, object_id=follower, **channel, keys=plain)
+    grouped = case.mutate("fx.macro.create", document, **params)
+    case.assertEqual(grouped["retired_fx_ids"], params["fx_ids"])

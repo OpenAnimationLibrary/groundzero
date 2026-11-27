@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_expression.h"
 #include "automation_fx.h"
 #include "automation_macro.h"
 
@@ -152,6 +153,10 @@ Candidate prepare(Document& document, const QJsonObject& params) {
   Candidate result;
   result.originals    = selection(document, params.value("fx_ids").toArray());
   result.originalRoot = selectionRoot(result.originals, dag(document));
+  // The originals leave the graph, so a stage expression that names one would
+  // no longer resolve (W8-27).
+  for (const auto& original : result.originals)
+    requireNoExpressionFxReferences(document, original.getPointer());
   std::map<TFx*, TFxP> copies;
   std::vector<TFxP> values;
   for (const auto& source : result.originals) {

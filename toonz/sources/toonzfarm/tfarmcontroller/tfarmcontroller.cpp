@@ -519,21 +519,6 @@ bool FarmServerProxy::testConnection(int timeout) {
 #else
   return doTestConnection(m_hostName, m_addr, m_port);
 #endif
-
-  TTcpIpClient client;
-
-  int sock;
-  int ret = client.connect(m_hostName, m_addr, m_port, sock);
-  if (ret == OK) {
-#ifdef _WIN32
-    closesocket(sock);
-#else
-    close(sock);
-#endif
-
-    return true;
-  }
-  return false;
 }
 
 //==============================================================================

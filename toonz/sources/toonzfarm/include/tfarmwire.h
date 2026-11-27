@@ -33,6 +33,12 @@ const int cMaxReplySize = 32 << 20;
 //! How long a peer may take to answer a step of the handshake.
 const int cHandshakeTimeoutMs = 10000;
 
+//! The most connections a server serves at once. A peer that connects and
+//! says nothing keeps its connection and a thread for the handshake timeout,
+//! so a server closes further connections at once until one is done; the
+//! peers of a farm (a controller, its servers and clients) are a few dozen.
+const int cMaxConnections = 64;
+
 //! Stops a write to a closed connection from raising SIGPIPE (macOS).
 void prepareSocket(int sock);
 

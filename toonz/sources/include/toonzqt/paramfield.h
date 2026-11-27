@@ -698,7 +698,14 @@ class DVAPI StringParamField final : public ParamField {
   bool m_exrChoiceControls              = false;
   TFxAovChoiceKind m_exrChoiceKind      = TFxAovChoiceKind::Channel;
   TFxP m_actualFx;
+  // The effect the scene builder made for the current frame: its file aliases
+  // ($scenefolder, +extras) are decoded, which the original's are not.
+  TFxP m_currentFx;
   int m_frame = 0;
+
+  // Where the EXR controls discover from: the current effect when it is an
+  // AOV source, else the original.
+  TFxAovSource *exrSource() const;
 
 public:
   StringParamField(QWidget *parent, QString name, const TStringParamP &param);

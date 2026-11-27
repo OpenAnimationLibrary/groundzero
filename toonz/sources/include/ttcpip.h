@@ -51,14 +51,15 @@ public:
   void setSecret(const QByteArray &secret);
 
   void run();
-  int shutdown();
 
   //! Called, once per authenticated request, with the request. The
   //! implementation answers with sendReply().
   virtual void onReceive(int socket, const QString &data) = 0;
 
-  //! Called, from the thread of the connection, with why a peer was refused:
-  //! it did not prove it knows the secret, or it did not speak the protocol.
+  //! Called with why a peer was refused: it did not prove it knows the secret,
+  //! it did not speak the protocol (from the thread of the connection), or the
+  //! server was already serving the most connections it allows (from the
+  //! thread that accepts connections).
   virtual void onPeerRefused(const QString &reason) { Q_UNUSED(reason); }
 
   void sendReply(int socket, const QString &reply);

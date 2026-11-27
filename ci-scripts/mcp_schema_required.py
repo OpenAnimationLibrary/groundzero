@@ -14,10 +14,7 @@ run one of several definitions proves only the keys all of them write. A value c
 condition (`auto result = meta ? A() : B();`) has the keys both choices write. A field of a row
 or of a nested object is proven by the functions that build that object (mcp_schema_rows): the
 handler may call a row builder from a loop or under a condition, because every row has what
-the builder writes on every one of its returns. Fields listed under
-`carried` were proven only while calls were resolved by name alone (into `if (...) {` blocks
-and same-named functions of other files); they are accepted, and counted, until a reviewer
-reads the handler and moves them to `read` or makes them optional.
+the builder writes on every one of its returns.
 """
 
 from __future__ import annotations
@@ -31,7 +28,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from mcp_schema_cases import awaiting_count, promote, stale_cases
 from mcp_schema_keys import CALL, HANDLER, ROOT, SCHEMAS, SOURCES, WRITTEN, sources
 from mcp_schema_rows import Walk, conditional, expression_end, required_paths
 from mcp_source_index import (
@@ -245,11 +241,6 @@ def nested(source: Tree, schema: Any, found: Found | None) -> set[str]:
     }
 
 
-CAUSES = frozenset(
-    {"if_block", "cross_file_name", "lambda_or_virtual", "not_written", "conditional"}
-)
-
-
 def _listed(entry: Any, word: str) -> set[str]:
     return set(entry.get(word, [])) if isinstance(entry, dict) else set()
 
@@ -262,41 +253,8 @@ def written(source: Tree, schema: Any, found: Found | None) -> set[str]:
 
 
 def unproven(schema: Any, keys: set[str], entry: Any) -> set[str]:
-    """Return the required fields of one tool that neither the tooling nor a reader proved.
-
-    Fields under `carried` were counted as proven only while calls were resolved by name; they
-    are accepted until a reviewer moves them to `read` or makes them optional.
-    """
-    accepted = _listed(entry, "read") | _listed(entry, "carried")
-    return required_keys(schema) - keys - accepted - WRITE_KEYS
-
-
-def _stale(key: str, cause: Any, required: set[str], read: set[str], keys: set[str]) -> str:
-    if cause not in CAUSES:
-        return f"has cause {cause!r}, not one of {', '.join(sorted(CAUSES))}"
-    if key not in required:
-        return "no longer required; remove it from carried"
-    if key in read:
-        return "also under read; remove it from carried"
-    if key in keys:
-        return "now proven by its handler; remove it from carried"
-    return ""
-
-
-def stale_carried(tool: str, schema: Any, entry: Any, keys: set[str]) -> list[str]:
-    """Name each carried field that is proven, read, no longer required or badly classed.
-
-    The carried list can only shrink: a field leaves it once a proof, a reading or a schema
-    change covers it, and the check fails until it does.
-    """
-    carried = entry.get("carried", {}) if isinstance(entry, dict) else {}
-    required, read = required_keys(schema), _listed(entry, "read")
-    messages = []
-    for key, cause in sorted(carried.items()):
-        reason = _stale(key, cause, required, read, keys)
-        if reason:
-            messages.append(f"{tool}: carried field {key} {reason}")
-    return messages
+    """Return the required fields of one tool that neither the tooling nor a reader proved."""
+    return required_keys(schema) - keys - _listed(entry, "read") - WRITE_KEYS
 
 
 def problems(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -> list[str]:
@@ -311,19 +269,12 @@ def problems(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -> l
             )
             continue
         keys = written(source, schema, found.get(tool))
-        messages += stale_carried(tool, schema, review[tool], keys)
-        messages += stale_cases(tool, review[tool])
         for key in sorted(unproven(schema, keys, review[tool])):
             messages.append(
                 f"{tool}: {key} is required but not written on every success path; make it "
                 "optional or list it under read after checking the handler"
             )
     return messages
-
-
-def carried_count(review: dict[str, Any]) -> int:
-    """How many required fields are still accepted without a proof or a reading."""
-    return sum(len(_listed(entry, "carried")) for entry in review.values())
 
 
 def relax(schema: Any, keep: set[str]) -> Any:
@@ -365,11 +316,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--relax", action="store_true")
     parser.add_argument(
-        "--promote-cases",
-        action="store_true",
-        help="after the acceptance layer ran green: move fields with a proven_by case to read",
-    )
-    parser.add_argument(
         "--compile-commands",
         type=Path,
         default=default_database(ROOT),
@@ -386,19 +332,10 @@ def main() -> int:
     if args.relax:
         print(f"schema required: {apply_relax(schemas, review, source)} required flags dropped")
         return 0
-    if args.promote_cases:
-        moved = promote(review)
-        REVIEW.write_text(json.dumps(review, indent=2) + "\n", encoding="utf-8")
-        print(f"schema required: {len(moved)} carried fields moved to read: {', '.join(moved)}")
-        return 0
     messages = problems(schemas, review, source)
     for message in messages:
         print(f"schema required: {message}")
-    print(
-        f"schema required: {len(schemas)} schemas, {len(messages)} problems, "
-        f"{carried_count(review)} carried fields still to review, "
-        f"{awaiting_count(review)} of them awaiting the run of their case"
-    )
+    print(f"schema required: {len(schemas)} schemas, {len(messages)} problems")
     return 1 if messages else 0
 
 
