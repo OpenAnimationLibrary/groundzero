@@ -1549,6 +1549,17 @@ void Journal::compactSegments() {
 }
 
 // One bounded step between requests: at most one sealed segment rewritten.
+void Journal::noteCompacted(const JournalOperation& operation) {
+  if (operation.method.startsWith(QLatin1String("library.")))
+    m_compacted.append(operation.operationId);
+}
+
+QStringList Journal::takeCompacted() {
+  QStringList taken;
+  taken.swap(m_compacted);
+  return taken;
+}
+
 void Journal::maintain() {
   if (!available() || m_recovering) return;
   if (++m_maintenance % 8 == 1) m_blobBytes = blobBytes();
@@ -1660,11 +1671,15 @@ bool Journal::forgetCompacted(const Segment& segment, const Retention& plan) {
       continue;
     changed = true;
     if (it.value() == "forget") {
-      if (!found->stubState.isEmpty()) --m_stubCount;
+      if (!found->stubState.isEmpty())
+        --m_stubCount;
+      else
+        noteCompacted(*found);
       m_operations.erase(found);
       continue;
     }
     if (!found->stubState.isEmpty()) continue;
+    noteCompacted(*found);
     ++m_stubCount;
     found->stubState =
         intern(stubRecord(QJsonObject{}, *found).value("state").toString());

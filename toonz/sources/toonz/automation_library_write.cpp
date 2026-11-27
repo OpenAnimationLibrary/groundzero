@@ -1179,6 +1179,10 @@ Committed commitPlan(Context& context, const Plan& plan) {
   }
   for (const QString& folder : {Templates, Icons, Poses, recovery})
     flushDirectory(QDir(plan.root).filePath(folder));
+  // Under the same lock, inside a call that declares its shared writes: the
+  // recovery folders of earlier writes the journal has since compacted.
+  if (Journal* journal = workspaceJournal(context))
+    retireSettledRecovery(context, journal->takeCompacted());
   return {commit.rows(), commit.recovered(),
           commit.recovered().isEmpty() ? QString() : recovery};
 }
@@ -1616,6 +1620,22 @@ QJsonArray libraryWriteOperations() {
                 "Takes the plan_digest of library.preview.",
                 committed(deleteShape()), keysOf(committed(deleteShape())),
                 true)};
+}
+
+void retireSettledRecovery(const Context& context,
+                           const QStringList& operationIds) {
+  const auto grant = context.sharedRoots.constFind(Role);
+  if (operationIds.isEmpty() || grant == context.sharedRoots.constEnd() ||
+      !grant->writable)
+    return;
+  QSet<QString> suffixes;
+  for (const QString& id : operationIds)
+    suffixes.insert('-' + sha256(id.toUtf8()).left(8));
+  const QDir recovery(QDir(grant->path).filePath(RecoveryFolder));
+  for (const QString& name :
+       recovery.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+    if (suffixes.contains(name.right(9)))
+      QDir(recovery.filePath(name)).removeRecursively();
 }
 
 QJsonValue executeLibraryWrite(Context& context, const QString& method,

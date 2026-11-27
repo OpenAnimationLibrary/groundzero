@@ -9,6 +9,7 @@ checked against the files after a crash between the ordered commits (R-DUR).
 from __future__ import annotations
 
 import hashlib
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -924,3 +925,49 @@ def library_crash_staging_is_removed_by_the_root_writer(case: NativeAcceptance) 
     )
     case.assertEqual(verdict["evidence"]["staging_left"], [])
     case.assertEqual(list((root / "templates").glob(".gz-stage-*")), [])
+
+
+# Deletes past the 16 full receipts of the small journal limits.
+RETIRED_DELETES = 40
+
+
+def _recovery_folders(root: Path) -> list[str]:
+    folder = root / ".groundzero-recovery"
+    return sorted(path.name for path in folder.iterdir()) if folder.is_dir() else []
+
+
+def _publish_and_delete(case: NativeAcceptance, name: str) -> str:
+    """Publish a new item and delete it into recovery; return the delete's operation id."""
+    document = character(case)
+    published = publish_new(case, document, name=name)
+    request = {
+        "name": name,
+        "expected_file_revision": published["file_revision"],
+        "on_known_consumers": "reject",
+    }
+    planned = preview(case, {"operation": "library.delete", **request})
+    write = {**request, "write_policy": "write_through", "plan_digest": planned["plan_digest"]}
+    params = case.write_params(None, write)
+    case.success("library.delete", params)
+    case.success("scene.discard", case.write_params(document, {}))
+    return params["operation_id"]
+
+
+@acceptance_case(worker_only="needs --test-journal-limits, which the adapter never passes")
+def library_recovery_of_settled_writes_is_retired(case: NativeAcceptance) -> None:
+    """A deleted item stays in recovery while its receipt names the folder; once the journal
+    compacts the receipt the next Library write retires the folder, so many deletes leave a
+    bounded folder."""
+    root = library_root(case)
+    writer(case, root, "--test-journal-limits", "small")
+    for index in range(RETIRED_DELETES):
+        _publish_and_delete(case, f"Item{index}")
+    # Compaction runs between requests, one sealed segment a second.
+    for _second in range(6):
+        case.success("automation.list_documents", {})
+        time.sleep(1)
+    last = _publish_and_delete(case, "Last")
+    folders = _recovery_folders(root)
+    case.assertLessEqual(len(folders), 17, folders)
+    newest = hashlib.sha256(last.encode()).hexdigest()[:8]
+    case.assertTrue(folders and folders[-1].endswith("-" + newest), folders)

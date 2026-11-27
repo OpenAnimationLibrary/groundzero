@@ -15,6 +15,14 @@ QJsonArray libraryWriteOperations();
 QJsonValue executeLibraryWrite(Context& context, const QString& method,
                                const QJsonObject& params);
 
+// Removes the recovery folders that the given operations' Library writes kept
+// in the writable Library root: the journal compacted those operations, so
+// they are settled and no receipt names the folder any more. A folder is
+// named by the time and the first 8 hex digits of its operation's SHA-256.
+// Each Library write runs it after its own commit, under the root lock.
+void retireSettledRecovery(const Context& context,
+                           const QStringList& operationIds);
+
 // The document writes of Library slice 7 (LC-8): library.insert and
 // library.pose_set.load, in the shared-library toolset.
 QJsonArray libraryInsertOperations();

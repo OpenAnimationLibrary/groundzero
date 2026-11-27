@@ -203,6 +203,11 @@ public:
   // step, run between requests on the application thread.
   void maintain();
 
+  // The Library writes compacted since the last call: settled, their receipts
+  // no longer carry their results, so the recovery folders they kept aside
+  // can go (retireSettledRecovery, at the next Library write).
+  QStringList takeCompacted();
+
   // Package registrations (R3), newest first; an evicted one keeps an
   // expired mark.
   const QJsonObject* package(const QString& packageId) const;
@@ -285,6 +290,7 @@ private:
   // Applies a plan to the index for the records of `segment`; whether
   // anything changed.
   bool forgetCompacted(const Segment& segment, const Retention& plan);
+  void noteCompacted(const JournalOperation& operation);
   qint64 journalBytes() const;
   qint64 blobBytes() const;
   QJsonObject jobLoss(const QJsonObject& record) const;
@@ -312,6 +318,7 @@ private:
   QHash<QString, QVector<qint64>> m_jobSeqs;
   QHash<QString, QVector<qint64>> m_packageSeqs;
   int m_stubCount = 0;
+  QStringList m_compacted;
   QSet<QString> m_strings;
   // What the last recovery read: the checkpoint's sequence (0 without one)
   // and the segment bytes it scanned.
