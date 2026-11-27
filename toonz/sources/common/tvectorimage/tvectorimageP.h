@@ -150,6 +150,9 @@ public:
   int fill(const TPointD &p, int styleId);
   bool selectFill(const TRectD &selectArea, TStroke *s, int styleId,
                   bool onlyUnfilled, bool fillAreas, bool fillLines);
+  bool regionInCurrentGroup(const TRegion &region) const;
+  bool fillRegionsInLasso(const TRegion &lasso, TRegion *region, int styleId,
+                          bool onlyUnfilled);
 
   void addStrokeRegionRef(UINT strokeIndex, TRegion *region);
 

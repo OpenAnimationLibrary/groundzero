@@ -492,8 +492,9 @@ void polygonFillEqualsNative(Context& context) {
   context.removeDocument(fixture.document->id);
 }
 
-// Native polygon fills skip nested regions (P-VW-5); the worker applies the
-// rectangle rule: regions inside the polygon, nested ones with include_nested.
+// The worker applies the rectangle rule to a polygon (P-VW-5): regions inside
+// the polygon, nested ones with include_nested. The native polygon fill
+// reaches nested regions too, as the rectangle fill does (BUGS.md M38).
 void polygonHonoursNestedPolicy(Context& context) {
   auto fixture = vectorLevel(context, "Polygon nested");
   install(context, fixture, ringDrawing());

@@ -830,6 +830,40 @@ bool TVectorImage::selectFill(const TRectD &selArea, TStroke *s, int newStyleId,
 
 //-----------------------------------------------------------------------------
 
+// A region of purely autoclose edges belongs to no stroke, so no group
+// excludes it.
+bool TVectorImage::Imp::regionInCurrentGroup(const TRegion &region) const {
+  if (m_insideGroup == TGroupId()) return true;
+  for (UINT i = 0; i < region.getEdgeCount(); i++) {
+    const int index = region.getEdge(i)->m_index;
+    if (index >= 0)
+      return m_insideGroup.isParentOf(m_strokes[index]->m_groupId);
+  }
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
+// Fills `region` and, as the rectangle fill does, every region nested in it
+// that the lasso holds: a ring, its hole and the island in the hole are
+// regions of their own.
+bool TVectorImage::Imp::fillRegionsInLasso(const TRegion &lasso,
+                                           TRegion *region, int newStyleId,
+                                           bool onlyUnfilled) {
+  bool hitSome = false;
+  if (regionInCurrentGroup(*region) &&
+      (!onlyUnfilled || region->getStyle() == 0) && lasso.contains(*region)) {
+    region->setStyle(newStyleId);
+    hitSome = true;
+  }
+  for (UINT i = 0; i < region->getSubregionCount(); i++)
+    hitSome |= fillRegionsInLasso(lasso, region->getSubregion(i), newStyleId,
+                                  onlyUnfilled);
+  return hitSome;
+}
+
+//-----------------------------------------------------------------------------
+
 bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
                                    int newStyleId, bool onlyUnfilled,
                                    bool fillAreas, bool fillLines) {
@@ -842,19 +876,9 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
     for (UINT j = 0; j < aux.getRegionCount(); j++) {
       TRegion *r0 = aux.getRegion(j);
       if (fillAreas)
-        for (UINT i = 0; i < m_regions.size(); i++) {
-          TRegion *r1 = m_regions[i];
-
-          if (m_insideGroup != TGroupId() &&
-              !m_insideGroup.isParentOf(
-                  m_strokes[r1->getEdge(0)->m_index]->m_groupId))
-            continue;
-
-          if ((!onlyUnfilled || r1->getStyle() == 0) && r0->contains(*r1)) {
-            r1->setStyle(newStyleId);
-            hitSome = true;
-          }
-        }
+        for (UINT i = 0; i < m_regions.size(); i++)
+          hitSome |= fillRegionsInLasso(*r0, m_regions[i], newStyleId,
+                                        onlyUnfilled);
       if (fillLines)
         for (UINT i = 0; i < m_strokes.size(); i++) {
           if (!inCurrentGroup(i)) continue;
