@@ -2,6 +2,8 @@
 
     mcp_corpus_build.py scenes --executable APP
     mcp_corpus_build.py baselines --tcomposer PATH --reason "why the baselines change"
+    mcp_corpus_build.py baselines --corpus old --tcomposer PATH --reason "..."   (the old-format
+        corpus of mcp_corpus_old_build.py; also `review --corpus old`)
     mcp_corpus_build.py review --reviewer ROLE --note "what was looked at and why it is right"
 
 Both commands take `--only NAME ...` to touch just those scenes. `declare` rewrites the effects
@@ -50,6 +52,7 @@ from typing import Any
 from mcp_acceptance import NativeAcceptance
 from mcp_corpus_compare import (
     CORPUS,
+    CORPUS_OLD,
     MINIMUM_REASON,
     MINIMUM_REVIEW_NOTE,
     baseline_files,
@@ -853,6 +856,11 @@ def record_review(reviewer: str, note: str, root: Path = CORPUS) -> dict[str, st
     return changed
 
 
+def _root_of(arguments: argparse.Namespace) -> Path:
+    """The corpus a command works on: the current one, or the old-format one."""
+    return CORPUS_OLD if arguments.corpus == "old" else CORPUS
+
+
 def _baselines_command(arguments: argparse.Namespace) -> None:
     tcomposer = arguments.tcomposer or (
         find_tcomposer(arguments.executable.parent) if arguments.executable else None
@@ -862,8 +870,9 @@ def _baselines_command(arguments: argparse.Namespace) -> None:
             "no batch renderer: build the tcomposer target of this build "
             "(cmake --build <build> --target tcomposer) and pass --tcomposer"
         )
-    build_baselines(tcomposer, arguments.reason, only=arguments.only)
-    changed = changed_frames(load_manifest()["history"][-1])
+    root = _root_of(arguments)
+    build_baselines(tcomposer, arguments.reason, root=root, only=arguments.only)
+    changed = changed_frames(load_manifest(root / "manifest.json")["history"][-1])
     for frame in changed:
         print(f"changed {frame}")
     if changed:
@@ -1004,7 +1013,9 @@ def main() -> int:
     baselines.add_argument("--executable", type=Path)
     baselines.add_argument("--reason", default="")
     baselines.add_argument("--only", nargs="*", default=[], help="render only these scenes")
+    baselines.add_argument("--corpus", choices=("current", "old"), default="current")
     review = commands.add_parser("review", help="record the approval of the last regeneration")
+    review.add_argument("--corpus", choices=("current", "old"), default="current")
     review.add_argument("--reviewer", default="", help="the role of the person who looked")
     review.add_argument("--note", default="", help="which frames were looked at, and why they hold")
     _platform_commands(commands)
@@ -1019,7 +1030,7 @@ def main() -> int:
         build_scenes(arguments.executable, only=arguments.only)
         return 0
     if arguments.command == "review":
-        for frame in record_review(arguments.reviewer, arguments.note):
+        for frame in record_review(arguments.reviewer, arguments.note, _root_of(arguments)):
             print(f"approved {frame}")
         return 0
     _baselines_command(arguments)
