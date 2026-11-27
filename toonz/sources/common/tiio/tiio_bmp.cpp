@@ -2,7 +2,10 @@
 #pragma warning(disable : 4996)
 #endif
 
+#include <algorithm>
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "tiio_bmp.h"
 // #include "bmp/filebmp.h"
@@ -99,6 +102,16 @@ class BmpReader final : public Tiio::Reader {
   typedef int (BmpReader::*ReadLineMethod)(char *buffer, int x0, int x1,
                                            int shrink);
   ReadLineMethod m_readLineMethod;
+  // A negative height marks rows stored from the top of the image down.
+  bool m_topDown = false;
+  // Run-length coded rows: the bits of a pixel (4 or 8), the palette indices of
+  // the row being decoded, the blank rows and the start column a delta left
+  // before the next row, and whether the end of the bitmap was met.
+  int m_rleBits       = 8;
+  int m_rleBlankRows  = 0;
+  int m_rleColumn     = 0;
+  bool m_rleDone      = false;
+  std::vector<unsigned char> m_rleRow;
 
 public:
   BmpReader();
@@ -118,7 +131,7 @@ public:
   int read1Line(char *buffer, int x0, int x1, int shrink);
   int read4Line(char *buffer, int x0, int x1, int shrink);
   int read8Line(char *buffer, int x0, int x1, int shrink);
-  int read8LineRle(char *buffer, int x0, int x1, int shrink);
+  int readRleLine(char *buffer, int x0, int x1, int shrink);
   int read16m555Line(char *buffer, int x0, int x1, int shrink);
   int read16m565Line(char *buffer, int x0, int x1, int shrink);
   int read24Line(char *buffer, int x0, int x1, int shrink);
@@ -126,14 +139,21 @@ public:
 
   void readLine(char *buffer, int x0, int x1, int shrink) override;
   int skipLines(int lineCount) override {
+    if (m_readLineMethod == &BmpReader::readRleLine) {
+      // coded rows have no fixed size: decode and drop them
+      for (int i = 0; i < lineCount; i++) decodeRleRow();
+      return lineCount;
+    }
     fseek(m_chan, lineCount * m_lineSize, SEEK_CUR);
-    /* for(int i=0;i<lineCount;i++)
-            skipBytes(m_lineSize);*/
     return lineCount;
+  }
+  Tiio::RowOrder getRowOrder() const override {
+    return m_topDown ? Tiio::TOP2BOTTOM : Tiio::BOTTOM2TOP;
   }
 
 private:
   void readHeader();
+  void decodeRleRow();
 };
 
 //---------------------------------------------------------
@@ -215,7 +235,17 @@ void BmpReader::readHeader() {
   m_header.biPad = 0;
 
   m_info.m_lx = m_header.biWidth;
-  m_info.m_ly = m_header.biHeight;
+  // The height is signed: a negative one is a top-down bitmap. The most
+  // negative value has no positive counterpart and leaves the image empty.
+  const std::int32_t height = std::int32_t(m_header.biHeight);
+  m_topDown                 = height < 0;
+  m_info.m_ly = height >= 0 ? height : (height == INT32_MIN ? 0 : -height);
+  // Top-down bitmaps are never compressed, and the bytes of a compressed one
+  // could not be told from rows.
+  if (m_topDown && m_header.biCompression != BMP_BI_RGB &&
+      m_header.biCompression != 3)
+    throw TImageException(TFilePath(),
+                          "Invalid BMP: a top-down bitmap is compressed");
 
   /*
 BMP_HEADER *hd = m_header;
@@ -290,17 +320,24 @@ while (hd->biPad > 0)
     m_lineSize              = (lx + 7) / 8;
     break;
   case 4:
-    m_info.m_samplePerPixel                           = paletteSamples;
-    if (m_header.biCompression == 0) m_readLineMethod = &BmpReader::read4Line;
-    m_lineSize                                        = (lx + 1) / 2;
+    m_info.m_samplePerPixel = paletteSamples;
+    if (m_header.biCompression == BMP_BI_RGB)
+      m_readLineMethod = &BmpReader::read4Line;
+    else if (m_header.biCompression == BMP_BI_RLE4) {
+      m_readLineMethod = &BmpReader::readRleLine;
+      m_rleBits        = 4;
+    }
+    m_lineSize = (lx + 1) / 2;
     break;
   case 8:
     m_info.m_samplePerPixel = paletteSamples;
-    if (m_header.biCompression == 0)
+    if (m_header.biCompression == BMP_BI_RGB)
       m_readLineMethod = &BmpReader::read8Line;
-    else if (m_header.biCompression == 1)
-      m_readLineMethod = &BmpReader::read8LineRle;
-    m_lineSize         = lx;
+    else if (m_header.biCompression == BMP_BI_RLE8) {
+      m_readLineMethod = &BmpReader::readRleLine;
+      m_rleBits        = 8;
+    }
+    m_lineSize = lx;
     break;
   case 16:
     m_info.m_samplePerPixel = 3;
@@ -455,43 +492,80 @@ int BmpReader::read8Line(char *buffer, int x0, int x1, int shrink) {
 
 //---------------------------------------------------------
 
-int BmpReader::read8LineRle(char *buffer, int x0, int x1, int shrink) {
-  TPixel32 *pix = (TPixel32 *)buffer;
-  if (x0 > 0) skipBytes(x0);
-  pix += x0;
-  TPixel32 *endPix = pix + (x1 - x0 + 1);
-
-  while (pix < endPix) {
-    int i, count = getc(m_chan);
-    assert(count >= 0);
-    if (count == 0) {
-      int pixels = getc(m_chan);
-
-      assert(pixels >= 0 && pixels != 2);
-      if (pixels < 3) return 0;
-      for (i = 0; i < pixels; i++) *pix++ = m_cmap[getc(m_chan)];
-      if ((1 + 1 + pixels) & 0x1) getc(m_chan);
-    } else {
-      int value = getc(m_chan);
-      assert(value >= 0);
-      for (i = 0; i < count; i++) *pix++ = m_cmap[value];
-    }
-    if (pix < endPix && shrink > 1) {
-      skipBytes(shrink - 1);
-      pix += (shrink - 1);
-    }
-  }
-
-  if (m_info.m_lx - x1 - 1 > 0) {
-    skipBytes(m_info.m_lx - x1 - 1);
-  }
-
-  if (m_lineSize - m_info.m_lx > 0) skipBytes(m_lineSize - m_info.m_lx);
-  int val = getc(m_chan);
-  assert(val == 0);  // end scanline or end bmp
-  val = getc(m_chan);
-  assert(val == 0 || val == 1);
+int BmpReader::readRleLine(char *buffer, int x0, int x1, int shrink) {
+  decodeRleRow();
+  TPixel32 *pix  = (TPixel32 *)buffer;
+  const int last = std::min(x1, int(m_rleRow.size()) - 1);
+  for (int x = x0; x <= last; x += shrink) pix[x] = m_cmap[m_rleRow[x]];
   return 0;
+}
+
+//---------------------------------------------------------
+
+// Decodes the next row of a run-length coded bitmap (RLE8, or RLE4 with two
+// pixels to a byte) into m_rleRow as palette indices. A row ends at an end of
+// line code, an end of bitmap code or a delta that moves down. What the codes
+// leave out stays index 0, and nothing is written past the row.
+void BmpReader::decodeRleRow() {
+  const int lx = m_info.m_lx;
+  m_rleRow.assign(size_t(lx), 0);
+  if (m_rleBlankRows > 0) {
+    --m_rleBlankRows;
+    return;
+  }
+  if (m_rleDone) return;
+
+  int x       = m_rleColumn;
+  m_rleColumn = 0;
+  auto put    = [&](int index) {
+    if (x < lx) m_rleRow[size_t(x++)] = (unsigned char)index;
+  };
+
+  for (;;) {
+    const int count = getc(m_chan);
+    const int value = getc(m_chan);
+    if (count < 0 || value < 0) {
+      m_rleDone = true;
+      return;
+    }
+    if (count > 0) {  // an encoded run: the byte repeated, or two nibbles
+      for (int i = 0; i < count; ++i)
+        put(m_rleBits == 8 ? value : (i % 2 == 0 ? value >> 4 : value & 15));
+      continue;
+    }
+    if (value == 0) return;  // end of line
+    if (value == 1) {        // end of bitmap
+      m_rleDone = true;
+      return;
+    }
+    if (value == 2) {  // delta: right by dx, down by dy
+      const int dx = getc(m_chan);
+      const int dy = getc(m_chan);
+      if (dx < 0 || dy < 0) {
+        m_rleDone = true;
+        return;
+      }
+      x = std::min(x + dx, lx);
+      if (dy > 0) {
+        m_rleBlankRows = dy - 1;
+        m_rleColumn    = x;
+        return;
+      }
+      continue;
+    }
+    // an absolute run of `value` pixels, padded to a 16-bit boundary
+    int data = 0;
+    for (int i = 0; i < value; ++i) {
+      if (m_rleBits == 8 || i % 2 == 0) data = getc(m_chan);
+      if (data < 0) {
+        m_rleDone = true;
+        return;
+      }
+      put(m_rleBits == 8 ? data : (i % 2 == 0 ? data >> 4 : data & 15));
+    }
+    const int bytes = m_rleBits == 8 ? value : (value + 1) / 2;
+    if (bytes % 2 != 0) getc(m_chan);
+  }
 }
 
 //---------------------------------------------------------

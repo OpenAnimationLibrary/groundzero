@@ -5,7 +5,9 @@
 // the red channel of the palette's colours, so a red, green, blue, white
 // palette opened as grey levels that kept only the red of each entry. A BMP
 // whose palette is grey still opens as a greymap. A 4-bit BMP also read one
-// byte per pixel, so every row after the first was shifted.
+// byte per pixel, so every row after the first was shifted. A top-down BMP (a
+// negative height) opened as no image, and a 4-bit run-length coded BMP had no
+// line reader.
 //
 // The test writes palette BMPs byte by byte, opens them with the native image
 // reader and compares every pixel with the palette entry its index names.
@@ -48,6 +50,12 @@ struct PaletteBmp {
   std::vector<TPixel32> table;
   // The palette index of each pixel, top row first.
   std::vector<std::vector<int>> rows;
+  // The rows are stored from the top down and the height is negative.
+  bool topDown = false;
+  // biCompression (1 is RLE8, 2 is RLE4); a coded file holds `coded` as its
+  // pixel data, the bytes of the run-length codes, bottom row first.
+  int compression = 0;
+  std::vector<unsigned char> coded;
 };
 
 QByteArray bmpBytes(const PaletteBmp& bmp) {
@@ -55,8 +63,11 @@ QByteArray bmpBytes(const PaletteBmp& bmp) {
   const int height      = int(bmp.rows.size());
   const int rowBytes    = (width * bmp.bitCount + 7) / 8;
   const int paddedBytes = (rowBytes + 3) & ~3;
-  QByteArray pixels;
-  for (int y = height - 1; y >= 0; --y) {  // BMP rows run bottom to top
+  QByteArray pixels(reinterpret_cast<const char*>(bmp.coded.data()),
+                    int(bmp.coded.size()));
+  for (int step = 0; bmp.compression == 0 && step < height; ++step) {
+    // BMP rows run bottom to top unless the height is negative
+    const int y = bmp.topDown ? step : height - 1 - step;
     QByteArray row(paddedBytes, '\0');
     for (int x = 0; x < width; ++x) {
       const int index = bmp.rows[size_t(y)][size_t(x)];
@@ -82,10 +93,10 @@ QByteArray bmpBytes(const PaletteBmp& bmp) {
   putLittleEndian(bytes, std::uint32_t(offset), 4);
   putLittleEndian(bytes, 40, 4);
   putLittleEndian(bytes, std::uint32_t(width), 4);
-  putLittleEndian(bytes, std::uint32_t(height), 4);
+  putLittleEndian(bytes, std::uint32_t(bmp.topDown ? -height : height), 4);
   putLittleEndian(bytes, 1, 2);
   putLittleEndian(bytes, std::uint32_t(bmp.bitCount), 2);
-  putLittleEndian(bytes, 0, 4);
+  putLittleEndian(bytes, std::uint32_t(bmp.compression), 4);
   putLittleEndian(bytes, std::uint32_t(pixels.size()), 4);
   putLittleEndian(bytes, 2835, 4);
   putLittleEndian(bytes, 2835, 4);
@@ -95,7 +106,8 @@ QByteArray bmpBytes(const PaletteBmp& bmp) {
 }
 
 TImageP openBmp(const QString& directory, const std::string& name,
-                const PaletteBmp& bmp, int* samplesPerPixel) {
+                const PaletteBmp& bmp, int* samplesPerPixel,
+                const TRect& region = TRect(), int shrink = 1) {
   const QString path = QDir(directory).filePath(QString::fromStdString(name));
   QFile file(path);
   require(file.open(QIODevice::WriteOnly), name + ": cannot write the file");
@@ -105,30 +117,45 @@ TImageP openBmp(const QString& directory, const std::string& name,
   const TImageInfo* info = reader ? reader->getImageInfo() : nullptr;
   require(info != nullptr, name + ": the reader found no image");
   *samplesPerPixel = info->m_samplePerPixel;
+  if (!region.isEmpty()) reader->setRegion(region);
+  reader->setShrink(shrink);
   const TImageP image = reader->load();
   require(bool(image), name + ": the reader decoded no image");
   return image;
 }
 
 // Every pixel of the opened image is the palette entry its index names. The
-// raster's first row is the bottom row of the picture.
+// raster's first row is the bottom row of the picture. A region and a shrink
+// open the sampled part of the picture: the region cut to the picture, then
+// every `shrink`-th pixel of it from its lower left corner.
 void colourPaletteOpensWithItsColours(const QString& directory,
                                       const std::string& name,
-                                      const PaletteBmp& bmp) {
+                                      const PaletteBmp& bmp,
+                                      const TRect& region = TRect(),
+                                      int shrink          = 1) {
   int samples = 0;
-  const TRasterImageP image = openBmp(directory, name, bmp, &samples);
+  const TRasterImageP image =
+      openBmp(directory, name, bmp, &samples, region, shrink);
   require(samples == 3, name + ": a coloured palette reports " +
                             std::to_string(samples) + " samples per pixel");
   const TRaster32P raster = image->getRaster();
   require(bool(raster), name + ": a coloured palette did not open as RGBA");
+  const int width  = int(bmp.rows.front().size());
   const int height = int(bmp.rows.size());
-  require(raster->getLx() == int(bmp.rows.front().size()) &&
-              raster->getLy() == height,
-          name + ": the size changed");
-  for (int y = 0; y < height; ++y)
+  TRect window(0, 0, width - 1, height - 1);
+  if (!region.isEmpty()) window *= region;
+  window.x1 -= (window.x1 - window.x0) % shrink;
+  window.y1 -= (window.y1 - window.y0) % shrink;
+  require(raster->getLx() == (window.x1 - window.x0) / shrink + 1 &&
+              raster->getLy() == (window.y1 - window.y0) / shrink + 1,
+          name + ": the size is " + std::to_string(raster->getLx()) + " by " +
+              std::to_string(raster->getLy()));
+  for (int y = 0; y < raster->getLy(); ++y)
     for (int x = 0; x < raster->getLx(); ++x) {
+      const int row           = height - 1 - (window.y0 + y * shrink);
+      const int column        = window.x0 + x * shrink;
       const TPixel32 expected =
-          bmp.table[size_t(bmp.rows[size_t(height - 1 - y)][size_t(x)])];
+          bmp.table[size_t(bmp.rows[size_t(row)][size_t(column)])];
       const TPixel32 actual = raster->pixels(y)[x];
       require(actual.r == expected.r && actual.g == expected.g &&
                   actual.b == expected.b && actual.m == 255,
@@ -188,6 +215,108 @@ void oneBitPaletteWithColour(const QString& directory) {
   colourPaletteOpensWithItsColours(directory, "one.bmp", bmp);
 }
 
+// A negative height stores the rows from the top down: the picture is the same
+// as the bottom-up file of the same rows, whole, cut to a region and shrunk.
+void topDownPalettesOpenTheSamePicture(const QString& directory) {
+  PaletteBmp bmp;
+  bmp.topDown  = true;
+  bmp.bitCount = 8;
+  for (int i = 0; i < 256; ++i)
+    bmp.table.push_back(TPixel32(i, (i * 7) % 256, 255 - i, 255));
+  bmp.rows = {{0, 17, 255, 3, 4},
+              {128, 1, 99, 5, 6},
+              {254, 3, 200, 7, 8},
+              {9, 10, 11, 12, 13}};
+  colourPaletteOpensWithItsColours(directory, "top8.bmp", bmp);
+  colourPaletteOpensWithItsColours(directory, "top8region.bmp", bmp,
+                                   TRect(1, 1, 3, 2));
+  colourPaletteOpensWithItsColours(directory, "top8shrunk.bmp", bmp, TRect(),
+                                   2);
+  bmp.bitCount = 4;
+  bmp.table    = sixteenColours();
+  bmp.rows     = {{0, 1, 2, 3, 4}, {15, 14, 13, 12, 11}, {5, 5, 9, 9, 0}};
+  colourPaletteOpensWithItsColours(directory, "top4.bmp", bmp);
+  colourPaletteOpensWithItsColours(directory, "top4region.bmp", bmp,
+                                   TRect(1, 0, 3, 1));
+  bmp.bitCount = 1;
+  bmp.table    = {TPixel32(200, 30, 30), TPixel32(30, 30, 200)};
+  bmp.rows     = {{0, 1, 0, 1, 1, 0, 0, 1, 1, 0},
+                  {1, 1, 1, 0, 0, 0, 1, 0, 1, 1}};
+  colourPaletteOpensWithItsColours(directory, "top1.bmp", bmp);
+}
+
+// A run-length coded top-down bitmap is not valid: it is refused, not shown as
+// a damaged picture.
+void compressedTopDownIsRefused(const QString& directory) {
+  PaletteBmp bmp;
+  bmp.topDown     = true;
+  bmp.bitCount    = 8;
+  bmp.compression = 1;
+  bmp.table       = {TPixel32(255, 0, 0), TPixel32(0, 255, 0)};
+  bmp.rows        = {{0, 1}, {1, 0}};
+  bmp.coded       = {2, 0, 0, 0, 2, 1, 0, 1};
+  const QString path = QDir(directory).filePath("coded_top.bmp");
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly), "cannot write coded_top.bmp");
+  file.write(bmpBytes(bmp));
+  file.close();
+  bool refused = false;
+  try {
+    TImageReaderP reader(TFilePath(path.toStdWString()));
+    const TImageInfo* info = reader ? reader->getImageInfo() : nullptr;
+    refused                = !info || !reader->load();
+  } catch (const TException&) {
+    refused = true;
+  }
+  require(refused, "a compressed top-down bitmap opened as a picture");
+}
+
+// Run-length coded rows: encoded runs, absolute runs with their padding, an end
+// of line, a delta that moves down and leaves blank rows, and the end of the
+// bitmap. The picture's rows are listed top first; the codes run bottom first.
+void runLengthCodedPalettes(const QString& directory) {
+  PaletteBmp bmp;
+  bmp.bitCount    = 4;
+  bmp.compression = 2;
+  bmp.table       = sixteenColours();
+  bmp.rows        = {{0, 0, 0, 0, 6, 10},
+                     {9, 9, 0, 0, 0, 0},
+                     {1, 2, 3, 4, 5, 7},
+                     {3, 5, 3, 5, 3, 5}};
+  bmp.coded       = {0x06, 0x35, 0x00, 0x00,              // 3,5 three times
+                     0x00, 0x05, 0x12, 0x34, 0x50, 0x00,  // 1 to 5 and padding
+                     0x01, 0x70, 0x00, 0x00,              // 7
+                     0x02, 0x99, 0x00, 0x02, 0x02, 0x01,  // 9,9; delta 2, 1
+                     0x02, 0x6a, 0x00, 0x01};             // 6,10; the end
+  colourPaletteOpensWithItsColours(directory, "rle4.bmp", bmp);
+  colourPaletteOpensWithItsColours(directory, "rle4region.bmp", bmp,
+                                   TRect(1, 1, 4, 3));
+  colourPaletteOpensWithItsColours(directory, "rle4shrunk.bmp", bmp, TRect(),
+                                   2);
+
+  // A delta of two rows leaves one blank row and starts the next at its column.
+  bmp.rows  = {{0, 0, 0, 4, 5, 4}, {0, 0, 0, 0, 0, 0}, {1, 2, 1, 0, 0, 0}};
+  bmp.coded = {0x03, 0x12, 0x00, 0x02, 0x00, 0x02, 0x03, 0x45, 0x00, 0x01};
+  colourPaletteOpensWithItsColours(directory, "rle4blank.bmp", bmp);
+
+  bmp.bitCount    = 8;
+  bmp.compression = 1;
+  bmp.rows  = {{4, 4, 4, 4, 4, 4}, {1, 2, 3, 15, 15, 15}, {7, 7, 7, 7, 10, 11}};
+  bmp.coded = {0x04, 0x07, 0x00, 0x02, 0x0a, 0x0b, 0x00, 0x00,  // 7 x4, 10, 11
+               0x00, 0x03, 0x01, 0x02, 0x03, 0x00, 0x03, 0x0f, 0x00, 0x00,
+               0x06, 0x04, 0x00, 0x01};                        // 4 x6; the end
+  colourPaletteOpensWithItsColours(directory, "rle8.bmp", bmp);
+  colourPaletteOpensWithItsColours(directory, "rle8shrunk.bmp", bmp, TRect(),
+                                   2);
+
+  // Runs longer than the row stop at its end instead of running past it.
+  bmp.rows  = {{5, 5, 5, 5, 5, 5}, {1, 2, 3, 4, 5, 6}, {6, 6, 6, 6, 6, 6}};
+  bmp.coded = {0xff, 0x06, 0x00, 0x00,
+               0x00, 0x08, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+               0x00, 0x00, 0xff, 0x05, 0x00, 0x01};
+  colourPaletteOpensWithItsColours(directory, "rle8long.bmp", bmp);
+}
+
 // A grey palette still opens as a greymap whose values are the palette's
 // grey levels, as it did before.
 void greyPaletteStillOpensAsAGreymap(const QString& directory) {
@@ -228,6 +357,9 @@ int main(int argc, char* argv[]) {
     fourBitPalette(storage.path());
     oneBitPaletteWithColour(storage.path());
     greyPaletteStillOpensAsAGreymap(storage.path());
+    topDownPalettesOpenTheSamePicture(storage.path());
+    compressedTopDownIsRefused(storage.path());
+    runLengthCodedPalettes(storage.path());
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     ++failures;
