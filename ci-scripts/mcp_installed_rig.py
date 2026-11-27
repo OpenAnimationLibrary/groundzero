@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -90,6 +90,7 @@ class Attempt:
     arguments: dict[str, Any]
     target: Path
     operation: str
+    workers: list[int] = field(default_factory=list)
     call: int | None = None
 
     def send(self) -> None:
@@ -194,9 +195,15 @@ class Rig:
         for pid in native_workers(self.app, self.workspace):
             kill_process(pid)
 
-    def kill_worker(self) -> None:
-        """Kill the worker process outright and wait until it is gone."""
-        pids = native_workers(self.app, self.workspace)
+    def kill_worker(self, pids: list[int] | None = None) -> None:
+        """Kill the worker process outright and wait until it is gone.
+
+        Args:
+            pids: The worker's identifiers when the case looked them up beforehand, which keeps
+                the time from the moment it chose to the kill to a fraction of a millisecond;
+                a search of the machine's processes takes tens of milliseconds.
+        """
+        pids = pids or native_workers(self.app, self.workspace)
         require(pids, "there was no worker process to kill")
         for pid in pids:
             kill_process(pid)
@@ -296,7 +303,9 @@ class Rig:
             "directory": str(target),
             "operation_id": self.next_operation("save"),
         }
-        return Attempt(session, arguments, target, arguments["operation_id"])
+        workers = native_workers(self.app, self.workspace)
+        require(workers, "the worker that made the scene is not running")
+        return Attempt(session, arguments, target, arguments["operation_id"], workers)
 
     # --- what every fault ends with -----------------------------------------------------------
 

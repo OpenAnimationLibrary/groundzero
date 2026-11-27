@@ -150,14 +150,14 @@ def strike_before_admit(rig: Rig, attempt: Attempt) -> None:
         time.sleep(HOLD_SECONDS)
         types = operation_types(rig.workspace, attempt.operation)
         require(not types, f"the worker admitted the save while the journal was held: {types}")
-        rig.kill_worker()
+        rig.kill_worker(attempt.workers)
 
 
 def strike_while_staging(rig: Rig, attempt: Attempt) -> None:
     """Kill the worker when the first file of the package is in its staging folder."""
     attempt.send()
     wait_for(lambda: staged_or_done(rig, attempt), STRIKE_SECONDS)
-    rig.kill_worker()
+    rig.kill_worker(attempt.workers)
 
 
 def strike_after_staging(rig: Rig, attempt: Attempt) -> None:
@@ -170,7 +170,7 @@ def strike_after_staging(rig: Rig, attempt: Attempt) -> None:
     with JournalHold(rig.workspace):
         wait_for(lambda: staging_is_whole_or_done(rig, attempt), STRIKE_SECONDS)
         time.sleep(HOLD_SECONDS)
-        rig.kill_worker()
+        rig.kill_worker(attempt.workers)
 
 
 def staging_is_whole_or_done(rig: Rig, attempt: Attempt) -> bool:
@@ -183,7 +183,7 @@ def strike_after_intent(rig: Rig, attempt: Attempt) -> None:
     """Kill the worker as soon as the journal holds the intent, while it flushes the package."""
     attempt.send()
     wait_for(lambda: intent_or_done(rig, attempt), STRIKE_SECONDS)
-    rig.kill_worker()
+    rig.kill_worker(attempt.workers)
 
 
 def strike_after_rename(rig: Rig, attempt: Attempt) -> None:
@@ -195,14 +195,14 @@ def strike_after_rename(rig: Rig, attempt: Attempt) -> None:
     wait_for(lambda: intent_or_done(rig, attempt), STRIKE_SECONDS)
     with JournalHold(rig.workspace):
         wait_for(attempt.target.exists, STRIKE_SECONDS)
-        rig.kill_worker()
+        rig.kill_worker(attempt.workers)
 
 
 def strike_after_outcome(rig: Rig, attempt: Attempt) -> None:
     """Kill the worker as soon as the journal holds the save's outcome."""
     attempt.send()
     wait_for(lambda: "outcome" in operation_types(rig.workspace, attempt.operation), STRIKE_SECONDS)
-    rig.kill_worker()
+    rig.kill_worker(attempt.workers)
 
 
 def case_kill_before_admit(context: Context) -> dict[str, Any]:
@@ -386,7 +386,7 @@ def case_output_root_publication(context: Context) -> dict[str, Any]:
         attempt.arguments.update(directory="pkg", root="deliveries")
         attempt.send()
         wait_for(lambda: bool(staging_in_root(root)) or (root / "pkg").exists(), STRIKE_SECONDS)
-        rig.kill_worker()
+        rig.kill_worker(attempt.workers)
         rig.in_flight(attempt, True)
         attempt.session.close()
         rig.require_no_processes()
