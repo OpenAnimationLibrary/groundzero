@@ -57,9 +57,13 @@ on slow storage.
 
 ## Compatibility
 
-A compressed scene cannot be opened by a build without this option, and
-neither by tools that read the XML directly. Plain scenes are the usual XML,
-readable by any build. The preference is stored in the user profile only.
+The preference is GroundZero's; the file format is not. The scene reader of
+OpenToonz 1.8 (`TIStream`) already decompresses a file that starts with `TABc`,
+so the code path to read a compressed scene exists in stock OpenToonz too. That
+has not been tested with stock OpenToonz builds, and tools that read the XML
+directly cannot read a compressed scene, so save plain scenes to exchange them.
+Plain scenes are the usual XML. The preference is stored in the user profile
+only.
 
 ## Test
 
