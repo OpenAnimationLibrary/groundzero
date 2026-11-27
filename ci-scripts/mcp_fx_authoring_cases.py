@@ -262,9 +262,15 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_colorEmbossFx": {"intensity": 1, "radius": 2},
     "STD_colourScriptFx": {"hue": 90, "lightness": 40},
     # The texture is the source, so the default quads give its pixels back with either
-    # distortion, and "value" acts only in the add and subtract modes; the moved corner
-    # shifts the texture off the source.
-    "STD_cornerPinFx": {"distort_type": 1, "top_right_a": [800, 800], "value": 50},
+    # distortion, and "value" acts only in the add and subtract modes. The two moved corners
+    # shrink the texture onto the source; moving one corner alone changes nothing under the
+    # bilinear distortion (BUGS.md E34).
+    "STD_cornerPinFx": {
+        "distort_type": 1,
+        "bottom_left_a": [-100, -100],
+        "top_right_a": [100, 100],
+        "value": 50,
+    },
     "STD_edgeExtendFx": {"radius": 3, "extendAlpha": 1},
     "STD_fadeFx": {"value": 25},
     "STD_hsvKeyFx": {"invert": True},
