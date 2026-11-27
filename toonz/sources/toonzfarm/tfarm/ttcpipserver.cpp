@@ -289,15 +289,20 @@ static void shutdown_cb(int) { signalShutdownRequested = 1; }
 
 //---------------------------------------------------------------------
 
-// Owns one place of the server's connections, taken by the accept loop, until
-// the connection is served or the task is dropped unrun
+// Serves the connection that holds one place of the server's connections,
+// taken by the accept loop, and gives it back when the connection is done
 class DataReader final : public TThread::Runnable {
 public:
   DataReader(int clientSocket, std::shared_ptr<TTcpIpServerImp> serverImp)
       : m_clientSocket(clientSocket), m_serverImp(std::move(serverImp)) {}
-  ~DataReader() override { m_serverImp->leave(); }
 
-  void run() override { m_serverImp->serve(m_clientSocket); }
+  void run() override {
+    struct Place {
+      TTcpIpServerImp &server;
+      ~Place() { server.leave(); }
+    } place{*m_serverImp};
+    m_serverImp->serve(m_clientSocket);
+  }
 
   int m_clientSocket;
   std::shared_ptr<TTcpIpServerImp> m_serverImp;
