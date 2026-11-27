@@ -82,6 +82,10 @@ constexpr int DefaultPage       = 64;
 constexpr double InchesPerMeter = 0.0254;
 constexpr int LastRow           = 999999;
 constexpr int MaxReferenceFrames = 100000;
+// PSD files whose layer table one intake.preflight call reads: each is read
+// whole into a contained helper.
+constexpr int MaxPsdListings = 8;
+constexpr int MaxPsdLayer    = 2147483647;
 
 }  // namespace
 
@@ -120,6 +124,11 @@ struct SourceFile final {
   QString reason;
   // A snapshot member's label from its manifest; empty otherwise.
   QString label;
+  // A PSD's layer table as the contained helper listed it (intake.preflight
+  // only); empty when not listed.
+  QJsonObject layers;
+  // Why a PSD's layers were not listed: probe_limit, or the helper's refusal.
+  QString layersUnlisted;
 };
 
 struct SourcePlan final {
@@ -396,8 +405,21 @@ QJsonObject headerJson(const ImageHeader& header) {
           {"color_metadata", QJsonArray::fromStringList(header.colorMetadata)}};
 }
 
+// A PSD's layer table for a preflight row: listed with the layers, or not
+// listed with the reason; null for any other format.
+QJsonValue psdJson(const SourceFile& file) {
+  if (file.header.format != "psd") return QJsonValue();
+  const bool listed = !file.layers.isEmpty();
+  return QJsonObject{
+      {"listed", listed},
+      {"reason", nullable(!listed, file.layersUnlisted)},
+      {"layer_total", nullable(listed, file.layers.value("layer_total"))},
+      {"layers", listed ? file.layers.value("layers") : QJsonValue(QJsonArray())}};
+}
+
 QJsonObject fileRow(const SourceFile& file) {
   QJsonObject row = headerJson(file.header);
+  row.insert("psd", psdJson(file));
   row.insert("name", file.name);
   row.insert("drawing_id", drawingId(TFrameId(file.number)));
   row.insert("bytes", double(file.bytes));
@@ -536,6 +558,23 @@ struct Blockers final {
   }
 };
 
+void psdLayerBlockers(const SourcePlan& plan, const QJsonObject& params,
+                      Blockers& blockers) {
+  if (!params.contains("psd_layer")) return;
+  const int wanted = params.value("psd_layer").toInt();
+  for (const SourceFile& file : plan.files) {
+    if (file.status != "supported") continue;
+    if (file.header.format != "psd") {
+      blockers.add("invalid_params", "psd_layer_not_psd", file.name);
+      continue;
+    }
+    bool found = wanted == 0 || file.layers.isEmpty();
+    for (const QJsonValue& layer : file.layers.value("layers").toArray())
+      found = found || layer.toObject().value("id").toInt() == wanted;
+    if (!found) blockers.add("invalid_params", "psd_layer_missing", file.name);
+  }
+}
+
 void fileBlockers(const SourcePlan& plan, Blockers& blockers) {
   for (const SourceFile& file : plan.files)
     if (file.status != "supported")
@@ -576,7 +615,8 @@ QByteArray planDigest(const SourcePlan& plan, const QJsonObject& params) {
       {"directory", plan.directory},  {"selection", plan.selection},
       {"prefix", plan.prefix},        {"extension", plan.extension},
       {"snapshot", plan.snapshot},
-      {"name", params.value("name")}, {"files", files}};
+      {"name", params.value("name")}, {"psd_layer", params.value("psd_layer")},
+      {"files", files}};
   return QCryptographicHash::hash(
              QJsonDocument(key).toJson(QJsonDocument::Compact),
              QCryptographicHash::Sha256)
@@ -626,6 +666,8 @@ QJsonArray filePage(const SourcePlan& plan, int offset, int limit) {
   return rows;
 }
 
+void listPsdPage(Context& context, SourcePlan& plan, int offset, int limit);
+
 QJsonValue preflight(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   if (params.contains("expected_revision") &&
@@ -635,10 +677,12 @@ QJsonValue preflight(Context& context, const QJsonObject& params) {
   const int offset = integerParam(params, "offset", 0, MaxIntakeFiles, 0);
   const int limit =
       integerParam(params, "limit", 1, MaxIntakeFiles, DefaultPage);
-  const SourcePlan plan  = collectSources(context, params);
+  SourcePlan plan = collectSources(context, params);
+  listPsdPage(context, plan, offset, limit);
   const Uniformity shape = uniformity(plan);
   Blockers blockers;
   fileBlockers(plan, blockers);
+  psdLayerBlockers(plan, params, blockers);
   capacityBlockers(document, plan, shape, blockers);
   const QJsonArray rows         = filePage(plan, offset, limit);
   const int end                 = offset + rows.size();
@@ -685,6 +729,9 @@ struct ImportOptions final {
   // and how many frames the first member is shown.
   int referenceOpacity = 0;
   int frameCount       = 0;
+  // The PSD layer a PSD source shows (0 is its merged image); refused for a
+  // source that is not a PSD.
+  int psdLayer = 0;
 };
 
 QString choiceParam(const QJsonObject& params, const QString& key,
@@ -709,6 +756,7 @@ ImportOptions readOptions(const QJsonObject& params) {
   options.exposure = choiceParam(
       params, "exposure", {"none", "new_column", "reference_column"}, {});
   options.startFrame = integerParam(params, "start_frame", 0, LastRow, 0);
+  options.psdLayer   = integerParam(params, "psd_layer", 0, MaxPsdLayer, 0);
   const bool reference = options.exposure == "reference_column";
   if (reference != params.contains("reference_opacity") ||
       reference != params.contains("frame_count"))
@@ -739,7 +787,8 @@ ImportOptions readOptions(const QJsonObject& params) {
 [[noreturn]] void refuseFile(const SourceFile& file) {
   const QString message =
       file.status == "unsupported_format"
-          ? "Intake imports PNG only; this file is " + file.header.format + "."
+          ? "Intake imports PNG, JPEG, TIFF, BMP, TGA and PSD files; this file "
+            "is " + file.header.format + "."
           : "A source file cannot be imported (" + file.status + ").";
   QJsonObject details{
       {"name", file.name},
@@ -768,6 +817,33 @@ void requireFrames(const SourcePlan& plan, const ImportOptions& options) {
         {{"reason", "gaps"}, {"gaps", gaps}, {"missing_frames", missing}});
 }
 
+// A layer is chosen from a PSD: a request that names one for any other format
+// is refused rather than ignored.
+void requirePsdLayerChoice(const SourcePlan& plan,
+                           const QJsonObject& params) {
+  if (!params.contains("psd_layer")) return;
+  for (const SourceFile& file : plan.files)
+    if (file.header.format != "psd")
+      throw Error("invalid_params",
+                  "psd_layer chooses a layer of a PSD file; this file is " +
+                      file.header.format + ".",
+                  {{"reason", "psd_layer_not_psd"}, {"name", file.name}});
+}
+
+// A PSD level shows decoded pixels (the merged image or one layer), so its
+// private copy is a PNG; a link would read the PSD file back as its merged
+// image and lose the layer.
+void requirePsdCopy(const SourcePlan& plan, const ImportOptions& options) {
+  if (options.storage != "copy") {
+    for (const SourceFile& file : plan.files)
+      if (file.header.format == "psd")
+        throw Error("invalid_params",
+                    "A PSD is kept as a decoded private copy; storage link is "
+                    "refused.",
+                    {{"reason", "psd_requires_copy"}, {"name", file.name}});
+  }
+}
+
 void requireShape(const SourcePlan& plan, const ImportOptions& options,
                   const Uniformity& shape) {
   if (!shape.size && plan.selection != "snapshot")
@@ -784,8 +860,13 @@ void requireShape(const SourcePlan& plan, const ImportOptions& options,
 }
 
 struct LoadedFile final {
+  // The source file's digest and size.
   QByteArray sha256;
   qint64 bytes = 0;
+  // The staged copy's own: the source's for every format but a PSD, whose
+  // copy is the decoded PNG.
+  QByteArray copySha256;
+  qint64 copyBytes = 0;
   TRasterImageP raster;
   QString stagedCopy;
   QString decoder;
@@ -868,6 +949,8 @@ struct DecodeTask final {
   // Test-only write fault intake:copy: the copy fails half written, as on
   // a full disk.
   bool copyFault = false;
+  // The PSD layer to decode (0 is the merged image).
+  int psdLayer = 0;
 };
 
 QStringList conversionOf(const ImageHeader& header,
@@ -885,10 +968,10 @@ QStringList conversionOf(const ImageHeader& header,
   return steps;
 }
 
-QStringList helperArguments(const QString& directory, const QString& extension,
+QStringList helperArguments(const QString& directory, const QString& kind,
                             const QString& childFault) {
   QStringList arguments{"--automation-worker", "--workspace", directory,
-                        "--parse-helper", "image_decode:" + extension};
+                        "--parse-helper", kind};
 #ifdef BUILD_UI_PORT_TESTS
   if (!childFault.isEmpty()) arguments << "--test-child-fault" << childFault;
 #else
@@ -938,6 +1021,9 @@ QJsonObject decoderSummary(const QByteArray& output, const QString& name) {
   const QString status    = reply.value("status").toString();
   if (status == "parsed") return reply.value("summary").toObject();
   const QString message = reply.value("message").toString();
+  if (message.startsWith("psd_layer_missing"))
+    throw Error("invalid_params", "The PSD file has no such layer.",
+                {{"name", name}, {"reason", "psd_layer_missing"}});
   const QString reason  = status == "limit" ? "pixels"
                           : message.startsWith("corrupt_data")
                               ? "corrupt_data"
@@ -951,72 +1037,179 @@ QJsonObject decoderSummary(const QByteArray& output, const QString& name) {
   throw Error("invalid_asset", "The native reader refused the file.", details);
 }
 
-// Decode one file with its native reader in a contained helper process; the
-// helper writes 8-bit premultiplied pixels as a PNG this worker then reads.
-QImage decodeInHelper(const DecodeTask& task, const QByteArray& bytes,
-                      const std::atomic<bool>& stop, bool& premultiplied) {
-  const SourceFile& file  = task.file;
-  const QString extension = decoderExtension(file.header.format);
-  QTemporaryDir directory(task.scratchDirectory + "/intake-decode-XXXXXX");
-  QFile input(directory.filePath("input." + extension));
-  if (!directory.isValid() || !input.open(QIODevice::WriteOnly) ||
+// One contained helper run over a private copy of a source file.
+struct HelperRequest final {
+  QString scratchDirectory;
+  QString childFault;
+  // The source file's name, for messages.
+  QString name;
+  // The private copy is input.<extension>; kind is the parse kind.
+  QString extension;
+  QString kind;
+};
+
+struct HelperRun final {
+  // Holds decoded.png until the caller has read it.
+  std::unique_ptr<QTemporaryDir> directory;
+  QJsonObject summary;
+};
+
+HelperRun runImageHelper(const HelperRequest& request, const QByteArray& bytes,
+                         const std::atomic<bool>& stop) {
+  HelperRun run;
+  run.directory = std::make_unique<QTemporaryDir>(request.scratchDirectory +
+                                                  "/intake-decode-XXXXXX");
+  QFile input(run.directory->filePath("input." + request.extension));
+  if (!run.directory->isValid() || !input.open(QIODevice::WriteOnly) ||
       input.write(bytes) != bytes.size() || !input.flush())
     throw Error("io_error", "Cannot write the private decode copy.",
-                {{"name", file.name}});
+                {{"name", request.name}});
   input.close();
   HelperLaunch launch;
   launch.kind             = HelperKinds::ImageDecode;
-  launch.stagingDirectory = directory.path();
-  launch.arguments =
-      helperArguments(directory.path(), extension, task.childFault);
+  launch.stagingDirectory = run.directory->path();
+  launch.arguments        = helperArguments(run.directory->path(), request.kind,
+                                            request.childFault);
   QProcess helper;
-  const QJsonObject summary = decoderSummary(
-      superviseDecode(helper, launch, stop, file.name), file.name);
-  premultiplied = summary.value("alpha_premultiplied_by_helper").toBool();
-  if (summary.value("width").toInt() != file.header.width ||
-      summary.value("height").toInt() != file.header.height)
+  run.summary = decoderSummary(
+      superviseDecode(helper, launch, stop, request.name), request.name);
+  return run;
+}
+
+HelperRequest decodeRequest(const DecodeTask& task) {
+  const QString format = task.file.header.format;
+  HelperRequest request;
+  request.scratchDirectory = task.scratchDirectory;
+  request.childFault       = task.childFault;
+  request.name             = task.file.name;
+  request.extension        = decoderExtension(format);
+  request.kind             = "image_decode:" + request.extension;
+  if (format == "psd")
+    request.kind += ':' + QString::number(task.psdLayer);
+  return request;
+}
+
+struct HelperImage final {
+  QImage image;
+  bool premultiplied = false;
+  // The decoded PNG's bytes, kept for a PSD, whose private copy it is.
+  QByteArray png;
+};
+
+// Decode one file with its native reader in a contained helper process; the
+// helper writes 8-bit premultiplied pixels as a PNG this worker then reads.
+HelperImage decodeInHelper(const DecodeTask& task, const QByteArray& bytes,
+                           const std::atomic<bool>& stop) {
+  const SourceFile& file = task.file;
+  const HelperRun run    = runImageHelper(decodeRequest(task), bytes, stop);
+  HelperImage result;
+  result.premultiplied =
+      run.summary.value("alpha_premultiplied_by_helper").toBool();
+  if (run.summary.value("width").toInt() != file.header.width ||
+      run.summary.value("height").toInt() != file.header.height)
     throw Error("invalid_asset", "The header and the decoded image disagree.",
                 {{"name", file.name}, {"reason", "header_mismatch"}});
-  QImageReader reader(directory.filePath("decoded.png"), "png");
+  const QString decoded = run.directory->filePath("decoded.png");
+  QImageReader reader(decoded, "png");
   const QImage image = reader.read();
   if (image.size() != QSize(file.header.width, file.header.height))
     throw Error("invalid_asset", "The decoded pixels cannot be read back.",
                 {{"name", file.name}, {"reason", "decode_failed"}});
-  return image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+  result.image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+  if (file.header.format == "psd") {
+    QFile png(decoded);
+    if (!png.open(QIODevice::ReadOnly))
+      throw Error("io_error", "Cannot read the decoded PNG.",
+                  {{"name", file.name}});
+    result.png = png.readAll();
+  }
+  return result;
 }
 
 QString stagedCopyPath(const DecodeTask& task) {
   return QDir(task.stagingDirectory)
       .filePath(QString::number(task.file.number) + '.' +
-                decoderExtension(task.file.header.format));
+                storedExtension(task.file.header.format));
+}
+
+QByteArray sha256Of(const QByteArray& bytes) {
+  return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
 }
 
 // Read, hash, decode and stage one source file. Runs on any thread.
 LoadedFile decodeFile(const DecodeTask& task, const std::atomic<bool>& stop) {
   const QByteArray bytes = readSource(task.directory, task.file);
   LoadedFile entry;
-  entry.bytes = bytes.size();
-  entry.sha256 =
-      QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-  bool premultiplied  = false;
+  entry.bytes  = bytes.size();
+  entry.sha256 = sha256Of(bytes);
   const bool inWorker = decodedInWorker(task.file.header);
-  const QImage image  = inWorker
-                            ? decodePng(bytes, task.file.header, task.file.name)
-                            : decodeInHelper(task, bytes, stop, premultiplied);
+  HelperImage helped;
+  if (!inWorker) helped = decodeInHelper(task, bytes, stop);
+  const QImage image =
+      inWorker ? decodePng(bytes, task.file.header, task.file.name)
+               : helped.image;
   entry.decoder    = inWorker ? QString("qt_png_in_worker")
                               : "native_" + task.file.header.format + "_helper";
-  entry.conversion = conversionOf(task.file.header, premultiplied);
-  entry.raster     = nativeRaster(image, task.dpi);
+  entry.conversion = conversionOf(task.file.header, helped.premultiplied);
+  if (task.file.header.format == "psd" && task.psdLayer > 0)
+    entry.conversion.append("psd_layer_on_canvas");
+  entry.raster = nativeRaster(image, task.dpi);
+  // A PSD's private copy is the decoded PNG; every other copy is the source.
+  const QByteArray& copy =
+      task.file.header.format == "psd" ? helped.png : bytes;
+  entry.copyBytes  = copy.size();
+  entry.copySha256 = sha256Of(copy);
   if (task.stagingDirectory.isEmpty()) return entry;
   entry.stagedCopy = stagedCopyPath(task);
   QSaveFile output(entry.stagedCopy);
-  const QByteArray written =
-      task.copyFault ? bytes.left(bytes.size() / 2) : bytes;
+  const QByteArray written = task.copyFault ? copy.left(copy.size() / 2) : copy;
   if (!output.open(QIODevice::WriteOnly) ||
-      output.write(written) != bytes.size() || !output.commit())
+      output.write(written) != copy.size() || !output.commit())
     throw Error("io_error", "Cannot stage a private copy of a source file.",
                 {{"name", task.file.name}});
   return entry;
+}
+
+// A PSD's layer table, read by the contained helper from a private copy; a
+// file the helper refuses is marked invalid, so the preflight says so.
+void listPsdLayers(Context& context, const SourcePlan& plan, SourceFile& file) {
+  HelperRequest request;
+  request.scratchDirectory = context.scratchDirectory();
+  request.name             = file.name;
+  request.extension        = "psd";
+  request.kind             = "psd_layers";
+#ifdef BUILD_UI_PORT_TESTS
+  request.childFault = context.childFault;
+#endif
+  const std::atomic<bool> never{false};
+  try {
+    const QByteArray bytes = readSource(plan.directory, file);
+    file.layers = runImageHelper(request, bytes, never).summary;
+  } catch (const Error& error) {
+    if (error.code == "canceled") throw;
+    file.status         = error.code == "resource_limit" ? error.code
+                          : error.code == "io_error"     ? error.code
+                                                         : "invalid_asset";
+    file.reason         = error.details.value("reason").toString("psd_unreadable");
+    file.layersUnlisted = file.reason;
+  }
+}
+
+// The layer tables of the PSD files in the page the call returns, at most
+// MaxPsdListings of them; the rest say so.
+void listPsdPage(Context& context, SourcePlan& plan, int offset, int limit) {
+  int listed = 0;
+  const int end = std::min(int(plan.files.size()), offset + limit);
+  for (int index = offset; index < end; ++index) {
+    SourceFile& file = plan.files[size_t(index)];
+    if (file.header.format != "psd" || file.status != "supported") continue;
+    if (listed >= MaxPsdListings) {
+      file.layersUnlisted = "probe_limit";
+      continue;
+    }
+    ++listed;
+    listPsdLayers(context, plan, file);
+  }
 }
 
 DecodeTask decodeTask(Context& context, const SourcePlan& plan,
@@ -1029,6 +1222,7 @@ DecodeTask decodeTask(Context& context, const SourcePlan& plan,
   task.stagingDirectory = staging;
   task.scratchDirectory = context.scratchDirectory();
   task.copyFault        = context.writeFaultArmed("intake:copy");
+  task.psdLayer         = options.psdLayer;
 #ifdef BUILD_UI_PORT_TESTS
   task.childFault = context.childFault;
 #endif
@@ -1067,38 +1261,61 @@ void insertSourceReport(QJsonObject& row, const ImageHeader& header) {
                  : QJsonValue());
 }
 
-// One source row of an intake record; a snapshot member also keeps its label.
-QJsonObject sourceRow(const SourceFile& file, bool snapshot, qint64 bytes,
-                      const QString& sha256, const QString& decoder,
-                      const QStringList& conversion) {
+// What a source row records of one decoded member.
+struct MemberDigest final {
+  // The source file's size and digest.
+  qint64 bytes = 0;
+  QString sha256;
+  // The private copy's own: those of the source, except for a PSD.
+  qint64 copyBytes = 0;
+  QString copySha256;
+  QString decoder;
+  QStringList conversion;
+  // The PSD layer shown (0 is the merged image).
+  int psdLayer = 0;
+};
+
+// One source row of an intake record; a snapshot member also keeps its label,
+// and a PSD its layer and the digest of its decoded PNG copy.
+QJsonObject sourceRow(const SourceFile& file, bool snapshot,
+                      const MemberDigest& digest) {
   QJsonObject row{
       {"drawing_id", drawingId(TFrameId(file.number))},
       {"name", file.name},
-      {"bytes", double(bytes)},
+      {"bytes", double(digest.bytes)},
       {"modified_ms", double(file.modifiedMs)},
-      {"sha256", sha256},
+      {"sha256", digest.sha256},
       {"width", file.header.width},
       {"height", file.header.height},
       {"pixel_format", file.header.pixelFormat()},
       {"alpha", file.header.alpha},
       {"stored_as", "rgba8_premultiplied"},
-      {"decoder", decoder},
-      {"conversion", QJsonArray::fromStringList(conversion)},
+      {"decoder", digest.decoder},
+      {"conversion", QJsonArray::fromStringList(digest.conversion)},
       {"color_metadata",
        QJsonArray::fromStringList(file.header.colorMetadata)}};
   if (snapshot) row.insert("label", file.label);
+  if (file.header.format == "psd") {
+    row.insert("psd_layer", digest.psdLayer);
+    row.insert("copy_bytes", double(digest.copyBytes));
+    row.insert("copy_sha256", digest.copySha256);
+  }
   insertSourceReport(row, file.header);
   return row;
 }
 
 QJsonArray sourceRecords(const SourcePlan& plan,
-                         const std::vector<LoadedFile>& loaded) {
+                         const std::vector<LoadedFile>& loaded,
+                         int psdLayer) {
   QJsonArray sources;
-  for (size_t index = 0; index < plan.files.size(); ++index)
-    sources.append(sourceRow(plan.files[index], plan.selection == "snapshot",
-                             loaded[index].bytes,
-                             QString::fromLatin1(loaded[index].sha256),
-                             loaded[index].decoder, loaded[index].conversion));
+  for (size_t index = 0; index < plan.files.size(); ++index) {
+    const LoadedFile& file = loaded[index];
+    sources.append(sourceRow(
+        plan.files[index], plan.selection == "snapshot",
+        {file.bytes, QString::fromLatin1(file.sha256), file.copyBytes,
+         QString::fromLatin1(file.copySha256), file.decoder, file.conversion,
+         psdLayer}));
+  }
   return sources;
 }
 
@@ -1120,7 +1337,7 @@ QJsonObject reusable(Document& document, const QString& levelId,
   const QJsonObject record = document.intake.value(levelId);
   QStringList differences;
   if (record.isEmpty()) differences.append("no_intake_record");
-  for (const char* key : {"storage", "dpi_x", "dpi_y"})
+  for (const char* key : {"storage", "dpi_x", "dpi_y", "psd_layer"})
     if (!record.isEmpty() && record.value(key) != wanted.value(key))
       differences.append(key);
   if (!record.isEmpty() && !sameSources(record.value("sources").toArray(),
@@ -1166,8 +1383,8 @@ QJsonArray publishCopies(const SourcePlan& plan,
         {"drawing_id", drawingId(TFrameId(plan.files[index].number))},
         {"source_name", plan.files[index].name},
         {"copy_name", QFileInfo(target).fileName()},
-        {"bytes", double(loaded[index].bytes)},
-        {"sha256", QString::fromLatin1(loaded[index].sha256)}});
+        {"bytes", double(loaded[index].copyBytes)},
+        {"sha256", QString::fromLatin1(loaded[index].copySha256)}});
   }
   return copies;
 }
@@ -1298,7 +1515,7 @@ QJsonValue exposeLevel(Context& context, Document& document,
 QJsonObject wantedRecord(const SourcePlan& plan, const ImportOptions& options,
                          const std::vector<LoadedFile>& loaded) {
   const double dpi = importDpi(options, plan.files.front().header);
-  return {
+  QJsonObject record{
       {"storage", options.storage},
       {"source_directory", recordedDirectory(plan)},
       {"source_kind", plan.selection == "snapshot" ? "pureref_snapshot"
@@ -1312,7 +1529,10 @@ QJsonObject wantedRecord(const SourcePlan& plan, const ImportOptions& options,
       {"dpi_policy", options.dpiPolicy},
       {"dpi_x", dpi},
       {"dpi_y", dpi},
-      {"sources", sourceRecords(plan, loaded)}};
+      {"sources", sourceRecords(plan, loaded, options.psdLayer)}};
+  if (plan.files.front().header.format == "psd")
+    record.insert("psd_layer", options.psdLayer);
+  return record;
 }
 
 QJsonObject importResult(Document& document, TXshLevel* level,
@@ -1321,6 +1541,8 @@ QJsonObject importResult(Document& document, TXshLevel* level,
   for (const QJsonValue& value : record.value("sources").toArray()) {
     QJsonObject row = value.toObject();
     row.remove("modified_ms");
+    row.remove("copy_bytes");
+    row.remove("copy_sha256");
     drawings.append(row);
   }
   return {{"outcome", outcome},
@@ -1359,7 +1581,7 @@ TFilePath levelPathFor(Context& context, const SourcePlan& plan,
                        const ImportOptions& options) {
   if (options.storage == "copy")
     return privateLevelPath(context,
-                            decoderExtension(plan.files.front().header.format));
+                            storedExtension(plan.files.front().header.format));
   const TFilePath linked = linkedLevelPath(plan);
   if (linked.isEmpty())
     throw Error("invalid_params",
@@ -1387,6 +1609,8 @@ ImportPlan planImport(Context& context, Document& document,
   plan.sources = collectSources(context, params);
   plan.shape   = uniformity(plan.sources);
   requireFrames(plan.sources, plan.options);
+  requirePsdLayerChoice(plan.sources, params);
+  requirePsdCopy(plan.sources, plan.options);
   requireShape(plan.sources, plan.options, plan.shape);
   requirePlanDigest(plan.sources, params);
   plan.exists = existingLevelId(document, plan.options.name).isString();
@@ -1876,7 +2100,9 @@ QJsonArray sourceStatus(Context& context, const QJsonObject& record,
   QJsonArray rows;
   QMap<QString, int> totals;
   for (const QJsonValue& value : record.value("sources").toArray()) {
-    QJsonObject row  = value.toObject();
+    QJsonObject row = value.toObject();
+    row.remove("copy_bytes");
+    row.remove("copy_sha256");
     const auto found = listing.constFind(row.value("name").toString());
     QString status   = "missing";
     if (!listed)
@@ -1974,6 +2200,7 @@ QJsonObject sourceProperties() {
        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 128}}},
       {"sequence_extension",
        QJsonObject{{"type", "string"}, {"pattern", "^[A-Za-z0-9]{1,8}$"}}},
+      {"psd_layer", integerSchema(0, MaxPsdLayer)},
       {"name", boundedNameSchema(128)}};
 }
 
@@ -2003,17 +2230,22 @@ QJsonArray intakeOperations() {
   preflightProperties.insert("limit", integerSchema(1, MaxIntakeFiles));
   QJsonArray catalog{
       operation("intake.preflight",
-                "Check PNG files, a dotted sequence or a PureRef snapshot "
-                "folder in one granted directory before import: formats, "
-                "sizes, frames and gaps, alpha, DPI, frame rate and name "
-                "collisions; reads headers only.",
+                "Check image files (PNG, JPEG, TIFF, BMP, TGA, PSD), a dotted "
+                "sequence or a PureRef snapshot folder in one granted "
+                "directory before import: formats, sizes, frames and gaps, "
+                "alpha, DPI, frame rate and name collisions. Reads headers; "
+                "a PSD's layer table (id, name, bounds, opacity, visibility) "
+                "is read by the contained decoder for at most 8 PSD files a "
+                "call, and psd_layer is checked against it.",
                 preflightProperties, {"document_id", "source_directory"}),
       operation("intake.import",
-                "Import up to 64 PNG files, sequence frames or snapshot members "
-                "as one RGBA8 level with explicit copy or link, DPI, gap, "
-                "collision and exposure choices; exposure reference_column "
-                "makes a column that never renders. Returns the copied-file "
-                "manifest.",
+                "Import up to 64 image files (PNG, JPEG, TIFF, BMP, TGA, PSD), "
+                "sequence frames or snapshot members as one RGBA8 level with "
+                "explicit copy or link, DPI, gap, collision and exposure "
+                "choices; exposure reference_column makes a column that never "
+                "renders. A PSD shows its merged image, or the layer psd_layer "
+                "names as drawn on the canvas, and is kept as a PNG copy "
+                "(storage copy only). Returns the copied-file manifest.",
                 importProperties(),
                 {"document_id", "source_directory", "name", "storage",
                  "on_existing", "dpi_policy", "exposure"},
@@ -2324,6 +2556,7 @@ IntakeSource readIntakeSource(Context& context, const QJsonObject& record,
                               const QString& levelName) {
   const SourcePlan plan = recordedPlan(context, record);
   IntakeSource source;
+  source.psdLayer      = record.value("psd_layer").toInt();
   source.selection     = plan.selection;
   source.directory     = recordedDirectory(plan);
   source.readDirectory = plan.directory;
@@ -2346,6 +2579,7 @@ IntakeCopy stageIntakeMember(Context& context, const IntakeSource& source,
   task.scratchDirectory = context.scratchDirectory();
   // Test-only write fault intake:refresh_copy: the copy fails half written.
   task.copyFault = context.writeFaultArmed("intake:refresh_copy");
+  task.psdLayer  = source.psdLayer;
 #ifdef BUILD_UI_PORT_TESTS
   task.childFault = context.childFault;
 #endif
@@ -2354,6 +2588,8 @@ IntakeCopy stageIntakeMember(Context& context, const IntakeSource& source,
   IntakeCopy copy;
   copy.sha256     = QString::fromLatin1(loaded.sha256);
   copy.bytes      = loaded.bytes;
+  copy.copySha256 = QString::fromLatin1(loaded.copySha256);
+  copy.copyBytes  = loaded.copyBytes;
   copy.stagedCopy = loaded.stagedCopy;
   copy.raster     = loaded.raster;
   copy.decoder    = loaded.decoder;
@@ -2364,8 +2600,9 @@ IntakeCopy stageIntakeMember(Context& context, const IntakeSource& source,
 QJsonObject intakeSourceRecord(const IntakeSource& source,
                                const IntakeMember& member,
                                const IntakeCopy& copy) {
-  return sourceRow(fileOf(member), source.selection == "snapshot", copy.bytes,
-                   copy.sha256, copy.decoder, copy.conversion);
+  return sourceRow(fileOf(member), source.selection == "snapshot",
+                   {copy.bytes, copy.sha256, copy.copyBytes, copy.copySha256,
+                    copy.decoder, copy.conversion, source.psdLayer});
 }
 
 }  // namespace GroundzeroAutomation

@@ -1,4 +1,4 @@
-"""Reference columns, PureRef snapshots and intake.refresh (PRD-14, W7 LC-2 and LC-6)."""
+"""Reference columns, PSD references, PureRef snapshots and intake.refresh (PRD-14, W7)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,9 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import mcp_image_fixtures as fixtures
 from mcp_case import acceptance_case
-from mcp_intake_cases import png
+from mcp_intake_cases import _job_rows, png
 from mcp_png import Pixel, decode_png
 
 if TYPE_CHECKING:
@@ -772,3 +773,310 @@ def renamed_member_is_removed_and_added(case: NativeAcceptance) -> None:
     record = _provenance(case, document, level)
     case.assertEqual(record["snapshot"]["generation"], "import-ef34ab")
     case.assertEqual([row["label"] for row in record["sources"]], ["Board overview", "c", "b"])
+
+
+PSD_SIZE = (8, 6)
+BACKGROUND = fixtures.PsdLayer("Background", 0, 0, 8, 6, (200, 40, 40, 255))
+SKETCH = fixtures.PsdLayer("Sketch", 2, 1, 3, 3, (20, 20, 220, 255), opacity=128)
+HIDDEN = fixtures.PsdLayer("Hidden", 0, 0, 1, 1, (0, 255, 0, 255), visible=False)
+MERGED_RED = (200, 40, 40, 255)
+MERGED_SQUARE = (110, 30, 130, 255)
+
+
+def _merged(x: int, y: int) -> fixtures.Pixel:
+    """The merged image the file stores: the sketch square over the background."""
+    return MERGED_SQUARE if 2 <= x <= 4 and 1 <= y <= 3 else MERGED_RED
+
+
+def _board(directory: Path, name: str = "board.psd", **options: Any) -> bytes:
+    """Write a 3-layer PSD (bottom first) with its own merged image."""
+    layers = (BACKGROUND, SKETCH, HIDDEN)
+    data = fixtures.psd(*PSD_SIZE, layers=layers, merged=_merged, **options)
+    _write(directory / name, data)
+    return data
+
+
+def _psd_params(source: Path, **extra: Any) -> dict[str, Any]:
+    """A reference import of board.psd; the PSD has no density, so dpi_policy is value."""
+    params = {
+        "source_directory": str(source),
+        "file_names": ["board.psd"],
+        "name": "Board",
+        "storage": "copy",
+        "on_existing": "refuse",
+        "dpi_policy": "value",
+        "dpi": 72,
+        "exposure": "reference_column",
+        "reference_opacity": 128,
+        "frame_count": 12,
+        **extra,
+    }
+    if params["exposure"] != "reference_column":
+        del params["reference_opacity"], params["frame_count"]
+    return params
+
+
+def _psd_job(case: NativeAcceptance, document: str, **params: Any) -> dict[str, Any]:
+    """Run a PSD import (always a job: the contained decoder reads it) to its end."""
+    started = case.mutate("intake.import", document, **params)
+    case.assertEqual(started["outcome"], "job_started", started)
+    return case.wait_job(started["job"]["job_id"])
+
+
+def _psd_import(
+    case: NativeAcceptance, document: str, **params: Any
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Import a PSD and return the job summary and the first drawing's row."""
+    final = _psd_job(case, document, **params)
+    case.assertEqual(final["status"], "completed", final)
+    summary, rows = _job_rows(case, final["job_id"])
+    case.revisions[document] = summary["revision"]
+    return summary, rows[0]
+
+
+def _read(
+    case: NativeAcceptance, document: str, level: str
+) -> dict[tuple[int, int], tuple[int, ...]]:
+    """Drawing 1 of a level, keyed by (x, y) with y from the top, as premultiplied RGBA."""
+    width, height = PSD_SIZE
+    read = case.success(
+        "raster.read_pixels",
+        {
+            "document_id": document,
+            "level_id": level,
+            "drawing_id": FIRST,
+            "coordinate_space": "raster_pixels_lower_left",
+            "x": 0,
+            "y": 0,
+            "width": width,
+            "height": height,
+        },
+    )["pixels"]
+    return {
+        (index % width, height - 1 - index // width): (p["r"], p["g"], p["b"], p["a"])
+        for index, p in enumerate(read)
+    }
+
+
+def _assert_pixels(
+    case: NativeAcceptance,
+    pixels: dict[tuple[int, int], tuple[int, ...]],
+    inside: tuple[int, ...],
+    outside: tuple[int, ...],
+    tolerance: int = 0,
+) -> None:
+    """The sketch square (columns 2 to 4, rows 1 to 3) is `inside`; the rest `outside`."""
+    for (x, y), pixel in pixels.items():
+        want = inside if 2 <= x <= 4 and 1 <= y <= 3 else outside
+        for got, expected in zip(pixel, want, strict=True):
+            case.assertLessEqual(abs(got - expected), tolerance, ((x, y), pixel, want))
+
+
+@acceptance_case
+def psd_reference_lists_its_layers_and_shows_the_merged_image(case: NativeAcceptance) -> None:
+    """A PSD is a reference image: its layers are listed and its merged image is shown.
+
+    Preflight names the file's pixel layout, lists its layers topmost first with bounds,
+    opacity and visibility, and checks a requested layer against them. The import is a job
+    through the contained decoder, keeps the source's digest, stores a PNG copy that a saved
+    package reopens, and the column is a reference column like any other.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("PsdReference")
+    source = case.inputs / "psd-board"
+    data = _board(source)
+    selection = {"source_directory": str(source), "file_names": ["board.psd"]}
+    report = case.success("intake.preflight", {"document_id": document, **selection})
+    row = report["files"][0]
+    case.assertEqual(
+        (row["format"], row["status"], row["pixel_format"]), ("psd", "supported", "rgba8")
+    )
+    case.assertEqual((row["width"], row["height"], row["bit_depth"]), (*PSD_SIZE, 8))
+    case.assertEqual((row["dpi_x"], row["alpha"]), (None, "channel"))
+    case.assertEqual(report["execution"], "job")
+    table = row["psd"]
+    case.assertEqual((table["listed"], table["layer_total"], table["reason"]), (True, 3, None))
+    case.assertEqual(
+        [(layer["id"], layer["name"]) for layer in table["layers"]],
+        [(3, "Hidden"), (2, "Sketch"), (1, "Background")],
+    )
+    sketch = table["layers"][1]
+    bounds = (sketch["left"], sketch["top"], sketch["width"], sketch["height"])
+    case.assertEqual((bounds, sketch["opacity"], sketch["visible"]), ((2, 1, 3, 3), 128, True))
+    case.assertEqual([layer["visible"] for layer in table["layers"]], [False, True, True])
+    case.assertTrue(report["importable"])
+    missing = case.success(
+        "intake.preflight", {"document_id": document, **selection, "psd_layer": 9}
+    )
+    case.assertFalse(missing["importable"])
+    case.assertEqual(
+        missing["blockers"],
+        [{"code": "invalid_params", "reason": "psd_layer_missing", "name": "board.psd"}],
+    )
+    chosen = case.success(
+        "intake.preflight", {"document_id": document, **selection, "psd_layer": 2}
+    )
+    case.assertTrue(chosen["importable"])
+    _files(source, {"flat.png": 20})
+    flat = {
+        "source_directory": str(source),
+        "file_names": ["flat.png"],
+        "name": "Flat",
+        "psd_layer": 1,
+    }
+    asked = {key: value for key, value in flat.items() if key != "name"}
+    refused = case.success("intake.preflight", {"document_id": document, **asked})
+    case.assertEqual(refused["blockers"][0]["reason"], "psd_layer_not_psd")
+    case.assertEqual(
+        _refused(case, document, "invalid_params", **flat)["details"]["reason"], "psd_layer_not_psd"
+    )
+    plain = _psd_params(source, storage="link", exposure="none")
+    linked = _refused(case, document, "invalid_params", **plain)
+    case.assertEqual(linked["details"]["reason"], "psd_requires_copy")
+    summary, drawing = _psd_import(case, document, **_psd_params(source))
+    exposure = summary["exposure"]
+    case.assertEqual(
+        (exposure["kind"], exposure["opacity"], exposure["length"]), ("reference_column", 128, 12)
+    )
+    case.assertEqual(
+        (drawing["decoder"], drawing["psd_layer"], drawing["source_format"]["container"]),
+        ("native_psd_helper", 0, "psd"),
+    )
+    case.assertEqual(drawing["sha256"], hashlib.sha256(data).hexdigest())
+    case.assertTrue(drawing["copy_name"].endswith(".png"))
+    case.assertIn("straight_alpha_premultiplied", drawing["conversion"])
+    level = summary["level"]["level_id"]
+    _assert_pixels(case, _read(case, document, level), MERGED_SQUARE, MERGED_RED)
+    listed = _references(case, document)["references"][0]
+    case.assertEqual((listed["opacity_byte"], listed["render_excluded"]), (128, True))
+    member = listed["levels"][0]["members"][0]
+    case.assertEqual((member["name"], member["sha256"]), ("board.psd", drawing["sha256"]))
+    record = _provenance(case, document, level)
+    case.assertEqual((record["sources"][0]["psd_layer"], record["copies"]), (0, 1))
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "psd-pkg"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    again = _references(case, reopened)["references"][0]
+    case.assertEqual(again["levels"][0]["members"][0]["name"], "board.psd")
+    reopened_level = again["levels"][0]["level_id"]
+    _assert_pixels(case, _read(case, reopened, reopened_level), MERGED_SQUARE, MERGED_RED)
+
+
+@acceptance_case
+def psd_reference_shows_a_chosen_layer_and_refuses_a_missing_one(case: NativeAcceptance) -> None:
+    """A chosen layer is drawn at its place on a transparent canvas; the choice is part of identity.
+
+    The layer's opacity and visibility are reported by preflight, not applied. Importing the
+    same level again with the same layer is reused, with another layer it is a name conflict,
+    and a layer the file does not have fails the job and leaves no level.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("PsdLayer")
+    source = case.inputs / "psd-layer"
+    _board(source)
+    params = _psd_params(source, name="Sketch", psd_layer=2, on_existing="reuse_identical")
+    summary, drawing = _psd_import(case, document, **params)
+    case.assertEqual(drawing["psd_layer"], 2)
+    case.assertIn("psd_layer_on_canvas", drawing["conversion"])
+    level = summary["level"]["level_id"]
+    _assert_pixels(case, _read(case, document, level), (20, 20, 220, 255), (0, 0, 0, 0))
+    case.assertEqual(_provenance(case, document, level)["sources"][0]["psd_layer"], 2)
+    again, _row = _psd_import(case, document, **params)
+    case.assertEqual(again["outcome"], "reused")
+    case.assertEqual(again["level"]["level_id"], level)
+    other = _psd_job(case, document, **{**params, "psd_layer": 1})
+    case.assertEqual((other["status"], other["failure"]["code"]), ("failed", "name_conflict"))
+    absent = _psd_job(case, document, **_psd_params(source, name="Absent", psd_layer=9))
+    case.assertEqual((absent["status"], absent["failure"]["code"]), ("failed", "invalid_params"))
+    case.assertIn("psd_layer_missing", absent["failure"]["message"])
+    case.assertEqual(_level_names(case, document), ["Sketch"])
+
+
+@acceptance_case
+def psd_reference_refresh_decodes_the_same_layer_again(case: NativeAcceptance) -> None:
+    """Refresh re-reads a changed PSD and shows the layer the level was imported with.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("PsdRefresh")
+    source = case.inputs / "psd-refresh"
+    _board(source)
+    summary, _drawing = _psd_import(case, document, **_psd_params(source, psd_layer=2))
+    level = summary["level"]["level_id"]
+    case.assertEqual(_refresh(case, document, level, "keep")["outcome"], "unchanged")
+    greener = fixtures.PsdLayer("Sketch", 2, 1, 3, 3, (30, 200, 30, 255), opacity=128)
+    changed = fixtures.psd(*PSD_SIZE, layers=(BACKGROUND, greener, HIDDEN), merged=_merged)
+    _write(source / "board.psd", changed)
+    refreshed = _refresh(case, document, level, "keep")
+    case.assertEqual(refreshed["outcome"], "refreshed")
+    case.assertEqual([row["name"] for row in refreshed["members_changed"]], ["board.psd"])
+    case.assertEqual(refreshed["members_changed"][0]["sha256"], hashlib.sha256(changed).hexdigest())
+    _assert_pixels(case, _read(case, document, level), (30, 200, 30, 255), (0, 0, 0, 0))
+    record = _provenance(case, document, level)
+    case.assertEqual((record["sources"][0]["psd_layer"], record["copies"]), (2, 1))
+
+
+@acceptance_case
+def psd_reference_states_depth_limits_and_refusals(case: NativeAcceptance) -> None:
+    """16-bit RGB is decoded with its conversion; other modes, damage and many files are said.
+
+    CMYK and large-document files are named and refused with a reason, a header cut short is
+    invalid in preflight, and preflight reads at most eight layer tables a call and says
+    which it did not.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("PsdLimits")
+    source = case.inputs / "psd-limits"
+    _board(source, "deep.psd", depth=16)
+    _write(source / "cmyk.psd", fixtures.psd(mode=4))
+    _write(source / "large.psd", fixtures.psd(version=2))
+    _write(source / "short.psd", fixtures.psd(*PSD_SIZE, layers=(BACKGROUND,))[:20])
+    names = ["deep.psd", "cmyk.psd", "large.psd", "short.psd"]
+    report = case.success(
+        "intake.preflight",
+        {"document_id": document, "source_directory": str(source), "file_names": names},
+    )
+    rows = {row["name"]: row for row in report["files"]}
+    case.assertEqual(
+        (rows["deep.psd"]["pixel_format"], rows["deep.psd"]["bit_depth"]), ("rgba16", 16)
+    )
+    case.assertEqual(
+        (rows["cmyk.psd"]["status"], rows["cmyk.psd"]["reason"]),
+        ("unsupported_format", "psd_color_mode"),
+    )
+    case.assertEqual(
+        (rows["large.psd"]["status"], rows["large.psd"]["reason"]),
+        ("unsupported_format", "psb_large_document"),
+    )
+    case.assertEqual(
+        (rows["short.psd"]["status"], rows["short.psd"]["reason"]),
+        ("invalid_asset", "truncated_header"),
+    )
+    case.assertFalse(report["importable"])
+    params = _psd_params(source, file_names=["deep.psd"])
+    summary, drawing = _psd_import(case, document, **params)
+    case.assertIn("depth_16_to_8_rounded", drawing["conversion"])
+    _assert_pixels(
+        case, _read(case, document, summary["level"]["level_id"]), MERGED_SQUARE, MERGED_RED, 1
+    )
+    many = case.inputs / "psd-many"
+    page = fixtures.PsdLayer("Page", 0, 0, 2, 2, (10, 20, 30, 255))
+    for index in range(10):
+        _write(many / f"page-{index:02d}.psd", fixtures.psd(2, 2, layers=(page,)))
+    listing = case.success(
+        "intake.preflight",
+        {
+            "document_id": document,
+            "source_directory": str(many),
+            "file_names": [f"page-{index:02d}.psd" for index in range(10)],
+        },
+    )
+    listed = [row["psd"]["listed"] for row in listing["files"]]
+    case.assertEqual(listed, [True] * 8 + [False] * 2)
+    case.assertEqual({row["psd"]["reason"] for row in listing["files"][8:]}, {"probe_limit"})

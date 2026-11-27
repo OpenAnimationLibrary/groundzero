@@ -52177,6 +52177,11 @@
               "minLength": 0,
               "type": "string"
             },
+            "psd_layer": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
             "sha256": {
               "maxLength": 65536,
               "minLength": 0,
@@ -52684,6 +52689,111 @@
                   "maxLength": 65536,
                   "minLength": 0,
                   "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "psd": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "layer_total": {
+                      "oneOf": [
+                        {
+                          "maximum": 2147483647,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "layers": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "height": {
+                            "maximum": 2147483647,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "id": {
+                            "maximum": 2147483647,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "left": {
+                            "maximum": 2147483647,
+                            "minimum": -2147483648,
+                            "type": "integer"
+                          },
+                          "name": {
+                            "maxLength": 65536,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "opacity": {
+                            "maximum": 255,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "top": {
+                            "maximum": 2147483647,
+                            "minimum": -2147483648,
+                            "type": "integer"
+                          },
+                          "visible": {
+                            "type": "boolean"
+                          },
+                          "width": {
+                            "maximum": 2147483647,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "height",
+                          "id",
+                          "left",
+                          "name",
+                          "opacity",
+                          "top",
+                          "visible",
+                          "width"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 256,
+                      "minItems": 0,
+                      "type": "array"
+                    },
+                    "listed": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "oneOf": [
+                        {
+                          "maxLength": 65536,
+                          "minLength": 0,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "layer_total",
+                    "layers",
+                    "listed",
+                    "reason"
+                  ],
+                  "type": "object"
                 },
                 {
                   "type": "null"
@@ -53444,6 +53554,11 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "psd_layer": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
             },
             "sha256": {
               "maxLength": 65536,

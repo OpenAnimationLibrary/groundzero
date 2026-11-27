@@ -68,8 +68,18 @@ ImageHeader readImageHeader(const QByteArray& bytes, const QString& name);
 /// for a format no native reader is admitted for.
 QString decoderExtension(const QString& format);
 
-/// Helper side of the contained decode (parse kind image_decode:<ext>).
-QJsonObject intakeDecodeSummary(Context& context, const QString& extension);
+/// The extension of the private copy intake keeps of a source: the source's
+/// own, except a PSD, whose copy is the decoded layer or merged image as PNG.
+QString storedExtension(const QString& format);
+
+/// Helper side of the contained decode (parse kind image_decode:<ext>, and
+/// image_decode:psd:<layer id> for one layer of a PSD; layer 0 or none is its
+/// merged image).
+QJsonObject intakeDecodeSummary(Context& context, const QString& argument);
+
+/// Helper side of a PSD's layer listing (parse kind psd_layers): the layers
+/// the editor's Reference panel offers, topmost first, at most 256.
+QJsonObject intakePsdLayersSummary(Context& context);
 
 /// One file name parsed as a native dotted sequence member
 /// `<prefix>.<digits>.<extension>`.
@@ -180,12 +190,20 @@ struct IntakeSource final {
   /// The plan digest intake.preflight gives for this source with the level's
   /// name.
   QString digest;
+  /// The PSD layer the level shows (0 is the merged image); 0 for any other
+  /// source.
+  int psdLayer = 0;
 };
 
 /// One member read, hashed, decoded and copied to a staging folder.
 struct IntakeCopy final {
+  /// The source member's digest and size.
   QString sha256;
   qint64 bytes = 0;
+  /// The staged copy's own digest and size: the source's for every format but
+  /// a PSD, whose copy is the decoded PNG.
+  QString copySha256;
+  qint64 copyBytes = 0;
   QString stagedCopy;
   TRasterImageP raster;
   QString decoder;

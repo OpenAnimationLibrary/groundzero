@@ -218,9 +218,12 @@
    "tokens": [
     "PSD"
    ],
-   "role": "level files in a read-only user scene",
-   "state": "refused",
-   "reason": "scene.open_read_only reports a level in this format as not_applicable and does not load it"
+   "role": "reference image intake through the contained native decoder (the merged image, or one layer drawn on the canvas); PSD level files in a read-only user scene are still reported not_applicable and not loaded",
+   "state": "supported",
+   "evidence": {
+    "kind": "tool",
+    "tool": "intake.import"
+   }
   },
   {
    "id": "exr",
@@ -3236,7 +3239,7 @@
    "disposition": {
     "kind": "planned",
     "milestone": "optional",
-    "reason": "intake.preflight names these formats and intake.import refuses a multi-page or layered file (reason multi_page); how layers become levels needs an owner decision."
+    "reason": "intake.import takes a PSD as a reference image, its merged image or one layer chosen with psd_layer; layers as separate levels or columns and multi-page TIFF (reason multi_page) are refused, and how layers become levels needs an owner decision."
    }
   },
   {

@@ -5,6 +5,7 @@
 #include "trasterimage.h"
 #include "trop.h"
 #include "turbojpeg.h"
+#include "../common/psdlib/psd.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -24,6 +25,8 @@ constexpr double InchesPerMeter = 0.0254;
 constexpr int MaxTiffEntries    = 1024;
 constexpr int MaxSide           = 8192;
 constexpr qint64 MaxPixels      = 16777216;
+constexpr int MaxPsdLayers      = 256;
+constexpr int MaxPsdLayerName   = 128;
 
 quint32 bigEndian(const QByteArray& bytes, int at) {
   const auto byte = [&](int index) {
@@ -515,6 +518,56 @@ ImageHeader readTgaHeader(const QByteArray& head, qint64 fileSize) {
   return header;
 }
 
+// ------------------------------------------------------------------ PSD --
+
+// The 26-byte file header the specification fixes: signature, version,
+// reserved bytes, channels, rows, columns, depth and colour mode. The layer
+// table is read by the contained helper, never here.
+ImageHeader readPsdHeader(const QByteArray& head) {
+  ImageHeader header;
+  header.format = "psd";
+  if (head.size() < 26) {
+    header.problem = "truncated_header";
+    return header;
+  }
+  const auto* data    = reinterpret_cast<const uchar*>(head.constData());
+  const int version   = qFromBigEndian<quint16>(data + 4);
+  const int channels  = qFromBigEndian<quint16>(data + 12);
+  const quint32 rows  = qFromBigEndian<quint32>(data + 14);
+  const quint32 cols  = qFromBigEndian<quint32>(data + 18);
+  const int depth     = qFromBigEndian<quint16>(data + 22);
+  const int mode      = qFromBigEndian<quint16>(data + 24);
+  const bool known    = (version == 1 || version == 2) && channels >= 1 &&
+                     channels <= 56 && rows >= 1 && rows <= 0x7fffffffu &&
+                     cols >= 1 && cols <= 0x7fffffffu &&
+                     (depth == 1 || depth == 8 || depth == 16 || depth == 32) &&
+                     mode >= 0 && mode <= 9;
+  if (!known) {
+    header.problem = "invalid_header";
+    return header;
+  }
+  header.valid    = true;
+  header.width    = int(cols);
+  header.height   = int(rows);
+  header.bitDepth = depth;
+  // Greyscale (1) and RGB (3) are what the native reader decodes with its
+  // colour; the other modes would be read without their colour model.
+  const bool grey = mode == 1, rgb = mode == 3;
+  if (version == 2)
+    header.unsupported = "psb_large_document";
+  else if (!grey && !rgb)
+    header.unsupported = "psd_color_mode";
+  else if (depth != 8 && depth != 16)
+    header.unsupported = "psd_depth";
+  if (!grey && !rgb) return header;
+  const bool alpha = channels > (grey ? 1 : 3);
+  header.pixel     = QString(grey ? (alpha ? "grey_alpha" : "grey")
+                                  : (alpha ? "rgba" : "rgb")) +
+                 QString::number(depth);
+  header.alpha = alpha ? "channel" : "none";
+  return header;
+}
+
 // The native JPEG reader ignores libjpeg's warnings ("Corrupt JPEG data",
 // "Premature end of data segment") and returns filled pixels. A second decode
 // with the turbojpeg library the application already links, stopping on the
@@ -561,6 +614,7 @@ ImageHeader readImageHeader(QIODevice& device, const QString& name) {
   if (container == "tiff") return readTiffHeader(device, head);
   if (container == "jpeg") return readJpegHeader(device, head);
   if (container == "bmp") return readBmpHeader(head, device.size());
+  if (container == "psd") return readPsdHeader(head);
   const QString byName = extensionFormat(name);
   if (container.isEmpty() && byName == "tga")
     return readTgaHeader(head, device.size());
@@ -581,41 +635,29 @@ QString decoderExtension(const QString& format) {
                                                      {"tiff", "tif"},
                                                      {"jpeg", "jpg"},
                                                      {"bmp", "bmp"},
-                                                     {"tga", "tga"}};
+                                                     {"tga", "tga"},
+                                                     {"psd", "psd"}};
   const auto found = extensions.find(format);
   return found == extensions.end() ? QString() : found->second;
 }
 
-// Helper side of a contained decode: read <workspace>/input.<ext> with the
-// native reader, write the pixels as 8-bit RGBA to decoded.png beside it.
-QJsonObject intakeDecodeSummary(Context& context, const QString& extension) {
-  const QStringList known{"png", "tif", "jpg", "bmp", "tga"};
-  if (!known.contains(extension))
-    throw Error("rejected", "Unknown image decode kind.");
-  const QDir directory(context.workspace());
-  TImageReaderP reader(
-      TFilePath(directory.filePath("input." + extension).toStdWString()));
-  const TImageInfo* info = reader ? reader->getImageInfo() : nullptr;
-  if (!info) throw Error("rejected", "The native reader found no image.");
-  if (info->m_lx <= 0 || info->m_ly <= 0 || info->m_lx > MaxSide ||
-      info->m_ly > MaxSide || qint64(info->m_lx) * info->m_ly > MaxPixels)
-    throw Error("resource_limit", "The image is outside the admitted size.");
-  if (extension == "jpg")
-    requireWholeJpeg(directory.filePath("input.jpg"), info->m_lx, info->m_ly);
-  const TRasterImageP image = reader->load();
-  if (!image || !image->getRaster())
-    throw Error("rejected", "The native reader decoded no raster.");
+QString storedExtension(const QString& format) {
+  return format == "psd" ? QString("png") : decoderExtension(format);
+}
+
+namespace {
+
+// The 8-bit premultiplied pixels of a decoded raster, written beside the
+// input as decoded.png, with the summary the worker reads back.
+QJsonObject writeDecoded(const QDir& directory, const TRasterImageP& image,
+                         int bitsPerSample, int samplesPerPixel,
+                         bool straight) {
   const TRasterP raster = image->getRaster();
   TRaster32P rgba       = raster;
   if (!rgba) {
     rgba = TRaster32P(raster->getLx(), raster->getLy());
     TRop::convert(rgba, raster);
   }
-  // Probe IP-4: these native readers return straight alpha where every other
-  // one returns premultiplied pixels.
-  const bool straight = (extension == "tga" && info->m_samplePerPixel == 4) ||
-                        (extension == "tif" && info->m_bitsPerSample == 16 &&
-                         info->m_samplePerPixel == 4);
   if (straight) TRop::premultiply(rgba);
   if (!premultiplied(rgba))
     throw Error("rejected", "The decoded alpha is not premultiplied.");
@@ -635,12 +677,139 @@ QJsonObject intakeDecodeSummary(Context& context, const QString& extension) {
   image->getDpi(dpiX, dpiY);
   return {{"width", rgba->getLx()},
           {"height", rgba->getLy()},
-          {"bits_per_sample", info->m_bitsPerSample},
-          {"samples_per_pixel", info->m_samplePerPixel},
+          {"bits_per_sample", bitsPerSample},
+          {"samples_per_pixel", samplesPerPixel},
           {"raster_bytes_per_pixel", raster->getPixelSize()},
           {"alpha_premultiplied_by_helper", straight},
           {"dpi_x", dpiX},
           {"dpi_y", dpiY}};
+}
+
+// The layers of a PSD the editor's Reference panel offers: the ones that
+// have pixels (folder markers and empty layers are left out) and can be read.
+bool usablePsdLayer(const TPSDLayerInfo* layer) {
+  return layer && layer->layerId != 0 && layer->right > layer->left &&
+         layer->bottom > layer->top && layer->chan && layer->chindex &&
+         layer->channels > 0;
+}
+
+// A layer name from the file: UTF-8 when it is, else Latin-1, without
+// control characters.
+QString psdLayerName(const char* raw) {
+  if (!raw) return {};
+  const QByteArray bytes(raw);
+  QString name = QString::fromUtf8(bytes);
+  if (name.contains(QChar::ReplacementCharacter))
+    name = QString::fromLatin1(bytes);
+  QString clean;
+  for (const QChar character : name)
+    if (character.unicode() >= 0x20 && character.unicode() != 0x7f)
+      clean.append(character);
+  return clean.left(MaxPsdLayerName);
+}
+
+TPSDReader openPsd(const QDir& directory) {
+  return TPSDReader(
+      TFilePath(directory.filePath("input.psd").toStdWString()));
+}
+
+void requireDecodablePsd(const TPSDHeaderInfo& header) {
+  if (header.cols <= 0 || header.rows <= 0 || header.cols > MaxSide ||
+      header.rows > MaxSide || qint64(header.cols) * header.rows > MaxPixels)
+    throw Error("resource_limit", "The image is outside the admitted size.");
+  if ((header.mode != ModeGrayScale && header.mode != ModeRGBColor) ||
+      (header.depth != 8 && header.depth != 16))
+    throw Error("rejected", "The native reader decodes 8 and 16 bit greyscale "
+                            "and RGB PSD files only.");
+}
+
+// A PSD's merged image (layer 0) or one layer drawn on the canvas, with the
+// reader the Reference panel uses. Its pixels are straight alpha.
+QJsonObject decodePsd(const QDir& directory, int layerId) {
+  TPSDReader reader = openPsd(directory);
+  const TPSDHeaderInfo header = reader.getPSDHeaderInfo();
+  requireDecodablePsd(header);
+  if (layerId > 0) {
+    bool found = false;
+    for (int index = 0; index < header.layersCount && !found; ++index) {
+      const TPSDLayerInfo* layer = reader.getLayerInfo(index);
+      found = usablePsdLayer(layer) && int(layer->layerId) == layerId;
+    }
+    if (!found)
+      throw Error("rejected", "psd_layer_missing: the file has no layer " +
+                                  QString::number(layerId) + ".");
+  }
+  TRasterImageP image;
+  reader.load(image, layerId);
+  if (!image || !image->getRaster())
+    throw Error("rejected", "The native reader decoded no raster.");
+  return writeDecoded(directory, image, header.depth, header.channels, true);
+}
+
+}  // namespace
+
+QJsonObject intakePsdLayersSummary(Context& context) {
+  TPSDReader reader           = openPsd(QDir(context.workspace()));
+  const TPSDHeaderInfo header = reader.getPSDHeaderInfo();
+  requireDecodablePsd(header);
+  QJsonArray layers;
+  int total = 0;
+  // The topmost layer first, as the Reference panel lists them.
+  for (int index = header.layersCount - 1; index >= 0; --index) {
+    const TPSDLayerInfo* layer = reader.getLayerInfo(index);
+    if (!usablePsdLayer(layer)) continue;
+    ++total;
+    if (layers.size() >= MaxPsdLayers) continue;
+    layers.append(QJsonObject{
+        {"id", int(layer->layerId)},
+        {"name", psdLayerName(layer->name)},
+        {"left", int(layer->left)},
+        {"top", int(layer->top)},
+        {"width", int(layer->right - layer->left)},
+        {"height", int(layer->bottom - layer->top)},
+        {"opacity", int(layer->blend.opacity)},
+        {"visible", (layer->blend.flags & 2) == 0}});
+  }
+  return {{"width", int(header.cols)},
+          {"height", int(header.rows)},
+          {"layer_total", total},
+          {"layers", layers}};
+}
+
+// Helper side of a contained decode: read <workspace>/input.<ext> with the
+// native reader, write the pixels as 8-bit RGBA to decoded.png beside it. The
+// argument is the extension, and for a PSD the layer after a colon (0 or none
+// is the merged image).
+QJsonObject intakeDecodeSummary(Context& context, const QString& argument) {
+  const QStringList parts = argument.split(':');
+  const QString extension = parts.first();
+  const QStringList known{"png", "tif", "jpg", "bmp", "tga", "psd"};
+  bool numeric    = true;
+  const int layer = parts.size() == 2 ? parts.at(1).toInt(&numeric) : 0;
+  if (!known.contains(extension) || parts.size() > 2 || !numeric || layer < 0 ||
+      (parts.size() == 2 && extension != "psd"))
+    throw Error("rejected", "Unknown image decode kind.");
+  const QDir directory(context.workspace());
+  if (extension == "psd") return decodePsd(directory, layer);
+  TImageReaderP reader(
+      TFilePath(directory.filePath("input." + extension).toStdWString()));
+  const TImageInfo* info = reader ? reader->getImageInfo() : nullptr;
+  if (!info) throw Error("rejected", "The native reader found no image.");
+  if (info->m_lx <= 0 || info->m_ly <= 0 || info->m_lx > MaxSide ||
+      info->m_ly > MaxSide || qint64(info->m_lx) * info->m_ly > MaxPixels)
+    throw Error("resource_limit", "The image is outside the admitted size.");
+  if (extension == "jpg")
+    requireWholeJpeg(directory.filePath("input.jpg"), info->m_lx, info->m_ly);
+  const TRasterImageP image = reader->load();
+  if (!image || !image->getRaster())
+    throw Error("rejected", "The native reader decoded no raster.");
+  // Probe IP-4: these native readers return straight alpha where every other
+  // one returns premultiplied pixels.
+  const bool straight = (extension == "tga" && info->m_samplePerPixel == 4) ||
+                        (extension == "tif" && info->m_bitsPerSample == 16 &&
+                         info->m_samplePerPixel == 4);
+  return writeDecoded(directory, image, info->m_bitsPerSample,
+                      info->m_samplePerPixel, straight);
 }
 
 }  // namespace GroundzeroAutomation
