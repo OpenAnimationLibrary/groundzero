@@ -1555,11 +1555,26 @@
     ]
   },
   "delivery.publish": {
-    "handler": "publish",
+    "handler": null,
     "read": [
+      "bytes",
+      "class",
+      "content_sha256",
+      "files",
+      "folder",
+      "folders",
+      "input_index",
       "job_id",
       "kind",
-      "profile"
+      "location",
+      "manifest_sha256",
+      "not_included",
+      "path",
+      "profile",
+      "published",
+      "reason",
+      "root",
+      "root_sha256"
     ]
   },
   "drawing.analysis.submit": {
