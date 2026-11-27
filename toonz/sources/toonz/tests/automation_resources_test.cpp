@@ -3,6 +3,8 @@
 #include "automation.h"
 #include "automation_dispatch.h"
 #include "automation_files.h"
+#include "automation_ownership.h"
+#include "automation_resource_store.h"
 
 #include "tfxutil.h"
 #include "tnotanimatableparam.h"
@@ -15,11 +17,13 @@
 #include "toonz/toonzscene.h"
 #include "toonz/txsheet.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QUuid>
 #include <QtEndian>
 
 #include <cstring>
@@ -414,6 +418,224 @@ void usersPathsAndVerification(Context& context, Dispatcher& dispatcher,
       fx.getPointer());
 }
 
+#ifndef _WIN32
+// ---------------------------------------------------------------------------
+// Retirement (W7CL-66): the sweep keeps what a holds file or a job manifest
+// lists, ignores dead workers, and names what it retires.
+
+QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+
+QString entryNamed(int number) {
+  return QString::fromLatin1(
+             QCryptographicHash::hash(QByteArray::number(number),
+                                      QCryptographicHash::Sha256)
+                 .toHex()) +
+         ".cube";
+}
+
+// A private workspace with a store, the way a worker's looks.
+struct SweepFixture final {
+  QString workspace;
+  QString store;
+  QString instance = uuid();
+  QString runtime  = "runtime_" + uuid();
+
+  explicit SweepFixture(const Context& context)
+      : workspace(QDir(context.workspace()).filePath("retirement-" + uuid())) {
+    store = QDir(workspace).filePath(ResourceStoreName);
+    require(QDir().mkpath(store), "Cannot make the retirement store");
+  }
+
+  QString entry(int number) const {
+    const QString name = entryNamed(number);
+    writeFile(QDir(store).filePath(name), "entry");
+    return name;
+  }
+
+  StoreSweep sweep(const QSet<QString>& held) const {
+    StoreSweep plan;
+    plan.workspace  = workspace;
+    plan.store      = store;
+    plan.self       = {instance, runtime, held};
+    plan.lockWaitMs = 50;
+    return plan;
+  }
+
+  QStringList retiredFolders() const {
+    QStringList names;
+    for (const QString& name : QDir(store).entryList(
+             QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden))
+      if (isRetiredName(name)) names.append(name);
+    return names;
+  }
+
+  bool has(const QString& name) const {
+    return QFileInfo::exists(QDir(store).filePath(name));
+  }
+};
+
+// A runtime folder of a worker that is alive (its claim held until `claim`
+// is released) or dead (its claim left unheld).
+QString makeRuntime(const SweepFixture& fixture, OwnershipClaim& claim,
+                    bool alive) {
+  const QString runtime = "runtime_" + uuid();
+  const QString folder  = QDir(fixture.workspace).filePath(runtime);
+  require(QDir().mkpath(folder) && claim.acquire(folder),
+          "Cannot claim a worker runtime folder");
+  if (!alive) claim.release();
+  return runtime;
+}
+
+void writeHolds(const SweepFixture& fixture, const QString& runtime,
+                const QSet<QString>& entries) {
+  require(writeWorkerHolds(fixture.store, {uuid(), runtime, entries}),
+          "Cannot write a holds file");
+}
+
+void writeManifest(const SweepFixture& fixture, const QString& job,
+                   const QString& entry, const QString& location) {
+  const QJsonObject manifest{
+      {"resources",
+       QJsonArray{QJsonObject{{"entry", entry}, {"location", location}}}}};
+  writeFile(QDir(fixture.workspace)
+                .filePath("renders/" + job + "/snapshot/manifest.json"),
+            QJsonDocument(manifest).toJson());
+}
+
+void retirementNames() {
+  const QString entry = entryNamed(1);
+  require(isStoreEntryName(entry) && isStoreEntryName(entry.left(64)),
+          "A store entry name was not recognized");
+  require(!isStoreEntryName(".lock") && !isStoreEntryName(".holds") &&
+              !isStoreEntryName(entry + ".x.y") && !isStoreEntryName("notes"),
+          "A name outside the store was taken for an entry");
+  const QString retired = retiredName(entry);
+  require(isRetiredName(retired) && retired != retiredName(entry) &&
+              !isRetiredName(entry) && !isRetiredName(".retired-" + entry),
+          "A retired name does not follow its pattern");
+  QString owner;
+  const QString runtime = "runtime_" + uuid();
+  require(isStoreStagingName(storeStagingName(runtime), &owner) &&
+              owner == runtime &&
+              !isStoreStagingName(storeStagingName(QString())) &&
+              !isStoreStagingName(entry),
+          "A staging name does not name its owner");
+}
+
+void retirementReadsEveryHolder(Context& context) {
+  const SweepFixture fixture(context);
+  OwnershipClaim liveClaim(true), deadClaim(true), goneJobClaim(true);
+  const QString live = makeRuntime(fixture, liveClaim, true);
+  const QString dead = makeRuntime(fixture, deadClaim, false);
+  const QString own = fixture.entry(1), heldByLive = fixture.entry(2),
+                heldByDead = fixture.entry(3), heldByJob = fixture.entry(4),
+                packaged = fixture.entry(5), heldByGoneJob = fixture.entry(6),
+                orphan = fixture.entry(7);
+  writeHolds(fixture, live, {heldByLive});
+  writeHolds(fixture, dead, {heldByDead});
+  writeManifest(fixture, "job_live", heldByJob, "store");
+  writeManifest(fixture, "job_package", packaged, "package");
+  writeManifest(fixture, "job_gone", heldByGoneJob, "store");
+  const QString goneFolder =
+      QDir(fixture.workspace).filePath("renders/job_gone");
+  require(goneJobClaim.acquire(goneFolder), "Cannot claim a job folder");
+  goneJobClaim.release();
+  writeFile(QDir(fixture.store).filePath("notes.txt"), "foreign");
+  StoreSweep sweep = fixture.sweep({own});
+  QStringList planned;
+  sweep.beforeRemoval = [&] {
+    planned = fixture.retiredFolders();
+    return true;
+  };
+  const StoreSweepResult result = sweepResourceStore(sweep);
+  require(result.incomplete.isEmpty() && result.wroteHolds,
+          "The sweep did not run");
+  QStringList retired = result.retired;
+  retired.sort();
+  QStringList expected{heldByDead, packaged, heldByGoneJob, orphan};
+  expected.sort();
+  require(retired == expected,
+          "The plan retired other entries than the unheld ones");
+  require(
+      planned.size() == 4 && !fixture.has(orphan) && !fixture.has(heldByDead),
+      "A retired entry kept its name or left no retired folder");
+  for (const QString& name : {own, heldByLive, heldByJob, QString("notes.txt")})
+    require(fixture.has(name), "The plan retired an entry something holds");
+  sweep.beforeRemoval           = nullptr;
+  const StoreSweepResult second = sweepResourceStore(sweep);
+  require(second.incomplete.isEmpty() && second.retired.isEmpty() &&
+              fixture.retiredFolders().isEmpty(),
+          "A second sweep left retired folders or retired more");
+  require(fixture.has(own) && fixture.has(heldByLive) && fixture.has(heldByJob),
+          "The removal touched a held entry");
+  require(QDir(fixture.store + "/" + StoreHoldsName)
+                  .entryList(QDir::Files)
+                  .size() == 2,
+          "The holds of a dead worker were kept");
+}
+
+void retirementRemovesDeadStaging(Context& context) {
+  const SweepFixture fixture(context);
+  OwnershipClaim liveClaim(true), deadClaim(true);
+  const QString live    = makeRuntime(fixture, liveClaim, true);
+  const QString dead    = makeRuntime(fixture, deadClaim, false);
+  const QString gone    = "runtime_" + uuid();
+  const QString mine    = storeStagingName(fixture.runtime);
+  const QString names[] = {storeStagingName(live), storeStagingName(dead),
+                           storeStagingName(gone), mine,
+                           storeStagingName(QString())};
+  for (const QString& name : names)
+    require(QDir().mkpath(QDir(fixture.store).filePath(name)),
+            "Cannot make a staging folder");
+  const QString leftover = ".retired-" + entryNamed(9) + '-' + uuid();
+  require(QDir().mkpath(QDir(fixture.store).filePath(leftover)),
+          "Cannot make a retired folder");
+  const StoreSweepResult result = sweepResourceStore(fixture.sweep({}));
+  require(result.incomplete.isEmpty(), "The staging sweep did not run");
+  require(fixture.has(names[0]) && !fixture.has(names[1]) &&
+              !fixture.has(names[2]) && fixture.has(names[3]) &&
+              fixture.has(names[4]),
+          "Staging folders were removed by liveness of their owner wrongly");
+  require(!fixture.has(leftover), "A retired folder of a crash was kept");
+}
+
+void retirementFailsClosed(Context& context) {
+  const SweepFixture fixture(context);
+  const QString entry = fixture.entry(11);
+  const QString holds = QDir(fixture.store).filePath(StoreHoldsName);
+  const QString other = QDir(holds).filePath(uuid());
+  writeFile(other, "{ not a holds file");
+  StoreSweepResult result = sweepResourceStore(fixture.sweep({}));
+  require(result.incomplete == "holds_unreadable" && result.retired.isEmpty() &&
+              fixture.has(entry),
+          "A holds file that cannot be read did not stop the sweep");
+  QFile::remove(other);
+  writeManifest(fixture, "job_damaged", entry, "store");
+  writeFile(QDir(fixture.workspace)
+                .filePath("renders/job_damaged/snapshot/"
+                          "manifest.json"),
+            "{ not a manifest");
+  result = sweepResourceStore(fixture.sweep({}));
+  require(result.incomplete == "manifest_unreadable" &&
+              result.retired.isEmpty() && fixture.has(entry),
+          "A manifest that cannot be read did not stop the sweep");
+  const StoreLock lock(fixture.store);
+  require(lock.held(), "Cannot take the store lock");
+  result = sweepResourceStore(fixture.sweep({}));
+  require(result.incomplete == "store_busy" && fixture.has(entry),
+          "A sweep ran while another held the store lock");
+}
+
+void retirementPlan(Context& context) {
+  retirementNames();
+  retirementReadsEveryHolder(context);
+  retirementRemovesDeadStaging(context);
+  retirementFailsClosed(context);
+  std::cerr << "automation-resources-test: retirement plan holds, ignores dead "
+               "workers and fails closed\n";
+}
+#endif
+
 }  // namespace
 
 void runAutomationResourceTests(Context& context) {
@@ -432,6 +654,9 @@ void runAutomationResourceTests(Context& context) {
   storeCopiesRenderAsOriginals(context, dispatcher, document);
   usersPathsAndVerification(context, dispatcher, document);
   context.removeDocument(document.id);
+#ifndef _WIN32
+  retirementPlan(context);
+#endif
   std::cerr << "automation-resources-test: PASS\n";
 }
 

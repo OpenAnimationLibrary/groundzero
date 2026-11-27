@@ -48,11 +48,19 @@ def _store(case: NativeAcceptance) -> Path:
     return (case.workspace.parent if shared else case.workspace) / STORE
 
 
+BOOKKEEPING = {".lock", ".holds"}
+
+
 def _store_entries(case: NativeAcceptance) -> set[str]:
+    """What the store holds, without its lock and holds folder or a staging folder in flight."""
     store = _store(case)
     if not store.exists():
         return set()
-    return {path.name for path in store.iterdir() if not path.name.startswith(".staging-")}
+    return {
+        path.name
+        for path in store.iterdir()
+        if not path.name.startswith(".staging-") and path.name not in BOOKKEEPING
+    }
 
 
 def _refused(
