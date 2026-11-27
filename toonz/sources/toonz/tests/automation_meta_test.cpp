@@ -484,6 +484,51 @@ bool nativeLoadsFrame(Context& context, const QByteArray& bytes) {
   return loaded;
 }
 
+// The message the editor's reader fails with when it opens the file, or an
+// empty string when it opens it.
+QString nativeOpenError(Context& context, const QByteArray& bytes) {
+  const QString path = context.scratchDirectory() + "/meta-open.tzm";
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+          "Cannot write the open probe file");
+  file.close();
+  QString message;
+  try {
+    TLevelReaderP reader(TFilePath(path.toStdWString()));
+    reader->loadInfo();
+  } catch (const TException& error) {
+    message = QString::fromStdWString(error.getMessage());
+  }
+  QFile::remove(path);
+  return message;
+}
+
+// M43: a number the reader cannot read whole (one that overflows a double, or
+// has stray letters) fails the open with the number in the message. It was
+// read as 0 with a warning, so the file opened with another value and a save
+// kept it.
+void unreadableNumbersFailTheOpen(Context& context) {
+  require(nativeOpenError(context, tzmFile("0.5")).isEmpty() &&
+              nativeOpenError(context, tzmFile("5e-1")).isEmpty() &&
+              nativeOpenError(context, tzmFile("-0.5")).isEmpty(),
+          "A valid number is refused");
+  struct Case {
+    const char* number;
+    const char* reason;
+  };
+  for (const Case& bad : {Case{"1e999", "number out of range: 1e999"},
+                          Case{"-1e999", "number out of range: -1e999"},
+                          Case{"1e-999", "number out of range: 1e-999"},
+                          Case{"0.5abc", "wrong number: 0.5abc"},
+                          Case{"1.2.3", "wrong number: 1.2.3"},
+                          Case{"--5", "wrong number: --5"}}) {
+    const QString message = nativeOpenError(context, tzmFile(bad.number));
+    require(message.contains(bad.reason),
+            QString("The number %1 did not fail the open with \"%2\": %3")
+                .arg(bad.number, bad.reason, message));
+  }
+}
+
 // P-M4: the helper pre-parse refuses every file the native loader would drop
 // a frame of, misread or recurse on without bound, and admits a valid one.
 void preparseRefusesWhatNativeDrops(Context& context) {
@@ -559,6 +604,7 @@ void runAutomationMetaTests(Context& context) {
   builtObjectsAreEditable();
   metaDrawingsCountTheirFileSize();
   preparseRefusesWhatNativeDrops(context);
+  unreadableNumbersFailTheOpen(context);
   MetaFixture fixture = metaFixture(context, dispatcher);
   foreignObjectsArePreserved(dispatcher, fixture);
   chainIsBounded(dispatcher, fixture);
