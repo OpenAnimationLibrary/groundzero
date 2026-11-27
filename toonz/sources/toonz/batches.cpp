@@ -9,10 +9,8 @@
 #include "batches.h"
 #include "batchtaskexecution.h"
 #include "tthreadmessage.h"
-#include "tfarmauth.h"
-#include "tfarmexecutor.h"
+#include "tfarmcontroller.h"
 #include "tstream.h"
-#include "tfarmstuff.h"
 #include "tenv.h"
 #include "toutputproperties.h"
 #include "tlevel_io.h"
@@ -595,7 +593,6 @@ void finishTask(BatchesController& controller, TFarmTask& task,
 
 BatchesController::BatchesController()
     : m_dirtyFlag(false)
-    , m_localControllerPortNumber(0)
     , m_controller(nullptr)
     , m_execution(new BatchExecutionState) {
   connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this,
@@ -1545,195 +1542,8 @@ BatchesController::Observer::~Observer() {}
 
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
-//------------------------------------------------------------------------------
-//------------------------------------------------------------------------------
-
-namespace {
-
-class MyLocalController final : public TFarmController, public TFarmExecutor {
-public:
-  // The secret is this controller's own: it answers no peer of the farm, whose
-  // secret is in the farm root, and no peer that has not been given this one
-  MyLocalController(int port) : TFarmExecutor(port) {
-    setSecret(TFarmAuth::generateSecret());
-  }
-
-  QString execute(const std::vector<QString> &argv) override;
-
-  QString addTask(const TFarmTask &task, bool suspended) override;
-  void removeTask(const QString &id) override;
-  void suspendTask(const QString &id) override;
-  void activateTask(const QString &id) override;
-  void restartTask(const QString &id) override;
-
-  void getTasks(std::vector<QString> &tasks) override;
-  void getTasks(const QString &parentId, std::vector<QString> &tasks) override;
-  void getTasks(const QString &parentId,
-                std::vector<TaskShortInfo> &tasks) override;
-
-  void queryTaskInfo(const QString &id, TFarmTask &task) override;
-
-  void queryTaskShortInfo(const QString &id, QString &parentId, QString &name,
-                          TaskState &status) override;
-
-  void attachServer(const QString &name, const QString &addr,
-                    int port) override {
-    assert(false);
-  }
-
-  void detachServer(const QString &name, const QString &addr,
-                    int port) override {
-    assert(false);
-  }
-
-  void taskSubmissionError(const QString &taskId, int errCode) override {
-    assert(false);
-  }
-
-  void taskProgress(const QString &taskId, int step, int stepCount,
-                    int frameNumber, FrameState state) override;
-
-  void taskCompleted(const QString &taskId, int exitCode) override;
-
-  void getServers(std::vector<ServerIdentity> &servers) override {
-    assert(false);
-  }
-
-  ServerState queryServerState2(const QString &id) override {
-    assert(false);
-    return ServerUnknown;
-  }
-
-  void queryServerInfo(const QString &id, ServerInfo &info) override {
-    assert(false);
-  }
-
-  void activateServer(const QString &id) override { assert(false); }
-
-  void deactivateServer(const QString &id, bool completeRunningTasks) override {
-    assert(false);
-  }
-
-private:
-  std::map<QString, TFarmTask> m_tasks;
-};
-
-QString MyLocalController::execute(const std::vector<QString> &argv) {
-  if (argv.size() > 5 && argv[0] == "taskProgress") {
-    int step, stepCount, frameNumber;
-
-    fromStr(step, argv[2]);
-    fromStr(stepCount, argv[3]);
-    fromStr(frameNumber, argv[4]);
-
-    FrameState state;
-    fromStr((int &)state, argv[5]);
-    taskProgress(argv[1], step, stepCount, frameNumber, state);
-    return "";
-  } else if (argv.size() > 2 && argv[0] == "taskCompleted") {
-    QString taskId = argv[1];
-    int exitCode;
-    fromStr(exitCode, argv[2]);
-
-    taskCompleted(taskId, exitCode);
-    return "";
-  }
-
-  return "";
-}
-
-QString MyLocalController::addTask(const TFarmTask &task, bool suspended) {
-  assert(false);
-  return "";
-}
-
-void MyLocalController::removeTask(const QString &id) { assert(false); }
-
-void MyLocalController::suspendTask(const QString &id) { assert(false); }
-
-void MyLocalController::activateTask(const QString &id) { assert(false); }
-
-void MyLocalController::restartTask(const QString &id) { assert(false); }
-
-void MyLocalController::getTasks(std::vector<QString> &tasks) { assert(false); }
-
-void MyLocalController::getTasks(const QString &parentId,
-                                 std::vector<QString> &tasks) {
-  assert(false);
-}
-
-void MyLocalController::getTasks(const QString &parentId,
-                                 std::vector<TaskShortInfo> &tasks) {
-  assert(false);
-}
-
-void MyLocalController::queryTaskInfo(const QString &id, TFarmTask &task) {
-  assert(false);
-}
-
-void MyLocalController::queryTaskShortInfo(const QString &id, QString &parentId,
-                                           QString &name, TaskState &status) {
-  assert(false);
-}
-
-void MyLocalController::taskProgress(const QString &taskId, int step,
-                                     int stepCount, int frameNumber,
-                                     FrameState state) {
-  BatchesController::instance()->postTaskProgress(taskId, state == FrameDone);
-}
-
-void MyLocalController::taskCompleted(const QString &taskId, int exitCode) {}
-
-class MyLocalControllerController final : public TThread::Runnable {
-  MyLocalController *m_controller;
-
-public:
-  MyLocalControllerController(int port)
-      : m_controller(new MyLocalController(port)) {
-    TThread::Executor executor;
-    executor.addTask(this);
-    connect(this, SIGNAL(finished(TThread::RunnableP)), this,
-            SLOT(onFinished(TThread::RunnableP)));
-    connect(this, SIGNAL(exception(TThread::RunnableP)), this,
-            SLOT(onFinished(TThread::RunnableP)));
-  }
-
-  void run() override { m_controller->run(); }
-
-public slots:
-
-  void onFinished(TThread::RunnableP thisTask) override {
-    BatchesController::instance()->notify();
-  }
-};
-
-}  // anonymous namespace
-
-//------------------------------------------------------------------------------
-//------------------------------------------------------------------------------
 
 BatchesController *BatchesController::instance() {
-  if (!m_instance) {
-    m_instance = new BatchesController;
-
-    // scandisce un range di porte fino a troverne una libera da utilizzare come
-    // porta del local controller
-
-    const int portRangeSize = 100;
-
-    int i          = 0;
-    int portNumber = cPortNumber;
-    for (; i < portRangeSize; ++i, ++portNumber) {
-      bool portBusy = TFarmStuff::testConnection("localhost", portNumber);
-      if (!portBusy) break;
-    }
-
-    if (i < portRangeSize) {
-      m_instance->m_localControllerPortNumber = portNumber;
-
-      //      static MyLocalControllerController *TheLocalController =
-      new MyLocalControllerController(portNumber);
-    }
-  }
+  if (!m_instance) m_instance = new BatchesController;
   return m_instance;
 }

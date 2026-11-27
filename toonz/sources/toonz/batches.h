@@ -123,7 +123,6 @@ private:
   TFilePath m_filepath;
   std::map<QString, TFarmTask *> m_tasks;
   std::set<Observer *> m_observers;
-  int m_localControllerPortNumber;
   TFarmController *m_controller;
   std::map<QString, QString> m_farmIdsTable;
   std::set<TaskTreeModel *> m_tasksTrees;
