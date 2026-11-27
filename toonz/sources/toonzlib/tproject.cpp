@@ -520,7 +520,12 @@ wstring TProject::getFolderNameFromPath(const TFilePath &folderDir) {
     return folderDir.getWideName();
 }
 
+// Standard version signature: <Major Toonz version number * 10>.<Major version
+// advancement>
+VersionNumber TProject::currentVersionNumber() { return VersionNumber(70, 1); }
+
 //-------------------------------------------------------------------
+
 /*! Saves the project in the specified path.
         The TfilePath fp must be an absolute path. The project is saved as a xml
    file.\n
@@ -565,9 +570,9 @@ bool TProject::save(const TFilePath &projectPath) {
   TOStream os(m_path);
   os.openChild("project");
   os.openChild("version");
-  os << 70 << 1;    // Standard version signature:
-  os.closeChild();  //   <Major Toonz version number * 10>.<Major version
-                    //   advancement>
+  const VersionNumber version = currentVersionNumber();
+  os << version.first << version.second;
+  os.closeChild();
   os.openChild("folders");
   int i = 0;
   for (i = 0; i < getFolderCount(); i++) {

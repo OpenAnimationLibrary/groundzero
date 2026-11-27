@@ -35,6 +35,7 @@
 #include "mcpliveintegrationtest.h"
 #include "tests/mcp_live_disabled_test.h"
 #include "tests/mcp_live_fx_test.h"
+#include "tests/mcp_old_scene_test.h"
 #endif
 
 // TnzTools includes
@@ -1069,6 +1070,11 @@ int main(int argc, char *argv[]) {
       if (!nativeIconClearOnly &&
           qgetenv("GROUNDZERO_NATIVE_UI_SUITE") == "mcp-live-disabled") {
         startMcpLiveDisabledTest(&w, [&a](int result) { a.exit(result); });
+        return;
+      }
+      if (!nativeIconClearOnly &&
+          qgetenv("GROUNDZERO_NATIVE_UI_SUITE") == "mcp-old-scene") {
+        startMcpOldSceneTest(&w, [&a](int result) { a.exit(result); });
         return;
       }
       if (!nativeIconClearOnly &&

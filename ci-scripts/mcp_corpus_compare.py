@@ -49,6 +49,7 @@ from mcp_png import Pixel
 
 SCRIPTS = Path(__file__).resolve().parent
 CORPUS = SCRIPTS / "fixtures" / "corpus"
+CORPUS_OLD = SCRIPTS / "fixtures" / "corpus_old"
 MANIFEST = CORPUS / "manifest.json"
 BASELINES = CORPUS / "baselines"
 SCHEMA_VERSION = 1
@@ -57,7 +58,7 @@ MINIMUM_REVIEW_NOTE = 40
 UNREVIEWED_BEFORE_THE_GATE = frozenset(
     {"b2775847cbe696bbd9695efcc99867e9296eaf2e7084ad2d50d535cf94ece504"}
 )
-PROVENANCE_KINDS = {"generated_by_script"}
+PROVENANCE_KINDS = {"generated_by_script", "rewritten_to_older_formats"}
 PROBE_KINDS = ("vector", "toonz_raster", "png", "background", "effect")
 REQUIRED_PROBE_KINDS = ("vector", "toonz_raster", "png", "effect")
 MINIMUM_EFFECT_TYPES = 6
@@ -216,7 +217,9 @@ def _probe_value(root: Path, name: str, probe: dict[str, Any], frames: list[int]
 
 def _comparison_problems(manifest: dict[str, Any]) -> list[str]:
     """Each comparison the corpus is meant to support is either backed by cases or says why not."""
-    cases = (SCRIPTS / "mcp_corpus_cases.py").read_text(encoding="utf-8")
+    cases = "".join(
+        path.read_text(encoding="utf-8") for path in sorted(SCRIPTS.glob("mcp_corpus*_cases.py"))
+    )
     found = []
     stated = manifest.get("comparisons", {})
     for name in COMPARISONS:
@@ -225,7 +228,7 @@ def _comparison_problems(manifest: dict[str, Any]) -> list[str]:
             found.append(f"comparisons: no statement for {name}")
         elif entry.get("status") == "compared":
             found += [
-                f"comparisons {name}: names case {case}, which mcp_corpus_cases.py does not define"
+                f"comparisons {name}: names case {case}, which mcp_corpus*_cases.py does not define"
                 for case in entry.get("cases", []) or [""]
                 if f"def {case}(" not in cases
             ]
@@ -255,9 +258,19 @@ def _coverage_problems(manifest: dict[str, Any]) -> list[str]:
     return found
 
 
-def _scene_problems(
-    root: Path, name: str, scene: dict[str, Any], frames: int, manifest: dict[str, Any]
-) -> list[str]:
+def is_unrecorded(scene: dict[str, Any]) -> bool:
+    """Whether a scene's baselines have not been recorded yet: no frame and no source hash."""
+    baseline = scene["baseline"]
+    return not baseline["files"] and baseline["rendered_from"] is None
+
+
+def unrecorded_scenes(manifest: dict[str, Any]) -> list[str]:
+    """The scenes of a manifest whose baselines have not been recorded."""
+    return [name for name, scene in manifest["scenes"].items() if is_unrecorded(scene)]
+
+
+def _file_problems(root: Path, name: str, scene: dict[str, Any]) -> list[str]:
+    """The scene's files against the manifest, and the manifest's own consistency."""
     found = []
     actual = scene_files(root, name)
     for path in sorted(set(scene["files"]) | set(actual)):
@@ -270,13 +283,26 @@ def _scene_problems(
     if digest(scene["files"]) != scene["scene_sha256"]:
         found.append(f"{name}: scene_sha256 does not match its file list")
     found += [f"{name}: {reason}" for reason in policy_of(scene).problems()]
-    found += _baseline_problems(root, name, scene, frames)
     declared = scene.get("effects", [])
     if declared != scene_effects(root, name):
         found.append(
             f"{name}: declares effects {declared}, its scene file holds {scene_effects(root, name)}"
         )
-    found += _probe_problems(root, name, scene, manifest)
+    return found
+
+
+def _scene_problems(
+    root: Path,
+    name: str,
+    scene: dict[str, Any],
+    frames: int,
+    manifest: dict[str, Any],
+    recorded: bool = True,
+) -> list[str]:
+    found = _file_problems(root, name, scene)
+    if recorded:
+        found += _baseline_problems(root, name, scene, frames)
+        found += _probe_problems(root, name, scene, manifest)
     return found
 
 
@@ -482,7 +508,65 @@ def _history_problems(manifest: dict[str, Any]) -> list[str]:
     return found
 
 
-def check(root: Path = CORPUS) -> list[str]:
+def _twin_root(root: Path, twin: dict[str, Any]) -> Path:
+    return CORPUS if twin["corpus"] == "current" else root
+
+
+def _twin_problems(root: Path, manifest: dict[str, Any]) -> list[str]:
+    """A scene rewritten into an older format renders as the scene it was rewritten from.
+
+    The twin's baselines are the expectation the rewrite is held to, independent of the build
+    that renders the rewrite: a recording that baked a bug of the old-format path into the
+    rewrite's baselines would differ from them. Each frame is compared under the twin's policy.
+    """
+    found = []
+    for name, scene in manifest["scenes"].items():
+        twin = scene.get("twin")
+        if twin is None or is_unrecorded(scene):
+            continue
+        twin_root = _twin_root(root, twin)
+        twin_manifest = load_manifest(twin_root / "manifest.json")
+        twin_scene = twin_manifest["scenes"].get(twin["scene"])
+        if twin_scene is None or is_unrecorded(twin_scene) or twin_scene.get("renderer_dependent"):
+            found.append(
+                f"{name}: its twin {twin['scene']} has no recorded, renderer-free baseline"
+            )
+            continue
+        for frame in sorted(scene["baseline"]["files"]):
+            wanted = twin_root / "baselines" / twin["scene"] / frame
+            try:
+                difference = compare_files(
+                    wanted, root / "baselines" / name / frame, policy_of(twin_scene)
+                )
+            except OracleError as error:
+                found.append(f"{name} {frame}: {error}")
+                continue
+            found += [
+                f"{name} {frame} against its twin {twin['scene']}: {p}" for p in difference.problems
+            ]
+    return found
+
+
+def _unrecorded_problems(manifest: dict[str, Any], unrecorded_ok: bool) -> list[str]:
+    """What not having recorded baselines is: a failure, unless the whole corpus awaits them.
+
+    A corpus whose scenes are all unrecorded is a corpus not yet rendered by anything; the static
+    layer may accept it (`unrecorded_ok`), the acceptance cases never do. Some recorded and some
+    not is always a failure: a baseline that is missing beside others is a lost reference.
+    """
+    pending = unrecorded_scenes(manifest)
+    if not pending:
+        return []
+    if unrecorded_ok and len(pending) == len(manifest["scenes"]):
+        return []
+    return [
+        f"{name}: its baselines are not recorded; record them with "
+        "mcp_corpus_build.py baselines --corpus old --reason"
+        for name in pending
+    ]
+
+
+def check(root: Path = CORPUS, *, unrecorded_ok: bool = False) -> list[str]:
     """Return every way the corpus is not what its manifest says; no worker is needed."""
     path = root / "manifest.json"
     if not path.is_file():
@@ -502,11 +586,17 @@ def check(root: Path = CORPUS) -> list[str]:
         for name in present
         if name not in expected
     ]
+    found += _unrecorded_problems(manifest, unrecorded_ok)
     for name, scene in manifest["scenes"].items():
-        found += _scene_problems(root, name, scene, count, manifest)
-        found += _platform_problems(root, name, scene, manifest)
+        recorded = not is_unrecorded(scene)
+        found += _scene_problems(root, name, scene, count, manifest, recorded)
+        if recorded:
+            found += _platform_problems(root, name, scene, manifest)
     found += _stray_platform_folders(root, manifest)
     found += _coverage_problems(manifest) + _comparison_problems(manifest)
+    found += _twin_problems(root, manifest)
+    if len(unrecorded_scenes(manifest)) == len(manifest["scenes"]):
+        return found
     return found + _history_problems(manifest)
 
 
@@ -574,8 +664,14 @@ def describe(difference: Difference) -> str:
 def main() -> int:
     """Check the corpus, or compare a folder of frames with one scene's baselines."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus", choices=("current", "old"), default="current")
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("check", help="check the corpus against its manifest (the default)")
+    check_command = commands.add_parser("check", help="check the corpus against its manifest")
+    check_command.add_argument(
+        "--unrecorded-ok",
+        action="store_true",
+        help="accept a corpus none of whose baselines is recorded yet (the static layer)",
+    )
     compare = commands.add_parser("compare", help="compare rendered frames with baselines")
     compare.add_argument("scene")
     compare.add_argument("folder", type=Path)
@@ -585,15 +681,17 @@ def main() -> int:
         "whose baselines depend on the GL renderer",
     )
     arguments = parser.parse_args()
+    root = CORPUS_OLD if arguments.corpus == "old" else CORPUS
+    manifest_path = root / "manifest.json"
     if arguments.command == "compare":
         frames = sorted(arguments.folder.glob("*.png"))
         problems = compare_scene(
-            load_manifest(), arguments.scene, frames, identity=arguments.identity
+            load_manifest(manifest_path), arguments.scene, frames, root, arguments.identity
         )
     else:
-        problems = check()
-        if MANIFEST.is_file():
-            manifest = load_manifest()
+        problems = check(root, unrecorded_ok=getattr(arguments, "unrecorded_ok", False))
+        if manifest_path.is_file():
+            manifest = load_manifest(manifest_path)
             count, digest_text = len(manifest["scenes"]), baseline_set(manifest)[:12]
             print(f"corpus: {count} scenes; baseline set {digest_text}")
     for problem in problems:

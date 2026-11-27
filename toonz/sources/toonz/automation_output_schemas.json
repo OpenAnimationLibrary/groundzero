@@ -72768,6 +72768,7 @@
           {
             "enum": [
               "newer_format",
+              "unknown_format",
               "unsupported_volume",
               "lock_unavailable",
               "io_error",
@@ -112716,6 +112717,16 @@
               "type": "object"
             },
             "maxItems": 1024,
+            "minItems": 0,
+            "type": "array"
+          },
+          "legacy_png_premultiply_reset": {
+            "items": {
+              "maxLength": 256,
+              "minLength": 0,
+              "type": "string"
+            },
+            "maxItems": 64,
             "minItems": 0,
             "type": "array"
           },

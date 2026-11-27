@@ -31,10 +31,10 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 
-def _install(case: NativeAcceptance, name: str) -> Path:
+def _install(case: NativeAcceptance, name: str, root: Path = CORPUS) -> Path:
     """Copy one corpus project under the read root and return its scene."""
     target = case.inputs / "corpus" / name
-    shutil.copytree(CORPUS / name, target)
+    shutil.copytree(root / name, target)
     return target / "scenes" / "shot.tnz"
 
 
@@ -44,10 +44,15 @@ def _read(case: NativeAcceptance, tool: str, document: str) -> list[dict[str, An
 
 
 def _inspect(
-    case: NativeAcceptance, name: str, opened: dict[str, Any], *, renderable: bool = True
+    case: NativeAcceptance,
+    name: str,
+    opened: dict[str, Any],
+    *,
+    renderable: bool = True,
+    root: Path = CORPUS,
 ) -> None:
     """Check what the scene reads as: what its construction says it holds."""
-    expected = load_manifest()["scenes"][name]["expected"]
+    expected = load_manifest(root / "manifest.json")["scenes"][name]["expected"]
     document = opened["document_id"]
     cast = _read(case, "cast.list", document)
     case.assertEqual(len(cast), expected["levels"], name)
@@ -61,9 +66,9 @@ def _inspect(
     case.assertEqual(opened["load"]["levels_failed"], 0, name)
 
 
-def _check_effects(case: NativeAcceptance, name: str, document: str) -> None:
+def _check_effects(case: NativeAcceptance, name: str, document: str, root: Path = CORPUS) -> None:
     """The effects the scene file declares are in the loaded graph, enabled but for the bypassed."""
-    scene = load_manifest()["scenes"][name]
+    scene = load_manifest(root / "manifest.json")["scenes"][name]
     graph = call(case, case.worker, "fx.graph", {"document_id": document})
     nodes = {node["type"]: node for node in graph["effects"] if node["type"] in scene["effects"]}
     case.assertEqual(sorted(nodes), sorted(scene["effects"]), name)
@@ -156,9 +161,9 @@ def corpus_scenes_open_read_only_render_and_match_their_baselines(case: NativeAc
     case.assertTrue(before != tree_digest(case.inputs), "the corpus was installed")
 
 
-@acceptance_case
-def corpus_baselines_are_reproduced_by_this_builds_batch_renderer(case: NativeAcceptance) -> None:
-    """Render each scene with the build's own batch renderer and compare the stored baselines.
+def reproduce_with_batch_renderer(case: NativeAcceptance, root: Path) -> None:
+    """Render each scene of the corpus at `root` with the build's own batch renderer and compare
+    the stored baselines.
 
     The batch renderer is the `tcomposer` target of the build next to the application; a build
     made without it cannot run this case (build it with the build tool's `--target tcomposer`).
@@ -175,13 +180,13 @@ def corpus_baselines_are_reproduced_by_this_builds_batch_renderer(case: NativeAc
             case.fail(message)
         case.skipTest(message)
         return
-    manifest = load_manifest()
+    manifest = load_manifest(root / "manifest.json")
     # The batch renderer draws vector levels with the same GL implementation as the worker.
     identity = worker_identity(case)
     for name in manifest["scenes"]:
         with case.subTest(scene=name):
             project = case.directory / "batch" / name
-            shutil.copytree(CORPUS / name, project)
+            shutil.copytree(root / name, project)
             output = case.directory / "batch" / f"{name}-frames"
             output.mkdir()
             try:
@@ -194,7 +199,14 @@ def corpus_baselines_are_reproduced_by_this_builds_batch_renderer(case: NativeAc
                 )
             except OracleError as error:
                 case.fail(str(error))
-            case.assertEqual(compare_scene(manifest, name, frames, identity=identity), [], name)
+            problems = compare_scene(manifest, name, frames, root, identity)
+            case.assertEqual(problems, [], name)
+
+
+@acceptance_case
+def corpus_baselines_are_reproduced_by_this_builds_batch_renderer(case: NativeAcceptance) -> None:
+    """Render each scene with the build's own batch renderer and compare the stored baselines."""
+    reproduce_with_batch_renderer(case, CORPUS)
 
 
 @acceptance_case
@@ -286,9 +298,9 @@ def _without_dropped_levels(
     return {**structure, "levels": levels}
 
 
-@acceptance_case
-def corpus_scene_structure_survives_import_save_reopen(case: NativeAcceptance) -> None:
-    """Each scene reads the same before and after an import, a save as a package and a reopen.
+def check_structure(case: NativeAcceptance, root: Path) -> None:
+    """Each scene of the corpus at `root` reads the same before and after an import, a save as
+    a package and a reopen.
 
     The reading holds the columns and their settings, every column's cells, the levels and their
     drawings, the effect graph and its wiring, the camera, the stage objects and the scene and
@@ -297,16 +309,16 @@ def corpus_scene_structure_survives_import_save_reopen(case: NativeAcceptance) -
     never set reads as off in the scene and in its package.
     """
     worker = case.worker
-    for name in load_manifest()["scenes"]:
+    for name in load_manifest(root / "manifest.json")["scenes"]:
         with case.subTest(scene=name):
-            scene = _install(case, name)
+            scene = _install(case, name, root)
             opened = open_scene(case, worker, scene, project_id(case, worker, name))
             before = read_structure(case, worker, opened)
             case.assertEqual(options_off(before), [], name)
             losses = plan(case, worker, opened["document_id"])["losses"]
             kinds = {row["kind"] for row in losses}
             case.assertEqual(differences(before, read_structure(case, worker, opened)), [], name)
-            case.assertEqual(tree_digest(scene.parent.parent), tree_digest(CORPUS / name), name)
+            case.assertEqual(tree_digest(scene.parent.parent), tree_digest(root / name), name)
             case.assertLessEqual(
                 kinds,
                 {"sub_xsheet", "level_not_admitted"},
@@ -321,3 +333,9 @@ def corpus_scene_structure_survives_import_save_reopen(case: NativeAcceptance) -
             case.assertEqual(differences(expected, after), [], name)
             case.assertEqual(options_off(after), [], name)
             discard(case, worker, opened["document_id"])
+
+
+@acceptance_case
+def corpus_scene_structure_survives_import_save_reopen(case: NativeAcceptance) -> None:
+    """Each scene reads the same before and after an import, a save as a package and a reopen."""
+    check_structure(case, CORPUS)

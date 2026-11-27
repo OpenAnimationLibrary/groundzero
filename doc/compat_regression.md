@@ -13,6 +13,7 @@ the same workload with both and fails if any output differs.
 
     compat_regression <repository root> <output folder>
     compat_regression --load <scene.tnz> <output folder>
+    compat_regression --resave <scene.tnz>
 
 The first form writes:
 
@@ -29,6 +30,12 @@ The first form writes:
 `<key>` is the path of the level in the repository, with `/` replaced by `__`
 and spaces by `_`. With `--load`, the tool writes only `scene_dump.txt`, for a
 scene saved by the other build.
+
+With `--resave`, the tool loads the scene without its resources, names its first
+column and saves the scene over itself, as a batch tool that never starts an
+editor saves it. `ci-scripts/mcp_corpus_old_gui_cases.py` compares that file
+with the one the editor saves for the same scene, with the live bridge off and
+on, for the old-format corpus (`ci-scripts/fixtures/corpus_old`).
 
 The same source file is compiled in the `edition` tree (the job copies it and
 the CMake block between the `# compat_regression: begin` and `end` markers
