@@ -347,8 +347,7 @@ def _worker_png(case: NativeAcceptance, document: str, frame: int, folder: Path)
 def bake_new_drawings_equals_live_render(case: NativeAcceptance) -> None:
     """Probe P8: a baked drawing holds the live deformation of its row exactly and renders, in
     the worker and tcomposer, as the same shape drawn directly; the report names rows, shared
-    uses and digests that survive reopen. (The live render itself draws one more column of
-    edge coverage than any stored drawing does: BUGS W6D-2.)"""
+    uses and digests that survive reopen."""
     document = case.create("Deformer bake")
     shapes = _vector_column(case, document, [(FIRST, 0, 2), (SECOND, 2, 2)])
     keyed = _keyed_free_form(case, document, {0: 3, 3: 9})
@@ -391,6 +390,23 @@ def bake_new_drawings_equals_live_render(case: NativeAcceptance) -> None:
         params = {"document_id": restored, "level_id": level_id, "drawing_id": drawing["output"]}
         inspected = case.success("drawing.inspect", params)
         case.assertEqual(inspected["content_digest"], drawing["content_digest"])
+
+
+@acceptance_case
+def live_deformed_render_equals_the_stored_shape(case: NativeAcceptance) -> None:
+    """Probe P8 (BUGS W6D-2): a drawing deformed live renders, in the worker and tcomposer, as the
+    same shape drawn directly, edge coverage included: the live bounds are those of the
+    deformed strokes, so the fringe of the antialiasing ends where a stored drawing's tile does."""
+    document = case.create("Deformer live render")
+    shapes = _vector_column(case, document, [(FIRST, 0, 2), (SECOND, 2, 2)])
+    keyed = _keyed_free_form(case, document, {0: 3, 3: 9})
+    _chain(case, document, shapes["fx"], [keyed])
+    for row, shift in ((0, 3), (2, 7)):
+        live = _worker_png(case, document, row, case.directory / f"live-{row}")
+        reference = _reference_png(case, shift, f"reference-{row}")
+        difference = compare_files(reference, live)
+        case.assertTrue(difference.equal, (row, difference.problems))
+        _batch_matches(case, document, live, f"live-batch-{row}", row)
 
 
 def _points(case: NativeAcceptance, document: str, level: str, number: int) -> list[tuple]:

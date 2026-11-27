@@ -2082,10 +2082,54 @@ void TStageObjectCmd::setOffsetLayerWeight(const TStageObjectId &id, int index,
 
 //-------------------------------------------------------------------
 
+namespace {
+
+//! True if the curve has a segment that is an expression, a file or a similar
+//! shape: its value between the keys is not stored in them.
+bool hasNonKeyframeSegment(const TDoubleParam *curve) {
+  for (int k = 0; k < curve->getKeyframeCount(); ++k)
+    if (!TDoubleKeyframe::isKeyframeBased(curve->getKeyframe(k).m_type))
+      return true;
+  return false;
+}
+
+//! True if the layer has a curve to add up, and the weight, the curve or the
+//! channel it is added to is an expression, a file or a similar shape. Such a
+//! sum is written only at the keys, where an expression or a file key can't
+//! take a value, so a bake would lose the layer's animation.
+bool hasUnbakeableSegment(const TStageObject *obj, int index) {
+  const TDoubleParam *weight =
+      obj->getOffsetLayer(index).m_weight.getPointer();
+  for (int c = 0; c != TStageObject::T_ChannelCount; ++c) {
+    const TDoubleParam *curve =
+        obj->getOffsetParam(index, (TStageObject::Channel)c);
+    if (!curve || (!curve->hasKeyframes() && curve->getDefaultValue() == 0.0))
+      continue;
+    const TDoubleParam *base = obj->getParam((TStageObject::Channel)c);
+    if (hasNonKeyframeSegment(base) || hasNonKeyframeSegment(curve) ||
+        hasNonKeyframeSegment(weight))
+      return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool TStageObjectCmd::hasUnbakeableOffsetSegment(const TStageObjectId &id,
+                                                 int index,
+                                                 TXsheetHandle *xshHandle) {
+  TStageObject *obj = getOffsetLayerOwner(id, xshHandle);
+  if (!obj || index < 0 || index >= obj->getOffsetLayerCount()) return false;
+  return hasUnbakeableSegment(obj, index);
+}
+
+//-------------------------------------------------------------------
+
 bool TStageObjectCmd::bakeOffsetLayer(const TStageObjectId &id, int index,
                                       TXsheetHandle *xshHandle) {
   TStageObject *obj = getOffsetLayerOwner(id, xshHandle);
   if (!obj || index < 0 || index >= obj->getOffsetLayerCount()) return false;
+  if (hasUnbakeableSegment(obj, index)) return false;
 
   const TStageObject::OffsetLayer &layer = obj->getOffsetLayer(index);
   TDoubleParam *weight                   = layer.m_weight.getPointer();

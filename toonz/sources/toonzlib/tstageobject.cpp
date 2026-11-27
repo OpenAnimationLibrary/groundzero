@@ -111,12 +111,40 @@ const struct {
     {TStageObject::T_RotY, "W_RotationY", "angle", "Rotation Y", "roty"},
 };
 
+//! The channels of a camera that a port can publish but that have no offset
+//! curve. Their tag is the one of the base channel.
+const struct {
+  TStageObject::Channel m_channel;
+  const char *m_tag;
+} baseOnlyChannels[] = {
+    {TStageObject::T_FocusZ, "focus"},
+    {TStageObject::T_Aperture, "aperture"},
+};
+
 //! Returns the tag of the channel in the scene file (the one of the base
 //! channel), or 0 if it can't be published.
 const char *getChannelTag(TStageObject::Channel channel) {
   for (const auto &info : offsetChannels)
     if (info.m_channel == channel) return info.m_tag;
+  for (const auto &info : baseOnlyChannels)
+    if (info.m_channel == channel) return info.m_tag;
   return 0;
+}
+
+//! Finds the channel having the tag in the scene file. Returns false if no
+//! channel that can be published has it.
+bool findChannelByTag(const std::string &tag, TStageObject::Channel &channel) {
+  for (const auto &info : offsetChannels)
+    if (tag == info.m_tag) {
+      channel = info.m_channel;
+      return true;
+    }
+  for (const auto &info : baseOnlyChannels)
+    if (tag == info.m_tag) {
+      channel = info.m_channel;
+      return true;
+    }
+  return false;
 }
 
 //! Returns a copy of the curve. Unlike TDoubleParam::copy(), the expressions of
@@ -1771,6 +1799,10 @@ TStageObject *TStageObject::getPinnedDescendant(int frame) {
 TAffine TStageObject::computeIkRootOffset(int t) {
   if (m_ikflag > 0) return TAffine();
 
+  // The root is evaluated as an XY object below; it is an IK object again
+  // when the offset is known, also at a frame where no bone is pinned
+  const Status entryStatus = m_status;
+
   // get normal movement (which will be left-multiplied to the IK-part)
   setStatus(XY);
   invalidate();
@@ -1804,6 +1836,7 @@ TAffine TStageObject::computeIkRootOffset(int t) {
     if (range) t0 = range->first;
   }
   m_ikflag--;
+  setStatus(entryStatus);
   invalidate();
 
   placement = foot->getPinnedRangeSet()->getPlacement() * placement;
@@ -2409,6 +2442,9 @@ void TStageObject::loadData(TIStream &is) {
           }
           is.matchEndTag();
         }
+        if (findOffsetLayer(layer.m_name) >= 0)
+          throw TException("TStageObject::loadData. duplicate offset layer: " +
+                           ::to_string(layer.m_name));
         insertOffsetLayer(-1, layer);
         is.matchEndTag();
       }
@@ -2427,18 +2463,17 @@ void TStageObject::loadData(TIStream &is) {
           } else if (tagName == "channel") {
             std::string tag;
             is >> tag;
-            const auto *found = std::find_if(
-                std::begin(offsetChannels), std::end(offsetChannels),
-                [&tag](const auto &info) { return tag == info.m_tag; });
-            if (found == std::end(offsetChannels))
+            if (!findChannelByTag(tag, port.m_channel))
               throw TException("TStageObject::loadData. unexpected channel: " +
                                tag);
-            port.m_channel = found->m_channel;
           } else
             throw TException("TStageObject::loadData. unexpected tag: " +
                              tagName);
           is.matchEndTag();
         }
+        if (findPublishedChannel(port.m_name) >= 0)
+          throw TException("TStageObject::loadData. duplicate port: " +
+                           ::to_string(port.m_name));
         m_published.push_back(port);
         is.matchEndTag();
       }

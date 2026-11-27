@@ -2040,8 +2040,9 @@ void TNormal2StrokeStyle::getParamRange(int index, double &min,
     max = 100.0;
     break;
   case 1:
-    min = -100.0;
-    max = 100.0;
+    // The style's own default is 200
+    min = -200.0;
+    max = 200.0;
     break;
   case 2:
     min = 0.1;

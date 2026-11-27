@@ -89,9 +89,16 @@ DVAPI void setOffsetLayerEnabled(const TStageObjectId &id, int index,
 DVAPI void setOffsetLayerWeight(const TStageObjectId &id, int index,
                                 double weight, int frame,
                                 TXsheetHandle *xshHandle);
+//! Returns true if the weight of the layer, one of its curves or the channel
+//! it is added to has an expression, file or similar shape segment: the sum
+//! can't be written there without losing animation, and bakeOffsetLayer()
+//! refuses the layer.
+DVAPI bool hasUnbakeableOffsetSegment(const TStageObjectId &id, int index,
+                                      TXsheetHandle *xshHandle);
 //! Adds the layer to the base curves, at the keys of the base curve, of the
 //! layer and of its weight, and clears the curves of the layer. The result
-//! is exact at those keys only. Returns false if the layer has nothing to bake.
+//! is exact at those keys only. Returns false, changing nothing, if the layer
+//! has nothing to bake or has an unbakeable segment.
 DVAPI bool bakeOffsetLayer(const TStageObjectId &id, int index,
                            TXsheetHandle *xshHandle);
 //! Adds a layer, with weight 0, whose curves are the base keyframed curves

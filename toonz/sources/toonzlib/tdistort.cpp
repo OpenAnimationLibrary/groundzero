@@ -539,7 +539,7 @@ BilinearDistorterBase::BilinearDistorterBase(
 
 //--------------------------------------------------------------------------------
 
-inline TPointD BilinearDistorterBase::map(const TPointD &p) const {
+TPointD BilinearDistorterBase::map(const TPointD &p) const {
   double t = (p.x - m_p00s.x) / (m_p10s.x - m_p00s.x);
   double s = (p.y - m_p00s.y) / (m_p01s.y - m_p00s.y);
 
@@ -640,7 +640,7 @@ TPointD BilinearDistorter::map(const TPointD &p) const {
 
 //--------------------------------------------------------------------------------
 
-inline int BilinearDistorter::invMap(const TPointD &p, TPointD *results) const {
+int BilinearDistorter::invMap(const TPointD &p, TPointD *results) const {
   int returnCount = m_refToDest.invMap(p, results);
   for (int i = 0; i < returnCount; ++i)
     results[i] = m_refToSource.map(results[i]);

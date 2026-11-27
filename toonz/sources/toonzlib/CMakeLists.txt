@@ -803,6 +803,30 @@ if(BUILD_RELIABILITY_TESTS)
     endif()
     add_test(NAME nativeexpression COMMAND nativeexpression_test)
     set_tests_properties(nativeexpression PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # The rig state of a stage object (pins, IK root status, offset layers and
+    # published channels) is saved, loaded and baked without losing or
+    # changing what it holds
+    add_executable(stageobjectrig_test tests/stageobjectrig_test.cpp)
+    target_link_libraries(stageobjectrig_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME stageobjectrig COMMAND stageobjectrig_test)
+    set_tests_properties(stageobjectrig PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A mesh level and a Plastic skeleton are saved with every digit of their
+    # positions, so they reopen unchanged
+    add_executable(meshprecision_test tests/meshprecision_test.cpp)
+    target_link_libraries(meshprecision_test PRIVATE
+        toonzlib tnzbase tnzcore tnzext image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME meshprecision COMMAND meshprecision_test)
+    set_tests_properties(meshprecision PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A mesh level with the image DPI policy reopens with the DPI it stated
+    add_executable(meshleveldpi_test tests/meshleveldpi_test.cpp)
+    target_link_libraries(meshleveldpi_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME meshleveldpi COMMAND meshleveldpi_test)
+    set_tests_properties(meshleveldpi PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 
 # Renders movies with sound through MovieRenderer and compares the audio that
