@@ -113,8 +113,8 @@ int runSandboxTrampoline(int argc, char* argv[]);
 QStringList sandboxContainedKinds();
 
 // Starts that stay outside the launcher, by name (contract w7-helper-sandbox
-// D-SB-10 and D-SB-11). One row each; removing a row is the whole change when
-// its start is routed.
+// D-SB-10). One row each; removing a row is the whole change when its start
+// is routed.
 QStringList sandboxExclusions();
 
 #ifdef _WIN32

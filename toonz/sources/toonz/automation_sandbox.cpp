@@ -10,9 +10,11 @@ namespace GroundzeroAutomation {
 namespace {
 
 // The starts outside the launcher, one row each (contract w7-helper-sandbox
-// D-SB-10 and D-SB-11): the Neural helper (toonzlib/neuralstyle.cpp) and the
-// native MP4 writer's FFmpeg (toonzlib/thirdparty.cpp runFFmpeg).
-constexpr const char* Exclusions[] = {"neural_helper", "mp4_writer_ffmpeg"};
+// D-SB-10): the Neural helper (toonzlib/neuralstyle.cpp). The native MP4
+// writer's FFmpeg and the other starts of toonzlib/thirdparty.cpp were the
+// second row (D-SB-11, "for W7 only"); they now start through the launcher
+// hook (routeToonzlibProgramsThroughLauncher), so that row is gone.
+constexpr const char* Exclusions[] = {"neural_helper"};
 
 [[noreturn]] void refuseProfile(const char* message) {
   throw Error("internal_error", QString::fromUtf8(message),

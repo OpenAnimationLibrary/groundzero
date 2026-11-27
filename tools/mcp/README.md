@@ -3775,11 +3775,15 @@ visible.
 `sandbox` reports how this worker contains its helpers: `mode` (`profile` on macOS, `app_container`
 on Windows, `none` elsewhere), whether it is `enforced`, `helpers_contained` (lifetime containment and
 an operating-system sandbox), the `contained_kinds` and the recorded `excluded` starts (the Neural
-helper and the MP4 writer's FFmpeg, which start outside the launcher; on Windows also the scene host).
+helper, which starts outside the launcher; on Windows also the scene host).
 A contained helper reads file contents only from the system, the application, its own staging
-folder, the worker's input roots and the files its start names, writes only its staging folder, opens
-no network connection, signals no other process and executes nothing but its own program; one that
-cannot apply its profile ends with the cause `sandbox_failed`, never `crashed`.
+folder, the worker's input roots and the files and folders its start names, writes only its staging
+folder, opens no network connection, signals no other process and executes nothing but its own
+program; one that cannot apply its profile ends with the cause `sandbox_failed`, never `crashed`.
+The FFmpeg and ffprobe that the movie writers, video import and the audio decoders start inside the
+worker run as the kinds `native:ffmpeg` and `native:ffprobe`: the worker gives each start the files
+and folders its arguments name (an `-i` input, the folder of its output), and `native:ffmpeg` alone
+may write the folder of its output, which is the render's destination or the media cache.
 The `offscreen_gl` entry of `graphics` is a check the worker runs in its own process, on its
 application thread: it rasterizes a fixed vector drawing through the native
 offscreen GL path (`TOfflineGL`, as the tracker reads a vector frame) and compares

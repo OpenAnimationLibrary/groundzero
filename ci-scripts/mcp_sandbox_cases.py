@@ -5,8 +5,9 @@ execute a program, signal the parent) are made by the native domain test `Automa
 through the test-only helper kind `sandbox_probe`; `test_native_domain_regressions` runs it with
 the other domain tests. These cases check what a client and the sources can see: the `sandbox`
 report of `runtime.inspect`, that every registered helper kind has a policy row, that nothing
-starts a process outside the launcher except the two recorded exclusions, and that a graphics
-probe gets a verdict under the sandbox.
+starts a process outside the launcher except the one recorded exclusion, that every program
+toonzlib starts goes through the launcher hook the worker sets, and that a graphics probe gets a
+verdict under the sandbox.
 """
 
 from __future__ import annotations
@@ -20,6 +21,16 @@ from typing import TYPE_CHECKING
 
 from mcp_case import acceptance_case
 from mcp_failure_cases import _fault_worker
+from mcp_movie_cases import (
+    _check_artifact,
+    _decoded_colors,
+    _fixture,
+    _media_directory,
+    _movie_artifact,
+    _options,
+    _probe,
+    _start_configured_worker,
+)
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -28,17 +39,36 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "toonz" / "sources" / "toonz"
 LIB = ROOT / "toonz" / "sources" / "toonzlib"
 LAUNCHER = APP / "automation_helper_launch.cpp"
+# The launcher toonzlib's program starts are handed to.
+TOONZLIB_HOOK = APP / "automation_toonzlib_programs.cpp"
 KINDS_HEADER = APP / "automation_helper_launch.h"
 # The kind only a test build registers.
 TEST_ONLY_KINDS = {"sandbox_probe"}
 
-# The starts that stay outside the launcher (contract w7-helper-sandbox D-SB-10 and D-SB-11), one
-# row each: the file, and the text of every process start in it. Removing a row, and its entry in
+# The starts that stay outside the launcher (contract w7-helper-sandbox D-SB-10), one row each:
+# the file, and the text of every process start in it. Removing a row, and its entry in
 # `sandboxExclusions()`, is the whole change when its start is routed through `startHelper`.
+# The MP4 writer's FFmpeg and the other starts of toonzlib/thirdparty.cpp (D-SB-11, "for W7 only")
+# were the second row; they go through the launcher hook (`THIRDPARTY` below).
 EXCLUDED_STARTS = {
     "neural_helper": (LIB / "neuralstyle.cpp", {"process.start();": 1, "setProgram(": 1}),
-    "mp4_writer_ffmpeg": (LIB / "thirdparty.cpp", {"process.start(": 7}),
 }
+
+# The one place toonzlib starts a program, the programs it starts through it, and the files the
+# editor's readers and writers reach FFmpeg through.
+THIRDPARTY = LIB / "thirdparty.cpp"
+THIRDPARTY_STARTS = {
+    "FFmpeg": 2,  # runFFmpeg and the capability query
+    "FFprobe": 1,
+    "PdfRenderer": 1,
+    "Otlut": 1,
+    "Rhubarb": 1,
+}
+FFMPEG_CALLERS = (
+    ROOT / "toonz" / "sources" / "image" / "ffmpeg",
+    ROOT / "toonz" / "sources" / "sound" / "ffmpeg",
+    ROOT / "toonz" / "sources" / "sound" / "mp3",
+)
 
 # What starts a process in the worker's automation sources. `.start(` with arguments is the
 # QProcess overload that names the program; `setProgram` is the other way.
@@ -52,6 +82,8 @@ START_PATTERNS = (
 # The files that may start a process, and why.
 MAY_START = {
     "automation_helper_launch.cpp": "the launcher: the one start",
+    "automation_toonzlib_programs.cpp": "hands toonzlib's starts to the launcher; a refused one "
+    "ends as an unstarted process (FailedToStart)",
     "automation_sandbox_macos.cpp": "the trampoline executes the configured program",
     "automation_sandbox_windows.cpp": "the AppContainer start",
 }
@@ -70,16 +102,22 @@ def policy_body() -> str:
     return text[start : text.index("[[noreturn]] void refuseLaunch", start)]
 
 
+def process_starts_in(text: str) -> list[str]:
+    """The lines of `text`, comments left out, that start a process."""
+    found = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        code = line.split("//", 1)[0]
+        if any(pattern.search(code) for pattern in START_PATTERNS):
+            found.append(f"{number}: {line.strip()}")
+    return found
+
+
 def starts_outside_the_launcher() -> list[str]:
     """Every process start in the automation sources that is not one of MAY_START."""
     found = []
     for path in sorted(APP.glob("automation_*.cpp")):
-        if path.name in MAY_START:
-            continue
-        for number, line in enumerate(path.read_text().splitlines(), start=1):
-            code = line.split("//", 1)[0]
-            if any(pattern.search(code) for pattern in START_PATTERNS):
-                found.append(f"{path.name}:{number}: {line.strip()}")
+        if path.name not in MAY_START:
+            found += [f"{path.name}:{line}" for line in process_starts_in(path.read_text())]
     return found
 
 
@@ -128,19 +166,27 @@ def sandbox_every_registered_kind_has_a_policy(case: NativeAcceptance) -> None:
     missing = [name for name in kinds if not re.search(rf"\b{name}\b", body)]
     case.assertEqual(missing, [], f"Helper kinds without a policy row: {missing}")
     # Every row's reads are categories the profile builder knows.
-    known = {"application", "staging", "input_roots", "media_tools", "lipsync_tools", "named_files"}
+    known = {
+        "application",
+        "staging",
+        "input_roots",
+        "media_tools",
+        "lipsync_tools",
+        "named_files",
+        "named_directories",
+    }
     categories = set(re.findall(r'"(\w+)"', (APP / "automation_sandbox_macos.cpp").read_text()))
     case.assertTrue(known <= categories, "The macOS profile builder lacks a read category")
 
 
 @acceptance_case
 def sandbox_nothing_starts_a_process_outside_the_launcher(case: NativeAcceptance) -> None:
-    """Only the launcher starts a helper; the two recorded exclusions are pinned to their lines.
+    """Only the launcher starts a helper; the recorded exclusion is pinned to its lines.
 
     A process start in an `automation_*.cpp` file other than the launcher, the trampoline and
-    the Windows container start fails this case. The Neural helper and the MP4 writer's FFmpeg
-    start in toonzlib; their exact start counts are pinned, so a new start, or a routed one,
-    forces a new decision (contract w7-helper-sandbox D-SB-10, D-SB-11).
+    the Windows container start fails this case. The Neural helper starts in toonzlib; its exact
+    start counts are pinned, so a new start, or a routed one, forces a new decision (contract
+    w7-helper-sandbox D-SB-10).
     """
     case.assertEqual(starts_outside_the_launcher(), [])
     for name, (path, pins) in EXCLUDED_STARTS.items():
@@ -150,6 +196,77 @@ def sandbox_nothing_starts_a_process_outside_the_launcher(case: NativeAcceptance
                 text.count(needle), count, f"{name}: {needle!r} in {path.name} changed"
             )
         case.assertNotIn("startHelper", text, f"{name} is routed: remove its exclusion row")
+
+
+def function_body(text: str, signature: str) -> str:
+    """The text of the function that starts with `signature`, up to its closing brace."""
+    start = text.index(signature)
+    depth = 0
+    for position in range(text.index("{", start), len(text)):
+        depth += {"{": 1, "}": -1}.get(text[position], 0)
+        if depth == 0:
+            return text[start : position + 1]
+    raise AssertionError(f"{signature} has no closing brace")
+
+
+@acceptance_case
+def sandbox_toonzlib_programs_start_through_the_launcher_hook(case: NativeAcceptance) -> None:
+    """Every program toonzlib starts goes through one function and the worker's launcher (W7P-1).
+
+    D-SB-11 left the MP4 writer's FFmpeg and the other starts of `toonzlib/thirdparty.cpp`
+    outside the launcher "for W7 only". `startProgram` is now the one place that file starts a
+    process, and it hands the start to the launcher `ThirdParty::setProgramLauncher` holds; the
+    worker sets it during `initializeNative`. Nothing in the writers, readers and decoders that
+    use FFmpeg starts a process itself, and the `native:ffmpeg` and `native:ffprobe` kinds are
+    the policy rows those starts run under.
+    """
+    text = THIRDPARTY.read_text()
+    case.assertEqual(text.count("process.start("), 1, "thirdparty.cpp starts a process twice")
+    body = function_body(text, "void startProgram(")
+    case.assertIn("process.start(executable, arguments)", body)
+    case.assertLess(body.index("if (!launcher)"), body.index("launcher(process, start)"), body)
+    for program, count in THIRDPARTY_STARTS.items():
+        case.assertEqual(
+            text.count(f"startProgram(process, Program::{program}"),
+            count,
+            f"the starts of {program} in thirdparty.cpp changed",
+        )
+    case.assertEqual(
+        process_starts_in(text.replace(body, "")), [], "thirdparty.cpp starts a process"
+    )
+    callers = [path for directory in FFMPEG_CALLERS for path in sorted(directory.glob("*.cpp"))]
+    case.assertTrue(callers, "No FFmpeg caller was found")
+    for path in callers:
+        case.assertEqual(process_starts_in(path.read_text()), [], f"{path.name} starts a process")
+    case.assertIn("routeToonzlibProgramsThroughLauncher();", (APP / "automation.cpp").read_text())
+    hook = function_body(TOONZLIB_HOOK.read_text(), "void launchToonzlibProgram(")
+    case.assertIn("startHelper(process, nativeLaunch(start))", hook)
+
+
+@acceptance_case
+def sandbox_native_writer_ffmpeg_runs_under_the_launcher(case: NativeAcceptance) -> None:
+    """A movie renders with its FFmpeg started through the launcher hook (W7P-1, W7S-2).
+
+    The writer's FFmpeg reads the frames the worker rendered and writes the render's destination
+    folder, which is why its policy kind names write directories. A worker with the real media
+    tools no longer lists `mp4_writer_ffmpeg` among its exclusions, reports `native:ffmpeg` and
+    `native:ffprobe` as contained where the platform enforces, renders a movie that an
+    independent ffprobe and ffmpeg read back as the frames it was given, and writes no refusal
+    of a program start to its log.
+    """
+    _start_configured_worker(case, _media_directory(case))
+    report = case.success("runtime.inspect", {})["sandbox"]
+    case.assertNotIn("mp4_writer_ffmpeg", report["excluded"], report)
+    if report["enforced"]:
+        case.assertIn("native:ffmpeg", report["contained_kinds"], report)
+        case.assertIn("native:ffprobe", report["contained_kinds"], report)
+    document, _effect = _fixture(case)
+    artifact = _movie_artifact(case, case.mutate("render.submit", document, **_options()))
+    path = _check_artifact(case, artifact)
+    _probe(case, path, artifact)
+    _decoded_colors(case, path)
+    log = case.worker.log_path.read_text(encoding="utf-8", errors="replace")
+    case.assertNotIn("automation-programs:", log)
 
 
 @acceptance_case

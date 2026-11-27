@@ -45,6 +45,13 @@ inline constexpr char ProgramFfmpeg[] = "program:ffmpeg";
 inline constexpr char ProgramRhubarb[] = "program:rhubarb";
 // The configured Rhubarb reporting its version.
 inline constexpr char LipsyncToolsProbe[] = "lipsync_tools_probe";
+// The configured FFmpeg that the editor's own readers and writers start
+// (toonzlib/thirdparty.cpp, through the launcher hook): the MP4, GIF, WebM and
+// APNG writers, video frame extraction, the audio decoders and the capability
+// query. It reads and writes the folders the arguments of that start name.
+inline constexpr char NativeFfmpeg[] = "native:ffmpeg";
+// The configured ffprobe those readers start to read a video's streams.
+inline constexpr char NativeFfprobe[] = "native:ffprobe";
 #ifdef BUILD_UI_PORT_TESTS
 // This executable trying to escape its sandbox (tests only; a release build
 // has no such kind).
@@ -68,11 +75,17 @@ struct HelperPolicy final {
   // (its staging directory), input_roots (the worker's input roots),
   // media_tools (the configured media tools directory), lipsync_tools (the
   // configured lip-sync tools directory and its res/ tree), named_files
-  // (files the start names in HelperLaunch::readPaths).
+  // (files the start names in HelperLaunch::readPaths), named_directories
+  // (folders the start names in HelperLaunch::readDirectories).
   QStringList reads;
   // True when its staging directory is its one writable directory; false
   // when it writes no file.
   bool writesStaging = false;
+  // True when the folders the start names in HelperLaunch::writeDirectories
+  // are writable (and readable): a program that writes where its caller asked,
+  // outside any staging directory. A start names the folders; the policy only
+  // says that this kind may.
+  bool writesNamedDirectories = false;
   bool network       = false;
   bool gpu           = false;
   // Longest wall-clock run the supervisor allows; a scene host's bound is
@@ -94,6 +107,11 @@ struct HelperLaunch final {
   QString stagingDirectory;
   // Files outside its categories the helper reads (named_files).
   QStringList readPaths;
+  // Folders the helper reads (named_directories) and writes
+  // (HelperPolicy::writesNamedDirectories). Each exists and is not a
+  // filesystem root.
+  QStringList readDirectories;
+  QStringList writeDirectories;
   // The directories a helper that reads input_roots may read (the worker's
   // input roots).
   QStringList inputRoots;
@@ -138,6 +156,15 @@ const HelperPolicy& helperPolicy(const QString& kind);
 //   sandbox profile variable), or, with details.reason sandbox_profile, a
 //   path the sandbox profile cannot name.
 const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch);
+
+// Route every program toonzlib starts (ThirdParty::run*) through startHelper(),
+// under the native:ffmpeg and native:ffprobe policies. A start the hook
+// refuses (a tree that breaks a tool rule, a program no policy covers, an
+// access outside the policy, a sandbox that cannot be built) is logged and
+// leaves the process unstarted with QProcess::FailedToStart, which the callers
+// already handle as a program that is not there. Called once while the worker
+// initializes, before any thread starts a program.
+void routeToonzlibProgramsThroughLauncher();
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationHelperLaunchTests();

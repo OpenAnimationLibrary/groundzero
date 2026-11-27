@@ -7,6 +7,7 @@
 #include "automation_scene_host.h"
 #include "automation_shared_parse.h"
 
+#include <QDir>
 #include <QProcess>
 #include <QProcessEnvironment>
 
@@ -59,6 +60,17 @@ HelperPolicy jobProgram(const QString& kind, const QString& processClass,
   return policy;
 }
 
+// A program the editor's readers and writers start through toonzlib. It reads
+// the folders and files the start names and writes the folders it names: the
+// writer's destination, the media cache. The caller supervises it, so no
+// bound but the deadline of its slowest start (a movie render) is stated.
+HelperPolicy nativeProgram(const QString& kind, bool writes) {
+  HelperPolicy policy = mediaTool(
+      kind, {"media_tools", "named_files", "named_directories"}, 600000, -1);
+  policy.writesNamedDirectories = writes;
+  return policy;
+}
+
 HelperPolicy lipsyncProbe() {
   HelperPolicy policy = mediaTool(HelperKinds::LipsyncToolsProbe,
                                   {"lipsync_tools"}, 10000, 64 * 1024);
@@ -105,7 +117,9 @@ QVector<HelperPolicy> registeredPolicies() {
       jobProgram(ProgramFfmpeg, "media_tools", 600000, 1024 * MiB, 64 * 1024),
       jobProgram(ProgramRhubarb, "lipsync_tools", 600000, 2048 * MiB,
                  1 * MiB),
-      lipsyncProbe()};
+      lipsyncProbe(),
+      nativeProgram(NativeFfmpeg, true),
+      nativeProgram(NativeFfprobe, false)};
 #ifdef BUILD_UI_PORT_TESTS
   policies.append(selfHelper(SandboxProbe, "parse_helper", false,
                              SharedParseDeadlineMs, SharedParseMemoryBytes,
@@ -132,6 +146,16 @@ void requireFits(const HelperPolicy& policy, const HelperLaunch& launch) {
     refuseLaunch(launch, "named_files_not_allowed");
   if (!launch.inputRoots.isEmpty() && !policy.reads.contains("input_roots"))
     refuseLaunch(launch, "input_roots_not_allowed");
+  if (!launch.readDirectories.isEmpty() &&
+      !policy.reads.contains("named_directories"))
+    refuseLaunch(launch, "named_directories_not_allowed");
+  if (!launch.writeDirectories.isEmpty() && !policy.writesNamedDirectories)
+    refuseLaunch(launch, "write_directories_not_allowed");
+  // A folder that is the whole disk would make the grant meaningless.
+  for (const QStringList* directories :
+       {&launch.readDirectories, &launch.writeDirectories})
+    for (const QString& directory : *directories)
+      if (QDir(directory).isRoot()) refuseLaunch(launch, "directory_is_root");
   if (policy.configuredProgram && !launch.environment.isEmpty())
     refuseLaunch(launch, "environment_not_allowed");
   // No caller supplies or overrides a sandbox profile.

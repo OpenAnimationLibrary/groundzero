@@ -716,6 +716,9 @@ void initializeNative(const QString& runtime, const char* executable,
   ThirdParty::setFFmpegDir(mediaToolsRunnable ? options.mediaToolsDirectory
                                               : runtime);
   if (mediaToolsRunnable) ThirdParty::setFFmpegTimeout(60);
+  // Every program toonzlib starts (the movie writers, video import, audio
+  // decoding) runs under the helper policy and the sandbox.
+  routeToonzlibProgramsThroughLauncher();
   const QString cache = canonicalWorkerRoot(QDir(runtime).filePath("cache"));
   ToonzFolder::setCacheRootFolder(TFilePath(cache.toStdWString()));
   TPalette::setRootDir(
