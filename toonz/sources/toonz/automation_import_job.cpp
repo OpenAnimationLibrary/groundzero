@@ -423,6 +423,12 @@ private:
 
   Document& sourceDocument() { return m_context.document(common.documentId); }
 
+  // Called between the units a phase cannot split (a drawing, a resource);
+  // what one unit takes is the delay a cancellation can meet.
+  void stopIfInterrupted() const {
+    if (m_interrupted) throw Interrupted();
+  }
+
   // The snapshot must classify exactly as the plan the caller consented to.
   void snapshot() {
     m_snapshot = loadImportSnapshot(m_context, sourceDocument());
@@ -441,7 +447,8 @@ private:
     m_admission.emplace(m_context);
     m_resources = admitImportResources(
         m_context, *m_snapshot->scene,
-        QFileInfo(sourceDocument().readOnly->scenePath).path());
+        QFileInfo(sourceDocument().readOnly->scenePath).path(),
+        [this]() { stopIfInterrupted(); });
     try {
       validateAutomationScene(*m_snapshot->scene);
     } catch (const Error& error) {
@@ -466,7 +473,7 @@ private:
     extras.progress    = [this](int done) {
       m_done = done;
       jobRegistry(m_context).publish();
-      if (m_interrupted) throw Interrupted();
+      stopIfInterrupted();
     };
     const VerifiedPackage package = writeVerifiedPackage(
         m_context, *m_snapshot->scene, "0", m_staging->path(), extras);

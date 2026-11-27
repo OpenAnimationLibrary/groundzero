@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import shutil
+import struct
 import time
+import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +35,10 @@ if TYPE_CHECKING:
     from mcp_worker import Worker
 
 FAULT_FLAG = "needs --test-write-fault, which the adapter never passes"
+# The largest drawing the editable profile admits: 4096 by 4096 is 16,777,216 pixels, its limit.
+LARGEST_SIDE = 4096
+LARGEST_DRAWINGS = 2
+LARGEST_LEVEL_ID = 2300
 
 
 def worker_identity(case: NativeAcceptance) -> str:
@@ -482,6 +489,85 @@ def source_changed_during_import_adopts_nothing(case: NativeAcceptance) -> None:
     record = finish(case, worker, job)
     case.assertEqual(record["status"], "canceled", record)
     case.assertEqual(_host_imports(case, job), [])
+    discard(case, worker, document)
+
+
+def _noise_png(side: int) -> bytes:
+    """An 8-bit RGBA PNG of random pixels stored without compression: the slowest drawing a
+    given size can be to decode."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    rows = b"".join(b"\0" + os.urandom(side * 4) for _ in range(side))
+    header = struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows, 0))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _largest_drawings_scene(base: Path, folder: Path) -> Path:
+    """The base scene with one more level of the largest drawings the profile admits."""
+    shutil.copytree(base / "assets", folder / "assets")
+    for number in range(1, LARGEST_DRAWINGS + 1):
+        (folder / "assets" / f"big.{number:04d}.png").write_bytes(_noise_png(LARGEST_SIDE))
+    level = (
+        f"<level id='{LARGEST_LEVEL_ID}'>\nBig \n"
+        '<info dpix="120.000000" dpiy="120.000000"/>\n'
+        '<path> "$scenefolder/assets/big..png" </path>\n</level>\n'
+    )
+    text = (base / "scene.tnz").read_text()
+    path = folder / "shot_big.tnz"
+    path.write_text(text.replace("</levels>\n    <folder", level + "</levels>\n    <folder", 1))
+    return path
+
+
+@acceptance_case
+def import_cancel_ends_within_the_stated_grace_on_the_largest_drawings(
+    case: NativeAcceptance,
+) -> None:
+    """M6: a cancel waits for one unit of work, a drawing or a resource, never for the import.
+
+    A drawing is decoded, written and read back whole by the native readers and writers, so it
+    cannot be split; the import checks its cancellation between drawings in the write and in
+    the read-back, and between resources. This imports two drawings of the largest size the
+    editable profile admits, cancels once the first is written, and requires the job to end,
+    canceled or (if it was already past its last check) completed, within the `cancel_grace_ms`
+    its own record states, and a canceled one to leave nothing in its host.
+    """
+    scenes = corpus(case)
+    big = _largest_drawings_scene(scenes["base"], case.inputs / "corpus" / "Big")
+    worker = case.worker
+    document = open_scene(case, worker, big, "standalone")["document_id"]
+    result = plan(case, worker, document)
+    case.assertTrue(result["importable"], result)
+    case.assertGreaterEqual(
+        result["estimate"]["decoded_pixels"],
+        LARGEST_DRAWINGS * LARGEST_SIDE * LARGEST_SIDE,
+        "the largest drawings are not part of the import",
+    )
+    kinds = [row["kind"] for row in result["losses"]]
+    started = start(case, worker, document, result["plan_digest"], kinds)
+    case.assertNotIn("error", started, started)
+    job = started["result"]["job_id"]
+    grace = call(case, worker, "job.status", {"job_id": job})["limits"]["cancel_grace_ms"] / 1000
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        record = call(case, worker, "job.status", {"job_id": job})
+        if record["status"] in TERMINAL or record["progress"]["done"] >= 1:
+            break
+        time.sleep(0.02)
+    asked = time.monotonic()
+    call(case, worker, "job.cancel", {"job_id": job, "operation_id": _op(case)})
+    record = finish(case, worker, job)
+    case.assertLess(time.monotonic() - asked, grace, record)
+    case.assertIn(record["status"], {"canceled", "completed"}, record)
+    if record["status"] == "canceled":
+        case.assertEqual(_host_imports(case, job), [])
     discard(case, worker, document)
 
 

@@ -614,8 +614,11 @@ void restoreSavedRaster(TXshSimpleLevel& level, TLevelReaderP& reader,
   restoreRasterProperties(level, *imageInfo, entry);
 }
 
+// `drawn`, when given, is called after each drawing is decoded, between
+// drawings; it may throw to stop the reopen.
 void restoreSavedFrames(TXshSimpleLevel& level, TLevelReaderP& reader,
-                        const TLevelP& info, const QJsonObject& entry) {
+                        const TLevelP& info, const QJsonObject& entry,
+                        const std::function<void()>& drawn) {
   for (const TFrameId& frame : expectedFrames(entry)) {
     if (info->getTable()->find(frame) == info->getTable()->end())
       throw Error("missing_drawing",
@@ -629,6 +632,7 @@ void restoreSavedFrames(TXshSimpleLevel& level, TLevelReaderP& reader,
                   "A saved drawing cannot be independently decoded.");
     restoreImageDpi(image, entry);
     level.setFrame(frame, image);
+    if (drawn) drawn();
   }
 }
 
@@ -650,7 +654,8 @@ void requireReopenedMeshes(TXshSimpleLevel& level, const QJsonObject& entry) {
   }
 }
 
-void reopenLevel(ToonzScene& scene, const QJsonObject& entry) {
+void reopenLevel(ToonzScene& scene, const QJsonObject& entry,
+                 const std::function<void()>& drawn = {}) {
   TXshSimpleLevel* level             = findSavedLevel(scene, entry);
   const std::vector<TFrameId> frames = expectedFrames(entry);
   TLevelReaderP reader(scene.decodeFilePath(level->getPath()));
@@ -663,7 +668,7 @@ void reopenLevel(ToonzScene& scene, const QJsonObject& entry) {
                 "Saved drawing count differs from the source level.");
   level->setPalette(info->getPalette());
   restoreSavedRaster(*level, reader, frames, entry);
-  restoreSavedFrames(*level, reader, info, entry);
+  restoreSavedFrames(*level, reader, info, entry, drawn);
   if (level->getFids() != frames)
     throw Error("invalid_package",
                 "The reopened drawing IDs differ from their source.");
@@ -715,7 +720,11 @@ std::unique_ptr<ToonzScene> reopenPackage(
                 "The reopened scene differs from the published scene.");
   int verified = 0;
   for (const QJsonValue& entry : entries) {
-    reopenLevel(*scene, entry.toObject());
+    const int before = verified;
+    int decoded      = 0;
+    reopenLevel(*scene, entry.toObject(), [&progress, before, &decoded]() {
+      if (progress) progress(before + ++decoded);
+    });
     verified += entry.toObject().value("drawings").toArray().size();
     if (progress) progress(verified);
   }

@@ -1749,7 +1749,8 @@ QString automationImportResourceProblem(ToonzScene& scene, TFx* effect,
 }
 
 QJsonArray admitImportResources(Context& context, ToonzScene& scene,
-                                const QString& sceneFolder) {
+                                const QString& sceneFolder,
+                                const std::function<void()>& checkpoint) {
   QJsonArray entries;
 #ifdef _WIN32
   if (!fileUses(scene).empty())
@@ -1757,6 +1758,7 @@ QJsonArray admitImportResources(Context& context, ToonzScene& scene,
                 "The resource store is not available on this platform yet.");
   Q_UNUSED(context);
   Q_UNUSED(sceneFolder);
+  Q_UNUSED(checkpoint);
 #else
   ResourceRegistry registry;
   registry.store = storeDirectory(context);
@@ -1764,6 +1766,7 @@ QJsonArray admitImportResources(Context& context, ToonzScene& scene,
   QHash<QString, QString> targets;
   int index = 0;
   for (const FileUse& use : fileUses(scene)) {
+    checkpoint();
     const QString decoded = decodedUse(scene, use, sceneFolder);
     if (targets.contains(decoded)) {
       use.param->setValue(targets.value(decoded).toStdWString());
