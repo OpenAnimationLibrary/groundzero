@@ -378,7 +378,7 @@ private:
                    "A live owner exists before the person pressed Connect");
            QAction* open = CommandManager::instance()->getAction(
                MI_OpenLiveAutomationPanel, false);
-           require(open, "Window > Live Automation is not registered");
+           require(open, "Windows > Live Automation is not registered");
            open->trigger();
            for (QWidget* widget : QApplication::allWidgets())
              if (auto* panel = dynamic_cast<LiveAutomationPanel*>(widget))

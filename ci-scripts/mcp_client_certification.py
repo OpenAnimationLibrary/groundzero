@@ -17,7 +17,7 @@ skipped). Each is recorded in DIR/evidence.json as it ends:
   install             the archive's checksum matches; it unpacks (the install suite's unpacking)
                       into a temporary folder; the application, adapter and Node.js are there
   connect_line        the installed editor starts with a temporary home folder; the person opens
-                      Window > Live Automation, chooses Edit, presses Connect, presses "Copy for
+                      Windows > Live Automation, chooses Edit, presses Connect, presses "Copy for
                       Claude Code" and pastes the line here
   line_matches        the pasted line is `claude mcp add --scope user groundzero-live -- ...`
                       and names this installation's Node.js, adapter and editor, and nothing else
@@ -125,7 +125,7 @@ CHECKLIST = f"""Claude Code certification of the installed GroundZero: what you 
 
  1. Start from a release archive (GroundZero-<version>-<platform>.zip with its .sha256). The
     script unpacks it into a temporary folder; nothing is installed on your computer.
- 2. The installed editor opens. In it: Window > Live Automation, mode Edit, press Connect.
+ 2. The installed editor opens. In it: Windows > Live Automation, mode Edit, press Connect.
  3. Press "Copy for Claude Code" and paste the line into this terminal. The script checks that
     it names this installation's Node.js, adapter and editor, then runs it (claude mcp add).
  4. The script records `claude --version` and `claude mcp list` (the server must be connected).
@@ -599,7 +599,7 @@ def step_connect_line(session: Session) -> dict[str, Any]:
     process = start_editor(session)
     say = session.prompter.say
     say("\nThe installed editor is open. In it:")
-    say("  1. Window > Live Automation")
+    say("  1. Windows > Live Automation")
     say("  2. choose the mode Edit")
     say("  3. press Connect")
     say('  4. press "Copy for Claude Code"')
