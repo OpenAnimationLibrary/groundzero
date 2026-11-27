@@ -14,7 +14,7 @@ class QListWidget;
 class QPushButton;
 class QTreeWidget;
 
-// Window > Live Automation: lets the person connect an MCP client to this
+// Windows > Live Automation: lets the person connect an MCP client to this
 // editor, see who is attached and what the agent changed, and revoke a client.
 // Off at every launch; nothing listens until Connect is pressed (D-LC-21).
 class LiveAutomationPanel final : public QWidget {

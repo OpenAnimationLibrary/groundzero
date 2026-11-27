@@ -5,15 +5,13 @@ for each platform: passed, failed, unavailable or unverified. The rows are not s
 derived on every load from the capability census, the journey registry
 (`mcp_release_journeys.json`), the parity matrices and the sources of the acceptance cases; the
 only stored data is the recorded runs of the installed archive in `mcp_release_matrix.json`, and a
-state other than unverified exists only because a recorded run says so. `doc/mcp_release_matrix.md`
-is generated from all of it, with the number of tools, outcomes and journeys in each state per
-domain and platform.
+state other than unverified exists only because a recorded run says so. The matrix document is
+generated from all of it, with the number of tools, outcomes and journeys in each state per domain
+and platform; it is not stored in the repository, and the close writes it into its evidence.
 
-    mcp_release_matrix.py                    check the data, the registry and the document (no
-                                             worker)
+    mcp_release_matrix.py                    check the data and the registry (no worker)
     mcp_release_matrix.py --executable APP   also compare each platform's latest run with the build
                                              of APP, the installed application
-    mcp_release_matrix.py --update           rewrite the document
     mcp_release_matrix.py --document PATH    write the document to PATH
     mcp_release_matrix.py --cases            list the acceptance cases the installed archive must
                                              run to decide the matrix (the close runs them)
@@ -27,8 +25,7 @@ The check fails when
 - a run's build digest differs from the digest its own identity reports, or (with `--executable`)
   from the digest of the application it is compared with: a pass of another build is no pass;
 - the journey registry names a script, step, case or fault case that does not exist, a case that
-  needs a test option the installed build refuses, or an applicability the census contradicts;
-- the stored document differs from the one generated now.
+  needs a test option the installed build refuses, or an applicability the census contradicts.
 """
 
 from __future__ import annotations
@@ -56,8 +53,6 @@ from mcp_release_matrix_text import render_document
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "ci-scripts"
 DATA_PATH = SCRIPTS / "mcp_release_matrix.json"
-DOCUMENT_PATH = ROOT / "doc" / "mcp_release_matrix.md"
-DOCUMENT_RELATIVE = "doc/mcp_release_matrix.md"
 SCHEMA_VERSION = 1
 MINIMUM_REASON = 20
 DIGEST_LENGTH = 64
@@ -212,15 +207,6 @@ def build_model(
     }
 
 
-def check_document(text: str, path: Path = DOCUMENT_PATH) -> list[str]:
-    """The stored document must equal the one generated now."""
-    if not path.is_file():
-        return [f"{DOCUMENT_RELATIVE} does not exist; run mcp_release_matrix.py --update"]
-    if path.read_text(encoding="utf-8") != text:
-        return [f"{DOCUMENT_RELATIVE} is stale; run mcp_release_matrix.py --update"]
-    return []
-
-
 def _result_problems(name: str, run: dict[str, Any]) -> list[str]:
     cases = run["cases"]
     if set(cases) != set(states.MODES):
@@ -314,13 +300,12 @@ def check_build(data: dict[str, Any], executable: Path) -> list[str]:
 
 
 def main() -> int:
-    """Check the matrix, regenerate its document, list the cases to run, or record a run."""
+    """Check the matrix, write its document, list the cases to run, or record a run."""
     if sys.argv[1:2] == ["record"]:
         import mcp_release_matrix_record as recording
 
         return recording.main(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--update", action="store_true")
     parser.add_argument("--document", type=Path)
     parser.add_argument("--cases", action="store_true")
     parser.add_argument("--executable", type=Path)
@@ -335,15 +320,9 @@ def main() -> int:
     if problems:
         return report(problems)
     model = build_model(data, census, registry)
-    text = render_document(model)
-    if arguments.update:
-        DOCUMENT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        DOCUMENT_PATH.write_text(text, encoding="utf-8")
     if arguments.document:
-        arguments.document.write_text(text, encoding="utf-8")
-    problems = check_document(text)
-    if arguments.executable:
-        problems += check_build(data, arguments.executable)
+        arguments.document.write_text(render_document(model), encoding="utf-8")
+    problems = check_build(data, arguments.executable) if arguments.executable else []
     if not problems:
         print(
             f"release matrix: {len(model['tools'])} tools, {len(model['outcomes'])} outcomes, "

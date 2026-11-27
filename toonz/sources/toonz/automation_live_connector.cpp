@@ -236,7 +236,7 @@ QString refusalMessage(const QString& code) {
        "The person revoked a client in the editor and has not allowed new "
        "clients. Ask them to press Allow new clients."},
       {"no_instance",
-       "No editor is listening. Open Window > Live Automation in the editor "
+       "No editor is listening. Open Windows > Live Automation in the editor "
        "and press Connect."},
       {"several_instances",
        "Several editors are listening. Choose one with live.attach."}};

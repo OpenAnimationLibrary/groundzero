@@ -2797,7 +2797,7 @@
    "disposition": {
     "kind": "implemented"
    },
-   "requires": "an editor connected through Window > Live Automation or launched with live automation"
+   "requires": "an editor connected through Windows > Live Automation or launched with live automation"
   },
   {
    "id": "session.generic_command_dispatch",

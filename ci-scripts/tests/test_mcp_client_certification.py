@@ -341,7 +341,7 @@ class StartTests(unittest.TestCase):
 
     def test_the_checklist_lists_what_the_person_does_and_what_is_kept(self) -> None:
         for words in (
-            "Window > Live Automation",
+            "Windows > Live Automation",
             "Connect",
             "Copy for Claude Code",
             "evidence.json",
