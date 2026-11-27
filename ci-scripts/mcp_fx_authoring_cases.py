@@ -263,8 +263,7 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_colourScriptFx": {"hue": 90, "lightness": 40},
     # The texture is the source, so the default quads give its pixels back with either
     # distortion, and "value" acts only in the add and subtract modes. The two moved corners
-    # shrink the texture onto the source; moving one corner alone changes nothing under the
-    # bilinear distortion (BUGS.md E34).
+    # shrink the texture onto the source.
     "STD_cornerPinFx": {
         "distort_type": 1,
         "bottom_left_a": [-100, -100],
