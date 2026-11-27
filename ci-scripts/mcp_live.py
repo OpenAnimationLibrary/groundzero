@@ -207,6 +207,14 @@ BY_HAND_EXCEPTIONS: dict[str, str] = {
     "live.raster.patch": "no editor command writes given pixels; live and detached compared",
     "live.palette.update_style": "Style Editor undo is private; live and detached compared",
 }
+# The drawing edits the editor has its own command for, each with the oracle case of the live
+# fixture (tests/mcp_live_drawing_test.cpp, threeWayCases) in which the live tool, the person's
+# command and the detached tool leave the same drawing.
+EDITOR_ROUTE_CASES: dict[str, str] = {
+    "live.vector.group.create": "group-create",
+    "live.vector.group.remove": "group-remove",
+    "live.vector.order.move": "order-move",
+}
 # The document tools an editor lists with a granted folder (R-F1), as the journey's editor
 # does: an open, a save and a digest add no undo entry (R-O6), so there is nothing to undo.
 DOCUMENT_TOOLS = {"live.document.open", "live.document.save", "live.document.hash"}
@@ -235,6 +243,26 @@ def require_by_hand_cases(tools: tuple[str, ...], cases: list[dict[str, Any]]) -
     if stale:
         raise AssertionError(f"Listed as a by-hand exception but proven: {stale}")
     return counts
+
+
+def require_editor_route_cases(cases: list[dict[str, Any]]) -> None:
+    """Require each drawing edit with an editor command to have its own equal three-way case.
+
+    Args:
+        cases: The drawing oracle's results: case name, detached tool name and one digest per
+            route.
+    """
+    proven = {
+        (f"live.{case.get('tool')}", case.get("case"))
+        for case in cases
+        if set(case.get("digests", {})) == {"live", "editor", "detached"}
+        and len(set(case["digests"].values())) == 1
+    }
+    missing = sorted(
+        tool for tool, name in EDITOR_ROUTE_CASES.items() if (tool, name) not in proven
+    )
+    if missing:
+        raise AssertionError(f"No equal live, editor and detached case of its own for {missing}")
 
 
 def validate_clients(sdk: dict[str, Any]) -> None:
@@ -484,6 +512,7 @@ def qualify(
                 (*SHEET_TOOLS, *INTAKE_TOOLS, *DRAWING_TOOLS),
                 report["sheet_oracle"]["cases"] + report["drawing_oracle"]["cases"],
             )
+            require_editor_route_cases(report["drawing_oracle"]["cases"])
             confirm_process_group_exit(state)
             validate_evidence(fixture, report, arguments.executable)
         finally:
