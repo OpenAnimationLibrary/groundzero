@@ -2,6 +2,7 @@
 
 #include "tiio_pli.h"
 #include <cmath>
+#include <limits>
 //#include "tstrokeoutline.h"
 #include "tsystem.h"
 #include "pli_io.h"
@@ -816,6 +817,29 @@ TImageReaderP TLevelReaderPli::getFrameReader(TFrameId fid) {
 
 //-----------------------------------------------------------------------------
 
+// A PLI stores a style parameter in 16.16 fixed point and cuts the fraction,
+// so a value written at a range limit that 1/65536 does not divide (a minimum
+// of 0.1, say) is read back up to 1/65536 outside the range. A value that
+// close to the limit is that cut, not a value the style was given: it is
+// brought back to the limit. Values further out, such as a style's own
+// out-of-range default, are kept.
+static void snapToDeclaredRange(TColorStyle *style) {
+  const double tolerance = 1.0 / 65536.0;
+  for (int i = 0; i < style->getParamCount(); i++) {
+    if (style->getParamType(i) != TColorStyle::DOUBLE) continue;
+    double min = -(std::numeric_limits<double>::max)();
+    double max = (std::numeric_limits<double>::max)();
+    style->getParamRange(i, min, max);
+    const double value = style->getParamValue(TColorStyle::double_tag(), i);
+    if (value < min && min - value <= tolerance)
+      style->setParamValue(i, min);
+    else if (value > max && value - max <= tolerance)
+      style->setParamValue(i, max);
+  }
+}
+
+//-----------------------------------------------------------------------------
+
 TPalette *readPalette(GroupTag *paletteTag, int majorVersion,
                       int minorVersion) {
   if (paletteTag->m_type != GroupTag::PALETTE)
@@ -904,6 +928,7 @@ TPalette *readPalette(GroupTag *paletteTag, int majorVersion,
     TColorStyle *style = TColorStyle::load(chan);  // leggo params
     chan.readTrailCycle(style);
     chan.readExtraSettings(style);
+    snapToDeclaredRange(style);
     assert(id > 0);
     if (id < palette->getStyleCount()) {
       if (frame > -1) {

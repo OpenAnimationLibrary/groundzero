@@ -1120,6 +1120,12 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(groupstrokeorder_test PRIVATE image tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME groupstrokeorder COMMAND groupstrokeorder_test)
     set_tests_properties(groupstrokeorder PROPERTIES TIMEOUT 60 LABELS regression)
+    # A style parameter stays inside its declared range, by default and
+    # through a PLI save
+    add_executable(pli_style_range_test image/tests/pli_style_range_test.cpp)
+    target_link_libraries(pli_style_range_test PRIVATE image colorfx tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME pli_style_range COMMAND pli_style_range_test)
+    set_tests_properties(pli_style_range PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 if(BUILD_TGL_BATCH_TESTS)
     add_subdirectory(common/tgl/tests tglbatchtests)
