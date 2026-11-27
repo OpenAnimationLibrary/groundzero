@@ -20,6 +20,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QUuid>
 
@@ -123,6 +124,9 @@ struct ProjectRow final {
   qint64 size = 0;
   QString revision;
   QString status;
+  // The version the file's <version> tag states, as major.minor; empty when it
+  // states none that reads so.
+  QString version;
   QStringList alternates;
 };
 
@@ -191,6 +195,22 @@ QStringList alternateFiles(const QString& folder, const QString& chosen) {
   return alternateFiles(listedEntries(folder, readable, truncated, 0), chosen);
 }
 
+// The version a project file states, read from its text: this is the worker
+// scanning folders, so no native parser sees a file it was not asked to open.
+// A file saved by a build newer than this one reads is listed as such, and
+// project.inspect and scene opens refuse it.
+void readProjectVersion(const QByteArray& bytes, ProjectRow& row) {
+  static const QRegularExpression tag(
+      "<version>\\s*([0-9]{1,6})\\s+([0-9]{1,6})\\s*</version>");
+  const QRegularExpressionMatch match =
+      tag.match(QString::fromLatin1(bytes.left(8192)));
+  if (!match.hasMatch()) return;
+  const VersionNumber version(match.captured(1).toInt(),
+                              match.captured(2).toInt());
+  row.version = QString("%1.%2").arg(version.first).arg(version.second);
+  if (version > TProject::currentVersionNumber()) row.status = "newer_version";
+}
+
 void hashProject(Scan& scan, ProjectRow& row) {
   if (row.size > ProjectFileLimitBytes) {
     row.status = "too_large";
@@ -216,6 +236,7 @@ void hashProject(Scan& scan, ProjectRow& row) {
   scan.hashed += bytes.size();
   row.revision = fileRevision(bytes);
   row.status   = "ok";
+  readProjectVersion(bytes, row);
 }
 
 void detectProject(Scan& scan, const QString& folder,
@@ -303,6 +324,8 @@ QJsonObject projectRowJson(const ProjectRow& row, bool duplicate) {
           {"file_revision",
            row.revision.isEmpty() ? QJsonValue() : QJsonValue(row.revision)},
           {"status", row.status},
+          {"version",
+           row.version.isEmpty() ? QJsonValue() : QJsonValue(row.version)},
           {"alternates", QJsonArray::fromStringList(row.alternates)},
           {"duplicate_name", duplicate}};
 }

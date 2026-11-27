@@ -55,6 +55,49 @@ void sidecarsRoundTrip() {
           "a DTD was admitted");
 }
 
+// The version attribute of a sidecar is read: this build's own, written and
+// read back, and 1.0 are accepted; a newer version, and a version that reads
+// as none, are refused with the version they name.
+void sidecarVersionsAreRead() {
+  const QByteArray native =
+      "<?xml version=\"1.0\"?><libraryItem version=\"1\"><id>a</id>"
+      "<revision>1</revision><kind>rig</kind><sourceScene>s</sourceScene>"
+      "</libraryItem>";
+  const auto versioned = [&native](const QByteArray& version) {
+    return QByteArray(native).replace(
+        QByteArray("version=\"1\""), "version=\"" + version + "\"");
+  };
+  LibrarySidecar read;
+  for (const char* accepted : {"1", "1.0", "0.9"})
+    require(parseLibrarySidecar(versioned(accepted), read),
+            "a sidecar of a version this build reads was refused");
+  const auto refusal = [&read](const QByteArray& bytes) {
+    try {
+      parseLibrarySidecar(bytes, read);
+    } catch (const Error& error) {
+      return error;
+    }
+    throw std::runtime_error(
+        "a sidecar of a version this build cannot read was admitted");
+  };
+  for (const char* newer : {"2", "1.1", "10.0"}) {
+    const Error error = refusal(versioned(newer));
+    require(error.code == "invalid_library_item" &&
+                error.details.value("reason") == "newer_version" &&
+                error.details.value("supported_version") == "1.0" &&
+                error.message.contains("1.0"),
+            "a newer sidecar was not refused as newer_version");
+  }
+  require(refusal(versioned("2")).details.value("sidecar_version") == "2.0",
+          "the refusal does not name the sidecar's version");
+  const QByteArray unversioned = QByteArray(native).replace(
+      QByteArray(" version=\"1\""), QByteArray());
+  for (const QByteArray& unreadable :
+       {versioned("one"), versioned("0.0"), versioned(""), unversioned})
+    require(refusal(unreadable).details.value("reason") == "unknown_version",
+            "a sidecar with no readable version was not refused");
+}
+
 // Level folders are ASCII names the scene file writes without escaping, one
 // per revision.
 void levelFoldersArePlainAscii() {
@@ -105,6 +148,7 @@ void iconsAreBoundedPngs() {
 void runAutomationLibraryWriteTests(Context& context) {
   Q_UNUSED(context);
   sidecarsRoundTrip();
+  sidecarVersionsAreRead();
   levelFoldersArePlainAscii();
   templateScenesNameTheirFolder();
   iconsAreBoundedPngs();

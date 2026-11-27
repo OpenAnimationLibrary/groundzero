@@ -200,6 +200,7 @@ QString levelFormat(TXshLevel* level) {
 }
 
 QJsonObject templateSummary(Context& context, const TFilePath& path) {
+  requireReadableSceneVersion(QString::fromStdWString(path.getWideString()));
   auto scene = std::make_unique<ToonzScene>();
   scene->setProject(context.project());
   scene->loadTnzFile(path);
@@ -350,12 +351,26 @@ QJsonObject summarize(Context& context, const QString& kind) {
   return poseSummary(path, thumbnail);
 }
 
+// A file of a version this build does not read is refused with the typed
+// cause and the versions it names; the worker passes these on.
+bool versionRefusal(const QJsonObject& details) {
+  const QString cause = details.value("cause").toString();
+  return cause == "newer_version" || cause == "unknown_version";
+}
+
+QJsonObject rejectedReply(const Error& error) {
+  QJsonObject reply{
+      {"status", error.code == "resource_limit" ? "limit" : "rejected"},
+      {"message", error.message.left(512)}};
+  if (versionRefusal(error.details)) reply.insert("refusal", error.details);
+  return reply;
+}
+
 QJsonObject parsedReply(const std::function<QJsonObject()>& summary) {
   try {
     return {{"status", "parsed"}, {"summary", summary()}};
   } catch (const Error& error) {
-    return {{"status", error.code == "resource_limit" ? "limit" : "rejected"},
-            {"message", error.message.left(512)}};
+    return rejectedReply(error);
   } catch (const TException& error) {
     return {{"status", "rejected"},
             {"message", text(error.getMessage()).left(512)}};
@@ -565,6 +580,18 @@ QString causeText(const QString& cause) {
   return "terminated abnormally";
 }
 
+// What the worker takes of a helper's version refusal: the cause and the
+// versions, each bounded, and nothing else the helper wrote.
+QJsonObject refusalDetails(const QJsonObject& refusal) {
+  QJsonObject details;
+  for (const char* key : {"cause", "scene_version", "project_version",
+                          "supported_version"}) {
+    const QJsonValue value = refusal.value(key);
+    if (value.isString()) details.insert(key, value.toString().left(64));
+  }
+  return details;
+}
+
 QJsonObject interpret(const HelperRun& run, const QString& failureCode) {
   if (!run.cause.isEmpty())
     throw Error(failureCode,
@@ -581,6 +608,8 @@ QJsonObject interpret(const HelperRun& run, const QString& failureCode) {
   if (status == "parsed" && object.value("summary").isObject())
     return object.value("summary").toObject();
   const QString message = object.value("message").toString().left(256);
+  const QJsonObject refusal = refusalDetails(object.value("refusal").toObject());
+  if (versionRefusal(refusal)) throw Error(failureCode, message, refusal);
   if (status == "limit")
     throw Error(
         failureCode == "unsupported_palette" ? failureCode : "resource_limit",

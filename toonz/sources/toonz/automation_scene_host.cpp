@@ -207,33 +207,6 @@ std::optional<std::string> sceneStamp(const QString& file) {
   }
 }
 
-// A scene saved by a newer build may hold content this one would read as
-// something else, and a stamp that is no version says nothing about the
-// content: neither is parsed.
-void requireReadableSceneVersion(const QString& file) {
-  const auto stamp = sceneStamp(file);
-  if (!stamp) return;
-  const VersionNumber supported = ToonzScene::currentVersionNumber();
-  const auto version            = parseVersion(*stamp);
-  if (!version)
-    throw Error("invalid_scene",
-                "The scene file has no readable version, so its content "
-                "cannot be read as any version of the format.",
-                {{"cause", "unknown_version"},
-                 {"scene_version", QString::fromStdString(*stamp).left(64)},
-                 {"supported_version", versionText(supported)}});
-  if (*version > supported)
-    throw Error("invalid_scene",
-                QString("The scene was saved by a newer version of the "
-                        "format (%1); this build reads up to %2. Open it in "
-                        "a build that is as new, or save it there as a copy "
-                        "this build can read.")
-                    .arg(versionText(*version), versionText(supported)),
-                {{"cause", "newer_version"},
-                 {"scene_version", versionText(*version)},
-                 {"supported_version", versionText(supported)}});
-}
-
 // The version a project file's <version> tag carries, if it has one.
 std::optional<VersionNumber> projectStamp(const QString& projectFile) {
   try {
@@ -957,7 +930,35 @@ QJsonArray projectFolders(TProject& project) {
 
 }  // namespace
 
+// A scene saved by a newer build may hold content this one would read as
+// something else, and a stamp that is no version says nothing about the
+// content: neither is parsed.
+void requireReadableSceneVersion(const QString& file) {
+  const auto stamp = sceneStamp(file);
+  if (!stamp) return;
+  const VersionNumber supported = ToonzScene::currentVersionNumber();
+  const auto version            = parseVersion(*stamp);
+  if (!version)
+    throw Error("invalid_scene",
+                "The scene file has no readable version, so its content "
+                "cannot be read as any version of the format.",
+                {{"cause", "unknown_version"},
+                 {"scene_version", QString::fromStdString(*stamp).left(64)},
+                 {"supported_version", versionText(supported)}});
+  if (*version > supported)
+    throw Error("invalid_scene",
+                QString("The scene was saved by a newer version of the "
+                        "format (%1); this build reads up to %2. Open it in "
+                        "a build that is as new, or save it there as a copy "
+                        "this build can read.")
+                    .arg(versionText(*version), versionText(supported)),
+                {{"cause", "newer_version"},
+                 {"scene_version", versionText(*version)},
+                 {"supported_version", versionText(supported)}});
+}
+
 QJsonObject nativeProjectSummary(const QString& projectFile) {
+  requireReadableProjectVersion(projectFile);
   TProject project;
   project.load(TFilePath(projectFile.toStdWString()));
   return {

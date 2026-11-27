@@ -48,12 +48,51 @@ QString itemName(const EntryInfo& info, const ItemKind& kind) {
 
 using Sidecar = LibrarySidecar;
 
+// The sidecar format this build writes and reads. The editor's own reader
+// (LibraryCmd::readItemInfo) does not look at the version attribute and keeps
+// reading whatever it reads.
+constexpr int SidecarMajor = 1;
+constexpr int SidecarMinor = 0;
+
+// A sidecar written by a newer build, or with no version this build can read,
+// is refused instead of being read as the format it knows: an element it does
+// not recognise, which it would skip, may mean something else there.
+void requireReadableSidecarVersion(const QXmlStreamAttributes& attributes) {
+  static const QRegularExpression pattern(QRegularExpression::anchoredPattern(
+      "([0-9]{1,6})(?:\\.([0-9]{1,6}))?"));
+  const QString text = attributes.value("version").toString();
+  const QRegularExpressionMatch match = pattern.match(text);
+  const int major                     = match.captured(1).toInt();
+  const int minor                     = match.captured(2).toInt();
+  const QString supported =
+      QString("%1.%2").arg(SidecarMajor).arg(SidecarMinor);
+  if (!match.hasMatch() || (major == 0 && minor == 0))
+    throw Error("invalid_library_item",
+                "The item's sidecar has no readable version, so its content "
+                "cannot be read as any version of the format.",
+                {{"reason", "unknown_version"},
+                 {"sidecar_version", text.left(64)},
+                 {"supported_version", supported}});
+  if (major < SidecarMajor || (major == SidecarMajor && minor <= SidecarMinor))
+    return;
+  const QString found = QString("%1.%2").arg(major).arg(minor);
+  throw Error("invalid_library_item",
+              QString("The item's sidecar was saved by a newer version of the "
+                      "Library format (%1); this build reads up to %2. Open "
+                      "the Library in a build that is as new.")
+                  .arg(found, supported),
+              {{"reason", "newer_version"},
+               {"sidecar_version", found},
+               {"supported_version", supported}});
+}
+
 bool sidecarText(QXmlStreamReader& xml, QHash<QString, QString>& values,
                  QStringList& superseded) {
   static const QStringList known{"id", "revision", "kind", "sourceScene",
                                  "levelFolder"};
   if (!xml.readNextStartElement() || xml.name() != QLatin1String("libraryItem"))
     return false;
+  requireReadableSidecarVersion(xml.attributes());
   while (xml.readNextStartElement()) {
     const QString tag = xml.name().toString();
     if (tag == QLatin1String("supersededLevelFolder")) {
@@ -113,7 +152,7 @@ QByteArray librarySidecarBytes(const LibrarySidecar& sidecar) {
   xml.setAutoFormatting(true);
   xml.writeStartDocument();
   xml.writeStartElement("libraryItem");
-  xml.writeAttribute("version", "1");
+  xml.writeAttribute("version", QString::number(SidecarMajor));
   xml.writeTextElement("id", sidecar.id);
   xml.writeTextElement("revision", QString::number(sidecar.revision));
   xml.writeTextElement("kind", sidecar.kind);
@@ -160,8 +199,16 @@ Identity readIdentity(const QString& directory, const QString& name,
     return {"malformed", identityJson("malformed", QJsonValue()), {}, {}};
   }
   Sidecar sidecar;
-  if (!parseSidecar(file.bytes, sidecar))
-    return {"malformed", identityJson("malformed", file.revision), {}, {}};
+  try {
+    if (!parseSidecar(file.bytes, sidecar))
+      return {"malformed", identityJson("malformed", file.revision), {}, {}};
+  } catch (const Error&) {
+    // A version this build does not read: the identity is not guessed at.
+    return {"unsupported_version",
+            identityJson("unsupported_version", file.revision),
+            {},
+            {}};
+  }
   const QString status =
       kind.sidecarKinds.contains(sidecar.kind) ? "recorded" : "kind_mismatch";
   QJsonObject json = identityJson(status, file.revision);
