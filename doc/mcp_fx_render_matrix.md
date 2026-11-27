@@ -28,7 +28,7 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 247 | 0 | 49 | 0 | 304 | 0 | macOS-20261126-003313 |
+| macOS | incomplete | 251 | 0 | 49 | 0 | 300 | 0 | macOS-20261126-204849 |
 | Linux | incomplete | 0 | 0 | 0 | 0 | 600 | 0 | none |
 | Windows | incomplete | 0 | 0 | 0 | 0 | 600 | 0 | none |
 
@@ -114,7 +114,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_openExrAovFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_referenceColorMatchFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `checkBoardFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_iwa_SpinGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_SpinGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_fourPointsGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_inopnCloudsFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_iwa_FractalNoiseFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -174,7 +174,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_inohsvAddFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_inohsvAdjustFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_autoMatteFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_castShadowFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_castShadowFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_colorEmbossFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_colourScriptFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_cornerPinFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -338,6 +338,8 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_referenceColorMatchFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.548, block_error 3.494, max_error 55, decoded_differing_bytes 0 |
 | `checkBoardFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `checkBoardFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.698, block_error 1.41, max_error 17, decoded_differing_bytes 0 |
+| `STD_iwa_SpinGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_iwa_SpinGradientFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.939, block_error 4.712, max_error 151, decoded_differing_bytes 0 |
 | `STD_fourPointsGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_fourPointsGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.524, block_error 0.914, max_error 4, decoded_differing_bytes 0 |
 | `STD_inopnCloudsFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -345,11 +347,11 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_iwa_FractalNoiseFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_iwa_FractalNoiseFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.343, block_error 0.977, max_error 2, decoded_differing_bytes 0 |
 | `STD_kaleidoFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_kaleidoFx` | mp4 | macOS | passed | block_error 5.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.695, block_error 3.178, max_error 55, decoded_differing_bytes 0 |
+| `STD_kaleidoFx` | mp4 | macOS | passed | block_error 5.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.695, block_error 3.179, max_error 55, decoded_differing_bytes 0 |
 | `STD_alphaDistanceGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_alphaDistanceGradientFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.37, block_error 2.934, max_error 28, decoded_differing_bytes 0 |
 | `STD_warpFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_warpFx` | mp4 | macOS | passed | block_error 8.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.425, block_error 5.213, max_error 101, decoded_differing_bytes 0 |
+| `STD_warpFx` | mp4 | macOS | passed | block_error 8.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.428, block_error 5.174, max_error 99, decoded_differing_bytes 0 |
 | `STD_rippleFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_rippleFx` | mp4 | macOS | passed | block_error 7.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 2.059, block_error 4.74, max_error 84, decoded_differing_bytes 0 |
 | `STD_randomWaveFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -456,6 +458,8 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_inohsvAdjustFx` | mp4 | macOS | passed | block_error 7.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.903, block_error 4.794, max_error 68, decoded_differing_bytes 0 |
 | `STD_autoMatteFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_autoMatteFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.333, block_error 0.333, max_error 1, decoded_differing_bytes 0 |
+| `STD_castShadowFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_castShadowFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.56, block_error 3.905, max_error 88, decoded_differing_bytes 0 |
 | `STD_colorEmbossFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_colorEmbossFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.177, block_error 3.445, max_error 158, decoded_differing_bytes 0 |
 | `STD_colourScriptFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -509,10 +513,8 @@ otherwise. A run on one platform is no evidence about another.
 | not tested | exr_half | macOS | 150 | added to the grid; no run has covered it yet |
 | not tested | mp4 | Linux | 150 | added to the grid; no run has covered it yet |
 | not tested | mp4 | Windows | 150 | added to the grid; no run has covered it yet |
-| not tested | mp4 | macOS | 2 | added to the grid; no run has covered it yet |
 | not tested | png_sequence | Linux | 150 | added to the grid; no run has covered it yet |
 | not tested | png_sequence | Windows | 150 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | macOS | 2 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 10 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 10.0 does not separate this picture from STD_burstLinesFx's (block error 9.938); the movie cannot confirm it, the PNG cell of the type is the check |
@@ -688,6 +690,22 @@ References are kept per platform and compared exactly on that platform. Fewer th
 - cpu: `arm64 (built for arm64)`
 - qt: `built 5.15.19, running 5.15.19`
 - graphics_backend: `cocoa, probe {'elapsed_ms': 517, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
+- plugins: `policy builtin_only`
+- fonts: `usable True`
+- media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
+- codec: `mp4 encoder libx264, available True`
+- render_profiles: `rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr`
+
+### Run `macOS-20261126-204849` on macOS
+
+- recorded: 2026-11-26 20:48:49
+- reason: Editor bug-fix batch item 1: cast shadow and spin gradient re-admitted, distortion sampling changed, on the batch build
+- covered: 150 of 150 types
+- build: `groundzero 1.8 digest d16be5ee973f431c771bb375cb7bed52f5aed14938e0c197596b39bd6ced8fef`
+- operating_system: `macos 27.2`
+- cpu: `arm64 (built for arm64)`
+- qt: `built 5.15.19, running 5.15.19`
+- graphics_backend: `cocoa, probe {'elapsed_ms': 505, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
 - plugins: `policy builtin_only`
 - fonts: `usable True`
 - media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
