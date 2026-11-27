@@ -16,22 +16,35 @@ constexpr int MaxExpressionTokens     = 1024;
 constexpr int MaxExpressionNesting    = 24;
 constexpr int MaxExpressionReferences = 32;
 
-// One stage-object channel reference, as the native XsheetReferencePattern
-// resolves it (object and channel names are case-insensitive natively).
+// One reference of an expression text: a stage-object channel, as the native
+// XsheetReferencePattern resolves it (object and channel names are
+// case-insensitive natively), a column's drawing number (col<n>.cell), or an
+// effect's curve (fx.<id>.<parameter>, as FxReferencePattern resolves it).
 struct ExpressionReference final {
-  enum class Object { Table, Column, Pegbar, Camera };
+  enum class Object { Table, Column, Pegbar, Camera, Fx };
   Object object = Object::Table;
-  // Zero-based column, pegbar or camera index; -1 for the table.
+  // Zero-based column, pegbar or camera index; -1 for the table and effects.
   int index = -1;
-  // rotation, scale, scale_x, scale_y or path_position.
+  // rotation, scale, scale_x, scale_y or path_position; cell for a column's
+  // drawing number at the frame; fx_parameter for an effect's curve.
   QString channel;
-  // Byte offset and length of the object token in the text.
+  // Byte offset and length of the object token in the text (for an effect,
+  // "fx", the dot and its id).
   int position       = 0;
   int length         = 0;
   bool frameArgument = false;
+  // Effects only: the id as written, the parameter, and the leaf of a
+  // parameter set such as a color (empty when the parameter is a curve).
+  QString fxId;
+  QString parameter;
+  QString leaf;
 
-  // The canonical native token: table, col<n>, peg<n> or cam<n> (1-based).
+  // The canonical native token: table, col<n>, peg<n> or cam<n> (1-based);
+  // fx.<id> for an effect.
   QString nativeToken() const;
+  // Whether the reference reads a stage-object curve, which can take part in
+  // a reference cycle; a drawing number and an effect's curve cannot.
+  bool readsStageCurve() const;
 };
 
 struct ExpressionScan final {
@@ -46,7 +59,8 @@ struct ExpressionScan final {
   int nesting  = 0;
   // Static node count of the text alone; references count one each here.
   int nodes = 0;
-  // The text reads the frame (f, frame, r, rframe, t) or calls cycle().
+  // The text reads the frame (f, frame, r, rframe, t), calls cycle() or reads
+  // a column's drawing number, which depends on where the sheet puts it.
   bool usesFrame = false;
   std::vector<ExpressionReference> references;
   // The literal n of every cycle(n) call, in text order.
@@ -62,7 +76,9 @@ struct ExpressionScan final {
 // ASCII, tokens, nesting, the native dialect's grammar without trailing
 // tokens, the pure math functions (no random*), cycle(n) and pulse lengths
 // as literals, and the reference targets (no x, y, z, shear, 3D, camera
-// lens, volume, cell, fx or vertex references). Never calls native code.
+// lens, volume or vertex references). A reference to an effect is read by its
+// shape only; the sheet decides whether the effect and parameter exist. Never
+// calls native code.
 ExpressionScan scanExpression(const std::string& text);
 
 // One token of the worker's tokenizer, which follows the native

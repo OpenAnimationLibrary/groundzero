@@ -2433,9 +2433,18 @@ after a complete expression (`parse_error`, `reason: trailing_tokens`), the edit
 functions without `random*` (`invalid_params`, `reason: function_not_admitted`), `cycle(n)` with
 an integer literal `n` of at least 1 and at most 32 folds in its segment, `pulse` lengths as
 non-zero literals. References name `rotation`, the scales or `path_position` of an object that
-exists in the sheet; references to `x` and `y` (whose value follows the user's length unit
-preference), `z`, shear, tilt, focus, aperture, `volume`, `cell`, `fx.` and `vertex(...)` are
-`unsupported_reference` with the reason. The references of all expression curves of a document
+exists in the sheet, `col<n>.cell` (lowercase, a column that exists: the number of the drawing
+the column shows at that frame, which counts as reading the frame), or a curve of an effect,
+`fx.<id>.<parameter>[.<leaf>][(frame)]`, which the editor's own checker for the sheet resolves
+(the id is the effect's saved id, which is its default name; an effect or parameter the sheet
+lacks, or a parameter that is no curve, is `unsupported_reference`, `reason: fx_reference`, and
+an effect an expression names cannot be deleted: `has_dependents`); references to `x` and `y`
+(whose value follows the user's length unit preference), `z`, shear, tilt, focus, aperture,
+`volume` and `vertex(...)` are `unsupported_reference` with the reason. A similar-shape key
+records the channel's first unit (`inch` on `x` and `y`) when it is written, so `cycle()` inside
+its text is admitted; a key read from a scene that records none is `unsupported_function`,
+`reason: unit_not_recorded`, until it is written again. The references of all expression curves
+of a document
 form a graph: a cycle is refused with `cycle` and `details.path` (the curves in order) before
 anything is evaluated, a chain deeper than 8 curves or a curve whose one sample costs more than
 100,000 nodes is `resource_limit`, and a document holds at most 1,024 expression curves. A written

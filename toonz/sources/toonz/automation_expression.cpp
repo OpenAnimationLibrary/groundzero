@@ -7,6 +7,7 @@
 
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
+#include "tfx.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
@@ -335,6 +336,7 @@ void requireSavedReferences(TXsheet& sheet, const ExpressionGraph& graph) {
   for (const ExpressionCurveInfo& curve : graph.curves())
     for (const ExpressionSegment& segment : curve.segments)
       for (TStageObject* target : segment.targets) {
+        if (!target) continue;
         const TStageObjectId id = target->getId();
         if (!id.isColumn() || id.getIndex() < firstFree) continue;
         throw Error(
@@ -577,6 +579,28 @@ std::vector<ExpressionDependent> expressionDependents(TXsheet& sheet,
           }
       });
   return found;
+}
+
+void requireNoExpressionFxReferences(Document& document, TFx* fx) {
+  const QString id = QString::fromStdWString(fx->getFxId()).toLower();
+  if (id.isEmpty()) return;
+  QJsonArray rows;
+  forEachExpressionKey(
+      *document.scene->getXsheet(),
+      [&](TStageObject* owner, int channel, int, const TDoubleKeyframe& native,
+          const ExpressionScan& scan) {
+        for (const ExpressionReference& reference : scan.references)
+          if (reference.object == ExpressionReference::Object::Fx &&
+              reference.fxId.toLower() == id) {
+            appendReferenceRow(rows, &document, owner, channel, native);
+            return;
+          }
+      });
+  if (rows.isEmpty()) return;
+  throw Error("has_dependents",
+              "Expressions name this effect; rebind them (expression.rebind) "
+              "or bake them (expression.bake) first.",
+              {{"reason", "expression_references"}, {"dependents", rows}});
 }
 
 std::vector<ExpressionContentRow> readOnlyExpressionRows(TXsheet& sheet) {

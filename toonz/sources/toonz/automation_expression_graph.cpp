@@ -7,6 +7,8 @@
 
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
+#include "tgrammar.h"
+#include "tparser.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
 #include "toonz/tstageobjecttree.h"
@@ -91,6 +93,29 @@ void checkFileSegment(int channel, const TDoubleKeyframe& key,
                        "The file key's unit is not one this channel admits.");
 }
 
+// An effect's curve is found by the native grammar of the sheet, by the
+// effect's id and a parameter name the string table and labels translate, so
+// the native checker decides whether the text resolves (SA-7); the target of
+// such a reference is no stage object.
+void requireFxReferences(TXsheet& sheet, ExpressionSegment& segment) {
+  const TSyntax::Grammar* grammar = sheet.getStageObjectTree()->getGrammar();
+  if (grammar) {
+    TSyntax::Parser checker(grammar);
+    std::vector<TSyntax::SyntaxToken> tokens;
+    if (checker.checkSyntax(tokens, segment.text) == TSyntax::Parser::Correct)
+      return;
+  }
+  for (const ExpressionReference& reference : segment.scan.references)
+    if (reference.object == ExpressionReference::Object::Fx)
+      return failSegment(
+          segment, "unresolved_reference", "fx_reference",
+          "The expression names " + reference.nativeToken() + "." +
+              reference.parameter +
+              (reference.leaf.isEmpty() ? "" : "." + reference.leaf) +
+              ", which is no curve of an effect in this sheet.",
+          reference.position);
+}
+
 // The profile checks of one segment that need no other curve.
 void checkSegment(TXsheet& sheet, int channel, const TDoubleKeyframe& key,
                   ExpressionSegment& segment) {
@@ -121,26 +146,33 @@ void checkSegment(TXsheet& sheet, int channel, const TDoubleKeyframe& key,
       !expressionUnits(channel).contains(expressionApiUnit(key.m_unitName)))
     return failSegment(segment, "invalid_unit", "unit",
                        "The expression unit is not one this channel admits.");
+  // A similar-shape key carries the unit its text was written in (saved
+  // since W6E-7); one without it takes the user's length unit when first
+  // evaluated, which cycle() then converts with.
   if (segment.similar && !segment.scan.cycleDivisors.empty() &&
-      (channel == Stage::T_X || channel == Stage::T_Y))
-    return failSegment(segment, "unsupported_function",
-                       "preference_dependent_unit",
-                       "cycle() inside a similar-shape key on x or y reads the "
-                       "user's length unit.");
+      (channel == Stage::T_X || channel == Stage::T_Y) &&
+      key.m_unitName.empty())
+    return failSegment(segment, "unsupported_function", "unit_not_recorded",
+                       "cycle() inside a similar-shape key on x or y converts "
+                       "with the user's length unit unless the key records "
+                       "one; write the key again with animation.set_keys.");
   for (const double divisor : segment.scan.cycleDivisors)
     if (length / divisor > MaxCycleDepth)
       return failSegment(
           segment, "limit", "cycle_depth",
           "cycle(n) may fold at most 32 times inside its segment.");
+  bool namesFx = false;
   for (const ExpressionReference& reference : segment.scan.references) {
+    namesFx = namesFx || reference.object == ExpressionReference::Object::Fx;
     TStageObject* target = resolveReference(sheet, reference);
-    if (!target)
+    if (!target && reference.object != ExpressionReference::Object::Fx)
       return failSegment(segment, "unresolved_reference", "missing_object",
                          "The expression names " + reference.nativeToken() +
                              ", which does not exist in this sheet.",
                          reference.position);
     segment.targets.push_back(target);
   }
+  if (namesFx) requireFxReferences(sheet, segment);
 }
 
 double cycleMultiplier(const ExpressionSegment& segment) {
@@ -205,6 +237,8 @@ TStageObject* resolveReference(TXsheet& sheet,
   case ExpressionReference::Object::Camera:
     id = TStageObjectId::CameraId(reference.index);
     break;
+  case ExpressionReference::Object::Fx:
+    return nullptr;
   }
   return sheet.getStageObjectTree()->getStageObject(id, false);
 }
@@ -262,6 +296,7 @@ void ExpressionGraph::markReferenceCycles() {
   for (std::size_t from = 0; from < count; ++from)
     for (const ExpressionSegment& segment : m_curves[from].segments)
       for (std::size_t r = 0; r < segment.targets.size(); ++r) {
+        if (!segment.scan.references[r].readsStageCurve()) continue;
         const auto found = m_index.find(
             {segment.targets[r],
              referencedChannel(segment.scan.references[r].channel)});
@@ -307,6 +342,7 @@ void ExpressionGraph::markReferenceCycles() {
 // The graph index of a reference's curve, when it holds expression keys.
 const ExpressionCurveInfo* ExpressionGraph::referenceCurve(
     const ExpressionSegment& segment, std::size_t reference) const {
+  if (!segment.scan.references[reference].readsStageCurve()) return nullptr;
   return curveOf(
       {segment.targets[reference],
        referencedChannel(segment.scan.references[reference].channel)});
@@ -319,14 +355,17 @@ double ExpressionGraph::expressionSegmentCost(
   double cost = segment.scan.nodes;
   for (std::size_t r = 0; r < segment.targets.size(); ++r) {
     const ExpressionCurveInfo* other = referenceCurve(segment, r);
-    const int channel = referencedChannel(segment.scan.references[r].channel);
+    const bool readsCurve = segment.scan.references[r].readsStageCurve();
+    const int channel =
+        readsCurve ? referencedChannel(segment.scan.references[r].channel) : -1;
     if (other && !other->cyclePath.empty()) {
       if (curve.cyclePath.empty()) curve.cyclePath = other->cyclePath;
       failSegment(segment, "cycle", "reaches_cycle",
                   "The expression reaches a reference cycle.");
       return 1;
     }
-    cost += (other ? other->cost : 1) + offsetCost(segment.targets[r], channel);
+    cost += (other ? other->cost : 1) +
+            (readsCurve ? offsetCost(segment.targets[r], channel) : 0);
     curve.depth = std::max(curve.depth, 1 + (other ? other->depth : 0));
   }
   cost *= cycleMultiplier(segment) * (segment.similar ? 3 : 1);

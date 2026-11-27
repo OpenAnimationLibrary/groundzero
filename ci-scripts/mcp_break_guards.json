@@ -5461,7 +5461,7 @@
   "file": "toonz/sources/toonz/automation_expression_scan.cpp",
   "find": "    if (upcoming().kind != ExpressionToken::Kind::End)",
   "replace": "    if (false)",
-  "why": "Text after a complete expression must be refused before the native parser, which ignores it (P-21).",
+  "why": "Text after a complete expression must be refused as parse_error (trailing_tokens); the native parser refuses it too since W6E-3, and the scan names the position (P-21).",
   "native": true,
   "tests": [
    {

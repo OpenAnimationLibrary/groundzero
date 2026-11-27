@@ -164,7 +164,9 @@ def expression_refusals_are_typed(case: NativeAcceptance) -> None:
     cases = [
         ("1 2", "parse_error", "trailing_tokens"),
         ("$drv.x", "unsupported_reference", "preference_dependent_unit"),
-        ("col9.cell", "unsupported_reference", "cell_row_convention"),
+        ("col9.cell", "unsupported_reference", "missing_object"),
+        ("fx.nosuchfx99.value", "unsupported_reference", "fx_reference"),
+        ("col1.CELL", "parse_error", "unknown_channel"),
         ("random(0, 1)", "invalid_params", "function_not_admitted"),
         ("cycle(f)", "invalid_params", "cycle_period"),
         ("peg99.rot", "unsupported_reference", "missing_object"),
@@ -1051,3 +1053,145 @@ def intake_import_column_keeps_references(case: NativeAcceptance) -> None:
     case.assertEqual(
         _follows(case, document, follower, driven["object_id"], expected), "col1.rot * 2 + 1"
     )
+
+
+def _numbered_column(case: NativeAcceptance, document: str, numbers: list[int]) -> dict[str, Any]:
+    """A column that shows drawing numbers[row] on each row."""
+    level = case.mutate("level.create", document, name="Numbers", format="vector")["level_id"]
+    for number in numbers:
+        drawing = {"number": number, "suffix": ""}
+        case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
+    column = case.mutate("column.create", document, name="Numbered")
+    for row, number in enumerate(numbers):
+        case.mutate(
+            "column.expose",
+            document,
+            column_id=column["column_id"],
+            level_id=level,
+            drawing_id={"number": number, "suffix": ""},
+            start_frame=row,
+            length=1,
+            overwrite=True,
+        )
+    return column
+
+
+@acceptance_case(shared_worker=True)
+def cell_reference_reads_the_current_row(case: NativeAcceptance) -> None:
+    """col<n>.cell is admitted: at frame f it reads the drawing number of row f (W6E-1), keeps
+    doing so after save and reopen, and names the column like any column reference, so deleting
+    the column is refused while the expression names it (SA-7)."""
+    document = case.create()
+    numbers = [3, 1, 4, 1, 5, 9]
+    column = _numbered_column(case, document, numbers)
+    follower = _peg(case, document, "Follower")
+    written = case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **ROTATION,
+        keys=_expression_keys("$c.cell"),
+        bindings=[{"name": "c", "object_id": column["object_id"]}],
+    )
+    reference = written["keys"][0]["expression"]["references"][0]
+    case.assertEqual((reference["token"], reference["channel"]), ("col1", "cell"))
+    rows = list(range(len(numbers)))
+    _assert_close(case, _sample(case, document, follower, ROTATION, rows), numbers)
+    error = case.failure(
+        "column.delete", case.write_params(document, {"column_id": column["column_id"]})
+    )
+    case.assertEqual(error["code"], "has_dependents")
+    reopened, objects = _reopen(case, document, "cell-reopen")
+    _assert_close(case, _sample(case, reopened, objects["Follower"], ROTATION, rows), numbers)
+
+
+@acceptance_case(shared_worker=True)
+def fx_reference_names_an_effect_curve(case: NativeAcceptance) -> None:
+    """fx.<id>.<parameter> is admitted when the sheet's own checker finds that curve: the key is
+    written, reports the effect as its reference, samples and reopens; an effect or parameter the
+    sheet lacks is refused as fx_reference; the effect cannot be deleted while a stage expression
+    names it, and can once the key no longer does (SA-7)."""
+    document = case.create()
+    blur = case.mutate("fx.create", document, type="STD_blurFx")
+    follower = _peg(case, document, "Follower")
+    # The editor's default name of an effect is also its saved id.
+    token = f"fx.{blur['name']}"
+    written = case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **ROTATION,
+        keys=_expression_keys(f"{token}.value * 0 + 3"),
+    )
+    reference = written["keys"][0]["expression"]["references"][0]
+    case.assertEqual(
+        (reference["token"], reference["channel"], reference["object_id"]),
+        (token, "fx_parameter", None),
+    )
+    frames = [0, 5, 12]
+    _assert_close(case, _sample(case, document, follower, ROTATION, frames), [3, 3, 3])
+    for text in (f"{token}.nosuchparameter + 1", "fx.nosuchfx99.value + 1"):
+        error = _refused(case, document, follower, _expression_keys(text))
+        case.assertEqual(
+            (error["code"], error["details"]["reason"]), ("unsupported_reference", "fx_reference")
+        )
+    blocked = case.failure("fx.delete", case.write_params(document, {"fx_id": blur["fx_id"]}))
+    case.assertEqual(
+        (blocked["code"], blocked["details"]["reason"]), ("has_dependents", "expression_references")
+    )
+    reopened, objects = _reopen(case, document, "fx-reference-reopen")
+    _assert_close(case, _sample(case, reopened, objects["Follower"], ROTATION, frames), [3, 3, 3])
+    plain = {"frame": 0, "value": 5, "interpolation": "linear"}
+    case.mutate("animation.set_keys", document, object_id=follower, **ROTATION, keys=[plain])
+    case.mutate("fx.delete", document, fx_id=blur["fx_id"])
+
+
+@acceptance_case(shared_worker=True)
+def similar_shape_cycle_records_its_unit(case: NativeAcceptance) -> None:
+    """cycle() inside a similar-shape key on x is admitted: the written key records the channel's
+    unit, which the saved scene carries, so the key samples the same after reopen whatever
+    length unit the user prefers (SA-7, W6E-7)."""
+    document = case.create()
+    shaped = _peg(case, document, "Shaped")
+    channel = {"channel": "x", "unit": "inch"}
+    keys = [
+        {
+            "frame": 0,
+            "value": 0,
+            "interpolation": "similar_shape",
+            "expression": {"text": "cycle(2) + f"},
+            "offset_frames": 0,
+        },
+        {"frame": 10, "value": 4, "interpolation": "linear"},
+    ]
+    case.mutate("animation.set_keys", document, object_id=shaped, **channel, keys=keys)
+    frames = [0, 2, 5, 9]
+    before = _sample(case, document, shaped, channel, frames)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "cycle-unit"))
+    text = (Path(saved["package_directory"]) / "scene.tnz").read_text(errors="replace")
+    case.assertRegex(text, r"<SimShape[^>]*unit=.inch.")
+    reopened, objects = _reopen(case, document, "cycle-unit-reopen")
+    _assert_close(case, _sample(case, reopened, objects["Shaped"], channel, frames), before)
+
+
+@acceptance_case(shared_worker=True)
+def complete_expression_is_admitted_and_text_after_it_is_not(case: NativeAcceptance) -> None:
+    """An expression with nothing after it, however it nests, is admitted and sampled; the same
+    text with a token after it is parse_error (trailing_tokens), which the editor's parser also
+    refuses since W6E-3, so the worker's refusal names a syntax error and no native limit
+    (SA-7)."""
+    document = case.create()
+    follower = _peg(case, document, "Follower")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **ROTATION,
+        keys=_expression_keys("((1)) + (sin(0) + 2)"),
+    )
+    _assert_close(case, _sample(case, document, follower, ROTATION, [0, 7]), [3, 3])
+    for text in ("(1))", "1 2", "sin(0) 3"):
+        error = _refused(case, document, follower, _expression_keys(text))
+        case.assertEqual(
+            (error["code"], error["details"]["reason"]), ("parse_error", "trailing_tokens"), text
+        )

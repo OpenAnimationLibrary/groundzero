@@ -276,6 +276,11 @@ void readExpression(const QJsonObject& object, TDoubleKeyframe& key,
       invalid("offset_frames must be an integer.", key.m_frame,
               "offset_frames");
     key.m_similarShapeOffset = offset;
+    // The key records the channel's first unit, which cycle() inside its text
+    // converts with, so it reads the same after a reload whatever length unit
+    // the user prefers (W6E-7).
+    if (!expressions.units.isEmpty())
+      key.m_unitName = expressionNativeUnit(expressions.units.first());
     return;
   }
   const QString unit = expression.value("unit").toString();
@@ -480,8 +485,7 @@ bool sameExpression(const TDoubleKeyframe& left, const TDoubleKeyframe& right) {
            left.m_unitName == right.m_unitName;
   if (!expressionKind(left.m_type)) return true;
   return left.m_expressionText == right.m_expressionText &&
-         (left.m_type == TDoubleKeyframe::SimilarShape ||
-          left.m_unitName == right.m_unitName) &&
+         left.m_unitName == right.m_unitName &&
          left.m_similarShapeOffset == right.m_similarShapeOffset;
 }
 

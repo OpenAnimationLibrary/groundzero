@@ -1132,7 +1132,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -2146,7 +2148,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -3164,7 +3168,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -4185,7 +4191,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -4535,7 +4543,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -5451,7 +5461,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -6548,7 +6560,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -7003,7 +7017,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -7990,7 +8006,9 @@
                           "scale_x",
                           "scale_y",
                           "scale",
-                          "path_position"
+                          "path_position",
+                          "cell",
+                          "fx_parameter"
                         ],
                         "type": "string"
                       },
@@ -28333,7 +28351,9 @@
                     "scale_x",
                     "scale_y",
                     "scale",
-                    "path_position"
+                    "path_position",
+                    "cell",
+                    "fx_parameter"
                   ],
                   "type": "string"
                 }
@@ -28745,7 +28765,9 @@
                       "scale_x",
                       "scale_y",
                       "scale",
-                      "path_position"
+                      "path_position",
+                      "cell",
+                      "fx_parameter"
                     ],
                     "type": "string"
                   },

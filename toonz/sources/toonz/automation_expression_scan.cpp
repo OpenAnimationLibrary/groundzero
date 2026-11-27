@@ -135,7 +135,7 @@ const std::map<std::string, ChannelName>& channelNames() {
          "angley", "focus", "focusz", "aperture"},
         {}, "outside_profile");
     add({"volume"}, {}, "outside_profile");
-    add({"cell"}, {}, "cell_row_convention");
+    add({"cell"}, "cell", {});
     return result;
   }();
   return names;
@@ -298,10 +298,7 @@ private:
              "random functions use an unbounded process-wide table and are "
              "not admitted (D-SS-4).",
              token.position);
-    if (token.text == "fx")
-      refuse("unsupported_reference", "fx_reference",
-             "Effect parameter references are outside the profile.",
-             token.position);
+    if (token.text == "fx") return parseFxReference(token);
     if (token.text == "vertex")
       refuse("unsupported_reference", "plastic_vertex",
              "Plastic vertex references are outside the profile.",
@@ -331,12 +328,25 @@ private:
       refuse("parse_error", "unknown_channel",
              "The reference names no channel of the native grammar.",
              name.position);
+    // Natively a drawing number is the lowercase word cell, on a column only.
+    if (channel->second.channel == "cell" &&
+        (name.text != "cell" ||
+         reference.object != ExpressionReference::Object::Column))
+      refuse("parse_error", "unknown_channel",
+             "A drawing number is col<n>.cell, in lowercase, on a column.",
+             name.position);
     if (!channel->second.refusal.isEmpty())
       refuse("unsupported_reference", channel->second.refusal,
              QString("References to '%1' are outside the expression profile.")
                  .arg(QString::fromStdString(name.text)),
              name.position);
     reference.channel = channel->second.channel;
+    if (reference.channel == "cell") m_scan.usesFrame = true;
+    finishReference(reference);
+  }
+
+  // The optional frame argument, then the reference limit.
+  void finishReference(ExpressionReference& reference) {
     ++m_scan.nodes;
     if (lookingAt("(")) {
       advance();
@@ -349,6 +359,37 @@ private:
              "An expression may hold at most 32 references.",
              reference.position);
     m_scan.references.push_back(reference);
+  }
+
+  // The next token as a name of an fx reference.
+  const ExpressionToken& fxName() {
+    const ExpressionToken& name = advance();
+    if (name.kind != ExpressionToken::Kind::Ident)
+      refuse("parse_error", "incomplete_reference",
+             "An effect reference is fx.<id>.<parameter>, with a leaf after a "
+             "parameter set such as a color.",
+             name.position);
+    return name;
+  }
+
+  // fx.<id>.<parameter>[.<leaf>][(frame)]. Only the shape is read: whether
+  // the effect and parameter exist, and name a curve, is the sheet's to say.
+  void parseFxReference(const ExpressionToken& token) {
+    ExpressionReference reference;
+    reference.object   = ExpressionReference::Object::Fx;
+    reference.channel  = "fx_parameter";
+    reference.position = token.position;
+    expect(".");
+    const ExpressionToken& id = fxName();
+    reference.fxId            = QString::fromStdString(id.text);
+    reference.length = id.position + int(id.text.size()) - token.position;
+    expect(".");
+    reference.parameter = QString::fromStdString(fxName().text);
+    if (lookingAt(".")) {
+      advance();
+      reference.leaf = QString::fromStdString(fxName().text);
+    }
+    finishReference(reference);
   }
 
   // One argument; returns whether it was a single number literal, and its
@@ -488,6 +529,8 @@ QString objectWord(ExpressionReference::Object object) {
     return "peg";
   case ExpressionReference::Object::Camera:
     return "cam";
+  case ExpressionReference::Object::Fx:
+    return "fx";
   }
   return {};
 }
@@ -496,7 +539,12 @@ QString objectWord(ExpressionReference::Object object) {
 
 QString ExpressionReference::nativeToken() const {
   if (object == Object::Table) return "table";
+  if (object == Object::Fx) return "fx." + fxId;
   return objectWord(object) + QString::number(index + 1);
+}
+
+bool ExpressionReference::readsStageCurve() const {
+  return object != Object::Fx && channel != "cell";
 }
 
 std::vector<ExpressionToken> tokenizeExpression(const std::string& text) {

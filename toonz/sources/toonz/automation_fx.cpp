@@ -1647,7 +1647,12 @@ QJsonValue deleteEffect(Context& context, Document& document,
   auto* output     = dynamic_cast<TOutputFx*>(fx);
   requireDeletable(document.scene->getXsheet(), fx);
   std::vector<ExpressionTextRewrite> rewrites;
-  if (auto* generator = dynamic_cast<TZeraryColumnFx*>(fx))
+  auto* generator = dynamic_cast<TZeraryColumnFx*>(fx);
+  // A stage expression reads an effect's curve by the id the zerary effect of
+  // a generator carries.
+  requireNoExpressionFxReferences(
+      document, generator ? static_cast<TFx*>(generator->getZeraryFx()) : fx);
+  if (generator)
     rewrites = planColumnRenumbering(
         &document, *document.scene->getXsheet(),
         columnRemovalRenumbering(generator->getColumnIndex()),
@@ -1664,7 +1669,7 @@ QJsonValue deleteEffect(Context& context, Document& document,
   dag(document)->removeFromXsheet(fx);
   if (output)
     dag(document)->removeOutputFx(output);
-  else if (auto* generator = dynamic_cast<TZeraryColumnFx*>(fx))
+  else if (generator)
     removeGenerator(document, generator, rewrites);
   else
     dag(document)->getInternalFxs()->removeFx(fx);
