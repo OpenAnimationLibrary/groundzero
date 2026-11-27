@@ -437,6 +437,29 @@ void schematicDeleteUndoRestoresNodeState() {
   }
 }
 
+// M18: the schematic's delete of a column removes the effects fed by it and
+// keeps the effects that have no connected input.
+void schematicColumnDeleteKeepsUnrelatedEffects() {
+  freshFixture();
+  const TFxP dependent = blurAfter(1);
+  TFxP unrelated       = TFx::create("STD_blurFx");
+  require(unrelated.getPointer() != nullptr,
+          "The Blur effect cannot be created");
+  dag()->assignUniqueId(unrelated.getPointer());
+  dag()->getInternalFxs()->addFx(unrelated.getPointer());
+  TUndoManager::manager()->reset();
+
+  deleteInSchematic(TStageObjectId::ColumnId(1));
+  require(!dag()->getInternalFxs()->containsFx(dependent.getPointer()),
+          "The effect fed by the deleted column was kept");
+  require(dag()->getInternalFxs()->containsFx(unrelated.getPointer()),
+          "An effect with no connected input was removed with the column");
+  TUndoManager::manager()->undo();
+  require(dag()->getInternalFxs()->containsFx(dependent.getPointer()) &&
+              dag()->getInternalFxs()->containsFx(unrelated.getPointer()),
+          "The undo did not bring back both effects");
+}
+
 QJsonObject duplicateInput(const QJsonValue& column, const QString& policy) {
   return {{"column_id", column},
           {"name", "Dup source"},
@@ -817,6 +840,7 @@ void runNativeLiveColumnsTests() {
   probeSweep();
   writeProbes();
   schematicDeleteUndoRestoresNodeState();
+  schematicColumnDeleteKeepsUnrelatedEffects();
   deleteThreeWays();
   duplicateThreeWays(copyColumnEqual);
   deleteUndoRestoresLinksGroupsVisibility();

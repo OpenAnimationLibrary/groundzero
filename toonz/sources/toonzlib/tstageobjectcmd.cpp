@@ -35,14 +35,19 @@
 
 namespace {
 
+// An effect goes with the deleted columns when it has a connected input and
+// every connected input is one of their effects or goes with them. One with
+// no connected input is unrelated to them.
 bool canRemoveFx(const std::set<TFx *> &leaves, TFx *fx) {
+  bool connected = false;
   for (int i = 0; i < fx->getInputPortCount(); i++) {
     TFx *inputFx = fx->getInputPort(i)->getFx();
     if (!inputFx) continue;
-    if (leaves.count(inputFx) > 0) continue;
-    if (!canRemoveFx(leaves, inputFx)) return false;
+    if (leaves.count(inputFx) == 0 && !canRemoveFx(leaves, inputFx))
+      return false;
+    connected = true;
   }
-  return fx->getInputPortCount() > 0;
+  return connected;
 }
 
 //=========================================================
