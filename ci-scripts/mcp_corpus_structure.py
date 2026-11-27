@@ -81,6 +81,8 @@ def _cells(answer: dict[str, Any], labels: dict[str, str]) -> Any:
 
 
 def _levels(summary: dict[str, Any]) -> list[dict[str, Any]]:
+    # A cast whose levels share a name can list one level twice: it is one level.
+    unique = {level["level_id"]: level for level in summary["levels"]}.values()
     return _ordered(
         [
             {
@@ -88,7 +90,7 @@ def _levels(summary: dict[str, Any]) -> list[dict[str, Any]]:
                 "drawings": [_drawing(drawing) for drawing in level.get("drawings", [])],
                 "frame_count": level.get("frame_count"),
             }
-            for level in summary["levels"]
+            for level in unique
         ],
         "level",
     )
