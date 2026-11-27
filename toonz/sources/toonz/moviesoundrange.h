@@ -29,6 +29,13 @@ inline Range of(int sampleRate, double fps, int firstFrame, int frameCount) {
           frameStart(sampleRate, fps, firstFrame + frameCount) - 1};
 }
 
+// The samples of silence that stand for frameCount frames of a scene with no
+// sound, at the sample rate of the soundtrack they join: the length of the
+// samples of those frames, whatever the rate.
+inline int32_t silence(int sampleRate, double fps, int frameCount) {
+  return of(sampleRate, fps, 0, frameCount).count();
+}
+
 }  // namespace MovieSoundRange
 
 #endif  // MOVIESOUNDRANGE_H

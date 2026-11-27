@@ -68,12 +68,41 @@ void framesTile() {
   }
 }
 
+// The silence for scenes with no sound has the length of their frames at the
+// soundtrack's sample rate. The export once counted 918 samples a frame (22.05
+// kHz at 24 fps) at every rate, so a soundtrack at 48 kHz started 1082 samples
+// a frame early after a silent scene.
+void silenceFollowsTheRate() {
+  expect(MovieSoundRange::silence(48000, 24, 10) == 20000,
+         "ten silent frames at 48 kHz and 24 fps are 20000 samples");
+  expect(MovieSoundRange::silence(44100, 25, 4) == 7056,
+         "four silent frames at 44.1 kHz and 25 fps are 7056 samples");
+  expect(MovieSoundRange::silence(22050, 24, 0) == 0,
+         "no silent frames are no samples");
+  for (const double fps : {12.0, 23.976, 24.0, 25.0, 29.97, 30.0}) {
+    for (const int rate : {22050, 44100, 48000, 96000}) {
+      for (const int frames : {1, 2, 7, 100, 1000}) {
+        const int32_t samples = MovieSoundRange::silence(rate, fps, frames);
+        expect(std::abs(samples - frames * double(rate) / fps) <= 1,
+               "the silence is more than a sample off its true length");
+        expect(samples == of(rate, fps, 0, frames).count(),
+               "the silence is not the length of its frames' sound");
+        expect(MovieSoundRange::silence(rate, fps, frames) +
+                       of(rate, fps, frames, 1).count() ==
+                   of(rate, fps, 0, frames + 1).count(),
+               "a scene after the silence does not start where its frame is");
+      }
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
   wholeFrames();
   lastFrameIsKept();
   framesTile();
+  silenceFollowsTheRate();
   std::cout << "moviesoundrange: PASS\n";
   return 0;
 }

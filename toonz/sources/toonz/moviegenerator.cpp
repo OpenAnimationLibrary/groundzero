@@ -116,7 +116,8 @@ public:
   int m_frameIndex;
   bool m_started;
   TSoundTrackP m_st;
-  long m_whiteSample;  //! ?? something audio related
+  int m_silentFrames;  //! frames of the scenes with no sound that wait for the
+                       //! next soundtrack to be placed before it
   TPropertyGroup *m_fileOptions;
   int m_status;
 
@@ -127,7 +128,7 @@ public:
       , m_started(false)
       , m_offlineGlContext(*TOfflineGL::getStock(cameraSize))
       , m_st(0)
-      , m_whiteSample(0)
+      , m_silentFrames(0)
       , m_fileOptions(0)
       , m_alphaEnabled(false)
       , m_alphaNeeded(false)
@@ -246,7 +247,7 @@ false,0);
     prop->m_frameRate              = m_fps;
     TSoundTrack *snd               = scene.getXsheet()->makeSound(prop);
     if (!snd || m_filepath.getDots() == "..") {
-      m_whiteSample += sceneFrameCount * 918;
+      m_silentFrames += sceneFrameCount;
       return;
     }
     // The frames' samples through the end of the last frame: extract() takes
@@ -255,15 +256,15 @@ false,0);
     const MovieSoundRange::Range range = MovieSoundRange::of(
         snd->getSampleRate(), m_fps, frameOffset, sceneFrameCount);
     TSoundTrackP snd1 = snd->extract(range.first, range.last);
-    if (!m_st) {
-      m_st          = TSoundTrack::create(snd1->getFormat(), m_whiteSample);
-      m_whiteSample = 0;
-    }
+    if (!m_st) m_st = TSoundTrack::create(snd1->getFormat(), 0);
+    // The silent scenes before this one, in the samples of the soundtrack
+    const TINT32 silence = MovieSoundRange::silence(
+        int(m_st->getSampleRate()), m_fps, m_silentFrames);
+    m_silentFrames    = 0;
     TINT32 fromSample = m_st->getSampleCount();
     TINT32 numSample  = std::max(TINT32(range.count()), snd1->getSampleCount());
-    m_st = TSop::insertBlank(m_st, fromSample, numSample + m_whiteSample);
-    m_st->copy(snd1, TINT32(fromSample + m_whiteSample));
-    m_whiteSample = 0;
+    m_st = TSop::insertBlank(m_st, fromSample, numSample + silence);
+    m_st->copy(snd1, TINT32(fromSample + silence));
   }
 
   void startScene(const ToonzScene &scene, int r) override {
