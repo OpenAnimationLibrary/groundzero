@@ -884,8 +884,11 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
         for (UINT i = 0; i < m_strokes.size(); i++) {
           if (!inCurrentGroup(i)) continue;
 
+          // A lasso that cuts a stroke does not hold it, whatever it holds of
+          // its middle.
           TStroke *s1 = m_strokes[i]->m_s;
-          if ((!onlyUnfilled || s1->getStyle() == 0) && r0->contains(*s1)) {
+          if ((!onlyUnfilled || s1->getStyle() == 0) &&
+              r0->contains(*s1, true)) {
             s1->setStyle(newStyleId);
             hitSome = true;
           }

@@ -282,6 +282,24 @@ TStroke* line(double x0, double y0, double x1, double y1) {
   return result;
 }
 
+// The lines form of the lasso fill held a stroke by its middle point alone:
+// a lasso that cut a stroke at both ends but held its middle recoloured it
+// (W8-42). It holds a stroke only if it does not cross it.
+void lassoThatCutsAStrokeDoesNotRecolourIt() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(line(-25, -25, 125, 125));
+  std::unique_ptr<TStroke> cut(diamond(80));
+  require(!image->selectFill(TRectD(), cut.get(), 7, false, false, true),
+          "a lasso that cuts through a stroke recoloured it");
+  require(image->getStroke(0)->getStyle() == 1,
+          "a lasso that cuts through a stroke changed its style");
+  std::unique_ptr<TStroke> around(diamond(200));
+  require(image->selectFill(TRectD(), around.get(), 7, false, false, true),
+          "a lasso around a stroke hit nothing");
+  require(image->getStroke(0)->getStyle() == 7,
+          "a lasso around a stroke did not recolour it");
+}
+
 // Two strokes that meet at a right angle in (10, 0): one from (0, 0), one to
 // (10, 10).
 TVectorImageP corner() {
@@ -431,6 +449,8 @@ int main() {
     run("lassoThatCutsARegionDoesNotHoldIt", lassoThatCutsARegionDoesNotHoldIt);
     run("lassoFillSkipsACutRegion", lassoFillSkipsACutRegion);
     run("crossingTestKeepsNestedRegions", crossingTestKeepsNestedRegions);
+    run("lassoThatCutsAStrokeDoesNotRecolourIt",
+        lassoThatCutsAStrokeDoesNotRecolourIt);
     run("smoothJoinJoinsAndRoundsTheCorner", smoothJoinJoinsAndRoundsTheCorner);
     run("coincidentCopyKeepsThePaintedRegion",
         coincidentCopyKeepsThePaintedRegion);
