@@ -2916,7 +2916,7 @@
  {
   "id": "png-writer-rounds-unpremultiply",
   "file": "toonz/sources/image/png/tiio_png.cpp",
-  "find": "      TPixel32 depix = *pix;\n      if (m_matte && depix.m != 0) unpremultiply(depix);",
+  "find": "      TPixel32 depix = *pix;\n      if (m_matte && depix.m != 0) depremultRounded(depix);",
   "replace": "      TPixel32 depix = *pix;\n      if (m_matte && depix.m != 0) depremult(depix);",
   "why": "A PNG save keeps every premultiplied pixel exactly (M11).",
   "native": true,
@@ -4154,10 +4154,10 @@
  },
  {
   "id": "raster-fill-written-premultiplied",
-  "file": "toonz/sources/toonz/automation_raster.cpp",
-  "find": "        raster->pixels(y)[x] = premultiplied;",
-  "replace": "        raster->pixels(y)[x] = raster->pixels(y)[x];",
-  "why": "A translucent rgba8 fill is stored premultiplied.",
+  "file": "toonz/sources/toonzlib/fill.cpp",
+  "find": "  TPixel32 color =\n      premultiply(plt->getStyle(params.m_styleId)->getMainColor());\n  if (clickedPosColor == color) return;\n  int fillDepth =\n      params.m_shiftFill ? params.m_maxFillDepth : params.m_minFillDepth;",
+  "replace": "  TPixel32 color =\n      plt->getStyle(params.m_styleId)->getMainColor();\n  if (clickedPosColor == color) return;\n  int fillDepth =\n      params.m_shiftFill ? params.m_maxFillDepth : params.m_minFillDepth;",
+  "why": "A translucent rgba8 fill is stored premultiplied: the native full colour fill premultiplies the style's colour (M41).",
   "native": true,
   "tests": [
    {
@@ -11487,7 +11487,7 @@
   "id": "png16-writer-rounds-unpremultiply",
   "file": "toonz/sources/image/png/tiio_png.cpp",
   "native": true,
-  "find": "      TPixel64 depix = *pix;\n      if (m_matte && depix.m != 0) unpremultiply(depix);",
+  "find": "      TPixel64 depix = *pix;\n      if (m_matte && depix.m != 0) depremultRounded(depix);",
   "replace": "      TPixel64 depix = *pix;\n      if (m_matte && depix.m != 0) depremult(depix);",
   "why": "A 16-bit PNG stores straight alpha rounded, so a half-transparent pixel keeps its colour (the truncating depremult stored a colour one step low).",
   "tests": [
