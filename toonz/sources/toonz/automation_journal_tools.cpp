@@ -96,7 +96,8 @@ QJsonObject operationStatus(Context& context, const QJsonObject& params) {
   result.insert("state", state);
   result.insert("method", operation->method);
   result.insert("authority_matches", matches);
-  result.insert("arguments_sha256", operation->argumentsSha256);
+  result.insert("arguments_sha256",
+                QString::fromLatin1(operation->argumentsSha256.toHex()));
   result.insert("recorded_by", recordedBy(journal, operation->writer));
   result.insert("admitted_seq", double(operation->admittedSeq));
   result.insert("recorded_at_ms", double(operation->admittedAtMs));

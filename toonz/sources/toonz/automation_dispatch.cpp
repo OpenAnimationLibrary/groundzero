@@ -888,7 +888,7 @@ bool Dispatcher::recordOutcome(Journal* journal, const QString& operationId,
 QJsonObject Dispatcher::replayJournal(Journal& journal,
                                       const JournalOperation& operation,
                                       const Receipt& key) {
-  if (operation.argumentsSha256 != QString::fromLatin1(key.request))
+  if (operation.argumentsSha256 != QByteArray::fromHex(key.request))
     throw Error("operation_conflict",
                 "operation_id was already used for a different request.");
   if (operation.authorityDigest != m_authorityDigest)

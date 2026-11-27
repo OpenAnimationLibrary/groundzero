@@ -641,10 +641,11 @@ void Journal::apply(const QJsonObject& record) {
     JournalOperation operation;
     operation.operationId     = id;
     operation.method          = intern(record.value("method").toString());
-    operation.argumentsSha256 = record.value("arguments_sha256").toString();
+    operation.argumentsSha256 = QByteArray::fromHex(
+        record.value("arguments_sha256").toString().toLatin1());
     operation.authorityDigest =
         intern(record.value("authority_digest").toString());
-    operation.documentId   = record.value("document_id").toString();
+    operation.documentId   = intern(record.value("document_id").toString());
     operation.effectClass  = intern(record.value("effect_class").toString());
     operation.writer       = intern(w);
     operation.admittedSeq  = integer(record, "seq");
@@ -1735,7 +1736,8 @@ QJsonObject json(const QCborValue& value) {
 QCborMap operationCbor(const JournalOperation& operation) {
   QCborMap row{{QStringLiteral("i"), operation.operationId},
                {QStringLiteral("m"), operation.method},
-               {QStringLiteral("a"), operation.argumentsSha256},
+               {QStringLiteral("a"),
+                QString::fromLatin1(operation.argumentsSha256.toHex())},
                {QStringLiteral("u"), operation.authorityDigest},
                {QStringLiteral("d"), operation.documentId},
                {QStringLiteral("e"), operation.effectClass},
@@ -1888,9 +1890,9 @@ bool Journal::loadCheckpoint() {
     };
     operation.operationId     = text("i");
     operation.method          = intern(text("m"));
-    operation.argumentsSha256 = text("a");
+    operation.argumentsSha256 = QByteArray::fromHex(text("a").toLatin1());
     operation.authorityDigest = intern(text("u"));
-    operation.documentId      = text("d");
+    operation.documentId      = intern(text("d"));
     operation.effectClass     = intern(text("e"));
     operation.writer          = intern(text("w"));
     operation.admittedSeq     = row.value(QStringLiteral("s")).toInteger();

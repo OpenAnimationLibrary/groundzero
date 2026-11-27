@@ -54,7 +54,9 @@ struct JournalLimits final {
 struct JournalOperation final {
   QString operationId;
   QString method;
-  QString argumentsSha256;
+  // The SHA-256 of its arguments, as its 32 bytes (records carry it in hex):
+  // one is held for each of up to 262,144 compacted operations.
+  QByteArray argumentsSha256;
   QString authorityDigest;
   QString documentId;
   QString effectClass;
