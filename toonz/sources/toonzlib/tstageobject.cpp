@@ -2768,6 +2768,30 @@ void TStageObject::removeFromAllGroup() {
 
 //-----------------------------------------------------------------------------
 
+TStageObject::SchematicState TStageObject::getSchematicState() const {
+  SchematicState state;
+  state.m_groupIds      = m_groupId;
+  state.m_groupNames    = m_groupName;
+  state.m_groupSelector = m_groupSelector;
+  state.m_isOpened      = m_isOpened;
+  state.m_dagNodePos    = m_dagNodePos;
+  state.m_locked        = m_locked;
+  return state;
+}
+
+//-----------------------------------------------------------------------------
+
+void TStageObject::setSchematicState(const SchematicState &state) {
+  m_groupId       = state.m_groupIds;
+  m_groupName     = state.m_groupNames;
+  m_groupSelector = state.m_groupSelector;
+  m_isOpened      = state.m_isOpened;
+  m_dagNodePos    = state.m_dagNodePos;
+  m_locked        = state.m_locked;
+}
+
+//-----------------------------------------------------------------------------
+
 void TStageObject::editGroup() { m_groupSelector--; }
 
 //-----------------------------------------------------------------------------

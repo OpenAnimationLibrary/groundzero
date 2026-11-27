@@ -689,6 +689,21 @@ the table, camera is in the table for cameraZ = -1000.
 
   void removeFromAllGroup();
 
+  //! The schematic state that TStageObjectParams does not carry: the group
+  //! stack and names, the group being edited, the node's open state and
+  //! position, and the lock. Commands that recreate an object from its
+  //! params (a delete's undo) keep it with these.
+  struct SchematicState {
+    QStack<int> m_groupIds;
+    QStack<std::wstring> m_groupNames;
+    int m_groupSelector = -1;
+    bool m_isOpened     = false;
+    TPointD m_dagNodePos;
+    bool m_locked = false;
+  };
+  SchematicState getSchematicState() const;
+  void setSchematicState(const SchematicState &state);
+
   void editGroup();
   bool isGroupEditing();
   void closeEditingGroup(int groupId);

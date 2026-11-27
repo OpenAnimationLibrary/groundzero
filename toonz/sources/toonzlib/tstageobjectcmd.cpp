@@ -402,6 +402,7 @@ class RemovePegbarNodeUndo final : public TUndo {
   TStageObjectId m_objId;
   TXshColumnP m_column;
   TStageObjectParams *m_params;
+  TStageObject::SchematicState m_schematicState;
   QList<TStageObjectId> m_linkedObj;
   TXsheetHandle *m_xshHandle;
 
@@ -411,7 +412,8 @@ public:
     TXsheet *xsh      = xshHandle->getXsheet();
     TStageObject *obj = xsh->getStageObject(id);
     assert(obj);
-    m_params = obj->getParams();
+    m_params         = obj->getParams();
+    m_schematicState = obj->getSchematicState();
     if (id.isColumn()) m_column = xsh->getColumn(id.getIndex());
   }
 
@@ -428,6 +430,7 @@ public:
       xsh->insertColumn(m_objId.getIndex(), m_column.getPointer());
     TStageObject *obj = xsh->getStageObject(m_objId);
     obj->assignParams(m_params);
+    obj->setSchematicState(m_schematicState);
     obj->setParent(m_params->m_parentId);
 
     int i, linkCount = m_linkedObj.size();
