@@ -240,10 +240,11 @@ public:
   std::string getSystemVarPrefix() { return m_systemVarPrefix; }
 
   void setWorkingDirectory() {
-    QString workingDirectoryTmp  = QDir::currentPath();
-    QByteArray ba                = workingDirectoryTmp.toLatin1();
-    const char *workingDirectory = ba.data();
-    m_workingDirectory           = workingDirectory;
+    // The path stays UTF-8, the encoding TFilePath reads a std::string in. A
+    // Latin-1 conversion turns every character outside Latin-1 into '?' and
+    // re-encodes the rest as invalid UTF-8, so no portable folder is found
+    // under a folder whose name has any non-ASCII character.
+    m_workingDirectory = QDir::currentPath().toStdString();
 
     // check if portable. Startup requires the selected stuff path to be a
     // directory and aborts otherwise, so a regular file named portablestuff
