@@ -339,6 +339,53 @@ void checkControllerDataIsChecked() {
             << std::endl;
 }
 
+// The server a controller is told about (attachServer, detachServer) is the
+// controller's connection target and the key of its server list, so it is
+// checked like a controller is, and two servers are the same only when their
+// address and port both agree.
+void checkServerDataIsChecked() {
+  const auto accepted = [](const QString& name, const QString& address,
+                           int port) {
+    const QString reason = TFarmCommand::checkServer(name, address, port);
+    require(reason.isEmpty(), "refused the server " + shown(name) + " at " +
+                                  shown(address) + ":" + std::to_string(port) +
+                                  " because " + shown(reason));
+  };
+  const auto refused = [](const QString& name, const QString& address, int port,
+                          const QString& expected) {
+    const QString reason = TFarmCommand::checkServer(name, address, port);
+    require(!reason.isEmpty(), "accepted the server " + shown(name) + " at " +
+                                   shown(address) + ":" + std::to_string(port));
+    require(reason.contains(expected) && reason.contains("server"),
+            "refused the server " + shown(name) + " for " + shown(reason) +
+                ", not for " + shown(expected));
+  };
+  accepted("render-02.studio.local", "192.168.1.31", 8002);
+  accepted("node_b", "node_b", 65535);
+
+  refused("", "10.0.0.2", 8002, "is not a host name");
+  refused("-farm", "10.0.0.2", 8002, "is not a host name");
+  refused("a b", "10.0.0.2", 8002, "is not a host name");
+  refused("a\nb", "10.0.0.2", 8002, "is not a host name");
+  refused("node", "", 8002, "is not an IPv4 address or a host name");
+  refused("node", "10.0.0.2 -o /etc/x", 8002,
+          "is not an IPv4 address or a host name");
+  refused("node", "$(id)", 8002, "is not an IPv4 address or a host name");
+  refused("node", "10.0.0.2", 0, "is not between 1 and 65535");
+  refused("node", "10.0.0.2", 65536, "is not between 1 and 65535");
+
+  require(TFarmCommand::sameServer("10.0.0.2", 8002, "10.0.0.2", 8002),
+          "the same address and port are not the same server");
+  require(TFarmCommand::sameServer("Node-A", 8002, "node-a", 8002),
+          "the case of an address told a server apart");
+  require(!TFarmCommand::sameServer("10.0.0.2", 8002, "10.0.0.2", 8003),
+          "another port was taken for the same server");
+  require(!TFarmCommand::sameServer("10.0.0.2", 8002, "10.0.0.3", 8002),
+          "another address was taken for the same server");
+  std::cout << "  the server a controller is told about is checked"
+            << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -354,6 +401,7 @@ int main(int argc, char* argv[]) {
     checkTheSceneArgumentIsChecked();
     checkMalformedQuotingIsRefused();
     checkControllerDataIsChecked();
+    checkServerDataIsChecked();
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     return 1;

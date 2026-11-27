@@ -283,17 +283,34 @@ Result check(const QString& commandLine, const QString& installDir) {
   return result;
 }
 
-QString checkController(const QString& hostName, const QString& address,
-                        int port) {
+// What a peer says about itself (its host name, address and port) is checked
+// the same way whichever role it names.
+static QString checkPeer(const QString& role, const QString& hostName,
+                         const QString& address, int port) {
   if (!isHostName(hostName))
-    return "the controller name " + shown(hostName) + " is not a host name";
+    return "the " + role + " name " + shown(hostName) + " is not a host name";
   if (!isAddress(address) && !isHostName(address))
-    return "the controller address " + shown(address) +
+    return "the " + role + " address " + shown(address) +
            " is not an IPv4 address or a host name";
   if (port < 1 || port > 65535)
-    return "the controller port " + QString::number(port) +
+    return "the " + role + " port " + QString::number(port) +
            " is not between 1 and 65535";
   return QString();
+}
+
+QString checkController(const QString& hostName, const QString& address,
+                        int port) {
+  return checkPeer("controller", hostName, address, port);
+}
+
+QString checkServer(const QString& hostName, const QString& address, int port) {
+  return checkPeer("server", hostName, address, port);
+}
+
+bool sameServer(const QString& address, int port, const QString& otherAddress,
+                int otherPort) {
+  return port == otherPort &&
+         address.compare(otherAddress, Qt::CaseInsensitive) == 0;
 }
 
 }  // namespace TFarmCommand

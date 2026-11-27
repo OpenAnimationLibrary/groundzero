@@ -65,6 +65,25 @@ TFARMAPI Result check(const QString& commandLine, const QString& installDir);
 TFARMAPI QString checkController(const QString& hostName,
                                  const QString& address, int port);
 
+//! Checks the server a farm controller is told about (attachServer and
+//! detachServer).
+/*!
+  The controller connects to a server by its address and port and hands it
+  render commands, so what a peer sends is checked as checkController checks a
+  controller: the host name is 1 to 253 letters, digits, '.', '_' and '-', not
+  starting with '.' or '-'; the address is an IPv4 address or such a name; the
+  port is 1 to 65535. Returns why it refuses them, or an empty string when they
+  are accepted.
+*/
+TFARMAPI QString checkServer(const QString& hostName, const QString& address,
+                             int port);
+
+//! Whether two servers are the same one: the address (case does not matter) and
+//! the port both agree. A server's host name is only a label, and a peer that
+//! names another server's host name or address alone is not that server.
+TFARMAPI bool sameServer(const QString& address, int port,
+                         const QString& otherAddress, int otherPort);
+
 }  // namespace TFarmCommand
 
 #endif

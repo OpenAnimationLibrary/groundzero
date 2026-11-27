@@ -1,6 +1,7 @@
 
 
 #include "tfarmauth.h"
+#include "tfarmcommand.h"
 #include "tfarmcontroller.h"
 #include "tfarmexecutor.h"
 #include "tfarmprobe.h"
@@ -1662,17 +1663,42 @@ void FarmController::queryTaskShortInfo(const QString &id, QString &parentId,
 
 //------------------------------------------------------------------------------
 
+// The text of a refusal, safe for the log: what a peer sent is not trusted
+static QString printable(QString text) {
+  for (QChar &c : text)
+    if (c.unicode() < 0x20 || c.unicode() == 0x7f) c = '?';
+  return text.left(200);
+}
+
+//------------------------------------------------------------------------------
+
+// A server is the one at its address and port. The name a peer gives is a
+// label: a peer that names another server's name or address alone is not that
+// server, so it neither takes its place nor detaches it. What a peer sends is
+// checked before the controller connects to it, and a refusal is logged.
 void FarmController::attachServer(const QString &name, const QString &addr,
                                   int port) {
+  const QString reason = TFarmCommand::checkServer(name, addr, port);
+  if (!reason.isEmpty()) {
+    m_userLog->error("Server refused: " + printable(reason) + "\n\n");
+    return;
+  }
+
   FarmServerProxy *server                      = 0;
   map<QString, FarmServerProxy *>::iterator it = m_servers.begin();
   for (; it != m_servers.end(); ++it) {
     FarmServerProxy *s = it->second;
 
-    if (STRICMP(s->getHostName(), name) == 0 ||
-        STRICMP(s->getIpAddress(), addr) == 0) {
+    if (TFarmCommand::sameServer(s->getIpAddress(), s->getPort(), addr, port)) {
       server = s;
       break;
+    }
+    if (STRICMP(s->getIpAddress(), addr) == 0) {
+      m_userLog->error("Server refused: " + printable(addr) +
+                       " is registered on port " +
+                       QString::number(s->getPort()) + ", not " +
+                       QString::number(port) + "\n\n");
+      return;
     }
   }
 
@@ -1688,11 +1714,16 @@ void FarmController::attachServer(const QString &name, const QString &addr,
 
 void FarmController::detachServer(const QString &name, const QString &addr,
                                   int port) {
+  const QString reason = TFarmCommand::checkServer(name, addr, port);
+  if (!reason.isEmpty()) {
+    m_userLog->error("Server refused: " + printable(reason) + "\n\n");
+    return;
+  }
+
   map<QString, FarmServerProxy *>::iterator it = m_servers.begin();
   for (; it != m_servers.end(); ++it) {
     FarmServerProxy *s = it->second;
-    if (STRICMP(s->getHostName(), name) == 0 ||
-        STRICMP(s->getIpAddress(), addr) == 0) {
+    if (TFarmCommand::sameServer(s->getIpAddress(), s->getPort(), addr, port)) {
       s->m_attached = false;
       break;
     }
