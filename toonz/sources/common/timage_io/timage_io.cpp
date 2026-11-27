@@ -614,6 +614,12 @@ void TImageWriter::save(const TImageP &img) {
     }
 
     int bpp = p ? std::stoi(p->getValue()) : 32;
+    // PNG offers no "Bits Per Pixel" choice: it has a 16-bit switch instead.
+    if (!p && m_properties) {
+      const TBoolProperty *sixteenBit = dynamic_cast<TBoolProperty *>(
+          m_properties->getProperty("16 Bit Channels"));
+      if (sixteenBit && sixteenBit->getValue()) bpp = 64;
+    }
 
     //  bpp       1  8  16 24 32 40  48 56  64  96 128
     int spp[] = {1, 1, 1, 4, 4, 0,

@@ -3664,9 +3664,26 @@ retains 32 (`resource_limit`, `details.limit: retained_analysis_jobs`).
 `render.submit` takes an output `profile`: `rgba8-png` (the default; 8-bit straight
 alpha), `opaque8-mp4` when the configured media tools and native movie writer are
 available, `rgba-half-exr` or `rgba-float-exr` (OpenEXR scanline files, ZIP, RGBA,
-premultiplied alpha, linear light). MP4 requires even dimensions up to 2048 pixels,
-`step: 1`, and at most 120 frames. Its output has no alpha; transparent areas
-use a black matte. It has no audio unless the request says `audio: "scene_mix"`.
+premultiplied alpha, linear light), `rgba16-png` (16-bit RGBA PNG, straight alpha, the
+64-bit pipeline by default) or `rgba16-tiff` (16-bit RGBA TIFF, uncompressed and
+little-endian, associated alpha declared in its ExtraSamples tag). A 16-bit profile written
+from a float pipeline lists `quantize_to_16bit` and `clip_hdr`, and from an 8-bit pipeline
+`widen_8bit_pipeline`, as avoidable conversions to accept. MP4 requires even dimensions up
+to 2048 pixels, `step: 1`, at most 120 frames and a scene frame rate from 1 to 240
+(`unsupported_render_settings`, `details.reason: mp4_frame_rate`; a rate such as 23.976 or
+24000/1001 is carried as the fraction it reduces to, 2997/125 or 24000/1001). Its output has
+no alpha; transparent areas use a black matte. It has no audio unless the request says
+`audio: "scene_mix"`.
+
+Every artifact of `job.result` (and the same artifact from `artifact.read`) and the result
+of a structured export carry a `fidelity` object saying what the file keeps: `format`,
+`profile`, `sample` and `bit_depth`, `color_space` (transfer, gamma, range, whether tagged),
+`alpha` (`straight`, `premultiplied`, `opaque`, `none`), `frame_rate` as `numerator` and
+`denominator` (a movie's is the one ffprobe decoded), `frame_count` of the whole export,
+`audio` (`codec`, `sample_rate`, `channels`, `sample_count` of the mix the encoder was
+given, and a movie's decoded `duration_seconds`) or `null`, and what it gave up:
+`conversions` (the kinds applied) and `omissions` (the scene output settings not applied,
+or an export's typed loss codes).
 
 `render.submit` and `render.preflight` take `audio`: `none` (the default) or
 `scene_mix`. `scene_mix` mixes the audible sound columns of the submitted revision over
@@ -3685,9 +3702,9 @@ MP4, media tools with no encoder for the muxer's audio codec (`render_unavailabl
 `details.cause: audio_encoder_unavailable`). `job.result` returns a movie's or an EXR frame's
 `workspace_relative_path`, SHA-256, size and dimensions after verification (an EXR
 frame's header, channels, sample type, compression and chunk table are checked).
-Those bytes stay in the workspace file; `artifact.read` serves PNG images only and
-rejects movie and EXR ids with `unsupported_artifact_kind` and `details.hint:
-"job.result"`.
+Those bytes stay in the workspace file; `artifact.read` serves 8-bit PNG images only and
+rejects movie, EXR, 16-bit PNG and TIFF ids with `unsupported_artifact_kind` and
+`details.hint: "job.result"`.
 
 `pipeline` chooses the channel depth and color space the render computes in:
 `profile_default` (8-bit nonlinear for PNG and MP4, float nonlinear for EXR, gamma 2.2)

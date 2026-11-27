@@ -6,6 +6,7 @@
 #include "automation_fx_profile_types.h"
 #include "automation_resources.h"
 
+#include "toonz/colormatch.h"
 #include "tfxutil.h"
 #include "tnotanimatableparam.h"
 #include "tparamcontainer.h"
@@ -19,8 +20,10 @@
 #include <QJsonDocument>
 #include <QtEndian>
 
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <iostream>
 #include <stdexcept>
 
@@ -74,8 +77,11 @@ QByteArray attribute(const char* name, const char* type,
          littleInts({qint32(value.size())}) + value;
 }
 
-// A flat scanline EXR of FLOAT channels A, B, G, R, every pixel the same.
-QByteArray floatExr(int side, float red, float green, float blue) {
+// A scanline EXR of FLOAT channels A, B, G, R whose value at a pixel is
+// `value(channel, x, y)`, channel 0 to 3 being A, B, G, R and y counting down
+// from the top row.
+QByteArray exrWith(int side,
+                   const std::function<float(int, int, int)>& value) {
   QByteArray channels;
   for (const char* name : {"A", "B", "G", "R"})
     channels += QByteArray(name) + '\0' + littleInts({2}) +
@@ -92,12 +98,13 @@ QByteArray floatExr(int side, float red, float green, float blue) {
       attribute("screenWindowCenter", "v2f", littleFloat(0) + littleFloat(0)) +
       attribute("screenWindowWidth", "float", littleFloat(1)) +
       QByteArray(1, '\0');
-  QByteArray line;
-  for (float value : {1.0f, blue, green, red})
-    for (int x = 0; x < side; ++x) line += littleFloat(value);
   QByteArray blocks, table;
   qint64 offset = header.size() + 8 * side;
   for (int y = 0; y < side; ++y) {
+    QByteArray line;
+    for (int channel = 0; channel < 4; ++channel)
+      for (int x = 0; x < side; ++x)
+        line += littleFloat(value(channel, x, y));
     const QByteArray block = littleInts({y, qint32(line.size())}) + line;
     const quint64 little   = qToLittleEndian(quint64(offset));
     table += QByteArray(reinterpret_cast<const char*>(&little), 8);
@@ -105,6 +112,23 @@ QByteArray floatExr(int side, float red, float green, float blue) {
     blocks += block;
   }
   return header + table + blocks;
+}
+
+// A flat EXR: every pixel the same.
+QByteArray floatExr(int side, float red, float green, float blue) {
+  const std::array<float, 4> flat{1.0f, blue, green, red};
+  return exrWith(side, [flat](int channel, int, int) { return flat[channel]; });
+}
+
+// An EXR that changes at every pixel, with values below 0 and above 1.
+QByteArray gradientExr(int side) {
+  return exrWith(side, [side](int channel, int x, int y) {
+    const float across = float(x) / float(side);
+    const float down   = float(y) / float(side);
+    const float values[] = {1.0f, 0.25f + 0.5f * across * down,
+                            1.5f * across, 2.0f * down - 0.5f};
+    return values[channel];
+  });
 }
 
 void setPath(const TFxP& fx, const char* parameter, const QString& path) {
@@ -201,6 +225,97 @@ void hdrProbes(Context& context, Dispatcher& dispatcher, Document& document) {
             << "), P-CO-2 clipped at 1, identity within one code value\n";
 }
 
+// `side` x `side` pixels of the effect at `bpp` bits per pixel (32, 64 or
+// 128), computed in tiles of `step` x `step` pixels and laid out row by row.
+QByteArray computeRegion(const TFxP& fx, int side, int bpp, int step) {
+  TRenderer renderer(1);
+  const auto id = TRenderer::buildRenderId();
+  renderer.install(id);
+  renderer.declareRenderStart(id);
+  renderer.declareFrameStart(0);
+  TRenderSettings settings;
+  settings.m_bpp = bpp;
+  TRasterP model;
+  if (bpp == 128)
+    model = TRasterFP(1, 1);
+  else if (bpp == 64)
+    model = TRaster64P(1, 1);
+  else
+    model = TRaster32P(1, 1);
+  const int pixel = model->getPixelSize();
+  QByteArray image(side * side * pixel, '\0');
+  const int origin = -side / 2;
+  for (int y = 0; y < side; y += step)
+    for (int x = 0; x < side; x += step) {
+      TTile tile;
+      TRasterFxP(fx)->allocateAndCompute(
+          tile, TPointD(origin + x, origin + y), TDimension(step, step), model,
+          0, settings);
+      TRasterP raster = tile.getRaster();
+      require(bool(raster), "A tiling probe returned no tile");
+      raster->lock();
+      for (int row = 0; row < step; ++row)
+        std::memcpy(image.data() + ((y + row) * side + x) * pixel,
+                    raster->getRawData(0, row), step * pixel);
+      raster->unlock();
+    }
+  return image;
+}
+
+// W7CL-49: the colour effects give the same pixels however a frame is tiled.
+// Each effect computes an 8 x 8 region as one tile and as 64 one-pixel tiles,
+// at 8, 16 and float bits per channel, and the pixels must be identical.
+void tilingProbes(Context& context, Dispatcher& dispatcher, Document& document) {
+  const QString root = QDir(context.workspace()).filePath("tiling-probes");
+  const auto import  = [&](const QString& kind, const QString& path) {
+    return succeeded(call(dispatcher, &document, "resource.import",
+                          {{"kind", kind},
+                           {"path", path},
+                           {"name", QFileInfo(path).baseName()}}))
+        .value("resource")
+        .toObject();
+  };
+  constexpr int side = 8;
+  const QJsonObject exr = import(
+      "exr_sequence", writeFile(root + "/gradient.exr", gradientExr(side)));
+  const QJsonObject lut =
+      import("lut", writeFile(root + "/identity.cube", identityCube()));
+  const TFxP aov = TFx::create("STD_openExrAovFx");
+  setPath(aov, "exrFile", storeCopy(context, exr, ".exr"));
+  const TFxP graded = TFx::create("STD_lut3DBakeFx");
+  require(graded->connect("Source", aov.getPointer()),
+          "Cannot connect the LUT tiling probe");
+  setPath(graded, "lutFile", storeCopy(context, lut, ".cube"));
+  ColorMatch::Profile profile;
+  profile.source.mean       = {{0.4, 0.5, 0.6}};
+  profile.source.deviation  = {{0.2, 0.2, 0.2}};
+  profile.reference.mean    = {{0.5, 0.45, 0.4}};
+  profile.reference.deviation = {{0.25, 0.3, 0.2}};
+  const TFxP match = TFx::create("STD_referenceColorMatchFx");
+  require(match->connect("Source", aov.getPointer()),
+          "Cannot connect the colour match tiling probe");
+  auto* text = dynamic_cast<TStringParam*>(match->getParams()->getParam("profile"));
+  require(text, "The colour match effect lacks its profile parameter");
+  text->setValue(ColorMatch::serialize(profile).toStdWString());
+  const struct {
+    const char* name;
+    TFxP fx;
+  } probes[] = {{"STD_openExrAovFx", aov},
+                {"STD_lut3DBakeFx", graded},
+                {"STD_referenceColorMatchFx", match}};
+  for (const auto& probe : probes)
+    for (const int bpp : {32, 64, 128}) {
+      const QByteArray whole  = computeRegion(probe.fx, side, bpp, side);
+      const QByteArray pixels = computeRegion(probe.fx, side, bpp, 1);
+      require(whole == pixels,
+              std::string(probe.name) + " at " + std::to_string(bpp) +
+                  " bits per pixel gives different pixels in one tile and in "
+                  "one-pixel tiles");
+    }
+  std::cerr << "automation-fx-color-test: the three colour effects tile "
+               "independently at 32, 64 and 128 bits per pixel\n";
+}
+
 // The three colour types are rows; their file, selection and profile
 // parameters take the named kinds, never a TStringParam's default kind.
 void namedKinds() {
@@ -240,6 +355,7 @@ void runAutomationFxColorTests(Context& context) {
   Document& document =
       context.document(created.value("document_id").toString());
   hdrProbes(context, dispatcher, document);
+  tilingProbes(context, dispatcher, document);
   context.removeDocument(document.id);
   std::cerr << "automation-fx-color-test: PASS\n";
 }

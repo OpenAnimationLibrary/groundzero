@@ -161,6 +161,30 @@ def hdr_survives_float_pipeline(case: NativeAcceptance) -> None:
 
 
 @acceptance_case(shared_worker=True)
+def negative_value_survives_a_float_exr(case: NativeAcceptance) -> None:
+    """A raw pass with a red of -1 goes through the AOV into a float EXR and decodes as -1;
+    blue and alpha at 1 are unchanged and green stays positive."""
+    document = case.create()
+    values = {"R": -1.0, "G": 0.5, "B": 1.0, "A": 1.0}
+    resource = _import(
+        case, document, "exr_sequence", _write(case.inputs / "n16.exr", exr_bytes(16, 16, values))
+    )
+    _aov(case, document, resource["resource_id"], raw=True)
+    _job, artifact, *_rest = _render(case, document, "rgba-float-exr")
+    image = decode_exr_file(_store(case).parent / artifact["workspace_relative_path"])
+    drawn = [
+        image.pixel(x, y)
+        for y in range(image.height)
+        for x in range(image.width)
+        if image.pixel(x, y)[3] == 1.0
+    ]
+    case.assertTrue(drawn, "the AOV drew no opaque pixel")
+    for red, green, blue, alpha in drawn:
+        case.assertEqual((red, blue, alpha), (-1.0, 1.0, 1.0))
+        case.assertTrue(0.0 < green <= 1.0, green)
+
+
+@acceptance_case(shared_worker=True)
 def lut_on_hdr_reports_sdr_clip(case: NativeAcceptance) -> None:
     """A LUT in a float pipeline is the named conversion lut_sdr_clip; in 8 bits it is none."""
     document = case.create()

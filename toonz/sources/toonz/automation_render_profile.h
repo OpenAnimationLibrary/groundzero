@@ -14,7 +14,14 @@ class TOutputProperties;
 namespace GroundzeroAutomation {
 
 // The output profiles render.submit admits (contract w3-fidelity §2).
-enum class RenderProfile { Rgba8Png, Opaque8Mp4, RgbaHalfExr, RgbaFloatExr };
+enum class RenderProfile {
+  Rgba8Png,
+  Opaque8Mp4,
+  RgbaHalfExr,
+  RgbaFloatExr,
+  Rgba16Png,
+  Rgba16Tiff
+};
 
 struct ProfileInfo final {
   RenderProfile id;
@@ -24,13 +31,21 @@ struct ProfileInfo final {
   int defaultBpp;
   int reserveBytesPerPixel;
   qint64 frameFileLimit;
-  // "uint8", "half" or "float".
+  // "uint8", "uint16", "half" or "float".
   const char* sample;
-  // "straight", "opaque" or "premultiplied".
+  // "straight", "opaque" or "premultiplied": how the file stores alpha.
   const char* alpha;
   bool movie;
   // The writer stores linear-light values (EXR); otherwise power-curve coded.
   bool linearOutput;
+  // The container: "png", "tiff", "exr" or "mp4".
+  const char* format;
+  // The artifact kind: "image" (8-bit PNG, served inline), "png16", "tiff16",
+  // "exr" or "movie".
+  const char* kind;
+  const char* mimeType;
+  // Bits of one channel sample in the file.
+  int channelBits;
 };
 
 const ProfileInfo& profileInfo(RenderProfile profile);
@@ -131,6 +146,55 @@ struct ExrFacts final {
 // without decoding pixels; invalid_artifact on any departure from a
 // single-part scanline file.
 ExrFacts readExrFacts(const QByteArray& data);
+
+// What a written 16-bit PNG or TIFF file's header says.
+struct RasterFacts final {
+  int width           = 0;
+  int height          = 0;
+  int bitsPerSample   = 0;
+  int samplesPerPixel = 0;
+  // "straight" (PNG), or "premultiplied" (a TIFF's associated alpha).
+  QString alpha;
+};
+
+// Read and check a PNG's header: invalid_artifact unless it is a
+// non-interlaced RGBA file.
+RasterFacts readPngFacts(const QByteArray& data);
+
+// Read and check a TIFF's directory: invalid_artifact unless it is one
+// uncompressed, contiguous RGB image with one associated-alpha sample whose
+// strips hold exactly its pixels.
+RasterFacts readTiffFacts(const QByteArray& data);
+
+// A frame rate as the numerator and denominator a movie or sequence carries.
+struct RationalRate final {
+  qint64 numerator   = 0;
+  qint64 denominator = 1;
+
+  QJsonObject toJson() const;
+};
+
+// The slowest and fastest rates an MP4 render carries (those scene.settings
+// admits); movie rates outside them or not finite are refused.
+constexpr double MinMovieFrameRate = 1;
+constexpr double MaxMovieFrameRate = 240;
+bool movieFrameRateCarried(double fps);
+
+// The closest fraction to `fps` whose terms stay within the bound FFmpeg's
+// own rate conversion uses (1001000), so 24000/1001 stays that and 23.976
+// is 2997/125; 0/1 when `fps` is not a positive finite number.
+RationalRate approximateRate(double fps);
+
+// What one output file keeps and what it gives up (contract w3-fidelity, section 5): its
+// container, sample depth, colour space, alpha convention, rate, frame and
+// audio counts and every conversion and scene setting the render applied or
+// omitted. `rate` is the rate the file carries, `audio` the movie's audio
+// object or null, and `frames` the frames of the whole export.
+QJsonObject fidelityRecord(RenderProfile profile, const RenderPipeline& pipeline,
+                           const QJsonArray& conversions,
+                           const QJsonArray& omissions,
+                           const RationalRate& rate, int frames,
+                           const QJsonValue& audio);
 
 // Storage the render lane may reserve (contract w3-fidelity §6).
 constexpr qint64 RenderJobBytes        = 2LL * 1024 * 1024 * 1024;

@@ -1,6 +1,7 @@
 
 
 #include "moviegenerator.h"
+#include "moviesoundrange.h"
 
 #include "timage.h"
 #include "tpalette.h"
@@ -97,30 +98,6 @@ public:
 };
 
 //===================================================================
-
-//
-// AlphaChecker controlla se, sulla base dei parametri, viene utilizzato
-// il canale di trasparenza (se la proprieta' booleana Alpha Channel esiste
-// e vale true, oppure la "Resolution" vale L"32 bits"
-//
-class AlphaChecker final : public TProperty::Visitor {
-  bool m_alphaEnabled;
-
-public:
-  AlphaChecker() : m_alphaEnabled(false) {}
-  bool isAlphaEnabled() const { return m_alphaEnabled; }
-
-  void visit(TDoubleProperty *p) override {}
-  void visit(TIntProperty *p) override {}
-  void visit(TBoolProperty *p) override {
-    if (p->getName() == "Alpha Channel") m_alphaEnabled = p->getValue();
-  }
-  void visit(TStringProperty *p) override {}
-  void visit(TEnumProperty *p) override {
-    if (p->getName() == "Resolution")
-      m_alphaEnabled = p->getValue() == L"32 bits";
-  }
-};
 
 //=============================================================================
 // RasterMovieGenerator ( animazioni raster)
@@ -272,17 +249,18 @@ false,0);
       m_whiteSample += sceneFrameCount * 918;
       return;
     }
-    long samplePerFrame = snd->getSampleRate() / m_fps;
-    TSoundTrackP snd1   = snd->extract(
-        frameOffset * samplePerFrame,
-        (TINT32)((frameOffset + sceneFrameCount - 1) * samplePerFrame));
+    // The frames' samples through the end of the last frame: extract() takes
+    // an inclusive end, so ending at the last frame's first sample dropped
+    // that frame's sound.
+    const MovieSoundRange::Range range = MovieSoundRange::of(
+        snd->getSampleRate(), m_fps, frameOffset, sceneFrameCount);
+    TSoundTrackP snd1 = snd->extract(range.first, range.last);
     if (!m_st) {
       m_st          = TSoundTrack::create(snd1->getFormat(), m_whiteSample);
       m_whiteSample = 0;
     }
     TINT32 fromSample = m_st->getSampleCount();
-    TINT32 numSample  = std::max(TINT32(sceneFrameCount * samplePerFrame),
-                                snd1->getSampleCount());
+    TINT32 numSample  = std::max(TINT32(range.count()), snd1->getSampleCount());
     m_st = TSop::insertBlank(m_st, fromSample, numSample + m_whiteSample);
     m_st->copy(snd1, TINT32(fromSample + m_whiteSample));
     m_whiteSample = 0;

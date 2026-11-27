@@ -5,6 +5,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -607,13 +608,15 @@ private:
 //=========================================================
 
 Tiio::PngWriterProperties::PngWriterProperties()
-    : m_matte("Alpha Channel", true) {
+    : m_matte("Alpha Channel", true), m_sixteenBit("16 Bit Channels", false) {
   bind(m_matte);
+  bind(m_sixteenBit);
   // Colormap intentionally unbound to prevent XML serialization
 }
 
 void Tiio::PngWriterProperties::updateTranslation() {
   m_matte.setQStringName(tr("Alpha Channel"));
+  m_sixteenBit.setQStringName(tr("16 Bit Channels"));
 }
 
 //=========================================================
@@ -630,6 +633,19 @@ void unpremultiply(TPixel32& pix) {
   const auto straight = [alpha](int channel) {
     return TPixel32::Channel(
         std::min((channel * 255 + alpha / 2) / alpha, 255));
+  };
+  pix.r = straight(pix.r);
+  pix.g = straight(pix.g);
+  pix.b = straight(pix.b);
+}
+
+// The same for 16-bit channels: rounded, and a channel above its alpha is
+// stored as 65535.
+void unpremultiply(TPixel64& pix) {
+  const uint64_t alpha = pix.m;
+  const auto straight = [alpha](uint64_t channel) {
+    return TPixel64::Channel(
+        std::min((channel * 65535 + alpha / 2) / alpha, uint64_t(65535)));
   };
   pix.r = straight(pix.r);
   pix.g = straight(pix.g);
@@ -883,7 +899,7 @@ public:
       }
 
       TPixel64 depix = *pix;
-      if (m_matte && depix.m != 0) depremult(depix);
+      if (m_matte && depix.m != 0) unpremultiply(depix);
 
       if (m_matte) {
 #if defined(TNZ_MACHINE_CHANNEL_ORDER_MRGB) ||                                 \

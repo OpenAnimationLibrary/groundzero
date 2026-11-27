@@ -19,6 +19,9 @@ class PngWriterProperties final : public TPropertyGroup {
 public:
   // TEnumProperty m_pixelSize;
   TBoolProperty m_matte;
+  // Write 16 bits per channel instead of 8; the editor's PNG options stay
+  // 8-bit unless this is on.
+  TBoolProperty m_sixteenBit;
 
   PngWriterProperties();
   void updateTranslation() override;

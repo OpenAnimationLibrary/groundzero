@@ -714,6 +714,7 @@ public:
         {"composition", compositionJson()},
         {"content_layers", m_contentLayers},
         {"editable_layers", m_editableLayers},
+        {"fidelity", fidelityJson()},
         {"losses", m_lossRows},
         {"files", page},
         {"files_total", int(m_files.size())},
@@ -756,6 +757,28 @@ public:
 
 private:
   qint64 now() const { return jobRegistry(m_context).elapsedMs(); }
+
+  // What the export keeps and gives up: a vector animation has no sample
+  // depth or colour space of its own, its frame rate is the scene's, and the
+  // codes of its typed losses are what it left out.
+  QJsonObject fidelityJson() const {
+    QJsonArray omitted;
+    for (const QJsonValue& row : m_lossRows) {
+      const QString code = row.toObject().value("code").toString();
+      if (!omitted.contains(code)) omitted.append(code);
+    }
+    return {{"format", "lottie"},
+            {"profile", QJsonValue(QJsonValue::Null)},
+            {"sample", "vector"},
+            {"bit_depth", QJsonValue(QJsonValue::Null)},
+            {"color_space", QJsonValue(QJsonValue::Null)},
+            {"alpha", "straight"},
+            {"frame_rate", approximateRate(m_frameRate).toJson()},
+            {"frame_count", m_frames},
+            {"audio", QJsonValue(QJsonValue::Null)},
+            {"conversions", QJsonArray()},
+            {"omissions", omitted}};
+  }
 
   QJsonObject compositionJson() const {
     return {{"width", m_width},
