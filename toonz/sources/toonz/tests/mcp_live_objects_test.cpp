@@ -601,6 +601,15 @@ void sceneSwitch() {
           "A live object edit across a scene switch was not scene_changed");
 }
 
+// QLT-05 #4: a step after the native change of a live pegbar delete fails:
+// one owned entry, one Undo restores the sheet.
+void faultedDeleteIsOneUndoableEntry() {
+  fresh();
+  Fixture fixture(caseIndex("objects-delete"));
+  LiveSheetTest::faultedEditIsOneUndoableEntry(
+      fixture.session, "objects", fixture.edit.tool, fixture.edit.live);
+}
+
 void writeProbes() {
   QSaveFile file(QDir::current().filePath("mcp-live/objects-probes.json"));
   const QByteArray bytes =
@@ -628,6 +637,7 @@ void runNativeLiveObjectsTests() {
   unchangedEditsAddNothing();
   busyCellEditor();
   preferenceIndependent();
+  faultedDeleteIsOneUndoableEntry();
   sceneSwitch();
   writeProbes();
   std::cout << "mcp-live-objects-native: PASS" << std::endl;

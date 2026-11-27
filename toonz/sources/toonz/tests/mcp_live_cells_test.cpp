@@ -362,6 +362,16 @@ void contextFollowsRows() {
   require(frame() == 5, "The frame did not follow a removal's undo");
 }
 
+// QLT-05 #4: a step after the native change of a live row insert fails: one
+// owned entry, one Undo restores the sheet.
+void faultedInsertIsOneUndoableEntry() {
+  Fixture fixture(1);
+  require(fixture.edit.tool == "cells.insert",
+          "The faulted cell case is not the row insert");
+  LiveSheetTest::faultedEditIsOneUndoableEntry(
+      fixture.session, "cells", fixture.edit.tool, fixture.edit.live);
+}
+
 }  // namespace
 
 void runNativeLiveCellsTests() {
@@ -378,6 +388,7 @@ void runNativeLiveCellsTests() {
   }
   unchangedEditAddsNothing();
   contextFollowsRows();
+  faultedInsertIsOneUndoableEntry();
   sceneSwitch(0);
 }
 
