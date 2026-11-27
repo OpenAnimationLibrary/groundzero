@@ -151,11 +151,10 @@ class RegistryTests(unittest.TestCase):
             "version_mismatch_refused",
             "uninstall_leaves_user_folder",
             "bridge_disabled",
+            "qt_virtual_keyboard_absent",
         ):
             self.assertIn(wanted, names)
-        self.assertEqual(
-            cases.UNICODE_FOLDER, "Ünïcødé 動画"
-        )
+        self.assertEqual(cases.UNICODE_FOLDER, "Ünïcødé 動画")
 
     def test_stuff_readiness_follows_the_template_id(self) -> None:
         """The editor counts as seeded only once the record names this template."""
@@ -167,6 +166,48 @@ class RegistryTests(unittest.TestCase):
             self.assertFalse(cases.stuff_is_ready(state, "v2"))
             state.write_text("{ not json", encoding="utf-8")
             self.assertFalse(cases.stuff_is_ready(state, "v1"))
+
+
+class VirtualKeyboardTests(unittest.TestCase):
+    def application(self, root: Path, *, bill: str = "{}", heading: str = "zlib 1") -> Path:
+        """An unpacked application with a bill and a NOTICES file of one entry."""
+        app = root / cases.APPLICATION
+        write(app / "Qt5Gui.dll", "binary")
+        write(cases.resources(app) / "sbom.json", bill)
+        notices = f"intro\n{'=' * 78}\n{heading}\nLicense: Zlib\nSource: u\n{'=' * 78}\n"
+        write(cases.resources(app) / "NOTICES", notices)
+        return app
+
+    def test_an_application_without_it_passes_and_reports_what_it_looked_at(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            found = cases.require_no_virtual_keyboard(self.application(Path(name)))
+        self.assertEqual(found["notices_entries"], 1)
+        self.assertGreaterEqual(found["paths_checked"], 3)
+
+    def test_a_framework_a_plugin_or_a_dll_of_it_fails_the_case_naming_the_path(self) -> None:
+        held = (
+            "Contents/Frameworks/QtVirtualKeyboard.framework/QtVirtualKeyboard",
+            "Contents/PlugIns/virtualkeyboard/libqtvirtualkeyboard_pinyin.dylib",
+            "Qt5VirtualKeyboard.dll",
+        )
+        for relative in held:
+            with tempfile.TemporaryDirectory() as name:
+                app = self.application(Path(name))
+                write(app / relative)
+                with self.assertRaisesRegex(cases.CaseFailure, "holds what the release leaves out"):
+                    cases.require_no_virtual_keyboard(app)
+
+    def test_a_bill_or_a_notices_entry_that_names_it_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.application(
+                Path(name), bill='{"components": [{"name": "QtVirtualKeyboard"}]}'
+            )
+            with self.assertRaisesRegex(cases.CaseFailure, "sbom.json names"):
+                cases.require_no_virtual_keyboard(app)
+        with tempfile.TemporaryDirectory() as name:
+            app = self.application(Path(name), heading="qt@5 (Qt Virtual Keyboard) 5.15.19")
+            with self.assertRaisesRegex(cases.CaseFailure, "NOTICES has an entry"):
+                cases.require_no_virtual_keyboard(app)
 
 
 class BillOfMaterialsTests(unittest.TestCase):
