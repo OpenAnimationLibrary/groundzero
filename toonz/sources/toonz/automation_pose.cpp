@@ -140,14 +140,18 @@ int entryCount(const PoseLibrary& library) {
   return count;
 }
 
+[[noreturn]] void refusePoseTarget() {
+  throw Error("unsupported_target",
+              "Poses name the top sheet's pegbars, columns and cameras.");
+}
+
 // The stage object a pose names: one of the top sheet's pegbars, columns and
 // cameras, never the table.
 TStageObject* poseObject(Document& document, const QString& handle) {
   TStageObject* object = document.object(handle);
   if (object->getId().isTable() ||
       topObject(*document.scene, object->getId()) != object)
-    throw Error("unsupported_target",
-                "Poses name the top sheet's pegbars, columns and cameras.");
+    refusePoseTarget();
   return object;
 }
 
@@ -613,6 +617,10 @@ QJsonValue executePose(Context& context, const QString& method,
   if (found == handlers.end())
     throw Error("unknown_method", "Unknown pose operation.");
   return found->second(context, params);
+}
+
+void requireAutomationPoseTarget(const TStageObjectId& id) {
+  if (id.isTable()) refusePoseTarget();
 }
 
 void validateAutomationPoses(ToonzScene& scene) {

@@ -11324,8 +11324,8 @@
   "id": "pose-update-keys-the-table",
   "file": "toonz/sources/toonz/automation_pose.cpp",
   "native": true,
-  "find": "  if (object->getId().isTable() ||\n      topObject(*document.scene, object->getId()) != object)\n    throw Error(\"unsupported_target\",\n                \"Poses name the top sheet's pegbars, columns and cameras.\");\n  return object;",
-  "replace": "  if (topObject(*document.scene, object->getId()) != object)\n    throw Error(\"unsupported_target\",\n                \"Poses name the top sheet's pegbars, columns and cameras.\");\n  return object;",
+  "find": "  if (object->getId().isTable() ||\n      topObject(*document.scene, object->getId()) != object)\n    refusePoseTarget();\n  return object;",
+  "replace": "  if (topObject(*document.scene, object->getId()) != object)\n    refusePoseTarget();\n  return object;",
   "why": "A pose names the top sheet's pegbars, columns and cameras, never the table, in pose.update as in pose.base.set (W7CL-57, confirmed by this guard on the code before the fix).",
   "tests": [
    {
@@ -11488,6 +11488,22 @@
     "kind": "acceptance",
     "names": [
      "package_with_a_seexpr_effect_is_unavailable_under_a_changed_registry"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-set-load-accepts-the-table",
+  "file": "toonz/sources/toonz/automation_library_insert.cpp",
+  "native": true,
+  "find": "    requireAutomationPoseTarget(object);\n",
+  "replace": "    (void)object;\n",
+  "why": "A pose set that names the table is refused by library.pose_set.load as pose.update refuses it, so pose.apply cannot key the table from a loaded set.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_pose_set_naming_the_table_is_refused_and_the_scene_stays"
     ]
    }
   ]

@@ -72,10 +72,11 @@ Entries entriesOf(const QJsonArray& rows) {
       throw Error("invalid_library_item",
                   "A pose set entry has no finite value.",
                   {{"reason", "non_finite_value"}});
-    entries.emplace_back(
-        toStageObjectId(row.value("object").toString().toStdString()),
-        row.value("channel").toString().toStdString(),
-        row.value("value").toDouble());
+    const TStageObjectId object =
+        toStageObjectId(row.value("object").toString().toStdString());
+    requireAutomationPoseTarget(object);
+    entries.emplace_back(object, row.value("channel").toString().toStdString(),
+                         row.value("value").toDouble());
   }
   return entries;
 }

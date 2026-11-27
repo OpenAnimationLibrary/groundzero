@@ -9,6 +9,7 @@
 
 class PoseLibrary;
 class ToonzScene;
+class TStageObjectId;
 
 namespace GroundzeroAutomation {
 class Context;
@@ -19,6 +20,12 @@ class Context;
 QJsonArray poseOperations();
 QJsonValue executePose(Context& context, const QString& method,
                        const QJsonObject& params);
+
+// Refuses the table as the object of a pose entry (unsupported_target), as
+// pose.base.set and pose.update refuse it by handle: poses name the top
+// sheet's pegbars, columns and cameras. library.pose_set.load applies it to
+// each entry of the set it reads.
+void requireAutomationPoseTarget(const TStageObjectId& id);
 
 // Admit the scene's <poses> (RA-13): a base before any pose, unique valid
 // pose names, entries naming existing top-sheet objects and native stage
