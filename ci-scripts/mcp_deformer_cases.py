@@ -593,8 +593,9 @@ def fx_policy_required_and_unbaked_rows_listed(case: NativeAcceptance) -> None:
             after["strokes"][0]["points"], before["strokes"][0]["points"], strict=True
         )
     ]
-    # The envelope deformer inverts its mapping by Newton steps, and a baked point is stored on
-    # the PLI grid of 1/128 native unit.
+    # The envelope deformer inverts its mapping by Newton steps; a baked point is then rounded
+    # to the PLI grid of 1/16384 native unit (W8-21, automation_deformer_test), so the shift
+    # differs from 4 by the inversion's error, which 1/128 bounds.
     step = 1 / 128
     case.assertTrue(all(abs(dx - 4) <= step and abs(dy) <= step for dx, dy in shifted), shifted)
     chain = _inspect(case, document, shapes["column"], [0, 3])

@@ -187,3 +187,32 @@ def recipe_cross_dissolve_runs_literally(case: NativeAcceptance) -> None:
 def recipe_iris_wipe_runs_literally(case: NativeAcceptance) -> None:
     """Run the iris wipe transition recipe as listed and qualify its checks."""
     run_recipe_literally(case, "iris-wipe-transition", _iris_inputs)
+
+
+@acceptance_case
+def recipe_step_results_await_visual_review(case: NativeAcceptance) -> None:
+    """Each step of a recipe that writes the document returns the server's visual_review marker
+    (status awaiting_visual_review, family recipe, preview_tool render.preview), declared in the
+    tool's output schema; a step that only reads returns none. A client of any kind can see
+    that the outcome has not been looked at before it reports success (W7CL-47)."""
+    recipe = case.success("fx.recipe.list", {"recipe_id": "light-wrap-composite"})["recipes"][0]
+    tools = {tool["name"]: tool for tool in case.capabilities()["tools"]}
+    run = _run_steps(case, recipe, recipe_inputs(recipe, _light_wrap_inputs(case)))
+    marker = {
+        "status": "awaiting_visual_review",
+        "family": "recipe",
+        "preview_tool": "render.preview",
+    }
+    marked = 0
+    for step in recipe["steps"]:
+        result = run.results[step["id"]]
+        tool = tools[step["tool"]]
+        if tool["effects"]["document"] != "writes":
+            case.assertNotIn("visual_review", result, step["id"])
+            continue
+        case.assertEqual(result["visual_review"], marker, step["id"])
+        declared = tool["outputSchema"]["oneOf"][0]["properties"]["visual_review"]
+        case.assertEqual(declared["properties"]["status"]["enum"], [marker["status"]])
+        marked += 1
+    case.assertGreater(marked, 0)
+    _close_worker(case)

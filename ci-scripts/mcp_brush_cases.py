@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_drawing_cases import _style
+from mcp_style_remap_cases import SPACE, _square, _usage_job
 from mcp_text_cases import _pixels
 from mcp_worker import Worker
 
@@ -779,3 +780,103 @@ def brush_stroke_range_draws_every_drawing_between(case: NativeAcceptance) -> No
     ]
     for args, code in refusals:
         case.handler_failure("brush.stroke.range", case.write_params(document, args), code)
+
+
+def _remove_unused_style(case: NativeAcceptance, document: str, level: str) -> tuple[int, int]:
+    """Remove a style nothing uses by a remap onto a kept one; returns (removed, kept)."""
+    removed = _style(case, document, level)
+    kept = case.mutate(
+        "palette.create_style",
+        document,
+        level_id=level,
+        name="Kept paint",
+        color={"r": 200, "g": 60, "b": 30, "a": 255},
+    )["style_id"]
+    request = {
+        "level_id": level,
+        "style_ids": [removed],
+        "to_style_id": kept,
+        "remove_sources": True,
+        "usage_job_id": _usage_job(case, document, level),
+    }
+    plan = case.mutate("palette.style.remap", document, **request, dry_run=True)
+    case.mutate(
+        "palette.style.remap",
+        document,
+        **request,
+        dry_run=False,
+        plan_digest=plan["plan_digest"],
+        accept_losses=plan["losses"],
+    )
+    return removed, kept
+
+
+def _refuses_removed_style(
+    case: NativeAcceptance, document: str, args: dict[str, Any], removed: int
+) -> None:
+    params = case.write_params(document, args)
+    error = case.handler_failure(stroke_tool(args), params, "unsupported_style")
+    case.assertEqual(error["details"]["reason"], "not_paged", error)
+    case.assertEqual(error["details"]["style_id"], removed, error)
+
+
+@acceptance_case
+def removed_style_is_not_attachable_to_a_vector_brush(case: NativeAcceptance) -> None:
+    """A style a remap removed keeps its palette slot but sits on no page, and a level that uses
+    it is refused at save (M46). The vector brush refuses it with `unsupported_style`, reason
+    `not_paged`, the drawing stays as it was, and a paged style still draws (W8-16)."""
+    document = case.create("Brush removed style")
+    level = vector_level(case, document)
+    removed, kept = _remove_unused_style(case, document, level)
+    before = inspect(case, document, level)["content_digest"]
+    brush = vector_brush(style_id=removed)
+    _refuses_removed_style(case, document, stroke_args(level, brush=brush), removed)
+    case.assertEqual(inspect(case, document, level)["content_digest"], before)
+    painted = stroke_args(level, brush=vector_brush(style_id=kept))
+    drawn = case.mutate("brush.stroke", document, **painted)
+    case.assertNotEqual(drawn["content_digest"], before)
+
+
+@acceptance_case
+def removed_style_is_not_attachable_to_a_toonz_raster_brush(case: NativeAcceptance) -> None:
+    """The Toonz raster brush refuses a removed (unpaged) style the same way (W8-16)."""
+    document = case.create("Brush removed raster style")
+    level = raster_level(case, document, "toonzRaster")
+    removed, kept = _remove_unused_style(case, document, level)
+    before = inspect(case, document, level)["content_digest"]
+    args = stroke_args(
+        level, brush=toonz_brush(removed), samples=raster_line(), pressure_input="none"
+    )
+    _refuses_removed_style(case, document, args, removed)
+    case.assertEqual(inspect(case, document, level)["content_digest"], before)
+    _raster_stroke(case, document, level, toonz_brush(kept))
+
+
+@acceptance_case
+def drawing_results_await_visual_review(case: NativeAcceptance) -> None:
+    """A drawing write that changes the drawing returns the server's visual_review marker, in the
+    brush and the vector family alike: status awaiting_visual_review, family drawing, and the
+    preview tool to look with. The tool's output schema declares the marker. A dry run, which
+    changes nothing, and a read of the drawing carry none (W7CL-47)."""
+    document = case.create("Drawing review")
+    level = vector_level(case, document)
+    marker = {
+        "status": "awaiting_visual_review",
+        "family": "drawing",
+        "preview_tool": "render.preview",
+    }
+    planned = preview(case, document, stroke_args(level))
+    case.assertNotIn("visual_review", planned)
+    stroked = case.mutate("brush.stroke", document, **stroke_args(level))
+    case.assertEqual(stroked["visual_review"], marker)
+    target = {"level_id": level, "drawing_id": DRAWING, **SPACE}
+    edited = case.mutate("vector.edit", document, **target, edits=[_square(0)])
+    case.assertEqual(edited["visual_review"], marker)
+    case.assertNotIn("visual_review", inspect(case, document, level))
+    tools = {tool["name"]: tool for tool in case.capabilities()["tools"]}
+    for name in ("brush.stroke", "brush.erase", "vector.edit", "vector.fill", "raster.fill"):
+        shape = tools[name]["outputSchema"]["oneOf"][0]["properties"]
+        case.assertEqual(
+            shape["visual_review"]["properties"]["family"]["enum"], ["drawing", "recipe"]
+        )
+        case.assertFalse(shape["visual_review"]["additionalProperties"], name)

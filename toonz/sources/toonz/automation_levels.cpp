@@ -105,7 +105,16 @@ std::unique_ptr<TXshSimpleLevel> prepareLevel(Context& context,
   level->setScene(document.scene.get());
   level->setType(type->second.first);
   level->setPath(newLevelPath(context, type->second.second), true);
-  if (paletted) level->setPalette(new TPalette());
+  if (paletted) {
+    // The editor's own new level: the project's default palette for its type,
+    // else the studio's, else a bare palette, named after the level (M15). A
+    // scene without a project has no default to load.
+    if (document.scene->getProject())
+      level->initializePalette();
+    else
+      level->setPalette(new TPalette());
+    requireAssetGrowth(*document.scene, automationLevelBytes(*level), 0, 1);
+  }
   return level;
 }
 

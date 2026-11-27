@@ -7,7 +7,9 @@
 #include "tpalette.h"
 #include "tsimplecolorstyles.h"
 #include "tstream.h"
+#include "tsystem.h"
 #include "tundo.h"
+#include "toonz/toonzscene.h"
 #include "toonz/txshlevel.h"
 #include "toonz/txshsimplelevel.h"
 
@@ -252,6 +254,44 @@ void checkPrivateHistory(Session& session, const QString& level) {
           "Colour model commands leave no worker undo steps");
 }
 
+// M15: a new level takes the palette the project keeps for its type, as the
+// editor's own new level does, and the palette carries the level's name. A
+// project palette for vector levels does not touch a Toonz raster level.
+void checkProjectDefaultPalette(Session& session, const QString& document) {
+  ToonzScene* scene      = session.context().document(document).scene.get();
+  const TFilePath folder = scene->decodeFilePath(TFilePath("+palettes"));
+  TSystem::mkDir(folder);
+  const TFilePath file = folder + "Toonz_Vector_Palette.tpl";
+  TPaletteP project(new TPalette());
+  const int skin =
+      project->addStyle(new TSolidColorStyle(TPixel32(200, 150, 120)));
+  project->getPage(0)->addStyle(skin);
+  project->getStyle(skin)->setName(L"Skin");
+  {
+    TOStream os(file);
+    os << project.getPointer();
+  }
+  const QString vector =
+      session.write("level.create", {{"name", "Painted"}, {"format", "vector"}})
+          .value("level_id")
+          .toString();
+  const QString raster = session
+                             .write("level.create", {{"name", "Painted raster"},
+                                                     {"format", "toonzRaster"}})
+                             .value("level_id")
+                             .toString();
+  TSystem::deleteFile(file);
+  TPalette* drawn = levelPalette(session.context(), document, vector);
+  require(
+      drawn->getStyleCount() == 3 && drawn->getStyle(2)->getName() == L"Skin",
+      "A new vector level did not take the project's default palette");
+  require(drawn->getPaletteName() == L"Painted",
+          "A new level's palette is not named after the level");
+  require(
+      levelPalette(session.context(), document, raster)->getStyleCount() == 2,
+      "A vector project palette reached a Toonz raster level");
+}
+
 }  // namespace
 
 void runAutomationPaletteLinksTests(Context& context) {
@@ -280,6 +320,7 @@ void runAutomationPaletteLinksTests(Context& context) {
           .toString();
   checkPrivateHistory(session, vector);
   checkAnimatedLink(session, document, level);
+  checkProjectDefaultPalette(session, document);
   context.removeDocument(document);
 }
 

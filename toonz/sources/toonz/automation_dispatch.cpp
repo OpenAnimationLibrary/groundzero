@@ -1063,6 +1063,11 @@ QJsonObject Dispatcher::applyWrite(const Entry& entry, const QString& method,
     }
     if (mutatesDocument)
       recordFxGraphStep(m_context, resultId, method, params, advanced, &result);
+    if (advanced && !params.value("dry_run").toBool()) {
+      const QString family = visualReviewFamily(method);
+      if (!family.isEmpty())
+        result.insert("visual_review", visualReviewMarker(family));
+    }
     result.insert("operation_id", params.value("operation_id"));
     return result;
   } catch (const Error& error) {

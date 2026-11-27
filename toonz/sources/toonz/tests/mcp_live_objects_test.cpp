@@ -619,6 +619,15 @@ void faultedPivotIsRestored() {
                                        fixture.edit.tool, fixture.edit.live);
 }
 
+// W8-13: a step after the native change of a live pegbar create fails before
+// its entry exists: the pegbar is removed again and no entry is added.
+void faultedCreateIsRestored() {
+  fresh();
+  Fixture fixture(caseIndex("objects-create"));
+  LiveSheetTest::faultedEditIsRestored(fixture.session, "objects",
+                                       fixture.edit.tool, fixture.edit.live);
+}
+
 void writeProbes() {
   QSaveFile file(QDir::current().filePath("mcp-live/objects-probes.json"));
   const QByteArray bytes =
@@ -648,6 +657,7 @@ void runNativeLiveObjectsTests() {
   preferenceIndependent();
   faultedDeleteIsOneUndoableEntry();
   faultedPivotIsRestored();
+  faultedCreateIsRestored();
   sceneSwitch();
   writeProbes();
   std::cout << "mcp-live-objects-native: PASS" << std::endl;

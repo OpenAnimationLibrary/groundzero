@@ -384,10 +384,14 @@ SheetOutcome applyCreate(SceneState& state, const QJsonObject& params) {
   TStageObject* created    = nullptr;
   const QJsonObject history =
       commitUndo(state, label(params, "Create camera"), [&]() {
-        created = applyCameraCreate(stage, plan);
-        return std::unique_ptr<LiveUndo>(new LiveStageObjectInsertUndo(
-            "camera", "Create camera", sceneOf(state), sheet, CameraSignals,
-            created));
+        std::unique_ptr<LiveUndo> undo;
+        changeOrRestoreCreated(state, undo, [&]() {
+          created = applyCameraCreate(stage, plan);
+          undo.reset(new LiveStageObjectInsertUndo("camera", "Create camera",
+                                                   sceneOf(state), sheet,
+                                                   CameraSignals, created));
+        });
+        return undo;
       });
   requirePlanned(created->getName() == plan.name.toStdString() &&
                  sameValues(*created->getCamera(), plan.values));
@@ -446,10 +450,14 @@ SheetOutcome applyDuplicate(SceneState& state, const QJsonObject& params) {
   TStageObject* copy       = nullptr;
   const QJsonObject history =
       commitUndo(state, label(params, "Duplicate camera"), [&]() {
-        copy = applyCameraDuplicate(stage, plan);
-        return std::unique_ptr<LiveUndo>(new LiveStageObjectInsertUndo(
-            "camera", "Duplicate camera", sceneOf(state), sheet, CameraSignals,
-            copy));
+        std::unique_ptr<LiveUndo> undo;
+        changeOrRestoreCreated(state, undo, [&]() {
+          copy = applyCameraDuplicate(stage, plan);
+          undo.reset(new LiveStageObjectInsertUndo("camera", "Duplicate camera",
+                                                   sceneOf(state), sheet,
+                                                   CameraSignals, copy));
+        });
+        return undo;
       });
   requirePlanned(copy->getName() == plan.name.toStdString() &&
                  copy->getCamera()->getRes() ==

@@ -8,6 +8,8 @@
 #include "tnotanimatableparam.h"
 #include "tparamcontainer.h"
 #include "tparamset.h"
+#include "tstroke.h"
+#include "tvectorimage.h"
 #include "toonz/stage.h"
 #include "toonz/tdeformerstack.h"
 #include "toonz/toonzscene.h"
@@ -19,6 +21,8 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace GroundzeroAutomation {
 namespace {
@@ -288,18 +292,50 @@ void weightGridIsInStageUnits(Context& context, Document& document) {
   text->setValue(stored);
 }
 
+// W8-21: a baked point is stored on the PLI grid of 1/16384 unit, the grid the
+// writer uses, not on the 1/128 region grid: 0.3 stays within half a step of
+// 0.3, and a point already on the grid is not moved.
+void bakedPointsRoundToTheStoredGrid() {
+  const std::vector<TThickPoint> points{{0.3, 0.7, 1},
+                                        {1.1, -0.2, 1},
+                                        {2.5, 1.9, 1},
+                                        {3.7, -0.4, 1},
+                                        {4.9, 2.2, 1}};
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(new TStroke(points));
+  roundToStoredGrid(*image);
+  const TStroke* stroke = image->getStroke(0);
+  require(stroke->getControlPointCount() == int(points.size()),
+          "Rounding changed the control point count");
+  for (int index = 0; index < int(points.size()); ++index) {
+    const TThickPoint point                = stroke->getControlPoint(index);
+    const std::pair<double, double> axes[] = {{point.x, points[index].x},
+                                              {point.y, points[index].y}};
+    for (const auto& [value, original] : axes) {
+      require(std::abs(value * StoredPliPrecision -
+                       std::round(value * StoredPliPrecision)) < 1e-6,
+              "A rounded point is not on the PLI grid");
+      require(std::abs(value - original) <= 0.5 / StoredPliPrecision + 1e-12,
+              "A point moved by more than half a grid step");
+    }
+  }
+  require(stroke->getControlPoint(2).x == 2.5, "A point on the grid was moved");
+}
+
 }  // namespace
 
 void runAutomationDeformerTests(Context& context) {
   descriptorsAreAdmitted();
   inactiveLayerTypesKeepDefaults();
   weightPaintingsArePrivate();
+  bakedPointsRoundToTheStoredGrid();
   Document& document = context.addDocument(std::make_unique<ToonzScene>());
   privateParametersAreNotPublic(context, document);
   weightGridIsInStageUnits(context, document);
   context.removeDocument(document.id);
   std::cout << "automation-deformer-test: profile descriptors, inactive layer "
-               "types, private weight paintings and stage-unit grids PASS\n";
+               "types, private weight paintings, the stored grid and "
+               "stage-unit grids PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

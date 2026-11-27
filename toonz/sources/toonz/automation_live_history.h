@@ -118,10 +118,19 @@ QJsonObject commitUndo(SceneState& state, const CommitLabel& label,
 // partially_applied and writes stay on), and when false the inverse itself
 // threw: the partial change stays, with no entry, as the commit reports it.
 // Any other exception becomes native_error. An undo built from the object the
-// change creates cannot be prepared: such an apply changes the scene in its
-// last step and checks the result after the commit.
+// change creates cannot be prepared first: changeOrRestoreCreated below is for
+// those.
 void changeOrRestore(SceneState& state, const LiveUndo& undo,
                      const std::function<void()>& change);
+// The same for an edit that creates what its undo captures (a column, a
+// camera, a pegbar, a duplicate): `change` makes the change and sets `undo`
+// as soon as the created object exists, before any check of the result.
+// A throw after that restores the scene by the undo's inverse and reports
+// details.restored as above; a throw before it leaves the partial change,
+// with `restored` false, as an edit without an undo did before.
+void changeOrRestoreCreated(SceneState& state,
+                            const std::unique_ptr<LiveUndo>& undo,
+                            const std::function<void()>& change);
 
 // Shape (b): the core opens one native block, runs `run` (editor commands that
 // add their own undos), adds a LiveMark as the block's last child only when the

@@ -20,6 +20,7 @@
 #include <vector>
 
 class TDoubleParam;
+class TFx;
 class TStageObject;
 class TXsheet;
 class ToonzScene;
@@ -177,6 +178,11 @@ struct ExpressionDependent final {
 // `object`; one per curve.
 std::vector<ExpressionDependent> expressionDependents(TXsheet& sheet,
                                                       TStageObject* object);
+
+// Refuses with has_dependents (reason expression_references) when the
+// expression of a stage curve of `document` names the effect by its id: the
+// reference would no longer resolve.
+void requireNoExpressionFxReferences(Document& document, TFx* fx);
 
 QJsonArray expressionOperations();
 // expression.bake and expression.rebind (automation_expression_edits.cpp).

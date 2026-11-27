@@ -1721,26 +1721,30 @@ QJsonObject receiptSchema() {
                {"handles_expired", QJsonObject{{"type", "boolean"}}}}}};
 }
 
-QJsonObject withReceipt(QJsonObject success) {
+QJsonObject withProperty(QJsonObject success, const QString& name,
+                         const QJsonObject& property) {
   if (success.contains("oneOf")) {
     QJsonArray alternatives;
     for (const QJsonValue& alternative : success.value("oneOf").toArray())
-      alternatives.append(withReceipt(alternative.toObject()));
+      alternatives.append(withProperty(alternative.toObject(), name, property));
     success.insert("oneOf", alternatives);
     return success;
   }
   if (!success.value("properties").isObject()) return success;
   QJsonObject properties = success.value("properties").toObject();
-  properties.insert("receipt", receiptSchema());
+  properties.insert(name, property);
   success.insert("properties", properties);
   return success;
 }
 
-QJsonObject receiptOutputSchema(QJsonObject descriptor) {
+// The descriptor whose success shape (the first alternative of its
+// outputSchema) also admits the property.
+QJsonObject withSuccessProperty(QJsonObject descriptor, const QString& name,
+                                const QJsonObject& property) {
   QJsonObject schema = descriptor.value("outputSchema").toObject();
   QJsonArray shapes  = schema.value("oneOf").toArray();
   if (shapes.isEmpty()) return descriptor;
-  shapes.replace(0, withReceipt(shapes.at(0).toObject()));
+  shapes.replace(0, withProperty(shapes.at(0).toObject(), name, property));
   schema.insert("oneOf", shapes);
   descriptor.insert("outputSchema", schema);
   return descriptor;
@@ -1750,9 +1754,13 @@ QJsonObject receiptOutputSchema(QJsonObject descriptor) {
 
 QJsonObject declaredTool(QJsonObject descriptor, const ToolEffects& effects,
                          const QStringList& errors) {
-  if (isWrite(effects) && descriptor.contains("outputSchema"))
-    descriptor = receiptOutputSchema(descriptor);
   const QString name = descriptor.value("name").toString();
+  if (isWrite(effects) && descriptor.contains("outputSchema")) {
+    descriptor = withSuccessProperty(descriptor, "receipt", receiptSchema());
+    if (!visualReviewFamily(name).isEmpty())
+      descriptor = withSuccessProperty(descriptor, "visual_review",
+                                       visualReviewSchema());
+  }
   const QJsonObject inputs =
       descriptor.value("inputSchema").toObject().value("properties").toObject();
   requireConsistent(name, effects, descriptor);
@@ -1796,6 +1804,92 @@ QJsonObject declaredTool(const QJsonObject& descriptor) {
 QStringList declaredToolNames() { return declarations().keys(); }
 
 QStringList outputSchemaNames() { return successSchemas().keys(); }
+
+namespace {
+
+// The tools that draw: what the brush, vector, raster, deformer bake and
+// in-between writes change is a picture.
+const QSet<QString>& drawingTools() {
+  static const QSet<QString> tools{"brush.stroke",
+                                   "brush.stroke.range",
+                                   "brush.stroke.raster",
+                                   "brush.erase",
+                                   "brush.erase.raster",
+                                   "vector.edit",
+                                   "vector.fill",
+                                   "vector.shape.add",
+                                   "vector.stroke.edit",
+                                   "vector.strokes.copy",
+                                   "vector.text.create",
+                                   "vector.transform",
+                                   "vector.group.create",
+                                   "vector.group.remove",
+                                   "vector.order.move",
+                                   "vector.region.isolate_style",
+                                   "vector.role.set",
+                                   "vector.opacity.set",
+                                   "vector.opacity.profile.set",
+                                   "raster.area.clear",
+                                   "raster.area.copy",
+                                   "raster.fill",
+                                   "deformer.bake",
+                                   "inbetween.generate",
+                                   "drawing.merge"};
+  return tools;
+}
+
+// The tools the fx recipes' steps write with (fx.recipe.list): a recipe's
+// outcome is an effect graph, a motion or a rig, which only a preview shows.
+// automation_fx_finishing_test requires every writing step tool to be here.
+const QSet<QString>& recipeTools() {
+  static const QSet<QString> tools{"fx.create",
+                                   "fx.connect",
+                                   "fx.parameter.set",
+                                   "fx.parameter.set_key",
+                                   "fx.seexpr.apply",
+                                   "animation.set_keys",
+                                   "animation.insert_breakdown",
+                                   "animation.set_cycle",
+                                   "object.create",
+                                   "object.parent",
+                                   "object.pivot.set",
+                                   "offset_layer.create",
+                                   "level.import",
+                                   "column.create",
+                                   "column.expose"};
+  return tools;
+}
+
+}  // namespace
+
+QString visualReviewFamily(const QString& tool) {
+  if (drawingTools().contains(tool)) return "drawing";
+  if (recipeTools().contains(tool)) return "recipe";
+  return {};
+}
+
+QJsonObject visualReviewMarker(const QString& family) {
+  return {{"status", "awaiting_visual_review"},
+          {"family", family},
+          {"preview_tool", "render.preview"}};
+}
+
+QJsonObject visualReviewSchema() {
+  return {
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"required", QJsonArray{"status", "family", "preview_tool"}},
+      {"properties",
+       QJsonObject{
+           {"status",
+            QJsonObject{{"type", "string"},
+                        {"enum", QJsonArray{"awaiting_visual_review"}}}},
+           {"family", QJsonObject{{"type", "string"},
+                                  {"enum", QJsonArray{"drawing", "recipe"}}}},
+           {"preview_tool",
+            QJsonObject{{"type", "string"},
+                        {"enum", QJsonArray{"render.preview"}}}}}}};
+}
 
 bool changesFxGraph(const QString& tool) {
   const auto found = declarations().constFind(tool);

@@ -138,17 +138,17 @@ void requireUnlocked(Document& document, const std::vector<TFx*>& nodes) {
   for (TFx* fx : nodes) automationRequireColumnEditable(document, fx);
 }
 
-// One more than every id stored in any stack: the native counter is rebuilt
-// at load from terminal and internal effects only, so it can be too low.
+// The id of a new group, taken from the schematic's own counter as the editor
+// does, so it keeps rising after an ungroup. The counter is rebuilt at load
+// from terminal and internal effects only, so it can be too low: it is raised
+// past every id stored in any stack, which the editor does not do (M15).
 int nextGroupId(Document& document) {
   const std::set<int> used = groupIdsInUse(document);
-  return used.empty() ? 1 : std::max(*used.rbegin(), 0) + 1;
-}
-
-void raiseGroupCounter(Document& document, int id) {
-  FxDag* graph = graphOf(document);
-  for (int guard = 0; guard < id + 1; ++guard)
-    if (graph->getNewGroupId() >= id) return;
+  const int above          = used.empty() ? 1 : std::max(*used.rbegin(), 0) + 1;
+  FxDag* graph             = graphOf(document);
+  int id                   = graph->getNewGroupId();
+  while (id < above) id = graph->getNewGroupId();
+  return id;
 }
 
 // Inserts the group as the outermost one and leaves every group closed, the
@@ -198,14 +198,15 @@ QJsonValue createGroup(Context& context, Document& document,
   requireClosedSelection(document, members);
   requireGroupCapacity(document, members);
   requireUnlocked(document, members);
+  const QString given =
+      params.contains("name") ? automationFxName(params) : QString();
   const int id            = nextGroupId(document);
   const std::wstring name = params.contains("name")
-                                ? automationFxName(params).toStdWString()
+                                ? given.toStdWString()
                                 : L"Group " + std::to_wstring(id);
   context.markMutationStarted();
   for (TFx* fx : members)
     for (TFx* carrier : carriers(fx)) pushGroup(carrier, id, name);
-  raiseGroupCounter(document, id);
   for (TFx* fx : members)
     if (stackOf(fx).isEmpty() || stackOf(fx).last() != id)
       throw Error("NATIVE_FAILURE", "Native grouping did not take effect.");

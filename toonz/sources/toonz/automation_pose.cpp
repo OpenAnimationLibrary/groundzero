@@ -181,6 +181,44 @@ bool sameEntries(const Entries& left, const Entries& right) {
   return true;
 }
 
+// A pose stores offsets from the base value of each entry it names, so a base
+// that changes or drops one of those values would give the pose another
+// meaning. Like any call whose basis moved since the caller read it, it is
+// refused with revision_conflict, naming the poses it would break (W7CL-65).
+// Base values no pose names, and new objects, may change freely.
+void requireBaseKeepsPoses(Document& document, const PoseLibrary& library,
+                           const Entries& next) {
+  std::map<std::pair<TStageObjectId, std::string>, double> before, after;
+  for (const Entry& entry : library.getBase())
+    before[{entry.m_objectId, entry.m_channel}] = entry.m_value;
+  for (const Entry& entry : next)
+    after[{entry.m_objectId, entry.m_channel}] = entry.m_value;
+  QJsonArray stale;
+  for (int index = 0; index < library.getPoseCount(); ++index) {
+    const auto& pose = library.getPose(index);
+    for (const Entry& entry : pose.m_entries) {
+      const auto key   = std::make_pair(entry.m_objectId, entry.m_channel);
+      const auto was   = before.find(key);
+      const auto found = after.find(key);
+      if (was == before.end()) continue;
+      if (found != after.end() &&
+          std::abs(found->second - was->second) <= NoChange)
+        continue;
+      stale.append(poseId(document, pose.m_name));
+      break;
+    }
+  }
+  if (stale.isEmpty()) return;
+  throw Error("revision_conflict",
+              "Stored poses are offsets from the current base pose, and this "
+              "base would change or drop a value they name; delete or update "
+              "those poses first.",
+              {{"reason", "base_changed"},
+               {"poses", stale},
+               {"document_id", document.id},
+               {"revision", document.revisionText()}});
+}
+
 QJsonValue setBase(Context& context, const QJsonObject& params) {
   auto& document = automationRigDocument(context, params);
   auto& scene    = *document.scene;
@@ -191,6 +229,7 @@ QJsonValue setBase(Context& context, const QJsonObject& params) {
                              params.value("frame").toInt(), values);
   for (const Entry& entry : values) requireEntry(scene, entry);
   PoseLibrary& library = libraryOf(scene);
+  requireBaseKeepsPoses(document, library, values);
   if (entryCount(library) - int(library.getBase().size()) + int(values.size()) >
       MaxEntries)
     throw Error("resource_limit",

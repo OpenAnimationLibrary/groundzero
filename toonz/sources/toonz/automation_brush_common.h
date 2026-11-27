@@ -62,6 +62,11 @@ void preflightPoints(const BrushEngine::Gesture& gesture, double step,
 std::vector<TPointD> parsePolygon(const QJsonArray& values);
 /// 0 for null (every style), else a style of `palette`.
 int selectiveStyle(const QJsonValue& value, TPalette* palette);
+/// Refuse a style a brush stroke would draw with when it is not on a palette
+/// page: a removed style keeps its slot but is unpaged, and a level that uses
+/// it is refused at save (M46, W8-16). Selective erasing may still name such a
+/// style, which is how a stroke that already carries it is cleaned up.
+void requirePagedStyle(TPalette* palette, int styleId);
 
 /// What a raster engine changed: the bounding rectangle of the pixels that
 /// differ, their count, and whether the savebox moved.

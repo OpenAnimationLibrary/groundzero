@@ -321,15 +321,19 @@ SheetOutcome createColumn(SceneState& state, const QJsonObject& params) {
   QJsonObject reset;
   const QJsonObject history =
       commitUndo(state, label(params, "Column Create"), [&]() {
-        reset   = withEditorContext(state, [&](const EditorContext&) {
-          insertAutomationColumn(*sheet, index, name);
-          return columnsInserted(index, count);
+        std::unique_ptr<LiveUndo> undo;
+        changeOrRestoreCreated(state, undo, [&]() {
+          reset   = withEditorContext(state, [&](const EditorContext&) {
+            insertAutomationColumn(*sheet, index, name);
+            return columnsInserted(index, count);
+          });
+          created = sheet->getColumn(index);
+          if (sheet->getColumnCount() != count + 1)
+            throw Error("native_error", "The native column was not inserted.");
+          undo.reset(new LiveColumnInsertUndo(sceneOf(state), sheet, index,
+                                              "Column Create", ColumnSignals));
         });
-        created = sheet->getColumn(index);
-        if (sheet->getColumnCount() != count + 1)
-          throw Error("native_error", "The native column was not inserted.");
-        return std::unique_ptr<LiveUndo>(new LiveColumnInsertUndo(
-            sceneOf(state), sheet, index, "Column Create", ColumnSignals));
+        return undo;
       });
   notifySheet(sceneOf(state), sheet, ColumnSignals);
   ScopeCheck::verifyAfter(state, structureScope());
@@ -380,14 +384,17 @@ SheetOutcome moveColumns(SceneState& state, const QJsonObject& params) {
   };
   if (moved.empty()) return {unchangedHistory(state), fields};
   QJsonObject reset;
+  auto undo = std::make_unique<LiveColumnOrderUndo>(sceneOf(state), sheet,
+                                                    before, after);
   const QJsonObject history =
       commitUndo(state, label(params, "Column Move"), [&]() {
-        reset = withEditorContext(state, [&](const EditorContext&) {
-          applyColumnOrder(*sheet, after);
-          return columnsReordered(before, after);
+        changeOrRestore(state, *undo, [&]() {
+          reset = withEditorContext(state, [&](const EditorContext&) {
+            applyColumnOrder(*sheet, after);
+            return columnsReordered(before, after);
+          });
         });
-        return std::unique_ptr<LiveUndo>(
-            new LiveColumnOrderUndo(sceneOf(state), sheet, before, after));
+        return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   notifySheet(sceneOf(state), sheet, ColumnSignals);
   ScopeCheck::verifyAfter(state, structureScope());
@@ -649,15 +656,23 @@ SheetOutcome duplicateColumn(SceneState& state, const QJsonObject& params) {
   QJsonObject reset;
   const QJsonObject history =
       commitUndo(state, label(params, "Column Duplicate"), [&]() {
-        reset = withEditorContext(state, [&](const EditorContext&) {
-          copy = duplicateAutomationColumn(*sheet, from, index, options);
-          return columnsInserted(index, count);
+        std::unique_ptr<LiveUndo> undo;
+        changeOrRestoreCreated(state, undo, [&]() {
+          reset = withEditorContext(state, [&](const EditorContext&) {
+            copy = duplicateAutomationColumn(*sheet, from, index, options);
+            return columnsInserted(index, count);
+          });
+          if (sheet->getColumn(index) != copy.column)
+            throw Error("native_error",
+                        "The duplicated column differs from its source.");
+          auto inserted = std::make_unique<LiveColumnInsertUndo>(
+              sceneOf(state), sheet, index, "Column Duplicate", signals_);
+          for (const auto& clone : copy.clones)
+            inserted->addClone(clone.second);
+          undo = std::move(inserted);
+          verifyCopy(*sheet, copy, index, source);
         });
-        verifyCopy(*sheet, copy, index, source);
-        auto undo = std::make_unique<LiveColumnInsertUndo>(
-            sceneOf(state), sheet, index, "Column Duplicate", signals_);
-        for (const auto& clone : copy.clones) undo->addClone(clone.second);
-        return std::unique_ptr<LiveUndo>(std::move(undo));
+        return undo;
       });
   notifySheet(sceneOf(state), sheet, signals_);
   const TXshColumnP created(copy.column), kept(source);

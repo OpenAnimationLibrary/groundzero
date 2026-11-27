@@ -658,6 +658,46 @@ void faultedPatchIsOneUndoableEntry(Session& session) {
   Live::resetMutationStarted(session.state());
 }
 
+// W8-13: a step after the native change of a live raster patch fails before
+// its entry exists: the drawing is restored, no entry is added, the mutation
+// is not marked started, and the same patch then adds one entry.
+void faultedPatchIsRestored(Session& session) {
+  const QString before = digestOf(level(paintName));
+  const int index      = history()->getCurrentHistoryIndex();
+  const int count      = history()->getHistoryCount();
+  const QJsonObject params =
+      session.request(session.inspect(), patchInput(250));
+  Live::validateParams("live.raster.patch", params);
+  Live::resetMutationStarted(session.state());
+  Live::setLiveCommitFault("drawing", Live::LiveFaultStage::BeforeEntry);
+  QString code;
+  QJsonObject details;
+  try {
+    Live::runDomainTool(session.state(), "live.raster.patch", params);
+  } catch (const Error& error) {
+    code    = error.code;
+    details = error.details;
+  }
+  Live::setLiveCommitFault({});
+  const QJsonObject added = details.value("history").toObject();
+  require(code == "native_error" && details.value("restored").toBool() &&
+              added.value("entries_added") == 0 &&
+              !Live::mutationStarted(session.state()),
+          "A failure before the patch's entry was not reported as a restored "
+          "edit");
+  require(digestOf(level(paintName)) == before &&
+              history()->getCurrentHistoryIndex() == index &&
+              history()->getHistoryCount() == count,
+          "A failure before the patch's entry left the change or moved the "
+          "history");
+  session.write("live.raster.patch", patchInput(250));
+  require(history()->getCurrentHistoryIndex() == index + 1 &&
+              digestOf(level(paintName)) != before,
+          "The patch did not add one entry once the fault was gone");
+  require(history()->undo() && digestOf(level(paintName)) == before,
+          "One Undo did not restore the drawing after the restored patch");
+}
+
 // DRW-09 #4: a locked palette and a linked style are refused; an animated
 // style needs its keyframe and keeps its other keys; undo and redo exact.
 void paletteHandling(Session& session) {
@@ -910,6 +950,7 @@ void runNativeLiveDrawingTests(const QString& folder) {
         [&] { nestedContextAndSelection(session); });
   named("refusals", [&] { refusals(session); });
   named("faultedPatch", [&] { faultedPatchIsOneUndoableEntry(session); });
+  named("faultedPatchRestored", [&] { faultedPatchIsRestored(session); });
   named("privateContextKeepsProject",
         [&] { privateContextKeepsProject(session); });
   writeJson(folder + "/drawing-probes.json", probes);

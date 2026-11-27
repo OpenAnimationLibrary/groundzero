@@ -12,9 +12,13 @@
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
 #include "texpression.h"
+#include "tfx.h"
 #include "tgrammar.h"
+#include "tparamcontainer.h"
 #include "tparser.h"
 #include "ttokenizer.h"
+#include "toonz/fxdag.h"
+#include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
@@ -58,6 +62,16 @@ Error caught(const std::function<void()>& action) {
   throw std::runtime_error("An expression request was not refused");
 }
 
+// The refusal the action raises, or null when it succeeds.
+std::unique_ptr<Error> caught_or_null(const std::function<void()>& action) {
+  try {
+    action();
+  } catch (const Error& error) {
+    return std::make_unique<Error>(error);
+  }
+  return nullptr;
+}
+
 // ---- scan -----------------------------------------------------------------
 
 void scanAdmitsTheProfile() {
@@ -76,7 +90,12 @@ void scanAdmitsTheProfile() {
                       {"cycle(3)", 0},
                       {"f > 10 ? 1 : f < 2 ? -1 : 0", 0},
                       {"not (f == 3) and r != 1 || !t", 0},
-                      {"1.5e3 + .5 + 3. + 2E-2", 0}};
+                      {"1.5e3 + .5 + 3. + 2E-2", 0},
+                      {"col1.cell", 1},
+                      {"COL2.Sc + col1.cell(f - 1)", 2},
+                      {"fx.blur01.value", 1},
+                      {"1 + fx.Glow01.color.r(f - 1) * 2", 1},
+                      {"fx . a . b + fx.c.d", 2}};
   for (const Row& row : rows) {
     const ExpressionScan scan = scanExpression(row.text);
     require(scan.admitted(), std::string("Refused an admitted text: ") +
@@ -97,6 +116,26 @@ void scanAdmitsTheProfile() {
           "cycle() divisors were not recorded");
   require(scanExpression("f").usesFrame && !scanExpression("2").usesFrame,
           "Frame use was not recorded");
+  // A drawing number depends on where the sheet puts the drawing.
+  const ExpressionScan cell = scanExpression("col2.cell");
+  require(
+      cell.usesFrame && cell.references.size() == 1 &&
+          cell.references[0].object == ExpressionReference::Object::Column &&
+          cell.references[0].index == 1 &&
+          cell.references[0].channel == "cell" &&
+          !cell.references[0].readsStageCurve(),
+      "A drawing number was read wrongly");
+  const ExpressionScan fx = scanExpression("1 + FX.Glow01.Color.r(f - 1)");
+  require(!fx.usesFrame && fx.references.size() == 1 &&
+              fx.references[0].object == ExpressionReference::Object::Fx &&
+              fx.references[0].fxId == "Glow01" &&
+              fx.references[0].parameter == "Color" &&
+              fx.references[0].leaf == "r" && fx.references[0].frameArgument &&
+              fx.references[0].channel == "fx_parameter" &&
+              fx.references[0].position == 4 && fx.references[0].length == 11 &&
+              fx.references[0].nativeToken() == "fx.Glow01" &&
+              !fx.references[0].readsStageCurve(),
+          "An effect reference was read wrongly");
 }
 
 void scanRefusesWithReasons() {
@@ -121,9 +160,14 @@ void scanRefusesWithReasons() {
       {"peg1.zdepth", "unsupported_reference", "no_worker_measure"},
       {"cam1.focus", "unsupported_reference", "outside_profile"},
       {"col1.volume", "unsupported_reference", "outside_profile"},
-      {"col1.cell", "unsupported_reference", "cell_row_convention"},
+      {"col1.CELL", "parse_error", "unknown_channel"},
+      {"col1.cel", "parse_error", "unknown_channel"},
+      {"peg1.cell", "parse_error", "unknown_channel"},
       {"col123456.rot", "unsupported_reference", "index_out_of_range"},
-      {"fx.blur1.value", "unsupported_reference", "fx_reference"},
+      {"fx", "parse_error", "syntax"},
+      {"fx.a", "parse_error", "syntax"},
+      {"fx.a.", "parse_error", "incomplete_reference"},
+      {"fx.a.b.c.d", "parse_error", "trailing_tokens"},
       {"vertex(1, \"a\").ang", "parse_error", "string_literal"},
       {"vertex(1, 2).ang", "unsupported_reference", "plastic_vertex"},
       {"seexpr1:1", "unsupported_reference", "seexpr"},
@@ -343,22 +387,16 @@ void scanAgreesWithTheNativeParser() {
             << " of " << mutated << " mutated texts admitted; all agree\n";
 }
 
-// P-21: constructs the scan refuses by name: trailing tokens and fx
-// references to non-double parameters, which the native parser now refuses as
-// well (W6E-3, W6E-4), and a zero pulse length, which it accepts.
+// P-21: constructs the scan refuses by name: trailing tokens, which the
+// native parser now refuses as well (W6E-3), and a zero pulse length, which it
+// accepts. An effect reference is read by its shape only: the sheet's checker
+// refuses one that names no effect or no curve (W6E-4), as graphAdmitsCell
+// AndFxReferences checks.
 void scanRefusesWhatTheNativeParserMishandles() {
   const Sheet sheet;
-  const char* const texts[] = {"1 2",
-                               "1)",
-                               "(1))",
-                               "sin(1) cos(2)",
-                               "peg1.rot 3",
-                               "pulse(f;5,0)",
-                               "pulse(5,0)",
-                               "bump(f; 2, 0)",
-                               "fx.Glow1.color",
-                               "1+fx.a.b",
-                               "fx.a.b+1"};
+  const char* const texts[] = {"1 2",           "1)",           "(1))",
+                               "sin(1) cos(2)", "peg1.rot 3",   "pulse(f;5,0)",
+                               "pulse(5,0)",    "bump(f; 2, 0)"};
   for (const char* text : texts) {
     require(!scanExpression(text).admitted(),
             std::string("The scan admitted ") + text);
@@ -542,6 +580,99 @@ void graphRefusesCyclesDepthAndCost() {
   require(deep.details.value("cause") == "resource_limit" &&
               deep.details.value("reason") == "depth",
           "A chain deeper than 8 was admitted");
+}
+
+Error refusedWrite(Document& document, TStageObject* object, int channel,
+                   const TDoubleParam& curve) {
+  return caught(
+      [&]() { requireExpressionWrite(document, object, channel, curve); });
+}
+
+// SA-7 (W8): a drawing number reads a column that exists, an effect reference
+// names an effect and a curve the sheet's own checker resolves, and a
+// similar-shape key may call cycle() on a length once it records its unit.
+void graphAdmitsCellAndFxReferences() {
+  Document document(std::make_unique<ToonzScene>());
+  TXsheet& sheet = *document.scene->getXsheet();
+  insertAutomationColumn(sheet, 0, "C0");
+  TStageObject* follower = peg(document, 0);
+  TDoubleParam* rotation = follower->getParam(TStageObject::T_Angle);
+  const auto admitted    = [&](const std::string& text) {
+    drive(follower, text);
+    require(!caught_or_null([&]() {
+      requireExpressionWrite(document, follower, TStageObject::T_Angle,
+                             *rotation);
+    }),
+            "A text was refused: " + text);
+  };
+  admitted("col1.cell + 1");
+  admitted("col1.cell(f - 1) * 2");
+  validateAutomationExpressions(*document.scene);
+  drive(follower, "col9.cell");
+  const Error missingColumn =
+      refusedWrite(document, follower, TStageObject::T_Angle, *rotation);
+  require(missingColumn.code == "unsupported_reference" &&
+              missingColumn.details.value("reason") == "missing_object",
+          "A drawing number of a missing column was admitted");
+
+  TFxP blur = TFx::create("STD_blurFx");
+  require(blur.getPointer() != nullptr, "The blur effect is not registered");
+  sheet.getFxDag()->assignUniqueId(blur.getPointer());
+  sheet.getFxDag()->getInternalFxs()->addFx(blur.getPointer());
+  // A parameter is found by its translated name, which a test does not load;
+  // a label names it as it names plugin parameters.
+  blur->getParams()->getParamVar("value")->getParam()->setUILabel("value");
+  const std::string id = QString::fromStdWString(blur->getFxId()).toStdString();
+  admitted("fx." + id + ".value * 2 + fx." + id + ".value(f - 1)");
+  validateAutomationExpressions(*document.scene);
+  drive(follower, "fx.nosuchfx01.value");
+  const Error missingFx =
+      refusedWrite(document, follower, TStageObject::T_Angle, *rotation);
+  drive(follower, "fx." + id + ".nosuchparameter");
+  const Error missingParameter =
+      refusedWrite(document, follower, TStageObject::T_Angle, *rotation);
+  require(missingFx.code == "unsupported_reference" &&
+              missingFx.details.value("reason") == "fx_reference" &&
+              missingParameter.code == "unsupported_reference" &&
+              missingParameter.details.value("reason") == "fx_reference",
+          "An effect reference that names no curve was admitted");
+  drive(follower, "fx." + id + ".value + 1");
+  const Error dependents = caught(
+      [&]() { requireNoExpressionFxReferences(document, blur.getPointer()); });
+  require(dependents.code == "has_dependents" &&
+              dependents.details.value("dependents").toArray().size() == 1,
+          "An effect an expression names was not a dependency");
+  drive(follower, "1");
+  requireNoExpressionFxReferences(document, blur.getPointer());
+}
+
+void similarShapeCycleNeedsARecordedUnit() {
+  Document document(std::make_unique<ToonzScene>());
+  TStageObject* follower = peg(document, 0);
+  const auto write       = [&](const std::string& unit) {
+    TDoubleParamP curve(
+        new TDoubleParam(*follower->getParam(TStageObject::T_X)));
+    curve->clearKeyframes();
+    TDoubleKeyframe similar(0, 0);
+    similar.m_type           = TDoubleKeyframe::SimilarShape;
+    similar.m_expressionText = "cycle(2) + f";
+    similar.m_unitName       = unit;
+    similar.m_isKeyframe     = true;
+    curve->setKeyframe(similar);
+    TDoubleKeyframe end(10, 1);
+    end.m_type       = TDoubleKeyframe::Linear;
+    end.m_isKeyframe = true;
+    curve->setKeyframe(end);
+    return caught_or_null([&]() {
+      requireExpressionWrite(document, follower, TStageObject::T_X, *curve);
+    });
+  };
+  const std::unique_ptr<Error> bare = write("");
+  require(bare && bare->code == "invalid_params" &&
+              bare->details.value("reason") == "unit_not_recorded",
+          "cycle() in a similar-shape key without a unit was admitted");
+  require(!write("inch") && !write("mm"),
+          "cycle() in a similar-shape key with a recorded unit was refused");
 }
 
 void writesRefuseNonFiniteValues() {
@@ -1119,6 +1250,8 @@ void runAutomationExpressionTests(Context& context) {
   keyRecordsWriteAndReport();
   graphRefusesCyclesDepthAndCost();
   writesRefuseNonFiniteValues();
+  graphAdmitsCellAndFxReferences();
+  similarShapeCycleNeedsARecordedUnit();
   rebindAndBake(context);
   columnWritesRenumberReferences();
   curveDataRoundTripsThroughTheNativeReader();

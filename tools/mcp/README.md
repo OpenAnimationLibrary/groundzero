@@ -646,6 +646,18 @@ worker that issued it (`document_<8 hex>_<uuid>`), and an earlier worker's ID is
 refused with `document_not_found`, `details.reason` `other_worker` (with
 `worker_instance_id` and `worker_alive`) or `not_issued`.
 
+A write that changes what a picture shows returns `visual_review {status:
+"awaiting_visual_review", family, preview_tool: "render.preview"}` beside its result, and
+declares it in its output schema: the result has not been looked at, so a client reports
+success only after it has previewed the frames the change reaches (`render.preview`, then
+`artifact.read`). `family` is `drawing` for the brush, vector, raster, deformer bake and
+in-between writes and `recipe` for the tools the steps of `fx.recipe.list` write with
+(`fx.create`, `fx.connect`, `fx.parameter.set`, `fx.parameter.set_key`, `fx.seexpr.apply`,
+the `animation.*` key writes, `object.create`, `object.parent`, `object.pivot.set`,
+`offset_layer.create`, `level.import`, `column.create`, `column.expose`). A dry run, a write
+that changes nothing and a read carry no marker. The server does not track the review: the
+marker is the same for any client, and the live (`live.*`) tools do not carry it.
+
 ### The workspace journal and durable receipts
 
 The worker keeps one journal per workspace in `<workspace>/.groundzero/journal`,
@@ -1126,6 +1138,20 @@ spaces or punctuation, and a two-digit count (`Glow01`, `ErodeDilate01`, `ColorC
 worker never reads the table from the user's settings folder, so an editor whose installed
 table is older or edited may name new effects differently. Scenes saved by earlier workers,
 whose effects are named after their type (`STDglowFx01`), open unchanged.
+
+The other defaults a tool leaves unsaid are the editor's too, so a scene made by tools reads like
+one made by hand. An output node (`fx.create type: "output"`) saves an empty fx id and number id
+(the editor's Create Output; the effects above get their ids from the table). A group made
+without a `name` is `Group <n>` from the schematic's own counter, which keeps rising after an
+ungroup (a group's number is not reused) and is raised past the numbers a loaded scene already
+uses. The new column of `intake.import` is unnamed, which the sheet shows as `Col<n>` (`column.create`
+takes the caller's name), and the cell tools keep a column's name whatever the editor's Link
+Column Name with Level preference says; the editor leaves that preference off. A new vector or
+Toonz raster level (`level.create`) takes the default palette of its type that the editor would
+load (the project's `palettes/Toonz_Vector_Palette.tpl` or `Toonz_Raster_Palette.tpl`, else the
+studio's Default Palettes, else a bare palette of `color_0`, `color_1` on a page named `colors`)
+and the palette is named after the level. Pegbars, cameras, motion paths, macros, styles and
+levels have no default: their tools take the name.
 
 Every FX write (`fx.create`, `fx.delete`, `fx.connect`, `fx.disconnect`, `fx.terminal.set`,
 `fx.output.select`, `fx.parameter.set`, `fx.parameter.set_key`, `fx.rename`, `fx.enabled.set`,
@@ -1953,7 +1979,10 @@ no live-editor or undo counterpart.
 The `poses` toolset holds the scene's pose library, as the editor's Poses pane edits it, on
 the top sheet's objects. `pose.base.set` stores the base pose: the values of the native pose
 channels (`x y z so sx sy sc rot pos shx shy`, read from the base curves) of up to 256
-objects at a frame. `pose.capture` stores the pose at a frame as offsets from the base
+objects at a frame; a base that changes or leaves out a value some pose names would give the
+pose another meaning, so it is refused with `revision_conflict`, `details.reason`
+`base_changed` and the `poses` it would break (delete or update them first; a base that
+only adds objects or repeats the current values is accepted). `pose.capture` stores the pose at a frame as offsets from the base
 (changes above 1e-9) under a unique name, with no thumbnail; it is refused without a base
 (`no_base`) or without a difference (`no_difference`), and `offset_layers_ignored` names
 objects whose enabled offset layers add to their channels at that frame. `pose.inspect`
@@ -2407,9 +2436,18 @@ after a complete expression (`parse_error`, `reason: trailing_tokens`), the edit
 functions without `random*` (`invalid_params`, `reason: function_not_admitted`), `cycle(n)` with
 an integer literal `n` of at least 1 and at most 32 folds in its segment, `pulse` lengths as
 non-zero literals. References name `rotation`, the scales or `path_position` of an object that
-exists in the sheet; references to `x` and `y` (whose value follows the user's length unit
-preference), `z`, shear, tilt, focus, aperture, `volume`, `cell`, `fx.` and `vertex(...)` are
-`unsupported_reference` with the reason. The references of all expression curves of a document
+exists in the sheet, `col<n>.cell` (lowercase, a column that exists: the number of the drawing
+the column shows at that frame, which counts as reading the frame), or a curve of an effect,
+`fx.<id>.<parameter>[.<leaf>][(frame)]`, which the editor's own checker for the sheet resolves
+(the id is the effect's saved id, which is its default name; an effect or parameter the sheet
+lacks, or a parameter that is no curve, is `unsupported_reference`, `reason: fx_reference`, and
+an effect an expression names cannot be deleted: `has_dependents`); references to `x` and `y`
+(whose value follows the user's length unit preference), `z`, shear, tilt, focus, aperture,
+`volume` and `vertex(...)` are `unsupported_reference` with the reason. A similar-shape key
+records the channel's first unit (`inch` on `x` and `y`) when it is written, so `cycle()` inside
+its text is admitted; a key read from a scene that records none is `unsupported_function`,
+`reason: unit_not_recorded`, until it is written again. The references of all expression curves
+of a document
 form a graph: a cycle is refused with `cycle` and `details.path` (the curves in order) before
 anything is evaluated, a chain deeper than 8 curves or a curve whose one sample costs more than
 100,000 nodes is `resource_limit`, and a document holds at most 1,024 expression curves. A written

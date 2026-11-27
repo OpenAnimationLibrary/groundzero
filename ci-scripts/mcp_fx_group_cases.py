@@ -3,6 +3,7 @@ reopen, and refuse what the editor could not produce."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -185,3 +186,32 @@ def fx_groups_preserve_render_and_reopen(case: NativeAcceptance) -> None:
 def _ids(case: NativeAcceptance, document: str, *names: str) -> list[str]:
     effects = _by_name(_graph(case, document))
     return [effects[name]["fx_id"] for name in names]
+
+
+@acceptance_case
+def group_counter_keeps_rising_after_an_ungroup(case: NativeAcceptance) -> None:
+    """A group made without a name is called Group <n> from the schematic's counter, which keeps
+    rising after an ungroup as the editor's does, so a removed group's number is not reused
+    (M15)."""
+    document, nodes = _group_fixture(case)
+    members = [nodes["blur"], nodes["glow"]]
+    first = case.mutate("fx.group.create", document, fx_ids=members)["group"]
+    case.assertEqual(first["name"], "Group 1")
+    case.mutate("fx.group.remove", document, group_id=first["group_id"])
+    second = case.mutate("fx.group.create", document, fx_ids=members)["group"]
+    case.assertEqual(second["name"], "Group 2")
+
+
+@acceptance_case
+def worker_made_output_saves_the_editors_empty_fx_id(case: NativeAcceptance) -> None:
+    """An output node made with fx.create saves an empty fx id and a zero number id, as the
+    editor's Create Output does, not an id assigned from the type table (M15)."""
+    document, _artwork, _blur = fx._blur_fixture(case)
+    case.mutate("fx.create", document, type="output")
+    _reopened, package = _reopen(case, document, "outputs")
+    text = (package / "scene.tnz").read_text(errors="replace")
+    sections = re.findall(r"<output>(.*?)</output>", text, re.DOTALL)
+    case.assertEqual(len(sections), 2)
+    for section in sections:
+        case.assertEqual(re.findall(r'<fxId>\s*"([^"]*)"\s*</fxId>', section), [""])
+        case.assertEqual(re.findall(r"<numberId>\s*(\d+)", section), ["0"])

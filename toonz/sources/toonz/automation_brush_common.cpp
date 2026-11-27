@@ -178,6 +178,15 @@ int selectiveStyle(const QJsonValue& value, TPalette* palette) {
   return id;
 }
 
+void requirePagedStyle(TPalette* palette, int styleId) {
+  if (palette->getStylePage(styleId)) return;
+  throw Error("unsupported_style", "The style is not on a palette page.",
+              {{"style_id", styleId},
+               {"native_tag", palette->getStyle(styleId)->getTagId()},
+               {"kind", "unpaged"},
+               {"reason", "not_paged"}});
+}
+
 namespace {
 
 class Locked final {

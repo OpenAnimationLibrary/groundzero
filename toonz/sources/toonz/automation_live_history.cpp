@@ -358,20 +358,42 @@ bool restored(SceneState& state, const LiveUndo& undo) {
 
 }  // namespace
 
-void changeOrRestore(SceneState& state, const LiveUndo& undo,
-                     const std::function<void()>& change) {
+namespace {
+
+// Runs `change`; a throw from it, or the test fault after it, restores the
+// scene with the inverse of the undo `current` names at that moment, when
+// there is one.
+void runRestoring(SceneState& state,
+                  const std::function<const LiveUndo*()>& current,
+                  const std::function<void()>& change) {
   try {
     change();
-    if (commitFaultFires(undo.domain(), LiveFaultStage::BeforeEntry))
+    const LiveUndo* undo = current();
+    if (undo && commitFaultFires(undo->domain(), LiveFaultStage::BeforeEntry))
       throw commitFaultError();
   } catch (const Error& error) {
-    QJsonObject details = error.details;
-    details.insert("restored", restored(state, undo));
+    const LiveUndo* undo = current();
+    QJsonObject details  = error.details;
+    details.insert("restored", undo && restored(state, *undo));
     throw Error(error.code, error.message, details);
   } catch (...) {
+    const LiveUndo* undo = current();
     throw Error("native_error", "A native step of the live edit failed.",
-                {{"restored", restored(state, undo)}});
+                {{"restored", undo && restored(state, *undo)}});
   }
+}
+
+}  // namespace
+
+void changeOrRestore(SceneState& state, const LiveUndo& undo,
+                     const std::function<void()>& change) {
+  runRestoring(state, [&undo]() { return &undo; }, change);
+}
+
+void changeOrRestoreCreated(SceneState& state,
+                            const std::unique_ptr<LiveUndo>& undo,
+                            const std::function<void()>& change) {
+  runRestoring(state, [&undo]() { return undo.get(); }, change);
 }
 
 QJsonObject commitUndo(

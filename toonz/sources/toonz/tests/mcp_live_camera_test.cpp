@@ -635,6 +635,22 @@ void faultedUpdateIsRestored() {
                                        fixture.edit.tool, fixture.edit.live);
 }
 
+// W8-13: a step after the native change of a live camera create or duplicate
+// fails before its entry exists: the camera is removed again and no entry is
+// added.
+void faultedCreateAndDuplicateAreRestored() {
+  for (const char* tool : {"camera.create", "camera.duplicate"}) {
+    int found = -1;
+    for (int index = 0; found < 0; ++index) {
+      Fixture probe(index);
+      if (probe.edit.tool == tool) found = index;
+    }
+    Fixture fixture(found);
+    LiveSheetTest::faultedEditIsRestored(fixture.session, "camera", tool,
+                                         fixture.edit.live);
+  }
+}
+
 }  // namespace
 
 void runNativeLiveCameraTests() {
@@ -660,6 +676,7 @@ void runNativeLiveCameraTests() {
   renumberedCurrentCameraFollows();
   faultedCreateIsOneUndoableEntry();
   faultedUpdateIsRestored();
+  faultedCreateAndDuplicateAreRestored();
   sceneSwitch();
   std::cout << "mcp-live-camera-native: PASS" << std::endl;
 }

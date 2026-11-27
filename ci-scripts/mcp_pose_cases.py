@@ -139,13 +139,13 @@ def pose_references_block_removal_until_updated(case: NativeAcceptance) -> None:
     )
     error = _refused(case, "column.delete", document, "has_dependents", column_id=column)
     case.assertEqual(error["details"]["reason"], "pose_entries")
-    case.mutate("pose.base.set", document, object_ids=[rig["peg"]], frame=0)
     case.mutate(
         "pose.update",
         document,
         pose_id=pose["pose_id"],
         entries=[{"object_id": rig["peg"], "channel": "x", "offset": 1}],
     )
+    case.mutate("pose.base.set", document, object_ids=[rig["peg"]], frame=0)
     case.mutate("column.delete", document, column_id=column)
     applied = case.mutate(
         "pose.apply", document, pose_id=pose["pose_id"], frame=0, weight=1, mode=KEYS_MODE
@@ -176,6 +176,12 @@ def pose_entries_leave_with_dropped_columns(case: NativeAcceptance) -> None:
     case.assertEqual(sorted(item["channel"] for item in detail["pose"]["entries"]), ["rot", "x"])
     source = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])
     case.assertEqual(len(source["pose"]["entries"]), 3)
+    case.mutate(
+        "pose.update",
+        document,
+        pose_id=pose["pose_id"],
+        entries=[{"object_id": spare["object_id"], "channel": "rot", "offset": 10}],
+    )
     case.mutate("pose.base.set", document, object_ids=[spare["object_id"]], frame=0)
     error = _refused(
         case,
@@ -351,57 +357,71 @@ def _base_values(case: NativeAcceptance, document: str) -> dict[tuple[str, str],
 
 
 @acceptance_case(shared_worker=True)
-def pose_offsets_stay_when_the_base_changes_and_later_captures_use_it(
-    case: NativeAcceptance,
-) -> None:
-    """A pose stores offsets, not the base it was captured against and no revision of it: a
-    base set again later leaves the stored offsets and what pose.apply writes alone, and the
-    next capture is measured from the new base (DRW-21 F1)."""
+def base_change_under_a_stored_pose_is_a_revision_conflict(case: NativeAcceptance) -> None:
+    """A pose stores offsets from the base value of each entry it names, so a base that changes
+    one of those values would give the pose another meaning: pose.base.set refuses it as
+    revision_conflict (reason base_changed, naming the pose), like any call whose basis moved,
+    and changes nothing. The same base again is accepted. With the pose deleted the base moves,
+    and the next capture is measured from the new base (W7CL-65)."""
     rig = _pose_rig(case, "Pose rebase")
     document, peg, arm = rig["document"], rig["peg"], rig["arm"]
     pose = _pose(case, document, "Reach", 5)
     stored = _offsets(pose)
     case.assertEqual(stored, {(peg, "x"): 1, (arm, "rot"): 30})
+    error = _refused(
+        case, "pose.base.set", document, "revision_conflict", object_ids=[peg, arm], frame=5
+    )
+    case.assertEqual(error["details"]["reason"], "base_changed")
+    case.assertEqual(error["details"]["poses"], [pose["pose_id"]])
+    base = _base_values(case, document)
+    case.assertEqual((base[(peg, "x")], base[(arm, "rot")]), (0, 0))
+    kept = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])["pose"]
+    case.assertEqual(_offsets(kept), stored)
+    case.mutate("pose.base.set", document, object_ids=[peg, arm], frame=0)
+    case.mutate("pose.delete", document, pose_id=pose["pose_id"])
     case.mutate("pose.base.set", document, object_ids=[peg, arm], frame=5)
     base = _base_values(case, document)
     case.assertEqual((base[(peg, "x")], base[(arm, "rot")]), (1, 30))
-    kept = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])["pose"]
-    case.assertEqual(_offsets(kept), stored)
     error = _refused(case, "pose.capture", document, "invalid_params", name="Same", frame=5)
     case.assertEqual(error["details"]["reason"], "no_difference")
     back = _pose(case, document, "Back", 0)
     case.assertEqual(_offsets(back), {(peg, "x"): -1, (arm, "rot"): -30})
-    applied = case.mutate(
-        "pose.apply", document, pose_id=pose["pose_id"], frame=10, weight=1, mode=KEYS_MODE
-    )
-    written = {(item["object_id"], item["channel"]): item for item in applied["written"]}
-    case.assertEqual((written[(peg, "x")]["before"], written[(peg, "x")]["after"]), (1, 2))
-    case.assertEqual((written[(arm, "rot")]["before"], written[(arm, "rot")]["after"]), (30, 60))
 
 
 @acceptance_case(shared_worker=True)
-def pose_apply_ignores_a_base_that_names_other_objects(case: NativeAcceptance) -> None:
-    """The offset rule holds when the base is set again on fewer objects: the stored pose still
-    names the object the base dropped, pose.apply still adds weight x offset to the current
-    value of every entry and refuses nothing, and a later capture measures only the objects of
-    the new base (DRW-21 F1)."""
+def base_dropping_an_object_a_pose_names_is_a_revision_conflict(case: NativeAcceptance) -> None:
+    """The rule covers an entry the new base leaves out: setting the base on fewer objects than a
+    pose names is refused as revision_conflict, while a base that only adds an object, or drops
+    one no pose names, is accepted and the stored pose still applies as before (W7CL-65)."""
     rig = _pose_rig(case, "Pose offset rule")
     document, peg, arm = rig["document"], rig["peg"], rig["arm"]
     pose = _pose(case, document, "Reach", 5)
     stored = _offsets(pose)
-    case.mutate("pose.base.set", document, object_ids=[peg], frame=5)
-    case.assertEqual({object_id for object_id, _ in _base_values(case, document)}, {peg})
+    error = _refused(
+        case, "pose.base.set", document, "revision_conflict", object_ids=[peg], frame=0
+    )
+    case.assertEqual(error["details"]["poses"], [pose["pose_id"]])
+    case.assertEqual({object_id for object_id, _ in _base_values(case, document)}, {peg, arm})
+    extra = case.mutate("object.create", document, name="Extra", kind="pegbar")["object_id"]
+    case.mutate("pose.base.set", document, object_ids=[peg, arm, extra], frame=0)
+    wider = {object_id for object_id, _ in _base_values(case, document)}
+    case.assertEqual(wider, {peg, arm, extra})
     kept = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])["pose"]
     case.assertEqual(_offsets(kept), stored)
-    back = _pose(case, document, "Peg back", 0)
-    case.assertEqual(_offsets(back), {(peg, "x"): -1})
+    case.mutate(
+        "pose.update",
+        document,
+        pose_id=pose["pose_id"],
+        entries=[{"object_id": peg, "channel": "x", "offset": 1}],
+    )
+    case.mutate("pose.base.set", document, object_ids=[peg], frame=0)
+    case.assertEqual({object_id for object_id, _ in _base_values(case, document)}, {peg})
     applied = case.mutate(
         "pose.apply", document, pose_id=pose["pose_id"], frame=10, weight=1, mode=KEYS_MODE
     )
     written = {(item["object_id"], item["channel"]): item for item in applied["written"]}
-    case.assertEqual(sorted(written), sorted([(peg, "x"), (arm, "rot")]))
+    case.assertEqual(sorted(written), [(peg, "x")])
     case.assertEqual((written[(peg, "x")]["before"], written[(peg, "x")]["after"]), (1, 2))
-    case.assertEqual((written[(arm, "rot")]["before"], written[(arm, "rot")]["after"]), (30, 60))
 
 
 SKIPPED_PARTS = ("Arm", "Leg", "Head", "Tail", "Wing", "Fin")
