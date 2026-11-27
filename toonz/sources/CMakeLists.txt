@@ -1092,6 +1092,12 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(wav_reader_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME wav_reader COMMAND wav_reader_test)
     set_tests_properties(wav_reader PROPERTIES LABELS regression)
+    # A root folder named on the command line is registered under the root
+    # variable, so an explicit -TOONZROOT is respected
+    add_executable(tenv_argpath_test common/tapptools/tests/tenv_argpath_test.cpp)
+    target_link_libraries(tenv_argpath_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME tenv_argpath COMMAND tenv_argpath_test)
+    set_tests_properties(tenv_argpath PROPERTIES TIMEOUT 60 LABELS regression)
     add_executable(timagecache_test common/tcache/tests/timagecache_test.cpp)
     target_include_directories(timagecache_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/common/tsystem)
