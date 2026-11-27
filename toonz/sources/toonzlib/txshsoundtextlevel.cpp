@@ -29,7 +29,10 @@ TXshSoundTextLevel *TXshSoundTextLevel::clone() const {
 
 //-----------------------------------------------------------------------------
 
+// No text lives before the first frame: a cell file can carry a frame number
+// of 0 or less, which indexes before the list.
 void TXshSoundTextLevel::setFrameText(int frameIndex, QString text) {
+  if (frameIndex < 0) return;
   while (frameIndex >= m_framesText.size()) {
     m_framesText.append(QString(" "));
   }
@@ -39,7 +42,7 @@ void TXshSoundTextLevel::setFrameText(int frameIndex, QString text) {
 //-----------------------------------------------------------------------------
 
 QString TXshSoundTextLevel::getFrameText(int frameIndex) const {
-  if (frameIndex >= m_framesText.size()) return QString();
+  if (frameIndex < 0 || frameIndex >= m_framesText.size()) return QString();
   return m_framesText[frameIndex];
 }
 

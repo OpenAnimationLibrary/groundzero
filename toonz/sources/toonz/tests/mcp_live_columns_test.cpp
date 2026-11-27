@@ -261,11 +261,12 @@ struct NodeState final {
   bool opened, locked, camstand;
   TPointD position;
   QStack<int> fxGroups;
+  QStack<std::wstring> groupNames;
   bool operator==(const NodeState& other) const {
     return groups == other.groups && editing == other.editing &&
            opened == other.opened && locked == other.locked &&
            camstand == other.camstand && position == other.position &&
-           fxGroups == other.fxGroups;
+           fxGroups == other.fxGroups && groupNames == other.groupNames;
   }
 };
 
@@ -277,7 +278,8 @@ NodeState nodeState(int index) {
           object->isLocked(),
           sheet()->getColumn(index)->isCamstandVisible(),
           object->getDagNodePos(),
-          columnFx(index)->getAttributes()->getGroupIdStack()};
+          columnFx(index)->getAttributes()->getGroupIdStack(),
+          object->getGroupNameStack()};
 }
 
 // P-LS3, first half: what the editor's own column delete restores on undo
@@ -320,6 +322,10 @@ void probeDeleteUndo() {
        x->getKeyframeCount() == 1 &&
            x->getKeyframe(0).m_expressionText == "col2.x"}};
   LiveSheetTest::keepScene("columns-probe-delete-undone");
+  // M17: the undo restores the groups, open group, node, position and lock.
+  require(after == state && LiveSheetTest::savedDigest() == before,
+          "The editor's column delete undo did not restore the column's "
+          "groups, open group, node, position and lock");
 }
 
 // P-LS3, second half: the editor's FX sweep (canRemoveFx through
@@ -371,6 +377,87 @@ void probeSweep() {
       QJsonObject{{"graphs", 200}, {"equal", equal}, {"differing", differing}};
   require(equal == 200,
           "The editor's FX sweep differs from the detached exclusive branch");
+}
+
+// Groups an object twice with the inner group open, closes its node, moves
+// it and locks it.
+void giveNodeState(TStageObject* object, int groupId, const TPointD& position) {
+  object->setGroupId(groupId);
+  object->setGroupName(L"Outer " + std::to_wstring(groupId));
+  object->setGroupId(groupId + 1);
+  object->setGroupName(L"Inner " + std::to_wstring(groupId));
+  object->editGroup();
+  object->setIsOpened(false);
+  object->setDagNodePos(position);
+  object->lock(true);
+}
+
+bool sameSchematicState(const TStageObject::SchematicState& a,
+                        const TStageObject::SchematicState& b) {
+  return a.m_groupIds == b.m_groupIds && a.m_groupNames == b.m_groupNames &&
+         a.m_groupSelector == b.m_groupSelector &&
+         a.m_isOpened == b.m_isOpened && a.m_dagNodePos == b.m_dagNodePos &&
+         a.m_locked == b.m_locked;
+}
+
+void deleteInSchematic(const TStageObjectId& id) {
+  TApp* app = TApp::instance();
+  TStageObjectCmd::deleteSelection({id}, {}, {}, app->getCurrentXsheet(),
+                                   app->getCurrentObject(),
+                                   app->getCurrentFx(), true);
+}
+
+// E26: the schematic's delete of a pegbar or a column recreates the object
+// from its params on undo, which carry none of its groups, open group, node
+// state and position, or lock.
+void schematicDeleteUndoRestoresNodeState() {
+  for (const TStageObjectId& id :
+       {TStageObjectId::PegbarId(0), TStageObjectId::ColumnId(1)}) {
+    freshFixture();
+    TStageObject* object = tree()->getStageObject(id, false);
+    giveNodeState(object, 20, TPointD(-40, 15));
+    TUndoManager::manager()->reset();
+    const TStageObject::SchematicState before = object->getSchematicState();
+    const int columns                          = sheet()->getColumnCount();
+
+    deleteInSchematic(id);
+    require(id.isColumn() ? sheet()->getColumnCount() == columns - 1
+                          : !tree()->getStageObject(id, false),
+            "The schematic delete did not remove the object");
+    TUndoManager::manager()->undo();
+
+    TStageObject* restored = tree()->getStageObject(id, false);
+    require(restored &&
+                sameSchematicState(restored->getSchematicState(), before),
+            id.isColumn()
+                ? "The schematic delete's undo did not restore a column's "
+                  "groups, open group, node, position and lock"
+                : "The schematic delete's undo did not restore a pegbar's "
+                  "groups, open group, node, position and lock");
+  }
+}
+
+// M18: the schematic's delete of a column removes the effects fed by it and
+// keeps the effects that have no connected input.
+void schematicColumnDeleteKeepsUnrelatedEffects() {
+  freshFixture();
+  const TFxP dependent = blurAfter(1);
+  TFxP unrelated       = TFx::create("STD_blurFx");
+  require(unrelated.getPointer() != nullptr,
+          "The Blur effect cannot be created");
+  dag()->assignUniqueId(unrelated.getPointer());
+  dag()->getInternalFxs()->addFx(unrelated.getPointer());
+  TUndoManager::manager()->reset();
+
+  deleteInSchematic(TStageObjectId::ColumnId(1));
+  require(!dag()->getInternalFxs()->containsFx(dependent.getPointer()),
+          "The effect fed by the deleted column was kept");
+  require(dag()->getInternalFxs()->containsFx(unrelated.getPointer()),
+          "An effect with no connected input was removed with the column");
+  TUndoManager::manager()->undo();
+  require(dag()->getInternalFxs()->containsFx(dependent.getPointer()) &&
+              dag()->getInternalFxs()->containsFx(unrelated.getPointer()),
+          "The undo did not bring back both effects");
 }
 
 QJsonObject duplicateInput(const QJsonValue& column, const QString& policy) {
@@ -752,6 +839,8 @@ void runNativeLiveColumnsTests() {
   writeProbes();
   probeSweep();
   writeProbes();
+  schematicDeleteUndoRestoresNodeState();
+  schematicColumnDeleteKeepsUnrelatedEffects();
   deleteThreeWays();
   duplicateThreeWays(copyColumnEqual);
   deleteUndoRestoresLinksGroupsVisibility();

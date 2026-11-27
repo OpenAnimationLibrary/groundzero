@@ -248,9 +248,14 @@ void TLevelSet::removeFolder(const TFilePath &folder) {
 
 void TLevelSet::listLevels(std::vector<TXshLevel *> &levels,
                            const TFilePath &folder) const {
-  std::map<TXshLevel *, TFilePath>::const_iterator it;
-  for (it = m_folderTable.begin(); it != m_folderTable.end(); ++it)
-    if (folder == it->second) levels.push_back(it->first);
+  // Walk the levels in their own order: the folder table is ordered by level
+  // address, which differs from one process to the next.
+  for (TXshLevel *level : m_levels) {
+    std::map<TXshLevel *, TFilePath>::const_iterator it =
+        m_folderTable.find(level);
+    if (it != m_folderTable.end() && folder == it->second)
+      levels.push_back(level);
+  }
 }
 
 //-----------------------------------------------------------------------------

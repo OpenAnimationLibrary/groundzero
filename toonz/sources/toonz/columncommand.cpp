@@ -577,6 +577,9 @@ class DeleteColumnsUndo final : public TUndo {
   QMap<TFxPort *, TFx *> m_columnFxLinks;
   QMap<TStageObjectId, QList<TStageObjectId>> m_columnObjChildren;
   QMap<TStageObjectId, TStageObjectId> m_columnObjParents;
+  // What StageObjectsData does not restore of a column's object: its groups,
+  // open group, node state and position, and lock.
+  QMap<TStageObjectId, TStageObject::SchematicState> m_columnObjStates;
 
   mutable std::unique_ptr<StageObjectsData> m_data;
   bool m_onlyColumns;
@@ -670,6 +673,16 @@ public:
 
       // Mi salvo il parent
       m_columnObjParents[id] = pegbar->getParent();
+      m_columnObjStates[id]  = pegbar->getSchematicState();
+    }
+  }
+
+  void restoreSchematicStates(TXsheet *xsh) const {
+    for (auto it = m_columnObjStates.begin(); it != m_columnObjStates.end();
+         ++it) {
+      TStageObject *object =
+          xsh->getStageObjectTree()->getStageObject(it.key(), false);
+      if (object) object->setSchematicState(it.value());
     }
   }
 
@@ -690,6 +703,8 @@ public:
     std::set<int> indices = m_indices;
     resetColumns(m_data.get(), &indices, m_columnFxLinks, m_columnObjParents,
                  m_columnObjChildren);
+    restoreSchematicStates(TApp::instance()->getCurrentXsheet()->getXsheet());
+    TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
 
     restoreExternalReferences(TApp::instance()->getCurrentXsheet()->getXsheet());
 
