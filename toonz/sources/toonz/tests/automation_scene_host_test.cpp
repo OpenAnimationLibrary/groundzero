@@ -323,8 +323,9 @@ void checkBinding(Context& context, const QString& root) {
   const Error rejected    = caught(
       [&] { loadReadOnlyDocument(context, "document_binding_test", matched); });
   require(rejected.code == "invalid_scene" &&
-              rejected.details.value("cause") == "rejected",
-          "A matching binding reaches the scene parser, which rejects it");
+              rejected.details.value("cause") == "unknown_version",
+          "A matching binding reaches the scene parser, which refuses a scene "
+          "with no version");
   for (const QJsonValue& row : context.documents())
     require(row.toObject().value("document_id") != "document_binding_test",
             "A failed open registers no document");

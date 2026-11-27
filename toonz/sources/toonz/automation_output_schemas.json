@@ -66344,6 +66344,7 @@
           {
             "enum": [
               "newer_format",
+              "unknown_format",
               "unsupported_volume",
               "lock_unavailable",
               "io_error",

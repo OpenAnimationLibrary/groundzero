@@ -702,7 +702,8 @@ refused with `path_denied`, `details.reason` `reserved`.
   manifests (an expired mark stays), and past 1 GiB the oldest settled
   operations.
 - When the journal cannot be written (`unsupported_volume` for a network file
-  system, `newer_format`, `lock_unavailable`, `io_error`, `flush_failed`) every
+  system, `newer_format` or `unknown_format` for a journal whose version this
+  build does not read, `lock_unavailable`, `io_error`, `flush_failed`) every
   write is refused with `journal_unavailable` and reads still answer;
   `automation.capabilities` reports `journal {available, state, format_version,
   path}`. A write that cannot get the lock within 5 s is `journal_busy` and admits

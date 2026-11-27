@@ -32,9 +32,11 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #include <chrono>
 #include <cstdlib>
+#include <optional>
 #include <thread>
 
 #ifndef _WIN32
@@ -174,6 +176,97 @@ void requireBinding(const HostLoadRequest& request,
                                                  : QJsonValue(binding.cause)}});
 }
 
+QString versionText(const VersionNumber& version) {
+  return QString("%1.%2").arg(version.first).arg(version.second);
+}
+
+// The "major.minor" a file's stamp spells, or nothing for a stamp the native
+// loaders do not read as a version.
+std::optional<VersionNumber> parseVersion(const std::string& stamp) {
+  static const QRegularExpression pattern(
+      QRegularExpression::anchoredPattern("([0-9]{1,6})\\.([0-9]{1,6})"));
+  const auto match = pattern.match(QString::fromStdString(stamp));
+  if (!match.hasMatch()) return std::nullopt;
+  const VersionNumber version(match.captured(1).toInt(),
+                              match.captured(2).toInt());
+  if (version == VersionNumber(0, 0)) return std::nullopt;
+  return version;
+}
+
+// The version a scene file's root tag carries. The native parser says why
+// anything else, a file that is not a scene or cannot be read, is refused.
+std::optional<std::string> sceneStamp(const QString& file) {
+  try {
+    TIStream is(TFilePath(file.toStdWString()));
+    std::string tag;
+    if (!is || !is.matchTag(tag) || (tag != "tnz" && tag != "tab"))
+      return std::nullopt;
+    return is.getTagAttribute("version");
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
+// A scene saved by a newer build may hold content this one would read as
+// something else, and a stamp that is no version says nothing about the
+// content: neither is parsed.
+void requireReadableSceneVersion(const QString& file) {
+  const auto stamp = sceneStamp(file);
+  if (!stamp) return;
+  const VersionNumber supported = ToonzScene::currentVersionNumber();
+  const auto version            = parseVersion(*stamp);
+  if (!version)
+    throw Error("invalid_scene",
+                "The scene file has no readable version, so its content "
+                "cannot be read as any version of the format.",
+                {{"cause", "unknown_version"},
+                 {"scene_version", QString::fromStdString(*stamp).left(64)},
+                 {"supported_version", versionText(supported)}});
+  if (*version > supported)
+    throw Error("invalid_scene",
+                QString("The scene was saved by a newer version of the "
+                        "format (%1); this build reads up to %2. Open it in "
+                        "a build that is as new, or save it there as a copy "
+                        "this build can read.")
+                    .arg(versionText(*version), versionText(supported)),
+                {{"cause", "newer_version"},
+                 {"scene_version", versionText(*version)},
+                 {"supported_version", versionText(supported)}});
+}
+
+// The version a project file's <version> tag carries, if it has one.
+std::optional<VersionNumber> projectStamp(const QString& projectFile) {
+  try {
+    TIStream is(TFilePath(projectFile.toStdWString()));
+    std::string tag;
+    if (!is || !is.matchTag(tag) || tag != "project") return std::nullopt;
+    while (is.matchTag(tag)) {
+      if (tag != "version") {
+        is.skipCurrentTag();
+        continue;
+      }
+      int major = 0, minor = 0;
+      is >> major >> minor;
+      return VersionNumber(major, minor);
+    }
+  } catch (...) {
+  }
+  return std::nullopt;
+}
+
+void requireReadableProjectVersion(const QString& projectFile) {
+  const auto version            = projectStamp(projectFile);
+  const VersionNumber supported = TProject::currentVersionNumber();
+  if (!version || *version <= supported) return;
+  throw Error("invalid_project",
+              QString("The project was saved by a newer version of the "
+                      "format (%1); this build reads up to %2.")
+                  .arg(versionText(*version), versionText(supported)),
+              {{"cause", "newer_version"},
+               {"project_version", versionText(*version)},
+               {"supported_version", versionText(supported)}});
+}
+
 std::shared_ptr<TProject> loadProject(const HostLoadRequest& request) {
   auto project = std::make_shared<TProject>();
   if (request.projectFile.isEmpty()) return project;
@@ -189,6 +282,7 @@ std::shared_ptr<TProject> loadProject(const HostLoadRequest& request) {
     throw Error("invalid_project",
                 "The project folder now selects a different project file.",
                 {{"cause", "ambiguous"}, {"native_project_file", picked}});
+  requireReadableProjectVersion(request.projectFile);
   try {
     project->load(TFilePath(request.projectFile.toStdWString()));
   } catch (const TException& error) {
@@ -224,6 +318,7 @@ QJsonObject pathRules(TProject& project) {
 std::unique_ptr<ToonzScene> parseScene(const ReadOnlyScene& source) {
   auto scene = std::make_unique<ToonzScene>();
   scene->setProject(source.project);
+  requireReadableSceneVersion(source.sceneCopy);
   try {
     scene->loadTnzFile(TFilePath(source.sceneCopy.toStdWString()));
   } catch (const TException& error) {
@@ -369,15 +464,46 @@ void pinLevelFiles(Loader& loader, const TFilePath& decoded) {
   if (!hook.isEmpty()) loader.pin(hook.getQString());
 }
 
+// A PLI file older than 5.5 loads as an empty level, without an error; the
+// worker says so. The version is the two bytes after the magic, as the reader
+// reads them.
+QString olderPliVersion(const TFilePath& decoded) {
+  if (decoded.getType() != "pli") return QString();
+  QFile file;
+  if (openApprovedFile(file, decoded.getQString()) != OpenResult::Opened)
+    return QString();
+  const QByteArray header = file.read(6);
+  if (header.size() < 6 || !header.startsWith("PLIM")) return QString();
+  const int major = static_cast<unsigned char>(header.at(4));
+  const int minor = static_cast<unsigned char>(header.at(5));
+  const bool older = major < 5 || (major == 5 && minor < 5);
+  return older ? QString("%1.%2").arg(major).arg(minor) : QString();
+}
+
 // Reader pre-check: refuses before native load() can open a modal dialog or
 // read a file outside the roots. Returns the load status, or empty to load.
 QString precheck(Loader& loader, TXshSimpleLevel* level,
                  const TFilePath& decoded) {
+  const QString older = olderPliVersion(decoded);
+  if (!older.isEmpty()) {
+    loader.row(level, "level_load_failed",
+               QString("The level file was saved by an older version of its "
+                       "format (%1) than this build reads (5.5 and later).")
+                   .arg(older));
+    return "failed";
+  }
   TLevelReaderP reader(decoded);
   if (!reader) return "failed";
   TLevelP info;
   try {
     info = reader->loadInfo();
+  } catch (const TImageVersionException& error) {
+    loader.row(level, "level_load_failed",
+               QString("The level file was saved by a newer version of its "
+                       "format (%1.%2) than this build reads.")
+                   .arg(error.getMajor())
+                   .arg(error.getMinor()));
+    return "failed";
   } catch (...) {
     loader.row(level, "level_load_failed", "The level reader rejected it.");
     return "failed";
@@ -770,22 +896,8 @@ QJsonObject openReport(Context& context, const HostLoadRequest& request,
 }
 
 QJsonValue projectVersion(const QString& projectFile) {
-  try {
-    TIStream is(TFilePath(projectFile.toStdWString()));
-    std::string tag;
-    if (!is || !is.matchTag(tag) || tag != "project") return QJsonValue();
-    while (is.matchTag(tag)) {
-      if (tag != "version") {
-        is.skipCurrentTag();
-        continue;
-      }
-      int major = 0, minor = 0;
-      is >> major >> minor;
-      return QString("%1.%2").arg(major).arg(minor);
-    }
-  } catch (...) {
-  }
-  return QJsonValue();
+  const auto version = projectStamp(projectFile);
+  return version ? QJsonValue(versionText(*version)) : QJsonValue();
 }
 
 QJsonValue sceneDefaults(TProject& project) {

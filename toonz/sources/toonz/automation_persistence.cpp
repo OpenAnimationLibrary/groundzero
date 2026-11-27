@@ -98,6 +98,8 @@ struct Package final {
 };
 
 constexpr qint64 MaxManifestBytes = 2 * 1024 * 1024;
+// The version of the manifest layout this build writes and reads.
+constexpr int ManifestVersion = 1;
 // The largest user scene file a read-only document opens, and so the largest
 // attached source scene.
 constexpr qint64 SourceSceneMaxBytes = 64 * 1024 * 1024;
@@ -493,7 +495,7 @@ Package writePackage(const Context& context, ToonzScene& scene,
   step = {"manifest", "manifest.json"};
   Package package;
   package.macroFingerprint = macroFingerprint;
-  package.manifest         = {{"version", 1},
+  package.manifest         = {{"version", ManifestVersion},
                               {"profile", "worker-generated-v1"},
                               {"scene_file", "scene.tnz"},
                               {"source_revision", revision},
@@ -1029,11 +1031,35 @@ QJsonObject registeredRecord(Context& context, const QString& id,
   return *record;
 }
 
+// A manifest that names a version this build does not read is refused before
+// the registry is asked: the registry would call it unregistered, which hides
+// that the format is the unknown part. A manifest with no version is left to
+// the registry, which a package this build wrote always passes.
+void requireManifestVersion(const QByteArray& bytes) {
+  const QJsonValue version =
+      QJsonDocument::fromJson(bytes).object().value("version");
+  if (version.isUndefined() ||
+      (version.isDouble() && version.toDouble() == ManifestVersion))
+    return;
+  const QString shown =
+      version.isDouble() ? QString::number(version.toDouble()) : "not a number";
+  throw Error("invalid_package",
+              QString("The package manifest is version %1; this build reads "
+                      "version %2 only. Open the package with the build that "
+                      "saved it.")
+                  .arg(shown)
+                  .arg(ManifestVersion),
+              {{"reason", "manifest_version"},
+               {"manifest_version", version.isDouble() ? version : QJsonValue()},
+               {"supported_version", ManifestVersion}});
+}
+
 Admission registryAdmission(Context& context, const QString& directory) {
   const QFileInfo manifest(directory + "/manifest.json");
   if (!manifest.isFile() || manifest.size() > MaxManifestBytes)
     refuseUnregistered("not_registered");
   const QByteArray bytes     = readRegularFile(directory, "manifest.json");
+  requireManifestVersion(bytes);
   const QString id           = "package:" + QString::fromLatin1(digest(bytes));
   const QJsonObject location = packageLocation(context, directory);
   const QJsonObject record   = registeredRecord(context, id, bytes, location);

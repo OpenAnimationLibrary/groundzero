@@ -377,8 +377,11 @@ QString checkFormat(const QString& path) {
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   if (read.value("format") != "groundzero-journal") return "io_error";
-  return read.value("version").toInt() > FormatVersion ? "newer_format"
-                                                       : QString();
+  // A version this build never wrote is unknown, not older: the lines of a
+  // journal are read as the format of the version they declare.
+  const QJsonValue version = read.value("version");
+  if (!version.isDouble() || version.toInt(0) < 1) return "unknown_format";
+  return version.toInt() > FormatVersion ? "newer_format" : QString();
 }
 
 }  // namespace

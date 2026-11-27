@@ -199,6 +199,34 @@ void newerFormatIsReadOnly(const QString& workspace) {
           "a newer journal admitted a write");
 }
 
+// A FORMAT line whose version is missing, below 1, fractional or not a number
+// names a format this build never wrote: the journal is read, never written,
+// and says so.
+void unknownFormatIsReadOnly(const QString& workspace) {
+  openJournal(workspace, uuid(), "runtime_" + uuid());
+  const QStringList unknown{
+      "{\"format\":\"groundzero-journal\"}\n",
+      "{\"format\":\"groundzero-journal\",\"version\":0}\n",
+      "{\"format\":\"groundzero-journal\",\"version\":-3}\n",
+      "{\"format\":\"groundzero-journal\",\"version\":1.5}\n",
+      "{\"format\":\"groundzero-journal\",\"version\":\"1\"}\n",
+      "{\"format\":\"groundzero-journal\",\"version\":null}\n"};
+  for (const QString& line : unknown) {
+    QFile format(workspace + "/.groundzero/journal/FORMAT");
+    require(format.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                format.write(line.toUtf8()) > 0,
+            "cannot write FORMAT");
+    format.close();
+    auto journal = openJournal(workspace, uuid(), "runtime_" + uuid());
+    require(!journal->available() && journal->readable() &&
+                journal->unavailableReason() == "unknown_format",
+            "an unknown format version was not refused");
+    require(refusal([&] { journal->admit(admission("op-u", "memory")); })
+                    .code == "journal_unavailable",
+            "an unknown-format journal admitted a write");
+  }
+}
+
 void verdictsFollowTheEffectClass(const QString& workspace) {
   const QString deadRuntime = "runtime_" + uuid();
   {
@@ -560,6 +588,30 @@ void checkpointBoundsTheStartRead(const QString& workspace) {
   require(recovery.value("read_bytes").toDouble() <= 2 * 4096,
           "the start read the sealed segments");
   require(receiptsMatch(*reader), "a receipt read from the checkpoint differs");
+  // A checkpoint of another version is a cache this build cannot read: the
+  // start reads every segment and answers the same receipts.
+  {
+    QFile file(workspace + "/.groundzero/journal/checkpoint");
+    require(file.open(QIODevice::ReadWrite), "cannot open the checkpoint");
+    QByteArray payload   = file.readAll().mid(65);
+    const QByteArray key = QByteArray("\x67version\x02", 9);
+    const int at         = payload.indexOf(key);
+    require(at >= 0, "the checkpoint names no version");
+    payload[at + 8] = '\x03';
+    const QByteArray digest =
+        QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex();
+    require(file.resize(0) && file.seek(0) &&
+                file.write(digest + '\n' + payload) > 0,
+            "cannot rewrite the checkpoint");
+  }
+  auto other = openJournal(workspace, uuid(), "runtime_" + uuid());
+  require(other->status()
+              .value("last_recovery")
+              .toObject()
+              .value("checkpoint_seq")
+              .isNull(),
+          "a checkpoint of another version was used");
+  require(receiptsMatch(*other), "a receipt read in full differs");
   // The last line of the first segment written again, longer: the
   // checkpoint no longer matches that segment and the start reads it all.
   const QString first =
@@ -913,6 +965,7 @@ void runAutomationJournalTests(Context& context) {
   damageIsQuarantinedAndReported(fresh()->path());
   formatBeingWrittenIsAwaited(fresh()->path());
   newerFormatIsReadOnly(fresh()->path());
+  unknownFormatIsReadOnly(fresh()->path());
   verdictsFollowTheEffectClass(fresh()->path());
   maintenanceKeepsTheLimits(fresh()->path());
   checkpointBoundsTheStartRead(fresh()->path());
