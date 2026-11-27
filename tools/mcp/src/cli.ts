@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { Diagnostics } from "#mcp/diagnostics";
+import type { CallRecord } from "#mcp/diagnostics";
 import { runDoctor } from "#mcp/doctor";
 import { WorkerError } from "#mcp/errors";
 import { processEnvironment } from "#mcp/locate";
@@ -39,6 +40,10 @@ function deferredWorker(
     loss: () => worker?.loss(),
     releaseCheck,
   };
+}
+
+function recordCall(diagnostics: Diagnostics): (record: CallRecord) => void {
+  return (record) => diagnostics.call(record);
 }
 
 function reportUnavailable(diagnostics: Diagnostics): (error: WorkerError) => void {
@@ -103,6 +108,7 @@ async function serve(args: string[], diagnostics: Diagnostics): Promise<void> {
           options.strictResults,
           options.toolsets,
           releaseCheck,
+          recordCall(diagnostics),
         );
         return discovered;
       }
@@ -119,6 +125,7 @@ async function serve(args: string[], diagnostics: Diagnostics): Promise<void> {
           request: worker.request.bind(worker),
           close,
           releaseCheck,
+          recordCall: recordCall(diagnostics),
           ...("loss" in worker ? { loss: () => worker.loss?.() } : {}),
         };
         if (live) {
