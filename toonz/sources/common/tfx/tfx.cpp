@@ -775,8 +775,10 @@ void TFx::loadData(TIStream &is) {
             onParamLoaded(paramName);
             if (paramVar->isObsolete())
               onObsoleteParamLoaded(paramVar->getParam()->getName());
-          } else  // Parameter not present -> skip
+          } else {  // Parameter not present -> skip
+            is.noteSkippedTag();
             skipChild(is);
+          }
 
           is.closeChild();
         }
@@ -1003,6 +1005,7 @@ void TFx::loadPreset(TIStream &is) {
               param->loadData(is);
               onParamLoaded(paramName);
             } else {
+              is.noteSkippedTag();
               skipChild(is);
             }
           } catch (TException &) { /* Skip */

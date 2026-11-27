@@ -1187,6 +1187,14 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME malformed_scene COMMAND malformed_scene_test)
     set_tests_properties(malformed_scene PROPERTIES TIMEOUT 300 LABELS regression)
 
+    # Unknown top-level scene data is kept and written back by a save; tags a
+    # loader skips below the top level are recorded
+    add_executable(opaque_scene_data_test toonzlib/tests/opaque_scene_data_test.cpp)
+    target_link_libraries(opaque_scene_data_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME opaque_scene_data COMMAND opaque_scene_data_test)
+    set_tests_properties(opaque_scene_data PROPERTIES TIMEOUT 60 LABELS regression)
+
     # A sub-xsheet saved without an <output> entry loads with a default output
     # node and builds its FX tree instead of crashing
     add_executable(subxsheet_output_test toonzlib/tests/subxsheet_output_test.cpp)
