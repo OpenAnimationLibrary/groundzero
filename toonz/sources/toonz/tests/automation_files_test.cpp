@@ -458,6 +458,58 @@ void checkRootPublication(Context& context) {
   checkContainerRecovery(root);
 }
 
+// publishToRoot's steps apart: nothing appears under the final name before
+// the commit, the copy may run on another thread, and a publication that is
+// cancelled or dropped leaves nothing, not even its container.
+void checkSteppedPublication(Context& context) {
+  QTemporaryDir directory(context.workspace() + "/stepped-publish-XXXXXX");
+  const QString root   = sandbox(directory, "root");
+  const QString staged = sandbox(directory, "staged");
+  require(QDir().mkpath(staged) && QDir().mkpath(root + "/shots"),
+          "Cannot create the stepped publication fixture");
+  write(staged + "/scene.tnz", "scene");
+  write(staged + "/a.bin", QByteArray(2 * 1024 * 1024 + 3, 'b'));
+  const QVector<StagedEntry> entries{stagedEntry(staged, "a.bin"),
+                                     stagedEntry(staged, "scene.tnz")};
+  const auto begin = [&](const QString& name) {
+    return RootPublication::begin(context, staged,
+                                  {"renders", root, "shots", name}, entries, {},
+                                  "package_write_failed");
+  };
+  {
+    const auto publication = begin("stepped");
+    const QStringList begun = entriesOf(root + "/shots");
+    require(begun.size() == 1 && begun.first().startsWith(".groundzero-staging-"),
+            "a begun publication made no staging container");
+    Error copied("not run", "The copy did not run.");
+    std::thread copying(
+        [&] { copied = publishError([&] { publication->copy(); }); });
+    copying.join();
+    require(copied.code == "none" && entriesOf(root + "/shots") == begun,
+            "the copy on another thread failed or published early");
+    require(publication->commit(context) == "shots/stepped" &&
+                stagedEntry(root + "/shots/stepped", "a.bin").sha256 ==
+                    entries.first().sha256 &&
+                entriesOf(root + "/shots") == QStringList{"stepped"},
+            "the commit did not publish the copy and remove its container");
+  }
+  {
+    const auto publication = begin("cancelled");
+    publication->cancel();
+    const Error error = publishError([&] { publication->copy(); });
+    require(error.code == "package_write_failed" &&
+                error.details.value("reason") == "cancelled",
+            "a cancelled copy was not refused as cancelled");
+  }
+  require(entriesOf(root + "/shots") == QStringList{"stepped"},
+          "a cancelled publication left a container or a package");
+  { const auto dropped = begin("dropped"); }
+  require(entriesOf(root + "/shots") == QStringList{"stepped"},
+          "a begun publication that was dropped left a container");
+  require(publishError([&] { begin("stepped"); }).code == "already_exists",
+          "a begun publication did not refuse an existing name");
+}
+
 }  // namespace
 
 void runAutomationFilesTests(Context& context) {
@@ -472,6 +524,7 @@ void runAutomationFilesTests(Context& context) {
   checkTreeRemoval(root);
   checkRootWalk(root);
   checkRootPublication(context);
+  checkSteppedPublication(context);
 #endif
   std::cerr << "automation-files-test: PASS\n";
 }

@@ -4,13 +4,18 @@
 #include "automation_grants.h"
 #include "automation_jobs.h"
 
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QSet>
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
+#include <atomic>
+#include <chrono>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 
 namespace GroundzeroAutomation {
 
@@ -899,6 +904,214 @@ void busyWorkerRefusesNestedRequests(Context& context) {
   std::cout << "automation-dispatch-test: busy worker PASS" << std::endl;
 }
 
+// What a deferred fixture write shares with the test: the gate its work waits
+// at, the failure its finish raises, and how many works were abandoned.
+struct DeferredGate {
+  std::atomic<bool> open{false};
+  std::atomic<int> abandoned{0};
+  QString failure;
+  bool mutate = false;
+};
+
+DeferredGate* deferredGate = nullptr;
+
+// The work of a deferred write: waits on a thread of its own until the gate
+// opens, as a copy waits for its bytes.
+class GatedWork final : public DeferredWrite {
+public:
+  void start(std::function<void()> ready) override {
+    m_thread = std::thread([this, ready = std::move(ready)]() {
+      while (!deferredGate->open && !m_cancelled)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      ready();
+    });
+  }
+  QJsonValue finish() override {
+    if (m_thread.joinable()) m_thread.join();
+    if (!deferredGate->failure.isEmpty())
+      throw Error(deferredGate->failure, "The fixture's work failed.");
+    return QJsonObject{{"copied", true}};
+  }
+  void cancel() override { m_cancelled = true; }
+  void abandon() override {
+    cancel();
+    if (m_thread.joinable()) m_thread.join();
+    ++deferredGate->abandoned;
+  }
+  ~GatedWork() override {
+    if (m_thread.joinable()) abandon();
+  }
+
+private:
+  std::thread m_thread;
+  std::atomic<bool> m_cancelled{false};
+};
+
+QJsonValue deferringWrite(Context& context, const QString&,
+                          const QJsonObject&) {
+  context.requireDeferredCapacity();
+  if (deferredGate->mutate) context.markMutationStarted();
+  context.deferred = std::make_unique<GatedWork>();
+  return QJsonObject();
+}
+
+QJsonArray deferredFixtureOperations() {
+  return {declaredTool(operation("fixture.deferred", "Private deferred write",
+                                 {{"value", QJsonObject{{"type", "integer"}}}},
+                                 {}, true),
+                       fixtureWrite)};
+}
+
+QJsonArray deferredReadOperations() {
+  return {declaredTool(operation("fixture.deferred.read",
+                                 "Private read beside a deferred write", {}, {}),
+                       fixtureRead)};
+}
+
+// A dispatcher with the deferred fixture write and a read beside it.
+void addDeferredFixtures(Dispatcher& dispatcher) {
+  DispatcherProbe::add(dispatcher, deferredFixtureOperations(), deferringWrite,
+                       "core");
+  DispatcherProbe::add(dispatcher, deferredReadOperations(), idleAnswer,
+                       "core");
+}
+
+// Runs the event loop until `condition` holds; the queued completion of a
+// deferred write arrives through it.
+void spinUntil(const std::function<bool()>& condition, const char* message) {
+  QElapsedTimer timer;
+  timer.start();
+  while (!condition()) {
+    require(timer.elapsed() < 10000, message);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+}
+
+QJsonObject deferredRequest(const QString& id, const QJsonObject& params) {
+  return {{"id", id}, {"method", "fixture.deferred"}, {"params", params}};
+}
+
+void deferredWritesAnswerWhenTheirWorkEnds(Context& context) {
+  DeferredGate gate;
+  deferredGate = &gate;
+  Dispatcher dispatcher(context);
+  addDeferredFixtures(dispatcher);
+  QList<QJsonObject> answers;
+  dispatcher.setResponder(
+      [&answers](const QJsonObject& response) { answers.append(response); });
+  const QJsonObject params{{"operation_id", "slow"}, {"value", 1}};
+  require(dispatcher.dispatch(deferredRequest("first", params)).isEmpty() &&
+              answers.isEmpty() && context.deferredWrites == 1,
+          "A deferred write was answered before its work ended");
+  // The application thread answers other requests meanwhile.
+  QJsonObject again = dispatcher.dispatch(
+      {{"id", "read"},
+       {"method", "fixture.deferred.read"},
+       {"params", QJsonObject()}});
+  require(again.value("id") == "read" && again.contains("result"),
+          "A read was not answered while a write's work ran");
+  const QJsonObject retry = dispatcher.dispatch(deferredRequest("retry", params));
+  require(retry.value("error").toObject().value("code") ==
+              "operation_in_progress",
+          "An exact retry of a write still in progress ran again");
+  QJsonObject changed = params;
+  changed.insert("value", 2);
+  require(dispatcher.dispatch(deferredRequest("other", changed))
+                  .value("error")
+                  .toObject()
+                  .value("code") == "operation_conflict",
+          "A different request under a pending operation_id was not refused");
+  require(!DispatcherProbe::receipts(dispatcher).contains("slow"),
+          "A write that is not answered yet has a receipt");
+  gate.open = true;
+  spinUntil([&answers]() { return !answers.isEmpty(); },
+            "A deferred write was never answered");
+  require(answers.size() == 1 && answers.first().value("id") == "first" &&
+              answers.first().value("result").toObject().value("copied") ==
+                  true &&
+              answers.first().value("result").toObject().value(
+                  "operation_id") == "slow" &&
+              context.deferredWrites == 0,
+          "A deferred write was not answered once, under its own request id");
+  const QJsonObject replayed = dispatcher.dispatch(deferredRequest("again", params));
+  require(replayed.value("result") == answers.first().value("result"),
+          "An exact retry after the answer was not served from its receipt");
+  deferredGate = nullptr;
+}
+
+void deferredWriteFailuresAreRecorded(Context& context) {
+  DeferredGate gate;
+  gate.open = true;
+  deferredGate = &gate;
+  Dispatcher dispatcher(context);
+  addDeferredFixtures(dispatcher);
+  QList<QJsonObject> answers;
+  dispatcher.setResponder(
+      [&answers](const QJsonObject& response) { answers.append(response); });
+  // A failure after the write began changing things is partially_applied with
+  // the work's own code as its cause, and a retry returns it unchanged.
+  gate.failure = "io_error";
+  gate.mutate  = true;
+  const QJsonObject params{{"operation_id", "failing"}};
+  require(dispatcher.dispatch(deferredRequest("failing", params)).isEmpty(),
+          "A failing deferred write answered in its handler");
+  spinUntil([&answers]() { return !answers.isEmpty(); },
+            "A failing deferred write was never answered");
+  const QJsonObject error = answers.first().value("error").toObject();
+  require(error.value("code") == "partially_applied" &&
+              error.value("details").toObject().value("cause_code") ==
+                  "io_error",
+          "A deferred write that failed after mutating was not partially_applied");
+  require(dispatcher.dispatch(deferredRequest("failing-again", params))
+                  .value("error")
+                  .toObject() == error,
+          "A retry of a failed deferred write did not return its recorded error");
+  // A failure before anything changed leaves no receipt: the write may be
+  // tried again.
+  gate.mutate = false;
+  answers.clear();
+  const QJsonObject clean{{"operation_id", "clean"}};
+  dispatcher.dispatch(deferredRequest("clean", clean));
+  spinUntil([&answers]() { return !answers.isEmpty(); },
+            "A refused deferred write was never answered");
+  require(answers.first().value("error").toObject().value("code") ==
+                  "io_error" &&
+              !DispatcherProbe::receipts(dispatcher).contains("clean"),
+          "A deferred write that changed nothing kept its failure as a receipt");
+  deferredGate = nullptr;
+}
+
+void deferredWritesAreBoundedAndAbandoned(Context& context) {
+  DeferredGate gate;
+  deferredGate = &gate;
+  Dispatcher dispatcher(context);
+  addDeferredFixtures(dispatcher);
+  QList<QJsonObject> answers;
+  dispatcher.setResponder(
+      [&answers](const QJsonObject& response) { answers.append(response); });
+  for (int index = 0; index < MaximumDeferredWrites; ++index)
+    require(dispatcher
+                .dispatch(deferredRequest(
+                    "held", {{"operation_id", "held-" + QString::number(index)}}))
+                .isEmpty(),
+            "A deferred write within the limit was not held");
+  require(dispatcher.dispatch(deferredRequest("over", {{"operation_id", "over"}}))
+                  .value("error")
+                  .toObject()
+                  .value("code") == "resource_limit" &&
+              context.deferredWrites == MaximumDeferredWrites,
+          "A deferred write past the limit was not refused");
+  // At the end of the worker nothing is answered: the works stop and go.
+  dispatcher.cancelDeferred();
+  dispatcher.abandonDeferred();
+  require(gate.abandoned == MaximumDeferredWrites && context.deferredWrites == 0 &&
+              answers.isEmpty(),
+          "Abandoned deferred writes were answered or kept");
+  deferredGate = nullptr;
+  std::cout << "automation-dispatch-test: deferred writes PASS" << std::endl;
+}
+
 bool refusedLaunch(const std::function<void()>& parse) {
   try {
     parse();
@@ -967,6 +1180,9 @@ void effectsCannotBeRedeclared(Context& context) {
 }  // namespace
 
 void runAutomationDispatcherTests(Context& context) {
+  deferredWritesAnswerWhenTheirWorkEnds(context);
+  deferredWriteFailuresAreRecorded(context);
+  deferredWritesAreBoundedAndAbandoned(context);
   grantOrder(context);
   receiptBindsAuthority(context);
   busyWorkerRefusesNestedRequests(context);

@@ -755,6 +755,14 @@ public:
       , m_direct(std::move(direct)) {}
   int exitCode() const { return m_exitCode; }
   void eventLoopReturned() { m_loopReturned.release(); }
+  // Application thread: the client can no longer receive answers, so stop as
+  // at end of input.
+  void outputFailed() {
+    if (m_outputFailed.exchange(true)) return;
+    m_exitCode = 2;
+    armShutdownDeadline();
+    m_stop();
+  }
 
 protected:
   void run() override {
@@ -794,11 +802,7 @@ private:
         [this, line, tooLarge]() {
           const bool keepReading = m_consumer(line, tooLarge);
           m_pending.release();
-          if (keepReading || m_outputFailed.exchange(true)) return;
-          // The client can no longer receive answers: stop as at end of input.
-          m_exitCode = 2;
-          armShutdownDeadline();
-          m_stop();
+          if (!keepReading) outputFailed();
         },
         Qt::QueuedConnection);
   }
@@ -1293,13 +1297,16 @@ int executeWorker(QApplication& application, QFile& output,
         if (!serving) return true;
         const QJsonObject response = processLine(dispatcher, line, tooLarge);
         jobs.publish();
+        // A deferred write is answered when its work has ended.
+        if (response.isEmpty()) return true;
         QMutexLocker lock(&outputLock);
         return writeResponse(output, response);
       },
-      [&application, &context]() {
+      [&application, &context, &dispatcher]() {
         // A native writer can be inside a nested event loop. Set its abort
         // token before quit unwinds that loop into a blocking writer join.
         cancelAllJobs(context);
+        dispatcher.cancelDeferred();
         application.quit();
       },
       [&jobs, &output, &outputLock, &pollLock, &answering,
@@ -1312,6 +1319,17 @@ int executeWorker(QApplication& application, QFile& output,
         writeResponse(output, response);
         return true;
       });
+  dispatcher.setResponder([&reader, &output, &outputLock, &jobs,
+                           &serving](const QJsonObject& response) {
+    if (!serving) return;
+    jobs.publish();
+    bool written = false;
+    {
+      QMutexLocker lock(&outputLock);
+      written = writeResponse(output, response);
+    }
+    if (!written) reader.outputFailed();
+  });
 #ifdef BUILD_UI_PORT_TESTS
   // --test-render-fault startup-posted-work: start-up queues seconds of work
   // for the application thread, as the shader effects' GL context takes on a
@@ -1326,6 +1344,9 @@ int executeWorker(QApplication& application, QFile& output,
   const int result = application.exec();
   reader.eventLoopReturned();
   serving        = false;
+  // The copies of deferred publications stop and their output goes, before
+  // the jobs are torn down.
+  dispatcher.abandonDeferred();
   const int code = result != 0 ? result : reader.exitCode();
   jobRecords.stop();
   const bool settled = tearDownWorker(

@@ -62,8 +62,10 @@
 #include <QCryptographicHash>
 #include <QHash>
 #include <QJsonDocument>
+#include <QCoreApplication>
 #include <QRegularExpression>
 #include <QScopedValueRollback>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
@@ -569,9 +571,11 @@ QJsonObject Dispatcher::dispatch(const QJsonObject& request) {
       throw Error("worker_busy",
                   "The worker is already executing an operation.");
     QScopedValueRollback<bool> busy(m_busy, true);
-    return {{"id", id},
-            {"result", execute(request.value("method").toString(),
-                               request.value("params").toObject())}};
+    m_requestId = id;
+    const QJsonValue result = execute(request.value("method").toString(),
+                                      request.value("params").toObject());
+    if (result.isUndefined()) return {};
+    return {{"id", id}, {"result", result}};
   } catch (const Error& error) {
     return {{"id", id}, {"error", errorObject(error)}};
   } catch (const std::exception& error) {
@@ -708,8 +712,8 @@ QJsonObject Dispatcher::replayReceipt(const Receipt& receipt,
   return response.value("result").toObject();
 }
 
-QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
-                                     const QJsonObject& params) {
+QJsonValue Dispatcher::executeWrite(const Entry& entry, const QString& method,
+                                    const QJsonObject& params) {
   const QString operationId = requiredString(params, "operation_id");
   if (unicodeLength(operationId, "params.operation_id") > 128)
     throw Error("invalid_params",
@@ -718,6 +722,8 @@ QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
   auto cached = m_receipts.constFind(operationId);
   if (cached != m_receipts.constEnd())
     return replayReceipt(cached.value(), key);
+  const auto parked = m_pending.find(operationId);
+  if (parked != m_pending.end()) refuseParked(*parked->second, key);
   QScopedValueRollback<QString> current(m_context.writeOperation, operationId);
   Journal* journal = workspaceJournal(m_context);
   if (journal) {
@@ -745,35 +751,76 @@ QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
     checkReceiptCapacity(control);
   validate(params, entry.descriptor.value("inputSchema").toObject(), "params",
            0);
-  const quint64 revision   = checkRevision(params);
-  const QString writeClass = effectClass(entry.descriptor);
-  if (journal && !admit(*journal, method, params, key, writeClass))
+  Write write;
+  write.operationId     = operationId;
+  write.method          = method;
+  write.params          = params;
+  write.descriptor      = entry.descriptor;
+  write.key             = key;
+  write.writeClass      = effectClass(entry.descriptor);
+  write.controlJob      = controlJob;
+  write.revision        = checkRevision(params);
+  write.mutatesDocument = advancesRevision(entry.descriptor);
+  if (journal && !admit(*journal, method, params, key, write.writeClass))
     return replayJournal(*journal, *journal->find(operationId), key);
   m_context.resetMutationStarted();
-  QScopedValueRollback<QString> writing(m_context.writeClass, writeClass);
+  QScopedValueRollback<QString> writing(m_context.writeClass, write.writeClass);
+  m_context.deferred.reset();
+  return conclude(write, [&]() { return applyWrite(entry, write); });
+}
+
+// An exact retry of a write this worker has not finished answering is not run
+// again; a request that differs is refused as for any used operation_id.
+void Dispatcher::refuseParked(const Pending& pending,
+                              const Receipt& key) const {
+  if (pending.write.key.fingerprint != key.fingerprint)
+    throw Error("operation_conflict",
+                "operation_id was already used for a different request.");
+  throw Error("operation_in_progress",
+              "This worker is still carrying out this operation; its answer "
+              "comes when it ends.",
+              {{"recorded_by", QJsonObject{{"worker_instance_id", m_instance},
+                                           {"current", true},
+                                           {"alive", true}}}});
+}
+
+QJsonValue Dispatcher::conclude(Write& write,
+                                const std::function<QJsonValue()>& produce) {
+  Journal* journal   = workspaceJournal(m_context);
+  const bool control = !write.controlJob.isEmpty();
   try {
-    QJsonObject result = applyWrite(entry, method, params, revision);
+    const QJsonValue produced = produce();
+    if (m_context.deferred) {
+      park(write);
+      return QJsonValue(QJsonValue::Undefined);
+    }
+    const QJsonObject result = produced.toObject();
     checkResultSize(result, control);
 #ifdef BUILD_UI_PORT_TESTS
-    checkResult(entry.descriptor, result);
+    checkResult(write.descriptor, result);
 #endif
-    key.response = {{"result", result}};
-    key.durable  = recordOutcome(journal, operationId, key.response);
-    rememberReceipt(operationId, key, controlJob);
-    if (writeClass == "job") recordJobStart(journal, operationId, result);
-    if (method == "job.discard") forgetJob(params.value("job_id").toString());
+    write.key.response = {{"result", result}};
+    write.key.durable =
+        recordOutcome(journal, write.operationId, write.key.response);
+    rememberReceipt(write.operationId, write.key, write.controlJob);
+    if (write.writeClass == "job")
+      recordJobStart(journal, write.operationId, result);
+    if (write.method == "job.discard")
+      forgetJob(write.params.value("job_id").toString());
     writeFaultFires(m_context, "journal:outcome");
     return result;
   } catch (const Error& error) {
+    m_context.deferred.reset();
     if (m_context.mutationStarted() || m_context.failureRecorded()) {
       const Error recorded =
-          boundedControlError(error, operationId, controlJob);
-      key.response = {{"error", errorObject(recorded)}};
-      key.durable  = recordOutcome(journal, operationId, key.response);
-      rememberReceipt(operationId, key, controlJob);
+          boundedControlError(error, write.operationId, write.controlJob);
+      write.key.response = {{"error", errorObject(recorded)}};
+      write.key.durable =
+          recordOutcome(journal, write.operationId, write.key.response);
+      rememberReceipt(write.operationId, write.key, write.controlJob);
       throw recorded;
     }
-    if (journal) journal->release(operationId);
+    if (journal) journal->release(write.operationId);
     throw;
   }
 }
@@ -1042,48 +1089,185 @@ quint64 Dispatcher::checkRevision(const QJsonObject& params) const {
   return document.revision;
 }
 
-QJsonObject Dispatcher::applyWrite(const Entry& entry, const QString& method,
-                                   const QJsonObject& params,
-                                   quint64 revision) {
-  const QString documentId   = params.value("document_id").toString();
-  const bool mutatesDocument = advancesRevision(entry.descriptor);
-  if (mutatesDocument && !documentId.isEmpty())
+QJsonValue Dispatcher::applyWrite(const Entry& entry, const Write& write) {
+  const QString documentId = write.params.value("document_id").toString();
+  if (write.mutatesDocument && !documentId.isEmpty())
     prepareFxGraphJournal(m_context, documentId);
   try {
-    QJsonObject result     = asObject(invoke(entry, method, params));
-    const QString resultId = documentId.isEmpty()
+    QJsonObject result =
+        asObject(invoke(entry, write.method, write.params));
+    if (m_context.deferred) return {};
+    return completeResult(std::move(result), write);
+  } catch (const Error& error) {
+    failAfterMutation(error, write);
+  }
+}
+
+QJsonObject Dispatcher::completeResult(QJsonObject result, const Write& write) {
+  const QString documentId = write.params.value("document_id").toString();
+  const QString resultId   = documentId.isEmpty()
                                  ? result.value("document_id").toString()
                                  : documentId;
-    const bool advanced    = mutatesDocument && m_context.mutationStarted();
-    if (advanced) {
-      finishRevision(result, resultId, revision);
-    } else if (!documentId.isEmpty()) {
-      result.insert("document_id", documentId);
-      result.insert("revision", QString::number(revision));
-    }
-    if (mutatesDocument)
-      recordFxGraphStep(m_context, resultId, method, params, advanced, &result);
-    if (advanced && !params.value("dry_run").toBool()) {
-      const QString family = visualReviewFamily(method);
-      if (!family.isEmpty())
-        result.insert("visual_review", visualReviewMarker(family));
-    }
-    result.insert("operation_id", params.value("operation_id"));
-    return result;
-  } catch (const Error& error) {
-    if (!m_context.mutationStarted()) throw;
-    QJsonObject details = error.details;
-    // A tool's own partially_applied already names its cause; keep it.
-    if (error.code != "partially_applied" || !details.contains("cause_code"))
-      details.insert("cause_code", error.code);
-    details.insert("operation_id", params.value("operation_id"));
-    if (mutatesDocument) finishRevision(details, documentId, revision);
-    if (mutatesDocument)
-      recordFxGraphStep(m_context, documentId, method, params, true, nullptr);
-    throw Error("partially_applied",
-                "The operation failed after mutation began: " + error.message,
-                details);
+  const bool advanced = write.mutatesDocument && m_context.mutationStarted();
+  if (advanced) {
+    finishRevision(result, resultId, write.revision);
+  } else if (!documentId.isEmpty()) {
+    result.insert("document_id", documentId);
+    result.insert("revision", QString::number(write.revision));
   }
+  if (write.mutatesDocument)
+    recordFxGraphStep(m_context, resultId, write.method, write.params, advanced,
+                      &result);
+  if (advanced && !write.params.value("dry_run").toBool()) {
+    const QString family = visualReviewFamily(write.method);
+    if (!family.isEmpty())
+      result.insert("visual_review", visualReviewMarker(family));
+  }
+  result.insert("operation_id", write.params.value("operation_id"));
+  return result;
+}
+
+// An error after the write began changing things is partially_applied, with
+// the error's own code as its cause.
+void Dispatcher::failAfterMutation(const Error& error, const Write& write) {
+  if (!m_context.mutationStarted()) throw error;
+  const QString documentId = write.params.value("document_id").toString();
+  QJsonObject details      = error.details;
+  // A tool's own partially_applied already names its cause; keep it.
+  if (error.code != "partially_applied" || !details.contains("cause_code"))
+    details.insert("cause_code", error.code);
+  details.insert("operation_id", write.params.value("operation_id"));
+  if (write.mutatesDocument) finishRevision(details, documentId, write.revision);
+  if (write.mutatesDocument)
+    recordFxGraphStep(m_context, documentId, write.method, write.params, true,
+                      nullptr);
+  throw Error("partially_applied",
+              "The operation failed after mutation began: " + error.message,
+              details);
+}
+
+// The write's handler returned having begun work on a thread of its own: keep
+// the write, count it, and start the work. The request is answered by
+// completeDeferred; meanwhile the worker serves other requests.
+void Dispatcher::park(Write& write) {
+  if (write.mutatesDocument)
+    throw Error("internal_error",
+                "A write that changes its document cannot be deferred: " +
+                    write.method);
+  auto pending             = std::make_unique<Pending>();
+  pending->work            = std::move(m_context.deferred);
+  pending->write           = write;
+  pending->requestId       = m_requestId;
+  pending->mutationStarted = m_context.mutationStarted();
+  pending->failureRecorded = m_context.failureRecorded();
+  DeferredWrite& work      = *pending->work;
+  ++m_context.deferredWrites;
+  m_pending[write.operationId] = std::move(pending);
+  const std::weak_ptr<bool> alive = m_alive;
+  const QString operationId       = write.operationId;
+  work.start([this, alive, operationId]() {
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(),
+        [this, alive, operationId]() {
+          if (alive.lock()) completeDeferred(operationId);
+        },
+        Qt::QueuedConnection);
+  });
+}
+
+// The work of a deferred write has ended. Another request that is still
+// running (inside a nested event loop) finishes first.
+void Dispatcher::completeDeferred(const QString& operationId) {
+  const auto found = m_pending.find(operationId);
+  if (found == m_pending.end()) return;
+  if (m_busy) {
+    awaitDeferred(operationId);
+    return;
+  }
+  const std::unique_ptr<Pending> pending = std::move(found->second);
+  m_pending.erase(found);
+  --m_context.deferredWrites;
+  const QJsonObject response = answerDeferred(*pending);
+  // What the work held (private staging) goes before the answer is sent, as
+  // for a write that ended in its handler.
+  pending->work.reset();
+  if (m_responder) m_responder(response);
+}
+
+void Dispatcher::awaitDeferred(const QString& operationId) {
+  const std::weak_ptr<bool> alive = m_alive;
+  QTimer::singleShot(10, QCoreApplication::instance(),
+                     [this, alive, operationId]() {
+                       if (alive.lock()) completeDeferred(operationId);
+                     });
+}
+
+namespace {
+
+// Puts the context's mutation marks back as they were, whatever happens.
+class MarksRestored final {
+public:
+  explicit MarksRestored(Context& context)
+      : m_context(context)
+      , m_started(context.mutationStarted())
+      , m_failed(context.failureRecorded()) {}
+  ~MarksRestored() {
+    m_context.resetMutationStarted();
+    if (m_started) m_context.markMutationStarted();
+    if (m_failed) m_context.markFailureRecorded();
+  }
+  MarksRestored(const MarksRestored&)            = delete;
+  MarksRestored& operator=(const MarksRestored&) = delete;
+
+private:
+  Context& m_context;
+  const bool m_started;
+  const bool m_failed;
+};
+
+}  // namespace
+
+// The rest of a deferred write, with the context as its handler left it: the
+// work's last steps, then the outcome and receipt of any write.
+QJsonObject Dispatcher::answerDeferred(Pending& pending) {
+  Write& write = pending.write;
+  QScopedValueRollback<QString> current(m_context.writeOperation,
+                                        write.operationId);
+  QScopedValueRollback<QString> writing(m_context.writeClass, write.writeClass);
+  const MarksRestored restore(m_context);
+  m_context.resetMutationStarted();
+  if (pending.mutationStarted) m_context.markMutationStarted();
+  if (pending.failureRecorded) m_context.markFailureRecorded();
+  m_context.deferred.reset();
+  try {
+    const QJsonValue result = conclude(write, [&]() -> QJsonValue {
+      try {
+        return completeResult(asObject(pending.work->finish()), write);
+      } catch (const Error& error) {
+        failAfterMutation(error, write);
+      }
+    });
+    return {{"id", pending.requestId}, {"result", result}};
+  } catch (const Error& error) {
+    return {{"id", pending.requestId}, {"error", errorObject(error)}};
+  } catch (const std::exception& error) {
+    return {{"id", pending.requestId}, {"error", errorObject(nativeError(error))}};
+  }
+}
+
+void Dispatcher::setResponder(
+    std::function<void(const QJsonObject&)> responder) {
+  m_responder = std::move(responder);
+}
+
+void Dispatcher::cancelDeferred() {
+  for (const auto& entry : m_pending) entry.second->work->cancel();
+}
+
+void Dispatcher::abandonDeferred() {
+  for (auto& entry : m_pending) entry.second->work->abandon();
+  m_context.deferredWrites -= int(m_pending.size());
+  m_pending.clear();
 }
 
 }  // namespace GroundzeroAutomation
