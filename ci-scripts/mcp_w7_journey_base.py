@@ -30,12 +30,18 @@ from pathlib import Path
 from typing import Any, NoReturn, cast
 
 from mcp_acceptance import NativeAcceptance
-from mcp_drawing_journey import JourneyError, census_toolsets, require
+from mcp_drawing_journey import (
+    INSTALLED_HELP,
+    NOT_RUN_INSTALLED,
+    JourneyError,
+    census_toolsets,
+    require,
+)
 from mcp_png import write_fixture
 from mcp_worker import SDK_CLIENT, Worker
 from run_harness_tests import annotation
 
-__all__ = ["JourneyError", "require"]
+__all__ = ["NOT_RUN_INSTALLED", "JourneyError", "require"]
 
 MODES = ("worker", "sdk", "live")
 MAX_EXPOSED_TOOLS = 256
@@ -165,6 +171,11 @@ class JourneyCase(NativeAcceptance):
         self.guards: list[Any] = []
         self.launch = Launch(media_tools=journey.arguments.media_tools)
         self.generation = 0
+
+    @property
+    def installed(self) -> bool:
+        """Whether the journey runs on an installed release build (no test options)."""
+        return bool(self.journey.arguments.installed)
 
     @property
     def running(self) -> bool:
@@ -376,6 +387,7 @@ def parse_arguments(description: str) -> argparse.Namespace:
     parser.add_argument("--fake-rhubarb", type=Path)
     parser.add_argument("--repository", type=Path)
     parser.add_argument("--modes", default=",".join(MODES))
+    parser.add_argument("--installed", action="store_true", help=INSTALLED_HELP)
     arguments = parser.parse_args()
     for option in ("executable", "node", "adapter", "media_tools"):
         setattr(arguments, option, getattr(arguments, option).resolve(strict=True))

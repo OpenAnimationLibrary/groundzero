@@ -35,7 +35,7 @@ from mcp_storyboard_cases import _comparable
 from mcp_storyboard_cases import _panels as _storyboard_panels
 from mcp_storyboard_move_cases import _samples
 from mcp_studio_palette_cases import tree_digest
-from mcp_w7_journey_base import Launch
+from mcp_w7_journey_base import NOT_RUN_INSTALLED, Launch
 from mcp_w7_journey_dialogue import MIXED_END
 
 if TYPE_CHECKING:
@@ -187,6 +187,8 @@ def _fault(case: JourneyCase, found: Collected, root: Path) -> str:
             "worker-only: --test-write-fault is never passed through the adapter, so the "
             "interrupted collection is proved in worker mode"
         )
+    if case.installed:
+        return NOT_RUN_INSTALLED
     launch = Launch(
         media_tools=case.launch.media_tools,
         outputs=case.launch.outputs,
