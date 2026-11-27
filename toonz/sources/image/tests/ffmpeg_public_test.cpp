@@ -16,6 +16,8 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QList>
+#include <QMutex>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -294,6 +296,116 @@ void exportHdr(const QDir& directory, const QString& ffmpeg, bool pipe) {
   qunsetenv("OTDEV_FFMPEG_NO_PIPE");
 }
 
+// Records every program start the library hands to its launcher and then
+// starts the program as an unhooked start does. The writer's pipe thread
+// reaches it too, hence the mutex.
+class RecordingLauncher final {
+public:
+  RecordingLauncher() {
+    ThirdParty::setProgramLauncher(
+        [this](QProcess &process, const ThirdParty::ProgramStart &start) {
+          {
+            QMutexLocker lock(&m_mutex);
+            m_starts.append(start);
+          }
+          process.start(start.executable, start.arguments);
+        });
+  }
+  ~RecordingLauncher() { ThirdParty::setProgramLauncher({}); }
+  RecordingLauncher(const RecordingLauncher &)            = delete;
+  RecordingLauncher &operator=(const RecordingLauncher &) = delete;
+
+  QList<ThirdParty::ProgramStart> starts() const {
+    QMutexLocker lock(&m_mutex);
+    return m_starts;
+  }
+
+private:
+  mutable QMutex m_mutex;
+  QList<ThirdParty::ProgramStart> m_starts;
+};
+
+const ThirdParty::ProgramStart *startWithArguments(
+    const QList<ThirdParty::ProgramStart> &starts, ThirdParty::Program program,
+    const QStringList &arguments) {
+  for (const ThirdParty::ProgramStart &start : starts)
+    if (start.program == program && start.arguments == arguments)
+      return &start;
+  return nullptr;
+}
+
+// With a launcher set, no program starts except through it: each start names
+// the program, its executable and the access its arguments give.
+void verifyLauncherReceivesEveryStart(const QDir &directory,
+                                      const QString &toolsDirectory) {
+  const RecordingLauncher recorder;
+  const QString exe =
+#ifdef _WIN32
+      ".exe";
+#else
+      "";
+#endif
+  QProcess ffmpeg;
+  ThirdParty::runFFmpeg(ffmpeg, {"-version"});
+  require(ffmpeg.waitForFinished(20000) && ffmpeg.exitCode() == 0,
+          "The launcher's start of FFmpeg did not run");
+  QProcess ffprobe;
+  ThirdParty::runFFprobe(ffprobe, {"-version"});
+  require(ffprobe.waitForFinished(20000) && ffprobe.exitCode() == 0,
+          "The launcher's start of FFprobe did not run");
+  QProcess rhubarb;
+  ThirdParty::runRhubarb(rhubarb, {"--version"});
+  require(!ThirdParty::getFFmpegFrameSyncArgs().isEmpty(),
+          "The capability query failed under a launcher");
+  const QString source = directory.filePath("stereo audio with spaces.wav");
+  QProcess audio;
+  ThirdParty::runFFmpegAudio(audio, source, "-");
+  verifyAudioResult(audio, true, audioPcm());
+
+  const QList<ThirdParty::ProgramStart> starts = recorder.starts();
+  const auto *version =
+      startWithArguments(starts, ThirdParty::Program::FFmpeg, {"-version"});
+  require(version &&
+              version->executable == QDir(toolsDirectory).filePath("ffmpeg" + exe),
+          "FFmpeg did not start through the launcher with its executable");
+  require(startWithArguments(starts, ThirdParty::Program::FFprobe,
+                             {"-version"}),
+          "FFprobe did not start through the launcher");
+  const auto *help = startWithArguments(
+      starts, ThirdParty::Program::FFmpeg, {"-hide_banner", "-h", "full"});
+  require(help && help->access.readFiles.isEmpty() &&
+              help->access.writeDirectories.isEmpty(),
+          "The capability query did not start through the launcher alone");
+  const auto *decode = startWithArguments(
+      starts, ThirdParty::Program::FFmpeg,
+      {"-y", "-i", source, "-f", "s16le", "-ac", "2", "-ar", "44100", "-"});
+  require(decode && decode->access.readFiles == QStringList{source} &&
+              decode->access.writeDirectories.isEmpty(),
+          "The audio decode was not given its source alone");
+  bool rhubarbSeen = false;
+  for (const ThirdParty::ProgramStart &start : starts)
+    rhubarbSeen = rhubarbSeen || start.program == ThirdParty::Program::Rhubarb;
+  require(rhubarbSeen, "Rhubarb did not start through the launcher");
+}
+
+// A movie export under a launcher: the writer's FFmpeg is the launcher's start,
+// and its access is the destination's folder, never a wider one.
+void verifyWriterStartsThroughLauncher(const QDir &directory,
+                                       const QString &ffmpeg, bool pipe) {
+  const RecordingLauncher recorder;
+  exportAndAbort(directory, ffmpeg, pipe);
+  bool wroteDestination = false;
+  for (const ThirdParty::ProgramStart &start : recorder.starts())
+    wroteDestination =
+        wroteDestination ||
+        (start.program == ThirdParty::Program::FFmpeg &&
+         start.access.writeDirectories == QStringList{directory.path()} &&
+         (pipe || !start.access.readDirectories.isEmpty()));
+  require(wroteDestination,
+          "The writer's FFmpeg did not start through the launcher with the "
+          "destination folder as its one write access");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -336,7 +448,12 @@ int main(int argc, char **argv) {
     Preferences::instance()->setValue(ffmpegMultiThread, false);
     verifyAudioLifecycle(directory);
     verifyAudioDecode(directory);
+    verifyLauncherReceivesEveryStart(directory, tools.absolutePath());
     initImageIo();
+    verifyWriterStartsThroughLauncher(directory, executable.absoluteFilePath(),
+                                      true);
+    verifyWriterStartsThroughLauncher(directory, executable.absoluteFilePath(),
+                                      false);
     exportAndAbort(directory, executable.absoluteFilePath(), true);
     exportAndAbort(directory, executable.absoluteFilePath(), false);
     exportHdr(directory, executable.absoluteFilePath(), true);

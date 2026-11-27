@@ -14,15 +14,120 @@
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QTimer>
-#include <QRegularExpression>
 #include <QDir>
 #include <QStandardPaths>
 #include <QDateTime>
 #include <QMutex>
 
 #include <limits>
+#include <utility>
 
 namespace ThirdParty {
+
+//=============================================================================
+// Program launcher
+//-----------------------------------------------------------------------------
+
+namespace {
+
+QMutex &launcherMutex() {
+  static QMutex mutex;
+  return mutex;
+}
+
+ProgramLauncher &launcherSlot() {
+  static ProgramLauncher launcher;
+  return launcher;
+}
+
+// A protocol input such as "pipe:0" or "http://host/x" names no file. Windows
+// drive letters have one character, so "C:/x" is a path.
+bool isProtocolUrl(const QString &value) {
+  const int colon = value.indexOf(':');
+  if (colon < 2) return false;
+  for (int index = 0; index < colon; ++index) {
+    const QChar character = value.at(index);
+    if (!character.isLetterOrNumber() && character != '+' &&
+        character != '-' && character != '.')
+      return false;
+  }
+  return true;
+}
+
+// Only an absolute path is an access: the caller's own paths are absolute,
+// and a relative one would name the working directory.
+bool isPathArgument(const QString &value) {
+  return QDir::isAbsolutePath(value) && !isProtocolUrl(value);
+}
+
+void addInput(ProgramAccess &access, const QString &value) {
+  if (!isPathArgument(value)) return;
+  const QFileInfo info(value);
+  if (info.isFile())
+    access.readFiles.append(info.absoluteFilePath());
+  else if (!info.exists() && info.dir().exists())
+    // A numbered sequence (frame%06d.png) is named by its folder.
+    access.readDirectories.append(info.absolutePath());
+}
+
+void addOutput(ProgramAccess &access, const QString &value) {
+  if (!isPathArgument(value)) return;
+  const QFileInfo info(value);
+  if (!info.isDir() && info.dir().exists())
+    access.writeDirectories.append(info.absolutePath());
+}
+
+// The one place this library starts a program.
+void startProgram(QProcess &process, Program program, const QString &executable,
+                  const QStringList &arguments) {
+  ProgramLauncher launcher;
+  {
+    QMutexLocker lock(&launcherMutex());
+    launcher = launcherSlot();
+  }
+  if (!launcher) {
+    process.start(executable, arguments);
+    return;
+  }
+  ProgramStart start;
+  start.program    = program;
+  start.executable = executable;
+  start.arguments  = arguments;
+  start.access     = programAccess(program, arguments);
+  launcher(process, start);
+}
+
+}  // namespace
+
+void setProgramLauncher(ProgramLauncher launcher) {
+  QMutexLocker lock(&launcherMutex());
+  launcherSlot() = std::move(launcher);
+}
+
+ProgramAccess programAccess(Program program, const QStringList &arguments) {
+  ProgramAccess access;
+  if ((program != Program::FFmpeg && program != Program::FFprobe) ||
+      arguments.isEmpty())
+    return access;
+  int lastInput = -1;
+  for (int index = 0; index + 1 < arguments.size(); ++index) {
+    if (arguments[index] != "-i") continue;
+    addInput(access, arguments[index + 1]);
+    lastInput = index + 1;
+  }
+  const int last = arguments.size() - 1;
+  if (last != lastInput) {
+    // FFmpeg ends with its output; FFprobe's input is its last argument.
+    if (program == Program::FFmpeg)
+      addOutput(access, arguments[last]);
+    else
+      addInput(access, arguments[last]);
+  }
+  access.readFiles.removeDuplicates();
+  access.readDirectories.removeDuplicates();
+  access.writeDirectories.removeDuplicates();
+  return access;
+}
 
 //-----------------------------------------------------------------------------
 
@@ -101,48 +206,19 @@ bool checkFFmpeg() {
 //-----------------------------------------------------------------------------
 
 QString autodetectFFmpegViaPath() {
-  QString command;
-  QStringList arguments;
-
+  // Searched in-process: a launcher starts only the programs it was given, and
+  // looking one up must not start `which`.
+  const QString executable = QStandardPaths::findExecutable(
 #ifdef _WIN32
-  command = "where";
-  arguments << "ffmpeg";
+      "ffmpeg.exe"
 #else
-  command = "which";
-  arguments << "ffmpeg";
+      "ffmpeg"
 #endif
+  );
+  if (executable.isEmpty()) return "";
 
-  QProcess process;
-  process.start(command, arguments);
-
-  if (!process.waitForFinished(3000)) {
-    if (process.state() == QProcess::Running) {
-      process.terminate();
-      process.waitForFinished(500);
-    }
-    return "";
-  }
-
-  if (process.exitCode() != 0) {
-    return "";
-  }
-
-  QString output = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
-
-  QStringList paths =
-      output.split(QRegularExpression("[\\n\\r]+"), Qt::SkipEmptyParts);
-
-  if (!paths.isEmpty()) {
-    QString fullPath = paths.first().trimmed();
-
-    QString pathDir = QFileInfo(fullPath).dir().path();
-
-    if (findFFmpeg(pathDir)) {
-      return pathDir;
-    }
-  }
-
-  return "";
+  const QString pathDir = QFileInfo(executable).dir().path();
+  return findFFmpeg(pathDir) ? pathDir : "";
 }
 
 QString autodetectFFmpeg() {
@@ -200,7 +276,7 @@ void runFFmpeg(QProcess &process, const QStringList &arguments) {
   if (dir.isEmpty() || dir.at(0) == '.')  // Relative path
     dir = QCoreApplication::applicationDirPath() + "/" + dir;
 
-  process.start(dir + FFMPEG_EXE, arguments);
+  startProgram(process, Program::FFmpeg, dir + FFMPEG_EXE, arguments);
 }
 
 //-----------------------------------------------------------------------------
@@ -210,7 +286,7 @@ void runFFprobe(QProcess &process, const QStringList &arguments) {
   if (dir.isEmpty() || dir.at(0) == '.')  // Relative path
     dir = QCoreApplication::applicationDirPath() + "/" + dir;
 
-  process.start(dir + FFPROBE_EXE, arguments);
+  startProgram(process, Program::FFprobe, dir + FFPROBE_EXE, arguments);
 }
 
 QStringList getFFmpegFrameSyncArgs() {
@@ -233,7 +309,8 @@ QStringList getFFmpegFrameSyncArgs() {
   // -vsync was deprecated in favor of -fps_mode and is now removed, while
   // older supported installations may not yet advertise -fps_mode.
   QProcess process;
-  process.start(executable.absoluteFilePath(), {"-hide_banner", "-h", "full"});
+  startProgram(process, Program::FFmpeg, executable.absoluteFilePath(),
+               {"-hide_banner", "-h", "full"});
   const bool finished = process.waitForFinished(8000);
   if (!finished && process.state() != QProcess::NotRunning) {
     process.kill();
@@ -297,7 +374,7 @@ void runPdfRenderer(QProcess &process, const QStringList &arguments) {
   QString dir = Preferences::instance()->getPdfRendererPath();
   if (dir.isEmpty() || dir.at(0) == '.')
     dir = QCoreApplication::applicationDirPath() + "/" + dir;
-  process.start(dir + PDFTOPPM_EXE, arguments);
+  startProgram(process, Program::PdfRenderer, dir + PDFTOPPM_EXE, arguments);
 }
 
 //=============================================================================
@@ -358,7 +435,7 @@ void runOtlut(QProcess &process, const QStringList &arguments) {
   QString dir = Preferences::instance()->getOtlutPath();
   if (dir.isEmpty() || dir.at(0) == '.')
     dir = QCoreApplication::applicationDirPath() + "/" + dir;
-  process.start(dir + OTLUT_EXE, arguments);
+  startProgram(process, Program::Otlut, dir + OTLUT_EXE, arguments);
 }
 
 //-----------------------------------------------------------------------------
@@ -488,7 +565,7 @@ void runRhubarb(QProcess &process, const QStringList &arguments) {
   if (dir.isEmpty() || dir.at(0) == '.')  // Relative path
     dir = QCoreApplication::applicationDirPath() + "/" + dir;
 
-  process.start(dir + RHUBARB_EXE, arguments);
+  startProgram(process, Program::Rhubarb, dir + RHUBARB_EXE, arguments);
 }
 
 //-----------------------------------------------------------------------------
