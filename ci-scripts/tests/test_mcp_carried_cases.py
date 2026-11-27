@@ -7,6 +7,7 @@ believed). `--promote-cases` moves the fields after the cases ran.
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -118,6 +119,17 @@ class PromotionTest(unittest.TestCase):
         }
         promote(review)
         self.assertEqual(review["demo.tool"], {"read": ["size"]})
+
+
+class ShippedProofsTest(unittest.TestCase):
+    def test_no_required_field_is_carried_without_a_reading(self) -> None:
+        review = json.loads(required.REVIEW.read_text(encoding="utf-8"))
+        carried = sorted(
+            f"{tool}.{field}"
+            for tool, entry in review.items()
+            for field in entry.get("carried", {})
+        )
+        self.assertEqual(carried, [], "read the handler and list the field under read")
 
 
 if __name__ == "__main__":
