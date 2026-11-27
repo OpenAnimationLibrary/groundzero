@@ -496,7 +496,8 @@ QJsonObject documentOpenOperation() {
       "uses must "
       "exist inside a granted folder, else handoff_unqualified and nothing "
       "changes. project_policy refuse (default) cancels a scene of another "
-      "project; switch makes its project current. Resets history and starts "
+      "project (reason other_project, with the project's name as project); "
+      "switch makes its project current. Resets history and starts "
       "a new scene epoch: inspect again. Edit mode only.",
       {{"instance_id", common.value("instance_id")},
        {"scene_epoch", common.value("scene_epoch")},

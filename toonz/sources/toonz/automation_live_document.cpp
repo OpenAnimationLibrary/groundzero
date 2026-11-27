@@ -431,6 +431,15 @@ OpenRequest openRequest(SceneState& state, const QList<LiveRoot>& roots,
   return {false, file, policy, project == "switch"};
 }
 
+// The project a scene file belongs to, found the way the editor's load finds it.
+QString sceneProjectName(const QString& file) {
+  const auto project = TProjectManager::instance()->loadSceneProject(
+      TFilePath(file.toStdWString()));
+  return project ? QString::fromStdWString(project->getName().getWideName())
+                       .left(256)
+                 : QString();
+}
+
 QJsonObject cancelled(SceneState& state, const QString& reason,
                       const QJsonObject& saved) {
   return {{"outcome", "cancelled"},
@@ -481,8 +490,11 @@ QJsonObject transition(SceneState& state, const OpenRequest& request,
   const bool loaded =
       IoCmd::loadScene(TFilePath(request.file.toStdWString()), false, false);
   if (!loaded) {
-    if (scope.stopReason() == "other_project")
-      return cancelled(state, "other_project", saved);
+    if (scope.stopReason() == "other_project") {
+      QJsonObject result = cancelled(state, "other_project", saved);
+      result.insert("project", sceneProjectName(request.file));
+      return result;
+    }
     throw Error(
         "partially_applied",
         "The editor did not load the scene; inspect the editor.",
