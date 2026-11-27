@@ -54,9 +54,13 @@ std::vector<Quad> quads() {
   };
 }
 
-// The preimages through the base class: BilinearDistorter's own inverse of a
-// point is inline in its source file, so only the virtual call reaches it.
-int preimagesOf(const TDistorter& distorter, const TPointD& p,
+// The preimages through the distorter's own class. Both are final, so the
+// call is a direct one and needs the inverse and the map to be exported from
+// the library (BUGS W8-3: BilinearDistorter's inverse of a point and
+// BilinearDistorterBase's map were inline in the source file, which no other
+// module could link to).
+template <typename Distorter>
+int preimagesOf(const Distorter& distorter, const TPointD& p,
                 TPointD* results) {
   return distorter.invMap(p, results);
 }
@@ -102,6 +106,8 @@ void testBaseDistorterAgrees() {
       found = found || norm(preimages[i] - TPointD(0.3, 0.6)) < 1e-6;
     }
     require(found, "the base distorter lost the convex coordinates");
+    require(norm(distorter.map(TPointD(0.3, 0.6)) - quad.map(0.3, 0.6)) < 1e-6,
+            "the base distorter maps the source rectangle wrongly");
   }
 }
 
