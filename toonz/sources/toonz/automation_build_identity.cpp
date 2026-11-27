@@ -12,6 +12,7 @@
 #include <QStringList>
 
 #if defined(Q_OS_MACOS)
+#include <CommonCrypto/CommonDigest.h>
 #include <mach-o/dyld.h>
 #elif defined(Q_OS_LINUX)
 #include <link.h>
@@ -111,15 +112,42 @@ QMap<QString, QString> loadedProjectLibraries() {
 }
 #endif
 
+[[noreturn]] void unreadableBuild() {
+  throw Error("connector_io",
+              "Cannot read this application's files to identify its build. "
+              "Reinstall the application.");
+}
+
+#if defined(Q_OS_MACOS)
+// The system's SHA-256 runs on the processor's hash instructions; Qt's is
+// portable C. Every worker hashes its executable and libraries (84 MB) while
+// it starts, so on a busy machine Qt's took seconds of that start.
+QByteArray fileDigest(const QString& path) {
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly)) unreadableBuild();
+  CC_SHA256_CTX context;
+  CC_SHA256_Init(&context);
+  for (;;) {
+    const QByteArray chunk = file.read(1 << 20);
+    if (chunk.isEmpty()) break;
+    CC_SHA256_Update(&context, chunk.constData(), CC_LONG(chunk.size()));
+  }
+  if (file.error() != QFileDevice::NoError) unreadableBuild();
+  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256_Final(digest, &context);
+  return QByteArray(reinterpret_cast<const char*>(digest),
+                    CC_SHA256_DIGEST_LENGTH)
+      .toHex();
+}
+#else
 QByteArray fileDigest(const QString& path) {
   QFile file(path);
   QCryptographicHash hash(QCryptographicHash::Sha256);
   if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file))
-    throw Error("connector_io",
-                "Cannot read this application's files to identify its build. "
-                "Reinstall the application.");
+    unreadableBuild();
   return hash.result().toHex();
 }
+#endif
 
 struct Manifest final {
   QJsonArray files;
