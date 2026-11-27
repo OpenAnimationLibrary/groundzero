@@ -256,6 +256,116 @@ def unknown_scene_data_is_kept_through_edit_and_save(case: NativeAcceptance) -> 
     discard(case, worker, document)
 
 
+NODE_LOSSES = {
+    "sub_xsheet": "level",
+    "level_not_admitted": "level",
+    "level_load_failed": "level",
+    "empty_level": "level",
+    "column_not_admitted": "column",
+    "fx_not_admitted": "effect",
+    "unrecognized_scene_tag": "scene_tag",
+}
+SOURCE_COPY = "provenance/source-scene.tnz"
+
+
+def _left_nodes(record: dict[str, Any]) -> list[tuple[Any, ...]]:
+    """What a left_in_source_copy record names, without the handles (each document numbers its
+    own): node kind, name, loss and detail of every item."""
+    rows = [(row["node"], row["name"], row["loss"], row["detail"]) for row in record["items"]]
+    return sorted(rows, key=repr)
+
+
+def _check_left_in_source_copy(
+    case: NativeAcceptance, result: dict[str, Any], expected: set[tuple[str, str]]
+) -> dict[str, Any]:
+    """The plan names every node its losses remove (and at least `expected`) as left only in
+    the source copy, with how to get it back; returns that record."""
+    left = result["left_in_source_copy"]
+    counted = sum(row["count"] for row in result["losses"] if row["kind"] in NODE_LOSSES)
+    case.assertEqual(left["count"], counted, left)
+    case.assertEqual((left["truncated"], len(left["items"])), (False, counted), left)
+    named = {(row["node"], row["loss"]) for row in left["items"]}
+    lost = {
+        (NODE_LOSSES[row["kind"]], row["kind"])
+        for row in result["losses"]
+        if row["kind"] in NODE_LOSSES
+    }
+    case.assertEqual(named, lost, left)
+    case.assertLessEqual(expected, named, left)
+    for row in left["items"]:
+        case.assertEqual(NODE_LOSSES[row["loss"]], row["node"], row)
+        if row["node"] != "scene_tag":
+            case.assertIsNotNone(row["id"], row)
+    recover = left["recover"]
+    case.assertEqual(recover["source_copy"], SOURCE_COPY)
+    case.assertIn("OpenToonz editor", recover["open_in_editor"])
+    case.assertIn("scene.import_plan", recover["reimport"])
+    return left
+
+
+def _check_left_everywhere(
+    case: NativeAcceptance, worker: Worker, source: bytes, document: str, plan_left: dict[str, Any]
+) -> None:
+    """The job record, the adopted provenance, scene.summary, every saved package and its
+    reopened document say the same nodes are left in the source copy, which the package holds."""
+    record = imported(case, worker, document)
+    wanted = _left_nodes(plan_left)
+    case.assertEqual(_left_nodes(record["import"]["left_in_source_copy"]), wanted)
+    case.assertEqual(record["import"]["left_in_source_copy"]["recover"], plan_left["recover"])
+    opened = adopt(case, worker, record["job_id"])
+    case.assertEqual(_left_nodes(opened["provenance"]["left_in_source_copy"]), wanted)
+    summary = call(case, worker, "scene.summary", {"document_id": opened["document_id"]})
+    case.assertEqual(_left_nodes(summary["left_in_source_copy"]), wanted)
+    package = save(case, worker, opened["document_id"], opened["revision"], "left-nodes")
+    manifest = json.loads((package / "manifest.json").read_text())
+    case.assertEqual(manifest["provenance"]["left_in_source_copy"], summary["left_in_source_copy"])
+    case.assertEqual((package / plan_left["recover"]["source_copy"]).read_bytes(), source)
+    reopened = call(case, worker, "scene.open", {"path": str(package), "operation_id": _op(case)})
+    again = call(case, worker, "scene.summary", {"document_id": reopened["document_id"]})
+    case.assertEqual(again["left_in_source_copy"], summary["left_in_source_copy"])
+
+
+@acceptance_case
+def unadmitted_effect_and_level_are_named_where_the_source_copy_keeps_them(
+    case: NativeAcceptance,
+) -> None:
+    """W7CL-52 (a): the external program effect and the missing level of scene C stay only in the
+    source copy. scene.import_plan, the import job record, the package's provenance,
+    scene.summary, the saved package and its reopened document each name both (kind, name,
+    loss code) and say where the source copy is and how to recover them; a document that was
+    never imported has no such record."""
+    scenes = corpus(case)
+    worker = case.worker
+    document = open_scene(case, worker, scenes["C"], "standalone")["document_id"]
+    result = plan(case, worker, document, sample_limit=16)
+    left = _check_left_in_source_copy(
+        case, result, {("effect", "fx_not_admitted"), ("level", "level_load_failed")}
+    )
+    cel = next(row for row in left["items"] if row["node"] == "level")
+    case.assertEqual(cel["name"], "Cel", cel)
+    program = next(row for row in left["items"] if row["node"] == "effect")
+    case.assertIn("externalProgramFx", program["detail"], program)
+    _check_left_everywhere(case, worker, scenes["C"].read_bytes(), document, left)
+    discard(case, worker, document)
+    fresh = case.mutate("scene.create", None, name="Fresh")["document_id"]
+    summary = call(case, worker, "scene.summary", {"document_id": fresh})
+    case.assertIsNone(summary["left_in_source_copy"], "a new scene has nothing left in a copy")
+
+
+@acceptance_case
+def unadmitted_sub_xsheet_is_named_where_the_source_copy_keeps_it(case: NativeAcceptance) -> None:
+    """W7CL-52 (a): the sub-xsheet of scene B is emptied by the import and stays only in the
+    source copy, named as a level lost as sub_xsheet in the plan, the job record, the
+    provenance, scene.summary and the saved package."""
+    scenes = corpus(case)
+    worker = case.worker
+    document = open_scene(case, worker, scenes["B"], "standalone")["document_id"]
+    left = _check_left_in_source_copy(case, plan(case, worker, document), {("level", "sub_xsheet")})
+    case.assertEqual([row["name"] for row in left["items"]], ["Sub"], left)
+    _check_left_everywhere(case, worker, scenes["B"].read_bytes(), document, left)
+    discard(case, worker, document)
+
+
 @acceptance_case
 def structured_scene_imports_its_accepted_losses(case: NativeAcceptance) -> None:
     """The sub-xsheet goes, the 16-bit TIFF becomes 8-bit and the blur is clamped."""

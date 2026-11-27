@@ -240,11 +240,13 @@ QJsonObject sourceObject(Document& document) {
 }
 
 QJsonObject provenanceObject(Document& document, const QString& planDigest,
-                             const QJsonArray& applied) {
+                             const QJsonArray& applied,
+                             const ImportPlan& plan) {
   // The nested tags only the source copy holds; the scene itself holds the
   // top-level ones and lists them from its own tags.
   return {{"kind", "import"},
           {"kept_opaque", keptOpaqueNestedTags(*document.scene, "source_copy")},
+          {"left_in_source_copy", leftInSourceCopy(plan)},
           {"source", sourceObject(document)},
           {"importer",
            QJsonObject{{"profile", "worker-generated-v1"},
@@ -356,6 +358,7 @@ public:
                     {"drawings", when(m_drawings)},
                     {"losses_applied", m_applied},
                     {"kept_opaque", m_plan.keptOpaque},
+                    {"left_in_source_copy", when(leftInSourceCopy(m_plan))},
                     {"source_copy", true},
                     {"adopted_documents", 0}});
     return result;
@@ -457,7 +460,7 @@ private:
                   "Cannot create the private import staging directory.");
     PackageExtras extras;
     extras.provenance =
-        provenanceObject(sourceDocument(), m_planDigest, m_applied);
+        provenanceObject(sourceDocument(), m_planDigest, m_applied, m_plan);
     extras.sourceScene = sourceDocument().readOnly->sceneCopy;
     extras.resources   = m_resources;
     extras.progress    = [this](int done) {

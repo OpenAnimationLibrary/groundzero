@@ -26255,6 +26255,117 @@
             "minItems": 0,
             "type": "array"
           },
+          "left_in_source_copy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "items": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "detail": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 256,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 128,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "loss": {
+                          "enum": [
+                            "sub_xsheet",
+                            "level_not_admitted",
+                            "level_load_failed",
+                            "empty_level",
+                            "column_not_admitted",
+                            "fx_not_admitted",
+                            "unrecognized_scene_tag"
+                          ],
+                          "type": "string"
+                        },
+                        "name": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 128,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "node": {
+                          "enum": [
+                            "level",
+                            "column",
+                            "effect",
+                            "scene_tag"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "maxItems": 512,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "recover": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "open_in_editor": {
+                        "maxLength": 1024,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      "reimport": {
+                        "maxLength": 1024,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      "source_copy": {
+                        "const": "provenance/source-scene.tnz"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            ]
+          },
           "levels": {
             "oneOf": [
               {
@@ -55363,6 +55474,117 @@
                 "minItems": 0,
                 "type": "array"
               },
+              "left_in_source_copy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "items": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "detail": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 256,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "id": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 128,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "loss": {
+                              "enum": [
+                                "sub_xsheet",
+                                "level_not_admitted",
+                                "level_load_failed",
+                                "empty_level",
+                                "column_not_admitted",
+                                "fx_not_admitted",
+                                "unrecognized_scene_tag"
+                              ],
+                              "type": "string"
+                            },
+                            "name": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 128,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "node": {
+                              "enum": [
+                                "level",
+                                "column",
+                                "effect",
+                                "scene_tag"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "maxItems": 512,
+                        "minItems": 0,
+                        "type": "array"
+                      },
+                      "recover": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "open_in_editor": {
+                            "maxLength": 1024,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "reimport": {
+                            "maxLength": 1024,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "source_copy": {
+                            "const": "provenance/source-scene.tnz"
+                          }
+                        },
+                        "required": [],
+                        "type": "object"
+                      },
+                      "truncated": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  }
+                ]
+              },
               "levels": {
                 "oneOf": [
                   {
@@ -56772,6 +56994,117 @@
                   "maxItems": 1024,
                   "minItems": 0,
                   "type": "array"
+                },
+                "left_in_source_copy": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "count": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "items": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "detail": {
+                                "oneOf": [
+                                  {
+                                    "type": "null"
+                                  },
+                                  {
+                                    "maxLength": 256,
+                                    "minLength": 0,
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "id": {
+                                "oneOf": [
+                                  {
+                                    "type": "null"
+                                  },
+                                  {
+                                    "maxLength": 128,
+                                    "minLength": 0,
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "loss": {
+                                "enum": [
+                                  "sub_xsheet",
+                                  "level_not_admitted",
+                                  "level_load_failed",
+                                  "empty_level",
+                                  "column_not_admitted",
+                                  "fx_not_admitted",
+                                  "unrecognized_scene_tag"
+                                ],
+                                "type": "string"
+                              },
+                              "name": {
+                                "oneOf": [
+                                  {
+                                    "type": "null"
+                                  },
+                                  {
+                                    "maxLength": 128,
+                                    "minLength": 0,
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "node": {
+                                "enum": [
+                                  "level",
+                                  "column",
+                                  "effect",
+                                  "scene_tag"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [],
+                            "type": "object"
+                          },
+                          "maxItems": 512,
+                          "minItems": 0,
+                          "type": "array"
+                        },
+                        "recover": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "open_in_editor": {
+                              "maxLength": 1024,
+                              "minLength": 0,
+                              "type": "string"
+                            },
+                            "reimport": {
+                              "maxLength": 1024,
+                              "minLength": 0,
+                              "type": "string"
+                            },
+                            "source_copy": {
+                              "const": "provenance/source-scene.tnz"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    }
+                  ]
                 },
                 "levels": {
                   "oneOf": [
@@ -58889,6 +59222,117 @@
                         "maxItems": 1024,
                         "minItems": 0,
                         "type": "array"
+                      },
+                      "left_in_source_copy": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "count": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "items": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "detail": {
+                                      "oneOf": [
+                                        {
+                                          "type": "null"
+                                        },
+                                        {
+                                          "maxLength": 256,
+                                          "minLength": 0,
+                                          "type": "string"
+                                        }
+                                      ]
+                                    },
+                                    "id": {
+                                      "oneOf": [
+                                        {
+                                          "type": "null"
+                                        },
+                                        {
+                                          "maxLength": 128,
+                                          "minLength": 0,
+                                          "type": "string"
+                                        }
+                                      ]
+                                    },
+                                    "loss": {
+                                      "enum": [
+                                        "sub_xsheet",
+                                        "level_not_admitted",
+                                        "level_load_failed",
+                                        "empty_level",
+                                        "column_not_admitted",
+                                        "fx_not_admitted",
+                                        "unrecognized_scene_tag"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "oneOf": [
+                                        {
+                                          "type": "null"
+                                        },
+                                        {
+                                          "maxLength": 128,
+                                          "minLength": 0,
+                                          "type": "string"
+                                        }
+                                      ]
+                                    },
+                                    "node": {
+                                      "enum": [
+                                        "level",
+                                        "column",
+                                        "effect",
+                                        "scene_tag"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [],
+                                  "type": "object"
+                                },
+                                "maxItems": 512,
+                                "minItems": 0,
+                                "type": "array"
+                              },
+                              "recover": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "open_in_editor": {
+                                    "maxLength": 1024,
+                                    "minLength": 0,
+                                    "type": "string"
+                                  },
+                                  "reimport": {
+                                    "maxLength": 1024,
+                                    "minLength": 0,
+                                    "type": "string"
+                                  },
+                                  "source_copy": {
+                                    "const": "provenance/source-scene.tnz"
+                                  }
+                                },
+                                "required": [],
+                                "type": "object"
+                              },
+                              "truncated": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [],
+                            "type": "object"
+                          }
+                        ]
                       },
                       "levels": {
                         "oneOf": [
@@ -64267,6 +64711,117 @@
                 "maxItems": 1024,
                 "minItems": 0,
                 "type": "array"
+              },
+              "left_in_source_copy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "items": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "detail": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 256,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "id": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 128,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "loss": {
+                              "enum": [
+                                "sub_xsheet",
+                                "level_not_admitted",
+                                "level_load_failed",
+                                "empty_level",
+                                "column_not_admitted",
+                                "fx_not_admitted",
+                                "unrecognized_scene_tag"
+                              ],
+                              "type": "string"
+                            },
+                            "name": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 128,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "node": {
+                              "enum": [
+                                "level",
+                                "column",
+                                "effect",
+                                "scene_tag"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "maxItems": 512,
+                        "minItems": 0,
+                        "type": "array"
+                      },
+                      "recover": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "open_in_editor": {
+                            "maxLength": 1024,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "reimport": {
+                            "maxLength": 1024,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "source_copy": {
+                            "const": "provenance/source-scene.tnz"
+                          }
+                        },
+                        "required": [],
+                        "type": "object"
+                      },
+                      "truncated": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  }
+                ]
               },
               "levels": {
                 "oneOf": [
@@ -92502,6 +93057,117 @@
             "minItems": 0,
             "type": "array"
           },
+          "left_in_source_copy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "items": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "detail": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 256,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 128,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "loss": {
+                          "enum": [
+                            "sub_xsheet",
+                            "level_not_admitted",
+                            "level_load_failed",
+                            "empty_level",
+                            "column_not_admitted",
+                            "fx_not_admitted",
+                            "unrecognized_scene_tag"
+                          ],
+                          "type": "string"
+                        },
+                        "name": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 128,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "node": {
+                          "enum": [
+                            "level",
+                            "column",
+                            "effect",
+                            "scene_tag"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "maxItems": 512,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "recover": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "open_in_editor": {
+                        "maxLength": 1024,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      "reimport": {
+                        "maxLength": 1024,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      "source_copy": {
+                        "const": "provenance/source-scene.tnz"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            ]
+          },
           "levels": {
             "oneOf": [
               {
@@ -93736,6 +94402,117 @@
             "minItems": 0,
             "type": "array"
           },
+          "left_in_source_copy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "items": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "detail": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 256,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 128,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "loss": {
+                          "enum": [
+                            "sub_xsheet",
+                            "level_not_admitted",
+                            "level_load_failed",
+                            "empty_level",
+                            "column_not_admitted",
+                            "fx_not_admitted",
+                            "unrecognized_scene_tag"
+                          ],
+                          "type": "string"
+                        },
+                        "name": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "maxLength": 128,
+                              "minLength": 0,
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "node": {
+                          "enum": [
+                            "level",
+                            "column",
+                            "effect",
+                            "scene_tag"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "maxItems": 512,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "recover": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "open_in_editor": {
+                        "maxLength": 1024,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      "reimport": {
+                        "maxLength": 1024,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      "source_copy": {
+                        "const": "provenance/source-scene.tnz"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            ]
+          },
           "levels": {
             "oneOf": [
               {
@@ -94443,6 +95220,110 @@
         "maxItems": 1024,
         "minItems": 0,
         "type": "array"
+      },
+      "left_in_source_copy": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "detail": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maxLength": 256,
+                      "minLength": 0,
+                      "type": "string"
+                    }
+                  ]
+                },
+                "id": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maxLength": 128,
+                      "minLength": 0,
+                      "type": "string"
+                    }
+                  ]
+                },
+                "loss": {
+                  "enum": [
+                    "sub_xsheet",
+                    "level_not_admitted",
+                    "level_load_failed",
+                    "empty_level",
+                    "column_not_admitted",
+                    "fx_not_admitted",
+                    "unrecognized_scene_tag"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maxLength": 128,
+                      "minLength": 0,
+                      "type": "string"
+                    }
+                  ]
+                },
+                "node": {
+                  "enum": [
+                    "level",
+                    "column",
+                    "effect",
+                    "scene_tag"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "maxItems": 512,
+            "minItems": 0,
+            "type": "array"
+          },
+          "recover": {
+            "additionalProperties": false,
+            "properties": {
+              "open_in_editor": {
+                "maxLength": 1024,
+                "minLength": 0,
+                "type": "string"
+              },
+              "reimport": {
+                "maxLength": 1024,
+                "minLength": 0,
+                "type": "string"
+              },
+              "source_copy": {
+                "const": "provenance/source-scene.tnz"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
       },
       "losses": {
         "items": {
@@ -98264,6 +99145,117 @@
                 "minItems": 0,
                 "type": "array"
               },
+              "left_in_source_copy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "items": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "detail": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 256,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "id": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 128,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "loss": {
+                              "enum": [
+                                "sub_xsheet",
+                                "level_not_admitted",
+                                "level_load_failed",
+                                "empty_level",
+                                "column_not_admitted",
+                                "fx_not_admitted",
+                                "unrecognized_scene_tag"
+                              ],
+                              "type": "string"
+                            },
+                            "name": {
+                              "oneOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "maxLength": 128,
+                                  "minLength": 0,
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "node": {
+                              "enum": [
+                                "level",
+                                "column",
+                                "effect",
+                                "scene_tag"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "maxItems": 512,
+                        "minItems": 0,
+                        "type": "array"
+                      },
+                      "recover": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "open_in_editor": {
+                            "maxLength": 1024,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "reimport": {
+                            "maxLength": 1024,
+                            "minLength": 0,
+                            "type": "string"
+                          },
+                          "source_copy": {
+                            "const": "provenance/source-scene.tnz"
+                          }
+                        },
+                        "required": [],
+                        "type": "object"
+                      },
+                      "truncated": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  }
+                ]
+              },
               "kind": {
                 "const": "import"
               },
@@ -99711,6 +100703,117 @@
         "maxItems": 1024,
         "minItems": 0,
         "type": "array"
+      },
+      "left_in_source_copy": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "items": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "maxLength": 256,
+                          "minLength": 0,
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "maxLength": 128,
+                          "minLength": 0,
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "loss": {
+                      "enum": [
+                        "sub_xsheet",
+                        "level_not_admitted",
+                        "level_load_failed",
+                        "empty_level",
+                        "column_not_admitted",
+                        "fx_not_admitted",
+                        "unrecognized_scene_tag"
+                      ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "maxLength": 128,
+                          "minLength": 0,
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "node": {
+                      "enum": [
+                        "level",
+                        "column",
+                        "effect",
+                        "scene_tag"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "maxItems": 512,
+                "minItems": 0,
+                "type": "array"
+              },
+              "recover": {
+                "additionalProperties": false,
+                "properties": {
+                  "open_in_editor": {
+                    "maxLength": 1024,
+                    "minLength": 0,
+                    "type": "string"
+                  },
+                  "reimport": {
+                    "maxLength": 1024,
+                    "minLength": 0,
+                    "type": "string"
+                  },
+                  "source_copy": {
+                    "const": "provenance/source-scene.tnz"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        ]
       },
       "levels": {
         "items": {

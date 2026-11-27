@@ -198,6 +198,103 @@ void unknownContentIsListedAsKept(Context&) {
           "A skipped nested tag is listed by its path, kept in the copy");
 }
 
+// W7CL-52: every effect, column, level and scene tag the import removes from
+// the editable scene is named as left in the source copy, whatever its loss
+// kind; losses that keep their node are not, and a long list is cut at 512
+// items with its true count.
+void unadmittedNodesAreListed(Context&) {
+  ImportPlan plan;
+  const auto lose = [&plan](const char* kind, const char* effect,
+                            const ImportItem& item) {
+    ImportLoss& loss = plan.losses[kind];
+    loss.effect      = effect;
+    loss.items.push_back(item);
+  };
+  ImportItem program;
+  program.fxId   = "fx_3";
+  program.name   = "Program";
+  program.detail = "Type externalProgramFx.";
+  lose("fx_not_admitted", "dropped", program);
+  ImportItem palette;
+  palette.columnId = "column_2";
+  palette.detail   = "Palette column.";
+  lose("column_not_admitted", "emptied", palette);
+  ImportItem sub;
+  sub.levelId = "level_5";
+  sub.name    = "Sub";
+  lose("sub_xsheet", "emptied", sub);
+  ImportItem missing;
+  missing.levelId = "level_6";
+  missing.name    = "Cel";
+  lose("level_load_failed", "emptied", missing);
+  ImportItem tag;
+  tag.name = "gzHuge";
+  lose("unrecognized_scene_tag", "dropped", tag);
+  ImportItem deep;
+  deep.levelId = "level_1";
+  deep.name    = "Deep";
+  lose("raster_depth_reduced", "converted", deep);
+  lose("fx_value_out_of_range", "clamped", program);
+
+  const QJsonObject left = leftInSourceCopy(plan);
+  const QJsonArray items = left.value("items").toArray();
+  require(left.value("count").toInt() == 5 && items.size() == 5 &&
+              !left.value("truncated").toBool(),
+          "Five removed nodes are listed and counted");
+  const auto find = [&items](const QString& loss) {
+    for (const QJsonValue& value : items)
+      if (value.toObject().value("loss").toString() == loss)
+        return value.toObject();
+    return QJsonObject();
+  };
+  const QJsonObject effect = find("fx_not_admitted");
+  require(effect.value("node").toString() == "effect" &&
+              effect.value("id").toString() == "fx_3" &&
+              effect.value("name").toString() == "Program" &&
+              effect.value("detail").toString() == "Type externalProgramFx.",
+          "An effect is named by its handle, name and type");
+  const QJsonObject column = find("column_not_admitted");
+  require(column.value("node").toString() == "column" &&
+              column.value("id").toString() == "column_2" &&
+              column.value("name").isNull() &&
+              column.value("detail").toString() == "Palette column.",
+          "A column has a handle and a detail but no name");
+  require(find("sub_xsheet").value("node").toString() == "level" &&
+              find("sub_xsheet").value("name").toString() == "Sub" &&
+              find("level_load_failed").value("id").toString() == "level_6",
+          "Levels are named by kind of loss");
+  const QJsonObject data = find("unrecognized_scene_tag");
+  require(data.value("node").toString() == "scene_tag" &&
+              data.value("id").isNull() &&
+              data.value("name").toString() == "gzHuge",
+          "Scene data has a name and no handle");
+  require(find("raster_depth_reduced").isEmpty() &&
+              find("fx_value_out_of_range").isEmpty(),
+          "A loss that keeps its node leaves nothing in the source copy");
+  const QJsonObject recover = left.value("recover").toObject();
+  require(
+      recover.value("source_copy").toString() ==
+              "provenance/source-scene.tnz" &&
+          recover.value("open_in_editor").toString().contains("editor") &&
+          recover.value("reimport").toString().contains("scene.import_plan"),
+      "The record says where the source copy is and how to recover");
+
+  require(leftInSourceCopy(ImportPlan()).value("count").toInt() == 0 &&
+              leftInSourceCopy(ImportPlan()).value("items").toArray().isEmpty(),
+          "A plan that removes no node lists none");
+  ImportPlan crowd;
+  for (int index = 0; index < 600; ++index) {
+    ImportItem item;
+    item.fxId = QString("fx_%1").arg(index);
+    crowd.losses["fx_not_admitted"].items.push_back(item);
+  }
+  const QJsonObject cut = leftInSourceCopy(crowd);
+  require(cut.value("count").toInt() == 600 &&
+              cut.value("items").toArray().size() == 512 &&
+              cut.value("truncated").toBool(),
+          "A long list is cut at 512 items and keeps its true count");
+}
+
 }  // namespace
 
 void runAutomationImportTests(Context& context) {
@@ -205,7 +302,8 @@ void runAutomationImportTests(Context& context) {
       {"styles become solid", stylesBecomeSolid},
       {"level limits are named", levelLimitsAreNamed},
       {"values are clamped", valuesAreClamped},
-      {"unknown content is listed as kept", unknownContentIsListedAsKept}};
+      {"unknown content is listed as kept", unknownContentIsListedAsKept},
+      {"unadmitted nodes are listed", unadmittedNodesAreListed}};
   for (const auto& test : cases) {
     test.second(context);
     std::cout << "automation-import-test: " << test.first << " PASS\n";

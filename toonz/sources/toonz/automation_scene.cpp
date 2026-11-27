@@ -259,6 +259,7 @@ QJsonValue sceneSummary(Context& context, const QJsonObject& params) {
   for (auto it = nesting.begin(); it != nesting.end(); ++it)
     result.insert(it.key(), it.value());
   result.insert("kept_opaque", keptOpaqueItems(document));
+  result.insert("left_in_source_copy", leftInSourceCopyOf(document));
   return result;
 }
 

@@ -660,6 +660,7 @@ QJsonObject importPlan(Context& context, const QJsonObject& params) {
           {"estimate", plan.estimate},
           {"palette_mappings", plan.paletteMappings},
           {"kept_opaque", plan.keptOpaque},
+          {"left_in_source_copy", leftInSourceCopy(plan)},
           {"source_copy", "attach"}};
 }
 

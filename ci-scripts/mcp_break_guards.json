@@ -11867,5 +11867,61 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "import-plan-lists-left-in-source-copy",
+  "file": "toonz/sources/toonz/automation_import.cpp",
+  "find": "          {\"left_in_source_copy\", leftInSourceCopy(plan)},\n",
+  "replace": "",
+  "why": "The import plan names every effect, column and level the import leaves only in the source copy, and how to recover it (W7CL-52).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unadmitted_effect_and_level_are_named_where_the_source_copy_keeps_them",
+     "unadmitted_sub_xsheet_is_named_where_the_source_copy_keeps_it"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "import-provenance-records-left-in-source-copy",
+  "file": "toonz/sources/toonz/automation_import_job.cpp",
+  "find": "          {\"left_in_source_copy\", leftInSourceCopy(plan)},\n",
+  "replace": "",
+  "why": "The package an import writes records the nodes left only in its source copy, so scene.summary and every later save still name them (W7CL-52).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unadmitted_effect_and_level_are_named_where_the_source_copy_keeps_them",
+     "unadmitted_sub_xsheet_is_named_where_the_source_copy_keeps_it"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "left-in-source-copy-lists-removed-effects",
+  "file": "toonz/sources/toonz/automation_kept_opaque.cpp",
+  "find": "                               {\"fx_not_admitted\", Node::Effect},\n",
+  "replace": "",
+  "why": "An effect the import removes is named among the nodes left only in the source copy (W7CL-52).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unadmitted_effect_and_level_are_named_where_the_source_copy_keeps_them"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationImportTests"
+    ]
+   }
+  ]
  }
 ]

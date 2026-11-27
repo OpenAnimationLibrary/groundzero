@@ -3115,6 +3115,24 @@ record's `import`, in the provenance (nested tags) and in `scene.summary`
 (`kept_opaque`, for an open read-only document `source_file`); a package records the
 digest of its kept scene tags as `opaque_sha256` and `scene.open` refuses one whose
 scene does not match it. No loss kind covers it, so `accept_losses` never names it.
+`left_in_source_copy` is the other half, what the import does lose from the editable
+scene and keeps only in the attached source copy: `{count, truncated, items, recover}`,
+one item `{node, id, name, loss, detail}` for every effect, column or level the
+editable profile does not admit (`node` is `effect`, `column`, `level` or `scene_tag`;
+`loss` the loss kind above that removes it: `fx_not_admitted`, `column_not_admitted`,
+`sub_xsheet`, `level_not_admitted`, `level_load_failed`, `empty_level` or
+`unrecognized_scene_tag`; `name` is null for a column, `id` for scene data; `detail` is
+the plan's own reason, such as the effect's type), at most 512 of the `count` (then
+`truncated` is true). `recover` gives `source_copy`, the file inside the package that
+holds every listed node unchanged (`provenance/source-scene.tnz`), and the two ways to
+get a node back: open that file in the OpenToonz editor (`open_in_editor`), or import
+the original scene again once the node can be admitted (`reimport`). `id` is the handle
+the classified source document gave the node: the read-only document's own in the
+plan, the import's own snapshot in the job record, the provenance and `scene.summary`,
+so a node is found by its `name` and `detail` in the source copy. The same record is in
+the job record's `import` (null until it completed), in the provenance of the adopted
+document and of every package saved from it, and in `scene.summary`
+(`left_in_source_copy`, null for a document that is not an imported package).
 `palette_mappings` states per kept vector or Toonz raster level what the import does
 to its palette: `styles`, `kept`, `converted_to_solid` (each `{style_id, kind,
 native_tag}`, `kind` one of `non_solid`, `studio_linked`, `animated_non_solid`; at
