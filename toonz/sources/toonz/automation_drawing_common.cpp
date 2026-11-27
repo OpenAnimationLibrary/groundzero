@@ -138,6 +138,18 @@ int styleId(const QJsonObject& params, TPalette* palette, const QString& key) {
   return id;
 }
 
+int pagedStyleId(const QJsonObject& params, TPalette* palette,
+                 const QString& key) {
+  const int id = styleId(params, palette, key);
+  if (!palette->getStylePage(id))
+    throw Error("unsupported_style", "The style is not on a palette page.",
+                {{"style_id", id},
+                 {"native_tag", palette->getStyle(id)->getTagId()},
+                 {"kind", "unpaged"},
+                 {"reason", "not_paged"}});
+  return id;
+}
+
 QString imageFormat(const TImageP& image) {
   if (TVectorImageP(image)) return "vector";
   if (TToonzImageP(image)) return "toonzRaster";

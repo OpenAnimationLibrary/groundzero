@@ -897,8 +897,8 @@ QStringList helperArguments(const QString& directory, const QString& extension,
   return arguments;
 }
 
-// Run the helper to its end, killing it on cancellation, at the deadline or
-// past the memory bound; returns its one reply line.
+// Run the helper to its end, killing it on cancellation, at the deadline,
+// past the memory bound or past the output bound; returns its one reply line.
 QByteArray superviseDecode(QProcess& helper, const HelperLaunch& launch,
                            const std::atomic<bool>& stop, const QString& name) {
   QElapsedTimer timer;
@@ -913,6 +913,7 @@ QByteArray superviseDecode(QProcess& helper, const HelperLaunch& launch,
     if (timer.elapsed() > policy.deadlineMs) cause = "timeout";
     if (processMemoryBytes(helper.processId()) > policy.memoryBytes)
       cause = "memory";
+    if (output.size() > policy.outputBytes) cause = "crashed";
   }
   if (!cause.isEmpty()) {
     helper.kill();

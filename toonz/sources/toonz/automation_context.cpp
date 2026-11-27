@@ -486,14 +486,16 @@ QString Context::resolvePath(const QString& path, bool write) const {
   const QString normalized = normalizedWorkerPath(path);
   const QString absolute =
       QDir::cleanPath(QDir(m_workspace).absoluteFilePath(normalized));
-  // The workspace journal is written only by the worker itself.
+  // The workspace journal (.groundzero) and the worker's other stores
+  // (.groundzero-resources, ...) are written only by the worker itself.
   const QString reserved = QDir(m_workspace).filePath(".groundzero");
   const auto refuseReserved = [&reserved](const QString& candidate) {
     if (candidate.compare(reserved, Qt::CaseInsensitive) == 0 ||
-        candidate.startsWith(reserved + '/', Qt::CaseInsensitive))
+        candidate.startsWith(reserved + '/', Qt::CaseInsensitive) ||
+        candidate.startsWith(reserved + '-', Qt::CaseInsensitive))
       throw Error("path_denied",
-                  "Paths under .groundzero in the workspace are reserved for "
-                  "the workspace journal.",
+                  "Paths under .groundzero and .groundzero- names in the "
+                  "workspace are reserved for the worker's own stores.",
                   {{"reason", "reserved"}});
   };
   refuseReserved(absolute);

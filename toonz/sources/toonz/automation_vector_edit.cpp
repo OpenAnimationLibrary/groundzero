@@ -229,7 +229,7 @@ StrokeEdit prepareStroke(const QJsonObject& edit, const TVectorImageP& vector,
   }
   if (edit.contains("width")) invalid("Only set_width takes width");
   const auto points = controlPoints(edit);
-  const int style   = styleId(edit, palette);
+  const int style   = pagedStyleId(edit, palette);
   result.stroke.reset(result.index < 0
                           ? new TStroke(points)
                           : new TStroke(*vector->getStroke(result.index)));

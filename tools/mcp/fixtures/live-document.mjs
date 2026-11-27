@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
@@ -96,6 +97,26 @@ function write(snapshot) {
   };
 }
 
+// The inspect with the epoch from before the open is refused as scene_changed. A request that
+// reaches the editor while it still finishes the load is answered gui_busy before its epoch is
+// looked at (W7F-1), so the probe asks again until the busy reasons clear, up to 10 s, and
+// fails naming them if they do not.
+async function staleInspectRefused(io, client, staleEpoch) {
+  let reasons = [];
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const response = await io.call(client, "live.inspect", { scene_epoch: staleEpoch });
+    assert.equal(response.isError, true, "An inspect of a replaced scene unexpectedly succeeded");
+    const { code, details } = response.structuredContent.error;
+    if (code !== "gui_busy") {
+      assert.equal(code, "scene_changed", JSON.stringify(response.structuredContent));
+      return;
+    }
+    reasons = details?.reasons ?? [];
+    await delay(100);
+  }
+  assert.fail(`The editor stayed busy after the open: ${JSON.stringify(reasons)}`);
+}
+
 // The live open: a path that leaves the folder and another file's digest are refused; the
 // package's digest opens it in a new epoch with an empty history, as the editor itself reports.
 async function openPackage(io, client, root, built) {
@@ -140,7 +161,7 @@ async function openPackage(io, client, root, built) {
   assert.equal(native.dirty, false);
   assert.equal(native.history_count, 0);
   assert.deepEqual(native.camera_x_keys, BUILT_KEYS);
-  await io.failure(client, "live.inspect", { scene_epoch: before.scene_epoch }, "scene_changed");
+  await staleInspectRefused(io, client, before.scene_epoch);
   const agent = await io.inspect(client);
   assert.notEqual(agent.scene_epoch, before.scene_epoch);
   return agent;

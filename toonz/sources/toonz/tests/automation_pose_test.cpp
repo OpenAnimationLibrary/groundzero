@@ -726,6 +726,19 @@ void poseAdmission(Context& context) {
                        TStageObjectId::PegbarId(0), "plasticAngle:v1", 1));
                    library.addPose(pose);
                  });
+  requireRefused(context, "pose-table", [](PoseLibrary& library, ToonzScene&) {
+    PoseLibrary::Pose pose;
+    pose.m_name = "Floor";
+    pose.m_entries.push_back(
+        PoseLibrary::Entry(TStageObjectId::TableId, "x", 1));
+    library.addPose(pose);
+  });
+  requireRefused(
+      context, "pose-base-table", [](PoseLibrary& library, ToonzScene&) {
+        std::vector<PoseLibrary::Entry> base = library.getBase();
+        base.push_back(PoseLibrary::Entry(TStageObjectId::TableId, "x", 0));
+        library.setBase(base);
+      });
   requireRefused(context, "pose-huge", [](PoseLibrary& library, ToonzScene&) {
     PoseLibrary::Pose pose;
     pose.m_name = "Far";

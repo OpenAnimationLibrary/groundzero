@@ -214,6 +214,43 @@ def _host_imports(case: NativeAcceptance, job: str) -> list[Path]:
     return list(case.workspace.glob(f"runtime_*/scene-host-*/imports/{job}"))
 
 
+def _outside_runtime(case: NativeAcceptance) -> list[str]:
+    """Every path of the workspace except the journal and the worker's runtime folders."""
+    root = case.workspace
+    return sorted(
+        str(path.relative_to(root))
+        for path in root.rglob("*")
+        if path.relative_to(root).parts[0] != ".groundzero"
+        and not path.relative_to(root).parts[0].startswith("runtime_")
+    )
+
+
+@acceptance_case
+def import_job_writes_only_under_its_host_directory(case: NativeAcceptance) -> None:
+    """P-PS-9 (M6) as far as a listing shows it: an import's files stay in its scene host.
+
+    The probe asks for an `fs_usage` trace of the host's package writer, which needs a
+    privileged tracer. This case checks what that trace would show for the files that last:
+    after an import has completed, the package sits under the host's own `imports` folder, no
+    other `imports` folder exists, the workspace holds nothing new beside its journal and
+    runtime folders, and the input roots are unchanged.
+    """
+    scenes = corpus(case)
+    worker = case.worker
+    inputs = tree_digest(case.inputs)
+    document = open_scene(case, worker, scenes["B"], "standalone")["document_id"]
+    outside = _outside_runtime(case)
+    record = imported(case, worker, document)
+    hosts = _host_imports(case, record["job_id"])
+    case.assertEqual(len(hosts), 1, hosts)
+    case.assertTrue((hosts[0] / "package" / "manifest.json").is_file(), hosts)
+    for found in case.workspace.rglob("imports"):
+        case.assertEqual(found, hosts[0].parent)
+    case.assertEqual(_outside_runtime(case), outside, "an import wrote outside its host")
+    case.assertEqual(tree_digest(case.inputs), inputs, "an import changed its source folder")
+    discard(case, worker, document)
+
+
 @acceptance_case(worker_only=FAULT_FLAG)
 def source_changed_during_import_adopts_nothing(case: NativeAcceptance) -> None:
     """A source changed while the job runs fails it; a canceled job ends the same way: in

@@ -580,9 +580,10 @@ def analysis_job_with_fake_rhubarb(case: NativeAcceptance) -> None:
     """A source and a mix are analysed in a private job directory and apply with a fresh link.
 
     The job directory holds `input.wav`, `dialog.txt` and `output.json`; the analysis registers
-    with the recognizer and a `source_link`; `lipsync.apply` writes its cells; a changed mix makes
-    the mix analysis `stale_analysis`; `job.discard` removes the directory. Needs a contained
-    worker (SDK mode on macOS).
+    with the recognizer and a `source_link`; `lipsync.apply` writes its cells; a mix analysis
+    applies while its mix is unchanged, at the revision it was made at and after a write, and
+    is `stale_analysis` once the mix changes although its digest was kept before (W7P-4);
+    `job.discard` removes the directory. Needs a contained worker (SDK mode on macOS).
     """
     _recognizer_worker(case, _tools(case))
     _require_contained(case)
@@ -634,18 +635,28 @@ def _mix_analysis_goes_stale(case: NativeAcceptance, document: str, level: str) 
         overlap_policy="reject",
         placement={"timeline_start_frame": 0, "source_start_frame": 0, "frame_count": 24},
     )
+    mouth = case.mutate("level.create", document, name="Mouth two", format="vector")["level_id"]
+    case.mutate("drawing.create", document, level_id=mouth, drawing_id=_drawing(1), format="vector")
+    targets = [
+        case.mutate("column.create", document, name=f"Lips {name}")["column_id"]
+        for name in ("two", "three", "four")
+    ]
+    mapping = dict.fromkeys("ABCDEF", 1)
     params = {**_analyze_params(level), "audio": {"kind": "mix", "start_frame": 0, "end_frame": 12}}
     started = _start(case, document, params)
     case.assertEqual(case.wait_job(started["job_id"])["status"], "completed")
     result = case.success("job.result", {"job_id": started["job_id"]})
     case.assertEqual(result["link"]["start_frame"], 0)
     case.assertNotIn("level_id", result["link"])
+    analysis = result["analysis_id"]
+    # The digest of the mix is kept per document revision (W7P-4): the first apply reads the
+    # one the analysis made, the second comes after a write and mixes the range again.
+    for target in targets[:2]:
+        case.mutate(
+            "lipsync.apply", document, **_apply_params(mouth, target, analysis, 24, 0, mapping)
+        )
     case.mutate("audio.column.set_volume", document, column_id=column, volume_permille=500)
-    mouth = case.mutate("level.create", document, name="Mouth two", format="vector")["level_id"]
-    case.mutate("drawing.create", document, level_id=mouth, drawing_id=_drawing(1), format="vector")
-    target = case.mutate("column.create", document, name="Lips two")["column_id"]
-    mapping = dict.fromkeys("ABCDEF", 1)
-    stale = _apply_params(mouth, target, result["analysis_id"], 24, 0, mapping)
+    stale = _apply_params(mouth, targets[2], analysis, 24, 0, mapping)
     error = case.failure("lipsync.apply", case.write_params(document, stale))
     case.assertEqual(error["code"], "stale_analysis")
 

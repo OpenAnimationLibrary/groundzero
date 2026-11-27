@@ -188,6 +188,48 @@ def delete_refuses_used(test: NativeAcceptance) -> None:
 
 
 @acceptance_case
+def removed_style_is_not_attachable_to_vector_writes(test: NativeAcceptance) -> None:
+    """A style removed by a remap cannot be given to a stroke or a fill (M46).
+
+    The removed style keeps its slot in the palette, so a check that only asks whether the id
+    exists would accept it and the level would then be refused at save (`tombstone_in_use`).
+    Every vector write that names a style refuses it with `not_paged`, the drawing stays as it
+    was, and a paged style is still accepted.
+    """
+    document, level, styles = _scene(test)
+    green, blue = styles["green"], styles["blue"]
+    request = {
+        "level_id": level,
+        "style_ids": [green],
+        "to_style_id": blue,
+        "remove_sources": True,
+        "usage_job_id": _usage_job(test, document, level),
+    }
+    plan = test.mutate("palette.style.remap", document, **request, dry_run=True)
+    test.mutate(
+        "palette.style.remap",
+        document,
+        **request,
+        dry_run=False,
+        plan_digest=plan["plan_digest"],
+        accept_losses=["removed_style"],
+    )
+    test.assertTrue(_styles(test, document, level)[green]["removed"])
+    target = {"level_id": level, "drawing_id": DRAWING, **SPACE}
+    attempts = {
+        "vector.edit": {**target, "edits": [_square(0, green)]},
+        "vector.fill": {**target, "x": 20, "y": 0, "style_id": green},
+    }
+    for method, arguments in attempts.items():
+        params = test.write_params(document, arguments)
+        error = test.handler_failure(method, params, "unsupported_style")
+        test.assertEqual(error["details"]["reason"], "not_paged", (method, error))
+        test.assertEqual(error["details"]["style_id"], green, (method, error))
+    added = test.mutate("vector.edit", document, **target, edits=[_square(0, blue)])
+    test.assertTrue(added["changed"], "a paged style is refused")
+
+
+@acceptance_case
 def stale_usage_refused(test: NativeAcceptance) -> None:
     """A usage job of another revision, or not covering the level or the sources, is refused."""
     document, level, styles = _scene(test)

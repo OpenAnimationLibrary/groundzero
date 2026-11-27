@@ -61,7 +61,11 @@ const char* exposedName(const std::string& channel) {
   return found == names.end() ? nullptr : found->second;
 }
 
+// An entry names a top-sheet pegbar, column or camera; a library an editor
+// saved can name the table, which scene admission refuses like the tools do
+// (W8-10).
 void requireEntry(ToonzScene& scene, const Entry& entry) {
+  requireAutomationPoseTarget(entry.m_objectId);
   if (!topObject(scene, entry.m_objectId))
     invalid("A pose entry names a stage object the top sheet lacks.",
             {{"object", QString::fromStdString(entry.m_objectId.toString())}});

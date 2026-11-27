@@ -11,12 +11,15 @@ probe gets a verdict under the sandbox.
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from mcp_case import acceptance_case
+from mcp_failure_cases import _fault_worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -177,3 +180,39 @@ def sandbox_graphics_probe_gets_a_verdict_under_the_sandbox(case: NativeAcceptan
             ending,
         )
         case.assertNotEqual(ending["how"], "sandbox_failed", ending)
+
+
+@acceptance_case(worker_only="starts its own workers on fresh workspaces, which the adapter owns")
+def sandbox_graphics_probe_under_cpu_load_ends_without_a_gap(case: NativeAcceptance) -> None:
+    """Fresh workers under twice as many busy processes as cores each get a clean probe (W7S-3).
+
+    The W6 close saw one probe that ended without a result at 1-minute load 28. The endings
+    SB-1 records (`how`, exit code, signal, start and elapsed time, stderr tail) would explain
+    the next one, so this case is that reproduction in small: it starts six workers one after
+    the other while the machine is loaded and forces each worker's graphics probe. A probe may
+    answer `context_ready` or an honest `no_context`; it must not answer `crashed`, `timeout`
+    or `sandbox_failed`, and any ending it records fails the case with the ending in the message.
+    """
+    busy = [
+        subprocess.Popen(
+            [sys.executable, "-c", "while True: pass"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(2 * (os.cpu_count() or 1))
+    ]
+
+    def stop_load() -> None:
+        for process in busy:
+            process.kill()
+            process.wait()
+
+    case.addCleanup(stop_load)
+    for attempt in range(6):
+        _fault_worker(case, f"probe-load-{attempt}")
+        graphics = case.success("runtime.inspect", {"probes": ["graphics"]})["graphics"]
+        probe = graphics["probe"]
+        case.assertIsNotNone(probe, graphics)
+        case.assertNotIn(probe["result"], {"crashed", "timeout", "sandbox_failed"}, probe)
+        case.assertEqual(probe["endings"], [], probe)
