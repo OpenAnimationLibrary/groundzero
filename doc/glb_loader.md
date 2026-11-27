@@ -2,8 +2,9 @@
 
 The `otglb` library and `glb_inspect` utility load owned GLB data. The
 [GLB Model FX](glb_model_fx.md) uses the loader to render opaque grayscale or
-material-colored base geometry. Loading remains independent of OpenToonz, image
-decoding and rendering. Retaining animation data does **not** enable playback.
+material-colored base geometry. Loading is independent of OpenToonz, image
+decoding and rendering. The loader retains animation data but does not
+evaluate it; `glbpose.h` does.
 
 ## Try a model
 
@@ -15,9 +16,8 @@ artifacts) and run the utility from a terminal:
 glb_inspect.exe "F:\Models\example.glb"
 ```
 
-On Linux/macOS, first run `chmod +x glb_inspect` after extracting the artifact,
-then use `./glb_inspect /path/to/example.glb`. The utility opens the
-source read-only and prints JSON to standard output. To save a report, use your
+On Linux and macOS, run `./glb_inspect /path/to/example.glb`. The utility opens
+the source read-only and prints JSON to standard output. To save a report, use your
 shell's redirection. Unicode paths are supported, including native Windows
 wide-character command-line arguments. Windows requires the standard Microsoft
 Visual C++ runtime.
@@ -36,8 +36,8 @@ memory. Exit codes are 0 for loaded (including warnings),
 ## Supported data
 
 - GLB 2.0 with its binary buffer and embedded buffer-view images. External
-  resources and data URI resources are explicitly unsupported in this stage;
-  no external files or URLs are followed.
+  resources and data URI resources are explicitly unsupported; no external
+  files or URLs are followed.
 - Indexed and non-indexed geometry, including interleaved, normalized and sparse
   attributes. Primitive modes and original index order are retained. Triangle
   counts account for triangles, strips and fans; other topology is identified.
@@ -65,7 +65,7 @@ and skin data are retained, and the loader itself does not evaluate them: its
 reported bounds describe the undeformed base geometry, not a first animation
 frame or a posed character. `glbpose.h` evaluates them at a time (skinning and
 keyframe playback), which the GLB Model FX uses when Embedded Animation is on
-(`doc/glb_model_fx.md`). Morph target deltas, default
+([GLB Model FX](glb_model_fx.md)). Morph target deltas, default
 morph weights, cameras, lights and arbitrary metadata are not retained here.
 Unsupported optional extensions produce warnings when core data is usable;
 unsupported required extensions (including compression codecs) fail explicitly.
@@ -74,12 +74,13 @@ Successful loading does not claim that the renderer supports every feature.
 ## Owned animation data: contract and limits
 
 `Asset::skins` and `Asset::animations` contain no pointers into cgltf or the source
-file. Existing `skinCount`, `animationCount` and `Node::hasSkin` remain compatibility
-mirrors; new consumers should use the owned vectors and `Node::skin`.
+file. `skinCount`, `animationCount` and `Node::hasSkin` mirror them for existing
+callers; new code should use the owned vectors and `Node::skin`.
 `AnimationSampler::outputComponents` describes one accessor element; channel
 `components` describes one property value. Morph-weight values are flattened
 SCALAR arrays with N weights per key, or per tangent/value group. Their keys can
-be inspected now, but morph geometry/default weights and evaluation remain deferred.
+be inspected, but morph geometry, default weights and evaluation are not
+supported.
 
 CUBICSPLINE retains all in-tangent/value/out-tangent groups without normalizing
 or sign-flipping their quaternions/tangents. Normalized integer rotation and morph
@@ -91,7 +92,7 @@ trims. Clip time still starts at zero even when the first key is later.
 Channels without a node or with an unknown extension target are marked unusable
 and diagnosed, not reassigned to a bone. Optional `KHR_animation_pointer` data is
 not interpreted or advertised as supported; making that extension required still
-rejects the file. Unsupported extension JSON is not retained by this stage.
+rejects the file. Unsupported extension JSON is not retained.
 
 Allocation accounting covers skin tables, matrices, clip/channel/sampler storage,
 decoded keys, strings and temporary arrays. Validation includes finite data,
@@ -101,7 +102,7 @@ joint references/order, influence attribute pairing/types and per-skin index bou
 Every JOINTS_n/WEIGHTS_n set is retained; weights are not silently clamped,
 renormalized or truncated. Full conformance (including weight-sum/duplicate-
 influence and quaternion-unit tolerances) remains the Khronos validator's job.
-Malformed newly decoded data can now fail explicitly rather than being ignored.
+Malformed animation and skin data fails explicitly rather than being ignored.
 
 ## Ownership and limits
 
@@ -130,55 +131,31 @@ ctest --test-dir glb-build -C Release --output-on-failure
 
 `BUILD_GLB_LOADER_TOOLS` defaults to ON for standalone builds and OFF inside
 the full OpenToonz build. The static `otglb` target is built with OpenToonz;
-the GLB Model FX links to it for read-only loading and CPU rendering. The Linux
-Build workflow builds the standalone tools and runs their CTest suite on every
-pull request (any target branch, so stacked pull requests are covered). The
-small `glbanimationdata_test` target uses this same opt-in gate.
+the GLB Model FX links to it for read-only loading and CPU rendering. The
+standalone build also makes `glb_render`, a static command-line rendering
+utility; GLB Model FX playback is tested through the FX tests below. The Linux
+Build workflow builds the standalone tools and runs their CTest suite with
+AddressSanitizer and UndefinedBehaviorSanitizer. The same opt-in gate builds the
+small `glbanimationdata_test` target.
 
-The regression suite generates deterministic GLBs locally. It checks actual
+The regression suite generates its own deterministic GLBs. It checks actual
 geometry, transforms, material data, sparse/interleaved accessors, malformed
 files, limits, source preservation and ownership. The animation-data suite adds
 sampler layout, sharing, interpolation metadata, quaternion decoding, skin tables,
 inverse binds, multiple influence sets, ignored extension targets and resource
-boundaries. Linux CI runs it with AddressSanitizer and UndefinedBehaviorSanitizer.
-Keep both valid complex models and intentionally invalid fixtures in acceptance.
+boundaries. The fixtures include valid complex models and intentionally invalid
+files.
+
+The FX tests (`celfx_glbmodelfx`, `celfx_threepointlightfx` and
+`celfx_transform3dfx`, built with the cel FX tests under `BUILD_CELFX_TESTS`)
+test the actual FX, persistence, source preservation, file replacement,
+grayscale/RGB precision, Over compositing, and embedded skeletal playback using
+a deterministic generated GLB fixture. They also exercise the real material
+selector and native color/keyframe editor, undo/redo, interpolation,
+clone/preset persistence and safe model replacement.
 
 The parser is [cgltf](https://github.com/jkuhlmann/cgltf), pinned as documented
 in `thirdparty/cgltf/README.opentoonz.md`, with its MIT license retained. Use the
 [Khronos Validator](https://github.com/KhronosGroup/glTF-Validator) to establish
 fixture validity independently; loader checks do not replace full conformance
 validation. Data layouts follow the [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
-
-## Bridge stack and merge checkpoint
-
-This owned-data stage follows [bridge foundation #179](https://github.com/OpenAnimationLibrary/opentoonz-dev/pull/179).
-The foundation's JSON capability manifest remains a historical snapshot pinned to
-`88114ade`; this document describes the new loader, not that older baseline.
-This change does not require PBR #177 and changes no renderer or FX controls.
-
-**Merge status: NOT REQUIRED TO CONTINUE.** A Qt-independent pose evaluator can
-be stacked on this data branch and tested through the existing standalone workflow.
-The foundation must be integrated (or this branch deliberately rebased) before
-this PR is integrated into main. This data layer must similarly land before a
-dependent evaluator is integrated into main. Development and PR-head tests do not
-require either merge. Recommend a merge checkpoint after the evaluator passes,
-before adding playback UI/persistence as a third unmerged implementation layer.
-
-## Initial loader verification (historical)
-
-The initial loader passed 11 regression groups and also loaded these unmodified
-Khronos GLBs from glTF-Sample-Assets commit `90d7ede14c7e280af263824604b427a1ca02cb66`:
-
-| Asset | Triangles | Initial result |
-| --- | ---: | --- |
-| Box | 12 | Loaded |
-| BoxInterleaved | 12 | Loaded |
-| BoxVertexColors | 12 | Loaded |
-| DamagedHelmet | 15,452 | Loaded, five embedded images retained |
-| Fox | 576 | Loaded with warnings for three unevaluated animations and one skin |
-
-Source SHA-256 hashes were unchanged after inspection. Sample files are not
-redistributed; their descriptions and licenses are available in the
-[Khronos sample repository](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/90d7ede14c7e280af263824604b427a1ca02cb66/Models).
-These historical results are not a claim of playback support or a substitute for
-running the current revision's regression suites and application acceptance.
