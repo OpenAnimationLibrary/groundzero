@@ -987,7 +987,8 @@ void TDoubleParam::setKeyframe(const TDoubleKeyframe &k) {
   }
   it->m_isKeyframe = true;
 
-  if (it->m_type == TDoubleKeyframe::Expression)
+  if (it->m_type == TDoubleKeyframe::Expression ||
+      it->m_type == TDoubleKeyframe::SimilarShape)
     it->m_expression.setText(it->m_expressionText);
 
   if (it->m_type == TDoubleKeyframe::File)

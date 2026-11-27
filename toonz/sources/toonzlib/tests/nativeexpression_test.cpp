@@ -210,6 +210,26 @@ void trailingTokensAreRefused() {
   curve->clearKeyframes();
 }
 
+// W6E-5: setKeyframe(key) replacing a key at its frame parsed the new text of
+// an expression key but not of a similar-shape key, so the replaced key kept
+// evaluating its old text. The first curve follows `frame` linearly; after the
+// replacement it follows `frame * frame`: at frame 5 (6 in the expression) the
+// shape is 10 * (36 - 1) / (121 - 1).
+void replacedSimilarShapeKeyEvaluatesItsNewText() {
+  TXsheet sheet;
+  TDoubleParam *curve = unitlessX(sheet, 0);
+  curve->setKeyframe(key(0, 0, TDoubleKeyframe::SimilarShape, "frame"));
+  curve->setKeyframe(key(10, 10, TDoubleKeyframe::Linear));
+  expectNear(curve->getValue(5), 5, "the similar-shape key did not follow its text");
+
+  curve->setKeyframe(key(0, 0, TDoubleKeyframe::SimilarShape, "frame * frame"));
+  require(curve->getKeyframe(0).m_expressionText == "frame * frame",
+          "the replaced key did not keep its new text");
+  expectNear(curve->getValue(5), 10.0 * 35 / 120,
+             "the replaced similar-shape key evaluated its old text");
+  curve->clearKeyframes();
+}
+
 // cycle() reads the owner's own earlier frames, which is no reference cycle
 void cycleFunctionStillReadsEarlierFrames() {
   TXsheet sheet;
@@ -327,6 +347,7 @@ int main(int argc, char **argv) {
     cycleFunctionStillReadsEarlierFrames();
     trailingTokensAreRefused();
     fxReferenceNeedsACurve();
+    replacedSimilarShapeKeyEvaluatesItsNewText();
     std::cout << "nativeexpression: PASS\n";
     return 0;
   } catch (const std::exception &error) {
