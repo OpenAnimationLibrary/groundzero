@@ -319,7 +319,7 @@ matrix each (pegbars and camera already combined), sub-xsheets are nested
 symbols with timelines of their own, and the drawings are packed together
 into a few pages. It is meant for engines with an Animate texture
 atlas player, and for simple sprite playback. Both render the drawings with
-the same code; the Spine export is not changed.
+the same code.
 
 ## Code and tests
 
@@ -348,8 +348,8 @@ the same code; the Spine export is not changed.
   File > Export menu and in the default `menubar_template.xml` (a menu bar
   customized in an older profile does not get it automatically). It renders
   the drawings with the function of the Spine export, which
-  `toonz/spineexport.cpp` now also makes available as
-  `renderTrimmedDrawing()` (declared in `toonz/textureatlasexport.h`).
+  `toonz/spineexport.cpp` makes available as `renderTrimmedDrawing()`
+  (declared in `toonz/textureatlasexport.h`).
 - The dialog settings are stored as user settings
   (`TextureAtlasExportPageSize`, `TextureAtlasExportPadding`,
   `TextureAtlasExportScale`, `TextureAtlasExportFolder`), not in scenes.

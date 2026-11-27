@@ -1,18 +1,35 @@
 Cadmium assisted paint
 =====================
 
-This feature is under validation. Model predictions require artist review.
-Windows x64 is the initial runtime target.
+Model predictions are suggestions and need artist review.
 
 Cadmium suggests flat fills from already painted reference drawings. It runs
 locally using pretrained models. No account, hosted inference service, or model
 training is needed. Once the runtime and models are installed, painting works
 offline.
 
+Cadmium is built into every build. Its worker, a separate program, is built for
+Windows x64 only: Windows x64 packages carry `cadmium-sidecar.exe` beside the
+application executable, and Cadmium finds it there by default. There is no
+worker for macOS or Linux.
+
+Starting
+--------
+
+Select drawings in the Level Strip and right-click. The **Cadmium Assisted
+Paint** submenu has:
+
+- **Cadmium: Mark Selected as References**
+- **Cadmium: Clear Selected Reference Marks**
+- **Cadmium: Paint Selected Drawings...**
+
+The commands are enabled for Toonz Vector, Toonz Raster and Raster levels.
+
 Setup and startup
 -----------------
 
-The startup window and Preferences both expose Cadmium startup mode:
+The startup window (group **Cadmium Assisted Paint**) and **Preferences >
+Cadmium** both expose **Cadmium startup mode**:
 
 - Off: keep the local worker stopped.
 - Load when needed: start when paint generation is requested; this is the default.
@@ -20,18 +37,20 @@ The startup window and Preferences both expose Cadmium startup mode:
   appears. This reduces first-use loading delay and uses memory earlier.
 
 The choice is remembered automatically. No configuration-file editing is needed.
-Use Unload Models to release the worker's memory. An inactivity timeout can unload
-it automatically; the next request then needs another model load. Closing the
-application stops its worker.
+The startup window shows **Cadmium Settings...** for the rest of the settings,
+which Preferences shows directly: **Runtime** (the worker executable; keep its
+runtime libraries and manifest beside it), **Model folder**, **Unload after
+inactivity** (in minutes; "Keep loaded" never unloads), **Load Models**,
+**Unload Models**, the model set, **Download Verified Models...** and **Cancel
+Download**. **Unload Models** is also in the paint dialog. Use it to release the
+worker's memory; the next request then needs another model load. The inactivity
+timeout does the same automatically. Closing the application stops its worker.
 
-Select the optional runtime component's executable in Cadmium settings. Keep its
-runtime libraries and manifest beside it. Choose a model folder, then explicitly
-download the universal or Windows acceleration model set. Downloads verify file
-sizes and checksums before installation. Existing verified model files can also
-be installed offline by selecting their folder.
-
-The optional runtime component is delivered separately with its dependency
-notices. Extract the component before selecting its executable.
+The models are never bundled. They are downloaded on request, in one of two
+sets: the universal models (about 1.9 GB) or the universal and Windows
+acceleration models (about 3.5 GB). Choose a model folder, then download the
+set. Downloads verify file sizes and checksums before installation. Existing
+verified model files can also be installed offline by selecting their folder.
 
 ## Model license
 
@@ -40,10 +59,10 @@ The models are downloaded from the `models-v2` release of
 pinned by name, size and SHA-256 in `toonz/cadmiumruntime.cpp` and
 `toonz/cadmiuminstaller.cpp`. That repository, including the ONNX models it
 publishes, is licensed under the Apache License 2.0 (its `LICENSE` and
-`NOTICE`, checked 2026-11-06). Groundzero does not ship the models: they are
-downloaded only when the user asks. A package that bundles them must include
-that license and the repository's `NOTICE`. The repository does not describe
-the training data, which is outside Groundzero's control.
+`NOTICE`). Groundzero does not ship the models: they are downloaded only when
+the user asks. A package that bundles them must include that license and the
+repository's `NOTICE`. The repository does not describe the training data,
+which is outside Groundzero's control.
 
 Painting
 --------
@@ -165,32 +184,20 @@ Vector analysis uses the model's analysis scale. Tiny or hidden regions omitted
 at that scale are reported and left unchanged. An open contour may have no native
 fillable region; repair it with the existing vector tools and regenerate.
 Complex paths or regions lost during model preparation can fail safely with an
-error. These cases require real-art validation before production use.
+error.
 
 Computer guidance
 -----------------
 
-Practical planning targets are Windows 11 x64, a modern four-core or better
-processor, 16 GB system memory, and an SSD with about 10 GB free. Large scenes
-benefit from 32 GB memory. These are recommendations pending integration
-benchmarks, not established minimum requirements.
+Recommended: Windows 11 x64, a modern four-core or better processor, 16 GB
+system memory, and an SSD with about 10 GB free. Large scenes benefit from 32 GB
+memory. These are recommendations, not minimum requirements.
 
 CPU processing is supported. Compatible DirectX 12 hardware can accelerate
 inference through DirectML. A particular GPU brand or CUDA installation is not
-required. An 8 GB graphics-memory target is provisional; no minimum graphics
-memory or frame latency has been established for this integration.
+required. No minimum graphics memory or frame latency is specified.
 
 The universal models occupy approximately 1.89 GB. Adding Windows accelerator
 models increases this to approximately 3.52 GB. Downloads, updates, source
 drawings, and temporary working data require additional space. Preloading avoids
 some model-loading delay; it does not remove inference work.
-
-Validation
-----------
-
-Release validation must include native preservation, exact undo and redo,
-save/reopen, source/reference invalidation, offline use, cancellation, worker
-failure, model corruption, memory limits, CPU execution, and DirectML execution
-on actual compatible hardware. Passing a build or a worker health check alone
-does not establish coloring quality. Artist evaluation on representative shots
-is required before calling the workflow production-ready.
