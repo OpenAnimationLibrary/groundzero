@@ -1,7 +1,8 @@
 // FxsData carries effects through the clipboard and through the drag of an
 // effect from the FX Browser to the FX Schematic. The drag has no xsheet in
 // hand when it starts; a null xsheet must give the same copy of the effects
-// as a real one, without reading the scene of the xsheet.
+// as a real one, without reading the scene of the xsheet. Columns can only be
+// copied from an xsheet: columns selected with a null xsheet copy nothing.
 
 #include "fxdata.h"
 
@@ -89,6 +90,21 @@ void nullXsheetNothingSelected() {
   check(!data.isConnected(), "an empty selection reports a connected graph");
 }
 
+// A column index names a column of the xsheet; with no xsheet there is none to
+// copy, and the call must not read through the null pointer.
+void nullXsheetWithColumnsCopiesNothing() {
+  TFxP fx = makeFx(12.0, 34.0);
+  if (!fx) return;
+
+  FxsData data;
+  data.setFxs(QList<TFxP>{fx}, QList<TFxCommand::Link>(), QList<int>{0, 1},
+              nullptr);
+  check(fetch(data).isEmpty(),
+        "columns selected without an xsheet still copied effects");
+  check(!data.isConnected(),
+        "columns selected without an xsheet reported a connected graph");
+}
+
 // Cloning the data, as the schematic does when it takes a drop, keeps the
 // effect that the drag started with.
 void cloneKeepsTheEffect() {
@@ -109,6 +125,7 @@ int main(int argc, char **argv) {
   nullXsheetOneEffect();
   xsheetWithoutScene();
   nullXsheetNothingSelected();
+  nullXsheetWithColumnsCopiesNothing();
   cloneKeepsTheEffect();
 
   if (failures) {

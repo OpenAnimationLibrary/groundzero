@@ -1607,6 +1607,13 @@ if(BUILD_UI_PORT_TESTS)
         set_tests_properties(mcp_live_security PROPERTIES TIMEOUT 60)
         add_dependencies(OpenToonz mcp_live_security_test)
     endif()
+    # The test-only programs are built into mcp-fixtures at the root of the
+    # build tree, a folder above the application on every platform, and are
+    # never copied into the application or its folder: a copy of the
+    # application carries none of them. The tests find them by looking for an
+    # mcp-fixtures folder above the application (fixtureProgram in
+    # tests/mcp_fixture_program.h, fixture_program in ci-scripts/mcp_worker.py).
+    set(MCP_FIXTURE_DIRECTORY "${CMAKE_BINARY_DIR}/mcp-fixtures")
     add_executable(mcp_ffprobe_fixture tests/mcp_ffprobe_fixture.cpp)
     target_compile_features(mcp_ffprobe_fixture PRIVATE cxx_std_17)
     target_link_libraries(mcp_ffprobe_fixture PRIVATE Threads::Threads)
@@ -1614,33 +1621,23 @@ if(BUILD_UI_PORT_TESTS)
         target_link_libraries(mcp_ffprobe_fixture PRIVATE shell32)
     endif()
     set_target_properties(mcp_ffprobe_fixture PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mcp-fixtures")
+        RUNTIME_OUTPUT_DIRECTORY "${MCP_FIXTURE_DIRECTORY}")
     foreach(configuration IN LISTS CMAKE_CONFIGURATION_TYPES)
         string(TOUPPER "${configuration}" configuration_upper)
         set_target_properties(mcp_ffprobe_fixture PROPERTIES
             "RUNTIME_OUTPUT_DIRECTORY_${configuration_upper}"
-            "${CMAKE_CURRENT_BINARY_DIR}/mcp-fixtures/${configuration}")
+            "${MCP_FIXTURE_DIRECTORY}")
     endforeach()
     add_dependencies(OpenToonz mcp_ffprobe_fixture)
-    add_custom_command(TARGET OpenToonz POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:mcp_ffprobe_fixture>"
-            "$<TARGET_FILE_DIR:OpenToonz>/$<TARGET_FILE_NAME:mcp_ffprobe_fixture>"
-        VERBATIM)
     if(NOT WIN32)
         # A stand-in Rhubarb for the lip-sync analysis tests (contract
-        # w7-audio §5), copied beside the application like the ffprobe
-        # fixture; tests copy it into a private tool directory as rhubarb.
+        # w7-audio §5); tests copy it into a private tool directory as
+        # rhubarb.
         add_executable(mcp_fake_rhubarb tests/mcp_fake_rhubarb.cpp)
         target_compile_features(mcp_fake_rhubarb PRIVATE cxx_std_17)
         set_target_properties(mcp_fake_rhubarb PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mcp-fixtures")
+            RUNTIME_OUTPUT_DIRECTORY "${MCP_FIXTURE_DIRECTORY}")
         add_dependencies(OpenToonz mcp_fake_rhubarb)
-        add_custom_command(TARGET OpenToonz POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "$<TARGET_FILE:mcp_fake_rhubarb>"
-                "$<TARGET_FILE_DIR:OpenToonz>/$<TARGET_FILE_NAME:mcp_fake_rhubarb>"
-            VERBATIM)
     endif()
     target_sources(OpenToonz PRIVATE tests/automation_media_process_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_runtime_test.cpp)

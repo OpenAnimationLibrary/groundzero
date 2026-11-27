@@ -596,8 +596,10 @@ jobs:
           set -euo pipefail
           cd toonz/build/toonz
           for helper in mcp_ffprobe_fixture mcp_fake_rhubarb; do
-            cmake -E rm -f "OpenToonz.app/Contents/MacOS/$helper"
-            test ! -e "OpenToonz.app/Contents/MacOS/$helper"
+            if [ -e "OpenToonz.app/Contents/MacOS/$helper" ]; then
+              echo "::error::The application holds the test-only program $helper"
+              exit 1
+            fi
           done
           python3 "$GITHUB_WORKSPACE/ci-scripts/macos_bundle.py" --verify OpenToonz.app
           echo "Creating DMG..."

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ DESCRIBE_BATCH = 16
 FULL_GRANTS = "inspect,draft,file,job"
 FULL_AUTHORITY = ("--grants", FULL_GRANTS, "--domains", "all")
 KEEPS_REVISION = {"none", "reads", "opens_read_only"}
+FIXTURE_FOLDER = "mcp-fixtures"
 TYPES: dict[str, tuple[type, ...]] = {
     "object": (dict,),
     "array": (list,),
@@ -53,6 +55,35 @@ def short_scratch(chosen: Path | None = None) -> Path:
     folder = chosen.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def fixture_program(executable: Path, name: str) -> Path:
+    """The test-only program `name`, built outside the application.
+
+    The build puts mcp_ffprobe_fixture and mcp_fake_rhubarb in an `mcp-fixtures` folder at the
+    root of the build tree, a folder above the application on every platform, and never in the
+    application, so a copy of the application carries none of them.
+
+    Args:
+        executable: The application executable the tests run.
+        name: The program's name, without the `.exe` Windows adds.
+
+    Returns:
+        The program in the nearest `mcp-fixtures` folder above the executable.
+
+    Raises:
+        FileNotFoundError: No such folder above the executable holds the program.
+    """
+    file = f"{name}.exe" if os.name == "nt" else name
+    start = Path(os.path.abspath(executable))
+    for folder in start.parents:
+        candidate = folder / FIXTURE_FOLDER / file
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(
+        f"{file} is not in an {FIXTURE_FOLDER} folder above {start}. "
+        "Fix: build the OpenToonz target, which builds the test programs outside the application."
+    )
 
 
 class SchemaViolation(AssertionError):

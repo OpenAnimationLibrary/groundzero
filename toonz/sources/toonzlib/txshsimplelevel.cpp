@@ -137,6 +137,21 @@ bool isAreadOnlyLevel(const TFilePath& path) {
 
 //-----------------------------------------------------------------------------
 
+// A scene written before the stated DPI of an image-policy mesh level was
+// saved has no dpix/dpiy for such a level, so the level reopens with a stated
+// DPI of 0 although its meshes carry one. Once the meshes' header is readable
+// the level takes it, as a scene written now already states it.
+void adoptMeshDpiOfImagePolicyLevel(LevelProperties* properties, int type,
+                                    const TPointD& meshDpi) {
+  if (type != MESH_XSHLEVEL) return;
+  if (properties->getDpiPolicy() != LevelProperties::DP_ImageDpi) return;
+  if (properties->getDpi() != TPointD()) return;
+  if (meshDpi.x <= 0 || meshDpi.y <= 0) return;
+  properties->setDpi(meshDpi);
+}
+
+//-----------------------------------------------------------------------------
+
 void getIndexesRangefromFids(TXshSimpleLevel* level,
                              const std::set<TFrameId>& fids, int& fromIndex,
                              int& toIndex) {
@@ -1369,6 +1384,8 @@ void TXshSimpleLevel::load() {
                              imageInfo->m_samplePerPixel);
       }
     }
+    adoptMeshDpiOfImagePolicyLevel(m_properties.get(), getType(),
+                                   m_properties->getImageDpi());
     setRenumberTable();
   }
 
@@ -1491,6 +1508,8 @@ void TXshSimpleLevel::load(const std::vector<TFrameId>& fIds) {
         m_properties->setImageRes(imageRes);
       }
     }
+    adoptMeshDpiOfImagePolicyLevel(m_properties.get(), getType(),
+                                   m_properties->getImageDpi());
     setRenumberTable();
   }
   if (TSystem::doesExistFileOrLevel(path)) setSourceExpectedOnDisk(true);

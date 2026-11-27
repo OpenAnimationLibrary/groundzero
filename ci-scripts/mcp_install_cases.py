@@ -29,7 +29,11 @@ Cases (each is named in report.json with what it proved):
                                refused with INCOMPATIBLE_WORKER; no release.json or a damaged one
                                is handled as the adapter documents
   uninstall_leaves_user_folder removing the application leaves only the per-user locations, and
-                               removing those leaves no file
+                               removing those leaves no file; the Qt settings the editor wrote
+                               (macOS: its plist in ~/Library/Preferences, Windows: the key
+                               HKEY_CURRENT_USER\\Software\\OpenToonz) are only where the
+                               uninstall steps name them, are removed by those steps, and the
+                               native worker writes none
   bridge_disabled              the editor with the bridge (mcp folder) and without it start the
                                same way: the same files in the per-user folder, no live
                                automation session, no listening socket
@@ -77,6 +81,9 @@ from mcp_release_libraries import left_out_paths
 from mcp_release_package import sha256_file, template_identifier
 from mcp_release_sbom import unaccounted_files
 
+if sys.platform == "win32":
+    import winreg
+
 MAC = sys.platform == "darwin"
 APPLICATION = "GroundZero.app" if MAC else "GroundZero"
 UNICODE_FOLDER = "\u00dcn\u00efc\u00f8d\u00e9 \u52d5\u753b"
@@ -99,6 +106,14 @@ else:
         "AppData/Local/OpenToonz",
         "AppData/Roaming/OpenToonz",
     )
+# The organisations Qt files settings under: the editor (main.cpp) and the native worker
+# (automation.cpp), which keeps its settings in an INI file in its workspace, not in the system's
+# store. With no organisation domain Qt names a macOS settings file com.<organisation in lower
+# case>[.<application>].plist; on Windows it writes HKEY_CURRENT_USER\Software\<organisation>.
+EDITOR_ORGANIZATION = "OpenToonz"
+WORKER_ORGANIZATION = "GroundzeroAutomation"
+PREFERENCES = "Library/Preferences"
+REGISTRY_ROOT = "HKEY_CURRENT_USER\\Software\\"
 CONFIGURATIONS = (".claude", ".claude.json", ".codex")
 EDITED = "config/brush.txt"
 RETIRED = "config/safearea.ini"
@@ -235,6 +250,96 @@ def outside_user_locations(home: Path) -> list[str]:
         if not any(relative.startswith(location + "/") for location in USER_LOCATIONS):
             stray.append(relative)
     return stray
+
+
+def qt_plists(home: Path) -> set[str]:
+    """Return the Qt settings files of the editor's and the worker's organisations (macOS).
+
+    Args:
+        home: The temporary home folder.
+    """
+    prefixes = tuple(f"com.{org.lower()}." for org in (EDITOR_ORGANIZATION, WORKER_ORGANIZATION))
+    return {
+        relative
+        for relative in files_below(home)
+        if relative.endswith(".plist") and Path(relative).name.lower().startswith(prefixes)
+    }
+
+
+def qt_registry_keys() -> set[str]:
+    """Return the registry keys of the editor's and the worker's organisations (Windows).
+
+    The registry is the person's own, not the temporary home folder's: the keys that exist now
+    are returned, so a case can tell the ones it made from the ones that were already there.
+    """
+    if sys.platform != "win32":
+        raise OSError("the registry exists only on Windows")
+    found = set()
+    for organization in (EDITOR_ORGANIZATION, WORKER_ORGANIZATION):
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"Software\\{organization}"))
+        except FileNotFoundError:
+            continue
+        found.add(REGISTRY_ROOT + organization)
+    return found
+
+
+def qt_settings(home: Path) -> set[str]:
+    """Name the Qt settings of the application's organisations that exist now.
+
+    Args:
+        home: The temporary home folder, where a macOS person's settings files are.
+    """
+    return qt_plists(home) if MAC else qt_registry_keys()
+
+
+def require_documented_settings(written: set[str]) -> None:
+    """Require that the Qt settings a run wrote are only the ones the uninstall steps name.
+
+    Args:
+        written: What the run added, from qt_settings.
+    """
+    worker = sorted(name for name in written if WORKER_ORGANIZATION.lower() in name.lower())
+    require(not worker, f"the worker wrote Qt settings, which it keeps in an INI file: {worker}")
+    if MAC:
+        elsewhere = sorted(n for n in written if Path(n).parent.as_posix() != PREFERENCES)
+        require(
+            not elsewhere, f"Qt settings outside {PREFERENCES}, which no step names: {elsewhere}"
+        )
+
+
+def delete_registry_key(path: str) -> None:
+    """Delete a key of HKEY_CURRENT_USER and everything below it (Windows).
+
+    Args:
+        path: The key, below HKEY_CURRENT_USER.
+    """
+    if sys.platform != "win32":
+        raise OSError("the registry exists only on Windows")
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_ALL_ACCESS) as key:
+        children = []
+        try:
+            while True:
+                children.append(winreg.EnumKey(key, len(children)))
+        except OSError:
+            pass
+    for child in children:
+        delete_registry_key(f"{path}\\{child}")
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+
+
+def remove_qt_settings(home: Path, written: set[str]) -> None:
+    """Remove Qt settings the way the uninstall steps say: delete the plist, delete the key.
+
+    Args:
+        home: The temporary home folder.
+        written: The settings to remove, from qt_settings.
+    """
+    for name in sorted(written):
+        if MAC:
+            (home / name).unlink()
+        else:
+            delete_registry_key(name.removeprefix("HKEY_CURRENT_USER\\"))
 
 
 def make_read_only(folder: Path) -> None:
@@ -829,6 +934,7 @@ def case_uninstall(context: Context) -> dict[str, Any]:
     """Remove the application, then the documented user locations, and list what is left."""
     person = new_person(context.work, "uninstall", SPACE_FOLDER)
     app = unpack(context.archive, person.parent)
+    existing = qt_settings(person.home)
     require_doctor_passes(run_doctor(app, person.home))
     run_editor(app, person.home, context.editor_seconds, context.work / "uninstall.log")
     remove(app)
@@ -837,12 +943,17 @@ def case_uninstall(context: Context) -> dict[str, Any]:
     require(not stray, f"files left outside the per-user locations: {stray[:10]}")
     left = files_below(person.home)
     require(left, "the application left no user state to remove")
+    written = qt_settings(person.home) - existing
+    require_documented_settings(written)
+    remove_qt_settings(person.home, written)
+    kept = sorted(qt_settings(person.home) - existing)
+    require(not kept, f"the uninstall steps left Qt settings: {kept}")
     for location in USER_LOCATIONS:
         shutil.rmtree(person.home / location, ignore_errors=True)
     remaining = [p for p in files_below(person.home) if not p.startswith("tmp/")]
     require(not remaining, f"removing the per-user locations left files: {remaining[:10]}")
     remove(person.parent.parent)
-    return {"user_files_removed": len(left)}
+    return {"user_files_removed": len(left), "qt_settings_removed": sorted(written)}
 
 
 def case_bridge_disabled(context: Context) -> dict[str, Any]:

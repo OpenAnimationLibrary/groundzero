@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_audio_model import constant, tone, wav_file
 from mcp_case import acceptance_case
-from mcp_worker import Worker
+from mcp_worker import Worker, fixture_program
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -492,7 +492,7 @@ def lipsync_rejections_preserve_cells(case: NativeAcceptance) -> None:
 
 
 # ---------------------------------------------------------------------------
-# lipsync.analyze with the fake Rhubarb that the build places beside the application. A job
+# lipsync.analyze with the fake Rhubarb that the build places in its mcp-fixtures folder. A job
 # runs only in a worker whose helpers are contained: through the SDK client on macOS, never on
 # Linux (no OS sandbox), so the success and failure cases skip themselves otherwise.
 
@@ -504,9 +504,7 @@ DEADLINE_MS = 10000
 
 def _tools(case: NativeAcceptance, name: str = "rhubarb-tools", sphinx: bool = True) -> Path:
     """A private tool directory holding a copy of the fake Rhubarb and a small res/ tree."""
-    fake = case.native_executable.parent / FAKE_RHUBARB
-    if not fake.exists():
-        case.fail("The fake Rhubarb is not built beside the application")
+    fake = fixture_program(case.native_executable, FAKE_RHUBARB)
     directory = case.directory / name
     (directory / "res").mkdir(parents=True)
     shutil.copy2(fake, directory / "rhubarb")
