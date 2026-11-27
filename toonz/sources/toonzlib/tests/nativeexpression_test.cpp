@@ -235,9 +235,11 @@ void replacedSimilarShapeKeyEvaluatesItsNewText() {
 }
 
 // A curve written to a scene stream and read back
+// `removed`, when given, is cut out of the written text before it is read.
 TDoubleParamP savedAndLoaded(TDoubleParam &curve, const QString &measure,
                              const TSyntax::Grammar *grammar,
-                             const QString &file, QByteArray *bytes) {
+                             const QString &file, QByteArray *bytes,
+                             const QByteArray &removed = {}) {
   QTemporaryDir directory;
   require(directory.isValid(), "no temporary directory");
   const QString name = directory.filePath(file);
@@ -251,7 +253,17 @@ TDoubleParamP savedAndLoaded(TDoubleParam &curve, const QString &measure,
   }
   QFile written(name);
   require(written.open(QIODevice::ReadOnly), "the written curve cannot be read");
-  if (bytes) *bytes = written.readAll();
+  QByteArray text = written.readAll();
+  written.close();
+  if (bytes) *bytes = text;
+  if (!removed.isEmpty()) {
+    require(text.contains(removed), "the text to remove was not written");
+    text.replace(removed, QByteArray());
+    require(written.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                written.write(text) == text.size(),
+            "the edited curve could not be written");
+    written.close();
+  }
   TDoubleParamP loaded(new TDoubleParam);
   loaded->setMeasureName(measure.toStdString());
   loaded->setGrammar(grammar);
@@ -301,6 +313,80 @@ void degreeUnitSurvivesSaveAndLoad() {
       savedAndLoaded(*plain, "", grammar, "plain.tnz", nullptr);
   require(reloaded->getKeyframe(0).m_unitName == plain->getKeyframe(0).m_unitName,
           "a key with no unit changed its unit name on reload");
+}
+
+// A measure's current unit, put back when the scope ends
+class CurrentUnit {
+  TMeasure *m_measure;
+  std::wstring m_previous;
+
+public:
+  CurrentUnit(const std::string &measure, const std::wstring &unit)
+      : m_measure(TMeasureManager::instance()->get(measure)) {
+    require(m_measure != nullptr, "unknown measure " + measure);
+    m_previous = m_measure->getCurrentUnit()->getDefaultExtension();
+    set(unit);
+  }
+  ~CurrentUnit() { set(m_previous); }
+  void set(const std::wstring &unit) {
+    TUnit *found = m_measure->getUnit(unit);
+    require(found != nullptr, "unknown unit");
+    m_measure->setCurrentUnit(found);
+  }
+  CurrentUnit(const CurrentUnit &)            = delete;
+  CurrentUnit &operator=(const CurrentUnit &) = delete;
+};
+
+// W6E-7: a similar-shape key saved no unit name, so after a reload it took
+// the user's current unit, which converts a length in its text (cycle())
+// differently from the unit it was made in. The key now saves its unit as an
+// attribute of its tag, which earlier editors skip; a file without it loads
+// as before.
+void similarShapeKeyKeepsItsUnit() {
+  TXsheet sheet;
+  const TSyntax::Grammar *grammar = sheet.getStageObjectTree()->getGrammar();
+  CurrentUnit unit("length", L"mm");
+  TDoubleParamP curve(new TDoubleParam);
+  curve->setGrammar(grammar);
+  curve->setMeasureName("length");
+  curve->setKeyframe(key(0, 0, TDoubleKeyframe::SimilarShape, "frame"));
+  curve->setKeyframe(key(10, 10, TDoubleKeyframe::Linear));
+  require(curve->getKeyframe(0).m_unitName == "mm",
+          "a similar-shape key did not take the current unit");
+
+  QByteArray bytes;
+  TDoubleParamP loaded =
+      savedAndLoaded(*curve, "length", grammar, "similar.tnz", &bytes);
+  unit.set(L"inch");
+  require(loaded->getKeyframe(0).m_unitName == "mm",
+          "a reloaded similar-shape key lost its unit");
+  expectNear(loaded->getValue(5), curve->getValue(5),
+             "a reloaded similar-shape key evaluated differently");
+  require(loaded->getKeyframe(0).m_unitName == "mm",
+          "evaluating a reloaded similar-shape key changed its unit");
+
+  // An older file has no unit: the key takes the current one, as before
+  unit.set(L"mm");
+  TDoubleParamP older = savedAndLoaded(*curve, "length", grammar, "older.tnz",
+                                       nullptr, " unit=\"mm\"");
+  require(older->getKeyframe(0).m_unitName.empty(),
+          "a similar-shape key without a unit invented one");
+  unit.set(L"inch");
+  older->getValue(5);
+  require(older->getKeyframe(0).m_unitName == "\"",
+          "a similar-shape key without a unit did not take the current unit");
+
+  // The degree sign goes through the stream as it does for an expression key
+  TDoubleParamP angle(new TDoubleParam);
+  angle->setGrammar(grammar);
+  angle->setMeasureName("angle");
+  angle->setKeyframe(key(0, 0, TDoubleKeyframe::SimilarShape, "frame"));
+  angle->setKeyframe(key(10, 10, TDoubleKeyframe::Linear));
+  TDoubleParamP reloadedAngle =
+      savedAndLoaded(*angle, "angle", grammar, "angle.tnz", &bytes);
+  require(bytes.contains("u00b0") &&
+              reloadedAngle->getKeyframe(0).m_unitName == "\xc2\xb0",
+          "a similar-shape degree unit did not survive a save and a load");
 }
 
 // cycle() reads the owner's own earlier frames, which is no reference cycle
@@ -422,6 +508,7 @@ int main(int argc, char **argv) {
     fxReferenceNeedsACurve();
     replacedSimilarShapeKeyEvaluatesItsNewText();
     degreeUnitSurvivesSaveAndLoad();
+    similarShapeKeyKeepsItsUnit();
     std::cout << "nativeexpression: PASS\n";
     return 0;
   } catch (const std::exception &error) {
