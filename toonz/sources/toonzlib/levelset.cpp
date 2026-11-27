@@ -151,6 +151,11 @@ bool TLevelSet::insertLevel(TXshLevel *xl) {
   it = m_levelTable.find(xl->getName());
   if (it != m_levelTable.end() && it->second == xl)
     return it->second == xl;
+  // A level already held under a name another level took later is held
+  // once: listing it again would count it twice and keep a reference that
+  // removeLevel never releases.
+  if (std::find(m_levels.begin(), m_levels.end(), xl) != m_levels.end())
+    return true;
   else {
     TMutation::advanceGeneration(m_membershipGeneration);
     xl->addRef();

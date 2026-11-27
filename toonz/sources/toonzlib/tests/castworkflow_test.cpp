@@ -236,6 +236,25 @@ void ownershipRoundTrip(const QString &directory) {
           "copying a replaced source falsely restored Library ownership or discarded attribution");
 }
 }
+// Levels that share a name are each held once, whatever order they are
+// inserted in again (a scene that exposes the first of them does that).
+void repeatedNamesAreHeldOnce() {
+  ToonzScene scene;
+  TLevelSet *set = scene.getLevelSet();
+  const int before = set->getLevelCount();
+  std::vector<TXshSimpleLevel *> levels;
+  for (int index = 0; index < 3; ++index) {
+    auto *level = new TXshSimpleLevel(L"Zed");
+    level->setType(PLI_XSHLEVEL);
+    levels.push_back(level);
+    require(set->insertLevel(level), "a level was refused");
+  }
+  require(set->insertLevel(levels.front()), "a held level was refused");
+  require(set->getLevelCount() == before + 3, "a level of a repeated name is listed twice");
+  set->removeLevel(levels.front());
+  require(set->getLevelCount() == before + 2, "removing a level left a listing");
+}
+
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
   try {
@@ -245,7 +264,7 @@ int main(int argc, char **argv) {
     QDir().mkpath(QDir(stuff).filePath("profiles/layouts/rooms/Default"));
     TEnv::setStuffDir(TFilePath(stuff));
     queryAndTags(); occurrencePaths(); tagsRoundTrip(dir.path()); ownershipRoundTrip(dir.path()); soundReplacementDuration();
-    collectionsRoundTrip(dir.path());
+    collectionsRoundTrip(dir.path()); repeatedNamesAreHeldOnce();
     std::cout << "PASS: Cast queries, instance navigation, limits and native tag persistence\n";
     return 0;
   } catch (const std::exception &error) {

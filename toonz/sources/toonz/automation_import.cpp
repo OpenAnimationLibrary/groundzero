@@ -350,12 +350,9 @@ private:
 
   void levels() {
     TLevelSet* set = m_document.scene->getLevelSet();
-    // A scene whose levels share a name can list one level twice; it is
-    // planned once, so its second listing never drops the level it kept.
-    std::set<TXshLevel*> planned;
     for (int index = 0; index < set->getLevelCount(); ++index) {
       TXshLevel* level = set->getLevel(index);
-      if (!planned.insert(level).second || m_dropped.count(level)) continue;
+      if (m_dropped.count(level)) continue;
       const LevelState state = m_source.levels.value(level);
       if (structuralLevel(level, state)) continue;
       simpleLevel(level->getSimpleLevel(), state);
