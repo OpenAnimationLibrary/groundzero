@@ -294,6 +294,13 @@ void RasterStrokeGenerator::placeOver(const TRasterCM32P &out,
             *outPix = TPixelCM32(inPix->getInk(), outPix->getPaint(), inTone);
             continue;
           }
+          // Lock Alpha leaves a pixel the brush does not cover as it is, its
+          // ink id too. The brush buffer is ink 0 at tone 255 where the brush
+          // is not, and writing it over paint without ink (tone 255) set that
+          // pixel's ink id to 0: each piece of the stroke undid the ink id the
+          // pieces before it had set, and only the last dab kept it.
+          if (m_modifierLockAlpha && inTone == TPixelCM32::getMaxTone())
+            continue;
           if (m_modifierLockAlpha && !outPix->isPureInk() &&
               outPix->getPaint() == 0 && outPix->getTone() == 255) {
             *outPix = TPixelCM32(outPix->getInk(), outPix->getPaint(), outTone);
