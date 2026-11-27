@@ -1156,8 +1156,11 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
   TRaster32P workRas = ref ? ref : ras;
   TRect bbbox        = workRas->getBounds();
   if (!bbbox.contains(params.m_p)) return;
-  TPaletteP plt  = params.m_palette;
-  TPixel32 color = plt->getStyle(params.m_styleId)->getMainColor();
+  TPaletteP plt = params.m_palette;
+  // The raster holds premultiplied pixels, so the style's straight colour is
+  // premultiplied before it is compared with them or written to them.
+  TPixel32 color =
+      premultiply(plt->getStyle(params.m_styleId)->getMainColor());
   int fillDepth =
       params.m_shiftFill ? params.m_maxFillDepth : params.m_minFillDepth;
   assert(fillDepth >= 0 && fillDepth < 16);
@@ -1320,7 +1323,10 @@ void fullColorFill(const TRaster32P &ras, const FillParameters &params,
   if (!bbbox.contains(params.m_p)) return;
   TPixel32 clickedPosColor = *(ras->pixels(y) + x);
   TPaletteP plt            = params.m_palette;
-  TPixel32 color           = plt->getStyle(params.m_styleId)->getMainColor();
+  // The raster holds premultiplied pixels, so the style's straight colour is
+  // premultiplied before it is compared with them or written to them.
+  TPixel32 color =
+      premultiply(plt->getStyle(params.m_styleId)->getMainColor());
   if (clickedPosColor == color) return;
   int fillDepth =
       params.m_shiftFill ? params.m_maxFillDepth : params.m_minFillDepth;
@@ -1390,7 +1396,6 @@ void fullColorFill(const TRaster32P &ras, const FillParameters &params,
     if (oldxd > 0) seeds.push(FillSeed(oldxc, oldxd, y, dy));
   }
   // Apply actual pixel painting
-  TPixel32 premultiColor = premultiply(color);
   std::map<int, std::vector<std::pair<int, int>>>::iterator it;
   for (it = segments.begin(); it != segments.end(); it++) {
     TPixel32 *line                                 = ras->pixels(it->first);
@@ -1411,7 +1416,7 @@ void fullColorFill(const TRaster32P &ras, const FillParameters &params,
           else if (color.m == 0 || color.m == 255)  // Erase mode
             *pix = color;
           else
-            *pix = overPix(*pix, premultiColor);
+            *pix = overPix(*pix, color);
         }
       }
     }
