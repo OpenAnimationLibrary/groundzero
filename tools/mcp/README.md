@@ -1979,7 +1979,10 @@ no live-editor or undo counterpart.
 The `poses` toolset holds the scene's pose library, as the editor's Poses pane edits it, on
 the top sheet's objects. `pose.base.set` stores the base pose: the values of the native pose
 channels (`x y z so sx sy sc rot pos shx shy`, read from the base curves) of up to 256
-objects at a frame. `pose.capture` stores the pose at a frame as offsets from the base
+objects at a frame; a base that changes or leaves out a value some pose names would give the
+pose another meaning, so it is refused with `revision_conflict`, `details.reason`
+`base_changed` and the `poses` it would break (delete or update them first; a base that
+only adds objects or repeats the current values is accepted). `pose.capture` stores the pose at a frame as offsets from the base
 (changes above 1e-9) under a unique name, with no thumbnail; it is refused without a base
 (`no_base`) or without a difference (`no_difference`), and `offset_layers_ignored` names
 objects whose enabled offset layers add to their channels at that frame. `pose.inspect`
