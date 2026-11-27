@@ -199,6 +199,14 @@ void trackingRunWritesItsKeysWithOneUndo(const QTemporaryDir &directory) {
   app->getCurrentFrame()->setFrame(0);
   app->getCurrentTool()->setTool("T_Selection");
 
+  // W8-18: a tracker that cannot start (no region is defined yet) is released
+  // without touching what its setup never made.
+  {
+    Tracker unstarted(0.2, 0.01, 0, 0, 1, 3);
+    require(!unstarted.getLastError().isEmpty(),
+            "A tracker without a region started");
+  }
+
   Hook *hook = simple->getHookSet()->addHook();
   require(hook, "The level has no hook");
   hook->setTrackerObjectId(0);
