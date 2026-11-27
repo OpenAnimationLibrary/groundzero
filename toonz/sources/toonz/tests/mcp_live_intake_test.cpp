@@ -164,6 +164,8 @@ public:
     return Live::intakeImport(*m_state, request(inspect(), fields));
   }
 
+  Live::SceneState& state() { return *m_state; }
+
   // The refusal's code and reason; the history must not move.
   QPair<QString, QString> refused(const std::function<void()>& call) {
     const int count = history()->getHistoryCount();
@@ -672,6 +674,51 @@ void importRefusals(const QString& folder) {
           "A refused import added a level");
 }
 
+// QLT-05 #4: a step after the native change of a live import (the column
+// insert and the load are two native steps) fails: the result is native_error
+// with one owned entry and the mutation marked started, nothing is rolled
+// back, and one Undo removes the level and the column.
+void faultedImportIsOneUndoableEntry(const QString& folder) {
+  const QString caseFolder = folder + "/import-fault";
+  loadArtwork(caseFolder + "/drawings");
+  writePngs(caseFolder + "/src", "seq", 3, 120);
+  Session session(importRoots(caseFolder));
+  const int columns = sheet()->getColumnCount();
+  const int index   = history()->getCurrentHistoryIndex();
+  Live::resetMutationStarted(session.state());
+  Live::setLiveCommitFault("intake");
+  QString code;
+  QJsonObject details;
+  try {
+    session.import(importFields(rootLabel(caseFolder), "link"));
+  } catch (const Error& error) {
+    code    = error.code;
+    details = error.details;
+  }
+  Live::setLiveCommitFault({});
+  const QJsonObject added = details.value("history").toObject();
+  require(code == "native_error" && added.value("entries_added") == 1 &&
+              !added.value("entry_id").toString().isEmpty() &&
+              Live::mutationStarted(session.state()),
+          "A failure after the import's native steps was not reported as one "
+          "started, owned entry");
+  TXshLevel* level = scene()->getLevelSet()->getLevel(L"seq");
+  require(level && sheet()->getColumnCount() == columns + 1 &&
+              history()->getCurrentHistoryIndex() == index + 1 &&
+              history()->getHistoryCount() == index + 1,
+          "A failure after the import's native steps hid the level and column "
+          "it left, or left more than one history entry");
+  require(history()->undo() && !scene()->getLevelSet()->getLevel(L"seq") &&
+              sheet()->getColumnCount() == columns &&
+              history()->getCurrentHistoryIndex() == index,
+          "One Undo did not remove the failed import's level and column");
+  require(history()->redo() &&
+              scene()->getLevelSet()->getLevel(L"seq") == level &&
+              sheet()->getColumnCount() == columns + 1,
+          "Redo of the failed import did not bring back its level and column");
+  require(history()->undo(), "Final undo of the failed import failed");
+}
+
 void reset() {
   QString error;
   require(resetNativeUiIntegrationScene(&error), error);
@@ -695,6 +742,8 @@ void runNativeLiveIntakeTests(const QString& folder) {
   probes.insert("import_undo", importUndoRemovesLevel(folder));
   reset();
   importRefusals(folder);
+  reset();
+  faultedImportIsOneUndoableEntry(folder);
   reset();
   writeJson(folder + "/intake-probes.json", probes);
   probes.insert("import_dialogs", importNoDialog(folder, probes));
