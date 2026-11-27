@@ -5,7 +5,6 @@
 #endif
 
 #include <algorithm>
-#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -21,6 +20,7 @@
 
 #include "tpixel.h"
 #include "tpixelutils.h"
+#include "tpixelrounding.h"
 
 //------------------------------------------------------------
 
@@ -543,7 +543,7 @@ private:
 #error "unknown channel order"
 #endif
         }
-        premult(*pix);
+        premultRounded(*pix);
       } else {
         if (m_bit_depth == 16) {
 #if defined(TNZ_MACHINE_CHANNEL_ORDER_MRGB) ||                                 \
@@ -620,39 +620,6 @@ void Tiio::PngWriterProperties::updateTranslation() {
 }
 
 //=========================================================
-
-namespace {
-
-// PNG stores straight alpha. The reader's premult() rounds to nearest, so
-// dividing with rounding here gives back every premultiplied channel up to
-// its alpha exactly; depremult() truncates, which made each save darken
-// semi-transparent pixels by up to one step. A channel above its alpha has
-// no straight form and is stored as 255.
-void unpremultiply(TPixel32& pix) {
-  const int alpha     = pix.m;
-  const auto straight = [alpha](int channel) {
-    return TPixel32::Channel(
-        std::min((channel * 255 + alpha / 2) / alpha, 255));
-  };
-  pix.r = straight(pix.r);
-  pix.g = straight(pix.g);
-  pix.b = straight(pix.b);
-}
-
-// The same for 16-bit channels: rounded, and a channel above its alpha is
-// stored as 65535.
-void unpremultiply(TPixel64& pix) {
-  const uint64_t alpha = pix.m;
-  const auto straight = [alpha](uint64_t channel) {
-    return TPixel64::Channel(
-        std::min((channel * 65535 + alpha / 2) / alpha, uint64_t(65535)));
-  };
-  pix.r = straight(pix.r);
-  pix.g = straight(pix.g);
-  pix.b = straight(pix.b);
-}
-
-}  // namespace
 
 class PngWriter final : public Tiio::Writer {
   png_structp m_png_ptr;
@@ -828,7 +795,7 @@ public:
       }
 
       TPixel32 depix = *pix;
-      if (m_matte && depix.m != 0) unpremultiply(depix);
+      if (m_matte && depix.m != 0) depremultRounded(depix);
 
       if (m_matte) {
 #if defined(TNZ_MACHINE_CHANNEL_ORDER_MRGB)
@@ -899,7 +866,7 @@ public:
       }
 
       TPixel64 depix = *pix;
-      if (m_matte && depix.m != 0) unpremultiply(depix);
+      if (m_matte && depix.m != 0) depremultRounded(depix);
 
       if (m_matte) {
 #if defined(TNZ_MACHINE_CHANNEL_ORDER_MRGB) ||                                 \
