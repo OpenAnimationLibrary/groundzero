@@ -10,14 +10,18 @@ The live GUI fixture (`tests/mcp_live_sheet_oracle_test.cpp`) writes one folder 
     drawings/...       the level files the scenes name as +drawings/...
     src/...            files a case's input names (an import's source), when it has any
 
+The live FX suite (`tests/mcp_live_fx_test.cpp`) writes its cases the same way under
+`<fixture>/fx-oracle/<case>/`, with no level files; `mcp_live_fx_oracle.py` runs that suite and
+compares its cases with this module.
+
 This module applies the same input with the detached tool through a real worker (open the
 before scene read-only, import it as an editable document, run the tool, save a copy) and
 requires every route's canonical scene digest to equal the detached one (a "report" case records
 the first difference instead). Handles in the input are references the worker's document
 resolves: {"$column": index}, {"$level": name}, {"$object": name}, {"$fx": name}; {"$path":
-relative} is a path inside the case's project. A case whose input names an effect compares the
-FX oracles' canonical form (`mcp_live_fx_canonical.py`), which ignores the writer's address order
-of effects and linked parameters.
+relative} is a path inside the case's project. A case whose input names an effect, or whose
+detached tool is an `fx.` tool, compares the FX canonical form (`mcp_live_fx_canonical.py`), which
+ignores the writer's address order of effects and linked parameters.
 
 Usage: python3 ci-scripts/mcp_live_sheet_oracle.py --executable APP --fixture DIR --work DIR
 """
@@ -161,7 +165,10 @@ def make_project(case: Path, inputs: Path) -> Path:
     """Copy the case's scenes and drawings into a project under the worker's input root."""
     project = inputs / PROJECT
     shutil.copytree(case / "scenes", project / "scenes")
-    shutil.copytree(case / "drawings", project / "drawings")
+    if (case / "drawings").is_dir():
+        shutil.copytree(case / "drawings", project / "drawings")
+    else:
+        (project / "drawings").mkdir()
     if (case / "src").is_dir():
         shutil.copytree(case / "src", project / "src")
     folders = {"drawings": "drawings", "scenes": "scenes", "extras": "extras", "outputs": "outputs"}
@@ -237,6 +244,15 @@ def names_effects(value: Any) -> bool:
     return False
 
 
+def uses_effects(record: dict[str, Any]) -> bool:
+    """Whether a case's scenes hold an effect graph the canonical form must reorder.
+
+    Args:
+        record: The case's case.json: an input naming an effect, or an `fx.` detached tool.
+    """
+    return names_effects(record["input"]) or (record["tool"] or "").startswith("fx.")
+
+
 def effect_handles(worker: Worker, document: str) -> dict[Any, str]:
     """Detached effect handles by effect name."""
     graph = call(worker, "fx.graph", {"document_id": document, "limit": 512})
@@ -306,7 +322,8 @@ def verify_case(executable: Path, case: Path, work: Path) -> dict[str, Any]:
     """Compare every GUI route of one case with the detached tool; return the digests."""
     record = json.loads((case / "case.json").read_text(encoding="utf-8"))
     detached = detached_scene(executable, case, record, work)
-    effects = names_effects(record["input"])
+    shutil.copy2(detached, case / "scenes" / "detached.tnz")
+    effects = uses_effects(record)
     expected = scene_digest(detached, effects)
     digests = {"detached": expected}
     differences = {}
@@ -321,19 +338,23 @@ def verify_case(executable: Path, case: Path, work: Path) -> dict[str, Any]:
                 f"{case.name}: the {route} route differs from the detached tool\n"
                 + differences[route]
             )
-    shutil.copy2(detached, case / "scenes" / "detached.tnz")
     result = {"case": case.name, "tool": record["tool"], "digests": digests}
     if differences:
         result["differences"] = differences
     return result
 
 
+def oracle_cases(fixture: Path, folder: str = ORACLE_FOLDER) -> list[Path]:
+    """The case folders a GUI suite wrote under `folder` of the fixture; there must be one."""
+    cases = sorted(path for path in (fixture / folder).glob("*") if path.is_dir())
+    if not cases:
+        raise OracleMismatch(f"The live fixture wrote no {folder} case")
+    return cases
+
+
 def verify_fixture(executable: Path, fixture: Path, work: Path) -> list[dict[str, Any]]:
     """Verify every oracle case the GUI fixture wrote; there must be at least one."""
-    cases = sorted(path for path in (fixture / ORACLE_FOLDER).glob("*") if path.is_dir())
-    if not cases:
-        raise OracleMismatch("The live fixture wrote no sheet oracle case")
-    return [verify_case(executable, case, work / case.name) for case in cases]
+    return [verify_case(executable, case, work / case.name) for case in oracle_cases(fixture)]
 
 
 def main() -> int:

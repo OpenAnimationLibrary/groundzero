@@ -1,4 +1,4 @@
-"""The live FX oracle's canonical form ignores only the native writer's address order."""
+"""The live FX oracles' canonical form ignores only the native writer's address order."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mcp_live_fx_oracle import sorted_internal
+from mcp_live_fx_canonical import sorted_internal
 
 BLUR = "<fxnode> <blur id='{a}'> <fxId> Blur01 </fxId> </blur> </fxnode>"
 TWIN = (

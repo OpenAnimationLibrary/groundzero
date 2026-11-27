@@ -1,9 +1,9 @@
-"""The live FX oracles' canonical scene text: independent of the native writer's address order.
+"""The live oracles' canonical scene text for effects: independent of the writer's address order.
 
 `TFxSet::saveData` walks a std::set<TFx*> (BUGS E27, E28), so two equal FX graphs saved by two
 processes can be written in different orders, define an effect at a different first occurrence,
 number stream objects differently and give a linked group's params to a different member. Used by
-`mcp_live_fx_oracle.py` and, for cases whose input names effects, `mcp_live_sheet_oracle.py`.
+`mcp_live_sheet_oracle.py` for every case that edits effects, the live FX suite's included.
 """
 
 from __future__ import annotations
