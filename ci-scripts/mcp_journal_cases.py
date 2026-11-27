@@ -155,6 +155,26 @@ def journal_paths_are_reserved(case: NativeAcceptance) -> None:
 
 
 @acceptance_case
+def resource_store_paths_are_reserved(case: NativeAcceptance) -> None:
+    """No tool writes under a `.groundzero-` name of the workspace, the resource store included.
+
+    The store's copies are read-only and re-checked at every use, but a write tool must not
+    create names inside it either (W7R-1). A name that merely starts like it stays allowed.
+    """
+    _params, created = created_scene(case)
+    document = created["document_id"]
+    store = case.workspace / ".groundzero-resources"
+    for directory in (str(store / "x"), ".groundzero-resources/x", ".GroundZero-Resources/x"):
+        error = case.failure(
+            "scene.save_copy", case.write_params(document, {"directory": directory})
+        )
+        case.assertEqual((error["code"], error["details"]["reason"]), ("path_denied", "reserved"))
+    case.assertFalse((store / "x").exists())
+    case.mutate("scene.save_copy", document, directory="groundzero-resources-copy")
+    case.assertTrue((case.workspace / "groundzero-resources-copy").is_dir())
+
+
+@acceptance_case
 def newer_journal_format_refuses_writes(case: NativeAcceptance) -> None:
     """A journal written by a newer build is read but never written by this one."""
     params, _created = created_scene(case)
