@@ -19,6 +19,14 @@ What the bill lists, and where each fact comes from:
                      Windows: each DLL, matched by name to mcp_release_libraries.WINDOWS_PREBUILT
   compiled-in code   mcp_release_libraries.STATIC and the Windows entries without a DLL; the
                      licences CMake fetches (Partio) are read from the build tree
+  LZO                the two programs lzocompress and lzodecompress, the only files it is
+                     compiled into: the Homebrew keg the build tree's CMakeCache.txt names
+                     (macOS) or the repository's 2.03 (Windows)
+
+A GPL component (a GPL licence, not the LGPL) gets a paragraph in NOTICES that names its
+licence and the exact source of its version, and where its entry says how the application uses
+it (mcp_release_libraries.NOTES). A GPL component built from a git revision has the revision's
+archive pinned in mcp_release_libraries.GIT_SOURCES; one that is not pinned is an error.
 
 Every component needs a name, a version, an accepted SPDX licence, a source and a licence text.
 A component that lacks one, a file that no component accounts for, a locked package that is not
@@ -34,6 +42,7 @@ import hashlib
 import json
 import re
 import sys
+import textwrap
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -64,6 +73,7 @@ LOCKFILE = SOURCE / "tools" / "mcp" / "pnpm-lock.yaml"
 KEY_LINE = re.compile(r"^( *)('[^']*'|\"[^\"]*\"|[^\s'\"#][^:]*?):(?: +(.*))?$")
 ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".zip", ".7z")
 SPEC_VERSION = "1.5"
+NOTICE_WIDTH = 78
 
 
 @dataclass(frozen=True)
@@ -489,6 +499,11 @@ def cyclonedx(root: Component, components: list[Component], timestamp: str) -> d
     }
 
 
+def _wrapped(note: str) -> str:
+    """Return a note as a paragraph that fits NOTICES, keeping every link on one line."""
+    return textwrap.fill(note, NOTICE_WIDTH, break_long_words=False, break_on_hyphens=False)
+
+
 def notices_text(root: Component, components: list[Component]) -> str:
     """Return NOTICES: the application's licence and every component's, with their texts.
 
@@ -505,7 +520,9 @@ def notices_text(root: Component, components: list[Component]) -> str:
     ]
     for component in (root, *components):
         parts.append(f"{rule}\n{component.label}\nLicense: {component.license}")
-        parts.append(f"Source: {component.source}\n{rule}\n")
+        parts.append(f"Source: {component.source}")
+        parts += [f"\n{_wrapped(note)}" for note in component.notes]
+        parts.append(f"{rule}\n")
         for label, text in component.texts:
             parts.append(f"--- {label} ---\n{text.strip()}\n")
     return "\n".join(parts) + "\n"

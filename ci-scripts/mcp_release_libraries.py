@@ -17,7 +17,7 @@ import fnmatch
 import json
 import os
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from mcp_release_components import (
@@ -25,6 +25,7 @@ from mcp_release_components import (
     Problems,
     SbomError,
     fallback_text,
+    is_gpl,
     license_files,
     load_texts,
 )
@@ -93,6 +94,41 @@ NOT_SHIPPED = {
 }
 
 
+# LZO is GPL-2.0-or-later and is compiled into these two programs and nothing else: the
+# application starts them as separate programs (toonz/sources/common/trasterimage/tcodec.cpp).
+LZO_PROGRAMS = ("lzocompress", "lzodecompress")
+# A GPL component's source must be exact: Homebrew's record names an archive for most formulae,
+# but x264 is built from a git revision, so its record names only the repository. The archive of
+# that revision, by (formula, version): the `revision` of the formula's stable URL, from
+# `brew info --json=v2 x264`.
+GIT_SOURCES = {
+    ("x264", "r3222"): (
+        "https://code.videolan.org/videolan/x264/-/archive/"
+        "b35605ace3ddf7c1a5d67a2eb553f034aef41d55/"
+        "x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz"
+    ),
+}
+# What NOTICES says about a component beyond its licence, by lowercase name: where it is in the
+# package and how the application uses it. A GPL component also gets a paragraph that names
+# the licence and the exact source (component_notes).
+NOTES = {
+    "lzo": (
+        "LZO is compiled into the programs listed for this entry and into no other file of this "
+        "package. The application starts them as separate programs and passes data through their "
+        "standard input and output (toonz/sources/common/trasterimage/tcodec.cpp); it does not "
+        "link LZO. The source of the two programs is thirdparty/lzo/driver in " + REPOSITORY_URL,
+    ),
+    "ffmpeg": (
+        "The FFmpeg libraries listed for this entry are loaded through OpenCV's video module "
+        "(libopencv_videoio), which the editor uses for webcam capture. The FFmpeg that the "
+        "application starts for movie and sound formats is a separate program that a person "
+        "names in Preferences (FFmpeg Path), run as its own process.",
+    ),
+    "x264": ("x264 is loaded by FFmpeg's libavcodec, which uses it to encode H.264 video.",),
+    "x265": ("x265 is loaded by FFmpeg's libavcodec, which uses it to encode H.265 (HEVC) video.",),
+}
+
+
 @dataclass(frozen=True)
 class Scan:
     """What a scan of an application folder found.
@@ -100,11 +136,13 @@ class Scan:
     Attributes:
         own: Files the application's own build made.
         node: Files of the bundled Node.js.
+        lzo: The programs LZO is compiled into (LZO_PROGRAMS).
         components: The third-party components, dynamic and static.
     """
 
     own: list[str] = field(default_factory=list)
     node: list[str] = field(default_factory=list)
+    lzo: list[str] = field(default_factory=list)
     components: list[Component] = field(default_factory=list)
 
 
@@ -153,14 +191,6 @@ STATIC = (
         "https://github.com/jkuhlmann/cgltf",
         ("thirdparty/cgltf/LICENSE",),
         folder="cgltf",
-    ),
-    Prebuilt(
-        "LZO",
-        "2.03",
-        "GPL-2.0-or-later",
-        "https://www.oberhumer.com/opensource/lzo/",
-        ("thirdparty/lzo/2.03/COPYING",),
-        folder="lzo",
     ),
     Prebuilt(
         "SuperLU",
@@ -213,6 +243,17 @@ STATIC = (
         ("licenses/Partio-LICENSE.txt",),
         built=True,
     ),
+)
+# The LZO the Windows build links into the two programs: the library the repository keeps.
+# macOS links the Homebrew keg that the build tree's CMakeCache.txt names (lzo_component).
+LZO_BUNDLED = Prebuilt(
+    "LZO",
+    "2.03",
+    "GPL-2.0-or-later",
+    "https://www.oberhumer.com/opensource/lzo/download/lzo-2.03.tar.gz",
+    ("thirdparty/lzo/2.03/COPYING",),
+    platforms=("windows",),
+    folder="lzo",
 )
 WINDOWS_PREBUILT = (
     Prebuilt(
@@ -456,6 +497,7 @@ def _prebuilt(
         files=tuple(sorted(files)),
         texts=load_texts([p for p in paths if p.is_file()], root),
         linkage=linkage,
+        notes=component_notes(item.name, item.version, item.license),
     )
 
 
@@ -531,6 +573,52 @@ def keg_record(keg: Keg) -> dict[str, str]:
     }
 
 
+def component_notes(
+    name: str, version: str, expression: str, sha256: str = "", formula: str = ""
+) -> tuple[str, ...]:
+    """Return the paragraphs NOTICES prints for a component: the GPL's, then its own.
+
+    Args:
+        name: The component's name or Homebrew formula.
+        version: The version in the package.
+        expression: The component's SPDX licence expression.
+        sha256: The SHA-256 of its source archive, when known.
+        formula: The Homebrew formula that built it, when one did.
+    """
+    notes = list(NOTES.get(name.lower(), ()))
+    if is_gpl(expression):
+        checked = f" (SHA-256 {sha256})" if sha256 else ""
+        built = f" Homebrew's formula {formula} built it at that version." if formula else ""
+        notes.insert(
+            0,
+            f"{name} {version} is distributed under the {expression}. The complete source of "
+            f"this version is the archive named under Source{checked}.{built}",
+        )
+    return tuple(notes)
+
+
+def exact_source(keg: Keg, location: str, expression: str, problems: Problems) -> str:
+    """Return the link to the source a GPL keg was built from, exact to its version.
+
+    Args:
+        keg: The keg.
+        location: The download location Homebrew recorded.
+        expression: The keg's SPDX licence expression.
+        problems: Where a git repository with no pinned revision is recorded.
+    """
+    if not is_gpl(expression) or not location.endswith(".git"):
+        return location
+    pinned = GIT_SOURCES.get((keg.formula, keg.version))
+    if pinned is None:
+        problems.add(
+            f"{keg.formula} {keg.version}: a GPL component whose source is the repository "
+            f"{location}, which names no revision. Fix: add the archive of the revision the "
+            "formula builds to GIT_SOURCES"
+        )
+        return location
+    return pinned
+
+
 def keg_component(keg: Keg, files: list[str], problems: Problems) -> Component:
     """Make the component of one Homebrew keg.
 
@@ -550,15 +638,20 @@ def keg_component(keg: Keg, files: list[str], problems: Problems) -> Component:
     if not texts and (found := fallback_text(expression)):
         texts = (found,)
     hashes = (("SHA-256", record["sha256"]),) if record["sha256"] else ()
+    source = exact_source(keg, record["source"], expression, problems)
+    if source != record["source"]:
+        hashes = ()
+    sha256 = hashes[0][1] if hashes else ""
     return Component(
         name=keg.formula,
         version=keg.version,
         license=expression,
-        source=record["source"],
+        source=source,
         files=tuple(sorted(files)),
         texts=texts,
         hashes=hashes,
         linkage="dynamic",
+        notes=component_notes(keg.formula, keg.version, expression, sha256, formula=keg.formula),
     )
 
 
@@ -619,6 +712,20 @@ def _origin_or_problem(
     return keg
 
 
+def _macos_place(top: str, below: str) -> str:
+    """Classify a Mach-O file: a Scan list ("own", "node", "lzo"), its folder, or "" (unplaced).
+
+    Args:
+        top: The first folder below Contents.
+        below: The path below that folder.
+    """
+    if top == "MacOS":
+        return "lzo" if below in LZO_PROGRAMS else "own"
+    if top == "Resources" and below.startswith("mcp/node/"):
+        return "node"
+    return top if top in {"Frameworks", "PlugIns"} else ""
+
+
 def macos_scan(
     application: Path,
     library_roots: Iterable[Path],
@@ -642,14 +749,13 @@ def macos_scan(
     for path in (p for p in sorted(contents.rglob("*")) if is_macho(p)):
         relative = path.relative_to(application).as_posix()
         top, _, below = path.relative_to(contents).as_posix().partition("/")
+        place = _macos_place(top, below)
         if reason := left_out_reason(relative):
             problems.add(f"{relative}: {reason}. Fix: mcp_release_package.py removes it")
-        elif top == "MacOS":
-            scan.own.append(relative)
-        elif top == "Resources" and below.startswith("mcp/node/"):
-            scan.node.append(relative)
-        elif top in {"Frameworks", "PlugIns"}:
-            roots = plugins if top == "PlugIns" else libraries
+        elif place in {"own", "node", "lzo"}:
+            getattr(scan, place).append(relative)
+        elif place:
+            roots = plugins if place == "PlugIns" else libraries
             keg = _origin_or_problem(relative, below, roots, uuid_of(path), uuid_of, problems)
             if keg is not None:
                 groups.setdefault(keg, []).append(relative)
@@ -657,8 +763,60 @@ def macos_scan(
             problems.add(f"{relative}: a Mach-O file in a place the bill of materials omits")
     for keg, files in groups.items():
         scan.components.append(keg_component(keg, files, problems))
+    if scan.lzo and (found := lzo_component("macos", scan.lzo, build_tree, problems)):
+        scan.components.append(found)
     scan.components.extend(static_components("macos", build_tree, problems))
     return scan
+
+
+def linked_keg(build_tree: Path | None, variable: str) -> tuple[Keg | None, str]:
+    """Return the Homebrew keg a CMake cache variable's library lives in, and why not when none.
+
+    Args:
+        build_tree: The CMake build tree.
+        variable: The cache variable that names the library, such as LZO_LIBRARY.
+    """
+    if build_tree is None:
+        return None, "no build tree was given"
+    cache = build_tree / "CMakeCache.txt"
+    try:
+        lines = cache.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as error:
+        return None, f"cannot read {cache}: {error}"
+    for line in lines:
+        if line.startswith(f"{variable}:"):
+            value = line.partition("=")[2]
+            keg = keg_of(Path(value)) if value else None
+            return keg, f"{variable} is {value or 'empty'}, which is in no Homebrew keg"
+    return None, f"{cache} has no {variable}"
+
+
+def lzo_component(
+    platform: str, files: list[str], build_tree: Path | None, problems: Problems
+) -> Component | None:
+    """Return the LZO component for the programs it is compiled into, or None with a problem.
+
+    macOS: the keg whose static library CMake linked into them. Windows: LZO_BUNDLED.
+
+    Args:
+        platform: "macos" or "windows".
+        files: The programs, relative to the application folder.
+        build_tree: The CMake build tree.
+        problems: Where a library that cannot be traced is recorded.
+    """
+    if platform == "windows":
+        return _prebuilt(LZO_BUNDLED, files, "static", build_tree, problems)
+    keg, why = linked_keg(build_tree, "LZO_LIBRARY")
+    if keg is None:
+        problems.add(
+            f"LZO: cannot tell which Homebrew library {files} were linked with: {why}. "
+            "Fix: pass the build tree that built them (--build-tree)"
+        )
+        return None
+    found = keg_component(keg, files, problems)
+    sha256 = dict(found.hashes).get("SHA-256", "")
+    notes = component_notes("LZO", found.version, found.license, sha256, formula=keg.formula)
+    return replace(found, name="LZO", linkage="static", notes=notes)
 
 
 # --- Windows --------------------------------------------------------------------------------
@@ -684,6 +842,8 @@ def windows_scan(application: Path, build_tree: Path | None, problems: Problems)
             scan.components.append(
                 _prebuilt(item, matched[item.name], "dynamic", build_tree, problems)
             )
+    if scan.lzo and (found := lzo_component("windows", scan.lzo, build_tree, problems)):
+        scan.components.append(found)
     scan.components.extend(static_components("windows", build_tree, problems))
     return scan
 
@@ -694,10 +854,8 @@ def _windows_file(
     """Record one classified file of a Windows application folder in the scan."""
     if reason := left_out_reason(relative):
         problems.add(f"{relative}: {reason}. Fix: mcp_release_package.py removes it")
-    elif place == "node":
-        scan.node.append(relative)
-    elif place == "own":
-        scan.own.append(relative)
+    elif place in {"node", "own", "lzo"}:
+        getattr(scan, place).append(relative)
     elif (owner := _windows_owner(relative.lower())) is None:
         problems.add(f"{relative}: a DLL no entry of WINDOWS_PREBUILT accounts for")
     else:
@@ -705,9 +863,11 @@ def _windows_file(
 
 
 def _windows_place(lowered: str) -> str:
-    """Classify a file path: "node", "own" (the application's build), "dll" or "" (ignored)."""
+    """Classify a file path: "node", "lzo", "own" (the application's build), "dll" or ""."""
     if lowered.startswith("mcp/node/"):
         return "node"
+    if lowered in {f"{name}.exe" for name in LZO_PROGRAMS}:
+        return "lzo"
     if _windows_own(lowered):
         return "own"
     return "dll" if lowered.endswith(".dll") else ""
