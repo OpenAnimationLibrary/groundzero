@@ -21,6 +21,7 @@
 #include "automation_render_audio.h"
 #include "automation_render_profile.h"
 #include "automation_runtime.h"
+#include "automation_shutdown.h"
 #include "stdfx/neuralstyleworker.h"
 #include "toonz/fxdag.h"
 #include "toonz/tcolumnfxset.h"
@@ -38,6 +39,7 @@
 #include "tlevel_io.h"
 #include "tmacrofx.h"
 #include "trasterfx.h"
+#include "ttile.h"
 #include "tproperty.h"
 #include "tiio.h"
 #include "texception.h"
@@ -61,7 +63,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <functional>
+#include <iostream>
 #include <set>
 #include <utility>
 #include <vector>
@@ -481,6 +485,28 @@ static bool glUnavailable(const QString& message) {
 
 #ifdef BUILD_UI_PORT_TESTS
 constexpr unsigned long BusyHostMs = 8000;
+
+// Test hook (--test-render-fault slow-render-thread): the render thread that
+// completed a frame holds a tile in the image cache for a second longer than
+// its job's shutdown budget, as a slow effect's tile computation does, and
+// ends the process if the tile's raster goes. It first leaves a marker in the
+// workspace, so a case can end the input while the thread holds the tile.
+void holdTileOnRenderThread(const QString& workspace) {
+  TTile tile(TRaster32P(4, 4));
+  QFile marker(workspace + "/slow-render-thread.started");
+  (void)marker.open(QIODevice::WriteOnly);
+  marker.close();
+  QElapsedTimer held;
+  held.start();
+  while (held.elapsed() < JobShutdownBudgetMs + 1000) {
+    if (!tile.getRaster()) {
+      std::cerr << "automation-worker: a render thread's tile left the image "
+                   "cache\n";
+      std::abort();
+    }
+    QThread::msleep(20);
+  }
+}
 #endif
 
 class RenderJob final : public Job,
@@ -949,6 +975,9 @@ public:
   }
 
   bool onFrameCompleted(int frame) override {
+#ifdef BUILD_UI_PORT_TESTS
+    if (fault == "slow-render-thread") holdTileOnRenderThread(workspace);
+#endif
     const auto self = shared_from_this();
     QTimer::singleShot(0, QCoreApplication::instance(), [self, frame]() {
       if (self->terminal() || !self->requested(frame)) return;

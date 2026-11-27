@@ -99,6 +99,27 @@ def end_of_input_during_a_render_cleans_up(case: NativeAcceptance) -> None:
 
 
 @acceptance_case(
+    worker_only="needs --test-render-fault slow-render-thread, which the adapter never passes"
+)
+def end_of_input_while_a_render_thread_holds_a_tile_ends_cleanly(case: NativeAcceptance) -> None:
+    """A render thread still holding a tile when its job's shutdown budget runs out keeps the
+    tile: the worker ends without clearing the image cache under the thread, and in time."""
+    workspace = mcp_failure_cases._fault_worker(
+        case, "slow-thread", "--test-render-fault", "slow-render-thread"
+    )
+    document = mcp_failure_cases._scene(case)
+    case.mutate("render.submit", document, start_frame=0, end_frame=3, width=32, height=32)
+    marker = workspace / "slow-render-thread.started"
+    deadline = time.monotonic() + 30
+    while not marker.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    case.assertTrue(marker.exists(), "no render thread reached the held tile")
+    elapsed, code = close_and_time(case, case.worker)
+    case.assertEqual(code, 0, case.worker.log_path.read_text(errors="replace"))
+    case.assertLess(elapsed, DEADLINE + SLACK)
+
+
+@acceptance_case(
     worker_only="needs the --test-child-fault test hook, which the adapter never passes"
 )
 def end_of_input_during_a_request_is_bounded(case: NativeAcceptance) -> None:

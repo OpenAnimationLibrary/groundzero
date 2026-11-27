@@ -1145,9 +1145,14 @@ void openJournal(Context& context, const Options& options,
 //    them, and the registry goes, which releases the finished jobs' claims and
 //    keeps a later worker's sweep away from their output;
 // 2. scene hosts ended, together, and their private copies removed;
-// 3. the image cache's files removed.
+// 3. the image cache's files removed, once no render thread is left: a tile
+//    being computed holds its raster in that cache, so a job that did not end
+//    within its budget keeps the cache, and the process then ends without
+//    running destructors under its threads (the next worker's sweep removes
+//    the runtime folder that holds the cache's files).
 // Locks need no step: the system drops them when the process ends.
-void tearDownWorker(Context& context,
+// Returns whether every job ended.
+bool tearDownWorker(Context& context,
                     const std::function<void()>& retirePolls) {
 #ifdef BUILD_UI_PORT_TESTS
   if (context.renderFault == "teardown-hang")
@@ -1160,6 +1165,7 @@ void tearDownWorker(Context& context,
   retirePolls();
   if (settled) context.jobs.reset();
   closeSceneHosts(context);
+  if (!settled) return false;
   try {
     TImageCache::instance()->clear(true);
   } catch (const TException& error) {
@@ -1169,6 +1175,7 @@ void tearDownWorker(Context& context,
         << QString::fromStdWString(error.getMessage()).trimmed().toStdString()
         << '\n';
   }
+  return true;
 }
 
 int executeWorker(QApplication& application, QFile& output,
@@ -1293,15 +1300,20 @@ int executeWorker(QApplication& application, QFile& output,
   serving        = false;
   const int code = result != 0 ? result : reader.exitCode();
   jobRecords.stop();
-  tearDownWorker(context, [&pollLock, &answering, &publishing, &dispatcher]() {
-    dispatcher.recordJobOutcomes();
-    QMutexLocker polls(&pollLock);
-    answering = false;
-    QObject::disconnect(publishing);
-  });
+  const bool settled = tearDownWorker(
+      context, [&pollLock, &answering, &publishing, &dispatcher]() {
+        dispatcher.recordJobOutcomes();
+        QMutexLocker polls(&pollLock);
+        answering = false;
+        QObject::disconnect(publishing);
+      });
   // A client that stopped reading answers may still hold the input open; the
-  // reader then never returns, and destroying it would abort the process.
-  if (!reader.wait(std::max(1, shutdownRemainingMs()))) std::_Exit(code);
+  // reader then never returns, and destroying it would abort the process. A
+  // render thread still running must not see the destructors either.
+  if (!reader.wait(std::max(1, shutdownRemainingMs())) || !settled) {
+    removeOpenMpRegistration();
+    std::_Exit(code);
+  }
   return code;
 }
 
