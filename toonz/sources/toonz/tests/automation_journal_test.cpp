@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QMap>
 #include <QTemporaryDir>
 #include <QUuid>
 
@@ -509,6 +510,128 @@ void maintenanceKeepsTheLimits(const QString& workspace) {
     }
 }
 
+QJsonObject numbered(int index) {
+  return {{"result", QJsonObject{{"n", index}}}};
+}
+
+void settle(Journal& journal, int from, int to) {
+  for (int index = from; index < to; ++index) {
+    const QString id = "op-" + QString::number(index);
+    require(journal.admit(admission(id, "memory")), "admission refused");
+    require(journal.outcome(id, numbered(index), {}), "outcome refused");
+  }
+}
+
+QStringList segmentNames(const QString& workspace) {
+  return QDir(workspace + "/.groundzero/journal")
+      .entryList({"seg-*.jsonl"}, QDir::Files, QDir::Name);
+}
+
+// A start after a checkpoint reads only what was appended after it, and
+// answers every receipt as a full read would; a checkpoint that a later
+// rewrite of a segment made stale is not used.
+void checkpointBoundsTheStartRead(const QString& workspace) {
+  Journal::Start start;
+  start.workspace           = workspace;
+  start.instance            = uuid();
+  start.runtimeName         = "runtime_" + uuid();
+  start.authorityDigest     = "authority";
+  start.limits.segmentBytes = 4096;
+  settle(*Journal::open(start), 0, 40);
+  require(segmentNames(workspace).size() > 3, "no segment was sealed");
+  require(QFileInfo(workspace + "/.groundzero/journal/checkpoint").isFile(),
+          "sealing a segment wrote no checkpoint");
+  const auto receiptsMatch = [](const Journal& journal) {
+    for (int index = 0; index < 40; ++index) {
+      const JournalOperation* kept =
+          journal.find("op-" + QString::number(index));
+      if (!kept || journal.response(*kept) != numbered(index)) return false;
+    }
+    return true;
+  };
+  auto reader          = openJournal(workspace, uuid(), "runtime_" + uuid());
+  QJsonObject recovery = reader->status().value("last_recovery").toObject();
+  require(recovery.value("checkpoint_seq").toDouble() > 0,
+          "the start did not use the checkpoint");
+  require(recovery.value("read_bytes").toDouble() <= 2 * 4096,
+          "the start read the sealed segments");
+  require(receiptsMatch(*reader), "a receipt read from the checkpoint differs");
+  // The last line of the first segment written again, longer: the
+  // checkpoint no longer matches that segment and the start reads it all.
+  const QString first =
+      workspace + "/.groundzero/journal/" + segmentNames(workspace).first();
+  QFile segment(first);
+  require(segment.open(QIODevice::ReadOnly), "cannot read a segment");
+  QList<QByteArray> lines = segment.readAll().split('\n');
+  segment.close();
+  lines.removeLast();
+  QJsonObject last = QJsonDocument::fromJson(lines.last().mid(65)).object();
+  last.insert("padding", "rewritten");
+  const QByteArray json = QJsonDocument(last).toJson(QJsonDocument::Compact);
+  lines.last() =
+      QCryptographicHash::hash(json, QCryptographicHash::Sha256).toHex() + ' ' +
+      json;
+  require(segment.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+              segment.write(lines.join('\n') + '\n') > 0,
+          "cannot rewrite a segment");
+  segment.close();
+  auto again = openJournal(workspace, uuid(), "runtime_" + uuid());
+  recovery   = again->status().value("last_recovery").toObject();
+  require(recovery.value("checkpoint_seq").isNull(),
+          "a stale checkpoint was used");
+  require(receiptsMatch(*again), "a receipt read in full differs");
+}
+
+// Within its limits, and their margin, the journal plans nothing: no
+// segment is read or rewritten between requests, stubs already compacted
+// included; past the margin one compaction brings it back to the limit.
+void retentionWithinLimitsRewritesNothing(const QString& workspace) {
+  Journal::Start start;
+  start.workspace           = workspace;
+  start.instance            = uuid();
+  start.runtimeName         = "runtime_" + uuid();
+  start.authorityDigest     = "authority";
+  start.limits.segmentBytes = 4096;
+  start.limits.fullReceipts = 8;
+  start.limits.receiptStubs = 64;
+  auto journal              = Journal::open(start);
+  settle(*journal, 0, 40);
+  // Job records after them seal the segments that hold the 40 operations.
+  for (int index = 0; index < 6; ++index)
+    journal->recordJob({{"job_id", "job-" + QString::number(index)},
+                        {"record", QJsonObject{{"pad", QString(900, 'j')}}}});
+  const auto drain = [&journal] {
+    for (int step = 0; step < 64; ++step) journal->maintain();
+  };
+  drain();
+  const auto retained = [&journal](const char* key) {
+    return journal->status().value("retained").toObject().value(key).toInt();
+  };
+  require(retained("full_receipts") == 8 && retained("receipt_stubs") == 32,
+          "compaction did not bring the journal to its limits");
+  // The segments sealed now, by name; one sealed later is not compared.
+  const auto sealed = [&workspace](const QStringList& only) {
+    QMap<QString, QByteArray> bytes;
+    const QStringList names = segmentNames(workspace);
+    for (int index = 0; index + 1 < names.size(); ++index) {
+      if (!only.isEmpty() && !only.contains(names.at(index))) continue;
+      QFile file(workspace + "/.groundzero/journal/" + names.at(index));
+      if (file.open(QIODevice::ReadOnly))
+        bytes.insert(names.at(index), file.readAll());
+    }
+    return bytes;
+  };
+  const QMap<QString, QByteArray> before = sealed({});
+  settle(*journal, 40, 41);
+  drain();
+  require(sealed(before.keys()) == before && retained("full_receipts") == 9,
+          "a journal within the margin of its limits was compacted");
+  settle(*journal, 41, 42);
+  drain();
+  require(retained("full_receipts") == 8 && retained("receipt_stubs") == 34,
+          "a journal past the margin of its limits was not compacted");
+}
+
 void reservedPathsAreRefused(Context& context) {
   for (const QString& path : {QString(".groundzero"), QString(".groundzero/x"),
                               QString(".GROUNDZERO/journal/FORMAT")}) {
@@ -537,6 +660,8 @@ void runAutomationJournalTests(Context& context) {
   newerFormatIsReadOnly(fresh()->path());
   verdictsFollowTheEffectClass(fresh()->path());
   maintenanceKeepsTheLimits(fresh()->path());
+  checkpointBoundsTheStartRead(fresh()->path());
+  retentionWithinLimitsRewritesNothing(fresh()->path());
   sharedVerdictsFollowTheFiles(fresh()->path());
   sharedStagingIsRemovedByTheRootHolder(fresh()->path());
   reservedPathsAreRefused(context);

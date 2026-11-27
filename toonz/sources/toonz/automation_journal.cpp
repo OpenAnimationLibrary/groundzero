@@ -8,6 +8,9 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QCborArray>
+#include <QCborMap>
+#include <QCborValue>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -42,6 +45,9 @@ namespace {
 
 constexpr int FormatVersion       = 1;
 constexpr int RecordVersion       = 1;
+constexpr int CheckpointVersion   = 1;
+// A recovery that read more than this writes a checkpoint.
+constexpr qint64 CheckpointReadBytes = 1024 * 1024;
 constexpr int MaximumTreeFiles    = 8192;
 constexpr qint64 MaximumTreeBytes = 256 * 1024 * 1024;
 constexpr int MaximumReportRows   = 16;
@@ -419,12 +425,21 @@ void Journal::recover() {
   if (!lock.held()) return fail("lock_unavailable");
   m_recovering = true;
   listSegments();
+  if (format.isEmpty()) loadCheckpoint();
   qint64 truncated = 0;
-  for (std::size_t index = 0; index < m_segments.size(); ++index) {
-    Segment& segment = *m_segments[index];
-    if (index + 1 == m_segments.size() && format.isEmpty())
-      truncated = repairTail(segment, true);
-    scanSegment(segment, format.isEmpty());
+  const auto scanAll = [this, &format, &truncated] {
+    for (std::size_t index = 0; index < m_segments.size(); ++index) {
+      Segment& segment = *m_segments[index];
+      if (index + 1 == m_segments.size() && format.isEmpty())
+        truncated = repairTail(segment, true);
+      scanSegment(segment, format.isEmpty());
+    }
+  };
+  scanAll();
+  // Damage after the checkpoint: the whole journal is read again without it.
+  if (m_checkpointRejected) {
+    resetIndex();
+    scanAll();
   }
   // A newer format is still read, but nothing is ever written to it.
   if (!format.isEmpty()) {
@@ -450,6 +465,11 @@ void Journal::recover() {
                       {"authority_digest", m_start.authorityDigest}}},
          0, true);
   m_lastRecovery.insert("at_seq", double(m_lastSeq));
+  m_lastRecovery.insert(
+      "checkpoint_seq",
+      m_checkpointSeq > 0 ? QJsonValue(double(m_checkpointSeq)) : QJsonValue());
+  m_lastRecovery.insert("read_bytes", double(m_readBytes));
+  if (m_readBytes > CheckpointReadBytes) writeCheckpoint();
   m_recovering = false;
 }
 
@@ -490,22 +510,29 @@ void Journal::scanSegment(Segment& segment, bool recovery) {
   if (!file.open(QIODevice::ReadOnly)) return;
   if (file.size() < segment.offset) segment.offset = 0;
   if (!file.seek(segment.offset)) return;
+  const qint64 from      = segment.offset;
   const QByteArray bytes = file.readAll();
-  std::vector<QByteArray> good;
+  if (m_recovering) m_readBytes += bytes.size();
+  std::vector<std::pair<int, int>> good;
   qint64 first = 0;
   qint64 last  = 0;
   bool bad     = false;
   int position = 0;
   for (int end; (end = bytes.indexOf('\n', position)) >= 0;
        position = end + 1) {
-    const QByteArray text = bytes.mid(position, end - position);
-    const QByteArray json = text.mid(65);
-    if (text.size() < 66 || text.at(64) != ' ' ||
-        sha256Hex(json) != text.left(64)) {
+    const int length = end - position;
+    const QByteArray text =
+        QByteArray::fromRawData(bytes.constData() + position, length);
+    const QByteArray json =
+        length > 65
+            ? QByteArray::fromRawData(text.constData() + 65, length - 65)
+            : QByteArray();
+    if (length < 66 || text.at(64) != ' ' ||
+        sha256Hex(json) != QByteArray(text.constData(), 64)) {
       bad = true;
       continue;
     }
-    good.push_back(text);
+    good.emplace_back(position, length);
     const QJsonObject record = QJsonDocument::fromJson(json).object();
     m_applyingSegment        = segment.name;
     m_applyingOffset         = segment.offset + position;
@@ -521,7 +548,13 @@ void Journal::scanSegment(Segment& segment, bool recovery) {
     ++m_runtimeBad;
     return;
   }
-  quarantineSegment(segment, good, first ? first : segment.firstSeq,
+  // A quarantine keeps every good line of the segment, so damage behind a
+  // checkpoint is handled by a full recovery without it.
+  if (from > 0) {
+    m_checkpointRejected = true;
+    return;
+  }
+  quarantineSegment(segment, bytes, good, first ? first : segment.firstSeq,
                     last ? last : segment.firstSeq);
 }
 
@@ -538,8 +571,8 @@ void Journal::applyRecord(const QJsonObject& record, Segment& segment) {
   apply(record);
 }
 
-void Journal::quarantineSegment(Segment& segment,
-                                const std::vector<QByteArray>& good,
+void Journal::quarantineSegment(Segment& segment, const QByteArray& bytes,
+                                const std::vector<std::pair<int, int>>& good,
                                 qint64 firstSeq, qint64 lastSeq) {
   const QString source = path(segment.name);
   const QString copy =
@@ -549,7 +582,10 @@ void Journal::quarantineSegment(Segment& segment,
   if (!QFile::copy(source, copy) ||
       !output.open(QIODevice::WriteOnly | QIODevice::NewOnly))
     return fail("io_error");
-  for (const QByteArray& text : good) output.write(text + '\n');
+  for (const auto& [position, length] : good) {
+    output.write(bytes.constData() + position, length);
+    output.write("\n", 1);
+  }
   output.flush();
   flushDescriptor(output.handle());
   output.close();
@@ -569,14 +605,23 @@ namespace {
 
 // An outcome as the index keeps it: without its inline response, which stays
 // on disk in the line that starts at `offset` of `segment`.
-void keepOutcome(JournalOperation& operation, QJsonObject record,
+void keepOutcome(JournalOperation& operation, const QJsonObject& record,
                  const QString& segment, qint64 offset) {
+  QJsonObject kept;
+  for (const char* key :
+       {"seq", "t", "state", "code", "revision", "job_id", "bytes", "blob"}) {
+    const QJsonValue value = record.value(QLatin1String(key));
+    if (!value.isUndefined()) kept.insert(QLatin1String(key), value);
+  }
   if (record.contains("response") && offset >= 0) {
-    record.remove("response");
     operation.responseSegment = segment;
     operation.responseOffset  = offset;
   }
-  operation.outcome = record;
+  operation.outcome = kept;
+  // Only a live or interrupted operation is judged from its stage, pin and
+  // intent; a shared write's verdict reads its intent in every state.
+  operation.stage = operation.pin = QJsonObject();
+  if (!operation.intent.contains("shared")) operation.intent = QJsonObject();
 }
 
 }  // namespace
@@ -590,23 +635,34 @@ void Journal::apply(const QJsonObject& record) {
     m_writerOrder.removeAll(w);
     m_writerOrder.append(w);
   } else if (type == "admit" || type == "stub") {
+    const auto previous = m_operations.constFind(id);
+    if (previous != m_operations.constEnd() && !previous->stubState.isEmpty())
+      --m_stubCount;
     JournalOperation operation;
     operation.operationId     = id;
-    operation.method          = record.value("method").toString();
+    operation.method          = intern(record.value("method").toString());
     operation.argumentsSha256 = record.value("arguments_sha256").toString();
-    operation.authorityDigest = record.value("authority_digest").toString();
-    operation.documentId      = record.value("document_id").toString();
-    operation.effectClass     = record.value("effect_class").toString();
-    operation.writer          = w;
-    operation.admittedSeq     = integer(record, "seq");
-    operation.admittedAtMs    = integer(record, "t");
-    if (type == "stub") operation.stubState = record.value("state").toString();
+    operation.authorityDigest =
+        intern(record.value("authority_digest").toString());
+    operation.documentId   = record.value("document_id").toString();
+    operation.effectClass  = intern(record.value("effect_class").toString());
+    operation.writer       = intern(w);
+    operation.admittedSeq  = integer(record, "seq");
+    operation.admittedAtMs = integer(record, "t");
+    operation.lastSeq      = operation.admittedSeq;
+    if (type == "stub") {
+      operation.stubState = intern(record.value("state").toString());
+      ++m_stubCount;
+    }
     m_operations.insert(id, operation);
   } else if (type == "release" || type == "stage" || type == "intent" ||
              type == "pin" || type == "outcome" || type == "reconcile" ||
              type == "shared_stage") {
     const auto found = m_operations.find(id);
-    if (found == m_operations.end()) return;
+    // A stub keeps nothing of its operation: a line compaction left behind
+    // in a later segment is not read into it.
+    if (found == m_operations.end() || !found->stubState.isEmpty()) return;
+    found->lastSeq = std::max(found->lastSeq, integer(record, "seq"));
     if (type == "release" && found->writer == w && found->outcome.isEmpty())
       m_operations.erase(found);
     else if (type == "stage" && found->writer == w)
@@ -622,9 +678,13 @@ void Journal::apply(const QJsonObject& record) {
     else if (type == "reconcile" && found->reconcile.isEmpty())
       found->reconcile = record;
   } else if (type == "job") {
-    m_jobs.insert(record.value("job_id").toString(), record);
+    const QString job = record.value("job_id").toString();
+    m_jobs.insert(job, record);
+    m_jobSeqs[job].append(integer(record, "seq"));
   } else if (type == "package") {
-    m_packages.insert(record.value("package_id").toString(), record);
+    const QString package = record.value("package_id").toString();
+    m_packages.insert(package, record);
+    m_packageSeqs[package].append(integer(record, "seq"));
   } else if (type == "damage") {
     bool known = false;
     for (const QJsonValue& row : m_damage)
@@ -693,6 +753,10 @@ bool Journal::append(QList<QJsonObject> records, int waitMs, bool flush,
   // A record over the line limit is refused alone; the journal stays usable.
   if (bytes.size() > qint64(m_start.limits.lineBytes) * records.size())
     return false;
+  // The index as read so far is the checkpoint of the segment sealed now.
+  if (!m_segments.empty() && m_segments.back()->size > 0 &&
+      m_segments.back()->size + bytes.size() > m_start.limits.segmentBytes)
+    writeCheckpoint();
   Segment& segment = writableSegment(m_lastSeq + 1, bytes.size());
   const bool fresh = segment.size == 0;
   if (fresh) {
@@ -771,12 +835,13 @@ void Journal::pin(const QJsonObject& fields) {
 const JournalOperation* Journal::pinning(const QJsonObject& location,
                                          const QString& except) const {
   for (const JournalOperation& operation : m_operations) {
-    if (operation.operationId == except || !operation.outcome.isEmpty() ||
-        !operation.reconcile.isEmpty() || !writerAlive(operation.writer))
+    if (operation.operationId == except || !operation.stubState.isEmpty() ||
+        !operation.outcome.isEmpty() || !operation.reconcile.isEmpty())
       continue;
     for (const QJsonObject* record :
          {&operation.stage, &operation.intent, &operation.pin})
-      if (sameLocation(record->value("location").toObject(), location))
+      if (sameLocation(record->value("location").toObject(), location) &&
+          writerAlive(operation.writer))
         return &operation;
   }
   return nullptr;
@@ -1365,29 +1430,41 @@ QJsonObject stubRecord(const QJsonObject& admit,
 
 }  // namespace
 
-// What compaction keeps of the journal: operations beyond the newest
+// What compaction changes in the journal: operations beyond the newest
 // fullReceipts that are settled become stubs and stubs beyond the newest
 // receiptStubs are forgotten; jobs beyond the newest `jobs` and package
 // registrations beyond the newest `packages` (or their manifest budget) are
 // dropped, a dropped registration leaving an expired mark. Over the journal
-// size limit every settled operation of the oldest sealed segment goes.
+// size limit every settled operation of the oldest sealed segment goes. Only
+// records that change are planned, so a journal within its limits plans
+// nothing and reads no segment.
 Journal::Retention Journal::retention() const {
   Retention plan;
   int full  = 0;
   int stubs = 0;
   for (const JournalOperation* operation : operationsNewestFirst()) {
-    const bool settled =
-        !operation->outcome.isEmpty() || !operation->reconcile.isEmpty();
-    if (operation->stubState.isEmpty() &&
-        (++full <= m_start.limits.fullReceipts || !settled))
+    if (operation->stubState.isEmpty()) {
+      const bool settled =
+          !operation->outcome.isEmpty() || !operation->reconcile.isEmpty();
+      if (++full <= m_start.limits.fullReceipts || !settled) continue;
+      plan.operations.insert(
+          operation->operationId,
+          ++stubs <= m_start.limits.receiptStubs ? "stub" : "forget");
+    } else if (++stubs > m_start.limits.receiptStubs) {
+      plan.operations.insert(operation->operationId, "forget");
+    } else {
       continue;
-    plan.operations.insert(
-        operation->operationId,
-        ++stubs <= m_start.limits.receiptStubs ? "stub" : "forget");
+    }
+    plan.ranges.emplace_back(operation->admittedSeq, operation->lastSeq);
   }
+  const auto points = [&plan](const QVector<qint64>& seqs) {
+    for (const qint64 seq : seqs) plan.ranges.emplace_back(seq, seq);
+  };
   const QStringList jobs = jobIds();
-  for (int index = m_start.limits.jobs; index < jobs.size(); ++index)
+  for (int index = m_start.limits.jobs; index < jobs.size(); ++index) {
     plan.jobs.insert(jobs.at(index));
+    points(m_jobSeqs.value(jobs.at(index)));
+  }
   qint64 manifestBytes       = 0;
   const QStringList packages = packageIds();
   for (int index = 0; index < packages.size(); ++index) {
@@ -1395,20 +1472,61 @@ Journal::Retention Journal::retention() const {
     if (record.value("expired").toBool()) continue;
     manifestBytes += integer(record, "manifest_bytes");
     if (index >= m_start.limits.packages ||
-        manifestBytes > m_start.limits.packageBytes)
+        manifestBytes > m_start.limits.packageBytes) {
       plan.packages.insert(packages.at(index));
+      points(m_packageSeqs.value(packages.at(index)));
+    }
   }
   if (journalBytes() > m_start.limits.journalBytes && m_segments.size() > 1)
     for (const JournalOperation& operation : m_operations)
       if (operation.admittedSeq <= m_segments.front()->lastSeq &&
           (!operation.outcome.isEmpty() || !operation.reconcile.isEmpty() ||
-           !operation.stubState.isEmpty()))
+           !operation.stubState.isEmpty())) {
         plan.operations.insert(operation.operationId, "forget");
+        plan.ranges.emplace_back(operation.admittedSeq, operation.lastSeq);
+      }
   return plan;
 }
 
 bool Journal::Retention::empty() const {
   return operations.isEmpty() && jobs.isEmpty() && packages.isEmpty();
+}
+
+namespace {
+
+// A limit is acted on once it is exceeded by a sixteenth (at least one), so
+// one compaction makes room for many appends.
+bool beyond(qint64 count, qint64 limit) {
+  return count > limit + std::max<qint64>(1, limit / 16);
+}
+
+}  // namespace
+
+bool Journal::overLimits() const {
+  const JournalLimits& limits = m_start.limits;
+  if (beyond(m_operations.size() - m_stubCount, limits.fullReceipts) ||
+      beyond(m_stubCount, limits.receiptStubs) ||
+      beyond(m_jobs.size(), limits.jobs))
+    return true;
+  qint64 packages      = 0;
+  qint64 manifestBytes = 0;
+  for (const QJsonObject& record : m_packages) {
+    if (record.value("expired").toBool()) continue;
+    ++packages;
+    manifestBytes += integer(record, "manifest_bytes");
+  }
+  if (beyond(packages, limits.packages) || manifestBytes > limits.packageBytes)
+    return true;
+  return journalBytes() > limits.journalBytes && m_segments.size() > 1;
+}
+
+Journal::Segment* Journal::compactionTarget(const Retention& plan) const {
+  for (std::size_t index = 0; index + 1 < m_segments.size(); ++index) {
+    Segment& segment = *m_segments[index];
+    for (const auto& [first, last] : plan.ranges)
+      if (first <= segment.lastSeq && last >= segment.firstSeq) return &segment;
+  }
+  return nullptr;
 }
 
 qint64 Journal::journalBytes() const {
@@ -1417,14 +1535,15 @@ qint64 Journal::journalBytes() const {
   return bytes + m_blobBytes;
 }
 
+// At most two seconds of compaction at recovery, one segment at a time.
 void Journal::compactSegments() {
   const auto deadline =
       std::chrono::steady_clock::now() + std::chrono::seconds(2);
-  for (std::size_t index = 0; index + 1 < m_segments.size(); ++index) {
-    if (std::chrono::steady_clock::now() >= deadline) return;
+  if (!overLimits()) return;
+  while (std::chrono::steady_clock::now() < deadline) {
     const Retention plan = retention();
-    if (plan.empty()) return;
-    compactSegment(*m_segments[index], plan);
+    Segment* target      = plan.empty() ? nullptr : compactionTarget(plan);
+    if (!target || !compactSegment(*target, plan)) return;
   }
 }
 
@@ -1432,17 +1551,22 @@ void Journal::compactSegments() {
 void Journal::maintain() {
   if (!available() || m_recovering) return;
   if (++m_maintenance % 8 == 1) m_blobBytes = blobBytes();
-  // Plans only after something was appended since the last one.
+  // Plans only after something was appended since the last one, and only
+  // when a limit is exceeded by its margin.
   refresh();
-  if (m_lastSeq == m_plannedSeq) return;
-  m_plannedSeq = m_lastSeq;
-  if (retention().empty()) return;
+  // A compaction under way goes on, one segment a tick, until its plan has
+  // no sealed segment left.
+  if (!m_compacting) {
+    if (m_lastSeq == m_plannedSeq) return;
+    m_plannedSeq = m_lastSeq;
+    if (!overLimits()) return;
+  }
   const Lock lock(*this, m_start.limits.lockWaitMs, false);
   if (!lock.held()) return;
   refresh();
   const Retention plan = retention();
-  for (std::size_t index = 0; index + 1 < m_segments.size(); ++index)
-    if (compactSegment(*m_segments[index], plan)) return;
+  Segment* target      = plan.empty() ? nullptr : compactionTarget(plan);
+  m_compacting         = target && compactSegment(*target, plan);
 }
 
 namespace {
@@ -1461,14 +1585,20 @@ bool Journal::compactSegment(Segment& segment, const Retention& plan) {
   const QList<QByteArray> lines = file.readAll().split('\n');
   file.close();
   Rewrite rewrite;
+  // Kept outcome lines move: their new offsets, to answer a retry directly.
+  QHash<QString, qint64> moved;
   for (const QByteArray& text : lines) {
     if (text.isEmpty()) continue;
     const QJsonObject record = QJsonDocument::fromJson(text.mid(65)).object();
     const QByteArray kept    = keptLine(text + '\n', record, plan);
     rewrite.changed          = rewrite.changed || kept != text + '\n';
+    if (!kept.isEmpty() && record.value("type") == "outcome")
+      moved.insert(record.value("operation_id").toString(),
+                   rewrite.bytes.size());
     rewrite.bytes += kept;
   }
-  if (!rewrite.changed) return false;
+  // A segment another worker compacted already: only the index catches up.
+  if (!rewrite.changed) return forgetCompacted(segment, plan);
   const QString staged = path(segment.name + ".compact");
   const int descriptor = openFile(staged, O_WRONLY | O_CREAT | O_TRUNC);
   if (descriptor < 0) return false;
@@ -1483,7 +1613,13 @@ bool Journal::compactSegment(Segment& segment, const Retention& plan) {
   }
   flushDirectory(m_root);
   segment.offset = segment.size = rewrite.bytes.size();
+  for (auto it = moved.constBegin(); it != moved.constEnd(); ++it) {
+    const auto found = m_operations.find(it.key());
+    if (found != m_operations.end() && found->responseSegment == segment.name)
+      found->responseOffset = it.value();
+  }
   forgetCompacted(segment, plan);
+  writeCheckpoint();
   return true;
 }
 
@@ -1514,30 +1650,303 @@ QByteArray Journal::keptLine(const QByteArray& same, const QJsonObject& record,
   return {};
 }
 
-void Journal::forgetCompacted(const Segment& segment, const Retention& plan) {
+bool Journal::forgetCompacted(const Segment& segment, const Retention& plan) {
+  bool changed = false;
   for (auto it = plan.operations.constBegin(); it != plan.operations.constEnd();
        ++it) {
     const auto found = m_operations.find(it.key());
     if (found == m_operations.end() || found->admittedSeq > segment.lastSeq)
       continue;
+    changed = true;
     if (it.value() == "forget") {
+      if (!found->stubState.isEmpty()) --m_stubCount;
       m_operations.erase(found);
       continue;
     }
+    if (!found->stubState.isEmpty()) continue;
+    ++m_stubCount;
     found->stubState =
-        stubRecord(QJsonObject{}, *found).value("state").toString();
+        intern(stubRecord(QJsonObject{}, *found).value("state").toString());
     found->outcome = found->intent = found->reconcile = QJsonObject();
+    found->stage = found->pin = QJsonObject();
     found->responseSegment.clear();
     found->sharedStages   = QJsonArray();
     found->responseOffset = -1;
   }
-  for (const QString& id : plan.jobs)
-    if (integer(m_jobs.value(id), "seq") <= segment.lastSeq) m_jobs.remove(id);
-  for (const QString& id : plan.packages) {
-    const auto found = m_packages.find(id);
-    if (found != m_packages.end() && integer(*found, "seq") <= segment.lastSeq)
-      found->insert("expired", true);
+  // The lines of planned jobs and packages in this segment are gone.
+  const auto dropPoints = [&segment, &changed](QVector<qint64>& seqs) {
+    const int before = seqs.size();
+    seqs.erase(std::remove_if(seqs.begin(), seqs.end(),
+                              [&segment](qint64 seq) {
+                                return seq >= segment.firstSeq &&
+                                       seq <= segment.lastSeq;
+                              }),
+               seqs.end());
+    changed = changed || seqs.size() != before;
+  };
+  for (const QString& id : plan.jobs) {
+    if (m_jobSeqs.contains(id)) dropPoints(m_jobSeqs[id]);
+    if (m_jobs.contains(id) &&
+        integer(m_jobs.value(id), "seq") <= segment.lastSeq) {
+      m_jobs.remove(id);
+      m_jobSeqs.remove(id);
+      changed = true;
+    }
   }
+  for (const QString& id : plan.packages) {
+    if (m_packageSeqs.contains(id)) dropPoints(m_packageSeqs[id]);
+    const auto found = m_packages.find(id);
+    if (found != m_packages.end() && !found->value("expired").toBool() &&
+        integer(*found, "seq") <= segment.lastSeq) {
+      found->insert("expired", true);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// ---------------------------------------------------------------------------
+// The checkpoint.
+
+namespace {
+
+// The SHA-256 of the line that ends at byte `size` of a segment, without its
+// newline; empty when there is none.
+QByteArray lastLineHash(const QString& path, qint64 size, int lineBytes) {
+  if (size <= 0) return {};
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly) || file.size() < size) return {};
+  const qint64 from = std::max<qint64>(0, size - 2 * qint64(lineBytes) - 2);
+  if (!file.seek(from)) return {};
+  const QByteArray bytes = file.read(size - from);
+  if (bytes.size() != size - from || !bytes.endsWith('\n')) return {};
+  const int start = bytes.lastIndexOf('\n', bytes.size() - 2) + 1;
+  return sha256Hex(bytes.mid(start, bytes.size() - 1 - start));
+}
+
+QCborValue cbor(const QJsonObject& object) {
+  return QCborValue::fromJsonValue(object);
+}
+
+QJsonObject json(const QCborValue& value) {
+  return value.toJsonValue().toObject();
+}
+
+QCborMap operationCbor(const JournalOperation& operation) {
+  QCborMap row{{QStringLiteral("i"), operation.operationId},
+               {QStringLiteral("m"), operation.method},
+               {QStringLiteral("a"), operation.argumentsSha256},
+               {QStringLiteral("u"), operation.authorityDigest},
+               {QStringLiteral("d"), operation.documentId},
+               {QStringLiteral("e"), operation.effectClass},
+               {QStringLiteral("w"), operation.writer},
+               {QStringLiteral("s"), operation.admittedSeq},
+               {QStringLiteral("t"), operation.admittedAtMs},
+               {QStringLiteral("l"), operation.lastSeq}};
+  if (!operation.stubState.isEmpty())
+    row.insert(QStringLiteral("x"), operation.stubState);
+  const std::pair<const char*, const QJsonObject*> records[] = {
+      {"g", &operation.stage},
+      {"n", &operation.intent},
+      {"p", &operation.pin},
+      {"o", &operation.outcome},
+      {"r", &operation.reconcile}};
+  for (const auto& [key, record] : records)
+    if (!record->isEmpty()) row.insert(QLatin1String(key), cbor(*record));
+  if (!operation.responseSegment.isEmpty()) {
+    row.insert(QStringLiteral("rs"), operation.responseSegment);
+    row.insert(QStringLiteral("ro"), operation.responseOffset);
+  }
+  if (!operation.sharedStages.isEmpty())
+    row.insert(QStringLiteral("h"),
+               QCborValue::fromJsonValue(operation.sharedStages));
+  return row;
+}
+
+QCborMap seqsCbor(const QHash<QString, QVector<qint64>>& seqs) {
+  QCborMap map;
+  for (auto it = seqs.constBegin(); it != seqs.constEnd(); ++it) {
+    QCborArray points;
+    for (const qint64 seq : it.value()) points.append(seq);
+    map.insert(it.key(), points);
+  }
+  return map;
+}
+
+QHash<QString, QVector<qint64>> seqsOf(const QCborMap& map) {
+  QHash<QString, QVector<qint64>> seqs;
+  for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
+    QVector<qint64>& points = seqs[it.key().toString()];
+    for (const QCborValue& seq : it.value().toArray())
+      points.append(seq.toInteger());
+  }
+  return seqs;
+}
+
+QCborMap recordsCbor(const QHash<QString, QJsonObject>& records) {
+  QCborMap map;
+  for (auto it = records.constBegin(); it != records.constEnd(); ++it)
+    map.insert(it.key(), cbor(it.value()));
+  return map;
+}
+
+QHash<QString, QJsonObject> recordsOf(const QCborMap& map) {
+  QHash<QString, QJsonObject> records;
+  for (auto it = map.constBegin(); it != map.constEnd(); ++it)
+    records.insert(it.key().toString(), json(it.value()));
+  return records;
+}
+
+}  // namespace
+
+QString Journal::intern(const QString& text) {
+  const auto found = m_strings.constFind(text);
+  if (found != m_strings.constEnd()) return *found;
+  m_strings.insert(text);
+  return text;
+}
+
+void Journal::writeCheckpoint() {
+  if (!available() || m_lockDescriptor < 0) return;
+  QCborArray segments;
+  for (const auto& segment : m_segments)
+    segments.append(QCborMap{{QStringLiteral("name"), segment->name},
+                             {QStringLiteral("last"), segment->lastSeq},
+                             {QStringLiteral("size"), segment->offset},
+                             {QStringLiteral("tail"),
+                              lastLineHash(path(segment->name), segment->offset,
+                                           m_start.limits.lineBytes)}});
+  QCborArray operations;
+  for (const JournalOperation& operation : m_operations)
+    operations.append(operationCbor(operation));
+  QCborArray order;
+  for (const QString& writer : m_writerOrder) order.append(writer);
+  const QCborMap root{
+      {QStringLiteral("format"),
+       QStringLiteral("groundzero-journal-checkpoint")},
+      {QStringLiteral("version"), CheckpointVersion},
+      {QStringLiteral("at_seq"), m_lastSeq},
+      {QStringLiteral("segments"), segments},
+      {QStringLiteral("operations"), operations},
+      {QStringLiteral("writers"), recordsCbor(m_writers)},
+      {QStringLiteral("writer_order"), order},
+      {QStringLiteral("jobs"), recordsCbor(m_jobs)},
+      {QStringLiteral("job_seqs"), seqsCbor(m_jobSeqs)},
+      {QStringLiteral("packages"), recordsCbor(m_packages)},
+      {QStringLiteral("package_seqs"), seqsCbor(m_packageSeqs)},
+      {QStringLiteral("damage"), QCborValue::fromJsonValue(m_damage)}};
+  const QByteArray payload = root.toCborValue().toCbor();
+  const QString staged     = path("checkpoint.tmp");
+  const int descriptor     = openFile(staged, O_WRONLY | O_CREAT | O_TRUNC);
+  if (descriptor < 0) return;
+  const bool written =
+      fullyWritten(descriptor, sha256Hex(payload) + '\n' + payload) &&
+      flushDescriptor(descriptor);
+  closeFile(descriptor);
+  // A checkpoint that cannot be written leaves the next start a longer read.
+  if (!written || !replaceFile(staged, path("checkpoint"))) {
+    QFile::remove(staged);
+    return;
+  }
+  flushDirectory(m_root);
+}
+
+bool Journal::loadCheckpoint() {
+  QFile file(path("checkpoint"));
+  if (!file.open(QIODevice::ReadOnly)) return false;
+  const QByteArray bytes = file.readAll();
+  if (bytes.size() < 66 || bytes.at(64) != '\n') return false;
+  const QByteArray payload = bytes.mid(65);
+  if (sha256Hex(payload) != bytes.left(64)) return false;
+  const QCborMap root = QCborValue::fromCbor(payload).toMap();
+  if (root.value(QStringLiteral("format")).toString() !=
+          "groundzero-journal-checkpoint" ||
+      root.value(QStringLiteral("version")).toInteger() != CheckpointVersion)
+    return false;
+  // Every segment it names is there, in order, with the same last line at
+  // the same size: a segment rewritten after it makes it stale.
+  const QCborArray recorded = root.value(QStringLiteral("segments")).toArray();
+  if (recorded.size() > qsizetype(m_segments.size())) return false;
+  for (qsizetype index = 0; index < recorded.size(); ++index) {
+    const QCborMap row   = recorded.at(index).toMap();
+    const Segment& known = *m_segments[std::size_t(index)];
+    const qint64 size    = row.value(QStringLiteral("size")).toInteger();
+    if (row.value(QStringLiteral("name")).toString() != known.name ||
+        lastLineHash(path(known.name), size, m_start.limits.lineBytes) !=
+            row.value(QStringLiteral("tail")).toByteArray())
+      return false;
+  }
+  QHash<QString, JournalOperation> operations;
+  int stubs = 0;
+  for (const QCborValue& value :
+       root.value(QStringLiteral("operations")).toArray()) {
+    const QCborMap row = value.toMap();
+    JournalOperation operation;
+    const auto text = [&row](const char* key) {
+      return row.value(QLatin1String(key)).toString();
+    };
+    operation.operationId     = text("i");
+    operation.method          = intern(text("m"));
+    operation.argumentsSha256 = text("a");
+    operation.authorityDigest = intern(text("u"));
+    operation.documentId      = text("d");
+    operation.effectClass     = intern(text("e"));
+    operation.writer          = intern(text("w"));
+    operation.admittedSeq     = row.value(QStringLiteral("s")).toInteger();
+    operation.admittedAtMs    = row.value(QStringLiteral("t")).toInteger();
+    operation.lastSeq         = row.value(QStringLiteral("l")).toInteger();
+    operation.stubState       = intern(text("x"));
+    operation.stage           = json(row.value(QStringLiteral("g")));
+    operation.intent          = json(row.value(QStringLiteral("n")));
+    operation.pin             = json(row.value(QStringLiteral("p")));
+    operation.outcome         = json(row.value(QStringLiteral("o")));
+    operation.reconcile       = json(row.value(QStringLiteral("r")));
+    operation.responseSegment = text("rs");
+    operation.responseOffset  = row.value(QStringLiteral("ro")).toInteger(-1);
+    operation.sharedStages =
+        row.value(QStringLiteral("h")).toJsonValue().toArray();
+    if (!operation.stubState.isEmpty()) ++stubs;
+    operations.insert(operation.operationId, operation);
+  }
+  m_operations = std::move(operations);
+  m_stubCount  = stubs;
+  m_writers    = recordsOf(root.value(QStringLiteral("writers")).toMap());
+  m_writerOrder.clear();
+  for (const QCborValue& writer :
+       root.value(QStringLiteral("writer_order")).toArray())
+    m_writerOrder.append(intern(writer.toString()));
+  m_jobs        = recordsOf(root.value(QStringLiteral("jobs")).toMap());
+  m_jobSeqs     = seqsOf(root.value(QStringLiteral("job_seqs")).toMap());
+  m_packages    = recordsOf(root.value(QStringLiteral("packages")).toMap());
+  m_packageSeqs = seqsOf(root.value(QStringLiteral("package_seqs")).toMap());
+  m_damage      = root.value(QStringLiteral("damage")).toJsonValue().toArray();
+  for (qsizetype index = 0; index < recorded.size(); ++index) {
+    const QCborMap row = recorded.at(index).toMap();
+    Segment& segment   = *m_segments[std::size_t(index)];
+    segment.offset     = segment.size =
+        row.value(QStringLiteral("size")).toInteger();
+    segment.lastSeq = row.value(QStringLiteral("last")).toInteger();
+  }
+  m_lastSeq       = root.value(QStringLiteral("at_seq")).toInteger();
+  m_checkpointSeq = m_lastSeq;
+  return true;
+}
+
+void Journal::resetIndex() {
+  m_operations.clear();
+  m_writers.clear();
+  m_writerOrder.clear();
+  m_jobs.clear();
+  m_packages.clear();
+  m_jobSeqs.clear();
+  m_packageSeqs.clear();
+  m_damage             = QJsonArray();
+  m_stubCount          = 0;
+  m_lastSeq            = 0;
+  m_checkpointSeq      = 0;
+  m_checkpointRejected = false;
+  for (const auto& segment : m_segments)
+    segment->offset = segment->size = segment->lastSeq = 0;
 }
 
 QJsonObject Journal::status() const {

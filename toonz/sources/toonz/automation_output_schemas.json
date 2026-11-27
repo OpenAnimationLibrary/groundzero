@@ -64371,6 +64371,18 @@
                 "minLength": 36,
                 "type": "string"
               },
+              "checkpoint_seq": {
+                "oneOf": [
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "quarantined_segments": {
                 "items": {
                   "additionalProperties": false,
@@ -64421,6 +64433,11 @@
                 "maxItems": 16,
                 "minItems": 0,
                 "type": "array"
+              },
+              "read_bytes": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
               },
               "reconciled_jobs": {
                 "maximum": 9007199254740991,
@@ -64536,7 +64553,9 @@
               "reconciled_jobs",
               "registered_packages",
               "removed_containers",
-              "staging_residue"
+              "staging_residue",
+              "checkpoint_seq",
+              "read_bytes"
             ],
             "type": "object"
           },

@@ -7,9 +7,11 @@
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace GroundzeroAutomation {
@@ -59,9 +61,14 @@ struct JournalOperation final {
   QString writer;
   qint64 admittedSeq  = 0;
   qint64 admittedAtMs = 0;
+  // The sequence of its newest record: its lines lie between admittedSeq and
+  // lastSeq, which is how compaction finds the segments to rewrite.
+  qint64 lastSeq = 0;
   // The stage, intent, outcome and reconcile records; empty when absent. An
-  // outcome's inline response is not kept in memory: it is read back from
-  // its line (segment and byte offset) when a retry needs it.
+  // outcome keeps only the fields a status or a retry reads (its response is
+  // read back from its line, segment and byte offset, when a retry needs it),
+  // and a settled operation drops its stage and pin and, unless the write was
+  // shared, its intent.
   QJsonObject stage;
   QJsonObject intent;
   // scene.open's pin on the package it copies from.
@@ -226,7 +233,8 @@ private:
   // Quarantines and cuts off a torn last line (and, with verifyLast, a last
   // line whose hash is wrong); returns the bytes cut, or -1 on an I/O error.
   qint64 repairTail(Segment& segment, bool verifyLast);
-  void quarantineSegment(Segment& segment, const std::vector<QByteArray>& good,
+  void quarantineSegment(Segment& segment, const QByteArray& bytes,
+                         const std::vector<std::pair<int, int>>& good,
                          qint64 firstSeq, qint64 lastSeq);
   void reconcileDead();
   // Removes the abandoned staging container of an operation, in a root this
@@ -250,14 +258,31 @@ private:
     QHash<QString, QString> operations;
     QSet<QString> jobs;
     QSet<QString> packages;
+    // The sequence ranges that hold lines of the planned records.
+    std::vector<std::pair<qint64, qint64>> ranges;
     bool empty() const;
   };
+  // Whether a retention limit is exceeded by more than its margin, without
+  // walking the operations; only then is a plan made.
+  bool overLimits() const;
   Retention retention() const;
+  // The oldest sealed segment holding a line of the plan, or null.
+  Segment* compactionTarget(const Retention& plan) const;
   void compactSegments();
   bool compactSegment(Segment& segment, const Retention& plan);
+  // The checkpoint (<journal>/checkpoint): the index as read up to a sequence,
+  // with the size and last line of every segment then, so a start reads only
+  // what was appended after it. Written under the lock when a segment is
+  // sealed, after a compaction and after a recovery that read much.
+  void writeCheckpoint();
+  bool loadCheckpoint();
+  void resetIndex();
+  QString intern(const QString& text);
   QByteArray keptLine(const QByteArray& same, const QJsonObject& record,
                       const Retention& plan) const;
-  void forgetCompacted(const Segment& segment, const Retention& plan);
+  // Applies a plan to the index for the records of `segment`; whether
+  // anything changed.
+  bool forgetCompacted(const Segment& segment, const Retention& plan);
   qint64 journalBytes() const;
   qint64 blobBytes() const;
   QJsonObject jobLoss(const QJsonObject& record) const;
@@ -280,6 +305,19 @@ private:
   QStringList m_writerOrder;
   QHash<QString, QJsonObject> m_jobs;
   QHash<QString, QJsonObject> m_packages;
+  // The sequences of every record of a job or package registration, which
+  // compaction drops or marks together.
+  QHash<QString, QVector<qint64>> m_jobSeqs;
+  QHash<QString, QVector<qint64>> m_packageSeqs;
+  int m_stubCount = 0;
+  QSet<QString> m_strings;
+  // What the last recovery read: the checkpoint's sequence (0 without one)
+  // and the segment bytes it scanned.
+  qint64 m_checkpointSeq    = 0;
+  qint64 m_readBytes        = 0;
+  bool m_checkpointRejected = false;
+  // A compaction step ran at the last maintenance and its plan may go on.
+  bool m_compacting          = false;
   qint64 m_blobBytes         = 0;
   qint64 m_plannedSeq        = 0;
   int m_maintenance          = 0;

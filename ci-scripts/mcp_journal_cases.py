@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import statistics
+import subprocess
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -672,3 +676,146 @@ def recipe_resume_lists_and_settles_unresolved(case: NativeAcceptance) -> None:
     resumed = run_step(case, run, reopen)
     case.assertEqual(resumed["admission"], "workspace_registry")
     case.assertEqual(run.executed, ["save_a", "retime", "reopen"])
+
+
+JOURNAL_SEGMENT_BYTES = 16 * 1024 * 1024
+
+
+def _journal_line(record: dict[str, Any]) -> bytes:
+    text = json.dumps(record, separators=(",", ":")).encode()
+    return hashlib.sha256(text).hexdigest().encode() + b" " + text + b"\n"
+
+
+def synthetic_journal(
+    workspace: Path, *, stubs: int, receipts: int, response_bytes: int
+) -> dict[str, int]:
+    """Write a journal as a dead worker leaves it: `stubs` compacted operations, then
+    `receipts` completed ones with inline responses, in 16 MiB segments; return its bytes
+    and last sequence."""
+    directory = workspace / ".groundzero" / "journal"
+    directory.mkdir(parents=True)
+    (directory / "FORMAT").write_bytes(b'{"format":"groundzero-journal","version":1}\n')
+    writer, authority, now = str(uuid.uuid4()), "0" * 64, int(time.time() * 1000)
+    state = {"seq": 0, "size": 0, "bytes": 0}
+    segment: Any = None
+
+    def write(record: dict[str, Any]) -> None:
+        nonlocal segment
+        state["seq"] += 1
+        line = _journal_line({"v": 1, "seq": state["seq"], "t": now, "w": writer, **record})
+        if segment is None or state["size"] + len(line) > JOURNAL_SEGMENT_BYTES:
+            if segment is not None:
+                segment.close()
+            segment = (directory / f"seg-{state['seq']:020d}.jsonl").open("wb")
+            header = _journal_line({"first_seq": state["seq"], "generation": 1, "type": "segment"})
+            segment.write(header)
+            state["size"] = len(header)
+            state["bytes"] += len(header)
+        segment.write(line)
+        state["size"] += len(line)
+        state["bytes"] += len(line)
+
+    runtime = f"runtime_{uuid.uuid4()}"
+    write({"type": "worker_start", "runtime": runtime, "authority_digest": authority})
+    admitted = {
+        "arguments_sha256": "a" * 64,
+        "authority_digest": authority,
+        "method": "scene.create",
+        "document_id": None,
+        "effect_class": "memory",
+    }
+    for index in range(stubs):
+        write({"type": "stub", "operation_id": f"old-{index}", "state": "completed", **admitted})
+    response = {"result": {"pad": "x" * response_bytes}}
+    for index in range(receipts):
+        write({"type": "admit", "operation_id": f"kept-{index}", **admitted})
+        outcome = {"operation_id": f"kept-{index}", "state": "completed", "response": response}
+        write({"type": "outcome", **outcome})
+    segment.close()
+    return {"bytes": state["bytes"], "last_seq": state["seq"]}
+
+
+def resident_bytes(pid: int) -> int:
+    """The resident memory of a process, from ps (KiB on macOS and Linux)."""
+    listing = subprocess.run(
+        ["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, check=True
+    )
+    return int(listing.stdout.strip()) * 1024
+
+
+def timed_start(case: NativeAcceptance, workspace: Path, name: str) -> tuple[float, int, Worker]:
+    """Start a raw worker on `workspace`; return the seconds to its first answer, its
+    resident bytes then, and the worker."""
+    started = time.monotonic()
+    worker = Worker(case.executable, workspace, case.inputs, case.directory / f"{name}.stderr.log")
+    case.addCleanup(worker.close)
+    answer = worker.call("journal.status", {})
+    case.assertIn("result", answer, answer)
+    return time.monotonic() - started, resident_bytes(worker.process.pid), worker
+
+
+def recovery_of(worker: Worker) -> dict[str, Any]:
+    return worker.call("journal.status", {})["result"]["last_recovery"]
+
+
+@acceptance_case(worker_only="starts raw workers on synthetic workspaces")
+def start_reads_the_journal_after_its_checkpoint(case: NativeAcceptance) -> None:
+    """A worker starts within its budget on a journal ten times the W7 soak's 36 MB
+    (W7CL-67): the first start after the journal was written reads it all and leaves a
+    checkpoint, and the next reads only what came after it, within a second and 96 MiB of
+    a worker on an empty workspace, and answers every receipt as a full read does."""
+    empty, large = case.directory / "empty-workspace", case.directory / "large-workspace"
+    empty.mkdir()
+    large.mkdir()
+    written = synthetic_journal(large, stubs=40000, receipts=16384, response_bytes=22 * 1024)
+    case.assertGreaterEqual(written["bytes"], 360 * 1024 * 1024)
+    base_seconds, base_rss, base = timed_start(case, empty, "empty")
+    base.close()
+    _seconds, _rss, first = timed_start(case, large, "first-read")
+    recovery = recovery_of(first)
+    case.assertIsNone(recovery["checkpoint_seq"])
+    case.assertGreaterEqual(recovery["read_bytes"], written["bytes"])
+    first.close()
+    seconds, rss, worker = timed_start(case, large, "checkpointed")
+    recovery = recovery_of(worker)
+    case.assertGreaterEqual(recovery["checkpoint_seq"], written["last_seq"])
+    case.assertLess(recovery["read_bytes"], JOURNAL_SEGMENT_BYTES)
+    case.assertLess(seconds, base_seconds + 1.0, (seconds, base_seconds))
+    case.assertLess(rss, base_rss + 96 * 1024 * 1024, (rss, base_rss))
+    for operation, expected in (("old-0", "expired"), ("kept-16383", "completed")):
+        answer = worker.call("operation.status", {"operation_id": operation})["result"]
+        case.assertEqual(answer["state"], expected, answer)
+    worker.close()
+
+
+@acceptance_case(worker_only="starts a raw worker on a synthetic workspace")
+def calls_at_the_receipt_limit_stay_within_budget(case: NativeAcceptance) -> None:
+    """At its receipt limit the journal compacts once the limit's margin is passed, not after
+    every write (W7CL-68): no sealed segment is rewritten by 40 writes past the limit, and a
+    read after them takes what it took after ten."""
+    workspace = case.directory / "limit-workspace"
+    workspace.mkdir()
+    synthetic_journal(workspace, stubs=1000, receipts=16384, response_bytes=1500)
+    case.worker.close()
+    case.worker = Worker(
+        case.executable, workspace, case.inputs, case.directory / "limit.stderr.log"
+    )
+    case.addCleanup(case.worker.close)
+    segments = sorted((workspace / ".groundzero" / "journal").glob("seg-*.jsonl"))
+    case.assertGreater(len(segments), 1)
+    sealed = {path: path.stat().st_ino for path in segments[:-1]}
+    _params, created = created_scene(case)
+    document = created["document_id"]
+    timings = []
+    for index in range(40):
+        started = time.monotonic()
+        case.success("scene.summary", {"document_id": document})
+        timings.append(time.monotonic() - started)
+        params = case.write_params(document, {"width_px": 32 + index % 2})
+        case.revisions[document] = case.success("scene.settings", params)["revision"]
+        time.sleep(0.25)
+    rewritten = [path.name for path, inode in sealed.items() if path.stat().st_ino != inode]
+    case.assertEqual(rewritten, [], "a sealed segment was rewritten within the margin")
+    early = statistics.median(timings[:10])
+    later = sorted(timings[10:])[int(0.9 * (len(timings) - 11))]
+    case.assertLess(later, max(3 * early, early + 0.15), (early, later))
