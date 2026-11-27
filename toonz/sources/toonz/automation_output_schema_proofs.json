@@ -3813,14 +3813,10 @@
   "palette.clone_style": {
     "handler": "cloneStyle",
     "read": [
-      "a",
       "angle_deg",
-      "b",
       "color",
-      "g",
       "main_color",
       "point_color",
-      "r",
       "radius_percent",
       "size",
       "smooth_percent",
@@ -3847,14 +3843,10 @@
   "palette.create_style": {
     "handler": "createStyle",
     "read": [
-      "a",
       "angle_deg",
-      "b",
       "color",
-      "g",
       "main_color",
       "point_color",
-      "r",
       "radius_percent",
       "size",
       "smooth_percent",
@@ -4093,14 +4085,10 @@
   "palette.rename_style": {
     "handler": "renameStyle",
     "read": [
-      "a",
       "angle_deg",
-      "b",
       "color",
-      "g",
       "main_color",
       "point_color",
-      "r",
       "radius_percent",
       "size",
       "smooth_percent",
@@ -4216,14 +4204,10 @@
   "palette.update_style": {
     "handler": "updateStyle",
     "read": [
-      "a",
       "angle_deg",
-      "b",
       "color",
-      "g",
       "main_color",
       "point_color",
-      "r",
       "radius_percent",
       "size",
       "smooth_percent",
