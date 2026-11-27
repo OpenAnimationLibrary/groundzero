@@ -357,7 +357,8 @@ class Walk:
         definition = self.function_of(definition)
         code = self.code(definition)
         declaration = re.compile(
-            rf"\b(QJsonObject|QJsonArray|auto|QJsonValue)(?:\s+|\s*&\s*)(?:\w+\s*,\s*)*{name}\b\s*([=;{{(,])"
+            rf"\b(QJsonObject|QJsonArray|auto|QJsonValue)(?:\s+|\s*&\s*)"
+            rf"(?:\w+\s*,\s*)*{name}\b\s*([=;{{(,])"
         )
         found = list(declaration.finditer(code, definition.start, definition.end))
         if len(found) != 1:
