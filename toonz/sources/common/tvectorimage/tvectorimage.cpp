@@ -345,7 +345,12 @@ TStroke *TVectorImage::Imp::removeStroke(int index, bool doComputeRegions) {
     if (doComputeRegions) computeRegions();
   }
 
-  return stroke->m_s;
+  // The caller owns the stroke now. What is left of its slot, the VIStroke
+  // and the edges it owns, goes with it; the VIStroke would delete the stroke.
+  TStroke *removed = stroke->m_s;
+  stroke->m_s      = nullptr;
+  delete stroke;
+  return removed;
 }
 
 //-----------------------------------------------------------------------------
