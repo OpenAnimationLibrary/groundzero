@@ -127,26 +127,28 @@ TPixel32 colors[] = {
 //------------------------------------------------------------------
 
 namespace {
+// The position of a pixel is the inverse of the render affine applied to the
+// pixel's position in render coordinates, the tile's origin plus its index: the
+// pixel gets the same position on any tile. A sum that started at the first
+// pixel of the tile gave the pixel on the center a rounding error on one tile
+// and an exact 0 on another, and the angle of (1e-14, -3e-15) is not the angle
+// of (0, 0).
 template <class T>
-void doComputeT(TRasterPT<T> raster, TPointD posTrasf, const TAffine &aff,
+void doComputeT(TRasterPT<T> raster, const TPointD &tilePos, const TAffine &aff,
                 const TSpectrumT<T> &spectrum, double freq, double phase,
                 bool isLogarithmic) {
   raster->lock();
   for (int y = 0; y < raster->getLy(); y++) {
-    TPointD posAux = posTrasf;
-    T *pix         = raster->pixels(y);
+    T *pix = raster->pixels(y);
     for (int x = 0; x < raster->getLx(); x++) {
-      double ang = 0.0;
+      TPointD posAux = aff * TPointD(tilePos.x + x, tilePos.y + y);
+      double ang     = 0.0;
       if (posAux.x != 0 || posAux.y != 0) ang = atan2(posAux.y, posAux.x);
       double r = sqrt(posAux.x * posAux.x + posAux.y * posAux.y);
       if (isLogarithmic) r = std::log(r) * 30.0;
       double v = 0.5 * (1 + sin(r * freq + ang + phase));
       *pix++   = spectrum.getPremultipliedValue(v);
-      posAux.x += aff.a11;
-      posAux.y += aff.a21;
     }
-    posTrasf.x += aff.a12;
-    posTrasf.y += aff.a22;
   }
   raster->unlock();
 }
@@ -159,14 +161,13 @@ void SpiralFx::doCompute(TTile &tile, double frame, const TRenderSettings &ri) {
   double freq        = m_freq->getValue(frame);
   bool isLogarithmic = SpiralType(m_type->getValue()) == Logarithmic;
 
-  TAffine aff      = ri.m_affine.inv();
-  TPointD posTrasf = aff * tile.m_pos;
+  TAffine aff = ri.m_affine.inv();
 
   if (TRaster32P ras32 = tile.getRaster())
-    doComputeT<TPixel32>(ras32, posTrasf, aff, m_spectrum->getValue(frame),
+    doComputeT<TPixel32>(ras32, tile.m_pos, aff, m_spectrum->getValue(frame),
                          freq, phase, isLogarithmic);
   else if (TRaster64P ras64 = tile.getRaster())
-    doComputeT<TPixel64>(ras64, posTrasf, aff, m_spectrum->getValue64(frame),
+    doComputeT<TPixel64>(ras64, tile.m_pos, aff, m_spectrum->getValue64(frame),
                          freq, phase, isLogarithmic);
   else
     throw TException("SpiralFx: unsupported Pixel Type");
