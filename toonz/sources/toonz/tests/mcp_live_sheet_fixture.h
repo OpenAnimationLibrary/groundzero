@@ -119,6 +119,17 @@ void faultedEditIsOneUndoableEntry(Session& session, const QString& domain,
                                    const QString& tool,
                                    const QJsonObject& fields);
 
+// W7CL-55: one live tool of `domain` run with the commit fault armed before
+// the history entry exists, so a step after the native change fails with no
+// entry to undo it by. The edit is all or nothing: native_error with
+// details.restored and no history entry, the saved scene and the history
+// position exactly as they were, and the mutation not marked started (the
+// service answers an ordinary failure, not partially_applied); the same edit
+// with the fault gone then adds one entry and one Undo gives the scene back.
+// `fields` and `tool` are as for faultedEditIsOneUndoableEntry.
+void faultedEditIsRestored(Session& session, const QString& domain,
+                           const QString& tool, const QJsonObject& fields);
+
 // A gesture the person holds in the editor's own widgets. press() opens the
 // widget on the current scene, presses on what shows `fx` and returns the
 // release; `reason` is the busy reason the live FX contract names for it.

@@ -11507,5 +11507,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "live-failed-edit-not-restored",
+  "file": "toonz/sources/toonz/automation_live_history.cpp",
+  "native": true,
+  "find": "    details.insert(\"restored\", restored(state, undo));",
+  "replace": "    details.insert(\"restored\", true);",
+  "why": "A live edit that fails after its native change and before its history entry exists restores the change with the undo's own inverse, instead of leaving a half-applied edit nobody can undo (W7CL-55).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "faultedEditIsRestored"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-restored-edit-stays-started",
+  "file": "toonz/sources/toonz/automation_live_history.cpp",
+  "native": true,
+  "find": "  if (done) resetMutationStarted(state);",
+  "replace": "  (void)state;",
+  "why": "An edit that was restored is an ordinary failure: the service does not answer partially_applied and keeps its writes on.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "faultedEditIsRestored"
+    ]
+   }
+  ]
  }
 ]

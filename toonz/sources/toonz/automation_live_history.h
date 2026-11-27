@@ -108,6 +108,21 @@ struct CommitLabel final {
 // with the `history` it left. Returns the `history` result object (R-T3).
 QJsonObject commitUndo(SceneState& state, const CommitLabel& label,
                        const std::function<std::unique_ptr<LiveUndo>()>& apply);
+// Inside the `apply` of commitUndo, for an undo built before the change (the
+// sheet undos hold their before images, "add what it touches" first): makes
+// the change as `change`. When a step of it throws, the undo's own inverse
+// restores what it touched and the error goes on, so a failed edit leaves the
+// scene as it was and adds no entry, not a half-applied edit nobody can undo.
+// An Error gains details.restored; when it is true the edit is an ordinary
+// failure (the commit's started mark is cleared, so the answer is not
+// partially_applied and writes stay on), and when false the inverse itself
+// threw: the partial change stays, with no entry, as the commit reports it.
+// Any other exception becomes native_error. An undo built from the object the
+// change creates cannot be prepared: such an apply changes the scene in its
+// last step and checks the result after the commit.
+void changeOrRestore(SceneState& state, const LiveUndo& undo,
+                     const std::function<void()>& change);
+
 // Shape (b): the core opens one native block, runs `run` (editor commands that
 // add their own undos), adds a LiveMark as the block's last child only when the
 // block received a native entry, and closes the block. On a failure after the
@@ -129,13 +144,19 @@ QJsonObject historyStep(SceneState& state, const QJsonObject& params,
 // Test hooks: a commit observes events dispatched while it runs (R-C2).
 int eventsDuringLastCommit();
 
+// Where the test fault of setLiveCommitFault fires (test builds only).
+enum class LiveFaultStage { AfterEntry, BeforeEntry };
+
 #ifdef BUILD_UI_PORT_TESTS
 // Test hook of the GUI suite (QLT-05 #4): the next commit of `domain` (the
-// CommitLabel's) fails once, after its native change and its history entry
-// exist, as a later step of a multi-step edit would. The commit throws
-// native_error with the `history` of the entry it left; nothing is rolled
-// back. Empty clears.
-void setLiveCommitFault(const QString& domain);
+// CommitLabel's) fails once, as a later step of a multi-step edit would.
+// AfterEntry: after its native change and its history entry exist; the commit
+// throws native_error with the `history` of the entry it left, and nothing is
+// rolled back. BeforeEntry: after the change that changeOrRestore runs, before
+// any entry exists; the change is restored and no entry is added. Empty
+// clears.
+void setLiveCommitFault(const QString& domain,
+                        LiveFaultStage stage = LiveFaultStage::AfterEntry);
 #endif
 
 }  // namespace Live

@@ -770,6 +770,18 @@ void faultedCycleIsOneUndoableEntry() {
       cycleInput(handleOf(session, pegName), true));
 }
 
+// W7CL-55: a step after the native change of a live key edit fails before its
+// entry exists: the curve is restored and no entry is added.
+void faultedKeysAreRestored() {
+  freshFixture();
+  LiveSheetTest::Session session;
+  const Case edit = cases().front();
+  require(edit.tool == "animation.set_keys",
+          "The restored curve case is not the key edit");
+  LiveSheetTest::faultedEditIsRestored(session, "curves", edit.tool,
+                                       liveInput(session, edit));
+}
+
 void writeProbes() {
   std::cout
       << "mcp-live-curves P-LS11: "
@@ -816,6 +828,7 @@ void runNativeLiveCurvesTests() {
   probes["write_after_cycle_enabled"] = writeAfterCycle();
   cycleStaysWritable();
   faultedCycleIsOneUndoableEntry();
+  faultedKeysAreRestored();
   sceneSwitch();
   writeProbes();
   std::cout << "mcp-live-curves-native: PASS" << std::endl;

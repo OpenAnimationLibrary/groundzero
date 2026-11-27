@@ -358,6 +358,44 @@ void faultedEditIsOneUndoableEntry(Session& session, const QString& domain,
         "The fingerprint read before the failed edit was still current");
 }
 
+void faultedEditIsRestored(Session& session, const QString& domain,
+                           const QString& tool, const QJsonObject& fields) {
+  const auto check = [&](bool condition, const char* message) {
+    require(condition,
+            (domain + " " + tool + ": " + message).toUtf8().constData());
+  };
+  const QString before     = savedDigest();
+  const History at         = history();
+  const QJsonObject params = session.params(fields);
+  Live::resetMutationStarted(session.state());
+  Live::setLiveCommitFault(domain, Live::LiveFaultStage::BeforeEntry);
+  QString code;
+  QJsonObject details;
+  try {
+    Live::runDomainTool(session.state(), "live." + tool, params);
+  } catch (const Error& error) {
+    code    = error.code;
+    details = error.details;
+  }
+  Live::setLiveCommitFault({});
+  const QJsonObject added = details.value("history").toObject();
+  check(code == "native_error" && details.value("restored").toBool() &&
+            added.value("entries_added").toInt() == 0 &&
+            !Live::mutationStarted(session.state()),
+        "A failure before the entry was not reported as a restored edit");
+  check(savedDigest() == before,
+        "A failure before the entry left the change in the scene");
+  check(history() == at, "A restored edit moved the history");
+  session.write("live." + tool, fields);
+  check(history().index == at.index + 1 && history().count == at.index + 1 &&
+            savedDigest() != before,
+        "The edit did not add one entry once the fault was gone");
+  TUndoManager::manager()->undo();
+  check(savedDigest() == before && history().index == at.index &&
+            history().count == at.index + 1,
+        "One Undo did not give back the scene");
+}
+
 // ------------------------------------------------------------ FX gestures
 
 namespace {

@@ -813,7 +813,7 @@ QJsonObject createFx(SceneState& state, const QJsonObject& params) {
           generatorColumn(sheet, effect.getPointer(), frames).getPointer(),
           column, sceneLease(state));
       undo->place();
-      verify();
+      changeOrRestore(state, *undo, verify);
       return std::unique_ptr<LiveUndo>(std::move(undo));
     });
   if (!pasted) notifyXsheet();
@@ -950,17 +950,19 @@ QJsonObject selectOutput(SceneState& state, const QJsonObject& params) {
   QJsonObject history = commitUndo(state, label(params, "FX Output"), [&]() {
     auto undo = std::make_unique<LiveOutputUndo>(rootSheet(state), previous,
                                                  output, sceneLease(state));
-    context = withPersonFx(state, [&](TFxHandle*) {
-      graph->setCurrentOutputFx(output);
-      return ContextRemap{};
+    changeOrRestore(state, *undo, [&]() {
+      context = withPersonFx(state, [&](TFxHandle*) {
+        graph->setCurrentOutputFx(output);
+        return ContextRemap{};
+      });
+      if (graph->getCurrentOutputFx() != output)
+        throw Error("native_error",
+                    "Native output selection did not take effect.");
+      requireOnlyChanges(change, "fx.output.select", params,
+                         [](const QJsonObject& e) {
+                           return e.value("kind") == "current_output";
+                         });
     });
-    if (graph->getCurrentOutputFx() != output)
-      throw Error("native_error",
-                  "Native output selection did not take effect.");
-    requireOnlyChanges(change, "fx.output.select", params,
-                       [](const QJsonObject& e) {
-                         return e.value("kind") == "current_output";
-                       });
     return std::unique_ptr<LiveUndo>(std::move(undo));
   });
   notifyXsheet();

@@ -242,11 +242,13 @@ SheetOutcome applyCells(SceneState& state, const QString& method,
   const QJsonObject history = commitUndo(
       state, {"cells", params.value("operation_id").toString(), "Cells"},
       [&]() {
-        reset = withEditorContext(state, [&](const EditorContext&) {
-          for (const CellPlan* plan : changed) applyCellPlan(*sheet, *plan);
-          return rows;
+        changeOrRestore(state, *undo, [&]() {
+          reset = withEditorContext(state, [&](const EditorContext&) {
+            for (const CellPlan* plan : changed) applyCellPlan(*sheet, *plan);
+            return rows;
+          });
+          undo->captureAfter();
         });
-        undo->captureAfter();
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   notifySheet(sceneOf(state), sheet, FrameCount | XsheetChanged | SceneDirty);

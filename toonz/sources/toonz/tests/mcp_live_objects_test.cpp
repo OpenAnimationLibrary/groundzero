@@ -610,6 +610,15 @@ void faultedDeleteIsOneUndoableEntry() {
       fixture.session, "objects", fixture.edit.tool, fixture.edit.live);
 }
 
+// W7CL-55: a step after the native change of a live pivot edit fails before
+// its entry exists: the pivot is restored and no entry is added.
+void faultedPivotIsRestored() {
+  fresh();
+  Fixture fixture(caseIndex("objects-pivot"));
+  LiveSheetTest::faultedEditIsRestored(fixture.session, "objects",
+                                       fixture.edit.tool, fixture.edit.live);
+}
+
 void writeProbes() {
   QSaveFile file(QDir::current().filePath("mcp-live/objects-probes.json"));
   const QByteArray bytes =
@@ -638,6 +647,7 @@ void runNativeLiveObjectsTests() {
   busyCellEditor();
   preferenceIndependent();
   faultedDeleteIsOneUndoableEntry();
+  faultedPivotIsRestored();
   sceneSwitch();
   writeProbes();
   std::cout << "mcp-live-objects-native: PASS" << std::endl;

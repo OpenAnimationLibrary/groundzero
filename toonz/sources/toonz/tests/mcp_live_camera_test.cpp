@@ -625,6 +625,16 @@ void faultedCreateIsOneUndoableEntry() {
       fixture.session, "camera", fixture.edit.tool, fixture.edit.live);
 }
 
+// W7CL-55: a step after the native change of a live camera update fails
+// before its entry exists: the camera is restored and no entry is added.
+void faultedUpdateIsRestored() {
+  Fixture fixture(1);
+  require(fixture.edit.tool == "camera.update",
+          "The restored camera case is not the update");
+  LiveSheetTest::faultedEditIsRestored(fixture.session, "camera",
+                                       fixture.edit.tool, fixture.edit.live);
+}
+
 }  // namespace
 
 void runNativeLiveCameraTests() {
@@ -649,6 +659,7 @@ void runNativeLiveCameraTests() {
   removedCurrentCameraFallsBack();
   renumberedCurrentCameraFollows();
   faultedCreateIsOneUndoableEntry();
+  faultedUpdateIsRestored();
   sceneSwitch();
   std::cout << "mcp-live-camera-native: PASS" << std::endl;
 }

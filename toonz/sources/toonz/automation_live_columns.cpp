@@ -418,11 +418,14 @@ SheetOutcome updateColumn(SceneState& state, const QJsonObject& params) {
   scope.members["stage_objects"] = {objectHandle(state, object)};
   const QJsonObject history =
       commitUndo(state, label(params, "Column Update"), [&]() {
-        writeColumnState(column, object, next);
-        if (!(columnState(column, object) == next))
-          throw Error("native_error", "The native column fields differ.");
-        return std::unique_ptr<LiveUndo>(new LiveColumnUpdateUndo(
-            sceneOf(state), sheet, column, current, next));
+        auto undo = std::make_unique<LiveColumnUpdateUndo>(
+            sceneOf(state), sheet, column, current, next);
+        changeOrRestore(state, *undo, [&]() {
+          writeColumnState(column, object, next);
+          if (!(columnState(column, object) == next))
+            throw Error("native_error", "The native column fields differ.");
+        });
+        return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   notifySheet(sceneOf(state), sheet, ColumnSignals);
   ScopeCheck::verifyAfter(state, scope);

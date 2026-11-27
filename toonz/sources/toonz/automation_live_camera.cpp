@@ -418,8 +418,10 @@ SheetOutcome applyUpdate(SceneState& state, const QJsonObject& params) {
   auto undo = std::make_unique<LiveCameraUndo>(sceneOf(state), sheet, camera);
   const QJsonObject history =
       commitUndo(state, label(params, "Update camera"), [&]() {
-        applyCameraUpdate(plan);
-        undo->captureAfter();
+        changeOrRestore(state, *undo, [&]() {
+          applyCameraUpdate(plan);
+          undo->captureAfter();
+        });
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   requirePlanned(camera->getName() == plan.name &&
@@ -476,8 +478,10 @@ SheetOutcome applySelect(SceneState& state, const QJsonObject& params) {
   auto undo = std::make_unique<LiveCameraRolesUndo>(sceneOf(state), sheet);
   const QJsonObject history =
       commitUndo(state, label(params, "Select camera"), [&]() {
-        applyCameraSelect(stage, plan);
-        undo->captureAfter();
+        changeOrRestore(state, *undo, [&]() {
+          applyCameraSelect(stage, plan);
+          undo->captureAfter();
+        });
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   const TStageObjectId id = plan.camera->getId();
@@ -504,10 +508,12 @@ SheetOutcome applyRemove(SceneState& state, const QJsonObject& params) {
   QJsonObject reset;
   const QJsonObject history =
       commitUndo(state, label(params, "Remove camera"), [&]() {
-        reset = withEditorContext(state, [&](const EditorContext&) {
-          renumbered = applyCameraRemove(stage, plan);
-          undo->captureAfter();
-          return undo->remap();
+        changeOrRestore(state, *undo, [&]() {
+          reset = withEditorContext(state, [&](const EditorContext&) {
+            renumbered = applyCameraRemove(stage, plan);
+            undo->captureAfter();
+            return undo->remap();
+          });
         });
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
