@@ -304,6 +304,7 @@ set(HEADERS
     automation_projects.h
     automation_activity.h
     automation_shutdown.h
+    automation_stderr_bound.h
     automation_scene_host.h
     automation_scene_shared.h
     automation_cells.h
@@ -549,6 +550,7 @@ set(SOURCES
     automation_media.cpp
     automation_runtime.cpp
     automation_shutdown.cpp
+    automation_stderr_bound.cpp
     automation_persistence.cpp
     automation_preflight.cpp
     automation_import.cpp
@@ -1701,6 +1703,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_media_cache_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_vector_opacity_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_png_alpha_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_stderr_bound_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_drawing_digest_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_bake_report_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_conversion_test.cpp)

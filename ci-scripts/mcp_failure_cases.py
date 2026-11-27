@@ -855,3 +855,25 @@ def finished_render_folder_is_swept_once_its_worker_is_gone(case: NativeAcceptan
     successor = _second_worker(case, "successor")
     case.assertEqual(successor.call("automation.list_documents", {})["result"]["documents"], [])
     case.assertEqual(list(case.workspace.glob("renders/job_*")), [])
+
+
+STDERR_LIMIT = 1024 * 1024
+STDERR_NOTICE = b"standard error passed 1048576 bytes; the rest is dropped"
+
+
+@acceptance_case(
+    worker_only="needs --test-render-fault stderr-flood, which the adapter never passes"
+)
+def a_worker_without_the_adapter_bounds_its_standard_error(case: NativeAcceptance) -> None:
+    """A worker that logs three times the limit writes at most that to its standard error, ends
+    it with one notice, keeps the first messages and still answers: the adapter bounds the same
+    output when it starts the worker, and nothing did when a harness or a person did."""
+    _fault_worker(case, "stderr-flood", "--test-render-fault", "stderr-flood")
+    case.assertEqual(call(case, case.worker, "automation.list_documents", {})["documents"], [])
+    log = case.directory / "stderr-flood.stderr.log"
+    written = log.read_bytes()
+    case.assertLess(len(written), STDERR_LIMIT + 8192, "the worker's standard error is unbounded")
+    case.assertEqual(written.count(STDERR_NOTICE), 1, "the cap did not end with one notice")
+    case.assertIn(b"stderr-flood 0 ", written)
+    case.assertGreater(len(written), STDERR_LIMIT // 2, "the cap passed far less than it allows")
+    case.assertNotIn(b"stderr-flood 3071 ", written)
