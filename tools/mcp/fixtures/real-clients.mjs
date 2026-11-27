@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { documentedClients, substituteText } from "#fixtures/readme-configs";
+import {
+  exampleArguments,
+  exampleCommand,
+  printedClients,
+  substituteText,
+} from "#fixtures/client-configs";
+import { setupLines } from "#mcp/doctor";
 
 const USAGE = `Usage: real-clients.mjs --executable ABSOLUTE_FILE [--claude FILE] [--codex FILE] [--call-tool]
 
-Starts the installed Claude Code and Codex against the README's configurations, in a
+Starts the installed Claude Code and Codex against the configurations \`doctor\` prints, in a
 throwaway home that never touches your own configuration, and confirms each one connects.
 A client is skipped when its binary is not named and is not on PATH.
 
@@ -68,11 +74,15 @@ async function throwawayHome() {
   return { root, paths, env };
 }
 
+function printed() {
+  return printedClients(setupLines(exampleCommand, exampleArguments, process.platform));
+}
+
 async function checkClaude(binary, home) {
   const project = join(home.root, "project");
   await mkdir(project);
   await mkdir(home.env.CLAUDE_CONFIG_DIR);
-  const { claude } = documentedClients(await readme());
+  const { claude } = printed();
   await writeFile(join(project, ".mcp.json"), substituteText(claude.text, home.paths));
   await writeFile(
     join(home.env.CLAUDE_CONFIG_DIR, "settings.json"),
@@ -86,10 +96,6 @@ async function checkClaude(binary, home) {
   });
   assert.match(listing, /groundzero: .*✔ Connected/u, `Claude Code did not connect:\n${listing}`);
   return "claude mcp list: groundzero connected (tool listing needs a model request; not run)";
-}
-
-async function readme() {
-  return readFile(new URL("../README.md", import.meta.url), "utf8");
 }
 
 function appServer(binary, env) {
@@ -123,7 +129,7 @@ function appServer(binary, env) {
 
 async function checkCodex(binary, home, callTool) {
   await mkdir(home.env.CODEX_HOME);
-  const { codex } = documentedClients(await readme());
+  const { codex } = printed();
   await writeFile(join(home.env.CODEX_HOME, "config.toml"), substituteText(codex.text, home.paths));
   const configured = JSON.parse(
     execFileSync(binary, ["mcp", "list", "--json"], { env: home.env, encoding: "utf8" }),
