@@ -52,6 +52,19 @@ struct Result {
 */
 TFARMAPI Result check(const QString& commandLine, const QString& installDir);
 
+//! Checks the controller a farm server is told to report to.
+/*!
+  The server hands the controller's host name and port to tcomposer as one
+  "-farm <port>@<host>" argument, and connects to the controller by address,
+  so what a peer sends with attachController is an argument of a program the
+  server runs and is checked like one. The host name is 1 to 253 letters,
+  digits, '.', '_' and '-', not starting with '.' or '-'; the address is an IPv4
+  address or such a name; the port is 1 to 65535. Returns why it refuses them,
+  or an empty string when they are accepted.
+*/
+TFARMAPI QString checkController(const QString& hostName,
+                                 const QString& address, int port);
+
 }  // namespace TFarmCommand
 
 #endif

@@ -67,6 +67,12 @@ bool isAddress(const QString& text) {
   return address.match(text).hasMatch();
 }
 
+bool isHostName(const QString& text) {
+  static const QRegularExpression name(
+      QRegularExpression::anchoredPattern("[A-Za-z0-9_][A-Za-z0-9._-]{0,252}"));
+  return name.match(text).hasMatch();
+}
+
 // A file argument must not be taken for an option by the program
 bool isPath(const QString& text) {
   return !text.isEmpty() && !text.startsWith('-');
@@ -275,6 +281,19 @@ Result check(const QString& commandLine, const QString& installDir) {
   result.program =
       QDir(installDir).filePath(QString(program->name) + cExecutableSuffix);
   return result;
+}
+
+QString checkController(const QString& hostName, const QString& address,
+                        int port) {
+  if (!isHostName(hostName))
+    return "the controller name " + shown(hostName) + " is not a host name";
+  if (!isAddress(address) && !isHostName(address))
+    return "the controller address " + shown(address) +
+           " is not an IPv4 address or a host name";
+  if (port < 1 || port > 65535)
+    return "the controller port " + QString::number(port) +
+           " is not between 1 and 65535";
+  return QString();
 }
 
 }  // namespace TFarmCommand

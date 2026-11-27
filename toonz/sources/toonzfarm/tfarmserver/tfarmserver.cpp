@@ -573,7 +573,16 @@ void FarmServer::queryHwInfo(HwInfo &hwInfo) {
 
 //------------------------------------------------------------------------------
 
+// The controller a peer names becomes the host of the "-farm" argument of the
+// renders this server runs, so it is checked as an argument is; one that is
+// refused is logged and the controller the server had stays.
 void FarmServer::attachController(const ControllerData &data) {
+  const QString reason = TFarmCommand::checkController(
+      data.m_hostName, data.m_ipAddress, data.m_port);
+  if (!reason.isEmpty()) {
+    m_userLog->error("Controller refused: " + printable(reason) + "\n\n");
+    return;
+  }
   setController(data);
 }
 
