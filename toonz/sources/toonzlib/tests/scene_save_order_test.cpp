@@ -9,12 +9,14 @@
 // the order back from the file.
 
 #include "toonz/fxdag.h"
+#include "toonz/levelset.h"
 #include "toonz/preferences.h"
 #include "toonz/tcolumnfx.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tproject.h"
 #include "toonz/txshcell.h"
+#include "toonz/txshchildlevel.h"
 #include "toonz/txshlevelcolumn.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txsheet.h"
@@ -80,6 +82,57 @@ QStringList captures(const QString &text, const QString &pattern) {
 
 QString idName(const QString &prefix, int number) {
   return QString("%1%2").arg(prefix).arg(number, 2, 10, QLatin1Char('0'));
+}
+
+// E31: the levels of a cast folder are written in the order the scene lists
+// them, whatever their addresses.
+void castFolderLevelsAreWrittenInLevelOrder(const QString &dir) {
+  ToonzScene scene;
+  TProjectManager::instance()->initializeScene(&scene);
+  TLevelSet *levelSet = scene.getLevelSet();
+
+  // The level with the highest address is inserted first
+  std::vector<TXshChildLevel *> levels;
+  for (int i = 0; i < 6; ++i)
+    levels.push_back(new TXshChildLevel(idName("sub", i).toStdWString()));
+  std::sort(levels.begin(), levels.end(),
+            std::greater<TXshChildLevel *>());
+  for (TXshChildLevel *level : levels) {
+    level->setScene(&scene);
+    require(levelSet->insertLevel(level), "cannot insert a level");
+  }
+
+  std::vector<TXshLevel *> listed;
+  levelSet->listLevels(listed, levelSet->getDefaultFolder());
+  require(int(listed.size()) == levelSet->getLevelCount(),
+          "the default folder lists " + std::to_string(listed.size()) +
+              " levels");
+  for (int i = 0; i < levelSet->getLevelCount(); ++i)
+    require(listed[i] == levelSet->getLevel(i),
+            "the folder lists its levels in another order than the scene");
+
+  const QString text = saveText(scene, dir, "cast.tnz");
+  const QString levelSetText = section(text, "levelSet");
+  const QString defined = section(levelSetText, "levels");
+  const QRegularExpression folder(
+      "<folder[^>]*type=['\"]default['\"][^>]*>(.*?)</folder>",
+      QRegularExpression::DotMatchesEverythingOption);
+  const QRegularExpressionMatch match = folder.match(levelSetText);
+  require(match.hasMatch(), "the saved cast has no default folder");
+  const QStringList expected =
+      captures(defined, "<childLevel id='(\\d+)'>");
+  const QStringList written =
+      captures(section(match.captured(1), "levels"),
+               "<childLevel id='(\\d+)'/>");
+  require(expected.size() == 6, "the scene lists " +
+                                    std::to_string(expected.size()) +
+                                    " levels, not 6");
+  require(sameList(written, expected),
+          "the default folder writes its levels in the order " +
+              written.join(' ').toStdString() + ", not " +
+              expected.join(' ').toStdString());
+  std::cout << "  cast folder: written in the order of the scene's levels"
+            << std::endl;
 }
 
 // E27 and E28: the effects of both sets are written column effects first, by
@@ -155,6 +208,7 @@ int main(int argc, char *argv[]) {
     TEnv::setStuffDir(TFilePath(stuff.toStdWString()));
     Preferences::instance()->setValue(compressSceneFiles, false);
     effectSetsAreWrittenInAFixedOrder(storage.path());
+    castFolderLevelsAreWrittenInLevelOrder(storage.path());
   } catch (const std::exception &error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     return 1;
