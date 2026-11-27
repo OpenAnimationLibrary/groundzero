@@ -801,9 +801,10 @@ void ToonzScene::save(TFilePath &fp, TXsheet *subxsh, bool saveSceneIcon) {
     restoreScene.m_committed = true;
     if (wasUntitled) deleteUntitledScene(oldScenePath.getParentDir());
     if (saveSceneIcon) clearUnrecognizedSceneData();
+    // update the last saved version: a sub-xsheet export does not save the
+    // open scene
+    setVersionNumber(l_currentVersion);
   }
-  // update the last saved version
-  setVersionNumber(l_currentVersion);
 }
 
 //-----------------------------------------------------------------------------

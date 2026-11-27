@@ -98,6 +98,26 @@ void sceneFailureAndRetry(const QDir &dir, bool untitled, bool child) {
   reopened.loadTnzFile(destination);
 }
 
+// W6X-1: exporting a sub-xsheet does not save the open scene, so it must not
+// record the current version as the open scene's saved version.
+void subXsheetExportKeepsSavedVersion(const QDir &dir) {
+  ToonzScene scene;
+  TProjectManager::instance()->initializeScene(&scene);
+  scene.setScenePath(pathOf(dir.filePath("version.tnz")));
+  const VersionNumber before(1, 2);
+  scene.setVersionNumber(before);
+
+  TFilePath exported = pathOf(dir.filePath("version-sub.tnz"));
+  scene.save(exported, scene.getTopXsheet(), false);
+  require(scene.getVersionNumber() == before,
+          "a sub-xsheet export changed the open scene's saved version");
+
+  TFilePath whole = pathOf(dir.filePath("version-whole.tnz"));
+  scene.save(whole, nullptr, false);
+  require(scene.getVersionNumber() != before,
+          "a scene save did not record the saved version");
+}
+
 void paletteFailureAndRetry(const QDir &dir, bool studio) {
   ToonzScene scene;
   TProjectManager::instance()->initializeScene(&scene);
@@ -383,6 +403,8 @@ int main(int argc, char **argv) {
         sceneFailureAndRetry(dir, untitled, child);
       }
     }
+    phase = "saved version after a sub-xsheet export";
+    subXsheetExportKeepsSavedVersion(dir);
     for (bool studio : {false, true}) {
       phase = QString("TLV palette save (studio=%1)").arg(studio);
       paletteFailureAndRetry(dir, studio);
