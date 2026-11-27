@@ -34,6 +34,13 @@ struct Limits {
   size_t recordBytes = 64 * 1024;
 };
 
+// Removes what must not reach a log file: values that follow a name such as token or
+// password, Authorization values, credentials inside URLs, private key blocks, API-key
+// shapes, e-mail addresses, the home folder of any user, and long hexadecimal or mixed-case
+// runs. Every record the writer saves has passed through it. The MCP adapter applies the same
+// rules to the text it relays and logs (tools/mcp/src/redact.ts).
+QString redactSecrets(const QString &text);
+
 class Writer final {
 public:
   explicit Writer(const Limits &limits = Limits());

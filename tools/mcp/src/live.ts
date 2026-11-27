@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess, ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { Diagnostics } from "#mcp/diagnostics";
 import { WorkerError, isObject } from "#mcp/errors";
 import {
   LIVE_PENDING_REQUESTS,
@@ -199,10 +200,15 @@ export class LiveConnection {
  *   options: Trusted executable and an existing-editor session-file path, or none to let the
  *     connector find the listening editor in the per-user discovery directory.
  *   instanceId: With discovery, the editor instance live.attach chose.
+ *   diagnostics: Where the connector's standard error goes, bounded and redacted.
  * Returns:
  *   An authenticated connection promise without starting or owning an editor process.
  */
-export function launchLive(options: LiveOptions, instanceId?: string): LiveConnection {
+export function launchLive(
+  options: LiveOptions,
+  instanceId?: string,
+  diagnostics: Diagnostics = Diagnostics.quiet(),
+): LiveConnection {
   const target =
     options.liveSession !== undefined
       ? [options.liveSession]
@@ -213,6 +219,6 @@ export function launchLive(options: LiveOptions, instanceId?: string): LiveConne
     shell: false,
   });
   requirePipes(child);
-  child.stderr.pipe(process.stderr, { end: false });
+  diagnostics.relay(child.stderr, "live-connector");
   return new LiveConnection(child);
 }

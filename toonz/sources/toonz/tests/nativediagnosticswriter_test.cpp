@@ -155,6 +155,42 @@ void run() {
   require(failing.status().state == State::Ready, "sink can reopen after runtime failure");
   failing.shutdown();
 
+  // Secrets and private places never reach the file, whatever was logged.
+  {
+    const QString redactingDirectory = temporary.path() + "/redaction";
+    Writer redacting;
+    redacting.enable(redactingDirectory); idle(redacting);
+    const QStringList planted = {
+        "GROUNDZERO_TOKEN=abc123secretvalue",
+        "live token " + QString("ab12cd34").repeated(8),
+        "farm secret: gzq-farm-secret-sentinel-4f9c2e71",
+        "key sk-ant-api03-GZQsentinelKEY0123456789abcd",
+        "aws AKIAIOSFODNN7EXAMPLE",
+        "mail gzq.sentinel@example.org",
+        "Authorization: Bearer abcdefghijklmnop",
+        "see https://ann:hunter2@example.org/x",
+        "{\"api_key\":\"abc123XYZ\"}",
+        "opened /Users/gzq-sentinel-home/a.tnz and C:\\Users\\Bob Smith\\a.tnz",
+        "blob " + QString("aB3").repeated(12),
+    };
+    for (const QString &line : planted) redacting.append(message(line));
+    redacting.append(message("an ordinary line about frame 12 of shot 3"));
+    idle(redacting);
+    const QByteArray saved = read(redactingDirectory + "/diagnostics.log");
+    for (const char *sentinel :
+         {"abc123secretvalue", "ab12cd34ab12cd34", "gzq-farm-secret-sentinel", "GZQsentinelKEY",
+          "AKIAIOSFODNN7EXAMPLE", "gzq.sentinel", "abcdefghijklmnop", "hunter2", "abc123XYZ",
+          "gzq-sentinel-home", "Bob Smith", "aB3aB3aB3"})
+      require(!saved.contains(sentinel), "a planted secret or private place reached the log");
+    require(saved.contains("an ordinary line about frame 12 of shot 3"),
+            "text that is no secret is kept");
+    require(saved.contains("[secret]") && saved.contains("[email]") && saved.contains("[home]"),
+            "redacted values are replaced by their kind");
+    require(redacting.status().written == quint64(planted.size() + 1),
+            "redaction keeps every record");
+    redacting.shutdown();
+  }
+
   Writer flooded(limits);
   flooded.enable(temporary.path() + "/flood"); idle(flooded);
   std::vector<std::thread> threads;

@@ -33,6 +33,12 @@ Cases (each is named in report.json with what it proved):
   bridge_disabled              the editor with the bridge (mcp folder) and without it start the
                                same way: the same files in the per-user folder, no live
                                automation session, no listening socket
+  diagnostic_bundle            doctor writes a diagnostic bundle only when given --bundle; the
+                               bundle's manifest lists every file with its size and SHA-256, the
+                               runtime report is the real worker's, the versions are the release
+                               record's, the adapter's logs are inside the per-user folder, and no
+                               secret planted in the environment and no private path is in a byte
+                               of it
 
 The bridge is off by default: the editor is started without live automation options and the
 installer registers nothing with Claude Code or Codex, which the cases check by the absence of
@@ -332,17 +338,24 @@ def stamp_next_release(archive: Path, scratch: Path) -> Path:
 # --- running the installed application -----------------------------------------------------
 
 
-def run_doctor(app: Path, home: Path) -> subprocess.CompletedProcess[str]:
+def run_doctor(
+    app: Path,
+    home: Path,
+    arguments: tuple[str, ...] = (),
+    extra_environment: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     """Run the installed adapter's doctor with the installed Node.js, as a person would.
 
     Args:
         app: The installed application.
         home: The temporary home folder.
+        arguments: What the person types after `doctor`.
+        extra_environment: Variables the person's shell has set besides the home folder's.
     """
-    command = [str(node_program(app)), str(adapter(app) / "dist" / "cli.js"), "doctor"]
+    command = [str(node_program(app)), str(adapter(app) / "dist" / "cli.js"), "doctor", *arguments]
     return subprocess.run(
         command,
-        env=environment(home),
+        env={**environment(home), **(extra_environment or {})},
         capture_output=True,
         text=True,
         timeout=300,
@@ -810,6 +823,72 @@ def case_bridge_disabled(context: Context) -> dict[str, Any]:
     return {"files_with_and_without_bridge": len(listings["with"])}
 
 
+# Planted in the person's environment; none may reach a byte of a diagnostic bundle.
+PLANTED_SECRETS = {
+    "GZQ_FARM_SECRET": "gzq-farm-secret-sentinel-4f9c2e71",
+    "GROUNDZERO_LIVE_TOKEN": "ab12cd34" * 8,
+    "ANTHROPIC_API_KEY": "sk-ant-api03-GZQsentinelKEY0123456789abcd",
+}
+
+
+def bundle_files(bundle: Path, manifest: dict[str, Any]) -> list[str]:
+    """Require the manifest to list every other file, with the size and digest it has.
+
+    Args:
+        bundle: The bundle folder.
+        manifest: The parsed manifest.json.
+
+    Returns:
+        The listed paths, sorted.
+    """
+    listed = sorted(entry["path"] for entry in manifest["files"])
+    present = files_below(bundle)
+    present.remove("manifest.json")
+    require(listed == present, f"the manifest lists {listed}, the bundle holds {present}")
+    for entry in manifest["files"]:
+        data = (bundle / entry["path"]).read_bytes()
+        require(len(data) == entry["bytes"], f"{entry['path']} is not the size the manifest says")
+        require(hashlib.sha256(data).hexdigest() == entry["sha256"], f"{entry['path']} digest")
+    return listed
+
+
+def case_diagnostic_bundle(context: Context) -> dict[str, Any]:
+    """Run doctor with and without --bundle on the installed application."""
+    person = new_person(context.work, "bundle", SPACE_FOLDER)
+    app = unpack(context.archive, person.parent)
+    before = snapshot(app)
+    plain = run_doctor(app, person.home, (), PLANTED_SECRETS)
+    require_doctor_passes(plain)
+    require("Bundle:" not in plain.stdout, "doctor wrote a bundle without being asked")
+    require(not list(person.home.rglob("manifest.json")), "a bundle appeared unasked")
+    bundle = person.home / "tmp" / "diagnostic-bundle"
+    asked = run_doctor(app, person.home, ("--bundle", str(bundle)), PLANTED_SECRETS)
+    require_doctor_passes(asked)
+    require(f"Bundle: {bundle}" in asked.stdout, f"doctor named no bundle:\n{asked.stdout[-2000:]}")
+    manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+    listed = bundle_files(bundle, manifest)
+    text = "\n".join((bundle / name).read_text(encoding="utf-8") for name in listed)
+    private = [*PLANTED_SECRETS.values(), str(person.home), str(context.work)]
+    leaked = [value for value in private if value in text]
+    require(not leaked, f"the bundle holds what must stay private: {leaked}")
+    runtime = json.loads((bundle / "runtime.json").read_text(encoding="utf-8"))
+    require(
+        "unavailable" not in runtime and {"worker", "platform", "graphics"} <= runtime.keys(),
+        f"runtime.json is not the worker's report: {sorted(runtime)}",
+    )
+    record = json.loads((adapter(app) / "release.json").read_text(encoding="utf-8"))
+    versions = json.loads((bundle / "versions.json").read_text(encoding="utf-8"))
+    for key in ("version", "build_digest"):
+        require(versions["release"][key] == record[key], f"versions.json disagrees on {key}")
+    require(any(name.startswith("logs/adapter/session-") for name in listed), "no adapter log")
+    stray = outside_user_locations(person.home)
+    require(not stray, f"files outside the per-user locations: {stray[:10]}")
+    changes = difference(before, snapshot(app))
+    require(not any(changes.values()), f"the application folder changed: {changes}")
+    remove(person.parent.parent)
+    return {"bundle_files": len(listed), "bundle_bytes": sum(e["bytes"] for e in manifest["files"])}
+
+
 CASES: tuple[tuple[str, Callable[[Context], dict[str, Any]]], ...] = (
     ("archive_verifies", case_archive_verifies),
     ("location_spaces", case_location_spaces),
@@ -819,6 +898,7 @@ CASES: tuple[tuple[str, Callable[[Context], dict[str, Any]]], ...] = (
     ("version_mismatch_refused", case_version_mismatch),
     ("uninstall_leaves_user_folder", case_uninstall),
     ("bridge_disabled", case_bridge_disabled),
+    ("diagnostic_bundle", case_diagnostic_bundle),
 )
 
 

@@ -68,6 +68,10 @@ void run() {
     TMessageViewer messages(nullptr), another(nullptr);
     messages.show(); another.show();
     QCoreApplication::processEvents();
+    const quint64 beforeSecret = service.status().written;
+    qWarning("secret-check token=abc123secretvalue mail gzq.sentinel@example.org %s",
+             "/Users/gzq-sentinel-home/x.tnz");
+    wait([&] { return service.status().written >= beforeSecret + 1; });
     const quint64 before = service.status().written;
     require(TMsgCore::instance()->send(DVGui::INFORMATION, "application-once"),
             "normal native message transport remains active");
@@ -92,6 +96,11 @@ void run() {
       require(text.count(QByteArray("] ") + marker + '\n') == 1,
               "each origin writes once independent of viewer count");
     }
+    for (const char *sentinel : {"abc123secretvalue", "gzq.sentinel", "gzq-sentinel-home"})
+      require(!savedText.contains(sentinel),
+              "a secret or private place in a Qt message reached the saved log");
+    require(savedText.contains("secret-check token=[secret] mail [email] [home]/x.tnz"),
+            "a Qt message is saved with its secrets replaced by their kind");
     const int afterDisable = handled;
     qWarning("off-warning");
     require(handled == afterDisable + 1, "disable restores the previous handler");

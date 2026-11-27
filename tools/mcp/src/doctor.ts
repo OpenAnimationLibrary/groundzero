@@ -5,6 +5,9 @@ import { once } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { newEvidence, splitBundleArguments, writeBundle } from "#mcp/bundle";
+import type { BundleRequest, Evidence } from "#mcp/bundle";
+import { KEPT_SESSIONS, SESSION_LOG_BYTES, logDirectory } from "#mcp/diagnostic-log";
 import { isObject } from "#mcp/errors";
 import { EXECUTABLE_VARIABLE, processEnvironment } from "#mcp/locate";
 import type { ApplicationSource, LaunchEnvironment } from "#mcp/locate";
@@ -284,6 +287,17 @@ function matchRelease(release: ReleaseCheck | undefined, capabilities: Json, rep
   report.ok("Match", "the application's build is the release this adapter was shipped with");
 }
 
+/** Ask the server what it can run, for the bundle; why it could not say is kept instead. */
+async function collectRuntime(session: StdioSession, evidence: Evidence): Promise<void> {
+  try {
+    evidence.runtime = await session.tool("runtime.inspect", {
+      probes: ["graphics", "media", "lipsync"],
+    });
+  } catch (error) {
+    evidence.runtimeProblem = message(error);
+  }
+}
+
 const STEP_FIXES: Record<string, string> = {
   Release:
     "\n        Fix: reinstall GroundZero from its archive, or point --executable at the " +
@@ -308,7 +322,7 @@ async function serverCheck(
   env: Record<string, string | undefined>,
   options: DetachedOptions,
   report: Report,
-  release: ReleaseCheck | undefined,
+  evidence: Evidence,
 ): Promise<boolean> {
   const session = new StdioSession(command[0], command[1], env);
   let step = "Server";
@@ -333,13 +347,16 @@ async function serverCheck(
       `native protocol ${String(capabilities["protocol_version"])}, ` +
         `${String(capabilities["tool_count"])} tools in all toolsets`,
     );
+    if (isObject(capabilities["worker"])) evidence.worker = capabilities["worker"];
     step = "Release";
-    matchRelease(release, capabilities, report);
+    matchRelease(evidence.release, capabilities, report);
     step = "Render";
     await renderCheck(session, options.workspace, report);
   } catch (error) {
     report.fail(step, message(error) + serverSaid(session.diagnostics()) + STEP_FIXES[step]);
   } finally {
+    if (evidence.bundling && step !== "Server") await collectRuntime(session, evidence);
+    evidence.serverStderr = session.diagnostics();
     await session.close();
   }
   return step !== "Server";
@@ -414,19 +431,29 @@ function printLines(lines: SetupLines, print: Print): void {
   for (const line of lines.codexToml.split("\n")) print(`  ${line}`);
 }
 
-/** Check the setup a client would start and print the lines that add it to each client.
- *
- * Args:
- *   args: The launch arguments to check, the same ones the client will be given.
- *   print: Receives each output line.
- *   environment: The environment, platform, home folder and adapter location to resolve with.
- * Returns:
- *   The process exit code: 0 when every check passed, 1 otherwise. Every failure names its fix.
- */
-export async function runDoctor(
+/** Say where the adapter keeps its logs and how a person collects them. */
+function describeLogs(environment: LaunchEnvironment, report: Report): void {
+  let directory: string;
+  try {
+    directory = logDirectory(environment);
+  } catch (error) {
+    report.note("Logs", `the adapter keeps no log: ${message(error)}`);
+    return;
+  }
+  const kib = (SESSION_LOG_BYTES * 2) / 1024;
+  report.note(
+    "Logs",
+    `${directory} keeps the last ${KEPT_SESSIONS} sessions, at most ${kib} KiB each, and ` +
+      "nothing leaves this computer. To collect them for a bug report run doctor again " +
+      "with --bundle NEW_FOLDER",
+  );
+}
+
+async function checkSetup(
   args: string[],
   print: Print,
-  environment: LaunchEnvironment = processEnvironment(),
+  environment: LaunchEnvironment,
+  evidence: Evidence,
 ): Promise<number> {
   const report = new Report(print);
   print("GroundZero MCP doctor");
@@ -438,6 +465,7 @@ export async function runDoctor(
     report.fail("Setup", message(error));
     return 1;
   }
+  evidence.launch = launch;
   const { options, workspace, application } = launch;
   if (workspace === undefined || "liveSession" in options) {
     report.fail("Setup", "doctor checks detached sessions. Fix: leave out --live-session.");
@@ -445,6 +473,7 @@ export async function runDoctor(
   }
   report.ok("Application", `${application.executable} (${SOURCES[application.source]})`);
   reportGrants(options, workspace, report);
+  describeLogs(environment, report);
   const clientArgs = clientArguments(args, launch, environment);
   const env = { ...environment.env };
   delete env[EXECUTABLE_VARIABLE];
@@ -455,8 +484,68 @@ export async function runDoctor(
     report.fail("Release", message(error));
     return 1;
   }
+  if (release !== undefined) evidence.release = release;
   describeRelease(release, report);
-  const started = await serverCheck([process.execPath, clientArgs], env, options, report, release);
+  const command: [string, string[]] = [process.execPath, clientArgs];
+  const started = await serverCheck(command, env, options, report, evidence);
   if (started) printLines(setupLines(process.execPath, clientArgs, environment.platform), print);
   return summary(report, print);
+}
+
+/** Write the bundle that was asked for and say what it holds; false when it could not be made. */
+async function exportBundle(
+  request: BundleRequest,
+  evidence: Evidence,
+  environment: LaunchEnvironment,
+  print: Print,
+): Promise<boolean> {
+  print("");
+  try {
+    const manifest = await writeBundle(request, evidence, environment);
+    print(`Bundle: ${request.directory} (${manifest.files.length} files, listed in manifest.json)`);
+    print("  It holds no scene, project or workspace files and no environment values, and");
+    print("  nothing was sent anywhere. Read it, then zip the folder and share it yourself.");
+    return true;
+  } catch (error) {
+    new Report(print).fail("Bundle", message(error));
+    return false;
+  }
+}
+
+/** Check the setup a client would start and print the lines that add it to each client.
+ *
+ * With `--bundle FOLDER` it also writes a diagnostic bundle there, whatever the checks found:
+ * the report, the versions, what the worker can run, the launch settings and the bounded logs,
+ * all redacted, with a manifest that lists them. Nothing else ever writes one.
+ *
+ * Args:
+ *   args: The launch arguments to check, the same ones the client will be given, and
+ *     optionally `--bundle FOLDER` and `--editor-logs EDITOR_LOG_FOLDER`.
+ *   print: Receives each output line.
+ *   environment: The environment, platform, home folder and adapter location to resolve with.
+ * Returns:
+ *   The process exit code: 0 when every check passed and any bundle was written, 1 otherwise.
+ *   Every failure names its fix.
+ */
+export async function runDoctor(
+  args: string[],
+  print: Print,
+  environment: LaunchEnvironment = processEnvironment(),
+): Promise<number> {
+  let split: ReturnType<typeof splitBundleArguments>;
+  try {
+    split = splitBundleArguments(args);
+  } catch (error) {
+    print("GroundZero MCP doctor");
+    new Report(print).fail("Setup", message(error));
+    return 1;
+  }
+  const evidence = newEvidence(split.launch, split.request !== undefined);
+  const record: Print = (line) => {
+    evidence.report.push(line);
+    print(line);
+  };
+  const code = await checkSetup(split.launch, record, environment, evidence);
+  if (split.request === undefined) return code;
+  return (await exportBundle(split.request, evidence, environment, print)) ? code : 1;
 }

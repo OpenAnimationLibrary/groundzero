@@ -3,6 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { Diagnostics } from "#mcp/diagnostics";
 import { WorkerError, isObject } from "#mcp/errors";
 import type { LossCause, WorkerLoss } from "#mcp/jobs-ledger";
 import type { WorkerOptions } from "#mcp/options";
@@ -63,11 +64,13 @@ export class WorkerConnection {
    *   child: The process this adapter started.
    *   timeoutMs: Upper bound for one native response.
    *   supervised: Whether the child is the POSIX helper supervisor.
+   *   diagnostics: Where the worker's exit and loss are recorded; nowhere when absent.
    */
   constructor(
     child: ChildProcess,
     private readonly timeoutMs = 120_000,
     private readonly supervised = false,
+    private readonly diagnostics?: Diagnostics,
   ) {
     requirePipes(child);
     this.child = child;
@@ -87,6 +90,7 @@ export class WorkerConnection {
     child.on("close", (code, signal) => {
       this.exitCode = code;
       this.exitSignal = signal;
+      this.diagnostics?.event("worker.exit", { code, signal });
       this.fail(
         this.nativeExit ?? `Worker exited (code ${String(code)}, signal ${String(signal)})`,
         "worker_exit",
@@ -149,11 +153,13 @@ export class WorkerConnection {
   private fail(message: string, cause: LossCause = "protocol_failure", graceful = false): void {
     if (this.failure) return;
     this.lossCause = cause;
+    const operations = this.pendingOperations();
     this.failure = new WorkerError("WORKER_UNAVAILABLE", message, {
       outcome_unknown: this.pending.size > 0,
-      pending_operations: this.pendingOperations(),
+      pending_operations: operations,
       recovery: LOST_RECOVERY,
     });
+    this.recordLoss(message, cause, operations.length);
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timeout);
       pending.reject(this.failure);
@@ -168,6 +174,13 @@ export class WorkerConnection {
     this.child.stdin.end();
     this.shutdownTimer = setTimeout(() => this.stop(), CLOSE_GRACE_MS);
     this.shutdownTimer.unref();
+  }
+
+  // A closed connection is an event; any other loss is a failure the failure record keeps.
+  private recordLoss(message: string, cause: LossCause, writes: number): void {
+    const fields = { cause, message, pending_requests: this.pending.size, pending_writes: writes };
+    if (cause === "client_disconnect") this.diagnostics?.event("worker.closed", fields);
+    else this.diagnostics?.failure("worker.lost", fields);
   }
 
   // The writes sent and not answered, which a later session settles by operation_id.
@@ -297,10 +310,15 @@ function outputRootArguments(options: WorkerOptions): string[] {
  *
  * Args:
  *   options: Validated executable and canonical workspace and input directories.
+ *   diagnostics: Where the worker's standard error and loss go; its standard error is bounded
+ *     and redacted either way.
  * Returns:
  *   A private connection owned by the caller until close.
  */
-export function launchWorker(options: WorkerOptions): WorkerConnection {
+export function launchWorker(
+  options: WorkerOptions,
+  diagnostics: Diagnostics = Diagnostics.quiet(),
+): WorkerConnection {
   const args = workerArguments(options);
   const supervised = process.platform !== "win32";
   const command = supervised ? process.execPath : options.executable;
@@ -315,6 +333,7 @@ export function launchWorker(options: WorkerOptions): WorkerConnection {
     shell: false,
   });
   requirePipes(child);
-  child.stderr.pipe(process.stderr, { end: false });
-  return new WorkerConnection(child, 120_000, supervised);
+  diagnostics.relay(child.stderr, "worker");
+  diagnostics.event("worker.launch", { supervised });
+  return new WorkerConnection(child, 120_000, supervised, diagnostics);
 }
