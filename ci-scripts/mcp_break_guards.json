@@ -11258,5 +11258,65 @@
     "pattern": "test_mcp_corpus.py"
    }
   ]
+ },
+ {
+  "id": "journal-start-reads-everything",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "  if (format.isEmpty()) loadCheckpoint();",
+  "replace": "  if (false) loadCheckpoint();",
+  "why": "A worker starts from the journal's checkpoint and reads only what was appended after it, so its start does not grow with the journal (W7CL-67).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "start_reads_the_journal_after_its_checkpoint"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "journal-compacts-within-the-margin",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "  return count > limit + std::max<qint64>(1, limit / 16);",
+  "replace": "  return count > limit;",
+  "why": "At its receipt limit the journal compacts once a sixteenth past the limit, not after every write, so no request waits behind a segment rewrite each second (W7CL-68).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "calls_at_the_receipt_limit_stay_within_budget"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "journal-compacts-the-oldest-segment-only",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "      if (first <= segment.lastSeq && last >= segment.firstSeq) return &segment;",
+  "replace": "      return &segment;",
+  "why": "Compaction rewrites the sealed segments that hold planned lines, found from each record's sequence range; the oldest segment alone leaves later ones beyond the limits.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   }
+  ]
  }
 ]
