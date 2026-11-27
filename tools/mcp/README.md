@@ -226,7 +226,7 @@ terminal, or run `doctor` with the same options, to see it directly.
 | `is a drive root, your home folder or a folder that contains it` | `--folder` or `--workspace` names the home folder or a parent of it. Name the project folder itself. |
 | `Cannot use the default workspace` | The default workspace could not be created, or something other than a plain directory is in its place. The message names the path; fix it or pass `--folder`. |
 | `WORKER_UNAVAILABLE: Native worker exited` | The application starts but is not the Groundzero binary. The adapter reports this when the worker is first needed, such as when the client lists tools, not at startup. |
-| `INCOMPATIBLE_WORKER` | The binary and the adapter are not from the same build. |
+| `INCOMPATIBLE_WORKER` | The application and the adapter are not from the same release. An installed adapter carries `mcp/release.json`, the version and build digest of the application it was packaged with, and refuses a worker or editor that reports another; the message names both builds and both paths. Reinstall GroundZero from its archive, or point `--executable` at the application this adapter came with. A source checkout has no `release.json` and is checked by native protocol only. A `release.json` that is damaged is refused the same way. |
 
 Any other MCP client that can start a stdio server takes the same command and
 arguments; only the file format differs.
@@ -627,7 +627,11 @@ executable. A worker that does not answer in time fails the call with a message 
 says the handshake timed out and after how many milliseconds.
 
 The adapter requires native automation protocol version 6. An older or newer
-worker is refused with `INCOMPATIBLE_WORKER`.
+worker is refused with `INCOMPATIBLE_WORKER`. When `mcp/release.json` sits beside
+`dist/` (an installed adapter), the adapter also compares its `version` and
+`build_digest` with the build identity the worker, or the editor at `--live-session` and
+`--live-discover`, reports, and refuses a different one with `INCOMPATIBLE_WORKER`;
+`doctor` prints the release and whether it matches.
 
 Ask the MCP host to list tools to see the capabilities of that binary. Tool input
 schemas describe their exact arguments and bounds. Frames start at zero. Native

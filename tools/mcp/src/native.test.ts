@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import {
   copyFile,
+  cp,
   lstat,
   mkdir,
   mkdtemp,
@@ -12,6 +13,7 @@ import {
   readdir,
   realpath,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -886,12 +888,16 @@ async function cleanHome(): Promise<{ home: string; env: Record<string, string> 
   return { home, env };
 }
 
-async function quickClient(env: Record<string, string>, args: string[] = []): Promise<Client> {
+async function quickClient(
+  env: Record<string, string>,
+  args: string[] = [],
+  cli = adapterCli,
+): Promise<Client> {
   const client = new Client({ name: "groundzero-quickstart-test", version: "1.0.0" });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: [adapterCli, ...args],
+      args: [cli, ...args],
       env,
       stderr: "inherit",
     }),
@@ -1045,6 +1051,81 @@ test("doctor checks a clean home and prints the line for each client", async () 
     await rm(home, { recursive: true, force: true });
   }
 }, 120_000);
+
+interface ReportedRelease {
+  version: string;
+  build_digest: string;
+}
+
+/** An adapter laid out as an installed one is, `<root>/mcp/{dist,package.json,node_modules}`,
+ * in a folder with a space and Unicode, with the release record the package step writes. */
+async function packagedAdapter(root: string, build: ReportedRelease): Promise<string> {
+  const mcp = join(root, "Ünï GroundZero", "mcp");
+  const source = fileURLToPath(new URL("..", import.meta.url));
+  await mkdir(mcp, { recursive: true });
+  await cp(join(source, "dist"), join(mcp, "dist"), { recursive: true });
+  await copyFile(join(source, "package.json"), join(mcp, "package.json"));
+  await symlink(await realpath(join(source, "node_modules")), join(mcp, "node_modules"));
+  const record = { schema: 1, ...build, protocol_version: 6, adapter_version: "0.1.0" };
+  await writeFile(join(mcp, "release.json"), JSON.stringify(record));
+  return join(mcp, "dist", "cli.js");
+}
+
+async function doctorOutput(cli: string, env: Record<string, string>) {
+  const child = spawn(process.execPath, [cli, "doctor"], { env });
+  let stdout = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+  child.stderr.pipe(process.stderr);
+  const [code] = (await once(child, "close")) as [number | null];
+  return { code, stdout };
+}
+
+test("an installed adapter refuses an application of another release and runs its own", async () => {
+  const { home, env } = await cleanHome();
+  const root = await realpath(await mkdtemp(join(tmpdir(), "gz-installed-")));
+  try {
+    const probe = await quickClient(env);
+    const capabilities = await call(probe, "automation.capabilities", { limit: 1 });
+    await probe.close();
+    const worker = capabilities["worker"];
+    const build = isObject(worker) ? worker["build"] : undefined;
+    if (!isObject(build)) throw new Error("automation.capabilities carries no worker.build");
+    const real = { version: String(build["version"]), build_digest: String(build["build_digest"]) };
+
+    const other = { version: `${real.version}-other`, build_digest: "d".repeat(64) };
+    const stale = await packagedAdapter(join(root, "stale"), other);
+    const refused = await quickClient(env, [], stale);
+    const expected = [
+      env["GROUNDZERO_EXECUTABLE"] ?? "",
+      stale,
+      join(stale, "..", "..", "release.json"),
+      real.build_digest,
+      other.build_digest,
+      `version ${real.version}`,
+      `version ${other.version}`,
+    ];
+    const error: unknown = await refused.listTools().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ data: { code: "INCOMPATIBLE_WORKER" } });
+    for (const text of expected) expect((error as Error).message).toContain(text);
+    await refused.close();
+    const failing = await doctorOutput(stale, env);
+    expect(failing.code, failing.stdout).toBe(1);
+    expect(failing.stdout).toContain("INCOMPATIBLE_WORKER");
+    expect(failing.stdout).toContain(other.build_digest);
+
+    const matching = await packagedAdapter(join(root, "current"), real);
+    const accepted = await quickClient(env, [], matching);
+    expect((await accepted.listTools()).tools.length).toBeGreaterThan(0);
+    await accepted.close();
+    const passing = await doctorOutput(matching, env);
+    expect(passing.code, passing.stdout).toBe(0);
+    expect(passing.stdout).toContain(`ok    Release      GroundZero ${real.version}, build digest`);
+    expect(passing.stdout).toContain("ok    Match");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  }
+}, 240_000);
 
 /** Ceilings of the listing a session gets with no options: small enough for any client's
  * context. Raise them only together with the quick-start contract. */

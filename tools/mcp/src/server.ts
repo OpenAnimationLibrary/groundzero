@@ -21,6 +21,8 @@ import { briefListing } from "#mcp/listing";
 import { validLiveCatalog } from "#mcp/live-protocol";
 import type { LiveHello } from "#mcp/live-protocol";
 import { liveToolsetState } from "#mcp/live-toolsets";
+import { requireRelease } from "#mcp/release";
+import type { ReleaseReader, ReportedBuild } from "#mcp/release";
 import { ToolsetState, parseToolsets, toolsetDeclaration } from "#mcp/toolsets";
 
 export interface NativeApi {
@@ -28,6 +30,9 @@ export interface NativeApi {
   close: () => void;
   /** How the worker was lost, once it was. */
   loss?: () => WorkerLoss | undefined;
+  /** The release record this adapter was packaged with, read when the native side is first
+   * used; it yields undefined for a source checkout, which has none. */
+  releaseCheck?: ReleaseReader;
 }
 
 interface NativeTool extends Tool {
@@ -83,9 +88,29 @@ async function discover(
   if (!isObject(first) || first["protocol_version"] !== 6) {
     throw new WorkerError("INCOMPATIBLE_WORKER", "Expected native automation protocol version 6");
   }
+  const check = await worker.releaseCheck?.();
+  if (check !== undefined) requireRelease(check, workerBuild(first), 6);
   const entries = await catalogPages(worker, first);
   const tools = (await catalog(entries, true)).map(describing);
   return new ToolsetState(parseToolsets(first["toolsets"], tools), tools, requested, domains);
+}
+
+/** The build identity the worker reports, which a packaged adapter compares with its release. */
+function workerBuild(capabilities: Record<string, unknown>): ReportedBuild {
+  const worker = capabilities["worker"];
+  const build = isObject(worker) ? worker["build"] : undefined;
+  if (
+    !isObject(build) ||
+    typeof build["version"] !== "string" ||
+    typeof build["build_digest"] !== "string"
+  ) {
+    throw new WorkerError(
+      "INCOMPATIBLE_WORKER",
+      "The native worker did not report its build, so it cannot be matched with this adapter's " +
+        "release. Fix: reinstall GroundZero from its archive.",
+    );
+  }
+  return { version: build["version"], build_digest: build["build_digest"] };
 }
 
 /** Read every page of the native tool descriptors, which come a page at a time. */
@@ -210,6 +235,7 @@ export async function createLiveServer(
   strict = false,
   toolsets: string[] = ["all"],
 ): Promise<Server> {
+  requireRelease(await connection.releaseCheck?.(), hello.build);
   const tools = await catalog(hello.tools, false);
   if (!validLiveCatalog(tools.map((tool) => tool.name))) {
     throw new WorkerError("INVALID_CATALOG", "Expected a known live editor catalog");
@@ -264,6 +290,7 @@ class DiscoverSession implements NativeApi {
     private readonly launch: (instanceId?: string) => LiveConnectionLike,
     private readonly changed: () => Promise<void>,
     private readonly toolsets: string[],
+    private readonly readRelease?: ReleaseReader,
   ) {
     this.catalog = liveCatalog([UNATTACHED_STATUS, ATTACH_TOOL], toolsets);
   }
@@ -278,11 +305,7 @@ class DiscoverSession implements NativeApi {
       if (error instanceof WorkerError && instanceId === undefined) this.refusal = error;
       throw error;
     }
-    const tools = await catalog(hello.tools, false);
-    if (!validLiveCatalog(tools.map((tool) => tool.name))) {
-      next.close();
-      throw new WorkerError("INVALID_CATALOG", "Expected a known live editor catalog");
-    }
+    const tools = await this.checked(next, hello);
     this.connection?.close();
     this.connection = next;
     this.refusal = undefined;
@@ -294,6 +317,21 @@ class DiscoverSession implements NativeApi {
       protocol: hello.protocol,
       build: hello.build,
     };
+  }
+
+  /** The editor's catalog, once its build matches this adapter's release; else it is closed. */
+  private async checked(next: LiveConnectionLike, hello: LiveHello): Promise<Tool[]> {
+    try {
+      requireRelease(await this.readRelease?.(), hello.build);
+      const tools = await catalog(hello.tools, false);
+      if (!validLiveCatalog(tools.map((tool) => tool.name))) {
+        throw new WorkerError("INVALID_CATALOG", "Expected a known live editor catalog");
+      }
+      return tools;
+    } catch (error) {
+      next.close();
+      throw error;
+    }
   }
 
   async request(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
@@ -330,6 +368,8 @@ export interface LiveConnectionLike {
  *   launch: Starts the native connector, for one chosen instance or to find the only one.
  *   strict: Refuse results outside their output schema (tests).
  *   toolsets: Toolsets listed besides core; "all" lists every live tool.
+ *   releaseCheck: Reads the release record of a packaged adapter; an editor whose build is not
+ *     that release is refused at attach.
  * Returns:
  *   An MCP server that announces its new catalog after each attach.
  */
@@ -337,12 +377,13 @@ export async function createDiscoverServer(
   launch: (instanceId?: string) => LiveConnectionLike,
   strict = false,
   toolsets: string[] = ["all"],
+  releaseCheck?: ReleaseReader,
 ): Promise<Server> {
   let server: Server | undefined;
   const changed = async () => {
     await server?.sendToolListChanged().catch(() => undefined);
   };
-  const session = new DiscoverSession(launch, changed, toolsets);
+  const session = new DiscoverSession(launch, changed, toolsets, releaseCheck);
   try {
     await session.attach();
   } catch (error) {

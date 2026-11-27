@@ -2,9 +2,12 @@
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { runDoctor } from "#mcp/doctor";
 import { WorkerError } from "#mcp/errors";
+import { processEnvironment } from "#mcp/locate";
 import { parseOptions } from "#mcp/options";
 import type { DetachedOptions, WorkerOptions } from "#mcp/options";
 import { launchLive } from "#mcp/live";
+import { releaseReader } from "#mcp/release";
+import type { ReleaseReader } from "#mcp/release";
 import { createDiscoverServer, createLiveServer, createServer } from "#mcp/server";
 import type { NativeApi } from "#mcp/server";
 import { guardedStdioTransport } from "#mcp/stdio-guard";
@@ -12,7 +15,7 @@ import { launchWorker } from "#mcp/worker";
 import type { WorkerConnection } from "#mcp/worker";
 
 /** A worker launched by its first request, so a session that never needs one starts none. */
-function deferredWorker(options: WorkerOptions): NativeApi {
+function deferredWorker(options: WorkerOptions, releaseCheck: ReleaseReader): NativeApi {
   let worker: WorkerConnection | undefined;
   let closed = false;
   return {
@@ -28,6 +31,7 @@ function deferredWorker(options: WorkerOptions): NativeApi {
       worker?.close();
     },
     loss: () => worker?.loss(),
+    releaseCheck,
   };
 }
 
@@ -55,6 +59,7 @@ async function main(): Promise<void> {
   }
   const options = await parseOptions(args);
   terminalHint();
+  const releaseCheck = releaseReader(processEnvironment().adapterFile, options.executable);
   const workers = new Set<NativeApi>();
   const closeWorkers = () => {
     for (const worker of workers) worker.close();
@@ -67,11 +72,12 @@ async function main(): Promise<void> {
           (instanceId) => launchLive(options, instanceId),
           options.strictResults,
           options.toolsets,
+          releaseCheck,
         );
         return discovered;
       }
       const live = "liveSession" in options ? launchLive(options) : undefined;
-      const worker = live ?? deferredWorker(options as DetachedOptions);
+      const worker = live ?? deferredWorker(options as DetachedOptions, releaseCheck);
       workers.add(worker);
       const close = () => {
         worker.close();
@@ -81,6 +87,7 @@ async function main(): Promise<void> {
         const api = {
           request: worker.request.bind(worker),
           close,
+          releaseCheck,
           ...("loss" in worker ? { loss: () => worker.loss?.() } : {}),
         };
         if (live) {

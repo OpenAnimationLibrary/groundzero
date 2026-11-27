@@ -10,6 +10,8 @@ import { EXECUTABLE_VARIABLE, processEnvironment } from "#mcp/locate";
 import type { ApplicationSource, LaunchEnvironment } from "#mcp/locate";
 import { resolveLaunch } from "#mcp/options";
 import type { DetachedOptions, ResolvedLaunch, WorkspaceOrigin } from "#mcp/options";
+import { RELEASE_FILE, releaseReader, requireRelease } from "#mcp/release";
+import type { ReleaseCheck } from "#mcp/release";
 
 /** The name both clients register the server under. */
 export const SERVER_NAME = "groundzero";
@@ -253,10 +255,43 @@ async function renderCheck(session: StdioSession, workspace: string, report: Rep
   });
 }
 
+/** What a packaged adapter's release record says, and that the running worker is that release. */
+function describeRelease(release: ReleaseCheck | undefined, report: Report): void {
+  if (release === undefined) {
+    report.note(
+      "Release",
+      `no ${RELEASE_FILE} beside dist/: a source checkout, so only the native protocol is checked`,
+    );
+    return;
+  }
+  const { version, buildDigest, adapterVersion } = release.release;
+  report.ok(
+    "Release",
+    `GroundZero ${version}, build digest ${buildDigest}, adapter ${adapterVersion} ` +
+      `(${release.releaseFile})`,
+  );
+}
+
+function matchRelease(release: ReleaseCheck | undefined, capabilities: Json, report: Report) {
+  if (release === undefined) return;
+  const worker = isObject(capabilities["worker"]) ? capabilities["worker"] : {};
+  const build = isObject(worker["build"]) ? worker["build"] : {};
+  requireRelease(
+    release,
+    { version: String(build["version"]), build_digest: String(build["build_digest"]) },
+    Number(capabilities["protocol_version"]),
+  );
+  report.ok("Match", "the application's build is the release this adapter was shipped with");
+}
+
 const STEP_FIXES: Record<string, string> = {
+  Release:
+    "\n        Fix: reinstall GroundZero from its archive, or point --executable at the " +
+    "application this adapter came with.",
   Server:
     "\n        Fix: INCOMPATIBLE_WORKER means the application and this adapter come from " +
-    "different builds; install them together. Otherwise the server's message above names it.",
+    "different releases; reinstall GroundZero from its archive, or point --executable at the " +
+    "application this adapter came with. Otherwise the server's message above names it.",
   Worker: "\n        Fix: the worker started but did not answer; reinstall GroundZero.",
   Render:
     "\n        Fix: the server works but could not render; the message above says why. " +
@@ -273,6 +308,7 @@ async function serverCheck(
   env: Record<string, string | undefined>,
   options: DetachedOptions,
   report: Report,
+  release: ReleaseCheck | undefined,
 ): Promise<boolean> {
   const session = new StdioSession(command[0], command[1], env);
   let step = "Server";
@@ -297,6 +333,8 @@ async function serverCheck(
       `native protocol ${String(capabilities["protocol_version"])}, ` +
         `${String(capabilities["tool_count"])} tools in all toolsets`,
     );
+    step = "Release";
+    matchRelease(release, capabilities, report);
     step = "Render";
     await renderCheck(session, options.workspace, report);
   } catch (error) {
@@ -410,7 +448,15 @@ export async function runDoctor(
   const clientArgs = clientArguments(args, launch, environment);
   const env = { ...environment.env };
   delete env[EXECUTABLE_VARIABLE];
-  const started = await serverCheck([process.execPath, clientArgs], env, options, report);
+  let release: ReleaseCheck | undefined;
+  try {
+    release = await releaseReader(environment.adapterFile, application.executable)();
+  } catch (error) {
+    report.fail("Release", message(error));
+    return 1;
+  }
+  describeRelease(release, report);
+  const started = await serverCheck([process.execPath, clientArgs], env, options, report, release);
   if (started) printLines(setupLines(process.execPath, clientArgs, environment.platform), print);
   return summary(report, print);
 }

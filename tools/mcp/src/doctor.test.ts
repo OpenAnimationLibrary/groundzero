@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,6 +104,7 @@ posix("a server that lists tools gets its lines even when a later check fails", 
   expect(text).toContain(`ok    Workspace    ${folder} (named by --folder)`);
   expect(text).toMatch(/ok {4}Server {7}started; \d+ tools listed/u);
   expect(text).toContain("FAIL  Worker");
+  expect(text).toMatch(/note {2}Release {6}no release\.json beside dist\/: a source checkout/u);
   const lines = setupLines(
     process.execPath,
     [cli, "--executable", executable, "--folder", folder],
@@ -113,4 +114,25 @@ posix("a server that lists tools gets its lines even when a later check fails", 
   expect(text).toContain(`  ${lines.codex}\n`);
   expect(text).toContain(lines.codexToml.replaceAll("\n", "\n  "));
   expect(text).toContain("1 check(s) failed. Fix them and run doctor again.");
+});
+
+posix("a damaged release record stops the check before the server starts", async () => {
+  const path = await home();
+  const { directory, executable } = await fixture.fakeNativeExecutable();
+  scratch.push(directory);
+  const mcp = join(path, "GroundZero Ünï", "mcp");
+  await mkdir(join(mcp, "dist"), { recursive: true });
+  await writeFile(join(mcp, "release.json"), '{"schema": 2}');
+  const machine = {
+    env: { ...process.env, GROUNDZERO_EXECUTABLE: executable },
+    platform: process.platform,
+    home: path,
+    adapterFile: join(mcp, "dist", "cli.js"),
+  };
+  const { code, text } = await doctor([], machine);
+  expect(code).toBe(1);
+  expect(text).toContain("FAIL  Release");
+  expect(text).toContain(`${join(mcp, "release.json")} is not a valid GroundZero release record`);
+  expect(text).toContain("Fix: reinstall GroundZero from its archive");
+  expect(text).not.toContain("claude mcp add");
 });
