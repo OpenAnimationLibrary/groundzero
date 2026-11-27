@@ -51,7 +51,6 @@ public:
   void setSecret(const QByteArray &secret);
 
   void run();
-  int shutdown();
 
   //! Called, once per authenticated request, with the request. The
   //! implementation answers with sendReply().
