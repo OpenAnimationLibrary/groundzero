@@ -11378,5 +11378,69 @@
     ]
    }
   ]
+ },
+ {
+  "id": "teardown-clears-cache-under-render",
+  "file": "toonz/sources/toonz/automation.cpp",
+  "native": true,
+  "find": "  closeSceneHosts(context);\n  if (!settled) return false;\n",
+  "replace": "  closeSceneHosts(context);\n",
+  "why": "A job that did not end within its shutdown budget may still have a render thread computing a tile whose raster lives in the image cache; the teardown keeps the cache and ends the process without destructors (the Bloom SIGSEGV of the 843567efb full run).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "end_of_input_while_a_render_thread_holds_a_tile_ends_cleanly"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "first-event-pass-after-input",
+  "file": "toonz/sources/toonz/automation.cpp",
+  "native": true,
+  "find": "  completeFirstEventPass();\n  reader.start();\n",
+  "replace": "  reader.start();\n",
+  "why": "One-time work start-up queues for the application thread runs before input is read; after the input has ended it ran out the shutdown deadline (exit 3 in 15 cases of the 843567efb full run).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "end_of_input_at_start_leaves_queued_work_to_start_up"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "handle-lookup-scans-the-table",
+  "file": "toonz/sources/toonz/automation_context.cpp",
+  "native": true,
+  "find": "  if (!handles.isSharedWith(index.seen)) {",
+  "replace": "  if (true) {",
+  "why": "A document's handle of a native object is found in a reverse index; rebuilding it for every lookup is the table scan that made a 65,536-row inventory page take 16 to 18 s and run past the scene host's read deadline.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "read_only_inventory_bounds_its_rows"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "level-set-reinsert-keeps-the-old-name",
+  "file": "toonz/sources/toonzlib/levelset.cpp",
+  "native": true,
+  "find": "    TMutation::advanceGeneration(m_membershipGeneration);\n    m_levelTable[xl->getName()] = xl;\n    return true;\n  } else {",
+  "replace": "    return true;\n  } else {",
+  "why": "A level inserted again points its name at itself, so the scene loader keeps a cell on the first of several levels of one name instead of moving it to the last.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "repeated_level_names_in_a_read_only_scene_stay_separate_levels"
+    ]
+   }
+  ]
  }
 ]
