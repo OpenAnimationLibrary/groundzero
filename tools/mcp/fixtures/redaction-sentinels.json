@@ -4,6 +4,7 @@
   "rules": [
     "authorization",
     "bearer",
+    "digest_label",
     "email",
     "flag_value",
     "hex_run",
@@ -127,6 +128,30 @@
       "input": "live token ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34",
       "absent": ["ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34"],
       "present": ["[secret]"]
+    },
+    {
+      "rule": "digest_label",
+      "name": "a digest named in a JSON field",
+      "input": "{\"build_digest\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"state\":\"ready\"}",
+      "absent": [],
+      "present": [
+        "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "\"state\":\"ready\""
+      ]
+    },
+    {
+      "rule": "digest_label",
+      "name": "a sha256 after its label and a colon",
+      "input": "kept file sha256: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "absent": [],
+      "present": ["sha256: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"]
+    },
+    {
+      "rule": "digest_label",
+      "name": "a run after a name that is not a digest stays hidden",
+      "input": "session id: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "absent": ["0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"],
+      "present": ["session id: [secret]"]
     },
     {
       "rule": "opaque_run",
