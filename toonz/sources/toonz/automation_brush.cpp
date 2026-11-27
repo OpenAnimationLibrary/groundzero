@@ -568,8 +568,8 @@ void strokeCatalog(QJsonArray& tools) {
       "explicit. One request is one gesture and one revision; dry_run "
       "returns what the write would give and changes nothing. As in the "
       "editor, toonz_raster lock_alpha keeps every tone, so paint without "
-      "ink stays as it is, but the stroke's last dab still sets the ink id "
-      "of pixels it covers there.",
+      "ink stays as it is, but every dab of the stroke still sets the ink "
+      "id of the non-empty pixels it covers there.",
       strokeProperties(true), required, true));
 }
 
