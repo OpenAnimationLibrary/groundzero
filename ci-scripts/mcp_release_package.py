@@ -1,0 +1,601 @@
+"""Package a build tree as an unsigned GroundZero release archive.
+
+Usage:
+  mcp_release_package.py --build-tree DIR --output DIR [--node-archive FILE]
+      [--notices PATH] [--sbom FILE] [--pnpm-store DIR]
+      [--macdeployqt FILE] [--library-root DIR ...]
+
+macOS (an arm64 build tree: DIR/toonz/OpenToonz.app) makes
+  OUTPUT/GroundZero-<version>-macOS-arm64.zip
+and Windows (the folder the "Create Package" step of the Windows workflow leaves in
+DIR/Opentoonz: windeployqt run, licences copied) makes
+  OUTPUT/GroundZero-<version>-Windows-x64.zip
+each with a <archive>.sha256 beside it. <version> is the application version the packaged
+application reports. The archive holds one folder, installed by unpacking it:
+
+  macOS    GroundZero.app (CFBundleExecutable stays OpenToonz)
+             Contents/Resources/stuff-template/, stuff-template.id   read-only stuff
+             Contents/Resources/mcp/{dist,node_modules,node/bin/node,package.json,release.json}
+  Windows  GroundZero\\ OpenToonz.exe, ...
+             stuff-template\\, stuff-template.id
+             mcp\\{dist,node_modules,node\\node.exe,package.json,release.json}
+
+The application never writes its own folder: the user's stuff (profiles, layouts, library,
+projects) is a copy of stuff-template kept in the per-user folder, which TEnv seeds on first
+start and brings up to date when the template changes (toonz/sources/include/tstuffsync.h).
+
+Steps: copy the application; (macOS) macdeployqt over it and its helpers, then
+ci-scripts/macos_bundle.py to rewrite and verify the dependency closure; install the stuff
+template; build the adapter from tools/mcp (its dist/, and node_modules with the production
+dependencies of the lockfile only); add the pinned Node.js 22.23.5, checked against its
+SHA-256 (from --node-archive, or downloaded); add NOTICES and sbom.json when given; run the
+packaged application once to read its build identity and write mcp/release.json from it;
+zip. The adapter compares release.json with the application it starts and refuses a mismatch.
+
+The archive is neither signed nor notarized. On macOS, a person who downloaded it removes
+the quarantine mark, or opens the application once with a right click and Open:
+
+  xattr -dr com.apple.quarantine GroundZero.app
+
+pnpm runs through the corepack of the pinned Node. Set COREPACK_HOME to a folder that holds
+pnpm 12.21.0 to work without a network, and give --pnpm-store a store that holds the
+adapter's dependencies. Nothing in the worktree is written.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SOURCE = Path(__file__).resolve().parents[1]
+NODE_VERSION = "22.23.5"
+NODE_URL = f"https://nodejs.org/dist/v{NODE_VERSION}/"
+# SHA-256 of the pinned Node.js archives, from https://nodejs.org/dist/v22.23.5/SHASUMS256.txt.
+NODE_ARCHIVES = {
+    "macos": (
+        f"node-v{NODE_VERSION}-darwin-arm64.tar.gz",
+        "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d",
+    ),
+    "windows": (
+        f"node-v{NODE_VERSION}-win-x64.zip",
+        "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
+    ),
+}
+RELEASE_SCHEMA = 1
+HELPERS = (
+    "lzocompress",
+    "lzodecompress",
+    "tcleanup",
+    "tcomposer",
+    "tconverter",
+    "tfarmcontroller",
+    "tfarmserver",
+)
+# Programs the build tree holds for the test suites; a release does not ship them.
+TEST_ONLY = ("mcp_fake_rhubarb", "mcp_ffprobe_fixture")
+STUFF_JUNK = (".DS_Store", "Thumbs.db")
+ADAPTER_INPUTS = (
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "tsconfig.build.json",
+)
+DEFAULT_LIBRARY_ROOTS = (
+    "/opt/homebrew/lib",
+    "/opt/homebrew/opt/qt@5/lib",
+    "/opt/homebrew/lib/gcc/current",
+)
+DEFAULT_MACDEPLOYQT = "/opt/homebrew/opt/qt@5/bin/macdeployqt"
+STEP_TIMEOUT = 1800
+
+
+class PackageError(RuntimeError):
+    """A packaging step failed; the message says which and what to change."""
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Where the parts of one platform's archive go inside the application folder."""
+
+    name: str
+    root: Path
+    resources: Path
+    executable: Path
+    node_target: Path
+    archive_suffix: str
+
+    @property
+    def mcp(self) -> Path:
+        """The folder that holds the adapter."""
+        return self.resources / "mcp"
+
+
+def sha256_file(path: Path) -> str:
+    """Return the lowercase SHA-256 of a file, read in bounded chunks.
+
+    Args:
+        path: The file to hash.
+    """
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run(
+    argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run one packaging command and raise PackageError with its output when it fails.
+
+    Args:
+        argv: The program and its arguments, run without a shell.
+        cwd: The folder to run in.
+        env: The environment; the current one when omitted.
+    """
+    try:
+        return subprocess.run(
+            argv,
+            cwd=cwd,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=STEP_TIMEOUT,
+        )
+    except subprocess.CalledProcessError as error:
+        tail = (error.stderr or error.stdout or "").strip()[-4000:]
+        raise PackageError(f"{Path(argv[0]).name} failed ({error.returncode}): {tail}") from error
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise PackageError(f"{argv[0]} could not run: {error}") from error
+
+
+def host_platform() -> str:
+    """Return "macos" or "windows" for the machine that packages."""
+    if sys.platform == "darwin":
+        return "macos"
+    if sys.platform == "win32":
+        return "windows"
+    raise PackageError(f"Cannot package on {sys.platform}: only macOS and Windows archives exist.")
+
+
+def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
+    """Parse the command line.
+
+    Args:
+        argv: The arguments after the program name, or None for sys.argv.
+    """
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--build-tree", type=Path, required=True, help="the CMake build tree")
+    parser.add_argument("--output", type=Path, required=True, help="a new folder for the results")
+    parser.add_argument("--node-archive", type=Path, help="the pinned Node.js archive")
+    parser.add_argument("--notices", type=Path, help="NOTICES file or folder to include")
+    parser.add_argument("--sbom", type=Path, help="sbom.json to include")
+    parser.add_argument("--pnpm-store", type=Path, help="pnpm store to install from")
+    parser.add_argument("--macdeployqt", type=Path, default=Path(DEFAULT_MACDEPLOYQT))
+    parser.add_argument("--library-root", type=Path, action="append", dest="library_roots")
+    return parser.parse_args(argv)
+
+
+def verified_node_archive(platform: str, given: Path | None, scratch: Path) -> Path:
+    """Return the pinned Node.js archive, checked against its SHA-256.
+
+    Args:
+        platform: "macos" or "windows".
+        given: An archive the caller supplies; downloaded when omitted.
+        scratch: Where a download is kept.
+    """
+    name, expected = NODE_ARCHIVES[platform]
+    archive = given or scratch / name
+    if given is None:
+        try:
+            urllib.request.urlretrieve(NODE_URL + name, archive)
+        except OSError as error:
+            raise PackageError(
+                f"Cannot download {NODE_URL}{name}: {error}. Fix: pass --node-archive."
+            ) from error
+    actual = sha256_file(archive)
+    if actual != expected:
+        raise PackageError(
+            f"{archive} is not the pinned Node.js {NODE_VERSION} archive {name}: "
+            f"SHA-256 {actual}, expected {expected}."
+        )
+    return archive
+
+
+def extract_node(archive: Path, destination: Path) -> Path:
+    """Unpack the Node.js archive and return the folder that holds the program.
+
+    Args:
+        archive: The verified tar.gz or zip.
+        destination: A new folder.
+    """
+    destination.mkdir()
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(destination)
+    else:
+        with tarfile.open(archive) as bundle:
+            bundle.extractall(destination, filter="data")
+    roots = [entry for entry in destination.iterdir() if entry.is_dir()]
+    if len(roots) != 1:
+        raise PackageError(f"{archive} does not hold one Node.js folder.")
+    return roots[0]
+
+
+def node_program(node_root: Path) -> Path:
+    """Return the node program inside an unpacked Node.js folder."""
+    program = node_root / ("node.exe" if sys.platform == "win32" else "bin/node")
+    if not program.is_file():
+        raise PackageError(f"No node program at {program}.")
+    return program
+
+
+def corepack_script(node_root: Path) -> Path:
+    """Return corepack's script inside an unpacked Node.js folder."""
+    base = node_root if sys.platform == "win32" else node_root / "lib"
+    script = base / "node_modules" / "corepack" / "dist" / "corepack.js"
+    if not script.is_file():
+        raise PackageError(f"No corepack at {script}.")
+    return script
+
+
+def pnpm(node_root: Path, folder: Path, arguments: list[str], store: Path | None) -> None:
+    """Run pnpm, through the corepack of the pinned Node.js, in a folder.
+
+    Args:
+        node_root: The unpacked pinned Node.js.
+        folder: Where to run.
+        arguments: pnpm's arguments.
+        store: A store to install from, preferring it to the network.
+    """
+    argv = [str(node_program(node_root)), str(corepack_script(node_root)), "pnpm", *arguments]
+    if store is not None:
+        argv += ["--store-dir", str(store), "--prefer-offline"]
+    environment = dict(os.environ, CI="true")
+    run(argv, cwd=folder, env=environment)
+
+
+def reject_links(folder: Path) -> None:
+    """Raise PackageError when a folder holds a symbolic link.
+
+    Args:
+        folder: The folder to walk.
+    """
+    for path in folder.rglob("*"):
+        if path.is_symlink():
+            raise PackageError(f"{path} is a link; an archive holds files only here.")
+
+
+def build_adapter(node_root: Path, scratch: Path, store: Path | None) -> Path:
+    """Build tools/mcp and return a folder holding its dist, production node_modules, package.json.
+
+    Args:
+        node_root: The unpacked pinned Node.js.
+        scratch: A folder for the build.
+        store: A pnpm store, or None.
+    """
+    source = SOURCE / "tools" / "mcp"
+    build, production = scratch / "adapter-build", scratch / "adapter-prod"
+    result = scratch / "adapter"
+    for folder in (build, production):
+        folder.mkdir()
+        for name in ADAPTER_INPUTS:
+            shutil.copy2(source / name, folder / name)
+    shutil.copytree(source / "src", build / "src")
+    flags = ["--frozen-lockfile", "--ignore-scripts"]
+    pnpm(node_root, build, ["install", *flags], store)
+    typescript = build / "node_modules" / "typescript" / "bin" / "tsc"
+    run(
+        [str(node_program(node_root)), str(typescript), "-p", "tsconfig.build.json"],
+        cwd=build,
+    )
+    hoisted = ["--prod", *flags, "--config.node-linker=hoisted"]
+    pnpm(node_root, production, ["install", *hoisted], store)
+    shutil.rmtree(production / "node_modules" / ".bin", ignore_errors=True)
+    result.mkdir()
+    shutil.copytree(build / "dist", result / "dist")
+    shutil.copytree(production / "node_modules", result / "node_modules")
+    shutil.copy2(source / "package.json", result / "package.json")
+    reject_links(result)
+    if not (result / "dist" / "cli.js").is_file():
+        raise PackageError("The adapter build produced no dist/cli.js.")
+    if not (result / "node_modules" / "@modelcontextprotocol" / "server").is_dir():
+        raise PackageError("The production install has no @modelcontextprotocol/server.")
+    if (result / "node_modules" / "typescript").exists():
+        raise PackageError("The production install holds a development dependency.")
+    return result
+
+
+def template_identifier(template: Path) -> str:
+    """Return a digest of every file of a stuff template, by relative path.
+
+    The application reads it to know when the template changed.
+
+    Args:
+        template: The installed stuff-template folder.
+    """
+    lines = sorted(
+        f"{path.relative_to(template).as_posix()}\t{sha256_file(path)}\n"
+        for path in template.rglob("*")
+        if path.is_file()
+    )
+    return hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
+
+
+def install_template(resources: Path) -> str:
+    """Copy the source stuff to resources/stuff-template, write stuff-template.id, return the id.
+
+    Args:
+        resources: The folder that holds the template, beside the application's other data.
+    """
+    source = SOURCE / "stuff"
+    template = resources / "stuff-template"
+    reject_links(source)
+    shutil.copytree(source, template, ignore=shutil.ignore_patterns(*STUFF_JUNK))
+    identifier = template_identifier(template)
+    (resources / "stuff-template.id").write_text(identifier + "\n", encoding="ascii")
+    return identifier
+
+
+def add_extras(layout: Layout, arguments: argparse.Namespace) -> None:
+    """Copy the notices and the bill of materials the caller gave into the application.
+
+    Args:
+        layout: The platform's layout.
+        arguments: The parsed command line.
+    """
+    notices, sbom = arguments.notices, arguments.sbom
+    if notices is not None:
+        target = layout.resources / "NOTICES"
+        if notices.is_dir():
+            shutil.copytree(notices, target)
+        else:
+            shutil.copy2(notices, target)
+    if sbom is not None:
+        shutil.copy2(sbom, layout.resources / "sbom.json")
+
+
+def install_adapter(layout: Layout, adapter: Path, node_root: Path) -> None:
+    """Put the adapter and the pinned Node.js inside the application.
+
+    Args:
+        layout: The platform's layout.
+        adapter: The folder build_adapter returned.
+        node_root: The unpacked pinned Node.js.
+    """
+    shutil.copytree(adapter, layout.mcp)
+    layout.node_target.parent.mkdir(parents=True)
+    shutil.copy2(node_program(node_root), layout.node_target)
+    shutil.copy2(node_root / "LICENSE", layout.mcp / "node" / "LICENSE")
+    if sys.platform != "win32":
+        layout.node_target.chmod(0o755)
+
+
+@contextmanager
+def clean_environment() -> Iterator[None]:
+    """Run without DYLD_ and QT_ overrides, so the packaged copy must stand on its own."""
+    removed = {k: v for k, v in os.environ.items() if k.startswith(("DYLD_", "QT_"))}
+    for key in removed:
+        del os.environ[key]
+    try:
+        yield
+    finally:
+        os.environ.update(removed)
+
+
+def read_identity(executable: Path) -> dict[str, Any]:
+    """Start the packaged application's worker once and return what it reports about itself.
+
+    Args:
+        executable: The packaged application's main program.
+
+    Returns:
+        version and build_digest (worker.build) and protocol_version (capabilities).
+    """
+    from mcp_worker import Worker  # the acceptance client; imported here to keep --help light
+
+    with tempfile.TemporaryDirectory(prefix="groundzero-identity-") as directory:
+        root = Path(directory).resolve(strict=True)
+        (root / "workspace").mkdir()
+        (root / "inputs").mkdir()
+        worker = Worker(executable, root / "workspace", root / "inputs", root / "worker.log")
+        try:
+            request = {"id": "identity", "method": "automation.capabilities"}
+            request["params"] = {"limit": 1}
+            response = worker.exchange(json.dumps(request).encode())
+        finally:
+            worker.close()
+    result = response.get("result")
+    if not isinstance(result, dict):
+        raise PackageError(f"automation.capabilities failed in the packaged app: {response}")
+    build = result["worker"]["build"]
+    return {
+        "version": build["version"],
+        "build_digest": build["build_digest"],
+        "protocol_version": result["protocol_version"],
+    }
+
+
+def write_release(layout: Layout, identity: dict[str, Any]) -> None:
+    """Write mcp/release.json from the packaged application's own identity.
+
+    Args:
+        layout: The platform's layout.
+        identity: What read_identity returned.
+    """
+    adapter = json.loads((layout.mcp / "package.json").read_text(encoding="utf-8"))
+    record = {
+        "schema": RELEASE_SCHEMA,
+        "version": identity["version"],
+        "build_digest": identity["build_digest"],
+        "protocol_version": identity["protocol_version"],
+        "adapter_version": adapter["version"],
+    }
+    (layout.mcp / "release.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+
+
+def macos_layout(output: Path) -> Layout:
+    """Return the macOS layout under an output folder."""
+    root = output / "GroundZero.app"
+    resources = root / "Contents" / "Resources"
+    return Layout(
+        name="macOS-arm64",
+        root=root,
+        resources=resources,
+        executable=root / "Contents" / "MacOS" / "OpenToonz",
+        node_target=resources / "mcp" / "node" / "bin" / "node",
+        archive_suffix="macOS-arm64",
+    )
+
+
+def windows_layout(output: Path) -> Layout:
+    """Return the Windows layout under an output folder."""
+    root = output / "GroundZero"
+    return Layout(
+        name="Windows-x64",
+        root=root,
+        resources=root,
+        executable=root / "OpenToonz.exe",
+        node_target=root / "mcp" / "node" / "node.exe",
+        archive_suffix="Windows-x64",
+    )
+
+
+def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespace) -> None:
+    """Copy the application from the build tree and close its dependencies.
+
+    Args:
+        layout: The macOS layout.
+        build_tree: The CMake build tree.
+        arguments: The parsed command line.
+    """
+    source = build_tree / "toonz" / "OpenToonz.app"
+    if not (source / "Contents" / "MacOS" / "OpenToonz").is_file():
+        raise PackageError(f"{source} is not a built application. Fix: build the OpenToonz target.")
+    run(["/usr/bin/ditto", str(source), str(layout.root)])
+    for name in TEST_ONLY:
+        (layout.root / "Contents" / "MacOS" / name).unlink(missing_ok=True)
+    helpers = layout.root / "Contents" / "MacOS"
+    deploy = [str(arguments.macdeployqt), str(layout.root), "-verbose=1", "-always-overwrite"]
+    deploy += [f"-executable={helpers / helper}" for helper in HELPERS]
+    closure = str(SOURCE / "ci-scripts" / "macos_bundle.py")
+    roots = arguments.library_roots or [Path(r) for r in DEFAULT_LIBRARY_ROOTS if Path(r).is_dir()]
+    rewrite = [sys.executable, closure, str(layout.root)]
+    for root in roots:
+        rewrite += ["--library-root", str(root)]
+    for step in (deploy, rewrite, [sys.executable, closure, "--verify", str(layout.root)]):
+        run(step)
+
+
+def prepare_windows(layout: Layout, build_tree: Path) -> None:
+    """Copy the deployed Windows folder, without its portable stuff and debug files.
+
+    Args:
+        layout: The Windows layout.
+        build_tree: The build tree holding the Opentoonz folder the Windows workflow makes.
+    """
+    source = build_tree / "Opentoonz"
+    if not any(entry.name.lower() == "opentoonz.exe" for entry in source.glob("*.exe")):
+        raise PackageError(f"{source} holds no OpenToonz.exe. Fix: run the Windows package step.")
+    shutil.copytree(source, layout.root, ignore=shutil.ignore_patterns("*.pdb", "vc_redist*.exe"))
+    shutil.rmtree(layout.root / "portablestuff", ignore_errors=True)
+    for name in TEST_ONLY:
+        (layout.root / f"{name}.exe").unlink(missing_ok=True)
+    found = next(e for e in layout.root.glob("*.exe") if e.name.lower() == "opentoonz.exe")
+    if found.name != layout.executable.name:
+        found.rename(layout.executable)
+
+
+def make_archive(layout: Layout, version: str, output: Path) -> Path:
+    """Zip the application folder and write the checksum beside the archive.
+
+    Args:
+        layout: The platform's layout.
+        version: The application version the packaged application reports.
+        output: The output folder.
+    """
+    archive = output / f"GroundZero-{version}-{layout.archive_suffix}.zip"
+    if sys.platform == "darwin":
+        run(
+            ["/usr/bin/ditto", "-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl"]
+            + ["--keepParent", str(layout.root), str(archive)]
+        )
+    else:
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+            for path in sorted(layout.root.rglob("*")):
+                bundle.write(path, path.relative_to(layout.root.parent).as_posix())
+    checksum = archive.with_name(archive.name + ".sha256")
+    checksum.write_text(f"{sha256_file(archive)}  {archive.name}\n", encoding="ascii")
+    return archive
+
+
+def package(arguments: argparse.Namespace) -> dict[str, Any]:
+    """Make the archive and return a summary of what was made.
+
+    Args:
+        arguments: The parsed command line.
+    """
+    platform = host_platform()
+    output = arguments.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    layout = macos_layout(output) if platform == "macos" else windows_layout(output)
+    with tempfile.TemporaryDirectory(prefix="groundzero-package-") as name:
+        scratch = Path(name)
+        archive = verified_node_archive(platform, arguments.node_archive, scratch)
+        node_root = extract_node(archive, scratch / "node")
+        adapter = build_adapter(node_root, scratch, arguments.pnpm_store)
+        build_tree = arguments.build_tree.resolve(strict=True)
+        if platform == "macos":
+            prepare_macos(layout, build_tree, arguments)
+        else:
+            prepare_windows(layout, build_tree)
+        identifier = install_template(layout.resources)
+        install_adapter(layout, adapter, node_root)
+        add_extras(layout, arguments)
+        if platform == "macos":
+            closure = SOURCE / "ci-scripts" / "macos_bundle.py"
+            run([sys.executable, str(closure), "--verify", str(layout.root)])
+        with clean_environment():
+            identity = read_identity(layout.executable)
+        write_release(layout, identity)
+        packed = make_archive(layout, identity["version"], output)
+    return {
+        "archive": str(packed),
+        "sha256": sha256_file(packed),
+        "version": identity["version"],
+        "build_digest": identity["build_digest"],
+        "template_id": identifier,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Package and print the summary as JSON."""
+    try:
+        summary = package(parse_arguments(argv))
+    except (PackageError, OSError) as error:
+        print(f"::error title=Release package::{error}", file=sys.stderr)
+        return 1
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

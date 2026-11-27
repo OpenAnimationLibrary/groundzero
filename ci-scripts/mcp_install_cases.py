@@ -1,0 +1,859 @@
+"""Install, update, downgrade, uninstall and disable cases for a GroundZero release archive.
+
+Usage:
+  mcp_install_cases.py --archive GroundZero-<version>-<platform>.zip --output DIR
+      [--editor-seconds N] [--keep]
+
+The archive is the one mcp_release_package.py made. Every case unpacks it the way a person does,
+into a new folder, and runs the installed application with a temporary home folder, so the
+per-user folder (macOS ~/Library/Application Support/GroundZero, Windows
+%LOCALAPPDATA%\\GroundZero) is the only place user state can land. A case that uses the editor
+needs a desktop session: it starts the real editor and ends it after --editor-seconds.
+
+Cases (each is named in report.json with what it proved):
+  archive_verifies             the checksum file matches; the archive holds one application
+                               folder with the template, adapter, Node and a release.json that
+                               agrees with the application's build identity
+  location_spaces              a folder with spaces: doctor exits 0 (a 16 px render through the
+  location_unicode             bundled adapter and Node) and the editor starts, and nothing is
+  location_read_only           written into the application folder or beside it; user state is
+                               seeded in the per-user folder. The Unicode folder is
+                               "Ünïcødé 動画"; the read-only one has every write permission
+                               removed (macOS chmod, Windows icacls) after unpacking
+  update_then_downgrade        user state kept, template files updated, then the older archive
+                               installed again: user files byte-identical, doctor still exits 0
+  version_mismatch_refused     an adapter whose release.json names another version or digest is
+                               refused with INCOMPATIBLE_WORKER; no release.json or a damaged one
+                               is handled as the adapter documents
+  uninstall_leaves_user_folder removing the application leaves only the per-user locations, and
+                               removing those leaves no file
+  bridge_disabled              the editor with the bridge (mcp folder) and without it start the
+                               same way: the same files in the per-user folder, no live
+                               automation session, no listening socket
+
+The bridge is off by default: the editor is started without live automation options and the
+installer registers nothing with Claude Code or Codex, which the cases check by the absence of
+their configuration files in the temporary home.
+
+An archive that was downloaded on macOS carries the quarantine mark; these cases unpack with
+ditto, which leaves none, and installing for a person is covered by the instructions in the
+help of mcp_release_package.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+import zipfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from mcp_release_package import sha256_file, template_identifier
+
+MAC = sys.platform == "darwin"
+APPLICATION = "GroundZero.app" if MAC else "GroundZero"
+UNICODE_FOLDER = "\u00dcn\u00efc\u00f8d\u00e9 \u52d5\u753b"
+SPACE_FOLDER = "Folder With Spaces"
+STATE_FILE = ".stuff-template.json"
+RELEASE_KEYS = {"schema", "version", "build_digest", "protocol_version", "adapter_version"}
+# Where the editor and the adapter may leave files, below the home folder. Removing these removes
+# everything the application ever wrote (the documented way to remove user state).
+if MAC:
+    USER_LOCATIONS = (
+        "Library/Application Support/GroundZero",
+        "Library/Application Support/OpenToonz",
+        "Library/Caches/OpenToonz",
+        "Library/Preferences",
+        "Library/Saved Application State",
+    )
+else:
+    USER_LOCATIONS = (
+        "AppData/Local/GroundZero",
+        "AppData/Local/OpenToonz",
+        "AppData/Roaming/OpenToonz",
+    )
+CONFIGURATIONS = (".claude", ".claude.json", ".codex")
+EDITED = "config/brush.txt"
+RETIRED = "config/safearea.ini"
+UPDATED = "config/colornames.txt"
+ADDED = "library/install-case-added.txt"
+
+
+class CaseFailure(AssertionError):
+    """A case's check failed; the message says what was expected and what was found."""
+
+
+def require(condition: object, message: str) -> None:
+    """Fail the case with a message unless the condition holds.
+
+    Args:
+        condition: What must be true.
+        message: What was expected and, where known, what was found.
+    """
+    if not condition:
+        raise CaseFailure(message)
+
+
+# --- the installed application and its parts -------------------------------------------------
+
+
+def resources(app: Path) -> Path:
+    """Return the folder that holds the template and the adapter."""
+    return app / "Contents" / "Resources" if MAC else app
+
+
+def adapter(app: Path) -> Path:
+    """Return the installed adapter's folder."""
+    return resources(app) / "mcp"
+
+
+def node_program(app: Path) -> Path:
+    """Return the installed Node.js."""
+    return adapter(app) / "node" / ("bin/node" if MAC else "node.exe")
+
+
+def editor_program(app: Path) -> Path:
+    """Return the installed editor's executable."""
+    return app / "Contents" / "MacOS" / "OpenToonz" if MAC else app / "OpenToonz.exe"
+
+
+def user_root(home: Path) -> Path:
+    """Return the per-user GroundZero folder of a home folder."""
+    if MAC:
+        return home / "Library" / "Application Support" / "GroundZero"
+    return home / "AppData" / "Local" / "GroundZero"
+
+
+def environment(home: Path) -> dict[str, str]:
+    """Return the environment of one simulated person: their own home, no loader overrides.
+
+    Args:
+        home: The temporary home folder.
+    """
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DYLD_", "QT_"))}
+    env["HOME"] = str(home)
+    if MAC:
+        env["CFFIXED_USER_HOME"] = str(home)
+    else:
+        env["USERPROFILE"] = str(home)
+        env["LOCALAPPDATA"] = str(home / "AppData" / "Local")
+        env["APPDATA"] = str(home / "AppData" / "Roaming")
+    return env
+
+
+# --- file trees ---------------------------------------------------------------------------
+
+
+def snapshot(root: Path) -> dict[str, str]:
+    """Describe every entry below a folder: kind, mode, size and content digest.
+
+    Args:
+        root: The folder to describe; links are described, never followed.
+    """
+    entries: dict[str, str] = {}
+    for current, folders, files in os.walk(root):
+        for name in sorted(folders + files):
+            path = Path(current) / name
+            relative = path.relative_to(root).as_posix()
+            info = path.lstat()
+            if path.is_symlink():
+                entries[relative] = f"link:{os.readlink(path)}"
+            elif path.is_dir():
+                entries[relative] = f"dir:{info.st_mode & 0o777:o}"
+            else:
+                digest = sha256_file(path)
+                entries[relative] = f"file:{info.st_mode & 0o777:o}:{info.st_size}:{digest}"
+    return entries
+
+
+def tree_digest(entries: dict[str, str]) -> str:
+    """Return one digest of a folder's description, for the evidence."""
+    lines = "".join(f"{path}\t{kind}\n" for path, kind in sorted(entries.items()))
+    return hashlib.sha256(lines.encode("utf-8")).hexdigest()
+
+
+def difference(before: dict[str, str], after: dict[str, str]) -> dict[str, list[str]]:
+    """Name what was added, removed or changed between two snapshots.
+
+    Args:
+        before: The earlier snapshot.
+        after: The later one.
+    """
+    return {
+        "added": sorted(set(after) - set(before)),
+        "removed": sorted(set(before) - set(after)),
+        "changed": sorted(p for p in set(before) & set(after) if before[p] != after[p]),
+    }
+
+
+def files_below(root: Path) -> list[str]:
+    """Return the relative paths of the regular files below a folder, sorted."""
+    return sorted(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_file() and not path.is_symlink()
+    )
+
+
+def outside_user_locations(home: Path) -> list[str]:
+    """Return the files below a home folder that are in none of the documented locations.
+
+    Args:
+        home: The temporary home folder.
+    """
+    stray = []
+    for relative in files_below(home):
+        if relative.startswith("tmp/"):
+            continue
+        if not any(relative.startswith(location + "/") for location in USER_LOCATIONS):
+            stray.append(relative)
+    return stray
+
+
+def make_read_only(folder: Path) -> None:
+    """Remove every write permission below a folder, as a locked-down installation has.
+
+    Args:
+        folder: The application folder.
+    """
+    if MAC:
+        subprocess.run(["chmod", "-R", "a-w", str(folder)], check=True)
+    else:
+        user = os.environ["USERNAME"]
+        subprocess.run(["icacls", str(folder), "/deny", f"{user}:(OI)(CI)(W,D,DC)"], check=True)
+
+
+def make_writable(folder: Path) -> None:
+    """Undo make_read_only, so the folder can be replaced or removed."""
+    if not folder.exists():
+        return
+    if MAC:
+        subprocess.run(["chmod", "-R", "u+w", str(folder)], check=True)
+    else:
+        user = os.environ["USERNAME"]
+        subprocess.run(["icacls", str(folder), "/remove:d", user], check=True)
+
+
+def remove(folder: Path) -> None:
+    """Remove a folder this run made."""
+    make_writable(folder)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+# --- archives -----------------------------------------------------------------------------
+
+
+def unpack(archive: Path, destination: Path) -> Path:
+    """Unpack an archive into a new folder, the way a person does, and return the application.
+
+    Args:
+        archive: The release archive.
+        destination: The folder to unpack into; made if it is missing.
+    """
+    destination.mkdir(parents=True, exist_ok=True)
+    if MAC:
+        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(destination)], check=True)
+    else:
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(destination)
+    app = destination / APPLICATION
+    require(app.is_dir(), f"{archive.name} did not unpack to {APPLICATION}")
+    return app
+
+
+def zip_application(app: Path, archive: Path) -> None:
+    """Zip an application folder the way mcp_release_package.py does.
+
+    Args:
+        app: The application folder.
+        archive: The zip to write.
+    """
+    if MAC:
+        command = ["/usr/bin/ditto", "-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl"]
+        subprocess.run([*command, "--keepParent", str(app), str(archive)], check=True)
+        return
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for path in sorted(app.rglob("*")):
+            bundle.write(path, path.relative_to(app.parent).as_posix())
+
+
+def install(archive: Path, parent: Path) -> Path:
+    """Install an archive into a folder, replacing an installation already there.
+
+    Args:
+        archive: The release archive.
+        parent: The folder that holds the application folder.
+    """
+    remove(parent / APPLICATION)
+    return unpack(archive, parent)
+
+
+def stamp_next_release(archive: Path, scratch: Path) -> Path:
+    """Make the archive of a next version: another stuff template, the same program files.
+
+    The application's version and build digest are compiled in, so the next version differs in
+    its data: one template file changed, one added, one removed, and the template id recomputed.
+
+    Args:
+        archive: The release archive this version came from.
+        scratch: A new folder for the work.
+    """
+    app = unpack(archive, scratch / "next")
+    template = resources(app) / "stuff-template"
+    (template / UPDATED).write_text(
+        (template / UPDATED).read_text(encoding="utf-8") + "\n# next version\n", encoding="utf-8"
+    )
+    (template / EDITED).write_text("# next version of the brush list\n", encoding="utf-8")
+    (template / ADDED).write_text("added by the next version\n", encoding="utf-8")
+    (template / RETIRED).unlink()
+    (resources(app) / "stuff-template.id").write_text(
+        template_identifier(template) + "\n", encoding="ascii"
+    )
+    result = scratch / f"next-{archive.name}"
+    zip_application(app, result)
+    return result
+
+
+# --- running the installed application -----------------------------------------------------
+
+
+def run_doctor(app: Path, home: Path) -> subprocess.CompletedProcess[str]:
+    """Run the installed adapter's doctor with the installed Node.js, as a person would.
+
+    Args:
+        app: The installed application.
+        home: The temporary home folder.
+    """
+    command = [str(node_program(app)), str(adapter(app) / "dist" / "cli.js"), "doctor"]
+    return subprocess.run(
+        command,
+        env=environment(home),
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+
+
+def require_doctor_passes(result: subprocess.CompletedProcess[str]) -> None:
+    """Require a doctor run to exit 0, with its server, worker and render checks."""
+    output = result.stdout + result.stderr
+    require(result.returncode == 0, f"doctor exited {result.returncode}:\n{output[-3000:]}")
+    require("Render" in output, f"doctor reported no render check:\n{output[-3000:]}")
+    require("carries this adapter" in output, f"doctor did not use its own app:\n{output[-3000:]}")
+
+
+@dataclass
+class EditorRun:
+    """What one run of the installed editor left behind."""
+
+    pid: int
+    log: str
+    listening: list[str]
+    sessions: list[str]
+
+
+def live_sessions(pid: int) -> list[str]:
+    """Return the live-automation session files that name a process, from the discovery folder."""
+    if sys.platform == "win32":
+        return []
+    found = []
+    for path in Path(f"/private/tmp/gz-live-{os.getuid()}").glob("session-*.json"):
+        try:
+            if json.loads(path.read_text(encoding="utf-8")).get("pid") == pid:
+                found.append(path.name)
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def listening_sockets(pid: int) -> list[str]:
+    """Return the lines that show a process listening on a network or live-automation socket."""
+    if sys.platform == "win32":
+        shown = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, check=False)
+        return [
+            line.strip()
+            for line in shown.stdout.splitlines()
+            if "LISTENING" in line and line.split()[-1] == str(pid)
+        ]
+    shown = subprocess.run(
+        ["lsof", "-nP", "-a", "-p", str(pid), "-i"], capture_output=True, text=True, check=False
+    )
+    unix = subprocess.run(
+        ["lsof", "-nP", "-a", "-p", str(pid), "-U"], capture_output=True, text=True, check=False
+    )
+    named = [line for line in unix.stdout.splitlines() if "gz-live" in line]
+    return [line for line in shown.stdout.splitlines()[1:] if "LISTEN" in line] + named
+
+
+def signal_group(process: subprocess.Popen[bytes], number: int) -> None:
+    """Send a signal to the editor's process group, which is the editor and its children."""
+    try:
+        os.killpg(process.pid, number)
+    except ProcessLookupError:
+        pass
+
+
+def stop(process: subprocess.Popen[bytes]) -> None:
+    """End the editor and every process it started."""
+    if process.poll() is not None:
+        return
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], check=False)
+    else:
+        signal_group(process, signal.SIGTERM)
+    try:
+        process.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        if sys.platform != "win32":
+            signal_group(process, signal.SIGKILL)
+        process.wait(timeout=20)
+
+
+def stuff_is_ready(state: Path, template_id: str) -> bool:
+    """Whether the per-user stuff has been brought up to date with this template."""
+    try:
+        return json.loads(state.read_text(encoding="utf-8")).get("template_id") == template_id
+    except (OSError, ValueError):
+        return False
+
+
+def log_tail(log: Path) -> str:
+    """Return the end of an editor's output, for a failure message."""
+    return log.read_text(encoding="utf-8", errors="replace")[-3000:]
+
+
+def run_editor(app: Path, home: Path, seconds: int, log: Path) -> EditorRun:
+    """Start the installed editor, let it run, and require that it stayed up.
+
+    The editor is up when the per-user stuff folder has been brought up to date with the
+    application's template and the process is still running `seconds` later. It is ended with
+    SIGTERM (TerminateProcess on Windows).
+
+    Args:
+        app: The installed application.
+        home: The temporary home folder.
+        seconds: How long the editor must stay up once its stuff is ready.
+        log: Where its output is kept.
+    """
+    state = user_root(home) / "stuff" / STATE_FILE
+    template_id = installed_template_id(app)
+    with log.open("wb") as stream:
+        process = subprocess.Popen(
+            [str(editor_program(app))],
+            env=environment(home),
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            start_new_session=sys.platform != "win32",
+        )
+    try:
+        deadline = time.monotonic() + 120
+        while not stuff_is_ready(state, template_id):
+            exited = f"the editor exited {process.returncode}:\n"
+            require(process.poll() is None, exited + log_tail(log))
+            require(time.monotonic() < deadline, "no stuff in 120 s:\n" + log_tail(log))
+            time.sleep(0.5)
+        stay = time.monotonic() + seconds
+        while time.monotonic() < stay:
+            exited = f"the editor exited {process.returncode}:\n"
+            require(process.poll() is None, exited + log_tail(log))
+            time.sleep(0.5)
+        run = EditorRun(
+            pid=process.pid,
+            log=str(log),
+            listening=listening_sockets(process.pid),
+            sessions=live_sessions(process.pid),
+        )
+    finally:
+        stop(process)
+    return run
+
+
+# --- one simulated person ----------------------------------------------------------------
+
+
+@dataclass
+class Person:
+    """A temporary home folder and the folder an archive is installed into."""
+
+    home: Path
+    parent: Path
+
+    @property
+    def app(self) -> Path:
+        """The installed application folder."""
+        return self.parent / APPLICATION
+
+    @property
+    def stuff(self) -> Path:
+        """The per-user stuff folder."""
+        return user_root(self.home) / "stuff"
+
+
+def new_person(work: Path, name: str, folder: str) -> Person:
+    """Make a person with an empty home and an empty install folder.
+
+    Args:
+        work: The run's working folder.
+        name: A short name for this person's folders.
+        folder: The name of the folder the archive is installed into.
+    """
+    home = work / f"home-{name}"
+    parent = work / f"install-{name}" / folder
+    (home / "tmp").mkdir(parents=True)
+    parent.mkdir(parents=True)
+    return Person(home=home, parent=parent)
+
+
+def require_template_seeded(person: Person, archive_id: str) -> int:
+    """Require the per-user stuff to hold the installed template, and return how many files.
+
+    Args:
+        person: The person whose stuff was seeded.
+        archive_id: The template id the archive carries.
+    """
+    state = json.loads((person.stuff / STATE_FILE).read_text(encoding="utf-8"))
+    require(state["template_id"] == archive_id, "the record names another template")
+    template = resources(person.app) / "stuff-template"
+    missing = [p for p in files_below(template) if not (person.stuff / p).is_file()]
+    require(not missing, f"template files missing from the user's stuff: {missing[:10]}")
+    sample = files_below(template)[:200]
+    unwritable = [p for p in sample if not os.access(person.stuff / p, os.W_OK)]
+    require(not unwritable, f"seeded files the user cannot write: {unwritable[:10]}")
+    return len(files_below(template))
+
+
+def installed_template_id(app: Path) -> str:
+    """Return the template identifier an installed application carries."""
+    return (resources(app) / "stuff-template.id").read_text(encoding="ascii").strip()
+
+
+# --- cases ---------------------------------------------------------------------------------
+
+
+@dataclass
+class Context:
+    """What every case gets."""
+
+    archive: Path
+    work: Path
+    editor_seconds: int
+
+
+def case_archive_verifies(context: Context) -> dict[str, Any]:
+    """Check the checksum, the archive's layout and release.json against the application."""
+    line = context.archive.with_name(context.archive.name + ".sha256").read_text(encoding="ascii")
+    require(
+        line == f"{sha256_file(context.archive)}  {context.archive.name}\n",
+        "the .sha256 file does not match the archive",
+    )
+    app = unpack(context.archive, context.work / "verify")
+    record = json.loads((adapter(app) / "release.json").read_text(encoding="utf-8"))
+    require(set(record) == RELEASE_KEYS, f"release.json has keys {sorted(record)}")
+    manifest = subprocess.run(
+        [str(editor_program(app)), "--automation-build-manifest"],
+        env=environment(context.work),
+        capture_output=True,
+        timeout=120,
+        check=True,
+    )
+    digest = json.loads(manifest.stdout)["build_digest"]
+    require(record["build_digest"] == digest, "release.json is not the application's identity")
+    template = resources(app) / "stuff-template"
+    require(
+        installed_template_id(app) == template_identifier(template),
+        "stuff-template.id is not the template's identifier",
+    )
+    shipped = {path.name for path in app.rglob("*")}
+    held = sorted(shipped & {"portablestuff", "mcp_fake_rhubarb", "mcp_ffprobe_fixture"})
+    require(not held, f"the archive holds programs or folders it must not: {held}")
+    require(node_program(app).is_file(), "no bundled Node.js")
+    require("typescript" not in {p.name for p in (adapter(app) / "node_modules").iterdir()},
+            "a development dependency is installed")
+    remove(app.parent)
+    return {"version": record["version"], "build_digest": digest}
+
+
+def case_location(context: Context, name: str, folder: str, read_only: bool) -> dict[str, Any]:
+    """Install into one kind of folder, run the worker and the editor, and compare trees."""
+    person = new_person(context.work, name, folder)
+    app = unpack(context.archive, person.parent)
+    archive_id = installed_template_id(app)
+    if read_only:
+        make_read_only(app)
+    try:
+        before = snapshot(app)
+        require_doctor_passes(run_doctor(app, person.home))
+        editor = run_editor(app, person.home, context.editor_seconds, context.work / f"{name}.log")
+        changes = difference(before, snapshot(app))
+        require(not any(changes.values()), f"the application folder changed: {changes}")
+        beside = sorted(p.name for p in person.parent.iterdir())
+        require(beside == [APPLICATION], f"files appeared beside the application: {beside}")
+        seeded = require_template_seeded(person, archive_id)
+        stray = outside_user_locations(person.home)
+        require(not stray, f"files outside the per-user locations: {stray[:10]}")
+        absent = [c for c in CONFIGURATIONS if (person.home / c).exists()]
+        require(not absent, f"the installer or the editor registered itself: {absent}")
+    finally:
+        make_writable(app)
+        remove(person.parent.parent)
+    return {
+        "folder": folder,
+        "template_files": seeded,
+        "application_tree_digest": tree_digest(before),
+        "editor_pid": editor.pid,
+    }
+
+
+def case_location_spaces(context: Context) -> dict[str, Any]:
+    """A folder with spaces."""
+    return case_location(context, "spaces", SPACE_FOLDER, False)
+
+
+def case_location_unicode(context: Context) -> dict[str, Any]:
+    """A folder with Latin-1 and non-Latin-1 characters."""
+    return case_location(context, "unicode", UNICODE_FOLDER, False)
+
+
+def case_location_read_only(context: Context) -> dict[str, Any]:
+    """An application folder nobody can write."""
+    return case_location(context, "readonly", SPACE_FOLDER + " read-only", True)
+
+
+def make_user_state(person: Person) -> dict[str, str]:
+    """Edit one template file and add files of the user's own; return their digests."""
+    (person.stuff / EDITED).write_text("# my brushes\n", encoding="utf-8")
+    mine = {
+        "library/mine/preset.txt": "my preset\n",
+        "projects/sandbox/scenes/mine.tnz": "my scene\n",
+    }
+    for relative, text in mine.items():
+        target = person.stuff / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    watched = [EDITED, *mine]
+    return {relative: sha256_file(person.stuff / relative) for relative in watched}
+
+
+def require_user_state_kept(person: Person, kept: dict[str, str]) -> None:
+    """Require every file in `kept` to exist with the same bytes."""
+    changed = [
+        relative
+        for relative, digest in kept.items()
+        if not (person.stuff / relative).is_file() or sha256_file(person.stuff / relative) != digest
+    ]
+    require(not changed, f"user files changed or lost: {changed}")
+
+
+def case_update_then_downgrade(context: Context) -> dict[str, Any]:
+    """Install N, make user state, install N+1 over it, then N again."""
+    next_archive = stamp_next_release(context.archive, context.work / "next-release")
+    person = new_person(context.work, "update", SPACE_FOLDER)
+    seconds = context.editor_seconds
+    app = install(context.archive, person.parent)
+    require_doctor_passes(run_doctor(app, person.home))
+    run_editor(app, person.home, seconds, context.work / "update-1.log")
+    kept = make_user_state(person)
+    workspace = user_root(person.home) / "mcp-workspace"
+    workspace_files = files_below(workspace)
+    require(workspace_files, "doctor left no workspace")
+    first_colors = (person.stuff / UPDATED).read_text(encoding="utf-8")
+
+    app = install(next_archive, person.parent)
+    run_editor(app, person.home, seconds, context.work / "update-2.log")
+    require_user_state_kept(person, kept)
+    colors = (person.stuff / UPDATED).read_text(encoding="utf-8")
+    require("# next version" in colors, "an unmodified template file was not updated")
+    require((person.stuff / ADDED).is_file(), "a file the new template added did not appear")
+    require(not (person.stuff / RETIRED).exists(), "a retired unmodified template file stayed")
+    state = json.loads((person.stuff / STATE_FILE).read_text(encoding="utf-8"))
+    require(state["template_id"] == installed_template_id(app), "the record is not the new id")
+    require_doctor_passes(run_doctor(app, person.home))
+
+    app = install(context.archive, person.parent)
+    run_editor(app, person.home, seconds, context.work / "update-3.log")
+    require_user_state_kept(person, kept)
+    require((person.stuff / UPDATED).read_text(encoding="utf-8") == first_colors, "not reverted")
+    require(not (person.stuff / ADDED).exists(), "a file only the newer template had stayed")
+    require((person.stuff / RETIRED).is_file(), "a template file was not restored on downgrade")
+    require_doctor_passes(run_doctor(app, person.home))
+    lost = [p for p in workspace_files if not (workspace / p).exists()]
+    require(not lost, f"workspace files lost by the downgrade: {lost[:10]}")
+    remove(person.parent.parent)
+    return {"user_files_kept": sorted(kept), "workspace_files": len(workspace_files)}
+
+
+def stamped(app: Path, **changes: Any) -> dict[str, Any]:
+    """Rewrite release.json with changed fields and return the original record."""
+    path = adapter(app) / "release.json"
+    original = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**original, **changes}) + "\n", encoding="utf-8")
+    return original
+
+
+def require_refused(result: subprocess.CompletedProcess[str], *needles: str) -> None:
+    """Require a failed doctor that says INCOMPATIBLE_WORKER and names each needle."""
+    output = result.stdout + result.stderr
+    require(result.returncode != 0, f"doctor passed with a mismatched release:\n{output[-2000:]}")
+    require("INCOMPATIBLE_WORKER" in output, f"no INCOMPATIBLE_WORKER:\n{output[-2000:]}")
+    missing = [needle for needle in needles if needle not in output]
+    require(not missing, f"the refusal does not name {missing}:\n{output[-2000:]}")
+
+
+def case_version_mismatch(context: Context) -> dict[str, Any]:
+    """Stamp another version, then another digest, into release.json; then damage it."""
+    person = new_person(context.work, "mismatch", SPACE_FOLDER)
+    app = unpack(context.archive, person.parent)
+    original = json.loads((adapter(app) / "release.json").read_text(encoding="utf-8"))
+    digest = original["build_digest"]
+    other = "ab" * 32
+    stamped(app, version="0.0-older")
+    require_refused(run_doctor(app, person.home), "0.0-older", original["version"], digest[:12])
+    stamped(app, **original)
+    stamped(app, build_digest=other)
+    require_refused(run_doctor(app, person.home), other[:12], digest[:12])
+    stamped(app, **original)
+    require_doctor_passes(run_doctor(app, person.home))
+    release = adapter(app) / "release.json"
+    release.write_text("{ not json\n", encoding="utf-8")
+    damaged = run_doctor(app, person.home)
+    require(damaged.returncode != 0, "doctor accepted a damaged release.json")
+    require("release.json" in damaged.stdout + damaged.stderr, "the refusal does not name the file")
+    release.unlink()
+    require_doctor_passes(run_doctor(app, person.home))
+    remove(person.parent.parent)
+    return {"refused": ["version", "build_digest", "damaged"], "source_checkout": "accepted"}
+
+
+def case_uninstall(context: Context) -> dict[str, Any]:
+    """Remove the application, then the documented user locations, and list what is left."""
+    person = new_person(context.work, "uninstall", SPACE_FOLDER)
+    app = unpack(context.archive, person.parent)
+    require_doctor_passes(run_doctor(app, person.home))
+    run_editor(app, person.home, context.editor_seconds, context.work / "uninstall.log")
+    remove(app)
+    require(not list(person.parent.iterdir()), "files remain where the application was")
+    stray = outside_user_locations(person.home)
+    require(not stray, f"files left outside the per-user locations: {stray[:10]}")
+    left = files_below(person.home)
+    require(left, "the application left no user state to remove")
+    for location in USER_LOCATIONS:
+        shutil.rmtree(person.home / location, ignore_errors=True)
+    remaining = [p for p in files_below(person.home) if not p.startswith("tmp/")]
+    require(not remaining, f"removing the per-user locations left files: {remaining[:10]}")
+    remove(person.parent.parent)
+    return {"user_files_removed": len(left)}
+
+
+def case_bridge_disabled(context: Context) -> dict[str, Any]:
+    """Start the editor with and without the adapter folder; they must start the same way."""
+    runs: dict[str, tuple[Person, EditorRun]] = {}
+    for name in ("with", "without"):
+        person = new_person(context.work, f"bridge-{name}", SPACE_FOLDER)
+        app = unpack(context.archive, person.parent)
+        if name == "without":
+            shutil.rmtree(adapter(app))
+        editor = run_editor(app, person.home, context.editor_seconds, context.work / f"{name}.log")
+        unasked = editor.sessions
+        require(not unasked, f"the editor started live automation unasked: {unasked}")
+        require(not editor.listening, f"the editor listens on a socket: {editor.listening}")
+        runs[name] = (person, editor)
+    listings = {name: files_below(person.home) for name, (person, _) in runs.items()}
+    require(
+        listings["with"] == listings["without"],
+        "the editor left other files with the bridge than without: "
+        f"{sorted(set(listings['with']) ^ set(listings['without']))[:10]}",
+    )
+    registered = [c for c in CONFIGURATIONS if (runs["with"][0].home / c).exists()]
+    require(not registered, f"the install registered the bridge with a client: {registered}")
+    for person, _ in runs.values():
+        remove(person.parent.parent)
+    return {"files_with_and_without_bridge": len(listings["with"])}
+
+
+CASES: tuple[tuple[str, Callable[[Context], dict[str, Any]]], ...] = (
+    ("archive_verifies", case_archive_verifies),
+    ("location_spaces", case_location_spaces),
+    ("location_unicode", case_location_unicode),
+    ("location_read_only", case_location_read_only),
+    ("update_then_downgrade", case_update_then_downgrade),
+    ("version_mismatch_refused", case_version_mismatch),
+    ("uninstall_leaves_user_folder", case_uninstall),
+    ("bridge_disabled", case_bridge_disabled),
+)
+
+
+def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
+    """Run the cases, each to its end whatever the others did, and return the report.
+
+    Args:
+        context: The archive, the working folder and the editor time.
+        only: The case names to run, or None for all.
+    """
+    report: dict[str, Any] = {"archive": context.archive.name, "cases": {}}
+    for name, case in CASES:
+        if only and name not in only:
+            continue
+        started = time.monotonic()
+        try:
+            evidence = case(context)
+            outcome: dict[str, Any] = {"status": "passed", "evidence": evidence}
+        except (AssertionError, OSError, subprocess.SubprocessError, ValueError, KeyError):
+            outcome = {"status": "failed", "error": traceback.format_exc()[-6000:]}
+        outcome["seconds"] = round(time.monotonic() - started, 1)
+        report["cases"][name] = outcome
+        print(f"{name}: {outcome['status']} ({outcome['seconds']} s)", flush=True)
+        if outcome["status"] == "failed":
+            print(outcome["error"], file=sys.stderr, flush=True)
+    report["status"] = (
+        "passed" if all(c["status"] == "passed" for c in report["cases"].values()) else "failed"
+    )
+    return report
+
+
+def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
+    """Parse the command line.
+
+    Args:
+        argv: The arguments after the program name, or None for sys.argv.
+    """
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True, help="a new folder for the report")
+    parser.add_argument("--editor-seconds", type=int, default=25)
+    parser.add_argument("--case", action="append", dest="only", help="run only this case")
+    parser.add_argument("--keep", action="store_true", help="keep the working folder")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the cases against an archive and write report.json."""
+    arguments = parse_arguments(argv)
+    arguments.output.mkdir(parents=True, exist_ok=False)
+    work = Path(tempfile.mkdtemp(prefix="gz-install-")).resolve()
+    try:
+        context = Context(arguments.archive.resolve(strict=True), work, arguments.editor_seconds)
+        report = run_cases(context, arguments.only)
+    finally:
+        make_writable(work)
+        if not arguments.keep:
+            shutil.rmtree(work, ignore_errors=True)
+    (arguments.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", "utf-8")
+    return 0 if report["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
