@@ -68,6 +68,27 @@ TDoubleParamFileData::TDoubleParamFileData() : m_params(), m_dirtyFlag(false) {}
 
 //---------------------------------------------------------
 
+TDoubleParamFileData::TDoubleParamFileData(const TDoubleParamFileData& src)
+    : m_params(), m_dirtyFlag(false) {
+  *this = src;
+}
+
+//---------------------------------------------------------
+
+TDoubleParamFileData& TDoubleParamFileData::operator=(
+    const TDoubleParamFileData& src) {
+  if (this == &src) return *this;
+  std::scoped_lock lock(m_readMutex, src.m_readMutex);
+  m_params    = src.m_params;
+  m_values    = src.m_values;
+  m_readError = src.m_readError;
+  m_dirtyFlag.store(src.m_dirtyFlag.load(std::memory_order_relaxed),
+                    std::memory_order_release);
+  return *this;
+}
+
+//---------------------------------------------------------
+
 TDoubleParamFileData::~TDoubleParamFileData() {}
 
 //---------------------------------------------------------
@@ -81,9 +102,10 @@ void TDoubleParamFileData::setParams(
 //---------------------------------------------------------
 
 void TDoubleParamFileData::invalidate() {
-  m_dirtyFlag = true;
+  std::lock_guard<std::mutex> lock(m_readMutex);
   m_values.clear();
   m_readError.clear();
+  m_dirtyFlag.store(true, std::memory_order_release);
 }
 
 //---------------------------------------------------------
@@ -97,7 +119,7 @@ double TDoubleParamFileData::getValue(double frame, double defaultValue,
                                       const TSyntax::Grammar* grammar) {
   if (frame < 0) return defaultValue;
   int intFrame = (int)frame;
-  if (m_dirtyFlag) read(grammar);
+  readOnce(grammar);
   if (intFrame >= (int)m_values.size())
     return defaultValue;
   else
@@ -114,7 +136,7 @@ bool TDoubleParamFileData::getValueChecked(double frame, double defaultValue,
     error = "Animation data file is unavailable";
     return false;
   }
-  if (m_dirtyFlag) read(grammar);
+  readOnce(grammar);
   error = m_readError;
   if (!error.empty()) return false;
   if (!std::isfinite(frame)) {
@@ -134,8 +156,23 @@ bool TDoubleParamFileData::getValueChecked(double frame, double defaultValue,
 
 //---------------------------------------------------------
 
+// Reads the table if no thread has yet. A thread that finds it being read
+// waits for the reader and then samples the finished table.
+void TDoubleParamFileData::readOnce(const TSyntax::Grammar* grammar) {
+  if (!m_dirtyFlag.load(std::memory_order_acquire)) return;
+  std::lock_guard<std::mutex> lock(m_readMutex);
+  if (m_dirtyFlag.load(std::memory_order_relaxed)) read(grammar);
+}
+
+//---------------------------------------------------------
+
+// Fills the table, however it ends: a read that throws leaves what it got,
+// marked as read, as the table has always stayed.
 void TDoubleParamFileData::read(const TSyntax::Grammar* grammar) {
-  m_dirtyFlag = false;
+  struct MarkRead {
+    std::atomic<bool>& flag;
+    ~MarkRead() { flag.store(false, std::memory_order_release); }
+  } markRead{m_dirtyFlag};
   m_values.clear();
   m_readError.clear();
   int k = m_params.m_fieldIndex;

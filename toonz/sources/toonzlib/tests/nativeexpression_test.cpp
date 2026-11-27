@@ -30,10 +30,14 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include <atomic>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -389,6 +393,69 @@ void similarShapeKeyKeepsItsUnit() {
           "a similar-shape degree unit did not survive a save and a load");
 }
 
+// W6E-12: two threads that evaluated a file key whose table was not read yet
+// both ran TDoubleParamFileData::read, which cleared its dirty flag before it
+// filled the table: a second thread sampled the table while the first was
+// still pushing into it (a wrong value, or heap corruption in the push_back
+// that reallocates). The table is now read once; the other threads wait for
+// it. Replacing the key leaves its table unread, as a reopened scene does.
+void racingThreadsReadAFileKeyOnce() {
+  QTemporaryDir directory;
+  require(directory.isValid(), "no temporary directory");
+  const int rows = 100000;
+  QByteArray table;
+  for (int row = 0; row < rows; ++row) table += QByteArray::number(row) + '\n';
+  QFile file(directory.filePath("table.csv"));
+  require(file.open(QIODevice::WriteOnly) && file.write(table) == table.size(),
+          "the table could not be written");
+  file.close();
+
+  TDoubleKeyframe fileKey(0, 0);
+  fileKey.m_type                    = TDoubleKeyframe::File;
+  fileKey.m_isKeyframe              = true;
+  fileKey.m_fileParams.m_path       = TFilePath(file.fileName().toStdWString());
+  fileKey.m_fileParams.m_fieldIndex = 0;
+  TDoubleParamP curve(new TDoubleParam);
+  curve->setKeyframe(key(rows, 0, TDoubleKeyframe::Linear));
+
+  const int threadCount = 4;
+  int wrongTrials       = 0;
+  for (int trial = 0; trial < 40; ++trial) {
+    curve->setKeyframe(fileKey);
+    std::atomic<int> ready{0}, mismatches{0};
+    const auto sample = [&](int thread) {
+      ++ready;
+      while (ready < threadCount) std::this_thread::yield();
+      for (const int frame : {rows - 1, rows / 2, 7}) {
+        // Both the interactive and the checked evaluation read the table
+        double value = -1;
+        bool ok      = true;
+        if (thread % 2 == 1) {
+          std::string error;
+          ok = curve->getValueChecked(frame, value, error);
+        } else {
+          value = curve->getValue(frame);
+        }
+        if (!ok || value != frame) ++mismatches;
+      }
+    };
+    std::vector<std::thread> threads;
+    for (int thread = 0; thread < threadCount; ++thread)
+      threads.emplace_back(sample, thread);
+    for (std::thread &thread : threads) thread.join();
+    if (mismatches > 0) ++wrongTrials;
+  }
+  require(wrongTrials == 0,
+          std::to_string(wrongTrials) +
+              " of 40 trials read a wrong value from a table other threads were reading");
+
+  // A copy of the curve samples the same table
+  std::unique_ptr<TDoubleParam> copy(dynamic_cast<TDoubleParam *>(curve->clone()));
+  require(copy != nullptr, "the curve could not be copied");
+  expectNear(copy->getValue(rows - 1), rows - 1, "a copied file key read another table");
+  curve->clearKeyframes();
+}
+
 // cycle() reads the owner's own earlier frames, which is no reference cycle
 void cycleFunctionStillReadsEarlierFrames() {
   TXsheet sheet;
@@ -509,6 +576,7 @@ int main(int argc, char **argv) {
     replacedSimilarShapeKeyEvaluatesItsNewText();
     degreeUnitSurvivesSaveAndLoad();
     similarShapeKeyKeepsItsUnit();
+    racingThreadsReadAFileKeyOnce();
     std::cout << "nativeexpression: PASS\n";
     return 0;
   } catch (const std::exception &error) {
