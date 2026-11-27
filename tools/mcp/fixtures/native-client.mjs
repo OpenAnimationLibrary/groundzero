@@ -370,9 +370,25 @@ async function main() {
   if (failure) throw failure;
 }
 
+/** End the process once its output is written, without the heap teardown a natural exit runs.
+ *
+ * The acceptance harness times how long this process takes to exit once its input ends. On a
+ * busy machine the teardown of Node's heap took seconds, with every stream already closed
+ * (W7CL-42, M3), so the fixture leaves as soon as `stdout` and `stderr` are drained.
+ *
+ * Args:
+ *   code: The exit status.
+ */
+function exitAfterOutput(code) {
+  process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void main().catch((error) => {
-    process.stderr.write(`MCP shot fixture failed: ${String(error)}\n`);
-    process.exitCode = 1;
-  });
+  main().then(
+    () => exitAfterOutput(0),
+    (error) => {
+      process.stderr.write(`MCP shot fixture failed: ${String(error)}\n`);
+      exitAfterOutput(1);
+    },
+  );
 }
