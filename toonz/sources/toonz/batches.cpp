@@ -9,6 +9,7 @@
 #include "batches.h"
 #include "batchtaskexecution.h"
 #include "tthreadmessage.h"
+#include "tfarmauth.h"
 #include "tfarmexecutor.h"
 #include "tstream.h"
 #include "tfarmstuff.h"
@@ -1551,7 +1552,11 @@ namespace {
 
 class MyLocalController final : public TFarmController, public TFarmExecutor {
 public:
-  MyLocalController(int port) : TFarmExecutor(port) {}
+  // The secret is this controller's own: it answers no peer of the farm, whose
+  // secret is in the farm root, and no peer that has not been given this one
+  MyLocalController(int port) : TFarmExecutor(port) {
+    setSecret(TFarmAuth::generateSecret());
+  }
 
   QString execute(const std::vector<QString> &argv) override;
 
