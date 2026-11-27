@@ -3,7 +3,9 @@
 // The content-addressed resource store (contract w8-resources): every file an
 // effect reads enters through resource.import, is copied read-only into
 // <workspace>/.groundzero-resources/, parsed in the helper process, hashed,
-// carried by packages and checked again before every render.
+// carried by packages and checked again before every render. An entry lives
+// while an open document or a render job holds it and is then retired
+// (automation_resource_store.h).
 
 #include "automation.h"
 
@@ -104,6 +106,37 @@ QJsonObject automationResourceSummaryAt(const QString& path);
 // The frame numbers of the EXR sequence `path` names; empty for one file.
 std::vector<int> automationResourceFramesAt(const QString& path);
 
+// Whether the document lists any resource, so discarding it can free store
+// entries.
+bool automationDocumentHoldsResources(const Document& document);
+
+// Retires every store entry nothing holds: no open document of this or another
+// live worker of the workspace, no render job folder whose snapshot manifest
+// lists it, no admission in flight. The entries are renamed away under the
+// store lock and then removed (BUGS W7CL-66). Called at the safe points where
+// something stopped holding an entry: after a document that listed resources
+// is discarded, after a resource is removed, when a job folder is released and
+// at worker start. Best effort and cheap, never throws: a sweep that cannot
+// run reports it on stderr and leaves the entries for the next one. A scene
+// host, which shares its worker's instance, never sweeps.
+void retireUnheldResources(Context& context);
+
+// While alive, an entry this worker admits to the store (resource.import, the
+// resources of a package scene.open reads, an import job's) is held even
+// though no document lists it yet. When the last admission ends the pins are
+// dropped and, if one was new to the store, the store is swept, so an entry
+// no document adopted is retired.
+class ResourceAdmission final {
+public:
+  explicit ResourceAdmission(Context& context);
+  ~ResourceAdmission();
+  ResourceAdmission(const ResourceAdmission&)            = delete;
+  ResourceAdmission& operator=(const ResourceAdmission&) = delete;
+
+private:
+  Context& m_context;
+};
+
 // The helper side of the four resource parse kinds (lut, exr, image,
 // particle_cache): the copy is the single entry under <workspace>/input.
 QJsonObject resourceHelperSummary(Context& context, const QString& kind);
@@ -171,7 +204,8 @@ QString automationImportResourceProblem(ToonzScene& scene, TFx* effect,
 
 // Slice R2, in the import job: admits the file every file-reading effect of
 // the converted scene names, as resource.import does, points the effect at
-// its store copy and returns the manifest entries the package carries.
+// its store copy and returns the manifest entries the package carries. The
+// entries stay held for as long as a ResourceAdmission of the caller lives.
 //
 // Throws:
 //   Error: forbidden_dependency with details parameter and cause.

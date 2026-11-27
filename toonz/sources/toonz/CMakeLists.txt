@@ -276,6 +276,7 @@ set(HEADERS
     automation_grants.h
     automation_containment.h
     automation_ownership.h
+    automation_resource_store.h
     automation_process.h
     automation_files.h
     automation_package.h
@@ -399,6 +400,7 @@ set(SOURCES
     automation_expression.cpp
     automation_expression_edits.cpp
     automation_curve_data.cpp
+    automation_resource_store.cpp
     automation_resources.cpp
     automation_fx_family_colour.cpp
     automation_fx_color.cpp

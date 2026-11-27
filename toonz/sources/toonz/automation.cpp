@@ -1236,6 +1236,8 @@ int executeWorker(QApplication& application, QFile& output,
   sweepAbandonedRenders(context);
   sweepAbandonedConversions(context);
   sweepAbandonedAudioJobs(context);
+  // The jobs that held store entries are gone: retire what nothing holds.
+  retireUnheldResources(context);
   JobRegistry& jobs = jobRegistry(context);
   prefetchBuildIdentity();
   const bool host = !context.sceneHostDocument.isEmpty();

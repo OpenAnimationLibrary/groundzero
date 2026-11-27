@@ -804,15 +804,18 @@ private:
     common.endedMs = now();
     m_scene.reset();
     removeEverything();
+    retireUnheldResources(m_context);
     jobRegistry(m_context).publish();
   }
 
+  // The snapshot manifest held the store entries its resources name.
   void removeSnapshot() {
     m_scene.reset();
     try {
       removeApprovedTree(m_directory + "/snapshot");
     } catch (const Error&) {
     }
+    retireUnheldResources(m_context);
   }
 
   void removeEverything() {

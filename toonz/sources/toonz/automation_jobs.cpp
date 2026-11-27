@@ -3,6 +3,7 @@
 #include "automation_build_identity.h"
 #include "automation_files.h"
 #include "automation_journal.h"
+#include "automation_resources.h"
 #include "automation_scene_host.h"
 
 #include <QCoreApplication>
@@ -704,6 +705,7 @@ QJsonValue discardJob(Context& context, const QString& id) {
   const qint64 freed = job->removeOutputs();
   registry.discard(id, discardedDetails(context, record), job->artifactIds());
   journalDiscard(context, id, record);
+  retireUnheldResources(context);
   return discardResult(context, record, freed);
 }
 

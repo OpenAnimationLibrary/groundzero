@@ -9,6 +9,7 @@
 #include "automation_files.h"
 #include "automation_object.h"
 #include "automation_projects.h"
+#include "automation_resources.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
 #include "automation_subxsheet.h"
@@ -309,9 +310,12 @@ QJsonValue SceneShared::updateSettings(Context& context,
 namespace {
 
 QJsonValue discardScene(Context& context, const QJsonObject& params) {
-  const QString id = getDocument(context, params).id;
+  Document& document = getDocument(context, params);
+  const QString id   = document.id;
+  const bool held    = automationDocumentHoldsResources(document);
   context.markMutationStarted();
   context.removeDocument(id);
+  if (held) retireUnheldResources(context);
   return QJsonObject{{"document_id", id}, {"discarded", true}};
 }
 
@@ -885,7 +889,9 @@ void addSceneOperations(QJsonArray& catalog) {
       merge(documentSchema(), settings), {"document_id"}, true));
   catalog.append(
       operation("scene.discard",
-                "Discard a detached document and invalidate its handles.",
+                "Discard a detached document and invalidate its handles. The "
+                "resource store entries no other open document, running job or "
+                "worker holds are retired.",
                 documentSchema(), {"document_id"}, true));
 }
 
