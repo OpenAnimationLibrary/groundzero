@@ -10,7 +10,10 @@
 // line reader.
 //
 // The test writes palette BMPs byte by byte, opens them with the native image
-// reader and compares every pixel with the palette entry its index names.
+// reader and compares every pixel with the palette entry its index names. It
+// also checks the header sizes the reader takes (a larger header, V4 and V5
+// among them, was read as the 12 byte OS/2 header, and its colour table was
+// read from inside the header; a size it does not know is refused).
 
 #include "tconvert.h"
 #include "tenv.h"
@@ -27,6 +30,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -56,6 +60,8 @@ struct PaletteBmp {
   // pixel data, the bytes of the run-length codes, bottom row first.
   int compression = 0;
   std::vector<unsigned char> coded;
+  // biSize: the 40 bytes of the Windows header, then zeros up to the size.
+  int headerSize = 40;
 };
 
 QByteArray bmpBytes(const PaletteBmp& bmp) {
@@ -86,12 +92,13 @@ QByteArray bmpBytes(const PaletteBmp& bmp) {
     table.append('\0');
   }
   const bool fullTable = int(bmp.table.size()) == (1 << bmp.bitCount);
-  const int offset     = 14 + 40 + int(table.size());
+  const int headerSize = std::max(bmp.headerSize, 40);
+  const int offset     = 14 + headerSize + int(table.size());
   QByteArray bytes("BM");
   putLittleEndian(bytes, std::uint32_t(offset + pixels.size()), 4);
   putLittleEndian(bytes, 0, 4);
   putLittleEndian(bytes, std::uint32_t(offset), 4);
-  putLittleEndian(bytes, 40, 4);
+  putLittleEndian(bytes, std::uint32_t(bmp.headerSize), 4);
   putLittleEndian(bytes, std::uint32_t(width), 4);
   putLittleEndian(bytes, std::uint32_t(bmp.topDown ? -height : height), 4);
   putLittleEndian(bytes, 1, 2);
@@ -102,17 +109,50 @@ QByteArray bmpBytes(const PaletteBmp& bmp) {
   putLittleEndian(bytes, 2835, 4);
   putLittleEndian(bytes, fullTable ? 0 : std::uint32_t(bmp.table.size()), 4);
   putLittleEndian(bytes, 0, 4);
+  bytes.append(QByteArray(headerSize - 40, '\0'));
   return bytes + table + pixels;
+}
+
+void writeBytes(const QString& directory, const std::string& name,
+                const QByteArray& bytes) {
+  QFile file(QDir(directory).filePath(QString::fromStdString(name)));
+  require(file.open(QIODevice::WriteOnly), name + ": cannot write the file");
+  require(file.write(bytes) == bytes.size(), name + ": cannot write the file");
+}
+
+TImageP openBytes(const QString& directory, const std::string& name,
+                  const QByteArray& bytes, int* samplesPerPixel) {
+  writeBytes(directory, name, bytes);
+  const QString path = QDir(directory).filePath(QString::fromStdString(name));
+  TImageReaderP reader(TFilePath(path.toStdWString()));
+  const TImageInfo* info = reader ? reader->getImageInfo() : nullptr;
+  require(info != nullptr, name + ": the reader found no image");
+  *samplesPerPixel = info->m_samplePerPixel;
+  const TImageP image = reader->load();
+  require(bool(image), name + ": the reader decoded no image");
+  return image;
+}
+
+// Whether the reader gives no picture for the file: it throws, finds no image
+// or decodes none.
+bool isRefused(const QString& directory, const std::string& name,
+               const QByteArray& bytes) {
+  writeBytes(directory, name, bytes);
+  const QString path = QDir(directory).filePath(QString::fromStdString(name));
+  try {
+    TImageReaderP reader(TFilePath(path.toStdWString()));
+    const TImageInfo* info = reader ? reader->getImageInfo() : nullptr;
+    return !info || !reader->load();
+  } catch (const TException&) {
+    return true;
+  }
 }
 
 TImageP openBmp(const QString& directory, const std::string& name,
                 const PaletteBmp& bmp, int* samplesPerPixel,
                 const TRect& region = TRect(), int shrink = 1) {
+  writeBytes(directory, name, bmpBytes(bmp));
   const QString path = QDir(directory).filePath(QString::fromStdString(name));
-  QFile file(path);
-  require(file.open(QIODevice::WriteOnly), name + ": cannot write the file");
-  file.write(bmpBytes(bmp));
-  file.close();
   TImageReaderP reader(TFilePath(path.toStdWString()));
   const TImageInfo* info = reader ? reader->getImageInfo() : nullptr;
   require(info != nullptr, name + ": the reader found no image");
@@ -255,20 +295,91 @@ void compressedTopDownIsRefused(const QString& directory) {
   bmp.table       = {TPixel32(255, 0, 0), TPixel32(0, 255, 0)};
   bmp.rows        = {{0, 1}, {1, 0}};
   bmp.coded       = {2, 0, 0, 0, 2, 1, 0, 1};
-  const QString path = QDir(directory).filePath("coded_top.bmp");
-  QFile file(path);
-  require(file.open(QIODevice::WriteOnly), "cannot write coded_top.bmp");
-  file.write(bmpBytes(bmp));
-  file.close();
-  bool refused = false;
-  try {
-    TImageReaderP reader(TFilePath(path.toStdWString()));
-    const TImageInfo* info = reader ? reader->getImageInfo() : nullptr;
-    refused                = !info || !reader->load();
-  } catch (const TException&) {
-    refused = true;
+  require(isRefused(directory, "coded_top.bmp", bmpBytes(bmp)),
+          "a compressed top-down bitmap opened as a picture");
+}
+
+// A header larger than the Windows one begins with the Windows one's 40 bytes
+// and holds more before the colour table: the OS/2 2.x header (64 bytes), the
+// 52 and 56 byte ones, V4 and V5. The colour table, read from where the whole
+// header ends, gives every pixel its palette colour.
+void largerHeadersKeepTheirColourTable(const QString& directory) {
+  for (int headerSize : {52, 56, 64, 108, 124}) {
+    PaletteBmp bmp;
+    bmp.headerSize = headerSize;
+    bmp.bitCount   = 8;
+    bmp.table      = {TPixel32(255, 0, 0), TPixel32(0, 255, 0),
+                      TPixel32(0, 0, 255), TPixel32(255, 255, 255)};
+    bmp.rows       = {{0, 1, 2}, {3, 2, 1}};
+    colourPaletteOpensWithItsColours(
+        directory, "header" + std::to_string(headerSize) + ".bmp", bmp);
   }
-  require(refused, "a compressed top-down bitmap opened as a picture");
+  PaletteBmp bmp;
+  bmp.headerSize = 108;
+  bmp.bitCount   = 4;
+  bmp.table      = sixteenColours();
+  bmp.rows       = {{0, 1, 2, 3, 4}, {15, 14, 13, 12, 11}};
+  colourPaletteOpensWithItsColours(directory, "header108x4.bmp", bmp);
+}
+
+// A header size that is none of the sizes the reader knows is refused, not
+// read as the 12 byte OS/2 header.
+void unknownHeaderSizesAreRefused(const QString& directory) {
+  for (int headerSize : {16, 20, 36, 44, 100, 200}) {
+    PaletteBmp bmp;
+    bmp.headerSize = headerSize;
+    bmp.bitCount   = 8;
+    bmp.table      = {TPixel32(255, 0, 0), TPixel32(0, 255, 0)};
+    bmp.rows       = {{0, 1}, {1, 0}};
+    const std::string name = "header" + std::to_string(headerSize) + ".bmp";
+    require(isRefused(directory, name, bmpBytes(bmp)),
+            name + ": a header size the reader does not know opened as a picture");
+  }
+}
+
+// A 16-bit bit-field bitmap holds its channel masks right after the 40 byte
+// header, or inside a larger one. The same two pixels of pure 5-6-5 green
+// open the same either way: no red, which a 5-5-5 reading would leave.
+void bitFieldMasksOfALargerHeader(const QString& directory) {
+  for (int headerSize : {40, 108, 124}) {
+    QByteArray bytes("BM");
+    const int masksAfter = headerSize == 40 ? 12 : 0;
+    const int offset     = 14 + headerSize + masksAfter;
+    putLittleEndian(bytes, std::uint32_t(offset + 4), 4);
+    putLittleEndian(bytes, 0, 4);
+    putLittleEndian(bytes, std::uint32_t(offset), 4);
+    putLittleEndian(bytes, std::uint32_t(headerSize), 4);
+    putLittleEndian(bytes, 2, 4);  // width
+    putLittleEndian(bytes, 1, 4);  // height
+    putLittleEndian(bytes, 1, 2);
+    putLittleEndian(bytes, 16, 2);
+    putLittleEndian(bytes, 3, 4);  // BI_BITFIELDS
+    putLittleEndian(bytes, 4, 4);
+    putLittleEndian(bytes, 2835, 4);
+    putLittleEndian(bytes, 2835, 4);
+    putLittleEndian(bytes, 0, 4);
+    putLittleEndian(bytes, 0, 4);
+    // the masks: red, green, blue
+    putLittleEndian(bytes, 0xF800, 4);
+    putLittleEndian(bytes, 0x07E0, 4);
+    putLittleEndian(bytes, 0x001F, 4);
+    bytes.append(QByteArray(headerSize - 40 - (headerSize == 40 ? 0 : 12), '\0'));
+    putLittleEndian(bytes, 0x07E0, 2);
+    putLittleEndian(bytes, 0x07E0, 2);
+    int samples = 0;
+    const std::string name = "bitfields" + std::to_string(headerSize) + ".bmp";
+    const TRasterImageP image = openBytes(directory, name, bytes, &samples);
+    const TRaster32P raster   = image->getRaster();
+    require(bool(raster) && raster->getLx() == 2,
+            name + ": the bit-field bitmap did not open at its size");
+    for (int x = 0; x < 2; ++x) {
+      const TPixel32 pixel = raster->pixels(0)[x];
+      require(pixel.r == 0 && pixel.g == 255 && pixel.b == 0,
+              name + ": the masks were not read as 5-6-5: " +
+                  std::to_string(pixel.r) + "," + std::to_string(pixel.g) +
+                  "," + std::to_string(pixel.b));
+    }
+  }
 }
 
 // Run-length coded rows: encoded runs, absolute runs with their padding, an end
@@ -360,6 +471,9 @@ int main(int argc, char* argv[]) {
     topDownPalettesOpenTheSamePicture(storage.path());
     compressedTopDownIsRefused(storage.path());
     runLengthCodedPalettes(storage.path());
+    largerHeadersKeepTheirColourTable(storage.path());
+    unknownHeaderSizesAreRefused(storage.path());
+    bitFieldMasksOfALargerHeader(storage.path());
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     ++failures;
