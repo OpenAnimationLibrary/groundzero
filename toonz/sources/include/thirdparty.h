@@ -79,6 +79,12 @@ DVAPI void initialize();
 DVAPI void getFFmpegVideoSupported(QStringList &exts);
 DVAPI void getFFmpegAudioSupported(QStringList &exts);
 
+// Where the application's own package keeps ffmpeg and ffprobe: a folder relative to the folder of
+// the running program, so it resolves the way every relative path of findFFmpeg does. Empty where
+// the package keeps none. It is the default of the FFmpeg Path preference; a path the person sets
+// replaces it.
+DVAPI QString defaultFFmpegDir();
+
 DVAPI bool findFFmpeg(QString dir);
 DVAPI bool checkFFmpeg();
 DVAPI QString autodetectFFmpeg();

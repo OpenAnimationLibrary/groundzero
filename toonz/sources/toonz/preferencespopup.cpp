@@ -2248,8 +2248,9 @@ QWidget* PreferencesPopup::createCodecPage() {
   setupLayout(lay);
 
   putLabel(tr("OpenToonz can use FFmpeg for additional file formats.\n") +
-               tr("FFmpeg is not bundled with OpenToonz.\n") +
-               tr("Please provide the path where FFmpeg is located on your "
+               tr("The macOS package includes FFmpeg, and uses it unless you "
+                  "set another one here.\n") +
+               tr("Other builds need the path where FFmpeg is located on your "
                   "computer."),
            lay);
   insertUI(ffmpegPath, lay);
