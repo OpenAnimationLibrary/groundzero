@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -352,6 +353,63 @@ class Worker:
             if "result" in response:
                 check_revision_effect(tool, params, response["result"])
         return response
+
+    def send(self, method: str, params: dict[str, Any]) -> str:
+        """Write one request without waiting for its answer; returns its identifier.
+
+        Use it only for a request the worker answers after later ones (a publication's copy
+        runs on a thread of its own), with `overlap` or at the end of input.
+        """
+        assert self.process.stdin is not None
+        if self.out_of_step:
+            raise RuntimeError(f"Worker answers are out of step with the calls: {self.out_of_step}")
+        self.sequence += 1
+        identifier = f"acceptance-{self.sequence}"
+        payload = json.dumps({"id": identifier, "method": method, "params": params}).encode()
+        self.process.stdin.write(payload + b"\n")
+        self.process.stdin.flush()
+        return identifier
+
+    def overlap(
+        self, slow: tuple[str, dict[str, Any]], quick: list[tuple[str, dict[str, Any]]]
+    ) -> list[tuple[str, float, dict[str, Any]]]:
+        """Send `slow`, then each of `quick` without waiting, and read every answer.
+
+        Returns (method, seconds since `slow` was sent, response) in the order the worker
+        answered. A worker answers in the order of its requests unless a write finishes after
+        its handler returned (a publication into an output root copies on a thread of its
+        own); this call exists to observe that order and its timing. Each answer is checked
+        against the tool's published declarations, as `call` does; the shared-root guard is
+        not run, since another request is meant to overlap the publication's own file work.
+        """
+        sent = time.monotonic()
+        methods = {self.send(*slow): slow[0]}
+        for method, params in quick:
+            methods[self.send(method, params)] = method
+        timeout = self.call_timeout + (0 if self.answered else self.startup_allowance)
+        deadline = sent + timeout
+        answers: list[tuple[str, float, dict[str, Any]]] = []
+        while methods:
+            try:
+                line = self.responses.get(timeout=max(0.1, deadline - time.monotonic()))
+            except Empty as error:
+                self.out_of_step = f"{len(methods)} calls got no answer within {timeout}s"
+                raise TimeoutError(
+                    f"Native worker did not answer within {timeout}s: {self._diagnostic_tail()}"
+                ) from error
+            if isinstance(line, Exception):
+                raise RuntimeError(f"Worker transport failed: {line}; {self._diagnostic_tail()}")
+            elapsed = time.monotonic() - sent
+            response = json.loads(line)
+            method = methods.pop(response.get("id"), None)
+            if method is None:
+                raise AssertionError(f"Worker returned an unrelated request id: {response!r}")
+            self.answered = True
+            tool = self._catalog().get(method)
+            if tool is not None:
+                self._check_declared(tool, response)
+            answers.append((method, elapsed, response))
+        return answers
 
     def knows(self, method: str) -> bool:
         """Whether the executable publishes a tool of this name."""

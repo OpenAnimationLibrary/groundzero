@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_delivery_verify import verify
-from mcp_journal_cases import restart, status
+from mcp_journal_cases import SCENE, restart, status
 from mcp_output_root_cases import _flags, _granted, _roots
 from mcp_worker import Worker
 from mcp_write_fault_cases import CRASH_EXIT_CODE, FAULT_FLAG
@@ -412,10 +412,12 @@ def delivery_failures_report_file_by_file_and_leave_nothing(case: NativeAcceptan
 
 @acceptance_case(worker_only=FAULT_FLAG)
 def delivery_interrupted_publication_is_recovered(case: NativeAcceptance) -> None:
-    """A worker killed while a delivery is copied leaves its staging container, which the
-    next worker holding the root removes (not published); one killed after the rename
-    leaves a complete delivery that the next worker reconciles as published."""
+    """A worker killed while a delivery is copied (between its files, or after the last)
+    leaves its staging container, which the next worker holding the root removes (not
+    published); one killed after the rename leaves a complete delivery that the next worker
+    reconciles as published."""
     for point, (kind, present) in {
+        "publish:copying": ("not_published", False),
         "publish:copied": ("not_published", False),
         "publish:renamed": ("published", True),
     }.items():
@@ -435,6 +437,76 @@ def delivery_interrupted_publication_is_recovered(case: NativeAcceptance) -> Non
             if present:
                 manifest = (root / "take" / "delivery.json").read_bytes()
                 verify(root / "take", hashlib.sha256(manifest).hexdigest())
+
+
+@acceptance_case(worker_only=FAULT_FLAG)
+def delivery_publish_leaves_the_application_thread_free(case: NativeAcceptance) -> None:
+    """While a delivery is held mid-copy for ten seconds, the worker answers a read and a
+    write (scene.create) within five seconds; the delivery is then answered once, as
+    published, and the delivery that appears under its name verifies."""
+    root, items = _fault_render(case, "free", "--test-write-fault", "publish:copying:hold")
+    params = _fault_params(case, items)
+    created = case.write_params(None, {**SCENE, "name": "During the copy"})
+    answers = case.worker.overlap(
+        ("delivery.publish", params),
+        [("automation.list_documents", {}), ("scene.create", created)],
+    )
+    case.assertEqual(
+        [method for method, _seconds, _response in answers],
+        ["automation.list_documents", "scene.create", "delivery.publish"],
+    )
+    seconds = {method: elapsed for method, elapsed, _response in answers}
+    case.assertLess(seconds["scene.create"], 5.0, seconds)
+    case.assertGreater(seconds["delivery.publish"], 8.0, seconds)
+    for method, _elapsed, response in answers:
+        case.assertIn("result", response, f"{method}: {response}")
+    published = answers[2][2]["result"]
+    case.assertTrue(published["published"])
+    case.assertEqual(os.listdir(root), ["take"])
+    verify(root / "take", published["manifest_sha256"])
+    replayed = case.success("delivery.publish", params)
+    case.assertEqual(replayed["manifest_sha256"], published["manifest_sha256"])
+
+
+@acceptance_case(worker_only=FAULT_FLAG)
+def delivery_failed_mid_copy_reports_progress_and_leaves_nothing(case: NativeAcceptance) -> None:
+    """A copy that fails between its files on the copy's own thread fails the delivery as
+    delivery_write_failed from its copy stage, with the one file copied before and the one it
+    failed at named, and leaves nothing under the final name or in the root."""
+    root, items = _fault_render(case, "mid", "--test-write-fault", "publish:copying:fail")
+    params = _fault_params(case, items)
+    error = case.failure("delivery.publish", params)
+    case.assertEqual(
+        (_cause(error), error["details"]["stage"]), ("delivery_write_failed", "copy"), error
+    )
+    _require_progress(case, error, 1, "frames/frame.0002.png")
+    case.assertEqual(case.failure("delivery.publish", params), error)
+    case.assertEqual(os.listdir(root), [])
+
+
+@acceptance_case(worker_only=FAULT_FLAG)
+def delivery_ended_mid_copy_leaves_nothing(case: NativeAcceptance) -> None:
+    """A worker whose input ends while a delivery is held mid-copy stops the copy, removes
+    its staging container, publishes nothing and ends within its shutdown deadline; the next
+    worker holding the root judges the delivery not published."""
+    root, items = _fault_render(case, "ended", "--test-write-fault", "publish:copying:hold")
+    params = _fault_params(case, items)
+    case.worker.send("delivery.publish", params)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and not [
+        name for name in os.listdir(root) if name.startswith(".groundzero-staging-")
+    ]:
+        time.sleep(0.05)
+    case.assertEqual(len(os.listdir(root)), 1)
+    started = time.monotonic()
+    case.worker.close()
+    case.assertLess(time.monotonic() - started, 5.0)
+    case.assertEqual(case.worker.process.returncode, 0, case.worker.log_path.read_text())
+    case.assertEqual(os.listdir(root), [])
+    restart(case, "ended-after", "--output-root", f"{ROOT}={root}")
+    verdict = status(case, params["operation_id"])["verdict"]
+    case.assertEqual(verdict["kind"], "not_published")
+    case.assertEqual(os.listdir(root), [])
 
 
 @acceptance_case

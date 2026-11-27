@@ -4,6 +4,7 @@ step, and check that nothing is published, left behind or claimed."""
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -261,11 +262,13 @@ def _staging(root: Path) -> list[str]:
 
 @acceptance_case(worker_only=FAULT_FLAG)
 def output_root_publication_crash_windows(case: NativeAcceptance) -> None:
-    """A worker killed at each step of a save into an output root leaves its staging
+    """A worker killed at each step of a save into an output root (before the copy, between
+    its files on the copy's own thread, after it, after the rename) leaves its staging
     container; a successor without that root leaves it and reports root_not_granted, and
     one holding the root removes it and reconciles the save."""
     expected = {
         "publish:staged-container": ("not_published", False),
+        "publish:copying": ("not_published", False),
         "publish:copied": ("not_published", False),
         "publish:renamed": ("published", True),
     }
@@ -298,3 +301,138 @@ def output_root_publication_crash_windows(case: NativeAcceptance) -> None:
             if present:
                 opened = case.mutate("scene.open", None, path="pkg", root="deliveries")
                 case.assertEqual(opened["admission"], "workspace_registry")
+
+
+def _held_save(case: NativeAcceptance, name: str) -> tuple[Path, str, dict[str, Any]]:
+    """A worker with one output root whose copies are held mid-copy, a populated scene and a
+    save of it into that root."""
+    root = case.directory / f"out-{name}"
+    root.mkdir()
+    restart(
+        case,
+        name,
+        "--output-root",
+        f"deliveries={root.resolve()}",
+        "--test-write-fault",
+        "publish:copying:hold",
+    )
+    document, _level, _column = case.populated_scene()
+    return root, document, case.write_params(document, {"directory": "pkg", "root": "deliveries"})
+
+
+@acceptance_case(worker_only=FAULT_FLAG)
+def output_root_save_leaves_the_application_thread_free(case: NativeAcceptance) -> None:
+    """While a save into an output root is held mid-copy for ten seconds, the worker answers
+    a read and an edit of the same document within five seconds; the save is then answered
+    once, as published, for the revision it snapshotted, and the package it published is that
+    snapshot, without the column added meanwhile."""
+    root, document, save = _held_save(case, "free")
+    snapshot = case.revisions[document]
+    columns = len(case.success("scene.summary", {"document_id": document})["columns"])
+    edit = case.write_params(document, {"name": "Added meanwhile"})
+    answers = case.worker.overlap(
+        ("scene.save_copy", save),
+        [("scene.summary", {"document_id": document}), ("column.create", edit)],
+    )
+    case.assertEqual(
+        [method for method, _seconds, _response in answers],
+        ["scene.summary", "column.create", "scene.save_copy"],
+    )
+    seconds = {method: elapsed for method, elapsed, _response in answers}
+    case.assertLess(seconds["column.create"], 5.0, seconds)
+    case.assertGreater(seconds["scene.save_copy"], 8.0, seconds)
+    answered = {method: response for method, _seconds, response in answers}
+    for method, response in answered.items():
+        case.assertIn("result", response, f"{method}: {response}")
+    saved = answered["scene.save_copy"]["result"]
+    edited = answered["column.create"]["result"]
+    case.assertEqual(saved["revision"], snapshot)
+    case.assertNotEqual(edited["revision"], snapshot)
+    case.revisions[document] = edited["revision"]
+    case.assertEqual(os.listdir(root), ["pkg"])
+    case.assertEqual(staging_left(case.workspace), [])
+    info = case.success("scene.package_info", {"path": "pkg", "root": "deliveries"})
+    case.assertEqual(info["source_revision"], snapshot)
+    opened = case.mutate("scene.open", None, path="pkg", root="deliveries")
+    reopened = case.success("scene.summary", {"document_id": opened["document_id"]})
+    case.assertEqual(len(reopened["columns"]), columns)
+    live = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(len(live["columns"]), columns + 1)
+    again = case.write_params(document, {"directory": "pkg", "root": "deliveries"})
+    case.assertEqual(case.failure("scene.save_copy", again)["code"], "already_exists")
+
+
+@acceptance_case(worker_only=FAULT_FLAG)
+def output_root_save_retried_while_copying_is_not_run_again(case: NativeAcceptance) -> None:
+    """An exact retry of a save that is still copying is refused as operation_in_progress
+    and a different request under its operation_id as operation_conflict; neither starts a
+    second copy, and the first save is still answered once."""
+    root, document, save = _held_save(case, "retry")
+    different = {**save, "directory": "other"}
+    answers = case.worker.overlap(
+        ("scene.save_copy", save),
+        [("scene.save_copy", save), ("scene.save_copy", different)],
+    )
+    case.assertEqual(
+        [(method, "error" in response) for method, _seconds, response in answers],
+        [("scene.save_copy", True), ("scene.save_copy", True), ("scene.save_copy", False)],
+    )
+    codes = [response["error"]["code"] for _method, _seconds, response in answers[:2]]
+    case.assertEqual(codes, ["operation_in_progress", "operation_conflict"])
+    case.assertEqual(os.listdir(root), ["pkg"])
+
+
+@acceptance_case(worker_only=FAULT_FLAG)
+def output_root_save_ended_mid_copy_leaves_no_output(case: NativeAcceptance) -> None:
+    """A worker whose input ends while a save into an output root is held mid-copy stops
+    the copy, removes its staging container and its private package, publishes nothing,
+    answers nothing for the save and ends within its shutdown deadline; the next worker
+    judges the save not published."""
+    root, _document, save = _held_save(case, "ended")
+    case.worker.send("scene.save_copy", save)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and not _staging(root):
+        time.sleep(0.05)
+    case.assertEqual(len(_staging(root)), 1)
+    started = time.monotonic()
+    case.worker.close()
+    case.assertLess(time.monotonic() - started, 5.0)
+    case.assertEqual(case.worker.process.returncode, 0, case.worker.log_path.read_text())
+    case.assertEqual(os.listdir(root), [])
+    case.assertEqual(staging_left(case.workspace), [])
+    restart(case, "ended-after", "--output-root", f"deliveries={root.resolve()}")
+    verdict = status(case, save["operation_id"])["verdict"]
+    case.assertEqual(verdict["kind"], "not_published")
+    case.assertEqual(os.listdir(root), [])
+
+
+@acceptance_case(worker_only=FAULT_FLAG)
+def output_root_save_failed_mid_copy_leaves_no_output(case: NativeAcceptance) -> None:
+    """A copy that fails between its files (a test fault on the copy's own thread) fails the
+    save as package_write_failed from its copy stage, names the file it failed at, keeps
+    the failure as the operation's receipt and leaves neither the package nor a staging
+    container."""
+    root = case.directory / "out-failed"
+    root.mkdir()
+    restart(
+        case,
+        "failed",
+        "--output-root",
+        f"deliveries={root.resolve()}",
+        "--test-write-fault",
+        "publish:copying:fail",
+    )
+    document, _level, _column = case.populated_scene()
+    save = case.write_params(document, {"directory": "pkg", "root": "deliveries"})
+    revision = case.revisions[document]
+    error = case.failure("scene.save_copy", save)
+    case.assertEqual(error["code"], "partially_applied", error)
+    case.assertEqual(error["details"]["cause_code"], "package_write_failed")
+    case.assertEqual((error["details"]["stage"], error["details"]["published"]), ("copy", False))
+    case.assertIsInstance(error["details"]["file"], str)
+    case.assertEqual(os.listdir(root), [])
+    case.assertEqual(staging_left(case.workspace), [])
+    case.assertEqual(case.failure("scene.save_copy", save), error)
+    case.assertEqual(
+        case.success("scene.summary", {"document_id": document})["revision"], revision
+    )
