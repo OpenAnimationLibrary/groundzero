@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -36,6 +38,13 @@ INT32_MAX = 2**31 - 1
 # The formats the installed writers write, which the export's schema offers (Partio's classic
 # binary, ASCII and point cloud writers, with RenderMan points that only write).
 WRITABLE = ("bgeo", "geo", "pdb", "ptc", "prt", "pda", "pdc", "bin", "rib")
+# Capture bounds, in the camera's pixels (origin at the camera's centre, y up). EVERYTHING holds
+# every sprite of the baked frames; ELSEWHERE is far beyond where a drop reaches in them.
+BOUNDS_SIDES = ("x0", "y0", "x1", "y1")
+EVERYTHING = {"x0": -1500.0, "y0": -1500.0, "x1": 1500.0, "y1": 1500.0}
+ELSEWHERE = {"x0": 5000.0, "y0": 5000.0, "x1": 5040.0, "y1": 5040.0}
+# The least distance, in pixels, between two sprite tops that a split of them may rely on.
+SPLIT_GAP = 1e-3
 # How long the source's exposure is in the placement case, and the placement it is given.
 EXPOSED = 9
 PLACEMENT = (
@@ -671,4 +680,249 @@ def particles_bake_whose_package_fails_validation_is_not_kept(case: NativeAccept
     case.assertEqual(case.failure("particles.cache.replace", replace)["code"], "job_not_completed")
     case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
     case.assertNotIn(CACHE, {entry["type"] for entry in _graph(case, document)["effects"]})
+    _close_worker(case)
+
+
+def _frame_records(case: NativeAcceptance, bake: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    """Each baked frame's native record: its render affine, pixel domain and draws."""
+    frames = _package(case, bake) / "frames"
+    return {
+        frame: json.loads((frames / f"{frame:08d}.draws.json").read_text(encoding="utf-8"))
+        for frame in range(RANGE["start_frame"], RANGE["end_frame"] + 1)
+    }
+
+
+def _apply(affine: list[float], x: float, y: float) -> tuple[float, float]:
+    """A point through an affine written as a11, a12, a13, a21, a22, a23."""
+    return (
+        affine[0] * x + affine[1] * y + affine[2],
+        affine[3] * x + affine[4] * y + affine[5],
+    )
+
+
+def _sprite_box(
+    case: NativeAcceptance, bake: dict[str, Any], frame: dict[str, Any], draw: dict[str, Any]
+) -> tuple[float, float, float, float]:
+    """A drawn sprite as a box in output pixels.
+
+    The sprite file's header gives its size; its corners go through the draw's affine into the
+    world and through the frame's render affine out of it.
+    """
+    header = (_package(case, bake) / draw["artwork"]).read_bytes()[:16]
+    magic, _version, width, height = struct.unpack("<IIii", header)
+    case.assertEqual(magic, 0x5350544F, "Not a baked sprite")
+    corners = [
+        _apply(frame["renderAffine"], *_apply(draw["affine"], x, y))
+        for x, y in ((0, 0), (width, 0), (0, height), (width, height))
+    ]
+    xs, ys = [x for x, _y in corners], [y for _x, y in corners]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _touches(box: tuple[float, float, float, float], bounds: dict[str, float]) -> bool:
+    """Whether a sprite box overlaps bounds, as a bake with bounds decides to keep it."""
+    return (
+        box[0] < bounds["x1"]
+        and box[2] > bounds["x0"]
+        and box[1] < bounds["y1"]
+        and box[3] > bounds["y0"]
+    )
+
+
+def _boxes(case: NativeAcceptance, bake: dict[str, Any]) -> dict[int, list[tuple[Any, str]]]:
+    """Each baked frame's sprite boxes with the birth ids they were drawn for."""
+    return {
+        frame: [(_sprite_box(case, bake, record, draw), draw["id"]) for draw in record["draws"]]
+        for frame, record in _frame_records(case, bake).items()
+    }
+
+
+def _ids(case: NativeAcceptance, bake: dict[str, Any]) -> dict[int, list[str]]:
+    """The birth id of every sprite each baked frame draws, in draw order."""
+    return {
+        frame: [draw["id"] for draw in record["draws"]]
+        for frame, record in _frame_records(case, bake).items()
+    }
+
+
+def _same_rect(case: NativeAcceptance, found: dict[str, float], wanted: dict[str, float]) -> None:
+    for side in BOUNDS_SIDES:
+        case.assertAlmostEqual(found[side], wanted[side], places=6, msg=side)
+
+
+def _manifest_extra(case: NativeAcceptance, bake: dict[str, Any]) -> dict[str, Any]:
+    manifest = json.loads((_package(case, bake) / "cache.otpc").read_text(encoding="utf-8"))
+    return manifest["extra"]
+
+
+@acceptance_case
+def particles_bake_without_bounds_captures_the_camera_frame(case: NativeAcceptance) -> None:
+    """A bake with no bounds captures the camera frame and keeps every sprite (W7CL-48).
+
+    The job record and result, and the package's manifest, say the framing is the camera's and
+    give its bounds: half the camera's size either side of its centre. Bounds that hold every
+    sprite keep exactly the sprites the bake without bounds kept, so the default crops nothing.
+    """
+    document, node, _artwork = _ready(case)
+    side = SIZE * 3 // 4
+    camera = {"x0": -side / 2, "y0": -side / 2, "x1": side / 2, "y1": side / 2}
+    plain = _bake(case, document, node, width=side, height=side)
+    block = plain["particle_cache"]
+    case.assertEqual(block["framing"], "camera")
+    _same_rect(case, block["bounds"], camera)
+    result = case.success("job.result", {"job_id": plain["job_id"]})
+    case.assertEqual(result["framing"], "camera")
+    _same_rect(case, result["bounds"], camera)
+    extra = _manifest_extra(case, plain)
+    case.assertEqual(extra["captureFraming"], "camera")
+    _same_rect(case, extra["captureBounds"], camera)
+    sprites = [box for rows in _boxes(case, plain).values() for box, _identity in rows]
+    case.assertTrue(all(_touches(box, EVERYTHING) for box in sprites), "A sprite lies too far")
+    wide = _bake(case, document, node, width=side, height=side, bounds=EVERYTHING)
+    case.assertEqual(wide["particle_cache"]["framing"], "custom")
+    case.assertEqual(_ids(case, wide), _ids(case, plain))
+    case.assertGreater(block["draws"], 0)
+    case.assertEqual(wide["particle_cache"]["draws"], block["draws"])
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_bake_bounds_keep_the_sprites_that_touch_them(case: NativeAcceptance) -> None:
+    """A bake with bounds records them and keeps the sprites whose box overlaps them (W7CL-48).
+
+    The bounds are a band of the camera's pixels above a line that falls between two sprite
+    tops of the unbounded bake, so some sprites are kept and some are not. The job record, its
+    result and the package's manifest carry the bounds, each frame's pixel domain is their
+    origin and size, the draws each frame keeps are exactly the unbounded bake's sprites whose
+    box overlaps them, the job counts them, and the cache's summary names the bounds.
+    """
+    document, node, _artwork = _ready(case)
+    plain = _bake(case, document, node)
+    boxes = _boxes(case, plain)
+    tops = sorted({round(box[3], 6) for rows in boxes.values() for box, _identity in rows})
+    gaps = [(high - low, (high + low) / 2) for low, high in zip(tops, tops[1:])]
+    case.assertTrue(gaps and max(gaps)[0] > SPLIT_GAP, "The bake drew no two sprites apart")
+    bounds = {"x0": -1000.0, "y0": max(gaps)[1], "x1": 1000.0, "y1": 1000.0}
+    cropped = _bake(case, document, node, bounds=bounds)
+    block = cropped["particle_cache"]
+    case.assertEqual(block["framing"], "custom")
+    _same_rect(case, block["bounds"], bounds)
+    _same_rect(case, case.success("job.result", {"job_id": cropped["job_id"]})["bounds"], bounds)
+    extra = _manifest_extra(case, cropped)
+    case.assertEqual(extra["captureFraming"], "custom")
+    _same_rect(case, extra["captureBounds"], bounds)
+    kept = _frame_records(case, cropped)
+    for frame, record in kept.items():
+        wanted = [identity for box, identity in boxes[frame] if _touches(box, bounds)]
+        case.assertEqual([draw["id"] for draw in record["draws"]], wanted, frame)
+        x0, y0, x1, y1 = record["pixelDomain"]
+        case.assertAlmostEqual(x0, bounds["x0"], places=6)
+        case.assertAlmostEqual(y0, bounds["y0"], places=6)
+        case.assertAlmostEqual(x1 - x0, 2000, places=6)
+        case.assertAlmostEqual(y1 - y0, math.ceil(bounds["y1"] - bounds["y0"]), places=6)
+    total = sum(len(record["draws"]) for record in kept.values())
+    case.assertEqual(block["draws"], total)
+    case.assertTrue(0 < total < plain["particle_cache"]["draws"], "The bounds kept no split")
+    resource = _replaced(case, document, node, cropped["job_id"])["resource_id"]
+    full = {"document_id": document, "resource_id": resource, "detail": "full"}
+    capture = case.success("resource.list", full)["detail"]["summary"]["capture"]
+    case.assertEqual(capture["framing"], "custom")
+    _same_rect(case, capture["bounds"], bounds)
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_cache_of_the_camera_bounds_renders_as_the_default(case: NativeAcceptance) -> None:
+    """A cache baked with the camera frame as its bounds renders the camera as the default does.
+
+    Cropping to the camera frame drops only sprites that overlap no pixel of it, so the frame a
+    render shows is the one the bake without bounds gives; both caches replace the node, so
+    replace and render both take the bounded package (W7CL-48).
+    """
+    document, node, _artwork = _ready(case)
+    camera = {"x0": -SIZE / 2, "y0": -SIZE / 2, "x1": SIZE / 2, "y1": SIZE / 2}
+    first = _replaced(case, document, node, _bake(case, document, node)["job_id"])
+    bounded = _bake(case, document, node, bounds=camera)
+    case.assertEqual(bounded["particle_cache"]["framing"], "custom")
+    second = _replaced(case, document, node, bounded["job_id"])
+    case.assertNotEqual(second["resource_id"], first["resource_id"])
+    _output(case, document, first["cache_fx_id"])
+    plain = _pixels(case, document, SHOWN)
+    case.assertTrue(any(pixel[3] for pixel in plain), "The default cache drew no particle")
+    _output(case, document, second["cache_fx_id"])
+    case.assertEqual(_pixels(case, document, SHOWN), plain)
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_bake_bounds_that_exclude_the_particles_capture_none(case: NativeAcceptance) -> None:
+    """Bounds that no particle reaches give a cache that draws nothing (W7CL-48).
+
+    The bake does not fail: it completes with no sprite in any frame and says so (`draws` is 0),
+    the package is a valid cache whose frames all list as ok and whose summary names the bounds,
+    and a replace of the node by it renders no pixel where the default cache rendered some.
+    """
+    document, node, _artwork = _ready(case)
+    plain = _bake(case, document, node)
+    case.assertGreater(plain["particle_cache"]["draws"], 0)
+    first = _replaced(case, document, node, plain["job_id"])
+    _output(case, document, first["cache_fx_id"])
+    case.assertTrue(any(pixel[3] for pixel in _pixels(case, document, SHOWN)))
+    empty = _bake(case, document, node, bounds=ELSEWHERE)
+    case.assertEqual(empty["particle_cache"]["draws"], 0)
+    for frame, record in _frame_records(case, empty).items():
+        case.assertEqual(record["draws"], [], frame)
+    second = _replaced(case, document, node, empty["job_id"])
+    full = {"document_id": document, "resource_id": second["resource_id"], "detail": "full"}
+    summary = case.success("resource.list", full)["detail"]["summary"]
+    case.assertEqual({entry["status"] for entry in summary["frames"]}, {"ok"})
+    _same_rect(case, summary["capture"]["bounds"], ELSEWHERE)
+    _output(case, document, second["cache_fx_id"])
+    case.assertFalse(any(pixel[3] for pixel in _pixels(case, document, SHOWN)))
+    _close_worker(case)
+
+
+@acceptance_case
+def particles_bake_refuses_bad_bounds(case: NativeAcceptance) -> None:
+    """Bounds that are malformed, empty or too large start no job (W7CL-48).
+
+    The input schema refuses a missing, an unknown or a non-numeric side, a coordinate beyond
+    1,000,000 pixels and a bounds that is not an object. The handler refuses a rectangle with no
+    area as INVALID_PARAMS (reason not_positive) and one over the native capture's limits, 16384
+    pixels a side or 512 MiB of raster, as RESOURCE_LIMIT.
+    """
+    document, node, _artwork = _ready(case)
+    base = {"fx_id": node, "width": SIZE, "height": SIZE, **RANGE}
+    good = {"x0": 0, "y0": 0, "x1": 8, "y1": 8}
+    malformed = (
+        {"x0": 0, "y0": 0, "x1": 8},
+        {**good, "z": 1},
+        {**good, "x1": "8"},
+        {**good, "x1": 2_000_000},
+        [0, 0, 8, 8],
+    )
+    for bounds in malformed:
+        with case.subTest(bounds=bounds):
+            request = case.write_params(document, {**base, "bounds": bounds})
+            case.schema_failure("particles.bake.submit", request)
+    empty = ({**good, "x1": 0}, {**good, "y1": -8})
+    for bounds in empty:
+        with case.subTest(bounds=bounds):
+            error = case.failure(
+                "particles.bake.submit", case.write_params(document, {**base, "bounds": bounds})
+            )
+            case.assertEqual(error["code"], "INVALID_PARAMS", error)
+            case.assertEqual(error["details"]["reason"], "not_positive", error)
+    huge = (
+        {"x0": -10000, "y0": -10, "x1": 10000, "y1": 10},
+        {"x0": -8000, "y0": -8000, "x1": 8000, "y1": 8000},
+    )
+    for bounds in huge:
+        with case.subTest(bounds=bounds):
+            error = case.failure(
+                "particles.bake.submit", case.write_params(document, {**base, "bounds": bounds})
+            )
+            case.assertEqual(error["code"], "RESOURCE_LIMIT", error)
+            case.assertEqual(error["details"]["max_side_px"], 16384, error)
+    case.assertEqual(case.success("job.list", {"kind": "particle_bake"})["total"], 0)
     _close_worker(case)

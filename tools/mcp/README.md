@@ -1035,9 +1035,22 @@ samples are not render dependencies. The three effects are not live (`type_not_l
 
 A particle node can be baked into a cache that renders from any frame (the `fx-finishing`
 toolset). `particles.bake.submit` (job kind `particle_bake`, no document change) records an
-admitted `STD_particlesFx` node over at most 120 whole frames at the camera's bounds, at the width
-and height you give, from a private snapshot of the document: the node must pass the render
-preflight of its row, and every frame is a cold replay, so their order does not matter. The
+admitted `STD_particlesFx` node over at most 120 whole frames at the camera's size in pixels, the
+`width` and `height` you give, from a private snapshot of the document: the node must pass the
+render preflight of its row, and every frame is a cold replay, so their order does not matter.
+With no `bounds` the bake captures the camera frame and keeps every sprite. `bounds` (`x0`, `y0`,
+`x1`, `y1`, all four, in the camera's pixels at that width and height, origin at the camera's
+centre, y up; the camera frame is `-width/2, -height/2, width/2, height/2`) makes it capture that
+rectangle instead and keep only the sprites whose box overlaps it and the particles whose
+position lies in it (or that have such a sprite). A rectangle may lie partly or wholly outside
+the camera frame: one no particle reaches gives a valid cache that draws nothing, and the job
+says so (`particle_cache.draws` is 0). Each of the four is within 1,000,000 pixels of the
+centre, `x1 > x0` and `y1 > y0` (`INVALID_PARAMS`, reason `not_positive`), and the rectangle is
+at most 16384 pixels a side and 512 MiB of raster (`RESOURCE_LIMIT`). The job record and result
+carry `framing` (`camera` or `custom`) and `bounds`, the package's manifest carries them as
+`captureFraming` and `captureBounds`, each baked frame's pixel domain is the rectangle's origin
+and rounded-up size, and `resource.list` detail `full` shows them as `capture`. A node whose
+column has multiplane depth effects takes no bounds: the job fails `bounds_unsupported`. The
 package is written whole into the job's own directory and published atomically; a canceled or
 failed job leaves none. The job runs on the application thread in one step, so the worker answers
 `job.status`, `job.cancel` and the other jobs' polls while it works but starts no other tool

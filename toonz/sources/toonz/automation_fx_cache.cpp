@@ -56,6 +56,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <set>
@@ -81,6 +82,10 @@ constexpr qint64 kExportReserveBytes    = 256LL * 1024 * 1024;
 constexpr qint64 kFreeSpaceMargin       = 64LL * 1024 * 1024;
 constexpr int kMaximumDigestRows        = 10000;
 constexpr int kMaximumDigestDepth       = 16;
+// A custom capture rectangle names camera pixels within this distance of the
+// camera's centre; its size is held to the native capture's own limits.
+constexpr double kMaximumBoundsCoordinate = 1000000;
+constexpr int kBoundsPixelBytes           = 4;
 const char* const kCacheType            = "STD_particleCacheFx";
 const char* const kParticlesType        = "STD_particlesFx";
 
@@ -310,7 +315,95 @@ struct Bake final {
   int end         = 0;
   int width       = 0;
   int height      = 0;
+  // The rectangle the bake captures, in the camera's pixels at width x height:
+  // origin at the camera's centre, y up. The camera frame unless the request
+  // gave bounds.
+  TRectD bounds;
+  bool customBounds = false;
 };
+
+QJsonObject rectJson(const TRectD& rect) {
+  return {{"x0", rect.x0}, {"y0", rect.y0}, {"x1", rect.x1}, {"y1", rect.y1}};
+}
+
+const char* framingText(const Bake& bake) {
+  return bake.customBounds ? "custom" : "camera";
+}
+
+// The optional `bounds` of a bake request; the input schema has already held
+// them to four numbers within kMaximumBoundsCoordinate. Their size is held to
+// what the native capture takes: a raster of at most maxRasterDimension a side
+// and maxArtworkBytes in all.
+void readBounds(const QJsonObject& params, Bake& bake) {
+  bake.bounds = TRectD(-.5 * bake.width, -.5 * bake.height, .5 * bake.width,
+                       .5 * bake.height);
+  if (!params.contains("bounds")) return;
+  const QJsonObject rect = params.value("bounds").toObject();
+  const TRectD bounds(rect.value("x0").toDouble(), rect.value("y0").toDouble(),
+                      rect.value("x1").toDouble(), rect.value("y1").toDouble());
+  if (!(bounds.x1 > bounds.x0) || !(bounds.y1 > bounds.y0))
+    throw Error("INVALID_PARAMS",
+                "bounds needs x1 greater than x0 and y1 greater than y0.",
+                {{"field", "bounds"}, {"reason", "not_positive"}});
+  const ParticleBake::Options limits;
+  const double side   = double(limits.maxRasterDimension);
+  const double pixels = std::ceil(bounds.getLx()) * std::ceil(bounds.getLy());
+  if (std::ceil(bounds.getLx()) > side || std::ceil(bounds.getLy()) > side ||
+      pixels * kBoundsPixelBytes > double(limits.maxArtworkBytes))
+    throw Error("RESOURCE_LIMIT",
+                "The bake's bounds are larger than the native capture takes: "
+                "16384 pixels a side and 512 MiB of raster.",
+                {{"field", "bounds"},
+                 {"max_side_px", limits.maxRasterDimension},
+                 {"max_raster_bytes", double(limits.maxArtworkBytes)},
+                 {"width_px", std::ceil(bounds.getLx())},
+                 {"height_px", std::ceil(bounds.getLy())}});
+  bake.bounds       = bounds;
+  bake.customBounds = true;
+}
+
+bool overlaps(const TRectD& a, const TRectD& b) {
+  return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+}
+
+// Keeps what a capture of `pixels` (output pixels) shows: a sprite whose box
+// overlaps them, and a particle whose position lies in them or that has such
+// a sprite. A background plate is the viewport itself and stays.
+void cropToBounds(ParticleBake::Frame& frame, const TRectD& pixels) {
+  std::set<std::uint64_t> shown;
+  std::vector<ParticleBake::DrawSample> draws;
+  for (ParticleBake::DrawSample& draw : frame.draws) {
+    if (!draw.background && draw.artwork) {
+      const TRectD box =
+          frame.renderAffine * draw.rasterToWorld *
+          TRectD(0, 0, draw.artwork->getLx(), draw.artwork->getLy());
+      if (!overlaps(box, pixels)) continue;
+    }
+    shown.insert(draw.id);
+    draws.push_back(std::move(draw));
+  }
+  frame.draws = std::move(draws);
+  std::vector<ParticleBake::DrawSample> states;
+  for (ParticleBake::DrawSample& state : frame.particles) {
+    const TPointD at = frame.renderAffine * state.position;
+    const bool inside = at.x >= pixels.x0 && at.x < pixels.x1 &&
+                        at.y >= pixels.y0 && at.y < pixels.y1;
+    if (inside || shown.count(state.id)) states.push_back(std::move(state));
+  }
+  frame.particles = std::move(states);
+}
+
+// A short name of what a bake captured, so that bakes of one node and range
+// with other bounds, framing or camera size are other resources.
+QString captureToken(const Bake& bake) {
+  QCryptographicHash hash(QCryptographicHash::Sha256);
+  addText(hash, QString("%1x%2 %3").arg(bake.width).arg(bake.height)
+                    .arg(framingText(bake)));
+  for (double value :
+       {bake.bounds.x0, bake.bounds.y0, bake.bounds.x1, bake.bounds.y1})
+    addNumber(hash, value);
+  return QString::fromLatin1(hash.result().toHex().left(8));
+}
 
 struct Export final {
   QString resourceId;
@@ -439,7 +532,10 @@ public:
                                 {"end_frame", bake.end},
                                 {"width", bake.width},
                                 {"height", bake.height},
+                                {"framing", framingText(bake)},
+                                {"bounds", rectJson(bake.bounds)},
                                 {"source_digest", bake.digest},
+                                {"draws", when(m_draws.load())},
                                 {"files", when(int(m_files.size()))},
                                 {"bytes", when(double(m_bytes))}});
     return result;
@@ -477,6 +573,8 @@ public:
       result.insert("source_digest", bake.digest);
       result.insert("start_frame", bake.start);
       result.insert("end_frame", bake.end);
+      result.insert("framing", framingText(bake));
+      result.insert("bounds", rectJson(bake.bounds));
     }
     return result;
   }
@@ -608,6 +706,8 @@ private:
                                                       -.5 * camera->getRes().ly,
                                                       .5 * camera->getRes().lx,
                                                       .5 * camera->getRes().ly);
+    const TRectD capturePixels =
+        bake.customBounds ? outputAffine * bake.bounds : cameraPixels;
     ParticleCache::Metadata metadata;
     metadata.firstFrame       = 0;
     metadata.lastFrame        = bake.end - bake.start;
@@ -616,7 +716,8 @@ private:
     metadata.extra["sceneFramesPerSecond"] = fps;
     metadata.extra["sourceEffect"]         = kParticlesType;
     metadata.extra["sizeSemantics"]        = "artwork-scale";
-    metadata.extra["captureFraming"]       = "camera";
+    metadata.extra["captureFraming"]       = framingText(bake);
+    metadata.extra["captureBounds"]        = rectJson(bake.bounds);
     metadata.extra["sourceDigest"]         = bake.digest;
     metadata.extra["sourceFxId"]           = bake.nativeFxId;
     ParticleBake::Options options;
@@ -635,7 +736,7 @@ private:
     const auto provider = [&](int index, ParticleBake::Frame& frame,
                               QString& failure) {
       return captureFrame(sheet, source, bake.start + index, settings, options,
-                          cameraDpi, cameraPixels, frame, failure);
+                          cameraDpi, capturePixels, frame, failure);
     };
     QString error;
     const int total = bake.end - bake.start + 1;
@@ -646,11 +747,12 @@ private:
     return error.isEmpty() ? QString("The bake failed.") : error;
   }
 
-  // One frame of the bake, as the editor's bake command captures it.
+  // One frame of the bake, as the editor's bake command captures it; with
+  // custom bounds, only what touches them is kept.
   bool captureFrame(TXsheet* sheet, const TFxP& source, int time,
                     const TRenderSettings& settings,
                     const ParticleBake::Options& options,
-                    const TAffine& cameraDpi, const TRectD& cameraPixels,
+                    const TAffine& cameraDpi, const TRectD& capturePixels,
                     ParticleBake::Frame& frame, QString& failure) {
     try {
       ParticleBakeScene::Source prepared;
@@ -661,12 +763,21 @@ private:
       ParticleBake::Options frameOptions(options);
       frameSettings.m_affine =
           settings.m_affine * (prepared.native ? prepared.placement : cameraDpi);
-      frameOptions.pixelDomain = cameraPixels;
-      frameOptions.domain      = frameSettings.m_affine.inv() * cameraPixels;
+      const TRectD viewport(
+          capturePixels.x0, capturePixels.y0,
+          capturePixels.x0 + std::ceil(capturePixels.getLx()),
+          capturePixels.y0 + std::ceil(capturePixels.getLy()));
+      frameOptions.pixelDomain = capturePixels;
+      frameOptions.domain      = frameSettings.m_affine.inv() * capturePixels;
       if (prepared.native && !prepared.columnEffects.empty()) {
-        const TRectD viewport(cameraPixels.x0, cameraPixels.y0,
-                              cameraPixels.x0 + std::ceil(cameraPixels.getLx()),
-                              cameraPixels.y0 + std::ceil(cameraPixels.getLy()));
+        if (bake.customBounds) {
+          // The depth effects sample the particles in another space than the
+          // output's pixels, which the bounds are in.
+          m_code  = "bounds_unsupported";
+          failure = "Bounds are not taken for a particle node whose column "
+                    "has multiplane depth effects: bake it without bounds.";
+          return false;
+        }
         TRenderSettings nativeSettings(frameSettings);
         TRectD nativePixels;
         if (!ParticleBakeScene::samplingRequest(prepared, time, frameSettings,
@@ -681,9 +792,7 @@ private:
         frame                  = ParticleBake::Frame();
         frame.frame            = time;
         frame.domain           = frameOptions.domain;
-        frame.pixelDomain      = TRectD(cameraPixels.x0, cameraPixels.y0,
-                                        cameraPixels.x0 + std::ceil(cameraPixels.getLx()),
-                                        cameraPixels.y0 + std::ceil(cameraPixels.getLy()));
+        frame.pixelDomain      = viewport;
         frame.renderAffine     = frameSettings.m_affine;
         frame.bitsPerPixel     = frameSettings.m_bpp;
         frame.linearColorSpace = frameSettings.m_linearColorSpace;
@@ -706,9 +815,13 @@ private:
           renderer.uninstall();
         }
       } context(time);
-      return ParticleBake::captureFrame(prepared.native.getPointer(), time,
-                                        frameSettings, frameOptions, frame,
-                                        failure, [this]() { return stopped(); });
+      if (!ParticleBake::captureFrame(prepared.native.getPointer(), time,
+                                      frameSettings, frameOptions, frame,
+                                      failure, [this]() { return stopped(); }))
+        return false;
+      if (bake.customBounds) cropToBounds(frame, capturePixels);
+      m_draws += int(frame.draws.size());
+      return true;
     } catch (const TException& error) {
       failure = QString::fromStdWString(error.getMessage());
     } catch (const std::exception& error) {
@@ -844,6 +957,7 @@ private:
   std::vector<OutputFile> m_files;
   qint64 m_bytes = 0;
   std::atomic<int> m_done{0};
+  std::atomic<int> m_draws{0};
   std::atomic<qint64> m_interruptMs{-1};
   std::atomic<bool> m_interrupted{false};
 };
@@ -906,6 +1020,7 @@ QJsonValue submitBake(Context& context, const QJsonObject& params) {
   bake.width       = integerParam(params, "width", 1, 2048, 0);
   bake.height      = integerParam(params, "height", 1, 2048, 0);
   bake.columnIndex = node.wrapper->getColumnIndex();
+  readBounds(params, bake);
   if (bake.end < bake.start)
     throw Error("INVALID_PARAMS", "end_frame must not precede start_frame.",
                 {{"field", "end_frame"}});
@@ -1124,10 +1239,11 @@ QJsonValue replaceCache(Context& context, const QJsonObject& params) {
     QJsonObject request{{"document_id", document.id},
                         {"kind", "particle_cache"},
                         {"path", job->package()},
-                        {"name", QString("particles-%1-%2-%3")
+                        {"name", QString("particles-%1-%2-%3-%4")
                                      .arg(digest.left(16))
                                      .arg(job->bake.start)
-                                     .arg(job->bake.end)}};
+                                     .arg(job->bake.end)
+                                     .arg(captureToken(job->bake))}};
     const QJsonObject imported =
         executeResources(context, "resource.import", request).toObject();
     resourceId = imported.value("resource").toObject().value("resource_id").toString();
@@ -1257,18 +1373,34 @@ QJsonArray particleOperations() {
   };
   const auto size = QJsonObject{
       {"type", "integer"}, {"minimum", 1}, {"maximum", 2048}};
+  const QJsonObject coordinate{{"type", "number"},
+                               {"minimum", -kMaximumBoundsCoordinate},
+                               {"maximum", kMaximumBoundsCoordinate}};
+  const QJsonObject bounds{
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"properties", QJsonObject{{"x0", coordinate},
+                                 {"y0", coordinate},
+                                 {"x1", coordinate},
+                                 {"y1", coordinate}}},
+      {"required", QJsonArray{"x0", "y0", "x1", "y1"}}};
   QJsonArray catalog;
   catalog.append(jobStartTool(
       "particles.bake.submit",
-      "Bake an admitted particle node over whole frames with camera bounds "
-      "into a cache package in the job's own directory. Does not change the "
-      "document.",
+      "Bake an admitted particle node over whole frames into a cache package "
+      "in the job's own directory. width and height are the camera's size in "
+      "pixels. The bake captures the camera frame and keeps every sprite, "
+      "unless bounds (x0, y0, x1, y1 in the camera's pixels at that size, "
+      "origin at the camera's centre, y up) are given: then it keeps only "
+      "the sprites that overlap them and the particles in them, and the job "
+      "and the package record them. Does not change the document.",
       {{"document_id", handle},
        {"fx_id", handle},
        {"start_frame", frame(1000000)},
        {"end_frame", frame(1000000)},
        {"width", size},
-       {"height", size}},
+       {"height", size},
+       {"bounds", bounds}},
       {"document_id", "fx_id", "start_frame", "end_frame", "width", "height"}));
   catalog.append(operation(
       "particles.cache.replace",

@@ -695,6 +695,14 @@ QJsonObject particleCacheSummary(const QFileInfo& input) {
     summary.insert("source",
                    QJsonObject{{"digest", extra.value("sourceDigest")},
                                {"fx_id", extra.value("sourceFxId")}});
+  // The area a bake captured: "camera" or "custom" with its bounds in camera
+  // pixels, or the editor's own framing word.
+  if (extra.value("captureFraming").isString()) {
+    QJsonObject capture{{"framing", extra.value("captureFraming")}};
+    if (extra.value("captureBounds").isObject())
+      capture.insert("bounds", extra.value("captureBounds"));
+    summary.insert("capture", capture);
+  }
   return summary;
 }
 

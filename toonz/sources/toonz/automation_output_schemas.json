@@ -62104,6 +62104,38 @@
       {
         "additionalProperties": false,
         "properties": {
+          "bounds": {
+            "additionalProperties": false,
+            "properties": {
+              "x0": {
+                "maximum": 1000000,
+                "minimum": -1000000,
+                "type": "number"
+              },
+              "x1": {
+                "maximum": 1000000,
+                "minimum": -1000000,
+                "type": "number"
+              },
+              "y0": {
+                "maximum": 1000000,
+                "minimum": -1000000,
+                "type": "number"
+              },
+              "y1": {
+                "maximum": 1000000,
+                "minimum": -1000000,
+                "type": "number"
+              }
+            },
+            "required": [
+              "x0",
+              "y0",
+              "x1",
+              "y1"
+            ],
+            "type": "object"
+          },
           "end_frame": {
             "maximum": 1000000,
             "minimum": 0,
@@ -62158,6 +62190,13 @@
             "maximum": 2048,
             "minimum": 1,
             "type": "integer"
+          },
+          "framing": {
+            "enum": [
+              "camera",
+              "custom"
+            ],
+            "type": "string"
           },
           "fx_id": {
             "maxLength": 128,

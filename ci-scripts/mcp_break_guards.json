@@ -10923,6 +10923,55 @@
   ]
  },
  {
+  "id": "particles-bake-bounds-crop",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "      if (!overlaps(box, pixels)) continue;\n",
+  "replace": "      if (!overlaps(box, pixels) && false) continue;\n",
+  "why": "A bake with bounds keeps only the sprites whose box overlaps them.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_bake_bounds_keep_the_sprites_that_touch_them",
+     "particles_bake_bounds_that_exclude_the_particles_capture_none"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-bake-bounds-positive",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "  if (!(bounds.x1 > bounds.x0) || !(bounds.y1 > bounds.y0))\n",
+  "replace": "  if (false)\n",
+  "why": "Bake bounds need a positive width and height.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_bake_refuses_bad_bounds"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-bake-bounds-limit",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "      pixels * kBoundsPixelBytes > double(limits.maxArtworkBytes))\n",
+  "replace": "      false)\n",
+  "why": "Bake bounds stay within the raster the native capture takes.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_bake_refuses_bad_bounds"
+    ]
+   }
+  ]
+ },
+ {
   "id": "particles-stale-digest-compare",
   "file": "toonz/sources/toonz/automation_fx_cache.cpp",
   "find": "    if (current == baked) return std::nullopt;\n",
