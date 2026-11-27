@@ -234,6 +234,9 @@ void TVectorImage::moveStrokes(int fromIndex, int count, int moveBefore) {
   // strokes. The callers check first; a move they did not check changes
   // nothing.
   if (!m_imp->canMoveStrokes(fromIndex, count, moveBefore)) return;
+  // The strokes go before themselves or before the stroke that follows them:
+  // they stay where they are, and Imp::moveStrokes asserts they move.
+  if (moveBefore == fromIndex || moveBefore == fromIndex + count) return;
 #ifdef _DEBUG
   m_imp->checkGroups();
 #endif
