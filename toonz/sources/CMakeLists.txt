@@ -1221,6 +1221,13 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME inputmodifier COMMAND inputmodifier_test)
     set_tests_properties(inputmodifier PROPERTIES TIMEOUT 60 LABELS regression)
+    # The raster Erasers keep the engine and options of the press until the
+    # release and ignore events that arrive without a press
+    add_executable(erasergesture_test tnztools/tests/erasergesture_test.cpp)
+    target_link_libraries(erasergesture_test PRIVATE tnztools toonzlib tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME erasergesture COMMAND erasergesture_test)
+    set_tests_properties(erasergesture PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
     # Replays recorded pointer gestures through the brush and eraser tools the
     # editor registers and compares the drawings with golden data. Record the
     # golden data of a platform with:

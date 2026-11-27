@@ -25,6 +25,7 @@ struct FullColorEraser::Gesture::State {
 
   TTileSetFullColor* tileSet     = nullptr;
   TTileSaverFullColor* tileSaver = nullptr;
+  bool active                    = false;
 };
 
 FullColorEraser::Gesture::Gesture() : m_state(new State) {}
@@ -35,11 +36,19 @@ FullColorEraser::Gesture::~Gesture() {}
 
 void FullColorEraser::Gesture::start(const TRasterP& ras, const TPointD& pos,
                                      const Settings& settings) {
-  State& s       = *m_state;
+  State& s = *m_state;
+  // A gesture whose release never came (the tool lost the pointer) is dropped
+  // with what it saved: the caller never took its tiles.
+  if (s.active) {
+    finish();
+    delete s.tileSet;
+    s.tileSet = nullptr;
+  }
   TDimension dim = ras->getSize();
   double opacity = settings.opacity * 0.01;
   s.workRaster   = TRaster32P(dim);
   s.workRaster->clear();
+  s.workRaster->lock();
   s.backUpRas = ras->clone();
 
   int maxThick      = settings.size;
@@ -57,6 +66,7 @@ void FullColorEraser::Gesture::start(const TRasterP& ras, const TPointD& pos,
   s.tileSaver->save(bbox);
   s.brush->addPoint(point, 1);
   s.brush->eraseDrawing(ras, s.backUpRas, bbox, opacity);
+  s.active = true;
 }
 
 //-----------------------------------------------------------------------------
@@ -64,7 +74,8 @@ void FullColorEraser::Gesture::start(const TRasterP& ras, const TPointD& pos,
 bool FullColorEraser::Gesture::drag(const TRasterP& ras, const TPointD& pos,
                                     const Settings& settings,
                                     TRectD& invalidateRect) {
-  State& s          = *m_state;
+  State& s = *m_state;
+  if (!s.active) return false;
   double thickness  = settings.size;
   TPointD rasCenter = ras->getCenterD();
   TThickPoint point(pos + rasCenter, thickness);
@@ -109,7 +120,7 @@ bool FullColorEraser::Gesture::release(const TRasterP& ras, const TPointD& pos,
                                        const Settings& settings,
                                        TRectD& invalidateRect) {
   State& s = *m_state;
-  if (s.points.size() == 1) return false;
+  if (!s.active || s.points.size() == 1) return false;
   TPointD rasCenter = ras->getCenterD();
   TThickPoint point(pos + rasCenter, settings.size);
   s.points.push_back(point);
@@ -129,8 +140,12 @@ bool FullColorEraser::Gesture::release(const TRasterP& ras, const TPointD& pos,
 
 //-----------------------------------------------------------------------------
 
+bool FullColorEraser::Gesture::active() const { return m_state->active; }
+
 std::vector<TThickPoint> FullColorEraser::Gesture::finish() {
   State& s = *m_state;
+  if (!s.active) return {};
+  s.active = false;
   if (s.brush) {
     delete s.brush;
     s.brush = 0;

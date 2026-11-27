@@ -1,0 +1,192 @@
+// The Normal mode of the Toonz raster Eraser and of the raster Eraser keeps
+// the engine and the options it took at the press until the release, and an
+// event that arrives without its press does nothing. Before, the engine was
+// chosen again at every event from the options as they were then, so a stroke
+// started hard and released with the options now soft indexed an empty point
+// list and called a null brush (E32), and a release without a press
+// dereferenced a work raster that was never made (E33).
+
+#include <tools/fullcoloreraserbuilder.h>
+#include <tools/toolutils.h>
+#include <tools/toonzrastereraserbuilder.h>
+
+#include "toonz/ttileset.h"
+
+#include <QGuiApplication>
+
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+void require(bool condition, const std::string &message) {
+  if (!condition) throw std::runtime_error(message);
+}
+
+const int kSize = 64;
+
+ToonzRasterEraser::Settings toonzSettings(double hardness) {
+  ToonzRasterEraser::Settings settings;
+  settings.size     = 8;
+  settings.hardness = hardness;
+  settings.target   = ToonzRasterEraser::LinesAndAreas;
+  settings.brushPad = ToolUtils::getBrushPad(settings.size, hardness * 0.01);
+  return settings;
+}
+
+// What the tool does with a gesture it has finished: the tiles go to the undo.
+void discard(ToonzRasterEraser::Gesture &gesture) {
+  gesture.closeTiles();
+  delete gesture.tiles();
+}
+
+void hardGestureKeepsItsEngineAndOptions() {
+  const TRasterCM32P raster(kSize, kSize);
+  ToonzRasterEraser::Gesture gesture;
+  gesture.start(raster, TPointD(0, 0), toonzSettings(100));
+  require(gesture.hardActive() && !gesture.softActive(),
+          "Hardness 100 did not start the hard engine");
+  require(gesture.settings().hardness == 100,
+          "the gesture does not keep the options of its press");
+
+  TRectD changed;
+  require(gesture.drag(raster, TPointD(10, 0), changed),
+          "the hard engine did not take a drag");
+  require(!gesture.releaseSoft(raster, TPointD(20, 0), changed),
+          "a hard gesture was released through the soft engine");
+
+  ColorType colorType;
+  bool selective;
+  const std::vector<TThickPoint> points =
+      gesture.finishHard(colorType, selective);
+  require(!points.empty(), "the hard engine returned no stroke points");
+  require(!gesture.hardActive(), "finishing left the hard engine active");
+  discard(gesture);
+}
+
+void softGestureKeepsItsEngineAndOptions() {
+  const TRasterCM32P raster(kSize, kSize);
+  ToonzRasterEraser::Gesture gesture;
+  gesture.start(raster, TPointD(0, 0), toonzSettings(40));
+  require(gesture.softActive() && !gesture.hardActive(),
+          "Hardness 40 did not start the soft engine");
+  require(gesture.settings().hardness == 40,
+          "the gesture does not keep the options of its press");
+
+  TRectD changed;
+  require(gesture.drag(raster, TPointD(12, 0), changed),
+          "the soft engine did not take a drag");
+  require(gesture.releaseSoft(raster, TPointD(24, 0), changed),
+          "the soft engine did not take its release");
+  const std::vector<TThickPoint> points = gesture.finishSoft();
+  require(points.size() >= 3, "the soft engine returned no stroke points");
+  require(!gesture.softActive(), "finishing left the soft engine active");
+  discard(gesture);
+}
+
+void eventsWithoutAPressDoNothing() {
+  const TRasterCM32P raster(kSize, kSize);
+  ToonzRasterEraser::Gesture gesture;
+  TRectD changed;
+  require(!gesture.hardActive() && !gesture.softActive() &&
+              !gesture.savingTiles() && gesture.tiles() == nullptr,
+          "a gesture that never started reports an engine or tiles");
+  require(!gesture.drag(raster, TPointD(4, 4), changed),
+          "a drag without a press was taken");
+  require(!gesture.releaseSoft(raster, TPointD(8, 4), changed),
+          "a release without a press was taken");
+  ColorType colorType;
+  bool selective;
+  require(gesture.finishHard(colorType, selective).empty(),
+          "finishing the hard engine without a press returned points");
+  require(gesture.finishSoft().empty(),
+          "finishing the soft engine without a press returned points");
+}
+
+void aNewPressDropsAnAbandonedGesture() {
+  const TRasterCM32P raster(kSize, kSize);
+  ToonzRasterEraser::Gesture gesture;
+  gesture.start(raster, TPointD(0, 0), toonzSettings(100));
+  require(gesture.hardActive(), "the first press did not start the hard engine");
+  gesture.start(raster, TPointD(5, 5), toonzSettings(40));
+  require(gesture.softActive() && !gesture.hardActive(),
+          "a stale hard engine survived the next press");
+  require(gesture.settings().hardness == 40,
+          "the next press kept the options of the abandoned gesture");
+  gesture.finishSoft();
+  discard(gesture);
+}
+
+FullColorEraser::Settings fullColorSettings() {
+  FullColorEraser::Settings settings;
+  settings.size     = 8;
+  settings.opacity  = 100;
+  settings.brushPad = ToolUtils::getBrushPad(settings.size, 1.0);
+  return settings;
+}
+
+void fullColorEventsWithoutAPressDoNothing() {
+  const TRaster32P raster(kSize, kSize);
+  FullColorEraser::Gesture gesture;
+  TRectD changed;
+  const FullColorEraser::Settings settings = fullColorSettings();
+  require(!gesture.active() && gesture.tiles() == nullptr,
+          "a gesture that never started reports itself active");
+  require(!gesture.drag(raster, TPointD(4, 4), settings, changed),
+          "a drag without a press was taken");
+  require(!gesture.release(raster, TPointD(8, 4), settings, changed),
+          "a release without a press was taken");
+  require(gesture.finish().empty(),
+          "finishing without a press returned points");
+}
+
+void fullColorGestureEndsOnce() {
+  const TRaster32P raster(kSize, kSize);
+  FullColorEraser::Gesture gesture;
+  TRectD changed;
+  const FullColorEraser::Settings settings = fullColorSettings();
+  gesture.start(raster, TPointD(0, 0), settings);
+  require(gesture.active(), "the press did not start the gesture");
+  require(gesture.drag(raster, TPointD(12, 0), settings, changed),
+          "the gesture did not take a drag");
+  require(gesture.release(raster, TPointD(24, 0), settings, changed),
+          "the gesture did not take its release");
+  require(gesture.finish().size() >= 3, "the gesture returned no stroke points");
+  require(!gesture.active(), "finishing left the gesture active");
+  require(gesture.tiles() != nullptr, "the gesture lost the tiles it saved");
+  delete gesture.tiles();
+  require(gesture.finish().empty(), "a second finish returned points");
+}
+
+void fullColorPressDropsAnAbandonedGesture() {
+  const TRaster32P raster(kSize, kSize);
+  FullColorEraser::Gesture gesture;
+  const FullColorEraser::Settings settings = fullColorSettings();
+  gesture.start(raster, TPointD(0, 0), settings);
+  gesture.start(raster, TPointD(6, 6), settings);
+  require(gesture.active(), "the second press did not start a gesture");
+  require(gesture.finish().size() == 1,
+          "the second press kept points of the abandoned gesture");
+  delete gesture.tiles();
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  QGuiApplication app(argc, argv);
+  try {
+    hardGestureKeepsItsEngineAndOptions();
+    softGestureKeepsItsEngineAndOptions();
+    eventsWithoutAPressDoNothing();
+    aNewPressDropsAnAbandonedGesture();
+    fullColorEventsWithoutAPressDoNothing();
+    fullColorGestureEndsOnce();
+    fullColorPressDropsAnAbandonedGesture();
+  } catch (const std::exception &failure) {
+    std::cerr << "FAIL: " << failure.what() << std::endl;
+    return 1;
+  }
+  std::cout << "erasergesture: PASS" << std::endl;
+  return 0;
+}

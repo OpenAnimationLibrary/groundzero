@@ -802,21 +802,25 @@ void FullColorEraserTool::leftButtonUp(const TPointD &pos,
   TRasterImageP ri        = (TRasterImageP)getImage(true);
   if (!ri) return;
   if (m_eraseType.getValue() == NORMALERASE) {
-    TRectD invalidateRect;
-    if (m_gesture.release(ri->getRaster(), pos, eraseSettings(),
-                          invalidateRect))
-      invalidate(invalidateRect.enlarge(2) - ri->getRaster()->getCenterD());
+    // A release without its press (the Type was switched to Normal in
+    // mid-drag) has nothing to finish.
+    if (m_gesture.active()) {
+      TRectD invalidateRect;
+      if (m_gesture.release(ri->getRaster(), pos, eraseSettings(),
+                            invalidateRect))
+        invalidate(invalidateRect.enlarge(2) - ri->getRaster()->getCenterD());
 
-    double opacity                        = m_opacity.getValue() * 0.01;
-    const std::vector<TThickPoint> points = m_gesture.finish();
-    TTool::Application *app   = TTool::getApplication();
-    TXshLevel *level          = app->getCurrentLevel()->getLevel();
-    TXshSimpleLevelP simLevel = level->getSimpleLevel();
-    TFrameId frameId          = getCurrentFid();
-    TUndoManager::manager()->add(new FullColorEraserUndo(
-        m_gesture.tiles(), points, simLevel.getPointer(), frameId,
-        m_size.getValue(), m_hardness.getValue() * 0.01, opacity));
-    notifyImageChanged();
+      double opacity = m_opacity.getValue() * 0.01;
+      const std::vector<TThickPoint> points = m_gesture.finish();
+      TTool::Application *app = TTool::getApplication();
+      TXshLevel *level = app->getCurrentLevel()->getLevel();
+      TXshSimpleLevelP simLevel = level->getSimpleLevel();
+      TFrameId frameId = getCurrentFid();
+      TUndoManager::manager()->add(new FullColorEraserUndo(
+          m_gesture.tiles(), points, simLevel.getPointer(), frameId,
+          m_size.getValue(), m_hardness.getValue() * 0.01, opacity));
+      notifyImageChanged();
+    }
   } else if (m_eraseType.getValue() == RECTERASE) {
     if (m_selectingRect.x0 > m_selectingRect.x1)
       std::swap(m_selectingRect.x1, m_selectingRect.x0);

@@ -1242,9 +1242,7 @@ void EraserTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
     }
     if (m_eraseType.getValue() == NORMALERASE) {
       TPointD fixedPos = fixMousePos(pos);
-      if (!m_gesture.drag(ti->getRaster(), fixedPos, eraseSettings(),
-                          invalidateRect))
-        return;
+      if (!m_gesture.drag(ti->getRaster(), fixedPos, invalidateRect)) return;
       invalidate(invalidateRect.enlarge(2) - rasCenter);
     }
     if (m_eraseType.getValue() == FREEHANDERASE ||
@@ -1374,7 +1372,6 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
     if (m_eraseType.getValue() == NORMALERASE) {
       TPointD fixedPos          = fixMousePos(pos);
       TTool::Application *app   = TTool::getApplication();
-      int currentStyle          = app->getCurrentLevelStyleIndex();
       TXshLevel *level          = app->getCurrentLevel()->getLevel();
       TXshSimpleLevelP simLevel = level->getSimpleLevel();
 
@@ -1383,29 +1380,30 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
       TFrameId frameId =
           m_workingFrameId.isEmptyFrame() ? getCurrentFid() : m_workingFrameId;
 
-      const ToonzRasterEraser::Settings settings = eraseSettings();
-      if (m_gesture.takesHard(settings)) {
+      // The engine and the options are those the press took.
+      const ToonzRasterEraser::Settings settings = m_gesture.settings();
+      if (m_gesture.hardActive()) {
         ColorType colorType;
         bool selective;
         const std::vector<TThickPoint> points =
             m_gesture.finishHard(colorType, selective);
         TUndoManager::manager()->add(new RasterEraserUndo(
-            m_gesture.tiles(), points, colorType, 0, selective, currentStyle,
-            simLevel.getPointer(), frameId,
-            (m_pencil.getValue() || m_colorType.getValue() == AREAS)));
+            m_gesture.tiles(), points, colorType, 0, selective,
+            settings.styleId, simLevel.getPointer(), frameId,
+            settings.pencil || settings.target == ToonzRasterEraser::Areas));
         app->getCurrentTool()->getTool()->notifyImageChanged(frameId);
         app->getCurrentXsheet()->notifyXsheetChanged();
-      } else {
+      } else if (m_gesture.softActive()) {
         TRectD invalidateRect;
-        if (m_gesture.releaseSoft(ti->getRaster(), fixedPos, settings,
-                                  invalidateRect))
+        if (m_gesture.releaseSoft(ti->getRaster(), fixedPos, invalidateRect))
           invalidate(invalidateRect.enlarge(2) - ti->getRaster()->getCenterD());
 
         const std::vector<TThickPoint> points = m_gesture.finishSoft();
         TUndoManager::manager()->add(new RasterBluredEraserUndo(
-            m_gesture.tiles(), points, currentStyle, m_currentStyle.getValue(),
-            simLevel.getPointer(), frameId, m_toolSize.getValue(),
-            m_hardness.getValue() * 0.01, m_colorType.getValue()));
+            m_gesture.tiles(), points, settings.styleId, settings.selective,
+            simLevel.getPointer(), frameId, settings.size,
+            settings.hardness * 0.01,
+            ToonzRasterEraser::modeName(settings.target)));
       }
       m_gesture.closeTiles();
       /*-- Signal the processed frame --*/
@@ -1963,34 +1961,30 @@ void EraserTool::storeUndoAndRefresh() {
     delete m_firstStroke;
     m_firstStroke = nullptr;
   }
-  if (m_gesture.hardActive()) {
-    ColorType colorType;
-    bool selective;
-    const std::vector<TThickPoint> points =
-        m_gesture.finishHard(colorType, selective);
-    TUndoManager::manager()->add(new RasterEraserUndo(
-        m_gesture.tiles(), points, colorType, 0, selective,
-        TTool::getApplication()->getCurrentLevelStyleIndex(),
-        TTool::getApplication()
-            ->getCurrentLevel()
-            ->getLevel()
-            ->getSimpleLevel(),
-        m_workingFrameId.isEmptyFrame() ? getCurrentFid() : m_workingFrameId,
-        (m_pencil.getValue() || m_colorType.getValue() == AREAS)));
-  }
-  if (m_gesture.softActive()) {
-    const std::vector<TThickPoint> points = m_gesture.finishSoft();
-    TUndoManager::manager()->add(new RasterBluredEraserUndo(
-        m_gesture.tiles(), points,
-        TTool::getApplication()->getCurrentLevelStyleIndex(),
-        m_currentStyle.getValue(),
-        TTool::getApplication()
-            ->getCurrentLevel()
-            ->getLevel()
-            ->getSimpleLevel(),
-        m_workingFrameId.isEmptyFrame() ? getCurrentFid() : m_workingFrameId,
-        m_toolSize.getValue(), m_hardness.getValue() * 0.01,
-        m_colorType.getValue()));
+  if (m_gesture.hardActive() || m_gesture.softActive()) {
+    const ToonzRasterEraser::Settings settings = m_gesture.settings();
+    TXshSimpleLevel *level = TTool::getApplication()
+                                 ->getCurrentLevel()
+                                 ->getLevel()
+                                 ->getSimpleLevel();
+    const TFrameId frameId =
+        m_workingFrameId.isEmptyFrame() ? getCurrentFid() : m_workingFrameId;
+    if (m_gesture.hardActive()) {
+      ColorType colorType;
+      bool selective;
+      const std::vector<TThickPoint> points =
+          m_gesture.finishHard(colorType, selective);
+      TUndoManager::manager()->add(new RasterEraserUndo(
+          m_gesture.tiles(), points, colorType, 0, selective, settings.styleId,
+          level, frameId,
+          settings.pencil || settings.target == ToonzRasterEraser::Areas));
+    } else {
+      const std::vector<TThickPoint> points = m_gesture.finishSoft();
+      TUndoManager::manager()->add(new RasterBluredEraserUndo(
+          m_gesture.tiles(), points, settings.styleId, settings.selective,
+          level, frameId, settings.size, settings.hardness * 0.01,
+          ToonzRasterEraser::modeName(settings.target)));
+    }
   }
   if (m_gesture.savingTiles()) m_gesture.closeTiles();
 
