@@ -11653,7 +11653,7 @@
   "id": "live-failed-edit-not-restored",
   "file": "toonz/sources/toonz/automation_live_history.cpp",
   "native": true,
-  "find": "    details.insert(\"restored\", restored(state, undo));",
+  "find": "    details.insert(\"restored\", undo && restored(state, *undo));",
   "replace": "    details.insert(\"restored\", true);",
   "why": "A live edit that fails after its native change and before its history entry exists restores the change with the undo's own inverse, instead of leaving a half-applied edit nobody can undo (W7CL-55).",
   "tests": [

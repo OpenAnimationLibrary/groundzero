@@ -292,6 +292,15 @@ void agentUndoOwnedOnly(const Case& edit) {
           "The person's undo did not restore the fixture");
 }
 
+// W8-13: a step after the native change of a live settings edit fails before
+// its entry exists: the settings are restored and no entry is added.
+void faultedEditIsRestored(const Case& edit) {
+  materializeColumnObjects();
+  LiveSheetTest::Session session;
+  LiveSheetTest::faultedEditIsRestored(session, "settings", edit.tool,
+                                       edit.input);
+}
+
 // stale_rejected: the person's change in a settings window since the read
 // makes the edit stale; nothing changes.
 void staleRejected(const Case& edit) {
@@ -649,6 +658,7 @@ void runSettingsCases() {
     agentUndoOwnedOnly(edit);
     staleRejected(edit);
     busyWindows(edit);
+    faultedEditIsRestored(edit);
   }
   unchangedAndRefused();
   popupReloadProbe();

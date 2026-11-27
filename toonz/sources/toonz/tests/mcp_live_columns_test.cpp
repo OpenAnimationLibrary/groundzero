@@ -811,6 +811,28 @@ void faultedUpdateIsRestored() {
                                        edit.live);
 }
 
+// W8-13: a step after the native change of a live column create, move or
+// duplicate fails before its entry exists: the sheet is restored by the
+// edit's own inverse and no entry is added.
+void faultedCreateMoveDuplicateAreRestored() {
+  for (int index = 0; index < 2; ++index) {
+    freshFixture();
+    LiveSheetTest::Session session;
+    const LiveSheetTest::ThreeWayCase edit = cases(session).at(index);
+    require(edit.tool == (index == 0 ? "column.create" : "column.move"),
+            "The restored column case is not the create or the move");
+    LiveSheetTest::faultedEditIsRestored(session, "columns", edit.tool,
+                                         edit.live);
+  }
+  freshFixture();
+  columnObject(1)->setName("Dup source");
+  TUndoManager::manager()->reset();
+  LiveSheetTest::Session session;
+  LiveSheetTest::faultedEditIsRestored(
+      session, "columns", "column.duplicate",
+      duplicateInput(columnHandle(session, 1), "column_only"));
+}
+
 void writeProbes() {
   QSaveFile file(QDir::current().filePath("mcp-live/columns-probes.json"));
   const QByteArray bytes =
@@ -851,6 +873,7 @@ void runNativeLiveColumnsTests() {
   contextFollowsColumnEdits();
   faultedDeleteIsOneUndoableEntry();
   faultedUpdateIsRestored();
+  faultedCreateMoveDuplicateAreRestored();
 }
 
 // ---------------------------------------------------- SDK journey phases

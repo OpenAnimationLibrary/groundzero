@@ -11,6 +11,7 @@
 #include <QSaveFile>
 #include <QTimer>
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -696,6 +697,56 @@ QJsonObject lockedColumn() {
   return {{"case", "column_locked"}, {"passed", true}};
 }
 
+// W8-13: a step after the native change of a live generator create or output
+// select fails before its entry exists: the sheet is restored, no entry is
+// added, the mutation is not marked started, and the same edit then adds one
+// entry that one Undo takes back.
+QJsonObject faultedEditIsRestored(const QString& name) {
+  const std::vector<Case> all = graphCases();
+  const auto found =
+      std::find_if(all.begin(), all.end(),
+                   [&](const Case& item) { return item.name == name; });
+  require(found != all.end(), "The restored FX case is missing: " + name);
+  buildFixture(found->extra);
+  Session session;
+  const QString before = savedDigest();
+  const History at     = history();
+  const QJsonObject params = session.params(found->fields(session));
+  Live::resetMutationStarted(session.state());
+  Live::setLiveCommitFault("fx", Live::LiveFaultStage::BeforeEntry);
+  QString code;
+  QJsonObject details;
+  try {
+    session.run(found->method, params);
+  } catch (const Error& error) {
+    code    = error.code;
+    details = error.details;
+  }
+  Live::setLiveCommitFault({});
+  require(code == "native_error" && details.value("restored").toBool() &&
+              details.value("history").toObject().value("entries_added") == 0 &&
+              !Live::mutationStarted(session.state()),
+          name + ": a failure before the entry was not a restored edit");
+  require(savedDigest() == before && history() == at,
+          name + ": a failure before the entry left the change or moved the "
+                 "history");
+  session.write(found->method, found->fields(session));
+  require(history().index == at.index + 1 && savedDigest() != before,
+          name + ": the edit did not add one entry once the fault was gone");
+  TUndoManager::manager()->undo();
+  require(savedDigest() == before,
+          name + ": one Undo did not give back the sheet");
+  return {{"case", "restored_" + name}, {"passed", true}};
+}
+
+QJsonObject faultedGeneratorIsRestored() {
+  return faultedEditIsRestored("create-generator");
+}
+
+QJsonObject faultedOutputIsRestored() {
+  return faultedEditIsRestored("output-select");
+}
+
 // D-LF-17: a route that adds nothing is a refusal, never a success.
 QJsonObject silentRefusal() {
   buildFixture();
@@ -1124,7 +1175,8 @@ QJsonObject run() {
   int index = 0;
   for (const auto& proof :
        {noChange, staleAfterPersonEdit, lockedCurve, lockedColumn,
-        silentRefusal, secondRouteThrows, agentUndo, sceneSwitch, targetDeleted,
+        silentRefusal, secondRouteThrows, faultedGeneratorIsRestored,
+        faultedOutputIsRestored, agentUndo, sceneSwitch, targetDeleted,
         outputRefusals, typesNotLive, generatorUnlink,
         generatorKeepsEmptyColumn, keyIgnoresPreferences, busyGestures}) {
     progress(QString("proof %1").arg(++index));
