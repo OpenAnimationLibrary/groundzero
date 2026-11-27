@@ -367,6 +367,9 @@ def read_only_inventory_keeps_sparse_columns_in_place(case: NativeAcceptance) ->
     access.discard(case, case.worker, document)
 
 
+INVENTORY_PAGE_SECONDS = 8.0
+
+
 def _many_objects(base: Path, folder: Path) -> Path:
     """A sub-xsheet holding 16,000 pegbars, exposed by five columns."""
     pegbars = "".join(f'<pegbar id="Peg{index + 1}"> </pegbar>\n' for index in range(16000))
@@ -387,7 +390,12 @@ def read_only_inventory_bounds_its_rows(case: NativeAcceptance) -> None:
     path = _many_objects(base, case.inputs / "objects")
     document = access.open_scene(case, case.worker, path, "standalone")["document_id"]
     with case.worker.patient(180):
+        started = time.monotonic()
         rows = inventory(case, document, "stage_objects", offset=65536 - 128)
+        seconds = time.monotonic() - started
+    # 1.7 s alone; a handle lookup that scans its table took 16 to 18 s and ran past the scene
+    # host's 30 s read deadline on a busy machine.
+    case.assertLess(seconds, INVENTORY_PAGE_SECONDS, "the 65,536-row page")
     case.assertEqual(rows["discovered"], 65536)
     case.assertFalse(rows["traversal_complete"])
     case.assertEqual(rows["reasons"], ["row_limit"])
