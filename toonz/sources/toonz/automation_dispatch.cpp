@@ -722,7 +722,7 @@ QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
   Journal* journal = workspaceJournal(m_context);
   if (journal) {
     journal->refresh();
-    if (const JournalOperation* recorded = journal->find(operationId))
+    if (const auto recorded = journal->find(operationId))
       return replayJournal(*journal, *recorded, key);
   }
   if (params.value("dry_run").toBool(false) &&
