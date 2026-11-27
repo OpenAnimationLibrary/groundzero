@@ -460,7 +460,7 @@ struct DVAPI TStroke::OutlineOptions {
   int m_patternFrameStep;
 
   // Opacity of the stroke, 0 to 1. Pencil lines with a faded look use it; the
-  // PLI writer stores it only when it is not 1 (see doc/pencil_opacity.md).
+  // PLI writer stores it only when it is not 1 (see doc/stroke_opacity.md).
   double m_opacity;
   StrokeOpacity::Profile m_opacityProfile;
 
