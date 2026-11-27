@@ -658,7 +658,7 @@ FillPolicy batchPolicy(const QJsonObject& params, const QJsonArray& targets,
                        TPalette* palette) {
   requireBatchFields(params, targets);
   FillPolicy policy;
-  policy.styleId = styleId(params, palette);
+  policy.styleId = pagedStyleId(params, palette);
   policy.kind    = requiredString(params, "kind");
   if (!QStringList{"areas", "lines", "lines_and_areas"}.contains(policy.kind))
     invalidFields("kind must be areas, lines or lines_and_areas.");
@@ -854,7 +854,7 @@ QJsonObject fillVector(Context& context, Document& document,
       invalidFields(
           QString("%1 goes with targets, not with x and y.").arg(name));
   FillPolicy policy;
-  policy.styleId = styleId(params, palette);
+  policy.styleId = pagedStyleId(params, palette);
   Topology topology(document, drawing);
   const Selection selection =
       selectPoint(topology, policy,

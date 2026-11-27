@@ -144,7 +144,7 @@ QString styleKind(const TColorStyle& style) {
 // regions).
 int styleOfKind(const QJsonObject& params, const QString& key,
                 TPalette* palette, bool stroke) {
-  const int id             = styleId(params, palette, key);
+  const int id             = pagedStyleId(params, palette, key);
   const TColorStyle* style = palette->getStyle(id);
   const bool applies = stroke ? style->isStrokeStyle() : style->isRegionStyle();
   if (applies) return id;

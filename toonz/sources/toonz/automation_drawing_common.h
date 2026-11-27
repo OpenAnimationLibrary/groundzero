@@ -63,6 +63,11 @@ void sharing(const QJsonObject& params);
 TPalette* paletteFor(TXshSimpleLevel* level, bool write = false);
 int styleId(const QJsonObject& params, TPalette* palette,
             const QString& key = "style_id");
+/// A style a drawing write may attach to a stroke or region: it must also be
+/// on a palette page. A removed style keeps its slot but is unpaged, and a
+/// level that uses it is refused at save (M46).
+int pagedStyleId(const QJsonObject& params, TPalette* palette,
+                 const QString& key = "style_id");
 QString imageFormat(const TImageP& image);
 QJsonObject imageSummary(TXshSimpleLevel* level, const TFrameId& frame);
 /// Put a drawing into its level as the document's new content. A vector
