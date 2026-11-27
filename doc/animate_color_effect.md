@@ -5,8 +5,8 @@ Adobe Animate: Brightness, Tint, Alpha and Advanced (a multiply and an offset
 per channel). It needs no FX node, it is animatable, and it shows in the viewer
 and in the render.
 
-Nothing changes for a scene that does not use it: such a scene draws, renders
-and saves exactly as before.
+A scene that does not use it draws, renders and saves the same, with nothing
+added to the file.
 
 ## Setting it
 
@@ -111,15 +111,15 @@ The values are twelve parameters of the column fx of the level column
 `alphaAdd`, written in the `<params>` of the column fx, like the time remap.
 Each one is written **only when it is not at its default** (it has keys, or a
 value other than the one without effect); the others are not written at all.
-A column that does not use the effect is saved byte for byte as before, and
-no new tag is added to the column itself (the column loader rejects unknown
+A column that does not use the effect is saved with none of these parameters,
+and no tag is added to the column itself (the column loader rejects unknown
 tags).
 
 Older builds can open a scene that uses the effect: when the fx loader
 (`TFx::loadData`) meets a parameter name the fx does not have, it skips the
-whole parameter (`skipChild`) instead of failing. This has been so since the
-first version of the code, so every build reads such scenes; they just ignore
-the effect and show the column without it.
+whole parameter (`skipChild`) instead of failing. Every OpenToonz build does
+this, so every build reads such scenes; they just ignore the effect and show
+the column without it.
 
 ## Limitations
 

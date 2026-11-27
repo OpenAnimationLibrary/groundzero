@@ -1,12 +1,11 @@
 # Time remap (Retime / Hold / Loop)
 
-A level column can be retimed with an animatable **time remap** curve (master
-plan B7, parity plan Q9). The curve tells, for each frame of the output, which
-frame of the column is shown there. Hold, Loop and Reverse are presets that
-fill the curve.
+A level column can be retimed with an animatable **time remap** curve. The
+curve tells, for each frame of the output, which frame of the column is shown
+there. Hold, Loop and Reverse are presets that fill the curve.
 
-Nothing changes for a scene that does not use it: a column without a remap
-reads, renders and saves exactly as before.
+A column without a remap reads, renders and saves as it does in stock
+OpenToonz.
 
 ## The curve
 
@@ -69,8 +68,7 @@ the presets are in `include/toonz/timeremap.h` (header only, tested by
 
 The two parameters (`timeRemap`, `timeRemapEnabled`) are written in the
 `<params>` of the column fx only when the remap is used (switched on, or the
-curve has keys or is cycled); otherwise the scene file is identical to what
-older builds wrote. This uses the new `TFx::isParamSaved` hook.
+curve has keys or is cycled); otherwise the scene file has no remap data.
 
 Older builds can open a scene that uses the remap (they skip the unknown
 parameters) but ignore the remap and show the original timing.
@@ -87,5 +85,5 @@ parameters) but ignore the remap and show the original timing.
 - Presets replace the curve; they do not compose with an existing remap.
 - The column fx type of the first cell is used for the render-type decisions
   (`canHandle`, `handledAffine`), so mixing level types in one remapped column
-  is as limited as before.
+  is as limited as in stock OpenToonz.
 - Envelope bake and the Plastic mesh lookups use the xsheet timing.
