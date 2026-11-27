@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -792,6 +793,15 @@ def _candidates(names: frozenset[str]) -> dict[str, dict[str, Counter[str]]]:
     candidates["acceptance"] = acceptance_coverage(set(names))
     candidates["matrix"] = _matrix_candidates(set(names))
     return candidates
+
+
+def tool_coverage(tools: Iterable[str]) -> dict[str, Counter[str]]:
+    """For each acceptance case, how often its call graph names each tool; read once.
+
+    The census derives its tests from the same table, so a caller that loaded the census
+    finds it already computed.
+    """
+    return _candidates(frozenset(tools))["acceptance"]
 
 
 def derive_tests(census: dict[str, Any]) -> dict[str, list[str]]:
