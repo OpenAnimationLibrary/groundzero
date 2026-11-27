@@ -26,6 +26,7 @@ from mcp_release_components import (
     SbomError,
     fallback_text,
     is_gpl,
+    is_only_gpl,
     license_files,
     load_texts,
 )
@@ -563,13 +564,10 @@ def package_statement(
         problems: Where a missing GPL-3.0 text is recorded.
     """
     items = list(components)
-    # A licence with an exception ("GPL-3.0-or-later WITH GCC-exception-3.1", the compiler's
-    # runtime libraries) lets other code link it without the GPL's terms.
-    loaded = [
-        c
-        for c in items
-        if c.linkage == "dynamic" and is_gpl(c.license) and "WITH" not in c.license.split()
-    ]
+    # Only a library whose every licence is the GPL's makes the package GPL. A mixed licence
+    # (xz and zstd, whose tools or alternative are GPL) and one with an exception (the compiler's
+    # runtime libraries) lets the library be used without the GPL's terms.
+    loaded = [c for c in items if c.linkage == "dynamic" and is_only_gpl(c.license)]
     if platform != "macos" or not loaded:
         return ()
     holder = gpl3_holder(items)

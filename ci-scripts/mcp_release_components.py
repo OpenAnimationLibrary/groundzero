@@ -175,6 +175,20 @@ def is_gpl(expression: str) -> bool:
     return any(token.startswith(("GPL-", "AGPL-")) for token in TOKEN.findall(expression))
 
 
+def is_only_gpl(expression: str) -> bool:
+    """Return whether every licence an expression names is a GPL one (not the LGPL).
+
+    A mixed expression ("0BSD AND GPL-2.0-or-later" for a library whose tools are GPL, or a
+    "BSD-3-Clause OR GPL-2.0-only" choice) is not: part or all of it is free of the GPL. A GPL
+    licence with an exception names the exception too, so it is not "only GPL" either.
+
+    Args:
+        expression: An SPDX licence expression.
+    """
+    operands = [t for t in TOKEN.findall(expression) if t not in OPERATORS and t not in "()"]
+    return bool(operands) and all(t.startswith(("GPL-", "AGPL-")) for t in operands)
+
+
 def read_text(path: Path) -> str:
     """Return a licence text file, decoded as UTF-8 with undecodable bytes replaced.
 

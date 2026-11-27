@@ -656,11 +656,15 @@ class GplComponentTests(MacosFixture):
         )
         self.link_library(gcc, "libgcc_s.1.1.dylib", "gcc")
         image(self.app / "Contents" / "Frameworks" / "libgcc_s.1.1.dylib", "gcc")
+        xz = self.keg("xz", "5.8.4", "0BSD AND GPL-2.0-or-later", {"COPYING": "xz\n"})
+        self.link_library(xz, "liblzma.5.dylib", "xz")
+        image(self.app / "Contents" / "Frameworks" / "liblzma.5.dylib", "xz")
         text = " ".join(self.generate().notices.split())
         statement = text.split("loaded into the application's process: ", 1)[1].split(
             ". The full", 1
         )[0]
         self.assertNotIn("gcc", statement, "a runtime-exception licence is not GPL-only")
+        self.assertNotIn("xz", statement, "a library whose tools are GPL is not a GPL library")
         self.assertNotIn("LZO", statement, "LZO is compiled into two separate programs")
 
     def test_a_package_that_loads_no_gpl_library_has_no_statement(self) -> None:
@@ -925,6 +929,19 @@ class TableTests(unittest.TestCase):
             self.assertTrue(components.is_gpl(expression), expression)
         for expression in ("LGPL-2.1-or-later", "LGPL-3.0-only AND MIT", "BSD-3-Clause"):
             self.assertFalse(components.is_gpl(expression), expression)
+
+    def test_only_a_licence_that_is_the_gpl_throughout_is_told_from_a_mixed_one(self) -> None:
+        for expression in ("GPL-3.0-or-later", "GPL-2.0-only OR GPL-3.0-only", "(GPL-2.0-only)"):
+            self.assertTrue(components.is_only_gpl(expression), expression)
+        for expression in (
+            "0BSD AND GPL-2.0-or-later",
+            "(BSD-3-Clause OR GPL-2.0-only) AND MIT",
+            "GPL-3.0-or-later WITH GCC-exception-3.1",
+            "LGPL-2.1-or-later",
+            "MIT",
+            "",
+        ):
+            self.assertFalse(components.is_only_gpl(expression), expression)
 
     def test_no_qt_plugin_folder_of_the_table_is_one_the_release_leaves_out(self) -> None:
         for folder in libraries.QT_PLUGIN_FOLDERS:
