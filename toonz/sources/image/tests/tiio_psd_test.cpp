@@ -685,6 +685,95 @@ void testDamagedFiles(const TFilePath &dir) {
     }
 }
 
+std::uint32_t bigEndian32(const std::vector<unsigned char> &data, size_t at) {
+  require(at + 4 <= data.size(), "A PSD length field is outside the file");
+  return (std::uint32_t(data[at]) << 24) | (std::uint32_t(data[at + 1]) << 16) |
+         (std::uint32_t(data[at + 2]) << 8) | std::uint32_t(data[at + 3]);
+}
+
+// What opening the file says: its message when it is refused, empty when it
+// opens
+std::string openingSays(const TFilePath &path) {
+  try {
+    TPSDReader reader(path);
+  } catch (const TException &error) {
+    return QString::fromStdWString(error.getMessage()).toStdString();
+  }
+  return std::string();
+}
+
+// A file that ends inside the color mode data, the image resources or the layer
+// and mask information is refused when it is opened, and says so. It used to
+// open as a picture with no layers and fail only when imported (W8-38). A file
+// whole to the end of the layer and mask information opens: its layers are
+// there.
+void testCutShortFilesAreRefused(const TFilePath &dir) {
+  TRaster32P ras(40, 5);
+  for (int y = 0; y < 5; ++y)
+    for (int x = 0; x < 40; ++x)
+      ras->pixels(y)[x] = premultiply(straightColor(x, y, 10, 20));
+  const TFilePath path =
+      saveFrame(dir + TFilePath("cutshort..psd"), TFrameId(1), ras);
+  const std::vector<unsigned char> data = readFile(path);
+  const size_t headerEnd                = 26;
+  const size_t colorEnd = headerEnd + 4 + bigEndian32(data, headerEnd);
+  const size_t resourcesEnd = colorEnd + 4 + bigEndian32(data, colorEnd);
+  const size_t layersEnd    = resourcesEnd + 4 + bigEndian32(data, resourcesEnd);
+  require(layersEnd < data.size(), "The written PSD has no merged image data");
+  const TFilePath cut = dir + TFilePath("cutshort_part.psd");
+
+  for (size_t size = headerEnd; size < layersEnd;
+       size += size < resourcesEnd + 8 ? 1 : 5) {
+    writeFile(cut, std::vector<unsigned char>(
+                       data.begin(), data.begin() + (std::ptrdiff_t)size));
+    const std::string says = openingSays(cut);
+    require(says.find("cut short") != std::string::npos,
+            "A PSD cut to " + std::to_string(size) + " bytes of " +
+                std::to_string(data.size()) +
+                " was not refused for being cut short: " + says);
+  }
+
+  writeFile(cut, std::vector<unsigned char>(
+                     data.begin(), data.begin() + (std::ptrdiff_t)layersEnd));
+  require(openingSays(cut).empty(),
+          "A PSD whole to the end of its layer information was refused");
+}
+
+// A layer whose record cannot be read is listed but has nothing to load; the
+// load says so instead of returning no image without a cause (W8-38).
+void testDamagedLayerReportsItsCause(const TFilePath &dir) {
+  TRaster32P ras(40, 5);
+  for (int y = 0; y < 5; ++y)
+    for (int x = 0; x < 40; ++x)
+      ras->pixels(y)[x] = premultiply(straightColor(x, y, 10, 20));
+  const TFilePath path =
+      saveFrame(dir + TFilePath("badlayer..psd"), TFrameId(1), ras);
+  std::vector<unsigned char> data = readFile(path);
+  const size_t colorEnd           = 26 + 4 + bigEndian32(data, 26);
+  const size_t resourcesEnd = colorEnd + 4 + bigEndian32(data, colorEnd);
+  // layer and mask length, layer info length, layer count, the four bounds,
+  // then the channel count
+  const size_t channelCount = resourcesEnd + 4 + 4 + 4 + 2 + 16;
+  require(channelCount + 2 <= data.size(), "The written PSD is too short");
+  data[channelCount]     = 0;
+  data[channelCount + 1] = 65;  // more than the 64 a layer may have
+  const TFilePath damaged = dir + TFilePath("badlayer_channels.psd");
+  writeFile(damaged, data);
+
+  TPSDReader reader(damaged);
+  require(reader.getPSDHeaderInfo().layersCount == 1,
+          "The damaged layer is not listed");
+  std::string cause;
+  try {
+    TRasterImageP image;
+    reader.load(image, 1);
+  } catch (const TException &error) {
+    cause = QString::fromStdWString(error.getMessage()).toStdString();
+  }
+  require(cause.find("Invalid PSD layer") != std::string::npos,
+          "Loading a damaged layer did not say why it failed: " + cause);
+}
+
 void testUnsupportedImage(const TFilePath &dir) {
   TLevelWriterP writer(dir + TFilePath("empty..psd"));
   bool thrown = false;
@@ -1263,6 +1352,8 @@ int main(int argc, char *argv[]) {
     testNativeBitmap(dir);
     testNativeGray16(dir);
     testDamagedFiles(dir);
+    testCutShortFilesAreRefused(dir);
+    testDamagedLayerReportsItsCause(dir);
     testUnsupportedImage(dir);
     testLayered8Bit(dir);
     testIndependentFrameReaders(dir);

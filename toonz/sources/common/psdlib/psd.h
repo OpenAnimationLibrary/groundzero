@@ -191,6 +191,8 @@ private:
   bool doLayersInfo();
   void clearLayers() noexcept;
   bool readLayerInfo(int index);
+  // Throws when the file ends before the next `needed` bytes of `section`.
+  void requireBytes(psdByte needed, const char *section);
 
   // void doImage(unsigned char *rasP, TPSDLayerInfo *li);
   void doImage(TRasterP &rasP, int layerId);
