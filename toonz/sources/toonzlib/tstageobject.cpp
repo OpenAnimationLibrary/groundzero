@@ -1771,6 +1771,10 @@ TStageObject *TStageObject::getPinnedDescendant(int frame) {
 TAffine TStageObject::computeIkRootOffset(int t) {
   if (m_ikflag > 0) return TAffine();
 
+  // The root is evaluated as an XY object below; it is an IK object again
+  // when the offset is known, also at a frame where no bone is pinned
+  const Status entryStatus = m_status;
+
   // get normal movement (which will be left-multiplied to the IK-part)
   setStatus(XY);
   invalidate();
@@ -1804,6 +1808,7 @@ TAffine TStageObject::computeIkRootOffset(int t) {
     if (range) t0 = range->first;
   }
   m_ikflag--;
+  setStatus(entryStatus);
   invalidate();
 
   placement = foot->getPinnedRangeSet()->getPlacement() * placement;

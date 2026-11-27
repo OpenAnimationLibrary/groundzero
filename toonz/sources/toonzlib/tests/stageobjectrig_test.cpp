@@ -5,6 +5,12 @@
 // state in memory, drives the editor's own code and reads the result back.
 
 #include "toonz/tpinnedrangeset.h"
+#include "toonz/tstageobject.h"
+#include "toonz/tstageobjectid.h"
+#include "toonz/tstageobjecttree.h"
+#include "toonz/txsheet.h"
+
+#include "tdoubleparam.h"
 
 #include "tconvert.h"
 #include "texception.h"
@@ -77,6 +83,46 @@ void checkAPinnedPlacementReopensExactly(const QString& directory) {
   std::cout << "  a pinned placement reopens to the last digit" << std::endl;
 }
 
+// W6R-3: evaluating an IK root at a frame where none of its bones is pinned
+// turned the root into an XY object for good, which also changed what it
+// returned at the frames that are pinned. Two identical chains: one is read
+// at the pinned frame only, the other first at a frame that is not pinned.
+struct Chain final {
+  TXsheetP sheet = new TXsheet();
+  TStageObject* root;
+  TStageObject* foot;
+
+  Chain() {
+    TStageObjectTree* tree = sheet->getStageObjectTree();
+    root = tree->getStageObject(TStageObjectId::PegbarId(1), true);
+    foot = tree->getStageObject(TStageObjectId::PegbarId(2), true);
+    foot->setParent(root->getId());
+    root->getParam(TStageObject::T_X)->setDefaultValue(2);
+    foot->getParam(TStageObject::T_Y)->setDefaultValue(-1);
+    foot->getPinnedRangeSet()->setRange(5, 9);
+    root->setStatus(TStageObject::IK);
+  }
+};
+
+void checkAnIkRootStaysIkAtAFrameWithoutAPin() {
+  Chain onlyPinned;
+  const TAffine expected = onlyPinned.root->getPlacement(5);
+  require(onlyPinned.root->getStatus() == TStageObject::IK,
+          "reading the pinned frame changed the root's status");
+
+  Chain uncoveredFirst;
+  uncoveredFirst.root->getPlacement(0);
+  require(uncoveredFirst.root->getStatus() == TStageObject::IK,
+          "an IK root became status " +
+              std::to_string(uncoveredFirst.root->getStatus()) +
+              " after a frame where no bone is pinned");
+  const TAffine placement = uncoveredFirst.root->getPlacement(5);
+  requireNear(placement.a13, expected.a13, 1e-9, "the root's x at frame 5");
+  requireNear(placement.a23, expected.a23, 1e-9, "the root's y at frame 5");
+  std::cout << "  an IK root stays IK after a frame with no pinned bone"
+            << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -85,6 +131,7 @@ int main(int argc, char* argv[]) {
     QTemporaryDir directory;
     require(directory.isValid(), "no temporary directory");
     checkAPinnedPlacementReopensExactly(directory.path());
+    checkAnIkRootStaysIkAtAFrameWithoutAPin();
   } catch (const TException& error) {
     std::cerr << "FAIL: " << ::to_string(error.getMessage()) << std::endl;
     return 1;
