@@ -211,6 +211,39 @@ void lassoKeepsPaintedNestedRegions() {
           "an unpainted-only lasso fill painted over a painted nested region");
 }
 
+// The rectangle fill decided "only unpainted" for the top-level regions and
+// then painted every region nested in them: a painted hole was repainted, and
+// an unpainted island under a painted ring was skipped (W8-43). It is decided
+// region by region now, as the lasso fill does.
+void rectangleFillDecidesOnlyUnpaintedPerRegion() {
+  const TRectD around(-10, -10, 110, 110);
+  TVectorImageP paintedHole = ringWithIsland();
+  paintedHole->getRegion(0)->getSubregion(0)->setStyle(3);
+  require(paintedHole->selectFill(around, nullptr, 7, true, true, false),
+          "an unpainted-only rectangle fill hit nothing");
+  require(regionStyles(paintedHole) == (std::vector<int>{7, 3, 7}),
+          "an unpainted-only rectangle fill painted over a painted hole");
+  TVectorImageP paintedRing = ringWithIsland();
+  paintedRing->getRegion(0)->setStyle(3);
+  require(paintedRing->selectFill(around, nullptr, 7, true, true, false),
+          "an unpainted-only rectangle fill skipped what is nested in a ring");
+  require(regionStyles(paintedRing) == (std::vector<int>{3, 7, 7}),
+          "an unpainted-only rectangle fill missed the hole and the island");
+  TVectorImageP lasso = ringWithIsland();
+  lasso->getRegion(0)->setStyle(3);
+  std::unique_ptr<TStroke> loop(square(-10, -10, 120));
+  require(lasso->selectFill(TRectD(), loop.get(), 7, true, true, false),
+          "an unpainted-only lasso fill hit nothing");
+  require(regionStyles(lasso) == regionStyles(paintedRing),
+          "the lasso and the rectangle paint a painted ring differently");
+  TVectorImageP everything = ringWithIsland();
+  everything->getRegion(0)->getSubregion(0)->setStyle(3);
+  require(everything->selectFill(around, nullptr, 7, false, true, false),
+          "a rectangle fill hit nothing");
+  require(regionStyles(everything) == (std::vector<int>{7, 7, 7}),
+          "a rectangle fill that paints painted regions left one unpainted");
+}
+
 // The one region of a drawing made of `stroke`.
 TVectorImageP drawingOf(TStroke* stroke) {
   TVectorImageP image = new TVectorImage();
@@ -446,6 +479,8 @@ int main() {
     run("lassoFillsNestedRegions", lassoFillsNestedRegions);
     run("lassoReachesANestedRegionAlone", lassoReachesANestedRegionAlone);
     run("lassoKeepsPaintedNestedRegions", lassoKeepsPaintedNestedRegions);
+    run("rectangleFillDecidesOnlyUnpaintedPerRegion",
+        rectangleFillDecidesOnlyUnpaintedPerRegion);
     run("lassoThatCutsARegionDoesNotHoldIt", lassoThatCutsARegionDoesNotHoldIt);
     run("lassoFillSkipsACutRegion", lassoFillSkipsACutRegion);
     run("crossingTestKeepsNestedRegions", crossingTestKeepsNestedRegions);

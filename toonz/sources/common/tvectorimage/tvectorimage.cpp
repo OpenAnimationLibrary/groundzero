@@ -911,8 +911,7 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
       if (m_insideGroup != TGroupId() && index >= 0 &&
           !m_insideGroup.isParentOf(m_strokes[index]->m_groupId))
         continue;
-      if (!onlyUnfilled || m_regions[i]->getStyle() == 0)
-        hitSome |= m_regions[i]->selectFill(selArea, newStyleId);
+      hitSome |= m_regions[i]->selectFill(selArea, newStyleId, onlyUnfilled);
     }
 #else
 
@@ -923,8 +922,7 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
         !m_insideGroup.isParentOf(
             m_strokes[m_regions[i]->getEdge(0)->m_index]->m_groupId))
       continue;
-    if (!onlyUnfilled || m_regions[i]->getStyle() == 0)
-      hitSome |= m_regions[i]->selectFill(selArea, newStyleId);
+    hitSome |= m_regions[i]->selectFill(selArea, newStyleId, onlyUnfilled);
   }
 #endif
 
