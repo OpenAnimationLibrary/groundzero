@@ -6,6 +6,7 @@
 #include <QClipboard>
 #include <QCryptographicHash>
 #include <QComboBox>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -15,6 +16,7 @@
 #include <QLocalSocket>
 #include <QMainWindow>
 #include <QPointer>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -100,6 +102,132 @@ void requireQuickStartLines() {
               "args = [\"C:\\\\GZ\\\\mcp\\\\dist\\\\cli.js\", \"--folder\", "
               "\"D:\\\\Art \\\"B\\\"\"]"),
           "The Windows Codex config block differs from the quick start's");
+}
+
+// A folder name with spaces and characters outside ASCII, as a person's
+// install folder may have: "Ünï 動画 Apps".
+QString awkwardName() {
+  return QString() + QChar(0x00dc) + "n" + QChar(0x00ef) + " " + QChar(0x52d5) +
+         QChar(0x753b) + " Apps";
+}
+
+void writePackageFile(const QString& path, bool executable) {
+  require(QDir().mkpath(QFileInfo(path).absolutePath()),
+          "Cannot make a folder for a package file");
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly) && file.write("x") == 1,
+          "Cannot write a package file");
+  file.close();
+  QFileDevice::Permissions permissions =
+      QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+  if (executable) permissions |= QFileDevice::ExeOwner;
+  require(QFile::setPermissions(path, permissions),
+          "Cannot set a package file's permissions");
+}
+
+// The folders of a Windows install and of a Unix install.
+void requireInstallFolderLookup(const QString& root) {
+  using Layout = LiveAutomationPanel::Layout;
+  LiveAutomationPanel::LiveServer server;
+  const QString windows = root + "/GroundZero";
+  writePackageFile(windows + "/mcp/dist/cli.js", false);
+  writePackageFile(windows + "/mcp/node/node.exe", true);
+  server = LiveAutomationPanel::findLiveServer(windows, Layout::WindowsFolder,
+                                               QString());
+  require(server.problem.isEmpty() &&
+              server.adapter == windows + "/mcp/dist/cli.js" &&
+              server.node == windows + "/mcp/node/node.exe",
+          "A Windows install folder did not find its adapter and Node.js");
+  const QString unix = root + "/groundzero";
+  writePackageFile(unix + "/mcp/dist/cli.js", false);
+  writePackageFile(unix + "/mcp/node/bin/node", true);
+  server =
+      LiveAutomationPanel::findLiveServer(unix, Layout::UnixFolder, QString());
+  require(
+      server.problem.isEmpty() && server.node == unix + "/mcp/node/bin/node",
+      "A Unix install folder did not find its Node.js");
+}
+
+// Where the panel looks for the adapter and the Node.js that runs it, in an
+// installed macOS bundle, with and without each of them.
+void requireLiveServerLookup() {
+  using Layout = LiveAutomationPanel::Layout;
+  QTemporaryDir temporary;
+  require(temporary.isValid(), "Cannot make a temporary folder");
+  const QString root = temporary.path() + "/" + awkwardName();
+
+  const QString contents = root + "/GroundZero.app/Contents";
+  const QString mcp      = contents + "/Resources/mcp";
+  writePackageFile(contents + "/MacOS/OpenToonz", true);
+  writePackageFile(mcp + "/dist/cli.js", false);
+  writePackageFile(mcp + "/node/bin/node", true);
+  const QString system = "/usr/local/bin/node";
+  auto server = LiveAutomationPanel::findLiveServer(contents + "/MacOS",
+                                                    Layout::MacBundle, system);
+  require(server.problem.isEmpty() && server.adapter == mcp + "/dist/cli.js" &&
+              server.node == mcp + "/node/bin/node",
+          "A macOS bundle did not find its adapter and its bundled Node.js "
+          "before the Node.js of this computer");
+
+  // The lines a path with a space and non-ASCII characters needs quoted.
+#ifdef Q_OS_WIN
+  const QString quote = "\"";
+#else
+  const QString quote = "'";
+#endif
+  const QString executable = contents + "/MacOS/OpenToonz";
+  const auto lines    = LiveAutomationPanel::liveSetupLines(server, executable);
+  const QString words = quote + server.node + quote + " " + quote +
+                        server.adapter + quote + " --executable " + quote +
+                        executable + quote + " --live-discover";
+  require(lines.claude ==
+                  "claude mcp add --scope user groundzero-live -- " + words &&
+              lines.codex == "codex mcp add groundzero-live -- " + words,
+          "The lines for a bundled path with a space and non-ASCII "
+          "characters are not quoted as one word each");
+  require(lines.codexToml.contains("command = \"" + server.node + "\"") &&
+              lines.codexToml.contains("args = [\"" + server.adapter +
+                                       "\", \"--executable\", \"" + executable +
+                                       "\", \"--live-discover\"]"),
+          "The Codex config block changed a bundled path with a space and "
+          "non-ASCII characters");
+
+  // Without a bundled Node.js, the one on this computer; without either, no
+  // line, and the message names what is missing.
+  require(QFile::remove(mcp + "/node/bin/node"), "Cannot remove a file");
+  server = LiveAutomationPanel::findLiveServer(contents + "/MacOS",
+                                               Layout::MacBundle, system);
+  require(server.problem.isEmpty() && server.node == system,
+          "A missing bundled Node.js did not fall back to this computer's");
+  server = LiveAutomationPanel::findLiveServer(contents + "/MacOS",
+                                               Layout::MacBundle, QString());
+  require(server.node.isEmpty() && server.adapter == mcp + "/dist/cli.js" &&
+              server.problem.contains("Node.js") &&
+              server.problem.contains(
+                  QDir::toNativeSeparators(mcp + "/node/bin/node")),
+          "A missing Node.js was not named in the panel's message");
+#ifndef Q_OS_WIN
+  writePackageFile(mcp + "/node/bin/node", false);
+  server = LiveAutomationPanel::findLiveServer(contents + "/MacOS",
+                                               Layout::MacBundle, QString());
+  require(server.node.isEmpty() && !server.problem.isEmpty(),
+          "A bundled Node.js that cannot run was offered");
+#endif
+  writePackageFile(mcp + "/node/bin/node", true);
+  require(QFile::remove(mcp + "/dist/cli.js"), "Cannot remove a file");
+  server = LiveAutomationPanel::findLiveServer(contents + "/MacOS",
+                                               Layout::MacBundle, system);
+  require(server.adapter.isEmpty() && server.problem.contains("adapter") &&
+              server.problem.contains(
+                  QDir::toNativeSeparators(mcp + "/dist/cli.js")),
+          "A missing adapter was not named in the panel's message");
+  server = LiveAutomationPanel::findLiveServer(root + "/Nothing/Contents/MacOS",
+                                               Layout::MacBundle, QString());
+  require(server.adapter.isEmpty() && server.node.isEmpty() &&
+              server.problem.contains("adapter") &&
+              server.problem.contains("Node.js"),
+          "An application with neither adapter nor Node.js was not refused");
+  requireInstallFolderLookup(root);
 }
 
 class RawClient final {
@@ -508,10 +636,24 @@ private:
     m_steps.push_back(
         {"copy", [this]() {
            requireQuickStartLines();
-           const auto setup      = LiveAutomationPanel::liveSetupLines();
+           requireLiveServerLookup();
+           // The panel offers its lines exactly when it found its server.
+           const auto own = LiveAutomationPanel::thisLiveServer();
+           auto* message  = child<QLabel>("liveSetupMessage");
+           require(
+               message->isHidden() == own.problem.isEmpty() &&
+                   (own.problem.isEmpty() || message->text() == own.problem),
+               "The panel does not show what its own server lookup found");
+           const auto server = LiveAutomationPanel::LiveServer{
+               "/opt/node dir/bin/node", "/opt/gz dir/mcp/dist/cli.js", {}};
+           m_panel->showServer(server);
+           const auto setup = LiveAutomationPanel::liveSetupLines(
+               server, QCoreApplication::applicationFilePath());
            const QString lines[] = {setup.claude, setup.codex, setup.codexToml};
            const char* buttons[] = {"liveCopyClaude", "liveCopyCodex",
                                     "liveCopyCodexConfig"};
+           require(message->isHidden(),
+                   "The panel shows a problem for a server that was found");
            for (int index = 0; index < 3; ++index) {
              child<QAbstractButton>(buttons[index])->click();
              const QString copied = QApplication::clipboard()->text();
@@ -525,6 +667,16 @@ private:
                    "claude mcp add --scope user groundzero-live -- ") &&
                    setup.codex.startsWith("codex mcp add groundzero-live -- "),
                "The setup lines are not the Claude Code and Codex commands");
+           // A server that was not found offers no line, only what is missing.
+           LiveAutomationPanel::LiveServer missing;
+           missing.problem = "Node.js is missing.";
+           m_panel->showServer(missing);
+           require(!message->isHidden() && message->text() == missing.problem,
+                   "The panel did not say what is missing");
+           for (const char* button : buttons)
+             require(child<QAbstractButton>(button)->isHidden(),
+                     "A copy button is offered for a line that cannot work");
+           m_panel->showServer(own);
            return true;
          }});
     m_steps.push_back({"disconnect", [this]() {

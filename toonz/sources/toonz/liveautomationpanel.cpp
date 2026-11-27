@@ -100,28 +100,72 @@ QString tomlString(const QString& value) {
   return result + "\"";
 }
 
-// The adapter that ships inside the application (quick start D-QS-6).
-QString adapterPath() {
-  QDir directory(QCoreApplication::applicationDirPath());
-#ifdef Q_OS_MACOS
-  directory.cdUp();
-  return directory.filePath("Resources/mcp/dist/cli.js");
-#else
-  return directory.filePath("mcp/dist/cli.js");
-#endif
-}
-
-// An absolute Node.js (D-QS-8: a client started from the desktop does not get
-// the shell's PATH). The desktop's own PATH lacks the usual install folders.
-QString nodePath() {
+// A Node.js on this computer. The desktop's own PATH lacks the usual install
+// folders, so they are searched too. Empty when there is none.
+QString systemNodePath() {
   QString found = QStandardPaths::findExecutable("node");
   if (found.isEmpty())
     found = QStandardPaths::findExecutable(
         "node", {"/opt/homebrew/bin", "/usr/local/bin"});
-  return found.isEmpty() ? QString("node") : found;
+  return found;
+}
+
+bool isRunnable(const QString& path) {
+  const QFileInfo info(path);
+  return info.isFile() && info.isExecutable();
 }
 
 }  // namespace
+
+LiveAutomationPanel::LiveServer LiveAutomationPanel::findLiveServer(
+    const QString& applicationDir, Layout layout, const QString& systemNode) {
+  const QDir application(applicationDir);
+  const QString mcp     = QDir::cleanPath(application.filePath(
+      layout == Layout::MacBundle ? "../Resources/mcp" : "mcp"));
+  const QString adapter = mcp + "/dist/cli.js";
+  const QString bundledNode =
+      mcp +
+      (layout == Layout::WindowsFolder ? "/node/node.exe" : "/node/bin/node");
+  LiveServer server;
+  if (QFileInfo(adapter).isFile()) server.adapter = adapter;
+  if (isRunnable(bundledNode))
+    server.node = bundledNode;
+  else if (!systemNode.isEmpty())
+    server.node = systemNode;
+  const QString fix = tr("Reinstall GroundZero from its archive.");
+  if (server.adapter.isEmpty() && server.node.isEmpty())
+    server.problem =
+        tr("This copy of GroundZero has no MCP adapter (expected at %1) and "
+           "no Node.js (expected at %2, and none is installed on this "
+           "computer), so there is no line to copy. %3")
+            .arg(QDir::toNativeSeparators(adapter),
+                 QDir::toNativeSeparators(bundledNode), fix);
+  else if (server.adapter.isEmpty())
+    server.problem =
+        tr("This copy of GroundZero has no MCP adapter (expected at %1), so "
+           "there is no line to copy. %2")
+            .arg(QDir::toNativeSeparators(adapter), fix);
+  else if (server.node.isEmpty())
+    server.problem =
+        tr("No Node.js was found: this copy of GroundZero bundles none "
+           "(expected at %1) and none is installed on this computer, so "
+           "there is no line to copy. %2 Or install Node.js 22 from "
+           "nodejs.org.")
+            .arg(QDir::toNativeSeparators(bundledNode), fix);
+  return server;
+}
+
+LiveAutomationPanel::LiveServer LiveAutomationPanel::thisLiveServer() {
+#if defined(Q_OS_MACOS)
+  const Layout layout = Layout::MacBundle;
+#elif defined(Q_OS_WIN)
+  const Layout layout = Layout::WindowsFolder;
+#else
+  const Layout layout = Layout::UnixFolder;
+#endif
+  return findLiveServer(QCoreApplication::applicationDirPath(), layout,
+                        systemNodePath());
+}
 
 LiveAutomationPanel::SetupLines LiveAutomationPanel::setupLines(
     const QString& name, const QString& node, const QStringList& args,
@@ -142,17 +186,16 @@ LiveAutomationPanel::SetupLines LiveAutomationPanel::setupLines(
               .join('\n')};
 }
 
-LiveAutomationPanel::SetupLines LiveAutomationPanel::liveSetupLines() {
+LiveAutomationPanel::SetupLines LiveAutomationPanel::liveSetupLines(
+    const LiveServer& server, const QString& executable) {
 #ifdef Q_OS_WIN
   const bool windows = true;
 #else
   const bool windows = false;
 #endif
   return setupLines(
-      "groundzero-live", nodePath(),
-      {adapterPath(), "--executable", QCoreApplication::applicationFilePath(),
-       "--live-discover"},
-      windows);
+      "groundzero-live", server.node,
+      {server.adapter, "--executable", executable, "--live-discover"}, windows);
 }
 
 LiveAutomationPanel::LiveAutomationPanel(QWidget* parent) : QWidget(parent) {
@@ -263,24 +306,27 @@ void LiveAutomationPanel::build() {
   layout->addWidget(m_catalog);
 
   layout->addWidget(new QLabel(tr("Set up a client"), this));
+  m_setupMessage = new QLabel(this);
+  m_setupMessage->setObjectName("liveSetupMessage");
+  m_setupMessage->setWordWrap(true);
+  layout->addWidget(m_setupMessage);
   const char* names[]    = {"liveCopyClaude", "liveCopyCodex",
                             "liveCopyCodexConfig"};
   const QString labels[] = {tr("Copy for Claude Code"), tr("Copy for Codex"),
                             tr("Copy Codex config")};
-  const SetupLines setup = liveSetupLines();
-  const QString lines[]  = {setup.claude, setup.codex, setup.codexToml};
   for (int index = 0; index < 3; ++index) {
     auto* row      = new QHBoxLayout;
-    m_lines[index] = new QLineEdit(lines[index], this);
+    m_lines[index] = new QLineEdit(this);
     m_lines[index]->setReadOnly(true);
-    auto* copy = new QPushButton(labels[index], this);
-    copy->setObjectName(names[index]);
-    QObject::connect(copy, &QPushButton::clicked, this,
+    m_copy[index] = new QPushButton(labels[index], this);
+    m_copy[index]->setObjectName(names[index]);
+    QObject::connect(m_copy[index], &QPushButton::clicked, this,
                      [this, index]() { copyLine(index); });
     row->addWidget(m_lines[index]);
-    row->addWidget(copy);
+    row->addWidget(m_copy[index]);
     layout->addLayout(row);
   }
+  showServer(thisLiveServer());
 
   QObject::connect(m_connect, &QPushButton::clicked, this,
                    [this]() { connectService(); });
@@ -357,6 +403,21 @@ void LiveAutomationPanel::revoke(const QString& clientId) {
     m_message->setText(error.message);
   }
   refresh();
+}
+
+void LiveAutomationPanel::showServer(const LiveServer& server) {
+  const bool found = server.problem.isEmpty();
+  const SetupLines setup =
+      found ? liveSetupLines(server, QCoreApplication::applicationFilePath())
+            : SetupLines();
+  const QString lines[] = {setup.claude, setup.codex, setup.codexToml};
+  m_setupMessage->setText(server.problem);
+  m_setupMessage->setVisible(!found);
+  for (int index = 0; index < 3; ++index) {
+    m_lines[index]->setText(lines[index]);
+    m_lines[index]->setVisible(found);
+    m_copy[index]->setVisible(found);
+  }
 }
 
 void LiveAutomationPanel::copyLine(int index) {

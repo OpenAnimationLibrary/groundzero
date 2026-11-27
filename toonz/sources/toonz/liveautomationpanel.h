@@ -38,8 +38,33 @@ public:
   };
   static SetupLines setupLines(const QString& name, const QString& node,
                                const QStringList& args, bool windows);
-  // This application's live server, as the copy buttons give it.
-  static SetupLines liveSetupLines();
+
+  // The adapter this application ships and the Node.js that runs it. Both
+  // are absolute paths of files that exist, or empty; when either is empty,
+  // problem says in plain words what is missing and what to do about it.
+  struct LiveServer {
+    QString node;
+    QString adapter;
+    QString problem;
+  };
+  // Where an installed application keeps its adapter, relative to the folder
+  // of its executable: a macOS bundle (Contents/MacOS next to
+  // Contents/Resources/mcp), or an install folder with mcp beside the
+  // executable.
+  enum class Layout { MacBundle, WindowsFolder, UnixFolder };
+  // Find the adapter and a Node.js for an application whose executable is in
+  // applicationDir: the Node.js the installation bundles first, then
+  // systemNode, which the caller found on this computer (empty when none).
+  static LiveServer findLiveServer(const QString& applicationDir, Layout layout,
+                                   const QString& systemNode);
+  // This running application's live server.
+  static LiveServer thisLiveServer();
+  // The lines that add a found server, with the application it drives, to
+  // each client.
+  static SetupLines liveSetupLines(const LiveServer& server,
+                                   const QString& executable);
+  // Offer the copy lines for a found server, or say what is missing.
+  void showServer(const LiveServer& server);
 
 private:
   void build();
@@ -68,7 +93,9 @@ private:
   QListWidget* m_catalog      = nullptr;
   QGroupBox* m_question       = nullptr;
   QLabel* m_questionText      = nullptr;
+  QLabel* m_setupMessage      = nullptr;
   QLineEdit* m_lines[3]       = {nullptr, nullptr, nullptr};
+  QPushButton* m_copy[3]      = {nullptr, nullptr, nullptr};
   QTimer m_timer;
   QString m_catalogMode;
   QString m_shownClients;
