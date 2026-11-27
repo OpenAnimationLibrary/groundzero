@@ -2439,6 +2439,14 @@ void StringParamField::enableGlbFileControls() {
 
 //-----------------------------------------------------------------------------
 
+TFxAovSource *StringParamField::exrSource() const {
+  if (auto *current = dynamic_cast<TFxAovSource *>(m_currentFx.getPointer()))
+    return current;
+  return dynamic_cast<TFxAovSource *>(m_actualFx.getPointer());
+}
+
+//-----------------------------------------------------------------------------
+
 void StringParamField::enableExrFileControls() {
   if (!m_textFld || m_exrFileControls) return;
   m_exrFileControls = true;
@@ -2471,7 +2479,7 @@ void StringParamField::enableExrFileControls() {
     onChange();
   });
   connect(inspect, &QPushButton::clicked, this, [this]() {
-    auto *source = dynamic_cast<TFxAovSource *>(m_actualFx.getPointer());
+    auto *source = exrSource();
     if (!source) {
       DVGui::warning(tr("The current FX cannot inspect OpenEXR AOVs."));
       return;
@@ -2501,7 +2509,7 @@ void StringParamField::enableExrChoiceControls(TFxAovChoiceKind kind) {
   m_layout->addWidget(clear);
 
   connect(choose, &QPushButton::clicked, this, [this]() {
-    auto *source = dynamic_cast<TFxAovSource *>(m_actualFx.getPointer());
+    auto *source = exrSource();
     if (!source) {
       DVGui::warning(tr("The current FX cannot discover OpenEXR AOVs."));
       return;
@@ -2548,9 +2556,10 @@ void StringParamField::enableExrChoiceControls(TFxAovChoiceKind kind) {
 
 //-----------------------------------------------------------------------------
 
-void StringParamField::setFx(const TFxP &, const TFxP &actual) {
+void StringParamField::setFx(const TFxP &current, const TFxP &actual) {
   const bool changedOwner = m_actualFx.getPointer() != actual.getPointer();
-  m_actualFx = actual;
+  m_actualFx  = actual;
+  m_currentFx = current;
   if (m_seExprEditor) {
     const auto *surfaceHost = dynamic_cast<TFxSeExprSource *>(actual.getPointer());
     m_seExprEditor->setSurfaceDocumentSupported(
