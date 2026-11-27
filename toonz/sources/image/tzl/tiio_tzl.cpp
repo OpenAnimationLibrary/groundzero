@@ -1482,7 +1482,9 @@ void TLevelReaderTzl::readPalette() {
   TFilePath pltfp = m_path.withNoFrame().withType("tpl");
   TPersist *p     = 0;
   TIStream is(pltfp);
-  TPalette *palette = 0;
+  // Held by a smart pointer so that a palette whose file fails to load, or
+  // that has no level to go to, is released.
+  TPaletteP palette;
 
   if (is) {
     std::string tagName;
@@ -1504,7 +1506,7 @@ void TLevelReaderTzl::readPalette() {
     for (i = 0; i < 10; i++) palette->getPage(0)->addStyle(i + 1);
     for (i = 0; i < 10; i++) palette->getPage(0)->addStyle(128 + i);
   }
-  if (m_level) m_level->setPalette(palette);
+  if (m_level) m_level->setPalette(palette.getPointer());
 }
 
 //---------------------------------------------------
