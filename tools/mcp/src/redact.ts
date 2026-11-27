@@ -40,6 +40,11 @@ const WINDOWS_HOME =
   /[A-Za-z]:[\\/]+Users[\\/]+(?!(?:Public|Default|All Users)(?![\w.-]))[^\s\\/"'<>|:*?]+(?: [^\s\\/"'<>|:*?]+)*/giu;
 const POSIX_HOME = /\/(?:Users|home)\/(?!(?:Shared|Public)(?![\w.-]))[^\s/\\"'`<>|:;,()[\]{}]+/gu;
 const HEX_RUN = /(?<![0-9A-Fa-f])[0-9A-Fa-f]{64,}(?![0-9A-Fa-f])/gu;
+// What ends the text before a hexadecimal run that its writer named a digest: a content digest
+// is not a secret, and a token written in hex has no such name.
+const DIGEST_LABEL = /(?:digest|sha-?256|checksum)["']?\s*[:=]\s*["']?$/iu;
+const LABEL_WINDOW_CHARS = 48;
+const MIN_USER_CHARS = 3;
 const OPAQUE_RUN = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])/gu;
 
 /** The rules a person can read about, in the order they apply; the bundle manifest lists them. */
@@ -51,7 +56,8 @@ export const REDACTION_RULES = [
   "Authorization and Bearer values, private key blocks and credentials inside URLs",
   "API-key-shaped strings (sk-, ghp_, AKIA, xox, AIza, JSON web tokens)",
   "e-mail addresses",
-  "hexadecimal runs of 64 or more characters, other than the build digests the release names",
+  "the login name of the person running the session, as a word",
+  "hexadecimal runs of 64 or more characters, other than values named digest, sha256 or checksum",
   "other opaque runs of 32 or more letters and digits that mix upper case, lower case and digits",
 ] as const;
 
@@ -66,6 +72,10 @@ function hiddenByKey(key: string, item: unknown): boolean {
 
 function mixedCase(run: string): boolean {
   return /\d/u.test(run) && /[a-z]/u.test(run) && /[A-Z]/u.test(run);
+}
+
+function namedDigest(whole: string, offset: number): boolean {
+  return DIGEST_LABEL.test(whole.slice(Math.max(0, offset - LABEL_WINDOW_CHARS), offset));
 }
 
 function quoted(value: string): string {
@@ -89,7 +99,9 @@ export class Redactor {
   private readonly places: Place[] = [];
   private readonly secrets = new Set<string>();
   private readonly publicDigests = new Set<string>();
+  private readonly userNames = new Set<string>();
   private placeRegex: RegExp | undefined;
+  private userRegex: RegExp | undefined;
   private readonly foldCase: boolean;
   private readonly windows: boolean;
 
@@ -118,6 +130,17 @@ export class Redactor {
     if (value !== undefined && value.length >= MIN_SECRET_CHARS) this.secrets.add(value);
   }
 
+  /** Replace this login name wherever it stands as a word, outside a path too.
+   *
+   * A name shorter than three characters is ignored: it would hide too much of every line. A
+   * word inside brackets is left alone, so the labels this redactor writes stay readable. */
+  addUserName(name: string | undefined): void {
+    const trimmed = name?.trim();
+    if (trimmed === undefined || [...trimmed].length < MIN_USER_CHARS) return;
+    this.userNames.add(trimmed.toLowerCase());
+    this.userRegex = undefined;
+  }
+
   /** Keep this 64-digit hexadecimal value: it names a build and is not a credential. */
   addPublicDigest(value: string): void {
     this.publicDigests.add(value.toLowerCase());
@@ -131,7 +154,7 @@ export class Redactor {
     }
     result = this.replacePlaces(result);
     result = result.replaceAll(WINDOWS_HOME, "[home]").replaceAll(POSIX_HOME, "[home]");
-    return this.replacePatterns(result);
+    return this.replacePatterns(this.replaceUsers(result));
   }
 
   /** A copy of a JSON value with every string, and every object key, redacted; the string or
@@ -167,8 +190,22 @@ export class Redactor {
       .replaceAll(FLAG_SECRET, (_all, name: string, secret: string) => name + quoted(secret))
       .replaceAll(KEY_SHAPES, SECRET)
       .replaceAll(EMAIL, "[email]")
-      .replaceAll(HEX_RUN, (run) => (this.publicDigests.has(run.toLowerCase()) ? run : SECRET))
+      .replaceAll(HEX_RUN, (run: string, offset: number, whole: string) =>
+        this.publicDigests.has(run.toLowerCase()) || namedDigest(whole, offset) ? run : SECRET,
+      )
       .replaceAll(OPAQUE_RUN, (run) => (mixedCase(run) ? SECRET : run));
+  }
+
+  private replaceUsers(value: string): string {
+    if (this.userNames.size === 0) return value;
+    this.userRegex ??= new RegExp(
+      `(?<![\\p{L}\\p{N}_\\[])(?:${[...this.userNames]
+        .sort((a, b) => b.length - a.length)
+        .map(escaped)
+        .join("|")})(?![\\p{L}\\p{N}_\\]])`,
+      "giu",
+    );
+    return value.replaceAll(this.userRegex, "[user]");
   }
 
   private replacePlaces(value: string): string {
@@ -245,6 +282,14 @@ export function baseRedactor(environment: LaunchEnvironment): Redactor {
   const redactor = new Redactor(environment.platform);
   for (const value of secretValues(environment.env)) redactor.addSecret(value);
   const flavour = environment.platform === "win32" ? path.win32 : path.posix;
+  for (const name of [
+    environment.env["USER"],
+    environment.env["USERNAME"],
+    environment.env["LOGNAME"],
+    flavour.basename(environment.home),
+  ]) {
+    redactor.addUserName(name);
+  }
   const mcp = flavour.dirname(flavour.dirname(environment.adapterFile));
   const places: [string, string][] = [
     ["home", environment.home],

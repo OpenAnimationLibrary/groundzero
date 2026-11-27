@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <functional>
 #include <vector>
 
 class TFx;
@@ -207,10 +208,15 @@ QString automationImportResourceProblem(ToonzScene& scene, TFx* effect,
 // its store copy and returns the manifest entries the package carries. The
 // entries stay held for as long as a ResourceAdmission of the caller lives.
 //
+// `checkpoint` is called before each file is admitted, between files; it may
+// throw to stop the admission, which leaves the entries admitted so far in the
+// store as a refusal does.
+//
 // Throws:
 //   Error: forbidden_dependency with details parameter and cause.
 QJsonArray admitImportResources(Context& context, ToonzScene& scene,
-                                const QString& sceneFolder);
+                                const QString& sceneFolder,
+                                const std::function<void()>& checkpoint);
 
 // Before a render: the stat identity of every file a referenced resource
 // holds, and the SHA-256 of the files the render reads.

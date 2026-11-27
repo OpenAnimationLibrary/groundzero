@@ -77,8 +77,26 @@ void sharedSentinelsHold(const QString &fixture) {
                 "text that is no secret was changed");
 }
 
+// A 64-digit hexadecimal run is kept when its writer named it a digest, sha256 or checksum and
+// hidden otherwise, as in the adapter's redact.test.ts.
+void digestsNamedAsDigestsStay() {
+  const QString run = QString(32, 'a') + QString(32, 'b');
+  for (const QString &kept : {QString("{\"plan_digest\":\"%1\"}").arg(run),
+                              QString("manifest_sha256=%1").arg(run),
+                              QString("checksum: %1").arg(run)})
+    requireCase(redactSecrets(kept) == kept, kept, "a named digest was changed");
+  requireCase(redactSecrets(QString("digest %1").arg(run)) == "digest [secret]", "digest word",
+              "a run after the word digest without a separator was kept");
+  requireCase(redactSecrets(QString("nonce: %1").arg(run)) == "nonce: [secret]", "nonce",
+              "a run after another name was kept");
+  const QString both = QString("digest: %1 and token %1").arg(run);
+  requireCase(redactSecrets(both) == QString("digest: %1 and token [secret]").arg(run), "both",
+              "only the named digest stays");
+}
+
 void run(const QString &sentinelsFile) {
   sharedSentinelsHold(sentinelsFile);
+  digestsNamedAsDigestsStay();
   QTemporaryDir temporary;
   require(temporary.isValid(), "temporary directory available");
   const QString directory = temporary.path() + QString::fromUtf8("/diagnostics-\xe7\xbb\x98\xe5\x9b\xbe");

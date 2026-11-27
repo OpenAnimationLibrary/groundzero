@@ -165,6 +165,49 @@ test("a machine redactor hides secret environment values and its own folders", (
   expect(text).toBe("secret [secret] in [home]/x and [adapter]/dist/cli.js");
 });
 
+test("hides the login name as a word wherever it stands and leaves its own labels alone", () => {
+  const redactor = new Redactor("linux");
+  redactor.addPlace("home", "/home/zoe-lee");
+  redactor.addUserName("Zoe-Lee");
+  redactor.addUserName("home");
+  redactor.addUserName("al");
+  expect(redactor.text("Welcome, zoe-lee! /home/zoe-lee/a.tnz by ZOE-LEE (zoe-leeson, al)")).toBe(
+    "Welcome, [user]! [home]/a.tnz by [user] (zoe-leeson, al)",
+  );
+});
+
+test("a machine redactor takes the login name from the environment and the home folder", () => {
+  const redactor = baseRedactor({
+    env: { USERNAME: "Jordan Pike" },
+    platform: "win32",
+    home: String.raw`C:\Users\Jordan Pike`,
+    adapterFile: String.raw`C:\GZ\mcp\dist\cli.js`,
+  });
+  expect(redactor.text("session of jordan pike ended")).toBe("session of [user] ended");
+  const posix = baseRedactor({
+    env: { USER: "kim" },
+    platform: "linux",
+    home: "/export/people/kimberly",
+    adapterFile: "/opt/gz/mcp/dist/cli.js",
+  });
+  expect(posix.text("kim and kimberly in /export/people/kimberly/x")).toBe(
+    "[user] and [user] in [home]/x",
+  );
+});
+
+test("a hexadecimal run named as a digest is kept and an unnamed or other-named one is not", () => {
+  const redactor = new Redactor("linux");
+  const run = "ab".repeat(32);
+  expect(redactor.text(`{"plan_digest":"${run}"}`)).toBe(`{"plan_digest":"${run}"}`);
+  expect(redactor.text(`manifest_sha256=${run}`)).toBe(`manifest_sha256=${run}`);
+  expect(redactor.text(`checksum: ${run}`)).toBe(`checksum: ${run}`);
+  expect(redactor.text(`digest ${run}`)).toBe("digest [secret]");
+  expect(redactor.text(`nonce: ${run}`)).toBe("nonce: [secret]");
+  expect(redactor.text(`digest: ${run} and token ${run}`)).toBe(
+    `digest: ${run} and token [secret]`,
+  );
+});
+
 test("every rule it applies is listed for the person who reads a bundle", () => {
   expect(REDACTION_RULES.length).toBeGreaterThanOrEqual(9);
   expect(REDACTION_RULES.join(" ")).toContain("e-mail");

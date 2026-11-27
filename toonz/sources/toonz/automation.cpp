@@ -34,6 +34,7 @@
 #include "automation_runtime.h"
 #include "automation_shared_parse.h"
 #include "automation_shutdown.h"
+#include "automation_stderr_bound.h"
 
 #include "tenv.h"
 #include "texception.h"
@@ -123,6 +124,7 @@
 #include "tests/automation_animation_test.h"
 #include "tests/automation_expression_test.h"
 #include "tests/automation_png_alpha_test.h"
+#include "tests/automation_stderr_bound_test.h"
 #endif
 
 #ifdef _WIN32
@@ -147,6 +149,8 @@ constexpr int pendingLineLimit = 64;
 // Longer than the shutdown deadline, so that work left for the event loop
 // after the input has ended runs it out.
 constexpr unsigned long StartupPostedWorkMs = 4000;
+// About 1 KiB each: three times StderrTotalBytes.
+constexpr int StderrFloodMessages = 3072;
 #endif
 
 struct Options {
@@ -1024,6 +1028,7 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationTimelineRetimeTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
+      {"AutomationStderrBoundTests", [] { runAutomationStderrBoundTests(); }},
       {"AutomationVectorOpacityTests",
        [&context] { runAutomationVectorOpacityTests(context); }},
       {"AutomationPaletteTypesTests",
@@ -1366,6 +1371,13 @@ int executeWorker(QApplication& application, QFile& output,
     QMetaObject::invokeMethod(
         &application,
         []() { QThread::msleep(StartupPostedWorkMs); }, Qt::QueuedConnection);
+  // --test-render-fault stderr-flood: start-up logs three times what the
+  // standard error bound passes, as a noisy library would.
+  if (context.renderFault == "stderr-flood") {
+    const QByteArray filler(1000, 'x');
+    for (int message = 0; message < StderrFloodMessages; ++message)
+      qWarning("stderr-flood %d %s", message, filler.constData());
+  }
 #endif
   completeFirstEventPass();
   reader.start();
@@ -1400,6 +1412,9 @@ int runWorker(int argc, char* argv[]) {
   try {
     const Options options = parseOptions(workerArguments(argc, argv));
     prepareHeadlessProcess();
+    // Without the adapter in front, nothing else bounds what this process
+    // logs.
+    boundStandardError();
     // Parse helpers and scene hosts are children of a worker and share its
     // containment.
     const bool helper =

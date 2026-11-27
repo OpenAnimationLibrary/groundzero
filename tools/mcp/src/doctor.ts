@@ -20,6 +20,8 @@ import type { ReleaseCheck } from "#mcp/release";
 export const SERVER_NAME = "groundzero";
 const MINIMUM_NODE = [22, 12] as const;
 const REQUEST_TIMEOUT_MS = 60_000;
+/** How long the bundle waits for the server to say what it can run, once the checks are over. */
+export const RUNTIME_TIMEOUT_MS = 20_000;
 const CLOSE_TIMEOUT_MS = 10_000;
 const FRAME_SIZE = 16;
 const MAX_STDERR_CHARS = 4_000;
@@ -93,12 +95,13 @@ function message(error: unknown): string {
 }
 
 /** A minimal MCP client over the server's stdio, so the check runs exactly what a client runs. */
-class StdioSession {
+export class StdioSession {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly pending = new Map<number, (reply: Json) => void>();
   private next = 0;
   private stderr = "";
   private exited: string | undefined;
+  private unanswered = false;
 
   constructor(command: string, args: string[], env: Record<string, string | undefined>) {
     this.child = spawn(command, args, { env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
@@ -118,6 +121,11 @@ class StdioSession {
     return this.stderr.trim();
   }
 
+  /** Whether a request has gone unanswered, so that asking the server more would only wait. */
+  get silent(): boolean {
+    return this.unanswered;
+  }
+
   private receive(line: string): void {
     let reply: unknown;
     try {
@@ -131,14 +139,21 @@ class StdioSession {
     this.pending.delete(reply["id"]);
   }
 
-  async request(method: string, params: Json = {}): Promise<Json> {
+  async request(
+    method: string,
+    params: Json = {},
+    timeoutMs: number = REQUEST_TIMEOUT_MS,
+    what: string = method,
+  ): Promise<Json> {
     if (this.exited) throw new Error(this.exited);
     const id = (this.next += 1);
     const reply = await new Promise<Json>((resolve) => {
-      const timer = setTimeout(
-        () => resolve({ error: { message: `no answer to ${method} within 60 s` } }),
-        REQUEST_TIMEOUT_MS,
-      );
+      const timer = setTimeout(() => {
+        this.unanswered = true;
+        resolve({
+          error: { message: `the server did not answer ${what} within ${timeoutMs / 1000} s` },
+        });
+      }, timeoutMs);
       this.pending.set(id, (value) => {
         clearTimeout(timer);
         resolve(value);
@@ -157,8 +172,8 @@ class StdioSession {
   }
 
   /** Call a tool and return its structured result; a tool error becomes an exception. */
-  async tool(name: string, args: Json = {}): Promise<Json> {
-    const result = await this.request("tools/call", { name, arguments: args });
+  async tool(name: string, args: Json = {}, timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<Json> {
+    const result = await this.request("tools/call", { name, arguments: args }, timeoutMs, name);
     const data = result["structuredContent"];
     if (!isObject(data)) throw new Error(`${name} returned no structured result`);
     if (result["isError"] === true) {
@@ -287,12 +302,22 @@ function matchRelease(release: ReleaseCheck | undefined, capabilities: Json, rep
   report.ok("Match", "the application's build is the release this adapter was shipped with");
 }
 
-/** Ask the server what it can run, for the bundle; why it could not say is kept instead. */
-async function collectRuntime(session: StdioSession, evidence: Evidence): Promise<void> {
+/** Ask the server what it can run, for the bundle; why it could not say is kept instead.
+ *
+ * A server that has not answered a request already is not asked again, and one that is asked
+ * waits RUNTIME_TIMEOUT_MS at most, so a hung server cannot hold the bundle for minutes. */
+export async function collectRuntime(session: StdioSession, evidence: Evidence): Promise<void> {
+  if (session.silent) {
+    evidence.runtimeProblem =
+      "the server did not answer an earlier request, so runtime.inspect was not asked";
+    return;
+  }
   try {
-    evidence.runtime = await session.tool("runtime.inspect", {
-      probes: ["graphics", "media", "lipsync"],
-    });
+    evidence.runtime = await session.tool(
+      "runtime.inspect",
+      { probes: ["graphics", "media", "lipsync"] },
+      RUNTIME_TIMEOUT_MS,
+    );
   } catch (error) {
     evidence.runtimeProblem = message(error);
   }

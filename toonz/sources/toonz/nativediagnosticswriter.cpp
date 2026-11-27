@@ -109,10 +109,37 @@ const QVector<RedactionRule> &redactionRules() {
          secret},
         {makePattern(R"re((?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)re", false),
          QStringLiteral("[email]")},
-        {makePattern(R"re((?<![0-9A-Fa-f])[0-9A-Fa-f]{64,}(?![0-9A-Fa-f]))re", false), secret},
     };
   }();
   return rules;
+}
+
+// Whether the text before `start` ends in a name a writer gives a digest (digest, sha256,
+// checksum) and the separator that follows it, as in `"build_digest":"` or `sha256=`.
+bool namedDigest(const QString &text, qsizetype start) {
+  static const QRegularExpression label(
+      QStringLiteral("(?:digest|sha-?256|checksum)[\"']?\\s*[:=]\\s*[\"']?\\z"),
+      QRegularExpression::CaseInsensitiveOption);
+  constexpr qsizetype window = 48;
+  const qsizetype from = std::max<qsizetype>(0, start - window);
+  return label.match(text.mid(from, start - from)).hasMatch();
+}
+
+// Runs of 64 or more hexadecimal digits read as keys, unless the writer named them a digest:
+// a content digest is no secret, and a token written in hex has no such name.
+QString redactHexRuns(const QString &text) {
+  static const QRegularExpression run(
+      QStringLiteral("(?<![0-9A-Fa-f])[0-9A-Fa-f]{64,}(?![0-9A-Fa-f])"));
+  QString result;
+  qsizetype last = 0;
+  auto matches = run.globalMatch(text);
+  while (matches.hasNext()) {
+    const auto match = matches.next();
+    if (namedDigest(text, match.capturedStart())) continue;
+    result += text.mid(last, match.capturedStart() - last) + QStringLiteral("[secret]");
+    last = match.capturedEnd();
+  }
+  return result + text.mid(last);
 }
 
 // Runs of 32 or more letters, digits, underscores and hyphens that mix upper case, lower
@@ -141,7 +168,7 @@ QString redactOpaqueRuns(const QString &text) {
 QString redactSecrets(const QString &text) {
   QString result = text;
   for (const RedactionRule &rule : redactionRules()) result.replace(rule.pattern, rule.replacement);
-  return redactOpaqueRuns(result);
+  return redactOpaqueRuns(redactHexRuns(result));
 }
 
 class Writer::Impl {
