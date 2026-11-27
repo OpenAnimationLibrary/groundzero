@@ -16,6 +16,8 @@ from mcp_case import acceptance_case
 from mcp_png import write_fixture
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from mcp_acceptance import NativeAcceptance
 
 ROTATION = {"channel": "rotation", "unit": "degree"}
@@ -66,7 +68,9 @@ def _keys(case: NativeAcceptance, document: str, object_id: str, channel: dict[s
     return result["keys"]
 
 
-def _assert_close(case: NativeAcceptance, actual: list[float], expected: list[float]) -> None:
+def _assert_close(
+    case: NativeAcceptance, actual: Sequence[float], expected: Sequence[float]
+) -> None:
     case.assertEqual(len(actual), len(expected))
     for left, right in zip(actual, expected, strict=True):
         case.assertAlmostEqual(left, right, delta=TOLERANCE)

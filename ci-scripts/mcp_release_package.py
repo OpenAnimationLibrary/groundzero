@@ -55,7 +55,7 @@ import tarfile
 import tempfile
 import urllib.request
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -390,7 +390,7 @@ def install_adapter(layout: Layout, adapter: Path, node_root: Path) -> None:
 
 
 @contextmanager
-def clean_environment() -> Iterator[None]:
+def clean_environment() -> Generator[None]:
     """Run without DYLD_ and QT_ overrides, so the packaged copy must stand on its own."""
     removed = {k: v for k, v in os.environ.items() if k.startswith(("DYLD_", "QT_"))}
     for key in removed:
