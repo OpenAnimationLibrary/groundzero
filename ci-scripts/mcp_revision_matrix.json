@@ -17,7 +17,7 @@
     "class": "selection",
     "examples": "Editor selection and current frame.",
     "bumps": "not applicable in the detached profile: no tool reads or writes it, and every write names its targets. The live bridge excludes it from the fingerprint.",
-    "reference": "README, detached tools do not change editor selection"
+    "reference": "detached tools do not change the editor selection"
    },
    {
     "class": "cache",
@@ -40,8 +40,8 @@
    {
     "class": "external file change",
     "examples": "An imported PNG or sound file edited on disk after import.",
-    "bumps": "not tracked. Imports copy the bytes into the workspace, so the document does not change and the revision does not move. The README requires that no other process modifies the workspace.",
-    "reference": "README, scene.open section"
+    "bumps": "not tracked. Imports copy the bytes into the workspace, so the document does not change and the revision does not move. No other process may modify the workspace while a session uses it.",
+    "reference": "scene.open copies imported files into the workspace"
    }
   ],
   "live_undo": {
@@ -7025,7 +7025,7 @@
      "level_id": "$level",
      "name": "Renamed"
     },
-    "documented": "tools/mcp/README.md: renaming a level to its own name changes nothing and keeps the revision."
+    "documented": "Renaming a level to its own name changes nothing and keeps the revision."
    }
   },
   "level.settings.set": {
@@ -7084,7 +7084,7 @@
       "premultiply": true
      }
     },
-    "documented": "tools/mcp/README.md: setting the values a level has changes nothing and keeps the revision."
+    "documented": "Setting the values a level has changes nothing and keeps the revision."
    }
   },
   "lipsync.apply": {
@@ -10754,7 +10754,7 @@
    ],
    "noop": {
     "policy": "preserves",
-    "documented": "The tool description says an exactly matching group is a no-op; the README says exact no-ops preserve the revision."
+    "documented": "The tool description says an exactly matching group is a no-op, and an exact no-op preserves the revision."
    }
   },
   "vector.group.remove": {
@@ -11012,7 +11012,7 @@
      "count": 1,
      "before_index": 0
     },
-    "documented": "The tool description says destinations within the range are no-ops; the README says exact no-ops preserve the revision."
+    "documented": "The tool description says destinations within the range are no-ops, and an exact no-op preserves the revision."
    }
   },
   "vector.region.isolate_style": {
@@ -12094,7 +12094,7 @@
    ],
    "noop": {
     "policy": "preserves",
-    "documented": "The contract says to_colour_art on Colour Art is an exact no-op; the README says exact no-ops preserve the revision."
+    "documented": "The contract says to_colour_art on Colour Art is an exact no-op, and an exact no-op preserves the revision."
    }
   },
   "vector.strokes.copy": {
@@ -15378,7 +15378,7 @@
    ],
    "noop": {
     "policy": "preserves",
-    "documented": "tools/mcp/README.md: a grid equal to the stored painting changes nothing."
+    "documented": "A grid equal to the stored painting changes nothing."
    }
   },
   "timeline.retime": {
@@ -15675,7 +15675,7 @@
    "noop": {
     "policy": "rejects",
     "code": "unsupported_target",
-    "documented": "tools/mcp/README.md: a column that is already a mesh column's texture is refused (already_meshed)."
+    "documented": "A column that is already a mesh column's texture is refused (already_meshed)."
    }
   },
   "plastic.mesh.remesh": {
@@ -15791,7 +15791,7 @@
    ],
    "noop": {
     "policy": "preserves",
-    "documented": "tools/mcp/README.md: vertices already at the requested rigidity change nothing (changed_vertices 0)."
+    "documented": "Vertices already at the requested rigidity change nothing (changed_vertices 0)."
    }
   },
   "plastic.skeleton.create": {
@@ -15865,7 +15865,7 @@
    "noop": {
     "policy": "rejects",
     "code": "already_exists",
-    "documented": "tools/mcp/README.md: a skeleton id already on the column is refused (already_exists)."
+    "documented": "A skeleton id already on the column is refused (already_exists)."
    }
   },
   "plastic.skeleton.edit": {
@@ -15915,7 +15915,7 @@
    ],
    "noop": {
     "policy": "preserves",
-    "documented": "tools/mcp/README.md: an edit that leaves the skeleton as it is changes nothing."
+    "documented": "An edit that leaves the skeleton as it is changes nothing."
    }
   },
   "plastic.skeleton.delete": {
@@ -15993,7 +15993,7 @@
    "noop": {
     "policy": "rejects",
     "code": "not_found",
-    "documented": "tools/mcp/README.md: a mesh column without a deformation is refused (not_found)."
+    "documented": "A mesh column without a deformation is refused (not_found)."
    }
   },
   "subxsheet.collapse": {
