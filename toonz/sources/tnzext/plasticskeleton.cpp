@@ -53,6 +53,17 @@ PlasticSkeletonVertex::operator PlasticHandle() const {
 //-------------------------------------------------------------------------------
 
 void PlasticSkeletonVertex::saveData(TOStream &os) {
+  // The rest position is what a deformation is measured from; six significant
+  // digits move it on reload. Restore the caller's stream mode, including when
+  // a write throws.
+  struct PrecisionScope {
+    TOStream &stream;
+    bool previous;
+    explicit PrecisionScope(TOStream &value)
+        : stream(value), previous(value.setFullPrecision(true)) {}
+    ~PrecisionScope() { stream.setFullPrecision(previous); }
+  } precision(os);
+
   os.child("name") << m_name;
   os.child("number") << m_number;
   os.child("pos") << this->P().x << this->P().y;

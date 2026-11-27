@@ -802,6 +802,14 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME stageobjectrig COMMAND stageobjectrig_test)
     set_tests_properties(stageobjectrig PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A mesh level and a Plastic skeleton are saved with every digit of their
+    # positions, so they reopen unchanged
+    add_executable(meshprecision_test tests/meshprecision_test.cpp)
+    target_link_libraries(meshprecision_test PRIVATE
+        toonzlib tnzbase tnzcore tnzext image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME meshprecision COMMAND meshprecision_test)
+    set_tests_properties(meshprecision PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 
 # Renders movies with sound through MovieRenderer and compares the audio that
