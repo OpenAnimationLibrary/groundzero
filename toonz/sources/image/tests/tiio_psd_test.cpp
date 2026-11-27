@@ -298,20 +298,18 @@ void test8Bit(const TFilePath &dir) {
   require(std::string(reader.getLayerInfo(0)->name) == "psdtest.0001",
           "TPSDReader layer name mismatch");
 
-  // layer id 0 is the merged image, 1 the layer
+  // layer id 0 is the merged image, 1 the layer. The file holds straight
+  // colour; the reader premultiplies it, which gives back the saved pixels.
   for (int layerId = 0; layerId <= 1; ++layerId) {
     TRaster32P loaded = loadLayer(reader, layerId, lx, ly);
     for (int y = 0; y < ly; ++y)
       for (int x = 0; x < lx; ++x) {
-        const TPixel32 straight = straightColor(x, y, 150, 200);
-        const TPixel32 expected = straightOf(premultiply(straight));
         const TPixel32 actual = loaded->pixels(y)[x];
-        require(actual == expected, pixelMessage("8 bit pixel mismatch", x, y));
-        if (straight.m >= 128)
-          require(std::abs(actual.r - straight.r) <= 2 &&
-                      std::abs(actual.g - straight.g) <= 2 &&
-                      std::abs(actual.b - straight.b) <= 2,
-                  pixelMessage("8 bit pixel is not depremultiplied", x, y));
+        require(actual == ras->pixels(y)[x],
+                pixelMessage("8 bit pixel mismatch", x, y));
+        require(actual.r <= actual.m && actual.g <= actual.m &&
+                    actual.b <= actual.m,
+                pixelMessage("8 bit pixel is not premultiplied", x, y));
       }
   }
 }
@@ -357,15 +355,15 @@ void test16Bit(const TFilePath &dir) {
       }
     }
 
-  // TPSDReader converts 16 bit images to 8 bit with dithering
+  // TPSDReader premultiplies the file's straight colour at 16 bit, which gives
+  // back the saved pixels, and converts it to 8 bit
   TPSDReader reader(path);
   checkHeader(reader, lx, ly, 16);
   for (int layerId = 0; layerId <= 1; ++layerId) {
     TRaster32P loaded = loadLayer(reader, layerId, lx, ly);
     for (int y = 0; y < ly; ++y)
       for (int x = 0; x < lx; ++x) {
-        const TPixel64 expected =
-            straightOf(premultiply(straightColor64(x, y)));
+        const TPixel64 expected = ras->pixels(y)[x];
         const TPixel32 actual   = loaded->pixels(y)[x];
         const int actuals[4]    = {actual.r, actual.g, actual.b, actual.m};
         const double expects[4] = {expected.r / 257.0, expected.g / 257.0,
@@ -600,9 +598,10 @@ void testNativeGray16(const TFilePath &dir) {
         for (int x = 0; x < 3; ++x) {
           const int source = (1 - y) * 3 + x;
           const TPixel32 pixel = loaded->pixels(y)[x];
-          const double grayValue = grays[source] / 257.0;
           const double alphaValue = (layerId == 0 || layerAlpha)
                                         ? alphas[source] / 257.0 : 255;
+          // the file holds straight grey; the reader returns it premultiplied
+          const double grayValue = grays[source] / 257.0 * alphaValue / 255;
           require(std::fabs(pixel.r - grayValue) <= 1.01 &&
                       std::fabs(pixel.g - grayValue) <= 1.01 &&
                       std::fabs(pixel.b - grayValue) <= 1.01 &&
@@ -613,8 +612,8 @@ void testNativeGray16(const TFilePath &dir) {
     reader.setRegion(TRect(1, 0, 2, 1));
     reader.setShrink(2, 1);
     TRaster32P cropped = loadLayer(reader, 0, 1, 2);
-    require(std::abs(cropped->pixels(0)[0].r - 128) <= 1 &&
-                cropped->pixels(0)[0].m == 0 &&
+    // the sampled grey is 128 under an alpha of 0, which premultiplies to 0
+    require(cropped->pixels(0)[0] == TPixel32(0, 0, 0, 0) &&
                 cropped->pixels(1)[0] == TPixel32(255, 255, 255, 255),
             "Native grayscale crop sampled the wrong pixel");
     // Exercise metadata ownership and reader teardown through public factories.

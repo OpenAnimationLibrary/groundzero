@@ -8,6 +8,7 @@
 #include "trasterimage.h"
 #include "trop.h"
 #include "tpixelutils.h"
+#include "tpixelrounding.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -470,6 +471,32 @@ void TPSDReader::doImage(TRasterP &rasP, int layerId) {
   fseek(m_file, imageDataEnd, SEEK_SET);
 }
 
+namespace {
+
+// The file holds straight colour, the editor's rasters are premultiplied. The
+// 32-bit premult() rounds to nearest, like premultRounded() for 64-bit, so
+// the PSD writer's rounded division is undone exactly.
+void premultiplyLoaded(const TRasterP &part) {
+  if (!part) return;
+  part->lock();
+  if (TRaster32P ras32 = part) {
+    for (int y = 0; y < ras32->getLy(); ++y) {
+      TPixel32 *pix = ras32->pixels(y);
+      for (int x = 0; x < ras32->getLx(); ++x)
+        if (pix[x].m != 255) premult(pix[x]);
+    }
+  } else if (TRaster64P ras64 = part) {
+    for (int y = 0; y < ras64->getLy(); ++y) {
+      TPixel64 *pix = ras64->pixels(y);
+      for (int x = 0; x < ras64->getLx(); ++x)
+        if (pix[x].m != 65535) premultRounded(pix[x]);
+    }
+  }
+  part->unlock();
+}
+
+}  // namespace
+
 void TPSDReader::load(TRasterImageP &img, int layerId) {
   QMutexLocker sl(&m_mutex);
   img = TRasterImageP();
@@ -528,12 +555,18 @@ void TPSDReader::load(TRasterImageP &img, int layerId) {
       img = TRasterImageP(ras);
     } else if (TRaster32P ras = rasP) {
       TPixel32 bgColor(0, 0, 0, 0);
-      if (savebox != TRect())
+      if (savebox != TRect()) {
+        TRect loaded(savebox);
+        premultiplyLoaded(ras->extract(loaded));
         ras->fillOutside(savebox, bgColor);
-      else
+      } else
         ras->fill(bgColor);
       img = TRasterImageP(ras);
     } else if ((TRaster64P)rasP) {
+      if (!savebox.isEmpty()) {
+        TRect loaded(savebox);
+        premultiplyLoaded(rasP->extract(loaded));
+      }
       TRaster32P raux(rasP->getLx(), rasP->getLy());
       TRop::convert(raux, rasP);
       TPixel32 bgColor(0, 0, 0, 0);
