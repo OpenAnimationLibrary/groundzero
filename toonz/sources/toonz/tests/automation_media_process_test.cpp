@@ -1,8 +1,8 @@
 #include "automation.h"
 #include "automation_helper_launch.h"
 #include "automation_media.h"
+#include "tests/mcp_fixture_program.h"
 
-#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
@@ -99,10 +99,12 @@ Fixture prepareFixture(Context& context, const QString& name) {
   fixture.config.frameCount   = 3;
   fixture.config.frameRate    = 24;
   fixture.config.maximumBytes = 1024;
-  const QString source = QDir(QCoreApplication::applicationDirPath())
-                             .filePath(executableName("mcp_ffprobe_fixture"));
+  const QString source = fixtureProgram("mcp_ffprobe_fixture");
   const QString target =
       QDir(fixture.directory).filePath(executableName("ffprobe"));
+  require(!source.isEmpty(),
+          "The native probe fixture is not built in an mcp-fixtures folder "
+          "above the application");
   require(QFile::copy(source, target),
           "Cannot copy the native probe fixture: " + source);
   require(QFile::setPermissions(target, QFile::permissions(target) |

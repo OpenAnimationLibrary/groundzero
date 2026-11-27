@@ -2,6 +2,7 @@
 #include "automation_dispatch.h"
 #include "automation_lipsync.h"
 #include "automation_runtime.h"
+#include "tests/mcp_fixture_program.h"
 
 #include "toonz/toonzscene.h"
 #include "toonz/txshcell.h"
@@ -284,8 +285,8 @@ void applyRejections(Context& context) {
 
 #ifndef _WIN32
 // ---------------------------------------------------------------------------
-// lipsync.analyze jobs against the fake Rhubarb built beside the application
-// (tests/mcp_fake_rhubarb.cpp). Only shell-free programs run: a contained
+// lipsync.analyze jobs against the fake Rhubarb built in the build tree's
+// mcp-fixtures folder (tests/mcp_fake_rhubarb.cpp). Only shell-free programs run: a contained
 // program executes nothing but itself.
 
 QJsonObject call(Dispatcher& dispatcher, const QString& method,
@@ -335,8 +336,10 @@ QByteArray toneWav() {
 
 void writeTree(const QString& directory, bool sphinx) {
   require(QDir().mkpath(directory + "/res"), "Cannot make the tool tree");
-  const QString fake = QCoreApplication::applicationDirPath() + "/mcp_fake_rhubarb";
-  require(QFile::exists(fake), "The fake Rhubarb is not built beside the app");
+  const QString fake = fixtureProgram("mcp_fake_rhubarb");
+  require(!fake.isEmpty(),
+          "The fake Rhubarb is not built in an mcp-fixtures folder above the "
+          "application");
   require(QFile::copy(fake, directory + "/rhubarb"),
           "Cannot copy the fake Rhubarb");
   QFile words(directory + "/res/words");

@@ -38,7 +38,7 @@ from mcp_drawing_journey import (
     require,
 )
 from mcp_png import write_fixture
-from mcp_worker import SDK_CLIENT, Worker
+from mcp_worker import SDK_CLIENT, Worker, fixture_program
 from run_harness_tests import annotation
 
 __all__ = ["NOT_RUN_INSTALLED", "JourneyError", "require"]
@@ -406,7 +406,7 @@ def prepare(journey: Journey) -> None:
         outputs[name] = (roots / name).resolve()
     library = roots / LIBRARY
     (library / "templates").mkdir(parents=True)
-    fake = arguments.fake_rhubarb or arguments.executable.parent / FAKE_RHUBARB
+    fake = arguments.fake_rhubarb or fixture_program(arguments.executable, FAKE_RHUBARB)
     journey.case.launch = Launch(
         media_tools=arguments.media_tools,
         lipsync_tools=private_rhubarb(roots / "rhubarb", fake),

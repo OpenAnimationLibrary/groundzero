@@ -394,13 +394,14 @@ class UnlinkedFrameworkTests(unittest.TestCase):
 
 
 class TestOnlyProgramTests(unittest.TestCase):
-    def test_the_macos_workflow_strips_every_test_only_program(self) -> None:
-        """The disk image of the macOS workflow must not carry a program the release drops."""
+    def test_the_macos_workflow_fails_when_the_application_holds_a_test_only_program(self) -> None:
+        """The build keeps these programs out of the application; the disk image step checks it."""
         workflow = package.SOURCE / ".github" / "workflows" / "workflow_macos.yml"
         text = workflow.read_text(encoding="utf-8")
         step = text.split("- name: Create Artifact", 1)[1].split("hdiutil", 1)[0]
         for name in package.TEST_ONLY:
-            self.assertIn(name, step, f"{name} is not removed before the disk image is made")
+            self.assertIn(name, step, f"{name} is not checked before the disk image is made")
+        self.assertNotIn("rm -f", step, "the step must fail on a test-only program, not hide it")
 
 
 class BundleInfoTests(unittest.TestCase):
