@@ -4212,12 +4212,13 @@ result: the transition they chose, or `cancelled` with `person_cancelled`,
 Before anything changes, the scene is read privately and every file it uses must exist
 inside a granted folder and not be a draft's private file, else `handoff_unqualified`
 with counts and up to 8 paths; a wrong digest is `handoff_unqualified` too. A scene of
-another project is `cancelled`/`other_project` unless `project_policy: switch`, which
-makes its project current first. The editor asks nothing. An open resets the history
+another project is `cancelled`/`other_project`, with the project's name as `project`,
+unless `project_policy: switch`, which makes its project current first. The editor asks nothing. An open resets the history
 and starts a new `scene_epoch` (also for a scene of the same name): every earlier
 handle, fingerprint and history token is refused, so inspect again. The result gives
-`outcome` (`opened`, `reverted`, `cancelled`), `scene_epoch`, `previous_epoch`,
-`history_reset`, `saved`, `document` and `resources` (`count` and `manifest_sha256`).
+`outcome` (`opened`, `reverted`, `cancelled`), `scene_epoch` (the new epoch once opened or
+reverted), `previous_epoch`, `history_reset`, `saved`, `document` and `resources` (`count`
+and `manifest_sha256`).
 
 `live.inspect` also has `document`: the scene's `name`, `dirty`, its `file` and each file
 it uses (`resources`, at most 256, with `resource_count`), each with `root` and `path`,

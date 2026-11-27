@@ -521,6 +521,9 @@ void projectSwitchPolicies(const QString& root, const QString& clean) {
                 out.value("reason") == "other_project" &&
                 out.value("history_reset") == false,
             "A scene of another project was not cancelled as other_project");
+  for (const QJsonObject& out : {implied, refused})
+    require(!other.name.isEmpty() && out.value("project") == other.name,
+            "The other_project cancellation does not name the project");
   require(
       session.now() == before && manager->getCurrentProjectPath() == original,
       "A refused project switch changed the scene or the project");

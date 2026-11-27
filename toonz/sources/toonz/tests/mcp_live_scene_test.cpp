@@ -337,6 +337,45 @@ QString plainBlur(const QJsonObject& inspected) {
   throw std::runtime_error("The limit scene has no Blur with a plain value");
 }
 
+// The record of an effect's `value` parameter in an inspection.
+QJsonObject blurValue(const QJsonObject& inspected, const QString& fxId) {
+  for (const QJsonValue& item : inspected.value("fx").toArray()) {
+    const QJsonObject effect = item.toObject();
+    if (effect.value("fx_id") != fxId) continue;
+    for (const QJsonValue& parameter : effect.value("parameters").toArray())
+      if (parameter.toObject().value("name") == "value")
+        return parameter.toObject();
+  }
+  throw std::runtime_error("The inspection lacks the Blur's value parameter");
+}
+
+// M26: the scene lists its effects in address order, so a Blur picked by type
+// alone was the fixture's keyed one in some runs, and a non-key set on an
+// animated parameter is refused as ANIMATED_PARAMETER, correctly. The timed
+// write's Blur is a plain one whatever the order, the keyed Blur shows its
+// keys in the inspection, and a set on it is refused.
+void plainBlurIsNeverTheKeyedOne() {
+  Session session;
+  const QJsonObject inspected = session.inspect();
+  const QString keyed =
+      memberId(inspected, "fx", "fx_id", "name", "Live keyed blur");
+  const QString plain = plainBlur(inspected);
+  require(plain != keyed, "The plain Blur picked is the keyed fixture Blur");
+  require(blurValue(inspected, keyed).value("keys").toArray().size() == 2 &&
+              !blurValue(inspected, plain).contains("keys"),
+          "The inspection does not tell the keyed Blur from the plain one");
+  QString code = "accepted";
+  try {
+    session.write("live.fx.parameter.set", inspected,
+                  {{"fx_id", keyed}, {"parameter", "value"}, {"value", 7}});
+  } catch (const Error& error) {
+    code = error.code;
+  }
+  require(code == "ANIMATED_PARAMETER",
+          "A value set on the keyed Blur was not refused as animated: " +
+              code.toStdString());
+}
+
 // One representative write of a live domain: its tool and, from a fresh
 // read and a round number that makes every call a change, its input.
 struct LimitWrite final {
@@ -1027,6 +1066,7 @@ void runNativeLiveSceneTests() {
   named("columnWithoutObjectKeepsDocument", columnWithoutObjectKeepsDocument);
   named("cyclesFollowTheDetachedPolicy", cyclesFollowTheDetachedPolicy);
   named("scopeCheckCatchesUndeclared", scopeCheckCatchesUndeclared);
+  named("plainBlurIsNeverTheKeyedOne", plainBlurIsNeverTheKeyedOne);
   named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
   named("expressionKeysAreNotLiveEdits", expressionKeysAreNotLiveEdits);
   TUndoManager::manager()->reset();

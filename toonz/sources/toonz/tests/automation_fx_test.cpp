@@ -6,9 +6,11 @@
 #include "automation_fx_journal.h"
 #include "automation_live_protocol.h"
 
+#include "tconst.h"
 #include "tdoubleparam.h"
 #include "tdoublekeyframe.h"
 #include "tfx.h"
+#include "tfxattributes.h"
 #include "timage.h"
 #include "tnotanimatableparam.h"
 #include "tparamcontainer.h"
@@ -873,6 +875,58 @@ void requireDeltaError(Document& document, quint64 revision,
   throw std::runtime_error("fx.graph.delta accepted an unavailable range");
 }
 
+// M29: the FX Schematic gives a node with no position one when it rebuilds,
+// which a live edit's own notifications make it do inside the commit. A live
+// edit's graph change does not count that placement; a placed node that moves,
+// and a placement beside another change, still count.
+void testLiveGraphChangeIgnoresSchematicPlacement(Context& context) {
+  Document& document = context.addDocument(std::make_unique<ToonzScene>());
+  const QString blur =
+      journaledCall(context, document, "fx.create", {{"type", "STD_blurFx"}})
+          .value("fx_id")
+          .toString();
+  TFx* effect    = document.fx(blur);
+  TXsheet* sheet = document.scene->getXsheet();
+  auto* value    = dynamic_cast<TDoubleParam*>(
+      effect->getParams()->getParam("value"));
+  require(value != nullptr, "The Blur has no value curve");
+  const auto changes = [](FxGraphChange& change) {
+    return change
+        .delta("fx.parameter.set", {}, [](TFx*) { return QString("blur"); })
+        .value("entries")
+        .toArray();
+  };
+  effect->getAttributes()->setDagNodePos(TConst::nowhere);
+  {
+    FxGraphChange change(sheet);
+    effect->getAttributes()->setDagNodePos(TPointD(10, 20));
+    require(changes(change).isEmpty(),
+            "The schematic's placement of an unplaced node was an edit");
+  }
+  {
+    FxGraphChange change(sheet);
+    effect->getAttributes()->setDagNodePos(TPointD(30, 40));
+    const QJsonArray moved = changes(change);
+    require(moved.size() == 1 &&
+                moved[0].toObject().value("aspects") == QJsonArray{"position"},
+            "The move of a placed node was not reported");
+  }
+  effect->getAttributes()->setDagNodePos(TConst::nowhere);
+  {
+    FxGraphChange change(sheet);
+    effect->getAttributes()->setDagNodePos(TPointD(10, 20));
+    value->setDefaultValue(4);
+    const QJsonArray both = changes(change);
+    const QJsonObject only = both.isEmpty() ? QJsonObject() : both[0].toObject();
+    require(both.size() == 1 &&
+                only.value("aspects") == QJsonArray{"parameters"} &&
+                only.value("after").toObject().value("position").isNull(),
+            "A placement beside a parameter change hid the change or kept "
+            "the placement");
+  }
+  context.removeDocument(document.id);
+}
+
 void testGraphJournalSteps(Context& context) {
   Document& document  = context.addDocument(std::make_unique<ToonzScene>());
   const quint64 start = document.revision;
@@ -1184,6 +1238,7 @@ void runAutomationFxTests(Context& context) {
   context.removeDocument(document.id);
   testAssetBudget(context);
   testGraphJournalSteps(context);
+  testLiveGraphChangeIgnoresSchematicPlacement(context);
   testGraphJournalWindow(context);
   testGraphJournalCost(context);
   runAutomationDispatcherTests(context);

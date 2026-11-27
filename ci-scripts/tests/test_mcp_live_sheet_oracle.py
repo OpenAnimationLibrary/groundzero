@@ -108,6 +108,32 @@ class SceneDigest(unittest.TestCase):
                 oracle.scene_digest(left, effects=True), oracle.scene_digest(right, effects=True)
             )
 
+    def test_an_fx_tool_selects_the_fx_canonical_form_without_a_reference(self) -> None:
+        self.assertTrue(oracle.uses_effects({"tool": "fx.create", "input": {"type": "blur"}}))
+        self.assertTrue(oracle.uses_effects({"tool": "cells.set", "input": {"fx": {"$fx": "A"}}}))
+        self.assertFalse(oracle.uses_effects({"tool": "cells.set", "input": {"fx": "A"}}))
+        self.assertFalse(oracle.uses_effects({"tool": None, "input": {}}))
+
+    def test_the_fx_suites_cases_are_found_in_their_own_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            fixture = Path(folder)
+            (fixture / "fx-oracle" / "connect").mkdir(parents=True)
+            (fixture / "fx-oracle" / "stray.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(
+                [case.name for case in oracle.oracle_cases(fixture, "fx-oracle")], ["connect"]
+            )
+            with self.assertRaisesRegex(oracle.OracleMismatch, "sheet-oracle"):
+                oracle.oracle_cases(fixture)
+
+    def test_a_case_without_level_files_still_gets_a_drawings_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            case, inputs = Path(folder, "case"), Path(folder, "inputs")
+            (case / "scenes").mkdir(parents=True)
+            (case / "scenes" / "before.tnz").write_text("<tnz/>", encoding="utf-8")
+            project = oracle.make_project(case, inputs)
+            self.assertTrue((project / "drawings").is_dir())
+            self.assertTrue((project / "scenes" / "before.tnz").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
