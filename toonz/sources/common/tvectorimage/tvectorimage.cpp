@@ -1307,6 +1307,7 @@ TVectorImageP mergeAndClear(TVectorImageP v1, TVectorImageP v2 )
 
 VIStroke::VIStroke(const VIStroke &s, bool sameId)
     : m_isPoint(s.m_isPoint)
+    , m_isDuplicate(s.m_isDuplicate)
     , m_isNewForFill(s.m_isNewForFill)
     , m_groupId(s.m_groupId) {
   m_s                                     = new TStroke(*s.m_s);

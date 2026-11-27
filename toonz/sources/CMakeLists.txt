@@ -1359,6 +1359,14 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
     add_test(NAME enteredgroupundo COMMAND enteredgroupundo_test)
     set_tests_properties(enteredgroupundo PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Create Colour Art copies each Line Art stroke on itself and keeps the
+    # drawing's regions and the paint on them
+    add_executable(colourart_test tnztools/tests/colourart_test.cpp)
+    target_link_libraries(colourart_test PRIVATE tnztools toonzqt toonzlib tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME colourart COMMAND colourart_test)
+    set_tests_properties(colourart PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
     # Spin Gradient gives the same pixels on any tiling of a frame
     add_executable(spingradient_test stdfx/tests/spingradient_test.cpp)
     target_link_libraries(spingradient_test PRIVATE tnzstdfx tnzbase tnzcore

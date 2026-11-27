@@ -324,6 +324,93 @@ void smoothJoinJoinsAndRoundsTheCorner() {
           "the smooth join moved the far end");
 }
 
+// A copy of `stroke` with every control point at `thickness`, as the Colour Art
+// copy of a Line Art stroke is.
+TStroke* copyWithThickness(const TStroke& stroke, double thickness) {
+  auto* copy = new TStroke(stroke);
+  for (int index = 0; index < copy->getControlPointCount(); ++index) {
+    const TThickPoint point = copy->getControlPoint(index);
+    copy->setControlPoint(index, TThickPoint(point.x, point.y, thickness));
+  }
+  return copy;
+}
+
+// A painted closed square, found as one region.
+TVectorImageP paintedSquare() {
+  TVectorImageP image = drawingOf(square(0, 0, 100));
+  require(image->fill(TPointD(50, 50), 7) >= 0, "the square has no region");
+  return image;
+}
+
+// A stroke that lies exactly on a closed stroke of its group, below it or on
+// top of it, with or without thickness, used to leave the pair without a
+// region: the two loops shared every intersection and no face was valid
+// (BUGS.md M34). The region stays, with its paint, and is one region.
+void coincidentCopyKeepsThePaintedRegion() {
+  for (bool below : {true, false})
+    for (double thickness : {0.0, 1.0}) {
+      TVectorImageP image = paintedSquare();
+      image->addStroke(copyWithThickness(*image->getStroke(0), thickness),
+                       false, below);
+      image->findRegions();
+      require(image->getRegionCount() == 1 &&
+                  image->getRegion(0)->getSubregionCount() == 0,
+              "a copy on a closed stroke changed the number of regions");
+      require(image->getRegion(0)->getStyle() == 7,
+              "a copy on a closed stroke took the paint off the region");
+      require(image->fill(TPointD(50, 50), 8) == 7,
+              "the region under a copy cannot be painted");
+    }
+}
+
+// The copy is in a group of its own, both loops still new: strokes of two
+// groups never make a region together, so each group keeps one, and the two
+// loops do not take each other's nodes where they start at the same point.
+void coincidentCopyInAnotherGroupKeepsBothRegions() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100));
+  image->addStroke(copyWithThickness(*image->getStroke(0), 0), false, true);
+  image->group(0, 1);
+  image->findRegions();
+  require(image->getRegionCount() == 2,
+          "a copy in another group did not keep a region of its own");
+  require(image->fill(TPointD(50, 50), 8) >= 0,
+          "the region under a copy in another group cannot be painted");
+}
+
+// The stroke a copy lies on goes: the copy was left out of the regions, and
+// now it makes the region.
+void copyMakesTheRegionWhenItsTwinGoes() {
+  TVectorImageP image = paintedSquare();
+  image->addStroke(copyWithThickness(*image->getStroke(0), 0), false, false);
+  std::unique_ptr<TStroke> removed(image->removeStroke(0));
+  image->findRegions();
+  require(image->getRegionCount() == 1,
+          "the copy did not make the region when the stroke below went");
+  require(image->fill(TPointD(50, 50), 8) >= 0,
+          "the region of the remaining copy cannot be painted");
+}
+
+// A copy that is moved off the stroke it lay on is a stroke of its own again.
+void movedCopyMakesItsOwnRegion() {
+  TVectorImageP image = paintedSquare();
+  image->addStroke(copyWithThickness(*image->getStroke(0), 0), false, false);
+  TStroke before(*image->getStroke(1));
+  TStroke* copy = image->getStroke(1);
+  for (int index = 0; index < copy->getControlPointCount(); ++index) {
+    const TThickPoint point = copy->getControlPoint(index);
+    copy->setControlPoint(index,
+                          TThickPoint(point.x + 200, point.y, point.thick));
+  }
+  image->notifyChangedStrokes(1, &before);
+  image->findRegions();
+  require(image->getRegionCount() == 2,
+          "a copy moved off its stroke did not make a region of its own");
+  require(image->getRegion(0)->getStyle() == 7 ||
+              image->getRegion(1)->getStyle() == 7,
+          "moving a copy took the paint off the first region");
+}
+
 void run(const char* name, void (*test)()) {
   try {
     test();
@@ -345,10 +432,16 @@ int main() {
     run("lassoFillSkipsACutRegion", lassoFillSkipsACutRegion);
     run("crossingTestKeepsNestedRegions", crossingTestKeepsNestedRegions);
     run("smoothJoinJoinsAndRoundsTheCorner", smoothJoinJoinsAndRoundsTheCorner);
+    run("coincidentCopyKeepsThePaintedRegion",
+        coincidentCopyKeepsThePaintedRegion);
+    run("coincidentCopyInAnotherGroupKeepsBothRegions",
+        coincidentCopyInAnotherGroupKeepsBothRegions);
+    run("copyMakesTheRegionWhenItsTwinGoes", copyMakesTheRegionWhenItsTwinGoes);
+    run("movedCopyMakesItsOwnRegion", movedCopyMakesItsOwnRegion);
   } catch (const std::exception& error) {
     std::cerr << "vectorimage-test: " << error.what() << std::endl;
     return 1;
   }
-  std::cout << "vectorimage-test: group moves, lasso fills, region containment, smooth join PASS" << std::endl;
+  std::cout << "vectorimage-test: group moves, lasso fills, region containment, smooth join, coincident strokes PASS" << std::endl;
   return 0;
 }
