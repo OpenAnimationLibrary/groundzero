@@ -42,6 +42,18 @@ public:
   virtual void setResolvedResourcePath(const TFilePath &path) = 0;
 };
 
+// A file-backed FX whose file is read as it is, not a package of the scene (a
+// LUT, an OpenEXR sequence): its parameter keeps the coded path of the scene
+// (such as $scenefolder/resources/lut.cube) and the scene builder supplies the
+// decoded one on render clones. Saving, importing and collecting the scene do
+// not treat the file as a resource of the scene, as they do a SceneFxResource.
+class DVAPI SceneFxFile {
+public:
+  virtual ~SceneFxFile() {}
+  virtual TFilePath filePath() const = 0;
+  virtual void setResolvedFilePath(const TFilePath &path) = 0;
+};
+
 // Resolve only the supplied effect and its contained macro effects, never its
 // input graph (which can still contain the original scene nodes during cloning).
 DVAPI void resolveSceneFxResources(TFx *fx, const ToonzScene *scene);

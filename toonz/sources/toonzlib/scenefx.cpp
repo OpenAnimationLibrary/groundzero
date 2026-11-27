@@ -1225,6 +1225,7 @@ PlacedFx FxBuilder::makePFfromUnaryFx(TFx *fx) {
                                                 // we'll alter the fx's
                                                 // attributes (see below)
         dynamic_cast<SceneFxResource *>(fx) ||
+        dynamic_cast<SceneFxFile *>(fx) ||
         dynamic_cast<TMacroFx *>(fx))  // As for macros... I'm not sure. Not
                                        // even who wrote this *understood*
     // why - it just solved a bug  X( . Investigate!

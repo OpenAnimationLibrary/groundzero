@@ -3,6 +3,7 @@
 #include "tfxparam.h"
 #include "tnotanimatableparam.h"
 #include "toonz/lut3d.h"
+#include "toonz/sceneresources.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -61,7 +62,7 @@ void applyLut<TPixelF>(TRasterFP raster, const Lut3D &lut) {
 }
 }  // namespace
 
-class Lut3DBakeFx final : public GlobalControllableFx {
+class Lut3DBakeFx final : public GlobalControllableFx, public SceneFxFile {
   FX_PLUGIN_DECLARATION(Lut3DBakeFx)
 
   TRasterFxPort m_input;
@@ -69,9 +70,21 @@ class Lut3DBakeFx final : public GlobalControllableFx {
   mutable std::shared_ptr<const Lut3D> m_lut;
   mutable QString m_loadedRevision;
   mutable QMutex m_lutMutex;
+  // The decoded path the scene builder gave a render clone, good for the coded
+  // path it was decoded from
+  TFilePath m_resolvedPath, m_resolvedFor;
+
+  // The file to read: the decoded path of a render clone, else the path as
+  // written
+  QString lutFile() const {
+    if (!m_resolvedPath.isEmpty() &&
+        m_resolvedFor == TFilePath(m_lutPath->getValue()))
+      return m_resolvedPath.getQString();
+    return QString::fromStdWString(m_lutPath->getValue());
+  }
 
   QString fileRevision() const {
-    const QFileInfo info(QString::fromStdWString(m_lutPath->getValue()));
+    const QFileInfo info(lutFile());
     return info.absoluteFilePath() + ":" +
            QString::number(info.lastModified().toMSecsSinceEpoch()) + ":" +
            QString::number(info.size()) + ":" +
@@ -79,7 +92,7 @@ class Lut3DBakeFx final : public GlobalControllableFx {
   }
 
   std::shared_ptr<const Lut3D> loadCurrentLut(QString &error) const {
-    const QString path     = QString::fromStdWString(m_lutPath->getValue());
+    const QString path     = lutFile();
     const QString revision = fileRevision();
     QMutexLocker lock(&m_lutMutex);
     if (revision == m_loadedRevision && m_lut) return m_lut;
@@ -95,6 +108,20 @@ public:
     addInputPort("Source", m_input);
     bindParam(this, "lutFile", m_lutPath);
     enableComputeInFloat(true);
+  }
+
+  TFilePath filePath() const override {
+    return TFilePath(m_lutPath->getValue());
+  }
+  void setResolvedFilePath(const TFilePath &path) override {
+    m_resolvedFor  = filePath();
+    m_resolvedPath = path;
+  }
+  TFx *clone(bool recursive = true) const override {
+    auto *copy = static_cast<Lut3DBakeFx *>(GlobalControllableFx::clone(recursive));
+    copy->m_resolvedPath = m_resolvedPath;
+    copy->m_resolvedFor  = m_resolvedFor;
+    return copy;
   }
 
   bool canHandle(const TRenderSettings &, double) override { return true; }
@@ -124,8 +151,8 @@ public:
                  const TRenderSettings &ri) override {
     if (!m_input.isConnected()) return;
     m_input->compute(tile, frame, ri);
-    const QString path = QString::fromStdWString(m_lutPath->getValue());
-    if (path.isEmpty()) return;
+    if (m_lutPath->getValue().empty()) return;
+    const QString path = lutFile();
     QString error;
     const auto lut = loadCurrentLut(error);
     if (!lut)

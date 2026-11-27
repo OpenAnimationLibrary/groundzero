@@ -4,6 +4,7 @@
 #include "tfxaovsource.h"
 #include "tfxparam.h"
 #include "tnotanimatableparam.h"
+#include "toonz/sceneresources.h"
 
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfFrameBuffer.h>
@@ -388,7 +389,9 @@ std::array<float, 4> falseColor(float value, double low, double high,
 }
 }  // namespace
 
-class OpenExrAovFx final : public TStandardZeraryFx, public TFxAovSource {
+class OpenExrAovFx final : public TStandardZeraryFx,
+                           public TFxAovSource,
+                           public SceneFxFile {
   FX_PLUGIN_DECLARATION(OpenExrAovFx)
 
   enum OutputMode {
@@ -440,8 +443,21 @@ class OpenExrAovFx final : public TStandardZeraryFx, public TFxAovSource {
   };
   mutable std::shared_ptr<Cache> m_cache = std::make_shared<Cache>();
 
+  // The decoded path the scene builder gave a render clone, good for the coded
+  // path it was decoded from
+  TFilePath m_resolvedPath, m_resolvedFor;
+
+  // The file name pattern to read: the decoded path of a render clone, else
+  // the path as written
+  QString exrFile() const {
+    if (!m_resolvedPath.isEmpty() &&
+        m_resolvedFor == TFilePath(m_exrFile->getValue()))
+      return m_resolvedPath.getQString();
+    return QString::fromStdWString(m_exrFile->getValue());
+  }
+
   QString resolvedPath(double frame) const {
-    QString path = QString::fromStdWString(m_exrFile->getValue());
+    QString path = exrFile();
     const qlonglong number =
         qlonglong(std::llround(frame)) + m_frameOffset->getValue();
     for (int from = 0; from < path.size();) {
@@ -592,10 +608,20 @@ public:
 
   bool isZerary() const override { return true; }
 
+  TFilePath filePath() const override {
+    return TFilePath(m_exrFile->getValue());
+  }
+  void setResolvedFilePath(const TFilePath &path) override {
+    m_resolvedFor  = filePath();
+    m_resolvedPath = path;
+  }
+
   TFx *clone(bool recursive = true) const override {
     auto *copy =
         static_cast<OpenExrAovFx *>(TStandardZeraryFx::clone(recursive));
-    copy->m_cache = m_cache;
+    copy->m_cache        = m_cache;
+    copy->m_resolvedPath = m_resolvedPath;
+    copy->m_resolvedFor  = m_resolvedFor;
     return copy;
   }
 

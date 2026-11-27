@@ -4,8 +4,12 @@
 #include "tparamcontainer.h"
 #include "tstream.h"
 #include "tfilepath.h"
+#include "toonz/sceneresources.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tproject.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QTextStream>
@@ -278,6 +282,82 @@ void testPersistence(const QString &file, const QString &lutPath) {
   require(path->getValue() == lutPath.toStdWString(),
           "LUT path did not persist");
 }
+
+// A scene names its LUT with an alias of the project or the scene folder, as a
+// package the worker saved does ($scenefolder/resources/look.cube). The scene
+// builder decodes it on the render clone; the effect must read the decoded
+// file, and keep the coded path it is saved with.
+std::shared_ptr<TProject> makeProject(const QString &root) {
+  auto project = std::make_shared<TProject>();
+  for (const char *folder : {"extras", "scenes"}) {
+    const QString path = root + "/" + folder;
+    require(QDir().mkpath(path), "Could not create a project folder");
+    project->setFolder(folder, TFilePath(path));
+  }
+  return project;
+}
+TRasterFP renderPixel(Lut3DBakeFx &fx) {
+  TRasterFP output(1, 1);
+  TTile tile;
+  tile.setRaster(output);
+  TRenderSettings ri;
+  ri.m_bpp = 128;
+  fx.doCompute(tile, 0, ri);
+  return output;
+}
+void testDecodedScenePath(const QString &root) {
+  auto project = makeProject(root + "/project");
+  ToonzScene scene;
+  scene.setProject(project);
+  scene.setScenePath(project->getScenesPath() + "test.tnz");
+  // Inverts the colors: the premultiplied (.25, .125, .375, .5) becomes
+  // (.25, .375, .125, .5)
+  writeFile(root + "/project/scenes/look.cube", cube(2, 2));
+  writeFile(root + "/project/extras/look.cube", cube(2, 2));
+  TRasterFP input(1, 1);
+  input->pixels(0)[0] = TPixelF(0.25f, 0.125f, 0.375f, 0.5f);
+
+  for (const QString &coded :
+       {QString("$scenefolder/look.cube"), QString("+extras/look.cube")}) {
+    Lut3DBakeFx original;
+    connectSource(original, input);
+    setPath(original, coded);
+    require(original.filePath() == TFilePath(coded.toStdWString()),
+            "The effect lost its coded path");
+    bool failed = false;
+    try {
+      renderPixel(original);
+    } catch (const TException &) {
+      failed = true;
+    }
+    require(failed, "An undecoded alias was read as a file name");
+
+    TFxP owner = original.clone(false);
+    auto *clone = dynamic_cast<Lut3DBakeFx *>(owner.getPointer());
+    require(clone != nullptr, "The render clone is not a LUT bake");
+    connectSource(*clone, input);
+    resolveSceneFxResources(clone, &scene);
+    const TRasterFP baked = renderPixel(*clone);
+    expectClose(baked->pixels(0)[0].r, 0.25f);
+    expectClose(baked->pixels(0)[0].g, 0.375f);
+    expectClose(baked->pixels(0)[0].b, 0.125f);
+    require(clone->filePath() == TFilePath(coded.toStdWString()),
+            "Resolving a render clone changed the path it is saved with");
+    require(original.filePath() == clone->filePath(),
+            "Resolving a render clone changed the original");
+
+    // The decoded path serves the render clone's own clones, and the path as
+    // written serves a path changed after the decoding
+    TFxP second = clone->clone(false);
+    auto *again = dynamic_cast<Lut3DBakeFx *>(second.getPointer());
+    connectSource(*again, input);
+    expectClose(renderPixel(*again)->pixels(0)[0].g, 0.375f);
+    const QString plain = root + "/plain.cube";
+    writeFile(plain, cube(2));
+    setPath(*again, plain);
+    expectClose(renderPixel(*again)->pixels(0)[0].g, 0.125f);
+  }
+}
 }  // namespace
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
@@ -292,9 +372,11 @@ int main(int argc, char **argv) {
     testRaster<TPixel64>(path);
     testFloatAndReload(path);
     testPersistence(dir.filePath("bake.fx"), path);
+    testDecodedScenePath(dir.path());
     std::cout
         << "PASS: LUT formats, domains, interpolation, invalid files, "
-           "8/16/float RGB, alpha, cache reload, concurrency and persistence\n";
+           "8/16/float RGB, alpha, cache reload, concurrency, persistence and "
+           "scene-relative paths\n";
     return 0;
   } catch (const TException &e) {
     std::cerr << "FAIL: "
