@@ -16,7 +16,9 @@
 #include "toonz/toonzscene.h"
 #include "toonz/tproject.h"
 #include "toonz/tscenehandle.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/txshcell.h"
+#include "toonz/txshchildlevel.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshleveltypes.h"
@@ -1163,6 +1165,71 @@ void sceneRenderKeepsGlobalSettingsCheck(IconGenerator *icons) {
             << std::endl;
 }
 
+// The icon of a frame of a sub-xsheet, which the worker renders at that frame's
+// row. Waits for the icon of the id the generator keeps for it.
+QImage subXsheetIcon(IconGenerator *icons, TXshChildLevel *child, int frame) {
+  icons->remove(child, TFrameId(frame));
+  icons->getIcon(child, TFrameId(frame), false);
+  QPixmap icon;
+  waitUntil(
+      [&]() {
+        icon = icons->getIcon(child, TFrameId(frame), false, true);
+        return !icon.isNull();
+      },
+      "Native sub-xsheet icon did not finish");
+  return icon.toImage();
+}
+
+QImage xsheetRowIcon(IconGenerator *icons, TXsheet *xsheet, int row) {
+  icons->removeXsheetFrameIcons(xsheet);
+  icons->getXsheetFrameIcon(xsheet, row, TDimension(80, 60), false);
+  QPixmap icon;
+  waitUntil(
+      [&]() {
+        icon = icons->getXsheetFrameIcon(xsheet, row, TDimension(80, 60), true);
+        return !icon.isNull();
+      },
+      "Native xsheet row icon did not finish");
+  return icon.toImage();
+}
+
+// Frame n of a sub-xsheet shows row n - 1 of its xsheet, not always the first.
+void subXsheetFrameIconCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshChildLevel *child =
+      scene.createNewLevel(CHILD_XSHLEVEL, L"Icon sub-xsheet")->getChildLevel();
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Sub-xsheet icon drawings")->getSimpleLevel();
+  require(child && level, "Cannot create the native sub-xsheet icon levels");
+  TXsheet *inner = child->getXsheet();
+  TCamera *camera = inner->getStageObjectTree()->getCurrentCamera();
+  camera->setRes(TDimension(80, 60));
+  camera->setSize(TDimensionD(2.0, 1.5));
+  level->setFrame(TFrameId(1), snapshotDrawing(level->getPalette(), 3));
+  TVectorImageP second = snapshotDrawing(level->getPalette(), 3);
+  addViewStrokes(second.getPointer(), 4);
+  level->setFrame(TFrameId(2), second);
+  require(inner->setCell(0, 0, TXshCell(level, TFrameId(1))) &&
+              inner->setCell(1, 0, TXshCell(level, TFrameId(2))),
+          "Cannot expose the native sub-xsheet icon drawings");
+
+  const QImage firstRow = xsheetRowIcon(icons, inner, 0);
+  const QImage secondRow = xsheetRowIcon(icons, inner, 1);
+  require(firstRow != secondRow, "The two rows of the sub-xsheet draw the same icon");
+  const QImage firstFrame = subXsheetIcon(icons, child, 1);
+  const QImage secondFrame = subXsheetIcon(icons, child, 2);
+  require(firstFrame != secondFrame, "Two frames of a sub-xsheet have the same icon");
+  require(firstFrame == firstRow, "Frame 1 of a sub-xsheet did not show its first row");
+  require(secondFrame == secondRow, "Frame 2 of a sub-xsheet did not show its second row");
+
+  icons->remove(child, TFrameId(1));
+  icons->remove(child, TFrameId(2));
+  icons->removeXsheetFrameIcons(inner);
+  waitUntil([&]() { return icons->lifecycleTestTasks().empty(); },
+            "Native sub-xsheet icon tasks did not finish");
+  std::cout << "icon-snapshot-native: sub-xsheet frame icons show their row PASS" << std::endl;
+}
+
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
   for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
     cachedDrawingSnapshotCheck(icons, *kind);
@@ -1173,6 +1240,7 @@ void runIconSnapshotNativeChecks(IconGenerator *icons) {
   cachedSceneSnapshotCheck(icons);
   unloadedSceneSnapshotCheck(icons);
   sceneRenderKeepsGlobalSettingsCheck(icons);
+  subXsheetFrameIconCheck(icons);
 }
 }  // namespace
 

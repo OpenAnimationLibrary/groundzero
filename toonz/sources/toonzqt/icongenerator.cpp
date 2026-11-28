@@ -963,7 +963,9 @@ class XsheetIconRenderer final : public IconRenderer {
 public:
   XsheetIconRenderer(const std::string &id, const TDimension &iconSize,
                      TXsheet *xsheet, int row = 0)
-      : IconRenderer(id, iconSize), m_xsheet(xsheet), m_row(row) {
+      : IconRenderer(id, iconSize)
+      , m_xsheet(xsheet)
+      , m_row(std::max(row, 0)) {
     if (m_xsheet) {
       assert(m_xsheet->getRefCount() > 0);
       m_xsheet->addRef();
@@ -1610,7 +1612,8 @@ QPixmap IconGenerator::getIcon(TXshLevel *xl, const TFrameId &fid,
     // The icon must be calculated - add an IconRenderer task.
     // storeIcon(id, QPixmap());   //It was automatically added by the former
     // access
-    addTask(id, new XsheetIconRenderer(id, iconSize, cl->getXsheet()));
+    addTask(id, new XsheetIconRenderer(id, iconSize, cl->getXsheet(),
+                                        fid.getNumber() - 1));
   }
 
   if (TXshSimpleLevel *sl = xl->getSimpleLevel()) {
@@ -1684,7 +1687,8 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
     // The icon must be calculated - add an IconRenderer task.
     // storeIcon(id, QPixmap());   //It was automatically added by the former
     // access
-    addTask(id, new XsheetIconRenderer(id, iconSize, cl->getXsheet()));
+    addTask(id, new XsheetIconRenderer(id, iconSize, cl->getXsheet(),
+                                        fid.getNumber() - 1));
   }
 
   if (TXshSimpleLevel *sl = xl->getSimpleLevel()) {
