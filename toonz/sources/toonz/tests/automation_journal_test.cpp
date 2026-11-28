@@ -939,6 +939,56 @@ void stubsSurviveCompactionAndTheCheckpoint(const QString& workspace) {
           "an operation that is a stub was admitted again");
 }
 
+// A stub that falls beyond the stub limit is forgotten: its line goes from
+// its segment and its entry from the stub table, so the table, and the memory
+// it holds, stays at its limit as new operations are compacted into it. A
+// reader that rebuilds the table from the segments holds the same stubs.
+void forgottenStubsLeaveTheTable(const QString& workspace) {
+  Journal::Start start;
+  start.workspace           = workspace;
+  start.instance            = uuid();
+  start.runtimeName         = "runtime_" + uuid();
+  start.authorityDigest     = "authority";
+  start.limits.segmentBytes = 4096;
+  start.limits.fullReceipts = 4;
+  start.limits.receiptStubs = 8;
+  auto journal              = Journal::open(start);
+  const auto compact        = [&journal](int from, int to) {
+    settle(*journal, from, to);
+    // Job records after them seal the segments that hold the operations.
+    for (int index = from; index < to; ++index)
+      journal->recordJob({{"job_id", "job-" + QString::number(index)},
+                          {"record", QJsonObject{{"pad", QString(300, 'j')}}}});
+    for (int step = 0; step < 64; ++step) journal->maintain();
+  };
+  const auto retained = [&journal](const char* key) {
+    return journal->status().value("retained").toObject().value(key).toInt();
+  };
+  const auto isStub = [&journal](int index) {
+    const auto found = journal->find("op-" + QString::number(index));
+    return found && !found->stubState.isEmpty();
+  };
+  compact(0, 16);
+  require(retained("full_receipts") == 4 && retained("receipt_stubs") == 8,
+          "the first compaction did not leave 4 full receipts and 8 stubs");
+  require(isStub(4) && isStub(11) && !journal->find("op-3"),
+          "the first compaction kept other stubs than the newest 8");
+  compact(16, 40);
+  require(retained("full_receipts") == 4,
+          "the second compaction kept more than the full receipts' limit");
+  require(retained("receipt_stubs") == 8,
+          "the stubs beyond the stub limit stayed in the stub table");
+  for (int index = 4; index < 12; ++index)
+    require(!journal->find("op-" + QString::number(index)),
+            "a stub beyond the stub limit was still answered");
+  require(isStub(28) && isStub(35),
+          "the newest stubs were forgotten with the old ones");
+  auto reader = openJournal(workspace, uuid(), "runtime_" + uuid());
+  require(reader->status().value("retained").toObject() ==
+              journal->status().value("retained").toObject(),
+          "a reader of the segments holds other stubs than the writer");
+}
+
 void reservedPathsAreRefused(Context& context) {
   for (const QString& path : {QString(".groundzero"), QString(".groundzero/x"),
                               QString(".GROUNDZERO/journal/FORMAT")}) {
@@ -974,6 +1024,7 @@ void runAutomationJournalTests(Context& context) {
   stubTableRoundTripsAndRefusesDamage();
   stubTableAtTheFullLimitIsSmall();
   stubsSurviveCompactionAndTheCheckpoint(fresh()->path());
+  forgottenStubsLeaveTheTable(fresh()->path());
   sharedVerdictsFollowTheFiles(fresh()->path());
   sharedStagingIsRemovedByTheRootHolder(fresh()->path());
   reservedPathsAreRefused(context);
