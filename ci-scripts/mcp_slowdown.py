@@ -142,7 +142,7 @@ def summarize(reference: dict[str, Any] | None, reports: list[dict[str, Any]]) -
         passed, failed, the idle reference and, per run, its number, status and slowdown, and
         the lowest, median and highest factor seen when any run recorded one.
     """
-    runs = [
+    runs: list[dict[str, Any]] = [
         {"run": number, "status": report["status"], "slowdown": report.get("slowdown")}
         for number, report in enumerate(reports, start=1)
     ]
