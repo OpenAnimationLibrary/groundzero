@@ -228,9 +228,7 @@ def start_context(arguments: argparse.Namespace, work: Path) -> dict[str, Any]:
         "release": read_release(app),
     }
     if SDK_SUPPORTED and {"cases", "journeys"} & set(arguments.only):
-        context["adapter"] = stage.stage_adapter(
-            app, arguments.adapter_source, work / "sdk-adapter"
-        )
+        context["adapter"] = stage.stage_adapter(app, arguments.adapter_source, work / "sdk")
     return context
 
 

@@ -6,6 +6,7 @@ import contextlib
 import copy
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -458,8 +459,10 @@ class StageAdapterTest(unittest.TestCase):
         app = base / install.APPLICATION
         (install.adapter(app) / "dist").mkdir(parents=True)
         (install.adapter(app) / "dist" / "cli.js").write_text("installed", encoding="utf-8")
-        source = base / "tools-mcp"
+        source = base / "checkout" / "tools" / "mcp"
         (source / "fixtures").mkdir(parents=True)
+        (base / "checkout" / "ci-scripts").mkdir()
+        (base / "checkout" / "ci-scripts" / "mcp_census.json").write_text("census", "utf-8")
         (source / "fixtures" / "native-client.mjs").write_text("client", encoding="utf-8")
         (source / "node_modules").mkdir()
         (source / "package.json").write_text("{}", encoding="utf-8")
@@ -477,6 +480,28 @@ class StageAdapterTest(unittest.TestCase):
                 (staged / "fixtures" / "native-client.mjs").read_text("utf-8"), "client"
             )
             self.assertEqual((staged / "dist" / "cli.js").read_text("utf-8"), "installed")
+
+    def test_the_census_is_where_the_client_looks_for_it(self) -> None:
+        client = (Path(runner.__file__).parent.parent / "tools" / "mcp" / "fixtures").joinpath(
+            "native-client.mjs"
+        )
+        looked = re.search(
+            r'new URL\("([^"]*mcp_census\.json)", import\.meta\.url\)', client.read_text("utf-8")
+        )
+        self.assertIsNotNone(looked, "the client no longer reads the census beside its checkout")
+        with tempfile.TemporaryDirectory() as folder:
+            app, source = self.tree(Path(folder).resolve())
+            staged = stage.stage_adapter(app, source, Path(folder).resolve() / "stage")
+            found = os.path.normpath(staged / "fixtures" / looked.group(1))
+            self.assertEqual(Path(found).read_text("utf-8"), "census")
+
+    def test_a_checkout_without_a_census_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            app, source = self.tree(Path(folder).resolve())
+            (source.parents[1] / "ci-scripts" / "mcp_census.json").unlink()
+            with self.assertRaises(install.CaseFailure) as refused:
+                stage.stage_adapter(app, source, Path(folder).resolve() / "stage")
+            self.assertIn("mcp_census.json", str(refused.exception))
 
     def test_missing_dependencies_are_named(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
