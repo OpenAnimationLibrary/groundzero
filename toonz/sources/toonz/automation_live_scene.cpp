@@ -841,9 +841,7 @@ void writeStage(SceneState& state, SnapshotWriter& writer, TStageObject* object,
     writer.string("parent_handle", text(object->getParentHandle()));
     writeStageCurves(writer, object, budget);
     // Group stack, cycle and full camera of the sheet domain (R-S3).
-    const QJsonObject fields = sheetStageFields(*object);
-    for (auto it = fields.begin(); it != fields.end(); ++it)
-      writer.json(it.key().toUtf8().constData(), it.value());
+    writeSheetStageFields(writer, *object);
     // Paths, layers, controls, pins and Plastic, where present (AM-LC-2-2).
     W6Reader reader = w6Reader(writer, budget);
     writeW6StageFields(reader, *object);

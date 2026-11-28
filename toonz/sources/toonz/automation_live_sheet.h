@@ -55,7 +55,7 @@ void writeSheetColumnFields(SceneState& state, SnapshotWriter& writer,
                             TXsheet& sheet, int index, SnapshotReader& reader);
 // stage_objects[] fields: group_stack, cycle and, on a camera, the rest of
 // its TCamera (x_prevalence, interest_rect).
-QJsonObject sheetStageFields(TStageObject& object);
+void writeSheetStageFields(SnapshotWriter& writer, TStageObject& object);
 // The root section scene_properties: output and preview blocks, background,
 // filters, color sync. (camera_roles, the output and preview camera ids, is
 // written by the core, which digests handles by identity.)
