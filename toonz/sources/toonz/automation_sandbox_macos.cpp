@@ -119,6 +119,18 @@ QStringList gpuCacheSubpaths() {
   return existingDirectories({QFile::decodeName(buffer)});
 }
 
+// A configured program carried in an application bundle
+// (Contents/Resources/ffmpeg) links the bundle's own libraries by
+// @loader_path (Contents/Frameworks), which its start must be able to read: a
+// library it cannot open ends the program in the loader, before main.
+QStringList bundleLibraries(const QString& tools) {
+  const QString inside = tools + '/';
+  const int resources  = inside.lastIndexOf("/Contents/Resources/");
+  if (resources < 0 || !inside.left(resources).endsWith(".app")) return {};
+  return existingDirectories(
+      {inside.left(resources) + "/Contents/Frameworks"});
+}
+
 // The program, and the interpreter a script names on its first line: a
 // script is executed through its interpreter.
 QStringList executableFiles(const QString& program, const QString& kind) {
@@ -168,8 +180,10 @@ void addReads(SandboxRequest& request, const HelperPolicy& policy,
         request.readSubpaths.append(
             canonicalPath(root, "input_root", policy.kind));
     } else if (category == "media_tools" || category == "lipsync_tools") {
-      request.readSubpaths.append(canonicalPath(
-          QFileInfo(launch.program).absolutePath(), "tools", policy.kind));
+      const QString tools = canonicalPath(
+          QFileInfo(launch.program).absolutePath(), "tools", policy.kind);
+      request.readSubpaths.append(tools);
+      request.readSubpaths += bundleLibraries(tools);
       request.readSubpaths += existingDirectories(PackagePrefixes);
     } else if (category == "named_files") {
       for (const QString& path : launch.readPaths)

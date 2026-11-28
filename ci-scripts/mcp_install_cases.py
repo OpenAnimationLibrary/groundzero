@@ -1062,6 +1062,25 @@ def require_user_state_kept(person: Person, kept: dict[str, str]) -> None:
     require(not changed, f"user files changed or lost: {changed}")
 
 
+WORKSPACE_FILE = "scenes/mine.tnz"
+
+
+def worker_owned(relative: str) -> bool:
+    """Whether a workspace path belongs to the workers, not to the person.
+
+    A worker's private runtime folder (runtime_*) and a finished render job (renders/job_*) keep
+    a claim marker nobody holds once their worker ended, and the next worker to start, of
+    whatever version, removes them. The journal folder (.groundzero) is the workers' bookkeeping.
+
+    Args:
+        relative: The path below the workspace.
+    """
+    parts = relative.split("/")
+    if parts[0] == ".groundzero" or parts[0].startswith("runtime_"):
+        return True
+    return parts[0] == "renders" and len(parts) > 2 and parts[1].startswith("job_")
+
+
 def case_update_then_downgrade(context: Context) -> dict[str, Any]:
     """Install N, make user state, install N+1 over it, then N again."""
     next_archive = stamp_next_release(context.archive, context.work / "next-release")
@@ -1074,6 +1093,12 @@ def case_update_then_downgrade(context: Context) -> dict[str, Any]:
     workspace = user_root(person.home) / "mcp-workspace"
     workspace_files = files_below(workspace)
     require(workspace_files, "doctor left no workspace")
+    scratch = [p for p in workspace_files if worker_owned(p)]
+    require(scratch, "doctor left nothing of a worker's own in the workspace")
+    own = [p for p in workspace_files if not worker_owned(p)]
+    (workspace / WORKSPACE_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (workspace / WORKSPACE_FILE).write_text("my workspace scene\n", encoding="utf-8")
+    mine = sha256_file(workspace / WORKSPACE_FILE)
     first_colors = (person.stuff / UPDATED).read_text(encoding="utf-8")
 
     app = install(next_archive, person.parent)
@@ -1086,6 +1111,7 @@ def case_update_then_downgrade(context: Context) -> dict[str, Any]:
     state = json.loads((person.stuff / STATE_FILE).read_text(encoding="utf-8"))
     require(state["template_id"] == installed_template_id(app), "the record is not the new id")
     require_doctor_passes(run_doctor(app, person.home))
+    swept_at_update = [p for p in scratch if not (workspace / p).exists()]
 
     app = install(context.archive, person.parent)
     run_editor(app, person.home, seconds, context.work / "update-3.log")
@@ -1094,10 +1120,19 @@ def case_update_then_downgrade(context: Context) -> dict[str, Any]:
     require(not (person.stuff / ADDED).exists(), "a file only the newer template had stayed")
     require((person.stuff / RETIRED).is_file(), "a template file was not restored on downgrade")
     require_doctor_passes(run_doctor(app, person.home))
-    lost = [p for p in workspace_files if not (workspace / p).exists()]
-    require(not lost, f"workspace files lost by the downgrade: {lost[:10]}")
+    lost = [p for p in own if not (workspace / p).exists()]
+    require(not lost, f"workspace files no worker owns were lost by the downgrade: {lost[:10]}")
+    require(
+        (workspace / WORKSPACE_FILE).is_file() and sha256_file(workspace / WORKSPACE_FILE) == mine,
+        f"{WORKSPACE_FILE} in the workspace changed or was lost",
+    )
     remove(person.parent.parent)
-    return {"user_files_kept": sorted(kept), "workspace_files": len(workspace_files)}
+    return {
+        "user_files_kept": sorted(kept),
+        "workspace_files_kept": sorted([*own, WORKSPACE_FILE]),
+        "worker_files": len(scratch),
+        "worker_files_removed_by_the_update": len(swept_at_update),
+    }
 
 
 def stamped(app: Path, **changes: Any) -> dict[str, Any]:
@@ -1226,6 +1261,22 @@ def bundle_files(bundle: Path, manifest: dict[str, Any]) -> list[str]:
     return listed
 
 
+def diagnostic_bundles(home: Path) -> list[Path]:
+    """Return the diagnostic bundles below a home folder.
+
+    A bundle is a folder that holds doctor.txt beside the manifest.json that lists its files. A
+    manifest.json alone is not one: the worker writes one into every render's snapshot folder.
+
+    Args:
+        home: The person's temporary home folder.
+    """
+    return sorted(
+        manifest.parent
+        for manifest in home.rglob("manifest.json")
+        if (manifest.parent / "doctor.txt").is_file()
+    )
+
+
 def case_diagnostic_bundle(context: Context) -> dict[str, Any]:
     """Run doctor with and without --bundle on the installed application."""
     person = new_person(context.work, "bundle", SPACE_FOLDER)
@@ -1234,11 +1285,14 @@ def case_diagnostic_bundle(context: Context) -> dict[str, Any]:
     plain = run_doctor(app, person.home, (), PLANTED_SECRETS)
     require_doctor_passes(plain)
     require("Bundle:" not in plain.stdout, "doctor wrote a bundle without being asked")
-    require(not list(person.home.rglob("manifest.json")), "a bundle appeared unasked")
+    unasked = diagnostic_bundles(person.home)
+    require(not unasked, f"a bundle appeared unasked: {unasked}")
     bundle = person.home / "tmp" / "diagnostic-bundle"
     asked = run_doctor(app, person.home, ("--bundle", str(bundle)), PLANTED_SECRETS)
     require_doctor_passes(asked)
     require(f"Bundle: {bundle}" in asked.stdout, f"doctor named no bundle:\n{asked.stdout[-2000:]}")
+    found = diagnostic_bundles(person.home)
+    require(found == [bundle], f"the bundles below the home folder are {found}, not {[bundle]}")
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
     listed = bundle_files(bundle, manifest)
     text = "\n".join((bundle / name).read_text(encoding="utf-8") for name in listed)

@@ -304,8 +304,10 @@ function matchRelease(release: ReleaseCheck | undefined, capabilities: Json, rep
 
 /** Ask the server what it can run, for the bundle; why it could not say is kept instead.
  *
- * A server that has not answered a request already is not asked again, and one that is asked
- * waits RUNTIME_TIMEOUT_MS at most, so a hung server cannot hold the bundle for minutes. */
+ * runtime.inspect is a core tool and a session starts with the starter view, which does not
+ * list it, so core is enabled first. A server that has not answered a request already is not
+ * asked again, and one that is asked waits RUNTIME_TIMEOUT_MS at most for each question, so a
+ * hung server cannot hold the bundle for minutes. */
 export async function collectRuntime(session: StdioSession, evidence: Evidence): Promise<void> {
   if (session.silent) {
     evidence.runtimeProblem =
@@ -313,6 +315,7 @@ export async function collectRuntime(session: StdioSession, evidence: Evidence):
     return;
   }
   try {
+    await session.tool("toolsets.enable", { names: ["core"] }, RUNTIME_TIMEOUT_MS);
     evidence.runtime = await session.tool(
       "runtime.inspect",
       { probes: ["graphics", "media", "lipsync"] },
