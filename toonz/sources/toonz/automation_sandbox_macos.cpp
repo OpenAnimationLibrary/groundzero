@@ -259,10 +259,14 @@ std::string applyProfile(const char* profile) {
 
 // The fixed environment of a configured program (R-PROG-8): the variables the
 // parent set, without the ones CoreFoundation adds to this process on start
-// (__CF_USER_TEXT_ENCODING).
+// (__CF_USER_TEXT_ENCODING). Test builds add the encoder fixture's mode.
 std::vector<std::string> fixedEnvironment() {
+  std::vector<const char*> names{"PATH", "LC_ALL", "HOME", "TMPDIR"};
+#ifdef BUILD_UI_PORT_TESTS
+  names.push_back(TestEncoderModeVariable);
+#endif
   std::vector<std::string> entries;
-  for (const char* name : {"PATH", "LC_ALL", "HOME", "TMPDIR"}) {
+  for (const char* name : names) {
     const char* value = std::getenv(name);
     if (value) entries.push_back(std::string(name) + '=' + value);
   }
