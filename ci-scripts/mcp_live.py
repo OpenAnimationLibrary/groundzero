@@ -21,6 +21,7 @@ from mcp_live_drawing_oracle import DRAWING_TOOLS
 from mcp_live_drawing_oracle import verify_fixture as verify_drawings
 from mcp_live_sheet_oracle import SHEET_TOOLS, verify_fixture
 from mcp_png import write_fixture
+from mcp_slowdown import describe, idle_reference, run_slowdown, summarize
 from run_harness_tests import annotation
 from run_native_ui_test import isolated_fixture, run_captured_process
 
@@ -473,7 +474,11 @@ def sheet_oracle(executable: Path, fixture: Path) -> dict[str, Any]:
 
 
 def qualify(
-    arguments: argparse.Namespace, report: dict[str, Any], session: Path, root: Path
+    arguments: argparse.Namespace,
+    report: dict[str, Any],
+    session: Path,
+    root: Path,
+    reference: dict[str, Any] | None = None,
 ) -> None:
     """Run the fixed asynchronous native suite and retain evidence after cleanup.
 
@@ -482,6 +487,8 @@ def qualify(
         report: Runner result, updated only from observed process evidence.
         session: A new private grant path outside retained evidence.
         root: A new private folder the editor grants to the live file tools.
+        reference: The idle calibration of a --load stage; the run's slowdown factors are
+            recorded in the report against it, whatever the outcome.
     """
     state: dict[str, Any] = {"safe_to_release": True}
     with isolated_fixture(arguments.stuff, arguments.executable, arguments.windows_mesa, state) as (
@@ -518,6 +525,8 @@ def qualify(
         finally:
             (arguments.output / "native-output.txt").write_bytes(state.get("output", b""))
             report["process_tree_stopped"] = state["safe_to_release"]
+            if reference is not None:
+                report["slowdown"] = run_slowdown(reference, fixture)
             report["native_process_id"] = state.get("pid")
             report["started_at"] = state.get("started_at")
             report["finished_at"] = state.get("finished_at")
@@ -560,12 +569,13 @@ def parse_arguments() -> argparse.Namespace:
     return arguments
 
 
-def run_once(arguments: argparse.Namespace) -> int:
+def run_once(arguments: argparse.Namespace, reference: dict[str, Any] | None = None) -> int:
     """Run the qualification once and write its report.
 
     Args:
         arguments: Parsed paths for the real application and official SDK fixture; its
             output folder receives the evidence and report.
+        reference: The idle calibration of a --load stage, or None.
 
     Returns:
         Zero only when the native app and every SDK client complete all checks.
@@ -578,14 +588,44 @@ def run_once(arguments: argparse.Namespace) -> int:
             tempfile.TemporaryDirectory(prefix="gzr-", dir=parent) as root,
         ):
             session = Path(grant).resolve() / "session.json"
-            qualify(arguments, report, session, Path(root).resolve())
+            qualify(arguments, report, session, Path(root).resolve(), reference)
     except (AssertionError, KeyError, OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
         report["error"] = traceback.format_exc()
-        annotation("Live MCP GUI qualification failed", report["error"])
+        annotation(
+            "Live MCP GUI qualification failed",
+            f"{describe(report.get('slowdown'))}\n{report['error']}".lstrip(),
+        )
     (arguments.output / "report.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return 0 if report["status"] == "passed" else 1
+
+
+def run_series(
+    arguments: argparse.Namespace, reference: dict[str, Any] | None
+) -> tuple[int, list[dict[str, Any]]]:
+    """Run the journey --repeat times, each in its own folder of the output when repeated.
+
+    Args:
+        arguments: Parsed paths and counts.
+        reference: The idle calibration of a --load stage, or None.
+
+    Returns:
+        The number of failed runs and each run's report in run order.
+    """
+    failures = 0
+    reports = []
+    for number in range(1, arguments.repeat + 1):
+        run = copy.copy(arguments)
+        if arguments.repeat > 1:
+            run.output = arguments.output / f"run-{number}"
+            run.output.mkdir()
+        failures += run_once(run, reference) != 0
+        reports.append(json.loads((run.output / "report.json").read_text(encoding="utf-8")))
+        if reference is not None:
+            slowdown = describe(reports[-1].get("slowdown"))
+            print(f"run {number}: {reports[-1]['status']}, {slowdown}", flush=True)
+    return failures, reports
 
 
 def main() -> int:
@@ -599,14 +639,21 @@ def main() -> int:
     except (OSError, ValueError):
         annotation("Live MCP GUI setup failed", traceback.format_exc())
         return 1
-    failures = 0
+    reference = None
+    if arguments.load:
+        # Idle: taken before the burners start.
+        try:
+            reference = idle_reference(arguments.executable)
+        except (AssertionError, OSError, ValueError, subprocess.SubprocessError):
+            annotation("Live MCP slowdown reference failed", traceback.format_exc())
+            return 1
     with cpu_load() if arguments.load else nullcontext():
-        for number in range(1, arguments.repeat + 1):
-            run = copy.copy(arguments)
-            if arguments.repeat > 1:
-                run.output = arguments.output / f"run-{number}"
-                run.output.mkdir()
-            failures += run_once(run) != 0
+        failures, reports = run_series(arguments, reference)
+    if arguments.repeat > 1:
+        summary = summarize(reference, reports)
+        (arguments.output / "summary.json").write_text(
+            json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
     return 1 if failures else 0
 
 
