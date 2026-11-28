@@ -356,7 +356,7 @@ class PersonEnvironmentTest(unittest.TestCase):
         seen: list[str] = []
 
         def record(*_: Any) -> dict[str, Any]:
-            seen.append(os.environ["PATH"])
+            seen.append(os.environ.get("PATH", ""))
             return {}
 
         context = {
