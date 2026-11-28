@@ -249,6 +249,15 @@ void VectorizationSwatchTask::onStarted(TThread::RunnableP task) {
   // reads the copy on the worker thread
   m_image = getXsheetImage(m_row, m_col, true);
 
+  // The vectorizers may add styles to the palette they are given, so the
+  // worker gets a copy of the level's palette, made here, and never the
+  // level's own.
+  if (TToonzImageP ti = m_image) {
+    TPalette *source = m_substitutePalette ? m_substitutePalette.getPointer()
+                                           : ti->getPalette();
+    m_palette = source->clone();
+  }
+
   // Build the vectorization configuration
   m_config = getCurrentVectorizerConfiguration(m_row, m_col);
 }
@@ -270,7 +279,7 @@ void VectorizationSwatchTask::run() {
   TPointD center, dpi;
 
   if (TToonzImageP ti = m_image) {
-    palette = (m_substitutePalette) ? m_substitutePalette : ti->getPalette();
+    palette = m_palette;
     center  = ti->getRaster()->getCenterD();
     ti->getDpi(dpi.x, dpi.y);
   } else if (TRasterImageP ri = m_image) {
