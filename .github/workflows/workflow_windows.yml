@@ -13,7 +13,6 @@ on:
       - edition
     paths:
       - '**/*'                                    # Include all files in the repository
-      - '!appveyor.yml'                           # Ignore changes in AppVeyor
       - '!README.md'                              # Exclude README
       - '!doc/**'                                 # Exclude documentation
       - '!**/.github/**'                          # Exclude everything in .github folder

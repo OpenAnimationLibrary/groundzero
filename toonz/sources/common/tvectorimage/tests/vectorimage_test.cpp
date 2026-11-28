@@ -661,6 +661,77 @@ void splitKeepsThePaintOfARegionTheCutDoesNotReach() {
           "cutting the far side of a square took the paint off the crossing");
 }
 
+// The loader gives ungrouped strokes that lie side by side one group. A group
+// deleted between two runs of ungrouped strokes left the runs side by side
+// with a group each until the drawing was saved and loaded; removeStrokes
+// gives them one at once, as the load does.
+void removingAGroupJoinsTheRunsAroundIt() {
+  for (bool recompute : {true, false}) {
+    TVectorImageP image = strokes(6);
+    image->group(2, 2);
+    require(!image->sameGroup(1, 4),
+            "the runs on both sides of a group share a group");
+    image->removeStrokes({2, 3}, true, recompute);
+    require(image->getStrokeCount() == 4,
+            "the group's strokes were not removed");
+    for (int index = 1; index < 4; ++index)
+      require(image->sameGroup(0, index) && !image->isStrokeGrouped(index),
+              "the runs a deleted group lay between are not one run");
+  }
+}
+
+// A group that keeps a stroke still lies between its runs, and strokes taken
+// from a run leave the run as it was: nothing is joined that a group parts.
+void removingStrokesKeepsTheGroupsThatPartTheRuns() {
+  TVectorImageP kept = strokes(6);
+  kept->group(2, 2);
+  kept->removeStrokes({2}, true, true);
+  require(kept->getStrokeCount() == 5 && kept->getGroupDepth(2) == 1,
+          "the group lost more than the stroke removed");
+  require(!kept->sameGroup(1, 3) && !kept->sameGroup(1, 2),
+          "a group with a stroke left no longer parts the runs");
+
+  TVectorImageP thinned = strokes(6);
+  thinned->group(2, 2);
+  thinned->removeStrokes({1, 4}, true, true);
+  require(thinned->getStrokeCount() == 4 && thinned->sameGroup(1, 2) &&
+              thinned->getGroupDepth(1) == 1,
+          "removing strokes of the runs changed the group between them");
+  require(!thinned->sameGroup(0, 3) && !thinned->sameGroup(0, 1),
+          "removing strokes of the runs joined the runs to the group");
+}
+
+// Strokes of two groups make no region together, so a line in the run after a
+// group cut no square in the run before it while the group lay between them.
+// Once the group is deleted they are one run, as after a save and a load, and
+// the line cuts the square as it does in a drawing that never had the group.
+void removingAGroupLetsTheRunsAroundItMakeRegions() {
+  TVectorImageP never = new TVectorImage();
+  never->addStroke(square(0, 0, 100));
+  never->addStroke(line(-20, 50, 120, 50));
+  never->findRegions();
+  const int cut = never->getRegionCount();
+  require(cut == 2, "the line must cut the square in two");
+
+  for (bool recompute : {true, false}) {
+    TVectorImageP image = new TVectorImage();
+    image->addStroke(square(0, 0, 100));
+    image->addStroke(line(10, 200, 90, 200));
+    image->addStroke(line(10, 300, 90, 300));
+    image->addStroke(line(-20, 50, 120, 50));
+    image->group(1, 2);
+    image->findRegions();
+    require(image->getRegionCount() == 1,
+            "a line in another group cut the square");
+    image->removeStrokes({1, 2}, true, recompute);
+    image->findRegions();
+    require(image->getStrokeCount() == 2 && image->sameGroup(0, 1),
+            "the strokes left by the deleted group are not one run");
+    require(image->getRegionCount() == cut,
+            "the run after a deleted group does not cut the run before it");
+  }
+}
+
 void run(const char* name, void (*test)()) {
   try {
     test();
@@ -706,10 +777,16 @@ int main() {
         splitClosedStrokeAcrossItsStartJoinsTheEnds);
     run("splitKeepsThePaintOfARegionTheCutDoesNotReach",
         splitKeepsThePaintOfARegionTheCutDoesNotReach);
+    run("removingAGroupJoinsTheRunsAroundIt",
+        removingAGroupJoinsTheRunsAroundIt);
+    run("removingStrokesKeepsTheGroupsThatPartTheRuns",
+        removingStrokesKeepsTheGroupsThatPartTheRuns);
+    run("removingAGroupLetsTheRunsAroundItMakeRegions",
+        removingAGroupLetsTheRunsAroundItMakeRegions);
   } catch (const std::exception& error) {
     std::cerr << "vectorimage-test: " << error.what() << std::endl;
     return 1;
   }
-  std::cout << "vectorimage-test: group moves, lasso fills, region containment, smooth join, coincident strokes, stroke split PASS" << std::endl;
+  std::cout << "vectorimage-test: group moves, lasso fills, region containment, smooth join, coincident strokes, stroke split, groups removed PASS" << std::endl;
   return 0;
 }

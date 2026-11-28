@@ -3,8 +3,7 @@
 One scripted journey on the packaged copy of the app, run with the raw worker and through the MCP
 SDK client and the adapter, each on its own fresh roots, then in the packaged editor
 (`mcp_w7_journey_live.py`). A run passes only if every mode it was asked for (`--modes`; all
-three by default) passes. The steps (`records/w7-exit-journey.md` maps each to the exit
-checklist):
+three by default) passes. The steps, each tied to a line of the exit checklist:
 
 1. dialogue of four kinds of file (WAV, AIFC, 32-bit integer, mp3), clips, a gain curve, the
    mixdown and the waveform against the model;

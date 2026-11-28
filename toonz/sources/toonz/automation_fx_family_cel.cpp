@@ -92,7 +92,7 @@ Row seeded(Row row) { return row.seed("seed").replay("seeded_stateless"); }
 // Comic line generators share their parameters (comiclinesfx.h). Lines and
 // the tile width bound the per-pixel cost: probe P-W8-5 rendered 2048 x 2048
 // with tile, width 8 and 2000 lines in more than 90 s, with width 64 and 500
-// lines in 13 s (records/w7-probes/finishing.md).
+// lines in 13 s.
 Row lines(Row row) {
   return seeded(row)
       .hold("hold")

@@ -339,7 +339,7 @@ class Journey:
 
         Args:
             name: The step's name in the report.
-            checklist: The exit checklist line the step proves (`records/w7-exit-journey.md`).
+            checklist: The exit checklist line the step proves.
         """
         record: dict[str, Any] = {
             "step": name,

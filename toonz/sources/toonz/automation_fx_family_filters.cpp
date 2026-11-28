@@ -17,10 +17,9 @@
 
 // The remaining filters family (w8-fx-families S9b): 35 of the 37 types of the
 // contract. STD_lightShadingFx is not admitted: its running-sum blur needs the
-// two-tiling probe P-W8-1 (records/w7-probes/filters.md). STD_autoPatchFx is
-// not admitted: no input was shown to change its output (the W7 close,
-// records/w7-probes/filters.md). Neither gates the W8 exit (D-FF-9). None is
-// live (rule 16 of the W7 file map).
+// two-tiling probe P-W8-1. STD_autoPatchFx is not admitted: no input was
+// shown to change its output (the W7 close). Neither gates the W8 exit
+// (D-FF-9). None is live (rule 16 of the W7 file map).
 
 namespace GroundzeroAutomation {
 namespace {

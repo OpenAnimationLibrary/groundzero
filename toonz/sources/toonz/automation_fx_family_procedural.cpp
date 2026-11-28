@@ -5,8 +5,8 @@
 // The procedural backgrounds, distortion and cel motion blur family
 // (w8-fx-families S3a, fx-finishing S3): fourteen types and four recipes.
 // STD_iwa_TileFx (S3b) is not admitted: its camera box is placed from the tile
-// centre and the native fix does not cover the Shrink case (BUGS E17,
-// records/w7-probes/procedural.md). None is live (rule 16 of the W7 file map).
+// centre and the native fix does not cover the Shrink case (BUGS E17). None is
+// live (rule 16 of the W7 file map).
 
 namespace GroundzeroAutomation {
 namespace {
@@ -23,7 +23,7 @@ Row displacing(Row row) {
 
 // The cel motion blurs splat ceil(strength * scale) times per source pixel
 // and pad their input by that strength: probe P-W8-5 owes the cost at these
-// maxima (records/w7-probes/procedural.md).
+// maxima.
 Row celBlur(Row row) {
   return row.replay("seeded_stateless").dependsOn("whole_source_domain");
 }

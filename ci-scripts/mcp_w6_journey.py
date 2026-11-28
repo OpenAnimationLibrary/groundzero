@@ -2,8 +2,8 @@
 
 One scripted journey on the packaged copy of the app, run once with the raw worker and once
 through the MCP SDK client and the adapter, each on its own fresh workspace, and then in the
-packaged editor (`mcp_w6_journey_live.py`). The steps (`records/w6-exit-journey.md` maps each
-to the W6 exit checklist):
+packaged editor (`mcp_w6_journey_live.py`). The steps, each tied to a line of the W6 exit
+checklist:
 
 1. draw a cutout character with the W5 vector tools, each part a level of its own, the eyes
    filled inside groups nested in the head;

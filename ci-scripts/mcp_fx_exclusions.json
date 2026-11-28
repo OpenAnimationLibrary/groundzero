@@ -285,7 +285,7 @@
   "type": "STD_iwa_TileFx",
   "status": "deferred",
   "reason": "The camera box is placed from the tile centre, so the pixels depend on the tile that renders them (BUGS E17); admitted when the native fix and probe P-W8-3 pass.",
-  "source": "AM-W7PR-2; records/w7-probes/procedural.md section S3b"
+  "source": "AM-W7PR-2; procedural probe section S3b"
  },
  {
   "type": "STD_spiralFx",
@@ -297,7 +297,7 @@
   "type": "STD_lightShadingFx",
   "status": "later",
   "reason": "Admitted later: waits for the two-tiling probe P-W8-1 (running-sum blur).",
-  "source": "AM-W7FL-1; records/w7-probes/filters.md"
+  "source": "AM-W7FL-1; filters probe"
  },
  {
   "type": "STD_neuralStyleFx",
@@ -411,6 +411,6 @@
   "type": "STD_autoPatchFx",
   "status": "later",
   "reason": "Admitted later: no input was shown to change its output. It composites Top over Bottom and patches the seam where Top's outline crosses Bottom's paint, but the Toonz raster inputs tried (one drawing on both ports, with and without a gap in its outline; an outlined square over a painted one in the same style) rendered the same with the patch on and off.",
-  "source": "W7 close phase B2; records/w7-probes/filters.md"
+  "source": "W7 close phase B2; filters probe"
  }
 ]

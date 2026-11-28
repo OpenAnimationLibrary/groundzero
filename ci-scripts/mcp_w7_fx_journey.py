@@ -2,8 +2,8 @@
 
 One scripted journey on the packaged copy of the app, run with the raw worker and through the MCP
 SDK client and the adapter, then in the packaged editor (`mcp_w7_journey_live.py`). A run passes
-only if every mode it was asked for (`--modes`; all three by default) passes. The steps
-(`records/w7-exit-journey.md` maps each to the exit checklist):
+only if every mode it was asked for (`--modes`; all three by default) passes. The steps, each
+tied to a line of the exit checklist:
 
 1. a look from recipes: `cel-edge-boil` (seeded), `fractal-cloud-sky`, `title-card` (a font);
 2. particles: `rain` (random_access) and a sequential node labelled cold, `particles.bake.submit`,

@@ -4,7 +4,7 @@
 admission, its two derived replay classes (`random_access` and `sequential`), the budgets, the
 five render preflight reasons, the `particles` result block and the recipes rain, snow and
 dust-motes are checked here. The probes behind the `random_access` promise (P-PT-1, P-PT-2) ran at
-the W7 close and dropped the whole-birth-rate condition: `records/w7-probes/particles.md`.
+the W7 close and dropped the whole-birth-rate condition.
 """
 
 from __future__ import annotations

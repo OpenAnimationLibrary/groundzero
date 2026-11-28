@@ -3,8 +3,7 @@
 Fourteen effect types: their bounds and refusals, fractal noise's enum subset and conical pin,
 warp's required warper, the replay class and seeds of the two cel blurs, presets through a copy
 and a reopen, the float behaviour each type states and the four recipes. `STD_iwa_TileFx` (S3b)
-is not admitted: its tile placement is not fixed for the Shrink case (BUGS E17,
-records/w7-probes/procedural.md).
+is not admitted: its tile placement is not fixed for the Shrink case (BUGS E17).
 """
 
 from __future__ import annotations
