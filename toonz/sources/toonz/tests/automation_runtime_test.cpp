@@ -1,6 +1,7 @@
 #include "automation.h"
 #include "automation_dispatch.h"
 #include "automation_runtime.h"
+#include "automation_shared_parse.h"
 
 #include <QDir>
 #include <QFile>
@@ -143,11 +144,26 @@ void graphicsProbeCaching(Context& context) {
   require(graphicsReport(context).value("probe").isNull(),
           "A fresh worker reports a probe");
   require(ensureGraphicsProbe(context), "The first graphics probe did not run");
-  require(!ensureGraphicsProbe(context), "A cached graphics probe ran again");
+  // A probe that did not finish in its deadline is no verdict and the next
+  // call runs it again; the helper starts a whole application and can take
+  // that long on a loaded machine. Every other result is cached.
+  const bool timedOut = graphicsReport(context)
+                            .value("probe")
+                            .toObject()
+                            .value("result") == "timeout";
+  require(ensureGraphicsProbe(context) == timedOut,
+          timedOut ? "A graphics probe that timed out was cached"
+                   : "A cached graphics probe ran again");
   const QJsonObject probe = graphicsReport(context).value("probe").toObject();
+  // The report holds a probe's time to the probe's own deadline, not to the
+  // 10 s of the parse helpers; a probe that timed out ran the whole of it.
+  const double elapsed = probe.value("elapsed_ms").toDouble();
   require(!probe.value("result").toString().isEmpty() &&
-              probe.value("elapsed_ms").toDouble() <= 10000,
+              elapsed <= GraphicsProbeDeadlineMs,
           "The graphics probe result is not bounded");
+  require(
+      probe.value("result") != "timeout" || elapsed == GraphicsProbeDeadlineMs,
+      "A graphics probe that timed out did not report its whole deadline");
   const bool ready = probe.value("result") == "context_ready";
   require(graphicsState(context).usable() == ready,
           "Graphics usability differs from the probe result");
