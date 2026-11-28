@@ -289,8 +289,10 @@ async function serve(client, transport) {
   for await (const frame of readFrames(process.stdin)) {
     const request = parseRequest(frame);
     const refusal = await session.require(request.method);
+    // A name no toolset knows is sent anyway: the adapter answers UNKNOWN_TOOL, which a case that
+    // calls a tool that does not exist wants to see (and the adapter log to record).
     assert(
-      session.names.has(request.method),
+      session.names.has(request.method) || !session.toolsets.has(request.method),
       `Unadvertised MCP tool: ${request.method}` +
         (refusal ? ` (${refusal.code}: ${refusal.message})` : ""),
     );
