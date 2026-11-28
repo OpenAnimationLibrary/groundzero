@@ -186,10 +186,11 @@ public:
   }
 
   // The frame's image for a reader that is not on the GUI thread. A vector
-  // drawing in the image cache is the one the editor changes, and its strokes
-  // are not all locked against that, so the reader gets a copy of it, taken
-  // under the drawing's lock. Any other image is the reader's alone, as
-  // getFrame() returns it.
+  // drawing or a mesh image in the image cache is the one the editor changes,
+  // and neither is locked against that in every edit, so the reader gets a
+  // copy of it: a drawing's is taken under the drawing's lock, a mesh image's
+  // is taken without one, as it has none. Any other image is the reader's
+  // alone, as getFrame() returns it.
   TImageP getFrameForWorker(const TFrameId &fid, UCHAR imgManagerParamsMask,
                             int subsampling) const;
 
