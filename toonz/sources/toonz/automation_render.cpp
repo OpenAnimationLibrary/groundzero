@@ -83,10 +83,7 @@ static_assert(
                           RenderFrameSlackBytes) <=
         RenderJobBytes,
     "the frame ceiling of image sequences outgrows their reservation");
-// A movie streams its frames to the encoder (at most three in memory) and
-// keeps one file sized by movieReserveBytes: 7200 frames is five minutes at
-// 24 fps. The reservation and the job deadline bound it further.
-constexpr int kMaxMovieFrames    = 7200;
+constexpr int kMaxMovieFrames    = MaxMovieFrames;
 constexpr int kPreviewDimension  = 1024;
 constexpr qint64 kInlineBytes    = 4 * 1024 * 1024;
 constexpr qint64 kFrameBytes     = 20 * 1024 * 1024;

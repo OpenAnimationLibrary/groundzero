@@ -606,6 +606,23 @@ void renderLimits(const QJsonValue& value, bool render,
   for (const QJsonValue& nested : object) renderLimits(nested, render, found);
 }
 
+// The maxima a schema states for the frame counts of a render job.
+void frameMaxima(const QJsonValue& value, std::vector<double>& found) {
+  if (value.isArray()) {
+    for (const QJsonValue& item : value.toArray()) frameMaxima(item, found);
+    return;
+  }
+  const QJsonObject properties =
+      value.toObject().value("properties").toObject();
+  for (const char* name :
+       {"frame_count", "completed_frames", "failed_frames", "count"}) {
+    const QJsonObject bound = properties.value(name).toObject();
+    if (bound.contains("maximum"))
+      found.push_back(bound.value("maximum").toDouble());
+  }
+  for (const QJsonValue& nested : value.toObject()) frameMaxima(nested, found);
+}
+
 // The results of render jobs declare the reservation the worker admits, so a
 // job it starts never breaks its own output schema (W8-111).
 void reservationSchemas() {
@@ -624,6 +641,16 @@ void reservationSchemas() {
                       .toDouble() >= double(RenderJobBytes),
               "A render job result's schema caps storage_reserved_bytes "
               "below RenderJobBytes");
+  }
+  for (const char* tool : {"render.submit", "render.preflight", "job.status",
+                           "job.result", "job.cancel"}) {
+    std::vector<double> maxima;
+    frameMaxima(outputSchema(tool), maxima);
+    require(!maxima.empty(), "A render job result states no frame counts");
+    for (double maximum : maxima)
+      require(maximum >= MaxMovieFrames,
+              "A render job result's schema caps a frame count below the "
+              "movie frame ceiling");
   }
   require(outputSchema("render.capabilities")
               .value("required")

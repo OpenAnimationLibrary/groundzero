@@ -60373,7 +60373,7 @@
             "type": "object"
           },
           "completed_frames": {
-            "maximum": 120,
+            "maximum": 7200,
             "minimum": 0,
             "type": "integer"
           },
@@ -60755,7 +60755,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "count": {
-                    "maximum": 120,
+                    "maximum": 7200,
                     "minimum": 1,
                     "type": "integer"
                   },
@@ -60845,7 +60845,7 @@
             "type": "string"
           },
           "failed_frames": {
-            "maximum": 120,
+            "maximum": 7200,
             "minimum": 0,
             "type": "integer"
           },
@@ -60910,7 +60910,7 @@
             ]
           },
           "frame_count": {
-            "maximum": 120,
+            "maximum": 7200,
             "minimum": 1,
             "type": "integer"
           },
@@ -64146,7 +64146,7 @@
                     "type": "object"
                   },
                   "completed_frames": {
-                    "maximum": 120,
+                    "maximum": 7200,
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -64528,7 +64528,7 @@
                         "additionalProperties": false,
                         "properties": {
                           "count": {
-                            "maximum": 120,
+                            "maximum": 7200,
                             "minimum": 1,
                             "type": "integer"
                           },
@@ -64618,7 +64618,7 @@
                     "type": "string"
                   },
                   "failed_frames": {
-                    "maximum": 120,
+                    "maximum": 7200,
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -64683,7 +64683,7 @@
                     ]
                   },
                   "frame_count": {
-                    "maximum": 120,
+                    "maximum": 7200,
                     "minimum": 1,
                     "type": "integer"
                   },
@@ -69590,7 +69590,7 @@
             "type": "object"
           },
           "completed_frames": {
-            "maximum": 120,
+            "maximum": 7200,
             "minimum": 0,
             "type": "integer"
           },
@@ -69972,7 +69972,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "count": {
-                    "maximum": 120,
+                    "maximum": 7200,
                     "minimum": 1,
                     "type": "integer"
                   },
@@ -70062,7 +70062,7 @@
             "type": "string"
           },
           "failed_frames": {
-            "maximum": 120,
+            "maximum": 7200,
             "minimum": 0,
             "type": "integer"
           },
@@ -70127,7 +70127,7 @@
             ]
           },
           "frame_count": {
-            "maximum": 120,
+            "maximum": 7200,
             "minimum": 1,
             "type": "integer"
           },
@@ -102492,7 +102492,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "count": {
-                    "maximum": 120,
+                    "maximum": 7200,
                     "minimum": 1,
                     "type": "integer"
                   },
@@ -102681,7 +102681,7 @@
         "type": "object"
       },
       "completed_frames": {
-        "maximum": 120,
+        "maximum": 7200,
         "minimum": 0,
         "type": "integer"
       },
@@ -103084,7 +103084,7 @@
             "additionalProperties": false,
             "properties": {
               "count": {
-                "maximum": 120,
+                "maximum": 7200,
                 "minimum": 1,
                 "type": "integer"
               },
@@ -103191,7 +103191,7 @@
         "type": "string"
       },
       "failed_frames": {
-        "maximum": 120,
+        "maximum": 7200,
         "minimum": 0,
         "type": "integer"
       },
@@ -103239,7 +103239,7 @@
         ]
       },
       "frame_count": {
-        "maximum": 120,
+        "maximum": 7200,
         "minimum": 1,
         "type": "integer"
       },
@@ -103772,7 +103772,7 @@
         "type": "object"
       },
       "completed_frames": {
-        "maximum": 120,
+        "maximum": 7200,
         "minimum": 0,
         "type": "integer"
       },
@@ -104175,7 +104175,7 @@
             "additionalProperties": false,
             "properties": {
               "count": {
-                "maximum": 120,
+                "maximum": 7200,
                 "minimum": 1,
                 "type": "integer"
               },
@@ -104282,7 +104282,7 @@
         "type": "string"
       },
       "failed_frames": {
-        "maximum": 120,
+        "maximum": 7200,
         "minimum": 0,
         "type": "integer"
       },
@@ -104330,7 +104330,7 @@
         ]
       },
       "frame_count": {
-        "maximum": 120,
+        "maximum": 7200,
         "minimum": 1,
         "type": "integer"
       },
