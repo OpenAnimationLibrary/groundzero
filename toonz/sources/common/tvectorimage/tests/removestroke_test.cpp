@@ -414,6 +414,34 @@ void aGroupPutBackKeepsTheRunsFromMakingRegionsTogether() {
   }
 }
 
+// A stroke put back into its own run changes no ghost group, so it makes the
+// regions only when the caller says so. The redo of the pieces of a broken
+// stroke puts them back one after the other and computes the regions once,
+// with the last, because a region computed after each piece has another box
+// at the ends the pieces touch.
+void aStrokePutBackIntoItsRunLeavesTheRegionsToTheCaller() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100));
+  image->addStroke(line(-20, 50, 120, 50));
+  image->addStroke(line(50, -20, 50, 120));
+  image->findRegions();
+  require(image->getRegionCount() == 4,
+          "the lines must cut the square in four");
+  const KeptStroke across = keep(image, 1);
+  const KeptStroke down   = keep(image, 2);
+  std::unique_ptr<TStroke> removedDown(image->removeStroke(2));
+  std::unique_ptr<TStroke> removedAcross(image->removeStroke(1));
+  require(image->getRegionCount() == 1, "the square must be one region again");
+
+  image->insertStrokeAt(cloneVIStroke(across.get()), 1, false);
+  require(image->getRegionCount() == 1,
+          "a piece put back computed the regions the caller left for the last");
+
+  image->insertStrokeAt(cloneVIStroke(down.get()), 2, true);
+  require(image->getRegionCount() == 4,
+          "the last piece put back did not compute the regions");
+}
+
 // The public calls can leave the strokes of a group in two runs: a stroke put
 // back far from its group, or a subgroup made inside a group between its own
 // strokes. Regrouping the ghost runs of such a drawing never got past the
@@ -516,6 +544,8 @@ int main() {
        puttingBackAStrokeOfARunKeepsTheRun},
       {"a group put back keeps the runs from making regions together",
        aGroupPutBackKeepsTheRunsFromMakingRegionsTogether},
+      {"a stroke put back into its run leaves the regions to the caller",
+       aStrokePutBackIntoItsRunLeavesTheRegionsToTheCaller},
       {"a group in two runs does not stop the regrouping",
        aGroupInTwoRunsDoesNotStopTheRegrouping},
       {"a group split by a subgroup does not stop the regrouping",
