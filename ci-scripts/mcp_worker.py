@@ -57,24 +57,33 @@ def short_scratch(chosen: Path | None = None) -> Path:
     return folder
 
 
-def fixture_program(executable: Path, name: str) -> Path:
+def fixture_program(executable: Path, name: str, fixtures: Path | None = None) -> Path:
     """The test-only program `name`, built outside the application.
 
     The build puts mcp_ffprobe_fixture and mcp_fake_rhubarb in an `mcp-fixtures` folder at the
     root of the build tree, a folder above the application on every platform, and never in the
-    application, so a copy of the application carries none of them.
+    application, so a copy of the application carries none of them. An installed application has
+    no such folder above it, so a run against one names the build's folder.
 
     Args:
         executable: The application executable the tests run.
         name: The program's name, without the `.exe` Windows adds.
+        fixtures: The folder that holds the programs, when the application is not in the build.
 
     Returns:
-        The program in the nearest `mcp-fixtures` folder above the executable.
+        The program in `fixtures`, or in the nearest `mcp-fixtures` folder above the executable.
 
     Raises:
-        FileNotFoundError: No such folder above the executable holds the program.
+        FileNotFoundError: `fixtures`, or no such folder above the executable, lacks the program.
     """
     file = f"{name}.exe" if os.name == "nt" else name
+    if fixtures is not None:
+        if not (fixtures / file).is_file():
+            raise FileNotFoundError(
+                f"{file} is not in the fixtures folder {fixtures}. "
+                "Fix: name the mcp-fixtures folder of a build that built the test programs."
+            )
+        return fixtures / file
     start = Path(os.path.abspath(executable))
     for folder in start.parents:
         candidate = folder / FIXTURE_FOLDER / file

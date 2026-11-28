@@ -29,7 +29,13 @@ import mcp_shards
 from mcp_case import MARK
 from mcp_png import decode_png, fixture_pixel, write_fixture
 from mcp_shared_worker import SharedWorkers
-from mcp_worker import FULL_AUTHORITY, Worker, joined_capabilities, joined_fx_catalog
+from mcp_worker import (
+    FULL_AUTHORITY,
+    Worker,
+    fixture_program,
+    joined_capabilities,
+    joined_fx_catalog,
+)
 from run_harness_tests import Tee, annotation
 
 REQUIRED_TOOLS = {
@@ -94,6 +100,7 @@ class NativeAcceptance(unittest.TestCase):
     executable: Path
     output: Path
     media_tools: Path | None = None
+    fixtures: Path | None = None
     pool: SharedWorkers = SharedWorkers()
     # The path-swap race's test arguments, for a second worker a file-boundary driver starts.
     path_swap_arguments: tuple[str, ...] = ()
@@ -191,6 +198,10 @@ class NativeAcceptance(unittest.TestCase):
         if not self.through_sdk:
             return self.executable
         return Path(os.environ["GROUNDZERO_NATIVE_EXECUTABLE"])
+
+    def program_fixture(self, name: str) -> Path:
+        """The test-only program `name`: in the `--fixtures` folder, else beside the build."""
+        return fixture_program(self.native_executable, name, self.fixtures)
 
     def schema_code(self, native_code: str = "invalid_params") -> str:
         """Return the code for arguments outside a tool's advertised input schema.
@@ -1250,6 +1261,11 @@ def main() -> int:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--media-tools", type=Path)
     parser.add_argument(
+        "--fixtures",
+        type=Path,
+        help="the folder of the test-only programs, for an application outside the build tree",
+    )
+    parser.add_argument(
         "--shards", type=mcp_shards.shard_count, default=1, help="a number, or auto (one per CPU)"
     )
     parser.add_argument("--only", type=Path, help="a file naming the tests to run, one per line")
@@ -1259,12 +1275,15 @@ def main() -> int:
     NativeAcceptance.media_tools = (
         args.media_tools.resolve(strict=True) if args.media_tools else None
     )
+    NativeAcceptance.fixtures = args.fixtures.resolve(strict=True) if args.fixtures else None
     NativeAcceptance.output.mkdir(parents=True, exist_ok=True)
     if args.shards == 1 or args.only:
         return _run(args.only)
     command = [sys.executable, str(Path(__file__).resolve()), "--executable", str(args.executable)]
     if args.media_tools:
         command += ["--media-tools", str(args.media_tools)]
+    if args.fixtures:
+        command += ["--fixtures", str(args.fixtures)]
     names = unittest.defaultTestLoader.getTestCaseNames(NativeAcceptance)
     return mcp_shards.run(list(names), args.shards, NativeAcceptance.output, command)
 

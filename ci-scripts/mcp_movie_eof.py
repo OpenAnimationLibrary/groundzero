@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from mcp_worker import Worker, fixture_program
+from mcp_worker import Worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -53,7 +53,7 @@ def _start_worker(case: NativeAcceptance, media: Path) -> None:
 
 
 def _replace_encoder(case: NativeAcceptance, media: Path) -> None:
-    fixture = fixture_program(case.native_executable, "mcp_ffprobe_fixture")
+    fixture = case.program_fixture("mcp_ffprobe_fixture")
     encoder = _binary(media, "ffmpeg")
     encoder.chmod(encoder.stat().st_mode | stat.S_IWUSR)
     encoder.unlink()

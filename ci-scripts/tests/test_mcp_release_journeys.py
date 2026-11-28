@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import os
 import sys
 import tempfile
@@ -355,12 +357,13 @@ class PersonEnvironmentTest(unittest.TestCase):
         node = Path("/installed/node/bin/node")
         seen: list[str] = []
 
-        def record(*_: Any) -> dict[str, Any]:
+        def record(*_: Any, **__: Any) -> dict[str, Any]:
             seen.append(os.environ.get("PATH", ""))
             return {}
 
         context = {
             "media_tools": Path("/media"),
+            "fixtures": Path("/build/mcp-fixtures"),
             "executable": Path("/installed/OpenToonz"),
             "node": node,
             "adapter": Path("/adapter"),
@@ -375,6 +378,77 @@ class PersonEnvironmentTest(unittest.TestCase):
                     runner.run_cases(["test_a"], context, Path("/out"), 1)
                 self.assertEqual(dict(os.environ), machine)
             self.assertEqual(seen[-1], expected)
+
+
+class CasesFixturesTest(unittest.TestCase):
+    """The cases run beside an unpacked archive, with no build tree above it, and still find the
+    test-only programs: the run names the build's folder for them, as it names the media tools."""
+
+    def commands(self, *, sdk: bool) -> list[list[str]]:
+        found: list[list[str]] = []
+
+        def record(_names: list[str], _count: int, _output: Path, command: list[str]) -> int:
+            found.append(command)
+            return 0
+
+        with tempfile.TemporaryDirectory() as folder:
+            context = {
+                "media_tools": Path("/media"),
+                "fixtures": Path("/build/mcp-fixtures"),
+                "executable": Path("/installed/OpenToonz"),
+                "node": Path("/installed/node"),
+                "adapter": Path("/stage"),
+            }
+            with mock.patch.object(runner, "SDK_SUPPORTED", sdk):
+                with mock.patch.object(runner.mcp_shards, "run", record):
+                    runner.run_cases(["test_a"], context, Path(folder), 1)
+        return found
+
+    def test_every_mode_is_given_the_fixtures_folder(self) -> None:
+        for sdk in (False, True):
+            commands = self.commands(sdk=sdk)
+            self.assertEqual(len(commands), 2 if sdk else 1)
+            for command in commands:
+                self.assertEqual(command[command.index("--fixtures") + 1], "/build/mcp-fixtures")
+                self.assertEqual(command[command.index("--media-tools") + 1], "/media")
+
+    def arguments(self, *extra: str) -> Any:
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder).resolve()
+            for name in ("media", "fixtures", "other"):
+                (base / name).mkdir()
+            (base / "fixtures" / "mcp_fake_rhubarb").write_bytes(b"")
+            (base / "archive.zip").write_bytes(b"")
+            argv = ["--archive", str(base / "archive.zip"), "--media-tools", str(base / "media")]
+            argv += [
+                "--output",
+                str(base / "out"),
+                *(item.replace("@", str(base)) for item in extra),
+            ]
+            return runner.parse_arguments(argv), base
+
+    def test_the_fake_recognizers_folder_is_the_default_fixtures_folder(self) -> None:
+        found, base = self.arguments("--fake-rhubarb", "@/fixtures/mcp_fake_rhubarb")
+        self.assertEqual(found.fixtures, base / "fixtures")
+
+    def test_a_named_fixtures_folder_wins(self) -> None:
+        found, base = self.arguments(
+            "--fixtures", "@/other", "--fake-rhubarb", "@/fixtures/mcp_fake_rhubarb"
+        )
+        self.assertEqual(found.fixtures, base / "other")
+        self.assertEqual(found.fake_rhubarb, base / "fixtures" / "mcp_fake_rhubarb")
+
+    def test_the_cases_are_refused_without_any_fixtures_folder(self) -> None:
+        for only in ("cases", "cases,journeys", None):
+            extra = ["--only", only] if only else []
+            with contextlib.redirect_stderr(io.StringIO()) as error:
+                with self.assertRaises(SystemExit):
+                    self.arguments(*extra)
+            self.assertIn("--fixtures", error.getvalue())
+
+    def test_the_other_phases_need_no_fixtures_folder(self) -> None:
+        found, _ = self.arguments("--only", "journeys,faults")
+        self.assertIsNone(found.fixtures)
 
 
 class StageAdapterTest(unittest.TestCase):

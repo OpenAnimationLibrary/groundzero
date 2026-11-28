@@ -2,8 +2,8 @@
 
 Usage:
   mcp_release_journeys.py --archive GroundZero-<version>-<platform>.zip --media-tools DIR
-      --output DIR [--adapter-source TOOLS_MCP] [--fake-rhubarb PATH] [--shards N]
-      [--only cases,journeys,faults] [--journey SCRIPT ...] [--keep]
+      --output DIR [--adapter-source TOOLS_MCP] [--fixtures DIR] [--fake-rhubarb PATH]
+      [--shards N] [--only cases,journeys,faults] [--journey SCRIPT ...] [--keep]
   mcp_release_journeys.py --list
 
 The archive is the one mcp_release_package.py made. It is unpacked the way a person does, into a
@@ -14,7 +14,11 @@ sets the environment). Three phases write into the output folder:
   cases     the acceptance cases that decide the release matrix (`mcp_release_matrix.py --cases`):
             the first case of each tool that needs no test option, and the journeys' case
             carriers. They run twice, through the raw worker and through the MCP SDK client
-            against the staged installed adapter (mcp_release_stage.py), in shards.
+            against the staged installed adapter (mcp_release_stage.py), in shards. The test-only
+            programs some cases copy (mcp_fake_rhubarb, mcp_ffprobe_fixture) are not in the
+            archive and there is no build tree above the unpacked application, so the run names
+            the build's `mcp-fixtures` folder (`--fixtures`; the folder of `--fake-rhubarb`
+            when that is given alone).
   journeys  each journey script that carries a release journey (mcp_release_journey_registry.py
             SCRIPTS), in both client modes; `--installed` leaves out the steps that need a test
             option, which the shipped worker refuses.
@@ -95,16 +99,23 @@ def read_identity(executable: Path, work: Path, media_tools: Path) -> dict[str, 
 
 
 def run_mode_cases(
-    names: list[str], executable: Path, media_tools: Path, output: Path, shards: int
+    names: list[str],
+    executable: Path,
+    output: Path,
+    shards: int,
+    *,
+    media_tools: Path,
+    fixtures: Path,
 ) -> dict[str, Any]:
     """Run the named acceptance tests in shards against one executable and read their results.
 
     Args:
         names: The test method names.
         executable: The installed editor, or the staged SDK client.
-        media_tools: The directory of ffmpeg and ffprobe.
         output: A new folder for the shards.
         shards: How many shards run at once.
+        media_tools: The directory of ffmpeg and ffprobe.
+        fixtures: The folder of the test-only programs (mcp_fake_rhubarb, mcp_ffprobe_fixture).
     """
     command = [
         sys.executable,
@@ -113,6 +124,8 @@ def run_mode_cases(
         str(executable),
         "--media-tools",
         str(media_tools),
+        "--fixtures",
+        str(fixtures),
     ]
     output.mkdir(parents=True)
     mcp_shards.run(names, shards, output, command)
@@ -126,9 +139,9 @@ def run_cases(
     shards: int,
 ) -> dict[str, Any]:
     """Run the deciding cases in both client modes."""
-    media = context["media_tools"]
+    inputs = {"media_tools": context["media_tools"], "fixtures": context["fixtures"]}
     cases = {
-        "worker": run_mode_cases(names, context["executable"], media, output / "worker", shards)
+        "worker": run_mode_cases(names, context["executable"], output / "worker", shards, **inputs)
     }
     if not SDK_SUPPORTED:
         cases["sdk"] = stage.case_record({})
@@ -139,7 +152,7 @@ def run_cases(
     folders = [str(context["node"].parent), *filter(None, [saved.get("PATH")])]
     os.environ["PATH"] = os.pathsep.join(folders)
     try:
-        cases["sdk"] = run_mode_cases(names, client, media, output / "sdk", shards)
+        cases["sdk"] = run_mode_cases(names, client, output / "sdk", shards, **inputs)
     finally:
         os.environ.clear()
         os.environ.update(saved)
@@ -211,6 +224,7 @@ def start_context(arguments: argparse.Namespace, work: Path) -> dict[str, Any]:
         "node": node_program(app),
         "media_tools": arguments.media_tools,
         "fake_rhubarb": arguments.fake_rhubarb,
+        "fixtures": arguments.fixtures,
         "release": read_release(app),
     }
     if SDK_SUPPORTED and {"cases", "journeys"} & set(arguments.only):
@@ -313,6 +327,9 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--media-tools", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--adapter-source", type=Path, default=DEFAULT_ADAPTER_SOURCE)
+    parser.add_argument(
+        "--fixtures", type=Path, help="the build's mcp-fixtures folder, which the cases need"
+    )
     parser.add_argument("--fake-rhubarb", type=Path)
     parser.add_argument("--shards", type=int, default=4)
     parser.add_argument("--only", default=",".join(PHASES))
@@ -333,6 +350,12 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         parser.error(f"--journey takes {', '.join(known)}")
     for name in ("archive", "media_tools", "adapter_source"):
         setattr(arguments, name, getattr(arguments, name).resolve(strict=True))
+    if arguments.fixtures is None and arguments.fake_rhubarb is not None:
+        arguments.fixtures = arguments.fake_rhubarb.parent
+    if "cases" in arguments.only and arguments.fixtures is None:
+        parser.error("the cases need --fixtures (the build's mcp-fixtures folder)")
+    if arguments.fixtures is not None:
+        arguments.fixtures = arguments.fixtures.resolve(strict=True)
     return arguments
 
 
