@@ -311,8 +311,12 @@ void testSceneCheck(Console &console) {
          "len([i for i in cs.check(unusedStyles=True) "
          "if i['kind'] == 'missingDrawing'])",
          "0\n");
-  // the stuff folder of the test has no default palettes
-  expect(console, "print(cs.newLevel('Vector', 'V').palette)", "None\n");
+  // the stuff folder of the test has no palette files: a new vector level
+  // has the two fallback styles, none and black, and no drawing uses them
+  expect(console, "print(cs.newLevel('Vector', 'V').palette)",
+         "{'name': 'V', 'styles': ["
+         "{'id': 0, 'name': 'color_0', 'color': '#00ffffff', 'page': 0, 'used': False}, "
+         "{'id': 1, 'name': 'color_1', 'color': '#ff000000', 'page': 0, 'used': False}]}\n");
 }
 
 void testRunFile(Console &console, const QString &dirPath) {
