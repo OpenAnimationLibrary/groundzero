@@ -641,6 +641,18 @@ void FlipConsole::showHideFrameSlider(bool isShow) {
 void showEvent(QShowEvent *);
 void hideEvent(QHideEvent *);
 
+FlipConsole::~FlipConsole() {
+  // A console deleted while shown never reaches its owner's hideEvent, which
+  // would have called setActive(false): the owner is already destroyed by
+  // then. The registries are static, so they must not keep this console.
+  m_visibleConsoles.removeAll(this);
+  if (m_currentConsole == this)
+    m_currentConsole =
+        m_visibleConsoles.empty() ? nullptr : m_visibleConsoles.last();
+}
+
+//-----------------------------------------------------------------------------
+
 void FlipConsole::makeCurrent() {
   if (m_currentConsole == this) return;
   int i = m_visibleConsoles.indexOf(this);

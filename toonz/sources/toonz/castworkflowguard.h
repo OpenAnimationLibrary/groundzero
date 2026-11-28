@@ -26,6 +26,22 @@ class CastWorkflowGuard final : public QObject {
   void invalidate() {
     if (m_invalid) return;
     m_invalid = true;  // Sticky, including hide/show and scene leave/return.
+    closeWindows();
+  }
+
+  // destroyed() is emitted from inside the owner's destructor, after its own
+  // members are gone and before its children are deleted. Closing a native
+  // sheet there runs the platform event loop, which repaints that half-
+  // destroyed owner. Only the state changes now; the stack windows are closed
+  // from the event loop their exec() frames are already running.
+  void invalidateAfterOwnerDestruction() {
+    if (m_invalid) return;
+    m_invalid = true;
+    QMetaObject::invokeMethod(this, [this]() { closeWindows(); },
+                              Qt::QueuedConnection);
+  }
+
+  void closeWindows() {
     const auto windows = m_windows;
     for (const auto &window : windows) {
       if (!window) continue;
@@ -62,7 +78,8 @@ public:
         m_scene(TApp::instance()->getCurrentScene()->getScene()) {
     for (QWidget *widget = owner; widget; widget = widget->parentWidget()) {
       widget->installEventFilter(this);
-      connect(widget, &QObject::destroyed, this, [this]() { invalidate(); });
+      connect(widget, &QObject::destroyed, this,
+              [this]() { invalidateAfterOwnerDestruction(); });
     }
     connect(TApp::instance()->getCurrentScene(), &TSceneHandle::sceneSwitched,
             this, [this]() { invalidate(); });

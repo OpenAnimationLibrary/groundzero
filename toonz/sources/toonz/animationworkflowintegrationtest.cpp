@@ -393,9 +393,13 @@ void exerciseDirectoryRefresh(ToonzScene *scene, const QString &folder) {
   }
 }
 void exercisePoses(ToonzScene *scene, const QString &folder) {
+  // The scene has no columns, and a save leaves out the pose entries on the
+  // columns it drops. These entries name the camera, which every scene keeps,
+  // so the library persistence below stays what the case measures.
+  const TStageObjectId owner = TStageObjectId::CameraId(0);
   PoseLibrary first;
-  first.setBase({{TStageObjectId::ColumnId(0), "x", 3.0}});
-  first.addPose({"Turn", {{TStageObjectId::ColumnId(0), "x", 2.0}}});
+  first.setBase({{owner, "x", 3.0}});
+  first.addPose({"Turn", {{owner, "x", 2.0}}});
   const TFilePath file(QDir(folder).filePath("poses.tposes"));
   writePoses(file, first);
   require(LibraryCmd::loadPoseSet(file), "native pose import failed");
@@ -406,8 +410,8 @@ void exercisePoses(ToonzScene *scene, const QString &folder) {
   require(TUndoManager::manager()->redo(), "pose import redo missing");
 
   PoseLibrary replacement;
-  replacement.setBase({{TStageObjectId::ColumnId(0), "x", 99.0}});
-  replacement.addPose({"Turn", {{TStageObjectId::ColumnId(0), "x", 8.0}}});
+  replacement.setBase({{owner, "x", 99.0}});
+  replacement.addPose({"Turn", {{owner, "x", 8.0}}});
   writePoses(file, replacement);
   const int history = TUndoManager::manager()->getHistoryCount();
   dialogs({QObject::tr("Cancel")}, [&]() { require(!LibraryCmd::loadPoseSet(file), "cancelled pose import succeeded"); }, "pose import Cancel");
@@ -442,6 +446,7 @@ void exercisePoses(ToonzScene *scene, const QString &folder) {
   loaded.setProject(scene->getProject());
   loaded.load(sceneFile);
   require(loaded.getPoseLibrary()->getPoseCount() == 1, "pose library did not persist");
+  require(!loaded.getPoseLibrary()->getBase().empty(), "pose base did not persist");
   requireNear(loaded.getPoseLibrary()->getBase().front().m_value, 3.0, "base did not persist");
 
   // Exercise the pane's authoring controls independently of Library import.
