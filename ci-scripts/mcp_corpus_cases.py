@@ -280,8 +280,10 @@ def _emptied_levels(losses: list[dict[str, Any]]) -> frozenset[str]:
 def _without_dropped_levels(
     case: NativeAcceptance, structure: dict[str, Any], losses: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """The reading without the levels a plan drops for their repeated name: one row of that name
-    for each listed sample, the later ones, as the import keeps the first level of each name."""
+    """The reading without the levels a plan drops: for a repeated name, one row of that name for
+    each listed sample, the later ones, as the import keeps the first level of each name; for a
+    palette over the persistence profile's limits, the row of the level, which the import
+    removes altogether."""
     levels = list(structure["levels"])
     for row in losses:
         if row["kind"] != "level_not_admitted":
@@ -293,7 +295,11 @@ def _without_dropped_levels(
                 for i, level in enumerate(levels)
                 if level["level"].startswith(sample["name"] + "/")
             ]
-            case.assertGreater(len(named), 1, f"{sample['name']}: no kept level of this name")
+            over_palette = sample["detail"].startswith("palette_limit:")
+            needed = 1 if over_palette else 2
+            case.assertGreaterEqual(
+                len(named), needed, f"{sample['name']}: no level of this name to drop"
+            )
             del levels[named[-1]]
     return {**structure, "levels": levels}
 
