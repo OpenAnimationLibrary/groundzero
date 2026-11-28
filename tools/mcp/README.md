@@ -218,9 +218,15 @@ is for detached sessions only: a live attachment (`--live-session`, `--live-disc
 the trusted connector, finds the editor in a per-user private folder (the adapter never reads
 the session file) and still needs `--executable`.
 
-With no `--toolsets`, a session lists a small starter set: what a first session needs to
-create or open a scene, import artwork, expose it in cells, set the camera, key a move, render
-and save, plus the `toolsets.*` tools. The rest is one step away, under the same grants:
+With no `--toolsets`, a session lists a small starter set, in the order of a first job:
+`automation.capabilities`, `runtime.inspect` (a read that says what the worker can run, so a
+first session needs no other toolset to see it), `automation.list_documents`, `tool.describe`
+and `operation.status`; then `scene.create`, `scene.open`, `scene.summary`, `scene.settings`,
+`scene.save_copy` and `scene.discard`; `level.create`, `level.import`, `column.create`,
+`column.expose` and `column.cells`; `camera.inspect` and `camera.update`;
+`animation.channels`, `animation.keys` and `animation.set_keys`; `render.preview`,
+`render.submit`, `job.status`, `job.result` and `artifact.read`; plus the `toolsets.*` tools.
+The rest is one step away, under the same grants:
 `toolsets.list` lists every toolset, `toolsets.enable` with `core` (or `audio`, `rigging` and
 so on) lists its tools in the running session, and `tool.describe` returns any tool's full
 declaration. Claude Code reloads its tool list when the server reports the change. Codex's
