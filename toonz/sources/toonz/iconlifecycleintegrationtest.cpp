@@ -21,6 +21,8 @@
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshleveltypes.h"
 #include "toonzqt/icongenerator.h"
+#include "timagecache.h"
+#include "tlevel_io.h"
 #include "tstroke.h"
 #include "tpalette.h"
 #include "tvectorimage.h"
@@ -719,6 +721,210 @@ void sceneTransitionChecks() {
   failureDrain.complete = true;
   std::cout << "icon-lifecycle-native: canceled/accepted New and checked/unchecked Load PASS" << std::endl;
 }
+
+// An icon of a drawing the person is editing. The renderer must work on the
+// drawing as it was when the icon was requested: the editor adds strokes to
+// the live drawing on this thread while the icon worker is still drawing.
+TVectorImageP snapshotDrawing(TPalette *palette, int strokes) {
+  TVectorImageP image = new TVectorImage;
+  image->setPalette(palette);
+  for (int index = 0; index < strokes; ++index) {
+    const double x = (index % 40) * 8.0, y = (index / 40) * 8.0;
+    auto *stroke = new TStroke(std::vector<TThickPoint>{
+        TThickPoint(x, y, 2), TThickPoint(x + 4, y + 6, 2), TThickPoint(x + 8, y, 2)});
+    stroke->setStyle(1);
+    image->addStroke(stroke);
+  }
+  return image;
+}
+
+// Strokes far from the drawing: they change its bounding box, so the icon of
+// the edited drawing cannot equal the icon of the original.
+void addFarStrokes(TVectorImage *image, int count) {
+  for (int index = 0; index < count; ++index) {
+    auto *stroke = new TStroke(std::vector<TThickPoint>{
+        TThickPoint(300 + index * 3, 300, 8), TThickPoint(310 + index * 3, 340, 8),
+        TThickPoint(320 + index * 3, 300, 8)});
+    stroke->setStyle(1);
+    image->addStroke(stroke);
+  }
+}
+
+class SnapshotProbe final {
+public:
+  SnapshotProbe(IconGenerator *icons, TXshSimpleLevel *level)
+      : m_icons(icons), m_level(level) {
+    QObject::connect(icons, &IconGenerator::iconRequestFinished, &m_context,
+                     [this](quint64 token, bool generated) {
+                       m_completions[token].push_back(generated);
+                     });
+  }
+  ~SnapshotProbe() {
+    release();
+    m_icons->setTaskTestHook({});
+    // A failed check leaves its tasks running on a level that dies with the
+    // caller's scene: let them finish before that.
+    QElapsedTimer deadline;
+    deadline.start();
+    while (!m_icons->lifecycleTestTasks().empty() && deadline.elapsed() < 10000)
+      QApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 10);
+  }
+
+  // A new icon whose worker task waits, before it reads anything, until
+  // release(). The renderer was built on this thread before the wait.
+  quint64 requestParked() {
+    release();
+    m_gate = std::make_shared<TaskGate>();
+    const auto gate = m_gate;
+    m_icons->setTaskTestHook([gate](quint64 token) { gate->run(token); });
+    m_icons->remove(m_level, TFrameId(1));
+    QElapsedTimer clock;
+    clock.start();
+    const quint64 token = m_icons->requestIcon(m_level, TFrameId(1));
+    m_requestNanoseconds = clock.nsecsElapsed();
+    require(token != 0, "Native snapshot icon request was not admitted");
+    gate->arm(token);
+    waitUntil([&]() { return gate->hasEntered(); },
+              "Native snapshot icon worker did not reach its task");
+    return token;
+  }
+  void release() {
+    if (m_gate) m_gate->release();
+    m_gate.reset();
+  }
+  bool finished(quint64 token) const { return m_completions.count(token) != 0; }
+  QImage finish(quint64 token) {
+    waitUntil([&]() { return m_completions.count(token) != 0; },
+              "Native snapshot icon did not finish");
+    require(m_completions[token] == std::vector<bool>{true},
+            "Native snapshot icon was not published exactly once");
+    return m_icons->getIcon(m_level, TFrameId(1), true, true).toImage();
+  }
+  QImage render() {
+    release();
+    m_icons->setTaskTestHook({});
+    m_icons->remove(m_level, TFrameId(1));
+    const quint64 token = m_icons->requestIcon(m_level, TFrameId(1));
+    require(token != 0, "Native snapshot icon request was not admitted");
+    return finish(token);
+  }
+
+  // What the last parked request cost this thread, where its renderer is built.
+  qint64 requestNanoseconds() const { return m_requestNanoseconds; }
+
+private:
+  IconGenerator *m_icons;
+  TXshSimpleLevel *m_level;
+  qint64 m_requestNanoseconds = 0;
+  QObject m_context;
+  Completions m_completions;
+  std::shared_ptr<TaskGate> m_gate;
+};
+
+// The drawing is in the image cache, so the editor owns the image the icon
+// shows. Edits made after the request must not reach the icon.
+void cachedDrawingSnapshotCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Icon snapshot cached")->getSimpleLevel();
+  require(level, "Cannot create the native icon snapshot level");
+  level->setFrame(TFrameId(1), snapshotDrawing(level->getPalette(), 3));
+  SnapshotProbe probe(icons, level);
+  const QImage original = probe.render();
+  const quint64 token = probe.requestParked();
+  TVectorImageP live = level->getFrame(TFrameId(1), true);
+  require(live && live->getStrokeCount() == 3, "The snapshot level lost its drawing");
+  addFarStrokes(live.getPointer(), 40);
+  probe.release();
+  const QImage parked = probe.finish(token);
+  const QImage edited = probe.render();
+  require(original != edited, "Editing the drawing did not change its icon");
+  require(parked == original,
+          "An icon drew the live drawing that was edited after the request");
+  icons->remove(level, TFrameId(1));
+  std::cout << "icon-snapshot-native: cached drawing edited during its icon PASS" << std::endl;
+}
+
+// The drawing is not loaded when the icon is requested, so the worker builds
+// it from the file. A person who opens it and edits it meanwhile puts the
+// editor's image in the cache; the worker must not draw that one.
+void unloadedDrawingSnapshotCheck(IconGenerator *icons) {
+  QTemporaryDir folder;
+  require(folder.isValid(), "Cannot create the native icon snapshot folder");
+  const QString file = folder.path() + "/snapshot.pli";
+  {
+    TPaletteP palette = new TPalette;
+    TLevelWriterP writer{TFilePath(file)};
+    writer->getFrameWriter(TFrameId(1))->save(snapshotDrawing(palette.getPointer(), 3));
+  }
+  ToonzScene scene;
+  scene.setScenePath(TFilePath(folder.path() + "/scene.tnz"));
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Icon snapshot file")->getSimpleLevel();
+  require(level, "Cannot create the native icon file level");
+  level->setPath(TFilePath(file));
+  level->load();
+  SnapshotProbe probe(icons, level);
+  const QImage original = probe.render();
+  require(!TImageCache::instance()->isCached(level->getImageId(TFrameId(1))),
+          "The file's drawing was cached by its own icon");
+  const quint64 token = probe.requestParked();
+  TVectorImageP live = level->getFrame(TFrameId(1), true);
+  require(live && live->getStrokeCount() == 3, "The file's drawing did not load");
+  addFarStrokes(live.getPointer(), 40);
+  probe.release();
+  const QImage parked = probe.finish(token);
+  const QImage edited = probe.render();
+  require(original != edited, "Editing the loaded drawing did not change its icon");
+  require(parked == original,
+          "An icon drew the image the editor loaded and edited after the request");
+  icons->remove(level, TFrameId(1));
+  std::cout << "icon-snapshot-native: drawing loaded and edited during its icon PASS" << std::endl;
+}
+
+// The editor reshapes and adds strokes without pause until the icon of the
+// drawing is published. The drawing has just under a power of two strokes, so
+// the first strokes added reallocate its stroke list.
+void editUntilPublished(SnapshotProbe &probe, quint64 token, TVectorImage *drawing) {
+  for (int tick = 0; !probe.finished(token); ++tick) {
+    require(tick < 2000000, "A native snapshot icon never finished");
+    TStroke *stroke = drawing->getStroke(tick % drawing->getStrokeCount());
+    const double shift = (tick % 7) * 0.25;
+    const TThickPoint points[3] = {TThickPoint(shift, 0, 2), TThickPoint(4 + shift, 6, 2),
+                                   TThickPoint(8 + shift, 0, 2)};
+    stroke->reshape(points, 3);
+    if (tick % 8 == 0 && drawing->getStrokeCount() < 2300) addFarStrokes(drawing, 1);
+    if (tick % 64 == 63) QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+  }
+}
+
+void concurrentEditsCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Icon snapshot edits")->getSimpleLevel();
+  require(level, "Cannot create the native icon edit level");
+  SnapshotProbe probe(icons, level);
+  qint64 slowestRequest = 0;
+  for (int round = 0; round < 12; ++round) {
+    TVectorImageP drawing = snapshotDrawing(level->getPalette(), 1023);
+    level->setFrame(TFrameId(1), drawing);
+    const quint64 token = probe.requestParked();
+    slowestRequest = std::max(slowestRequest, probe.requestNanoseconds());
+    probe.release();
+    editUntilPublished(probe, token, drawing.getPointer());
+    require(probe.finish(token).width() > 0, "A concurrent icon rendered nothing");
+  }
+  icons->remove(level, TFrameId(1));
+  std::cout << "icon-snapshot-native: drawing edited until its icon renders PASS (slowest "
+            << "request of a 1023-stroke drawing " << slowestRequest / 1000 << " us)"
+            << std::endl;
+}
+
+void runIconSnapshotNativeChecks(IconGenerator *icons) {
+  cachedDrawingSnapshotCheck(icons);
+  unloadedDrawingSnapshotCheck(icons);
+  concurrentEditsCheck(icons);
+}
 }  // namespace
 
 void runIconLifecycleNativeChecks(NativeIconQuitScenario scenario) {
@@ -857,6 +1063,7 @@ void runIconLifecycleNativeChecks(NativeIconQuitScenario scenario) {
       icons->setTaskTestHook({});
     }
     std::cout << "icon-lifecycle-native: already-retired Xsheet reader PASS" << std::endl;
+    runIconSnapshotNativeChecks(icons);
     // Rendering/settings probes need the live application. No scene or worker
     // is restarted after the terminal MainWindow close below.
     runIconWorkerSettingsNativeChecks();
