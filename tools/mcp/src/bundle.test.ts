@@ -164,8 +164,13 @@ function plantedEvidence(base: string, home: string, environment: LaunchEnvironm
   return evidence;
 }
 
-async function plantLogs(environment: LaunchEnvironment, base: string): Promise<string> {
-  const directory = logDirectory(environment);
+async function plantLogs(
+  environment: LaunchEnvironment,
+  base: string,
+  evidence: Evidence,
+): Promise<string> {
+  // The adapter's logs are where the session that is bundled keeps them (its named folder).
+  const directory = logDirectory(environment, evidence.launch?.workspace);
   const log = DiagnosticLog.open(directory, baseRedactor(environment));
   log.event("session.start", { mode: "detached" });
   log.event("stderr", { source: "worker", line: `farm secret: ${FARM_SECRET} ${EMAIL}` });
@@ -191,8 +196,8 @@ async function plantLogs(environment: LaunchEnvironment, base: string): Promise<
 test("the bundle holds the bounded logs, versions, runtime and settings, and none of what was planted", async () => {
   const { base, home } = await machine();
   const environment = environmentFor(base, home);
-  const editor = await plantLogs(environment, base);
   const evidence = plantedEvidence(base, home, environment);
+  const editor = await plantLogs(environment, base, evidence);
   const bundle = join(base, "out");
   const manifest = await writeBundle(
     { directory: bundle, editorLogs: editor },
