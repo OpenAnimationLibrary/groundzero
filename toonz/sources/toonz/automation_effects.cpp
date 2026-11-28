@@ -1847,6 +1847,7 @@ const QSet<QString>& drawingTools() {
 const QSet<QString>& recipeTools() {
   static const QSet<QString> tools{"fx.create",
                                    "fx.connect",
+                                   "fx.terminal.set",
                                    "fx.parameter.set",
                                    "fx.parameter.set_key",
                                    "fx.seexpr.apply",
