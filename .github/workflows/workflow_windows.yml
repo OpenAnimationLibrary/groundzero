@@ -306,6 +306,67 @@ jobs:
       - name: Add msbuild to PATH
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
 
+      # A compiler cache for the application build. MSBuild runs the compiler named by CLToolExe
+      # in CLToolPath, so ccache is copied there as cl.exe and finds the real cl.exe through the
+      # PATH MSBuild gives the compiler. It needs one compiler call per source file
+      # (UseMultiToolTask instead of /MP) and the debug information inside the object files
+      # (/Z7: a shared PDB cannot be cached); the linked programs still get their PDB files.
+      # The key holds the toolchain (the MSVC version, the Boost and OpenCV releases) and the
+      # SeExpr source lock; ccache itself checks every source and header.
+      - name: Find the MSVC toolchain
+        id: msvc
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "No Visual Studio with the C++ x64 tools was found" }
+          $defaultVersion = Join-Path $install "VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt"
+          $version = (Get-Content -LiteralPath $defaultVersion -TotalCount 1).Trim()
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ccache-cache
+        with:
+          path: ${{ runner.temp }}\ccache
+          key: ${{ runner.os }}-ccache-msvc-${{ steps.msvc.outputs.version }}-boost-${{ env.BOOST_VERSION }}-opencv-${{ env.OPENCV_VERSION }}-${{ hashFiles('toonz/cmake/SeExpr-source.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-msvc-${{ steps.msvc.outputs.version }}-boost-${{ env.BOOST_VERSION }}-opencv-${{ env.OPENCV_VERSION }}-${{ hashFiles('toonz/cmake/SeExpr-source.json') }}-
+
+      - name: Install the compiler cache
+        id: ccache
+        shell: pwsh
+        env:
+          CCACHE_VERSION: "4.14.3"
+          CCACHE_SHA256: "c845c3d65be81954c75659145a522a793a27586bf940c5dcfe18af33fa1a67dd"
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $env:RUNNER_TEMP "ccache-tool"
+          $archive = Join-Path $root "ccache.zip"
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          $url = "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/ccache-$env:CCACHE_VERSION-windows-x86_64.zip"
+          for ($attempt = 1; ; $attempt++) {
+            try { Invoke-WebRequest -Uri $url -OutFile $archive; break }
+            catch { if ($attempt -ge 3) { throw }; Start-Sleep -Seconds (10 * $attempt) }
+          }
+          $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ($actual -ne $env:CCACHE_SHA256) {
+            throw "The ccache archive has SHA-256 $actual, not the pinned $env:CCACHE_SHA256"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $root
+          $tool = Join-Path $root "ccache-$env:CCACHE_VERSION-windows-x86_64"
+          $wrapper = Join-Path $env:RUNNER_TEMP "ccache-cl"
+          New-Item -ItemType Directory -Force -Path $wrapper | Out-Null
+          Copy-Item -LiteralPath (Join-Path $tool "ccache.exe") -Destination (Join-Path $wrapper "cl.exe")
+          $tool | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          @(
+            "CCACHE_DIR=$(Join-Path $env:RUNNER_TEMP 'ccache')",
+            "CCACHE_BASEDIR=$env:GITHUB_WORKSPACE",
+            "CCACHE_COMPILERCHECK=content",
+            "CCACHE_MAXSIZE=2G",
+            "COMPILER_CACHE_VS_GLOBALS=CLToolExe=cl.exe;CLToolPath=$wrapper;TrackFileAccess=false;UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
+          ) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       # CMake configuration step
       - name: CMake configuration
         id: seexpr_configure
@@ -322,7 +383,7 @@ jobs:
           mkdir build || exit /b 1
           cd build || exit /b 1
 
-          cmake ..\sources -G "%MSVCVERSION%" -Ax64 -DQT_PATH="%QT_PATH%" -DBOOST_ROOT="%BOOST_ROOT%" -DOpenCV_DIR="%OpenCV_DIR%" -DWITH_WINTAB=Y -DBUILD_CELFX_TESTS=ON -DBUILD_CADMIUM_TESTS=ON -DBUILD_UI_PORT_TESTS=ON -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON -DBUILD_STREAM_TESTS=ON -DBUILD_SCENEBENCH_TESTS=ON -DBUILD_FXRENDER_TESTS=ON -DBUILD_PSD_TESTS=ON -DBUILD_EXR_TESTS=ON -DBUILD_FFMPEG_TESTS=ON -DBUILD_SEEXPR_TESTS=ON -DBUILD_SEEXPR_PYTHON=ON -DPython3_EXECUTABLE="%pythonLocation%\python.exe" > cmake-config.log 2>&1
+          cmake ..\sources -G "%MSVCVERSION%" -Ax64 -DQT_PATH="%QT_PATH%" -DBOOST_ROOT="%BOOST_ROOT%" -DOpenCV_DIR="%OpenCV_DIR%" -DWITH_WINTAB=Y -DBUILD_CELFX_TESTS=ON -DBUILD_CADMIUM_TESTS=ON -DBUILD_UI_PORT_TESTS=ON -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON -DBUILD_STREAM_TESTS=ON -DBUILD_SCENEBENCH_TESTS=ON -DBUILD_FXRENDER_TESTS=ON -DBUILD_PSD_TESTS=ON -DBUILD_EXR_TESTS=ON -DBUILD_FFMPEG_TESTS=ON -DBUILD_SEEXPR_TESTS=ON -DBUILD_SEEXPR_PYTHON=ON -DPython3_EXECUTABLE="%pythonLocation%\python.exe" -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded "-DCMAKE_VS_GLOBALS=%COMPILER_CACHE_VS_GLOBALS%" > cmake-config.log 2>&1
           set "CONFIGURE_EXIT=%ERRORLEVEL%"
           type cmake-config.log
           exit /b %CONFIGURE_EXIT%
@@ -392,6 +453,22 @@ jobs:
           msbuild /p:Configuration=RelWithDebInfo /m /verbosity:minimal "/flp:logfile=msbuild-errors.log;verbosity=minimal" ALL_BUILD.vcxproj
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
+
+      # Keep the compiled objects when a later test fails, and show what the cache did.
+      - name: Report compiler cache statistics
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $statistics = ccache --show-stats --verbose | Out-String
+          Write-Host $statistics
+          "### Compiler cache`n`n```````n$statistics`n```````n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\ccache
+          key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
 
       - name: Test native MCP path authority
         if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
