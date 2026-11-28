@@ -10,14 +10,20 @@
 #include <tools/fullcoloreraserbuilder.h>
 #include <tools/toolutils.h>
 #include <tools/toonzrastereraserbuilder.h>
+#include <tools/vectoreraserbuilder.h>
 
 #include "toonz/ttileset.h"
+#include "tpalette.h"
+#include "tstroke.h"
+#include "tvectorimage.h"
 
 #include <QGuiApplication>
 
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -212,6 +218,68 @@ void fullColorGestureKeepsTheOptionsOfItsPress() {
   delete gesture.tiles();
 }
 
+// The strokes an erase replaced and the pieces it left, as the tool keeps
+// them for its undo.
+class Recorder final : public VectorEraser::Record {
+public:
+  std::vector<int> removed, left;
+  void oldStroke(int index, VIStroke *) override { removed.push_back(index); }
+  void newStroke(int index, VIStroke *) override { left.push_back(index); }
+};
+
+// The vector Eraser cuts a stroke with TVectorImage::splitStroke, which read
+// the slot removeStroke had freed (W8-46) and ended the process. A disc over
+// the middle of an open stroke leaves its two ends, a disc over the side of
+// a closed one leaves one open stroke around the rest.
+void vectorEraserCutsAStroke() {
+  // The eraser looks at the bounding box of the drawing, which needs a palette
+  const TPaletteP palette = new TPalette;
+  TVectorImageP image     = new TVectorImage;
+  image->setPalette(palette.getPointer());
+  auto *line = new TStroke(
+      std::vector<TThickPoint>{{-50, 0, 1}, {0, 0, 1}, {50, 0, 1}});
+  line->setStyle(1);
+  image->addStroke(line);
+  VectorEraser::Gesture gesture;
+  Recorder record;
+  QString problem;
+  gesture.start(image, TPointD(0, 0), 1);
+  require(gesture.erase(image, TPointD(0, 0), 10, 1, {}, record, problem) ==
+              VectorEraser::Gesture::Erased,
+          "the eraser did not apply its first sample: " +
+              problem.toStdString());
+  gesture.finish(image, record);
+  require(image->getStrokeCount() == 2,
+          "a disc over the middle of a stroke did not leave two pieces");
+  for (UINT index = 0; index < 2; ++index)
+    require(std::abs(image->getStroke(index)->getLength() - 40) < 0.5,
+            "a piece the eraser left has the wrong length");
+  require(record.removed == std::vector<int>{0} &&
+              record.left == std::vector<int>{0, 1},
+          "the eraser did not report the stroke it replaced and its pieces");
+
+  TVectorImageP loop = new TVectorImage;
+  loop->setPalette(palette.getPointer());
+  auto *square = new TStroke(std::vector<TThickPoint>{
+      {-50, -50, 1}, {0, -50, 1}, {50, -50, 1}, {50, 0, 1}, {50, 50, 1},
+      {0, 50, 1}, {-50, 50, 1}, {-50, 0, 1}, {-50, -50, 1}});
+  square->setSelfLoop(true);
+  square->setStyle(1);
+  loop->addStroke(square);
+  VectorEraser::Gesture second;
+  Recorder again;
+  second.start(loop, TPointD(0, 50), 1);
+  require(second.erase(loop, TPointD(0, 50), 10, 1, {}, again, problem) ==
+              VectorEraser::Gesture::Erased,
+          "the eraser did not apply a sample on a closed stroke: " +
+              problem.toStdString());
+  second.finish(loop, again);
+  require(loop->getStrokeCount() == 1 && !loop->getStroke(0)->isSelfLoop(),
+          "a disc over the side of a closed stroke did not open it");
+  require(std::abs(loop->getStroke(0)->getLength() - 380) < 1,
+          "the open stroke around the rest of a closed one has the wrong length");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -225,6 +293,7 @@ int main(int argc, char **argv) {
     fullColorGestureEndsOnce();
     fullColorPressDropsAnAbandonedGesture();
     fullColorGestureKeepsTheOptionsOfItsPress();
+    vectorEraserCutsAStroke();
   } catch (const std::exception &failure) {
     std::cerr << "FAIL: " << failure.what() << std::endl;
     return 1;
