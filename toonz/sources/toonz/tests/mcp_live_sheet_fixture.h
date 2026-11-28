@@ -129,6 +129,13 @@ void faultedEditIsOneUndoableEntry(Session& session, const QString& domain,
 // `fields` and `tool` are as for faultedEditIsOneUndoableEntry.
 void faultedEditIsRestored(Session& session, const QString& domain,
                            const QString& tool, const QJsonObject& fields);
+// The same with `fields` built for each attempt. An edit that makes and then
+// takes back a column, camera or other member moves the scene's membership,
+// which retires every handle the session issued (R-S4), so a retry must name
+// its targets by the handles issued after the restore.
+void faultedEditIsRestored(Session& session, const QString& domain,
+                           const QString& tool,
+                           const std::function<QJsonObject()>& fields);
 
 // A gesture the person holds in the editor's own widgets. press() opens the
 // widget on the current scene, presses on what shows `fx` and returns the

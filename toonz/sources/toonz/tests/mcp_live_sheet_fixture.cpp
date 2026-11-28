@@ -360,13 +360,19 @@ void faultedEditIsOneUndoableEntry(Session& session, const QString& domain,
 
 void faultedEditIsRestored(Session& session, const QString& domain,
                            const QString& tool, const QJsonObject& fields) {
+  faultedEditIsRestored(session, domain, tool, [&fields]() { return fields; });
+}
+
+void faultedEditIsRestored(Session& session, const QString& domain,
+                           const QString& tool,
+                           const std::function<QJsonObject()>& fields) {
   const auto check = [&](bool condition, const char* message) {
     require(condition,
             (domain + " " + tool + ": " + message).toUtf8().constData());
   };
   const QString before     = savedDigest();
   const History at         = history();
-  const QJsonObject params = session.params(fields);
+  const QJsonObject params = session.params(fields());
   Live::resetMutationStarted(session.state());
   Live::setLiveCommitFault(domain, Live::LiveFaultStage::BeforeEntry);
   QString code;
@@ -386,7 +392,7 @@ void faultedEditIsRestored(Session& session, const QString& domain,
   check(savedDigest() == before,
         "A failure before the entry left the change in the scene");
   check(history() == at, "A restored edit moved the history");
-  session.write("live." + tool, fields);
+  session.write("live." + tool, fields());
   check(history().index == at.index + 1 && history().count == at.index + 1 &&
             savedDigest() != before,
         "The edit did not add one entry once the fault was gone");

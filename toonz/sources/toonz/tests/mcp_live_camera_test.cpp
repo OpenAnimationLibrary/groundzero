@@ -646,8 +646,9 @@ void faultedCreateAndDuplicateAreRestored() {
       if (probe.edit.tool == tool) found = index;
     }
     Fixture fixture(found);
-    LiveSheetTest::faultedEditIsRestored(fixture.session, "camera", tool,
-                                         fixture.edit.live);
+    LiveSheetTest::faultedEditIsRestored(
+        fixture.session, "camera", tool,
+        [&]() { return cases(fixture.session).at(found).live; });
   }
 }
 
