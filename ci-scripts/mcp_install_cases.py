@@ -1062,6 +1062,25 @@ def require_user_state_kept(person: Person, kept: dict[str, str]) -> None:
     require(not changed, f"user files changed or lost: {changed}")
 
 
+WORKSPACE_FILE = "scenes/mine.tnz"
+
+
+def worker_owned(relative: str) -> bool:
+    """Whether a workspace path belongs to the workers, not to the person.
+
+    A worker's private runtime folder (runtime_*) and a finished render job (renders/job_*) keep
+    a claim marker nobody holds once their worker ended, and the next worker to start, of
+    whatever version, removes them. The journal folder (.groundzero) is the workers' bookkeeping.
+
+    Args:
+        relative: The path below the workspace.
+    """
+    parts = relative.split("/")
+    if parts[0] == ".groundzero" or parts[0].startswith("runtime_"):
+        return True
+    return parts[0] == "renders" and len(parts) > 2 and parts[1].startswith("job_")
+
+
 def case_update_then_downgrade(context: Context) -> dict[str, Any]:
     """Install N, make user state, install N+1 over it, then N again."""
     next_archive = stamp_next_release(context.archive, context.work / "next-release")
@@ -1074,6 +1093,12 @@ def case_update_then_downgrade(context: Context) -> dict[str, Any]:
     workspace = user_root(person.home) / "mcp-workspace"
     workspace_files = files_below(workspace)
     require(workspace_files, "doctor left no workspace")
+    scratch = [p for p in workspace_files if worker_owned(p)]
+    require(scratch, "doctor left nothing of a worker's own in the workspace")
+    own = [p for p in workspace_files if not worker_owned(p)]
+    (workspace / WORKSPACE_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (workspace / WORKSPACE_FILE).write_text("my workspace scene\n", encoding="utf-8")
+    mine = sha256_file(workspace / WORKSPACE_FILE)
     first_colors = (person.stuff / UPDATED).read_text(encoding="utf-8")
 
     app = install(next_archive, person.parent)
@@ -1086,6 +1111,7 @@ def case_update_then_downgrade(context: Context) -> dict[str, Any]:
     state = json.loads((person.stuff / STATE_FILE).read_text(encoding="utf-8"))
     require(state["template_id"] == installed_template_id(app), "the record is not the new id")
     require_doctor_passes(run_doctor(app, person.home))
+    swept_at_update = [p for p in scratch if not (workspace / p).exists()]
 
     app = install(context.archive, person.parent)
     run_editor(app, person.home, seconds, context.work / "update-3.log")
@@ -1094,10 +1120,19 @@ def case_update_then_downgrade(context: Context) -> dict[str, Any]:
     require(not (person.stuff / ADDED).exists(), "a file only the newer template had stayed")
     require((person.stuff / RETIRED).is_file(), "a template file was not restored on downgrade")
     require_doctor_passes(run_doctor(app, person.home))
-    lost = [p for p in workspace_files if not (workspace / p).exists()]
-    require(not lost, f"workspace files lost by the downgrade: {lost[:10]}")
+    lost = [p for p in own if not (workspace / p).exists()]
+    require(not lost, f"workspace files no worker owns were lost by the downgrade: {lost[:10]}")
+    require(
+        (workspace / WORKSPACE_FILE).is_file() and sha256_file(workspace / WORKSPACE_FILE) == mine,
+        f"{WORKSPACE_FILE} in the workspace changed or was lost",
+    )
     remove(person.parent.parent)
-    return {"user_files_kept": sorted(kept), "workspace_files": len(workspace_files)}
+    return {
+        "user_files_kept": sorted(kept),
+        "workspace_files_kept": sorted([*own, WORKSPACE_FILE]),
+        "worker_files": len(scratch),
+        "worker_files_removed_by_the_update": len(swept_at_update),
+    }
 
 
 def stamped(app: Path, **changes: Any) -> dict[str, Any]:
