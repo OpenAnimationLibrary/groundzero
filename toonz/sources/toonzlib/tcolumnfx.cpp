@@ -1489,7 +1489,7 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
         ras = appRas;
       }
 
-      if (TXshSimpleLevel::m_fillFullColorRaster) {
+      if (TXshSimpleLevel::m_fillFullColorRaster.load()) {
         TRasterP appRas(ras->clone());
         FullColorAreaFiller filler(appRas);
         TPaletteP palette = new TPalette();

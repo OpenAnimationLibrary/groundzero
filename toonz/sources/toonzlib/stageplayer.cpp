@@ -20,15 +20,6 @@ using namespace Stage;
 //    Stage::Player  implementation
 //*****************************************************************************************
 
-double Player::m_onionSkinFrontSize   = 0;
-double Player::m_onionSkinBackSize    = 0;
-double Player::m_firstFrontOnionSkin  = 0;
-double Player::m_firstBackOnionSkin   = 0;
-double Player::m_lastBackVisibleSkin  = 0;
-bool Player::m_isShiftAndTraceEnabled = false;
-
-//-----------------------------------------------------------------------------
-
 Stage::Player::Player()
     : m_placement()
     , m_dpiAff()
@@ -67,7 +58,7 @@ TImageP Stage::Player::image() const {
   }  // use cameraDpi to rasterize vector
         
 
-  if (TXshSimpleLevel::m_fillFullColorRaster &&
+  if (TXshSimpleLevel::m_fillFullColorRaster.load() &&
       (slType == OVL_XSHLEVEL || slType == TZI_XSHLEVEL))
     id = id + "_filled";
 

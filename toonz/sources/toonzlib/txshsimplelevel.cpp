@@ -177,7 +177,7 @@ void getIndexesRangefromFids(TXshSimpleLevel* level,
 //******************************************************************************************
 
 bool TXshSimpleLevel::m_rasterizePli        = false;
-bool TXshSimpleLevel::m_fillFullColorRaster = false;
+std::atomic<bool> TXshSimpleLevel::m_fillFullColorRaster{false};
 
 //-----------------------------------------------------------------------------
 

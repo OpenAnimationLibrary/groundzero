@@ -16,7 +16,9 @@
 #include "toonz/toonzscene.h"
 #include "toonz/tproject.h"
 #include "toonz/tscenehandle.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/txshcell.h"
+#include "toonz/txshchildlevel.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshleveltypes.h"
@@ -56,12 +58,14 @@
 #include <exception>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <stdexcept>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -1123,6 +1127,12 @@ void unloadedSceneSnapshotCheck(IconGenerator *icons) {
             << std::endl;
 }
 
+// The viewer clears this switch while it draws, and the icon worker reads it in
+// the render of a full color raster drawing.
+static_assert(std::is_same<decltype(TXshSimpleLevel::m_fillFullColorRaster),
+                           std::atomic<bool>>::value,
+              "The switch the viewer and the icon worker share must be atomic");
+
 // The worker's render must not change what the editor reads: the image cache
 // stays on, and the viewer's "Visualize Vector As Raster" stays as it is set.
 void sceneRenderKeepsGlobalSettingsCheck(IconGenerator *icons) {
@@ -1163,6 +1173,270 @@ void sceneRenderKeepsGlobalSettingsCheck(IconGenerator *icons) {
             << std::endl;
 }
 
+// The icon of a frame of a sub-xsheet, which the worker renders at that frame's
+// row. Waits for the icon of the id the generator keeps for it.
+QImage subXsheetIcon(IconGenerator *icons, TXshChildLevel *child, int frame) {
+  icons->remove(child, TFrameId(frame));
+  icons->getIcon(child, TFrameId(frame), false);
+  QPixmap icon;
+  waitUntil(
+      [&]() {
+        icon = icons->getIcon(child, TFrameId(frame), false, true);
+        return !icon.isNull();
+      },
+      "Native sub-xsheet icon did not finish");
+  return icon.toImage();
+}
+
+QImage xsheetRowIcon(IconGenerator *icons, TXsheet *xsheet, int row) {
+  icons->removeXsheetFrameIcons(xsheet);
+  icons->getXsheetFrameIcon(xsheet, row, TDimension(80, 60), false);
+  QPixmap icon;
+  waitUntil(
+      [&]() {
+        icon = icons->getXsheetFrameIcon(xsheet, row, TDimension(80, 60), true);
+        return !icon.isNull();
+      },
+      "Native xsheet row icon did not finish");
+  return icon.toImage();
+}
+
+// Frame n of a sub-xsheet shows row n - 1 of its xsheet, not always the first.
+void subXsheetFrameIconCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshChildLevel *child =
+      scene.createNewLevel(CHILD_XSHLEVEL, L"Icon sub-xsheet")->getChildLevel();
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Sub-xsheet icon drawings")->getSimpleLevel();
+  require(child && level, "Cannot create the native sub-xsheet icon levels");
+  TXsheet *inner = child->getXsheet();
+  TCamera *camera = inner->getStageObjectTree()->getCurrentCamera();
+  camera->setRes(TDimension(80, 60));
+  camera->setSize(TDimensionD(2.0, 1.5));
+  level->setFrame(TFrameId(1), snapshotDrawing(level->getPalette(), 3));
+  TVectorImageP second = snapshotDrawing(level->getPalette(), 3);
+  addViewStrokes(second.getPointer(), 4);
+  level->setFrame(TFrameId(2), second);
+  require(inner->setCell(0, 0, TXshCell(level, TFrameId(1))) &&
+              inner->setCell(1, 0, TXshCell(level, TFrameId(2))),
+          "Cannot expose the native sub-xsheet icon drawings");
+
+  const QImage firstRow = xsheetRowIcon(icons, inner, 0);
+  const QImage secondRow = xsheetRowIcon(icons, inner, 1);
+  require(firstRow != secondRow, "The two rows of the sub-xsheet draw the same icon");
+  const QImage firstFrame = subXsheetIcon(icons, child, 1);
+  const QImage secondFrame = subXsheetIcon(icons, child, 2);
+  require(firstFrame != secondFrame, "Two frames of a sub-xsheet have the same icon");
+  require(firstFrame == firstRow, "Frame 1 of a sub-xsheet did not show its first row");
+  require(secondFrame == secondRow, "Frame 2 of a sub-xsheet did not show its second row");
+
+  icons->remove(child, TFrameId(1));
+  icons->remove(child, TFrameId(2));
+  icons->removeXsheetFrameIcons(inner);
+  waitUntil([&]() { return icons->lifecycleTestTasks().empty(); },
+            "Native sub-xsheet icon tasks did not finish");
+  std::cout << "icon-snapshot-native: sub-xsheet frame icons show their row PASS" << std::endl;
+}
+
+bool sameExtent(const Stage::OnionSkinExtent &a, const Stage::OnionSkinExtent &b) {
+  return a.m_frontSize == b.m_frontSize && a.m_backSize == b.m_backSize &&
+         a.m_firstFront == b.m_firstFront && a.m_firstBack == b.m_firstBack &&
+         a.m_lastBackVisible == b.m_lastBackVisible &&
+         a.m_shiftAndTrace == b.m_shiftAndTrace;
+}
+
+bool hasOnionSkins(const Stage::OnionSkinExtent &extent) {
+  return extent.m_frontSize != 0 || extent.m_backSize != 0;
+}
+
+// The onion skins that a visit finds are kept by the visitor of that visit.
+// The visits that the icon worker makes for a scene frame, and any other on
+// another thread, leave the ones another visitor holds as they were.
+void visitorKeepsOnionSkinExtentCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Onion skin extent")->getSimpleLevel();
+  require(level, "Cannot create the native onion skin level");
+  for (int frame = 1; frame <= 4; ++frame) {
+    level->setFrame(TFrameId(frame), snapshotDrawing(level->getPalette(), frame));
+    require(scene.getXsheet()->setCell(frame - 1, 0, TXshCell(level, TFrameId(frame))),
+            "Cannot expose the native onion skin drawing");
+  }
+  scene.getCurrentCamera()->setRes(TDimension(80, 60));
+  scene.getCurrentCamera()->setSize(TDimensionD(2.0, 1.5));
+
+  OnionSkinMask ghosts, tracing;
+  ghosts.enable(true);
+  ghosts.setMos(-1, true);
+  ghosts.setMos(1, true);
+  ghosts.setMos(2, true);
+  tracing.setShiftTraceStatus(OnionSkinMask::ENABLED);
+
+  const ImagePainter::VisualSettings settings;
+  auto visit = [&](RecordingVisitor &visitor, const OnionSkinMask &mask) {
+    Stage::VisitArgs args;
+    args.m_scene = &scene;
+    args.m_xsh   = scene.getXsheet();
+    args.m_row   = 1;
+    args.m_col   = 0;
+    args.m_osm   = &mask;
+    Stage::visit(visitor, args);
+  };
+  RecordingVisitor onionSkin(settings), shiftAndTrace(settings);
+  visit(onionSkin, ghosts);
+  visit(shiftAndTrace, tracing);
+  const Stage::OnionSkinExtent shown = onionSkin.m_onionSkin;
+  require(hasOnionSkins(shown) && !shown.m_shiftAndTrace,
+          "A visit with onion skin found none");
+  require(shiftAndTrace.m_onionSkin.m_shiftAndTrace,
+          "A visit with Shift and Trace did not find it enabled");
+
+  Stage::OnionSkinExtent plain;
+  std::exception_ptr failure;
+  std::thread worker([&]() {
+    try {
+      RecordingVisitor visitor(settings);
+      visit(visitor, OnionSkinMask());
+      plain = visitor.m_onionSkin;
+    } catch (...) {
+      failure = std::current_exception();
+    }
+  });
+  worker.join();
+  if (failure) std::rethrow_exception(failure);
+  SceneIconProbe probe(icons, scene.getXsheet());
+  probe.render();
+  icons->removeXsheetFrameIcons(scene.getXsheet());
+
+  require(!hasOnionSkins(plain) && !plain.m_shiftAndTrace,
+          "A visit without onion skin found some from another visit");
+  require(sameExtent(onionSkin.m_onionSkin, shown),
+          "Visits on another thread changed the onion skins of a visitor");
+  require(shiftAndTrace.m_onionSkin.m_shiftAndTrace && !onionSkin.m_onionSkin.m_shiftAndTrace,
+          "Visits on another thread changed Shift and Trace of a visitor");
+  std::cout << "icon-snapshot-native: onion skins of a visit stay with its visitor PASS"
+            << std::endl;
+}
+
+// The film strip icon and the small icon of a frame, both made
+void makeBothIcons(IconGenerator *icons, TXshSimpleLevel *level) {
+  icons->remove(level, TFrameId(1));
+  icons->getIcon(level, TFrameId(1), true);
+  icons->getIcon(level, TFrameId(1), false);
+  waitUntil(
+      [&]() {
+        return !icons->getIcon(level, TFrameId(1), true, true).isNull() &&
+               !icons->getIcon(level, TFrameId(1), false, true).isNull();
+      },
+      "Native film strip and small icons did not finish");
+}
+
+// Asks for the icons of the frame again, with the first worker task parked
+// until the caller releases it. Returns how long the request took this thread.
+class InvalidateProbe final {
+public:
+  InvalidateProbe(IconGenerator *icons, TXshSimpleLevel *level)
+      : m_icons(icons), m_level(level), m_gate(std::make_shared<TaskGate>()) {
+    const auto gate = m_gate;
+    gate->arm(0);
+    icons->setTaskTestHook([gate](quint64 token) { gate->run(token); });
+  }
+  ~InvalidateProbe() {
+    m_gate->release();
+    m_icons->setTaskTestHook({});
+    QElapsedTimer deadline;
+    deadline.start();
+    while (!m_icons->lifecycleTestTasks().empty() && deadline.elapsed() < 10000)
+      QApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 10);
+  }
+
+  qint64 invalidate(bool onlyFilmStrip) {
+    QElapsedTimer clock;
+    clock.start();
+    m_icons->invalidate(m_level, TFrameId(1), onlyFilmStrip);
+    const qint64 nanoseconds = clock.nsecsElapsed();
+    waitUntil([&]() { return m_gate->hasEntered(); },
+              "Native invalidated icon worker did not reach its task");
+    return nanoseconds;
+  }
+  void finish() {
+    m_gate->release();
+    waitUntil([&]() { return m_icons->lifecycleTestTasks().empty(); },
+              "Native invalidated icons did not finish");
+  }
+
+private:
+  IconGenerator *m_icons;
+  TXshSimpleLevel *m_level;
+  std::shared_ptr<TaskGate> m_gate;
+};
+
+QImage iconOf(IconGenerator *icons, TXshSimpleLevel *level, bool filmStrip) {
+  return icons->getIcon(level, TFrameId(1), filmStrip, true).toImage();
+}
+
+// A drawing that has icons in the film strip and in the small size has both
+// asked for again when it changes. They draw one copy of the drawing, made when
+// they are asked for: an edit after that reaches neither.
+void invalidateSharedCopyCheck(IconGenerator *icons, const DrawingKind &kind) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(kind.levelType, kind.levelName)->getSimpleLevel();
+  require(level, "Cannot create the native invalidated icon level");
+  level->setFrame(TFrameId(1), kind.drawing(level->getPalette()));
+  makeBothIcons(icons, level);
+  const QImage strip = iconOf(icons, level, true), small = iconOf(icons, level, false);
+
+  {
+    InvalidateProbe probe(icons, level);
+    probe.invalidate(false);
+    TImageP live = level->getFrame(TFrameId(1), true);
+    require(live && kind.shapes(live.getPointer()) == 3,
+            "The invalidated icon level lost its drawing");
+    kind.addFarShapes(live.getPointer());
+    probe.finish();
+  }
+  require(iconOf(icons, level, true) == strip,
+          "The film strip icon drew the drawing edited after it was asked for again");
+  require(iconOf(icons, level, false) == small,
+          "The small icon drew the drawing edited after it was asked for again");
+
+  {
+    InvalidateProbe probe(icons, level);
+    probe.invalidate(false);
+    probe.finish();
+  }
+  require(iconOf(icons, level, true) != strip && iconOf(icons, level, false) != small,
+          "Asking for the icons again did not show the edited drawing");
+  icons->remove(level, TFrameId(1));
+  std::cout << "icon-snapshot-native: " << kind.label
+            << " icons asked for again draw one copy PASS" << std::endl;
+}
+
+// What the copy costs the GUI thread: a changed drawing with both icons has its
+// icons asked for again, which copies it for the renderers. Reports the best of
+// five requests for the film strip icon alone and for both icons.
+void invalidateCostReport(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Icon invalidate cost")->getSimpleLevel();
+  require(level, "Cannot create the native invalidate cost level");
+  level->setFrame(TFrameId(1), snapshotDrawing(level->getPalette(), 1023));
+  makeBothIcons(icons, level);
+  qint64 filmStripOnly = std::numeric_limits<qint64>::max(), both = filmStripOnly;
+  for (int round = 0; round < 5; ++round)
+    for (const bool onlyFilmStrip : {true, false}) {
+      InvalidateProbe probe(icons, level);
+      qint64 &best = onlyFilmStrip ? filmStripOnly : both;
+      best = std::min(best, probe.invalidate(onlyFilmStrip));
+      probe.finish();
+    }
+  icons->remove(level, TFrameId(1));
+  std::cout << "icon-snapshot-native: asking for the icons of a 1023-stroke drawing again took "
+            << filmStripOnly / 1000 << " us for the film strip icon, " << both / 1000
+            << " us for both icons" << std::endl;
+}
+
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
   for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
     cachedDrawingSnapshotCheck(icons, *kind);
@@ -1173,6 +1447,11 @@ void runIconSnapshotNativeChecks(IconGenerator *icons) {
   cachedSceneSnapshotCheck(icons);
   unloadedSceneSnapshotCheck(icons);
   sceneRenderKeepsGlobalSettingsCheck(icons);
+  subXsheetFrameIconCheck(icons);
+  visitorKeepsOnionSkinExtentCheck(icons);
+  for (const DrawingKind *kind : {&vectorKind, &meshKind})
+    invalidateSharedCopyCheck(icons, *kind);
+  invalidateCostReport(icons);
 }
 }  // namespace
 
