@@ -1489,20 +1489,6 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
         ras = appRas;
       }
 
-      if (TXshSimpleLevel::m_fillFullColorRaster.load()) {
-        TRasterP appRas(ras->clone());
-        FullColorAreaFiller filler(appRas);
-        TPaletteP palette = new TPalette();
-        int styleId       = palette->getPage(0)->addStyle(TPixel32::White);
-        FillParameters params;
-        params.m_palette      = palette.getPointer();
-        params.m_styleId      = styleId;
-        params.m_minFillDepth = 0;
-        params.m_maxFillDepth = 15;
-        filler.rectFill(appRas->getBounds(), params, false);
-        ras = appRas;
-      }
-
       // The Colour Script shifts the palettes; a full-colour level has none,
       // so its pixels are shifted
       const std::vector<PaletteTransform::Shift> shifts =

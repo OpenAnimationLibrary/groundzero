@@ -3,7 +3,6 @@
 #ifndef TXSHSIMPLELEVEL_INCLUDED
 #define TXSHSIMPLELEVEL_INCLUDED
 
-#include <atomic>
 #include <memory>
 #include <set>
 #include <string>
@@ -84,8 +83,6 @@ public:
   // Static members
   static bool
       m_rasterizePli;  //!< \internal Not the proper place for this data.
-  static std::atomic<bool>
-      m_fillFullColorRaster;  //!< \internal Not the proper place for this data.
 
 public:
   // Construction/Destruction

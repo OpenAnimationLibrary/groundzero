@@ -980,8 +980,6 @@ class XsheetIconRenderer final : public IconRenderer {
   TXsheet *m_xsheet;
   int m_row;
   std::map<std::string, TImageP> m_copies;  // Its own copies of the drawings
-  // The user's setting when it was requested, not the viewer's while it draws
-  bool m_fillFullColorRaster = TXshSimpleLevel::m_fillFullColorRaster.load();
 
 public:
   XsheetIconRenderer(const std::string &id, const TDimension &iconSize,
@@ -1044,7 +1042,7 @@ TRaster32P XsheetIconRenderer::generateRaster(
   // The render caches nothing and does not rasterize the vector levels as the
   // viewer may (see the issue #2862), for this thread only
   findRegionsOfCopies(m_copies);
-  ImageIsolation isolation(m_copies, m_fillFullColorRaster);
+  ImageIsolation isolation(m_copies);
 
   // All checks are disabled
   scene->renderFrame(ras, m_row, m_xsheet, false);
@@ -1434,8 +1432,6 @@ void FileIconRenderer::runIcon() {
 class SceneIconRenderer final : public IconRenderer {
   ToonzScene *m_toonzScene;
   std::map<std::string, TImageP> m_copies;  // Its own copies of the drawings
-  // The user's setting when it was requested, not the viewer's while it draws
-  bool m_fillFullColorRaster = TXshSimpleLevel::m_fillFullColorRaster.load();
 
 public:
   SceneIconRenderer(const TDimension &iconSize, ToonzScene *scene)
@@ -1461,7 +1457,7 @@ TRaster32P SceneIconRenderer::generateIcon(const TDimension &iconSize) const {
   ras->fill(bgColor);
 
   findRegionsOfCopies(m_copies);
-  ImageIsolation isolation(m_copies, m_fillFullColorRaster);
+  ImageIsolation isolation(m_copies);
   m_toonzScene->renderFrame(ras, 0, 0, false);
 
   return ras;

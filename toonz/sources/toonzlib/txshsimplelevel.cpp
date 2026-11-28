@@ -87,7 +87,6 @@ CompatibilityStruct compatibility = {
 inline std::string rasterized(const std::string& id) {
   return id + "_rasterized";
 }
-inline std::string filled(const std::string& id) { return id + "_filled"; }
 
 //-----------------------------------------------------------------------------
 
@@ -176,8 +175,7 @@ void getIndexesRangefromFids(TXshSimpleLevel* level,
 //    TXshSimpleLevel implementation
 //******************************************************************************************
 
-bool TXshSimpleLevel::m_rasterizePli        = false;
-std::atomic<bool> TXshSimpleLevel::m_fillFullColorRaster{false};
+bool TXshSimpleLevel::m_rasterizePli = false;
 
 //-----------------------------------------------------------------------------
 
@@ -340,10 +338,6 @@ void TXshSimpleLevel::touchFrame(const TFrameId& fid) {
     std::string id = rasterized(getImageId(fid));
     ImageManager::instance()->invalidate(id);
   }
-  if (getType() & FULLCOLOR_TYPE) {
-    std::string id = filled(getImageId(fid));
-    ImageManager::instance()->invalidate(id);
-  }
 }
 
 //-----------------------------------------------------------------------------
@@ -352,10 +346,6 @@ void TXshSimpleLevel::onPaletteChanged() {
   for (const auto& fid : m_frames) {
     if (getType() == PLI_XSHLEVEL) {
       std::string id = rasterized(getImageId(fid));
-      ImageManager::instance()->invalidate(id);
-    }
-    if (getType() & FULLCOLOR_TYPE) {
-      std::string id = filled(getImageId(fid));
       ImageManager::instance()->invalidate(id);
     }
 
@@ -924,15 +914,6 @@ void TXshSimpleLevel::setFrame(const TFrameId& fid, const TImageP& img) {
         ImageManager::instance()->invalidate(imageId2);
       }
     }
-
-    if (m_type == OVL_XSHLEVEL || m_type == TZI_XSHLEVEL) {
-      const std::string& imageId2 = filled(imageId);
-      if (!ImageManager::instance()->isBound(imageId2)) {
-        ImageManager::instance()->bind(imageId2, new ImageFiller);
-      } else {
-        ImageManager::instance()->invalidate(imageId2);
-      }
-    }
   }
 }
 
@@ -969,10 +950,6 @@ void TXshSimpleLevel::eraseFrame(const TFrameId& fid) {
     im->unbind(rasterized(getImageId(fid)));
   }
 
-  if (m_type == OVL_XSHLEVEL || m_type == TZI_XSHLEVEL) {
-    im->unbind(filled(getImageId(fid)));
-  }
-
   texture_utils::invalidateTexture(this, fid);
 }
 
@@ -993,10 +970,6 @@ void TXshSimpleLevel::clearFrames() {
 
     if (m_type == PLI_XSHLEVEL) {
       im->unbind(rasterized(getImageId(fid)));
-    }
-
-    if (m_type == OVL_XSHLEVEL || m_type == TZI_XSHLEVEL) {
-      im->unbind(filled(getImageId(fid)));
     }
 
     texture_utils::invalidateTexture(this, fid);
@@ -2119,7 +2092,6 @@ void TXshSimpleLevel::rebindFrameSources() {
     for (int status : {Normal, Scanned, CleanupPreview}) {
       const std::string id = getImageId(fid, status);
       if (manager->isBound(rasterized(id))) manager->invalidate(rasterized(id));
-      if (manager->isBound(filled(id))) manager->invalidate(filled(id));
     }
     texture_utils::invalidateTexture(this, fid);
   }
@@ -2416,19 +2388,6 @@ void TXshSimpleLevel::renumber(const std::vector<TFrameId>& fids) {
     for (jt = table.begin(); jt != table.end(); ++jt, ++i) {
       const std::string& id = rasterized("^" + std::to_string(i));
       if (im->isBound(id)) im->rebind(id, rasterized(getImageId(jt->second)));
-    }
-  }
-
-  if (getType() & FULLCOLOR_TYPE) {
-    int i = 0;
-    for (jt = table.begin(); jt != table.end(); ++jt, ++i) {
-      const std::string& id = filled(getImageId(jt->first));
-      if (im->isBound(id)) im->rebind(id, filled("^" + std::to_string(i)));
-    }
-    i = 0;
-    for (jt = table.begin(); jt != table.end(); ++jt, ++i) {
-      const std::string& id = filled("^" + std::to_string(i));
-      if (im->isBound(id)) im->rebind(id, filled(getImageId(jt->second)));
     }
   }
 

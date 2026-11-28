@@ -67,7 +67,6 @@
 #include <set>
 #include <stdexcept>
 #include <thread>
-#include <type_traits>
 #include <vector>
 
 namespace {
@@ -1129,12 +1128,6 @@ void unloadedSceneSnapshotCheck(IconGenerator *icons) {
             << std::endl;
 }
 
-// The viewer clears this switch while it draws, and the icon worker reads it in
-// the render of a full color raster drawing.
-static_assert(std::is_same<decltype(TXshSimpleLevel::m_fillFullColorRaster),
-                           std::atomic<bool>>::value,
-              "The switch the viewer and the icon worker share must be atomic");
-
 // The worker's render must not change what the editor reads: the image cache
 // stays on, and the viewer's "Visualize Vector As Raster" stays as it is set.
 void sceneRenderKeepsGlobalSettingsCheck(IconGenerator *icons) {
@@ -1173,58 +1166,6 @@ void sceneRenderKeepsGlobalSettingsCheck(IconGenerator *icons) {
   icons->removeXsheetFrameIcons(scene.getXsheet());
   std::cout << "icon-snapshot-native: scene icon renders leave the global settings PASS"
             << std::endl;
-}
-
-// A closed red ring around the middle of the scene camera, on a black scene, as
-// a full color raster: with the fill on its inside is white, with it off it is
-// the black of the scene.
-void exposeFillRing(ToonzScene &scene) {
-  TXshSimpleLevel *level =
-      scene.createNewLevel(OVL_XSHLEVEL, L"Scene icon fill")->getSimpleLevel();
-  require(level, "Cannot create the native full color raster level");
-  TRaster32P raster(80, 60);
-  raster->fill(TPixel32(0, 0, 0, 0));
-  for (int y = 10; y < 50; ++y)
-    for (int x = 20; x < 60; ++x)
-      if (x < 23 || x >= 57 || y < 13 || y >= 47) raster->pixels(y)[x] = TPixel32::Red;
-  TRasterImageP image(raster);
-  image->setDpi(40, 40);
-  level->setFrame(TFrameId(1), image);
-  scene.getProperties()->setBgColor(TPixel32::Black);
-  exposeInSceneCamera(scene, level);
-}
-
-// The gray at the middle of the icon: near 0 on the black scene, near 255 when filled.
-int middleGray(const QImage &icon) {
-  return qGray(icon.pixel(icon.width() / 2, icon.height() / 2));
-}
-
-// The viewer clears the shared fill switch while it draws. A scene icon is
-// filled as the switch was when it was requested, however it is set when the
-// worker renders.
-void sceneIconFillCheck(IconGenerator *icons) {
-  ToonzScene scene;
-  exposeFillRing(scene);
-  struct RestoreFill {
-    bool value = TXshSimpleLevel::m_fillFullColorRaster.load();
-    ~RestoreFill() { TXshSimpleLevel::m_fillFullColorRaster.store(value); }
-  } restore;
-  SceneIconProbe probe(icons, scene.getXsheet());
-
-  TXshSimpleLevel::m_fillFullColorRaster.store(false);
-  require(middleGray(probe.render()) < 50,
-          "A full color raster scene icon without the fill is not the black of the scene");
-  TXshSimpleLevel::m_fillFullColorRaster.store(true);
-  require(middleGray(probe.render()) > 200,
-          "A full color raster scene icon with the fill did not fill the ring");
-
-  const quint64 token = probe.requestParked();
-  TXshSimpleLevel::m_fillFullColorRaster.store(false);
-  probe.release();
-  require(middleGray(probe.finish(token)) > 200,
-          "A scene icon requested with the fill on lost it when the viewer cleared the switch");
-  icons->removeXsheetFrameIcons(scene.getXsheet());
-  std::cout << "icon-snapshot-native: full color fill in a scene icon PASS" << std::endl;
 }
 
 // The icon of a frame of a sub-xsheet, which the worker renders at that frame's
@@ -1580,7 +1521,6 @@ void runIconSnapshotNativeChecks(IconGenerator *icons) {
   cachedSceneSnapshotCheck(icons);
   unloadedSceneSnapshotCheck(icons);
   sceneRenderKeepsGlobalSettingsCheck(icons);
-  sceneIconFillCheck(icons);
   subXsheetFrameIconCheck(icons);
   subXsheetSizedIconCheck(icons);
   subXsheetInvalidateCheck(icons);
