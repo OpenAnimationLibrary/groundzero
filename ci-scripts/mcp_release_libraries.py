@@ -3,8 +3,9 @@
 macOS: every Mach-O file the archive holds below Frameworks and PlugIns is traced to the
 Homebrew keg it was copied from (by file name and Mach-O UUID, which install-name rewriting
 keeps), and the keg's own sbom.spdx.json gives the version, licence and source it was installed
-with. Windows: every DLL is matched to a component by name (WINDOWS_PREBUILT). A file that
-neither platform can place is a problem, not a skipped file.
+with. Windows: every DLL is matched to a component by name (WINDOWS_PREBUILT), and the programs
+of the ffmpeg folder are the FFmpeg component of the pinned release. A file that neither
+platform can place is a problem, not a skipped file.
 
 Code that is compiled into the application's own libraries (the thirdparty folder) cannot be
 found by scanning, so STATIC lists it; test_mcp_release_sbom.py checks that every thirdparty
@@ -98,11 +99,18 @@ NOT_SHIPPED = {
 # LZO is GPL-2.0-or-later and is compiled into these two programs and nothing else: the
 # application starts them as separate programs (toonz/sources/common/trasterimage/tcodec.cpp).
 LZO_PROGRAMS = ("lzocompress", "lzodecompress")
-# The ffmpeg and ffprobe programs of the macOS package, in this folder of Contents/Resources. The
+# The licence of the static Windows FFmpeg build (gyan.dev "essentials": --enable-gpl and
+# --enable-version3), and where its builds are published.
+WINDOWS_FFMPEG_LICENSE = "GPL-3.0-or-later"
+WINDOWS_FFMPEG_BUILDS = "https://www.gyan.dev/ffmpeg/builds/"
+# The ffmpeg and ffprobe programs of a package, in this folder: Contents/Resources/ffmpeg on macOS,
+# ffmpeg beside OpenToonz.exe on Windows (where the programs are ffmpeg.exe and ffprobe.exe). The
 # editor starts them for movie and sound formats (its FFmpeg Path preference defaults to this
 # folder), and the MCP server's worker starts them for MP4 output.
 FFMPEG_FOLDER = "ffmpeg"
 FFMPEG_PROGRAMS = ("ffmpeg", "ffprobe")
+# The licence text of the Windows FFmpeg build, which the package keeps beside the programs.
+FFMPEG_LICENSE_FILE = "LICENSE"
 # A GPL component's source must be exact: Homebrew's record names an archive for most formulae,
 # but x264 is built from a git revision, so its record names only the repository. The archive of
 # that revision, by (formula, version): the `revision` of the formula's stable URL, from
@@ -152,6 +160,21 @@ class Scan:
     node: list[str] = field(default_factory=list)
     lzo: list[str] = field(default_factory=list)
     components: list[Component] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class FfmpegRelease:
+    """The pinned FFmpeg build the Windows package carries.
+
+    Attributes:
+        version: The FFmpeg release, such as "9.0.2".
+        archive: The file name of the build's archive.
+        sha256: The archive's SHA-256, which the workflow checks before it extracts the programs.
+    """
+
+    version: str
+    archive: str
+    sha256: str
 
 
 @dataclass(frozen=True)
@@ -920,13 +943,19 @@ def lzo_component(
 # --- Windows --------------------------------------------------------------------------------
 
 
-def windows_scan(application: Path, build_tree: Path | None, problems: Problems) -> Scan:
-    """Scan a Windows application folder: its own files, Node.js, and the DLLs it bundles.
+def windows_scan(
+    application: Path,
+    build_tree: Path | None,
+    problems: Problems,
+    ffmpeg: FfmpegRelease | None = None,
+) -> Scan:
+    """Scan a Windows application folder: its own files, Node.js, FFmpeg and the DLLs it bundles.
 
     Args:
         application: The GroundZero folder.
         build_tree: The CMake build tree.
         problems: Where every DLL that cannot be placed is recorded.
+        ffmpeg: The pinned FFmpeg build whose programs the folder holds; none when it holds none.
     """
     scan = Scan()
     matched: dict[str, list[str]] = {item.name: [] for item in WINDOWS_PREBUILT}
@@ -942,8 +971,68 @@ def windows_scan(application: Path, build_tree: Path | None, problems: Problems)
             )
     if scan.lzo and (found := lzo_component("windows", scan.lzo, build_tree, problems)):
         scan.components.append(found)
+    if found := windows_ffmpeg_component(application, ffmpeg, problems):
+        scan.components.append(found)
     scan.components.extend(static_components("windows", build_tree, problems))
     return scan
+
+
+def windows_ffmpeg_component(
+    application: Path, release: FfmpegRelease | None, problems: Problems
+) -> Component | None:
+    """Return the FFmpeg component for the programs of the ffmpeg folder, or None.
+
+    The two programs are a static build that the application starts as separate processes, so
+    the component is the programs and the licence text kept beside them, not a library.
+
+    Args:
+        application: The GroundZero folder.
+        release: The pinned build; None when the package is meant to hold no FFmpeg.
+        problems: Where programs with no release, a release with missing programs and a missing
+            licence text are recorded.
+    """
+    programs = [f"{FFMPEG_FOLDER}/{name}.exe" for name in FFMPEG_PROGRAMS]
+    held = [name for name in programs if (application / name).is_file()]
+    if release is None:
+        if held:
+            problems.add(
+                f"{held[0]}: FFmpeg programs the bill names no release for. Fix: pass the "
+                "pinned release (mcp_release_package.FFMPEG_WINDOWS)"
+            )
+        return None
+    if held != programs:
+        problems.add(f"ffmpeg {release.version}: the package holds {held}, not all of {programs}")
+        return None
+    licence = application / FFMPEG_FOLDER / FFMPEG_LICENSE_FILE
+    if not licence.is_file():
+        problems.add(f"ffmpeg {release.version}: {licence} is missing from the application")
+    return Component(
+        name="ffmpeg",
+        version=release.version,
+        license=WINDOWS_FFMPEG_LICENSE,
+        source=f"https://ffmpeg.org/releases/ffmpeg-{release.version}.tar.xz",
+        files=tuple(programs),
+        texts=load_texts([licence], application) if licence.is_file() else (),
+        notes=windows_ffmpeg_notes(release),
+    )
+
+
+def windows_ffmpeg_notes(release: FfmpegRelease) -> tuple[str, ...]:
+    """Return the paragraphs NOTICES prints for the Windows FFmpeg programs.
+
+    Args:
+        release: The pinned build.
+    """
+    return (
+        f"ffmpeg {release.version} is distributed under the {WINDOWS_FFMPEG_LICENSE}. The source "
+        "of this FFmpeg release is the archive named under Source.",
+        "The programs ffmpeg.exe and ffprobe.exe listed for this entry, in the ffmpeg folder "
+        f"beside OpenToonz.exe, come from the static Windows build {release.archive} (SHA-256 "
+        f"{release.sha256}) published at {WINDOWS_FFMPEG_BUILDS}, which is licensed as the GPL "
+        "v3 and ships the licence text reproduced below. The application starts them for movie "
+        "and sound formats, each as its own process, and does not link FFmpeg. They are used "
+        "unless a person names another FFmpeg in Preferences (FFmpeg Path).",
+    )
 
 
 def _windows_file(

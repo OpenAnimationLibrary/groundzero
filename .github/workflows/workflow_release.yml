@@ -202,6 +202,10 @@ jobs:
       BOOST_ROOT: C:\local\boost_1_87_0
       OPENCV_VERSION: "4.13.0"
       OpenCV_DIR: C:\tools\opencv\build
+      # FFmpeg the archive carries (gyan.dev essentials build, static): the release and the
+      # SHA-256 workflow_windows.yml checks, which mcp_release_package.py (FFMPEG_WINDOWS) names.
+      FFMPEG_VERSION: "9.0.2"
+      FFMPEG_SHA256: "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -313,6 +317,59 @@ jobs:
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
 
+      # The archive carries ffmpeg.exe, ffprobe.exe and the build's LICENSE in its ffmpeg folder.
+      # The pinned archive is checked against its SHA-256 whichever source it comes from, and
+      # only then are the three files extracted.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ffmpeg-cache
+        with:
+          path: ${{ runner.temp }}\ffmpeg-archive
+          key: ffmpeg-windows-${{ env.FFMPEG_SHA256 }}
+      - name: Install pinned FFmpeg for the archive
+        id: ffmpeg_install
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $name = "ffmpeg-$env:FFMPEG_VERSION-essentials_build"
+          $archiveDir = Join-Path $env:RUNNER_TEMP "ffmpeg-archive"
+          $archive = Join-Path $archiveDir "$name.7z"
+          New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
+          function Test-Archive {
+            (Test-Path -LiteralPath $archive -PathType Leaf) -and
+              ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -eq $env:FFMPEG_SHA256)
+          }
+          $sources = @(
+            "https://github.com/GyanD/codexffmpeg/releases/download/$env:FFMPEG_VERSION/$name.7z",
+            "https://www.gyan.dev/ffmpeg/builds/packages/$name.7z"
+          )
+          $failures = @()
+          foreach ($url in $sources) {
+            for ($attempt = 1; $attempt -le 3 -and !(Test-Archive); $attempt++) {
+              curl.exe -fsSL --connect-timeout 20 --max-time 120 -o $archive $url
+              $curlExit = $LASTEXITCODE
+              if (Test-Archive) { break }
+              Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+              $reason = if ($curlExit -eq 0) { "checksum mismatch" } else { "curl exit $curlExit" }
+              $failures += "$url attempt ${attempt}: $reason"
+              if ($attempt -lt 3) { Start-Sleep -Seconds (5 * $attempt) }
+            }
+          }
+          if (!(Test-Archive)) {
+            $tried = $failures -join "; "
+            Write-Output "::error title=FFmpeg dependency installation::FFmpeg $env:FFMPEG_VERSION is unavailable. The Actions cache had no verified archive (key ffmpeg-windows-$env:FFMPEG_SHA256). Downloads failed: $tried"
+            throw "FFmpeg installation failed"
+          }
+          $folder = Join-Path $env:RUNNER_TEMP "ffmpeg-package"
+          7z e $archive "-o$folder" -y "$name/bin/ffmpeg.exe" "$name/bin/ffprobe.exe" "$name/LICENSE"
+          if ($LASTEXITCODE -ne 0) { throw "Could not extract FFmpeg from the verified archive" }
+      - name: Save pinned FFmpeg archive
+        if: ${{ !cancelled() && steps.ffmpeg_install.outcome == 'success' && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\ffmpeg-archive
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
       - name: Prepare the packaging runtime
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -326,7 +383,8 @@ jobs:
           uv venv --python 3.13 "$python"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_release_package.py `
-            --build-tree toonz/build --output (Join-Path $env:RUNNER_TEMP "release")
+            --build-tree toonz/build --output (Join-Path $env:RUNNER_TEMP "release") `
+            --ffmpeg-folder (Join-Path $env:RUNNER_TEMP "ffmpeg-package")
           exit $LASTEXITCODE
 
       - name: Run the install cases on the archive

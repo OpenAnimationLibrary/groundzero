@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -24,6 +25,7 @@ MAGIC = b"\xcf\xfa\xed\xfe"
 NODE = sbom.NodeRelease("22.23.5", "node-v22.23.5-darwin-arm64.tar.gz", "ab" * 32)
 TIMESTAMP = "2026-11-27T00:00:00Z"
 GPL3_TEXT = "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\ngpl3 text\n"
+FFMPEG_BUILD = libraries.FfmpegRelease("9.0.2", "ffmpeg-9.0.2-essentials_build.7z", "ef" * 32)
 
 
 def write(path: Path, content: str | bytes = "x") -> Path:
@@ -740,7 +742,7 @@ class WindowsTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.directory.cleanup()
 
-    def generate(self) -> sbom.Documents:
+    def generate(self, ffmpeg: libraries.FfmpegRelease | None = None) -> sbom.Documents:
         node = sbom.NodeRelease("22.23.5", "node-v22.23.5-win-x64.zip", "cd" * 32)
         return sbom.generate(
             self.app,
@@ -750,7 +752,14 @@ class WindowsTests(unittest.TestCase):
             build_tree=self.build,
             lockfile=self.lockfile,
             timestamp=TIMESTAMP,
+            ffmpeg=ffmpeg,
         )
+
+    def add_ffmpeg(self, *, leave_out: str = "") -> None:
+        """The ffmpeg folder of the Windows package: the two programs and the build's LICENSE."""
+        for name in ("ffmpeg.exe", "ffprobe.exe", "LICENSE"):
+            if name != leave_out:
+                write(self.app / "ffmpeg" / name, GPL3_TEXT if name == "LICENSE" else "program")
 
     def test_every_dll_is_accounted_for_and_the_prebuilt_libraries_are_listed(self) -> None:
         documents = self.generate()
@@ -813,6 +822,71 @@ class WindowsTests(unittest.TestCase):
     def test_a_package_without_the_lzo_programs_lists_no_lzo(self) -> None:
         names = {c["name"] for c in self.generate().sbom["components"]}
         self.assertNotIn("LZO", names)
+
+    def test_ffmpeg_is_listed_with_its_programs_licence_text_and_source(self) -> None:
+        self.add_ffmpeg()
+        documents = self.generate(FFMPEG_BUILD)
+        by_name = {c["name"]: c for c in documents.sbom["components"]}
+        ffmpeg = by_name["ffmpeg"]
+        self.assertEqual(ffmpeg["version"], "9.0.2")
+        self.assertEqual(ffmpeg["licenses"], [{"license": {"id": "GPL-3.0-or-later"}}])
+        self.assertEqual(
+            ffmpeg["externalReferences"],
+            [{"type": "distribution", "url": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz"}],
+        )
+        self.assertEqual(
+            [o["location"] for o in ffmpeg["evidence"]["occurrences"]],
+            ["ffmpeg/ffmpeg.exe", "ffmpeg/ffprobe.exe"],
+        )
+        own = documents.sbom["metadata"]["component"]["evidence"]["occurrences"]
+        self.assertNotIn("ffmpeg/ffmpeg.exe", [o["location"] for o in own])
+        self.assertIn("--- ffmpeg/LICENSE ---\nGNU GENERAL PUBLIC LICENSE", documents.notices)
+        self.assertEqual(sbom.unaccounted_files(documents.sbom, self.app), [])
+
+    def test_the_notice_names_the_build_the_licence_and_how_the_programs_are_used(self) -> None:
+        self.add_ffmpeg()
+        text = " ".join(self.generate(FFMPEG_BUILD).notices.split())
+        self.assertIn("ffmpeg 9.0.2 is distributed under the GPL-3.0-or-later", text)
+        self.assertIn("the archive named under Source", text)
+        self.assertIn(f"{FFMPEG_BUILD.archive} (SHA-256 {FFMPEG_BUILD.sha256})", text)
+        self.assertIn("published at https://www.gyan.dev/ffmpeg/builds/", text)
+        self.assertIn("in the ffmpeg folder beside OpenToonz.exe", text)
+        self.assertIn("each as its own process, and does not link FFmpeg", text)
+        self.assertIn("Preferences (FFmpeg Path)", text)
+
+    def test_the_windows_package_makes_no_whole_package_gpl_statement(self) -> None:
+        """FFmpeg runs as its own process here; nothing GPL is loaded into the application."""
+        self.add_ffmpeg()
+        self.assertNotIn("Licence of this package.", self.generate(FFMPEG_BUILD).notices)
+
+    def test_a_package_without_the_programs_and_without_a_release_lists_no_ffmpeg(self) -> None:
+        names = {c["name"] for c in self.generate().sbom["components"]}
+        self.assertNotIn("ffmpeg", names)
+
+    def test_programs_with_no_release_to_name_are_a_problem(self) -> None:
+        self.add_ffmpeg()
+        with self.assertRaisesRegex(
+            components.SbomError, r"ffmpeg/ffmpeg\.exe: FFmpeg programs the bill names no release"
+        ):
+            self.generate()
+
+    def test_a_release_with_a_program_missing_is_a_problem_whichever_it_is(self) -> None:
+        wanted = "ffmpeg 9.0.2: the package holds"
+        for held in ((), ("ffmpeg.exe",), ("ffprobe.exe",)):
+            with self.subTest(held=held):
+                shutil.rmtree(self.app / "ffmpeg", ignore_errors=True)
+                for name in (*held, "LICENSE"):
+                    write(self.app / "ffmpeg" / name, GPL3_TEXT)
+                with self.assertRaisesRegex(components.SbomError, wanted):
+                    self.generate(FFMPEG_BUILD)
+
+    def test_programs_without_the_licence_text_are_a_problem(self) -> None:
+        self.add_ffmpeg(leave_out="LICENSE")
+        with self.assertRaises(components.SbomError) as raised:
+            self.generate(FFMPEG_BUILD)
+        message = str(raised.exception)
+        self.assertIn("ffmpeg/LICENSE is missing from the application", message)
+        self.assertIn("ffmpeg 9.0.2: no licence text found for GPL-3.0-or-later", message)
 
     def test_unknown_dlls_are_all_named_in_one_error(self) -> None:
         write(self.app / "mystery.dll")
@@ -905,6 +979,10 @@ class TableTests(unittest.TestCase):
         self.assertEqual(listed - folders, set(), "an entry for a folder that is not there")
         self.assertEqual(excused - folders, set(), "an excuse for a folder that is not there")
         self.assertEqual(listed & excused, set())
+
+    def test_the_licence_of_the_windows_ffmpeg_build_is_accepted_and_is_the_gpl(self) -> None:
+        self.assertIsNone(components.license_problem(libraries.WINDOWS_FFMPEG_LICENSE))
+        self.assertTrue(components.is_only_gpl(libraries.WINDOWS_FFMPEG_LICENSE))
 
     def test_the_keg_override_names_an_accepted_licence(self) -> None:
         for expression, names in libraries.KEG_OVERRIDES.values():

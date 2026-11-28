@@ -97,6 +97,42 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for action in used:
             self.assertRegex(action, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 
+    def pin(self, name: str, variable: str) -> str:
+        found = re.search(rf'^\s+{variable}: "([^"]+)"', self.text(name), re.MULTILINE)
+        self.assertIsNotNone(found, f"{name} has no {variable}")
+        return found.group(1) if found else ""
+
+    def test_the_windows_archive_carries_the_ffmpeg_the_windows_workflow_tests_with(self) -> None:
+        """One release and one SHA-256 in both workflows and in the package's own pin."""
+        pinned = package.FFMPEG_WINDOWS
+        for name in ("workflow_windows.yml", "workflow_release.yml"):
+            self.assertEqual(self.pin(name, "FFMPEG_VERSION"), pinned.version, name)
+            self.assertEqual(self.pin(name, "FFMPEG_SHA256"), pinned.sha256, name)
+        self.assertEqual(pinned.archive, f"ffmpeg-{pinned.version}-essentials_build.7z")
+
+    def test_the_windows_job_verifies_the_archive_before_it_extracts_and_passes_the_folder(
+        self,
+    ) -> None:
+        job = self.jobs()["windows"]
+        self.assertIn("key: ffmpeg-windows-${{ env.FFMPEG_SHA256 }}", job)
+        install = job.split("- name: Install pinned FFmpeg for the archive", 1)[1]
+        install = install.split("- name:", 1)[0]
+        self.assertLess(install.index("Get-FileHash"), install.index("7z e "))
+        self.assertIn("-eq $env:FFMPEG_SHA256", install)
+        for member in ("bin/ffmpeg.exe", "bin/ffprobe.exe", "$name/LICENSE"):
+            self.assertIn(member, install)
+        folder = 'Join-Path $env:RUNNER_TEMP "ffmpeg-package"'
+        self.assertIn(folder, install)
+        step = job.split("- name: Package the archive", 1)[1].split("- name:", 1)[0]
+        self.assertIn(f"--ffmpeg-folder ({folder})", step)
+        order = ("Install pinned FFmpeg", "- name: Package the archive")
+        self.assertLess(*(job.index(heading) for heading in order))
+
+    def test_the_macos_job_takes_its_ffmpeg_from_homebrew_and_passes_no_folder(self) -> None:
+        job = self.jobs()["macos"]
+        self.assertNotIn("--ffmpeg-folder", job)
+        self.assertIn("opencv@4 ffmpeg", job)
+
     def test_the_upstream_release_workflows_never_call_it(self) -> None:
         for name in ("build_release.yml", "publish_release.yml"):
             self.assertNotRegex(self.text(name), r"uses: \S*workflow_release", name)

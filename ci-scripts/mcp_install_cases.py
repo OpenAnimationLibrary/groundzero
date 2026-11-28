@@ -42,12 +42,14 @@ Cases (each is named in report.json with what it proved):
                                neither sbom.json nor the headings of NOTICES name it, and the
                                application still starts: doctor exits 0 and the editor stays up
                                with nothing about the keyboard in its output
-  bundled_ffmpeg               macOS: the archive carries ffmpeg and ffprobe in Resources/ffmpeg as
-                               plain, ad-hoc signed programs that link only the application; with
-                               no ffmpeg on PATH, a clean home and no --media-tools, a session
-                               started the way a client's configuration starts it exports an MP4
-                               through the worker, and the bundled ffprobe and ffmpeg read it
-                               back with the frame count and size that were asked for
+  bundled_ffmpeg               the archive carries ffmpeg and ffprobe (macOS: in Resources/ffmpeg
+                               as plain, ad-hoc signed programs that link only the application;
+                               Windows: ffmpeg.exe, ffprobe.exe and the build's LICENSE in the
+                               ffmpeg folder beside OpenToonz.exe); with no ffmpeg on PATH, a clean
+                               home and no --media-tools, a session started the way a client's
+                               configuration starts it exports an MP4 through the worker, and the
+                               bundled ffprobe and ffmpeg read it back with the frame count and
+                               size that were asked for
   diagnostic_bundle            doctor writes a diagnostic bundle only when given --bundle; the
                                bundle's manifest lists every file with its size and SHA-256, the
                                runtime report is the real worker's, the versions are the release
@@ -806,19 +808,51 @@ def case_qt_virtual_keyboard_absent(context: Context) -> dict[str, Any]:
     return {**checked, "editor_pid": editor.pid}
 
 
-# The PATH of a person who installed nothing: the system's folders, never Homebrew's.
-BARE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+def bare_path() -> str:
+    """Return the PATH of a person who installed nothing: the system's folders only."""
+    if sys.platform == "win32":
+        root = os.environ.get("SystemRoot", r"C:\Windows")
+        return os.pathsep.join([rf"{root}\System32", root])
+    return "/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+BARE_PATH = bare_path()
+PROGRAM_SUFFIX = ".exe" if sys.platform == "win32" else ""
 MOVIE_FRAMES = 3
 MOVIE_SIZE = 32
 MOVIE_COLOR = [24, 72, 192, 255]
 
 
+def require_macos_program(program: Path) -> None:
+    """Require a bundled program to carry no quarantine mark, a valid signature, no host links.
+
+    Args:
+        program: The ffmpeg or ffprobe file of the macOS application.
+    """
+    mark = subprocess.run(
+        ["/usr/bin/xattr", "-p", "com.apple.quarantine", str(program)], capture_output=True
+    )
+    require(mark.returncode != 0, f"{program.name} carries the quarantine mark")
+    signed = subprocess.run(
+        ["/usr/bin/codesign", "--verify", "--strict", str(program)],
+        capture_output=True,
+        text=True,
+    )
+    require(signed.returncode == 0, f"codesign rejects {program.name}: {signed.stderr.strip()}")
+    links = subprocess.run(
+        ["/usr/bin/otool", "-L", str(program)], capture_output=True, text=True, check=True
+    ).stdout
+    host = [n for n in links.split() if n.startswith(("/opt/homebrew/", "/usr/local/"))]
+    require(not host, f"{program.name} links the build host: {host[:3]}")
+
+
 def require_bundled_programs(app: Path, home: Path) -> dict[str, str]:
-    """Require ffmpeg and ffprobe to be plain, unquarantined, signed and linked to the bundle.
+    """Require ffmpeg and ffprobe to be plain programs that run, as the package ships them.
 
     These are the rules the worker applies to a configured program folder (a regular file only the
     owner writes, no quarantine mark, a valid signature), checked here as the system's own tools
-    read them.
+    read them. On Windows the programs are ffmpeg.exe and ffprobe.exe, and the build's LICENSE
+    must sit beside them.
 
     Args:
         app: The unpacked application.
@@ -830,25 +864,13 @@ def require_bundled_programs(app: Path, home: Path) -> dict[str, str]:
     folder = resources(app) / "ffmpeg"
     versions = {}
     for name in ("ffmpeg", "ffprobe"):
-        program = folder / name
+        program = folder / f"{name}{PROGRAM_SUFFIX}"
         require(program.is_file() and not program.is_symlink(), f"{program} is not a plain file")
-        mode = program.stat().st_mode
-        require(mode & 0o100 != 0 and mode & 0o022 == 0, f"{name} has mode {mode & 0o777:o}")
-        mark = subprocess.run(
-            ["/usr/bin/xattr", "-p", "com.apple.quarantine", str(program)], capture_output=True
-        )
-        require(mark.returncode != 0, f"{name} carries the quarantine mark")
-        signed = subprocess.run(
-            ["/usr/bin/codesign", "--verify", "--strict", str(program)],
-            capture_output=True,
-            text=True,
-        )
-        require(signed.returncode == 0, f"codesign rejects {name}: {signed.stderr.strip()}")
-        links = subprocess.run(
-            ["/usr/bin/otool", "-L", str(program)], capture_output=True, text=True, check=True
-        ).stdout
-        host = [n for n in links.split() if n.startswith(("/opt/homebrew/", "/usr/local/"))]
-        require(not host, f"{name} links the build host: {host[:3]}")
+        if sys.platform != "win32":
+            mode = program.stat().st_mode
+            require(mode & 0o100 != 0 and mode & 0o022 == 0, f"{name} has mode {mode & 0o777:o}")
+        if MAC:
+            require_macos_program(program)
         shown = subprocess.run(
             [str(program), "-version"],
             env=environment(home, BARE_PATH),
@@ -858,6 +880,9 @@ def require_bundled_programs(app: Path, home: Path) -> dict[str, str]:
             check=True,
         )
         versions[name] = shown.stdout.splitlines()[0]
+    if sys.platform == "win32":
+        licence = folder / "LICENSE"
+        require(licence.is_file() and licence.stat().st_size > 0, f"{licence} is missing or empty")
     return versions
 
 
@@ -968,8 +993,8 @@ def require_movie_reads_back(app: Path, home: Path, workspace: Path, movie: dict
     env = environment(home, BARE_PATH)
     folder = resources(app) / "ffmpeg"
     probe = subprocess.run(
-        [str(folder / "ffprobe"), "-v", "error", "-count_frames", "-show_streams", "-of", "json"]
-        + [str(path)],
+        [str(folder / f"ffprobe{PROGRAM_SUFFIX}"), "-v", "error", "-count_frames"]
+        + ["-show_streams", "-of", "json", str(path)],
         env=env,
         capture_output=True,
         text=True,
@@ -981,7 +1006,8 @@ def require_movie_reads_back(app: Path, home: Path, workspace: Path, movie: dict
     wanted = ("video", MOVIE_SIZE, MOVIE_SIZE, MOVIE_FRAMES)
     require(found == wanted, f"the movie holds {found}, expected {wanted}")
     decoded = subprocess.run(
-        [str(folder / "ffmpeg"), "-v", "error", "-i", str(path), "-f", "null", "-"],
+        [str(folder / f"ffmpeg{PROGRAM_SUFFIX}"), "-v", "error", "-i", str(path)]
+        + ["-f", "null", "-"],
         env=env,
         capture_output=True,
         text=True,
@@ -996,8 +1022,6 @@ def require_movie_reads_back(app: Path, home: Path, workspace: Path, movie: dict
 
 def case_bundled_ffmpeg(context: Context) -> dict[str, Any]:
     """An installed archive with no FFmpeg of the person's own exports an MP4 with its own."""
-    if not MAC:
-        return {"skipped": "only the macOS archive carries ffmpeg; the Windows one does not"}
     require(shutil.which("ffmpeg", path=BARE_PATH) is None, f"an ffmpeg is on {BARE_PATH}")
     person = new_person(context.work, "ffmpeg", "ffmpeg")
     app = unpack(context.archive, person.parent)
