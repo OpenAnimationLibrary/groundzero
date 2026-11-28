@@ -3,6 +3,8 @@
 #include "automation_live_drawing.h"
 #include "tests/mcp_live_drawing_test.h"
 
+#include <QByteArray>
+#include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -19,6 +21,7 @@
 #include "automation_live_core.h"
 #include "automation_live_domains.h"
 #include "automation_live_limits.h"
+#include "automation_live_snapshot.h"
 #include "tapp.h"
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
@@ -609,6 +612,32 @@ WriteTimes timeDomainWrites(Session& session, bool leavingLimits) {
   return worst;
 }
 
+// The fingerprint and every section digest are SHA-256, whichever
+// implementation the platform gives it: the standard answers and the lengths
+// around the 64-byte block.
+void snapshotDigestIsSha256() {
+  require(
+      Live::snapshotDigest("abc") ==
+          "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "The snapshot digest of abc is not its SHA-256");
+  require(
+      Live::sha256Hex(QByteArray()) ==
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "The SHA-256 of nothing is wrong");
+  for (const int size :
+       {1, 55, 56, 57, 63, 64, 65, 119, 120, 128, 1000, 1 << 20}) {
+    QByteArray bytes(size, '\0');
+    for (int index = 0; index < size; ++index)
+      bytes[index] = char(index * 31 + size);
+    const QString expected = QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+    require(Live::snapshotDigest(bytes) == expected &&
+                Live::sha256Hex(bytes) == expected,
+            "The snapshot digest of " + std::to_string(size) +
+                " bytes is not their SHA-256");
+  }
+}
+
 // AM-LC-1-2: a root scene at every declared limit can be inspected within
 // the inspection deadline, its document fingerprint is cheap, a key edit
 // (live.animation.set_keys) at the limits fits the commit-time rule, and one
@@ -1067,6 +1096,7 @@ void runNativeLiveSceneTests() {
   named("cyclesFollowTheDetachedPolicy", cyclesFollowTheDetachedPolicy);
   named("scopeCheckCatchesUndeclared", scopeCheckCatchesUndeclared);
   named("plainBlurIsNeverTheKeyedOne", plainBlurIsNeverTheKeyedOne);
+  named("snapshotDigestIsSha256", snapshotDigestIsSha256);
   named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
   named("expressionKeysAreNotLiveEdits", expressionKeysAreNotLiveEdits);
   TUndoManager::manager()->reset();
