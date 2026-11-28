@@ -24,6 +24,7 @@
 #include "timagecache.h"
 #include "tlevel_io.h"
 #include "tstroke.h"
+#include "ttoonzimage.h"
 #include "tpalette.h"
 #include "tvectorimage.h"
 #include "texception.h"
@@ -920,10 +921,31 @@ void concurrentEditsCheck(IconGenerator *icons) {
             << std::endl;
 }
 
+// A Toonz raster drawing's icon is made of the drawing's own pixels and the
+// level's palette: the renderer never needs a palette of its own.
+void toonzRasterIconCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(TZP_XSHLEVEL, L"Icon toonz raster")->getSimpleLevel();
+  require(level, "Cannot create the native Toonz raster icon level");
+  TRasterCM32P raster(40, 30);
+  raster->fill(TPixelCM32());
+  for (int y = 10; y < 20; ++y)
+    for (int x = 10; x < 30; ++x) raster->pixels(y)[x] = TPixelCM32(1, 0, 0);
+  TToonzImageP image(new TToonzImage(raster, raster->getBounds()));
+  image->setPalette(level->getPalette());
+  level->setFrame(TFrameId(1), image);
+  SnapshotProbe probe(icons, level);
+  require(hasInk(probe.render()), "A Toonz raster drawing's icon shows no ink");
+  icons->remove(level, TFrameId(1));
+  std::cout << "icon-snapshot-native: Toonz raster icon PASS" << std::endl;
+}
+
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
   cachedDrawingSnapshotCheck(icons);
   unloadedDrawingSnapshotCheck(icons);
   concurrentEditsCheck(icons);
+  toonzRasterIconCheck(icons);
 }
 }  // namespace
 

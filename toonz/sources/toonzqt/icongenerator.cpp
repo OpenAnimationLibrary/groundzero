@@ -341,78 +341,6 @@ TRaster32P convertToIcon(TVectorImageP vimage, int frame,
 
 //-------------------------------------------------------------------------
 
-TRaster32P convertToIcon(TToonzImageP timage, int frame,
-                         const TDimension &iconSize,
-                         const IconGenerator::Settings &settings) {
-  if (!timage) return TRaster32P();
-
-  TPalette *plt = timage->getPalette();
-  if (!plt) return TRaster32P();
-
-  plt->setFrame(frame);
-
-  TRasterCM32P rasCM32 = timage->getRaster();
-  if (!rasCM32.getPointer()) return TRaster32P();
-
-  int lx     = rasCM32->getSize().lx;
-  int ly     = rasCM32->getSize().ly;
-  int iconLx = iconSize.lx, iconLy = iconSize.ly;
-  if (std::max(double(lx) / iconSize.lx, double(ly) / iconSize.ly) ==
-      double(ly) / iconSize.ly)
-    iconLx = tround((double(lx) * iconSize.ly) / ly);
-  else
-    iconLy = tround((double(ly) * iconSize.lx) / lx);
-
-  TDimension iconSize2 = TDimension(iconLx, iconLy);
-
-  TRaster32P icon(iconSize2);
-  icon->clear();
-  icon->fill(settings.m_blackBgCheck ? TPixel::Black : TPixel::White);
-
-  TDimension dim = rasCM32->getSize();
-  if (dim != iconSize2) {
-    TRasterCM32P auxCM32(icon->getSize());
-    auxCM32->clear();
-    TRop::makeIcon(auxCM32, rasCM32);
-    rasCM32 = auxCM32;
-  }
-
-  if (settings.m_transparencyCheck || settings.m_inksOnly ||
-      settings.m_inkIndex != -1 || settings.m_paintIndex != -1) {
-    TRop::CmappedQuickputSettings s;
-    s.m_globalColorScale  = TPixel32::Black;
-    s.m_inksOnly          = settings.m_inksOnly;
-    s.m_transparencyCheck = settings.m_transparencyCheck;
-    s.m_blackBgCheck      = settings.m_blackBgCheck;
-    s.m_inkIndex          = settings.m_inkIndex;
-    s.m_paintIndex        = settings.m_paintIndex;
-    Preferences::instance()->getTranspCheckData(
-        s.m_transpCheckBg, s.m_transpCheckInk, s.m_transpCheckPaint);
-    s.m_inkCheckEnabled   = settings.m_inkCheckEnabled;
-    s.m_ink1CheckEnabled  = settings.m_ink1CheckEnabled;
-    s.m_paintCheckEnabled = settings.m_paintCheckEnabled;
-    s.m_inkCheckColor     = Preferences::instance()->getInkCheckColor();
-    s.m_ink1CheckColor    = Preferences::instance()->getInk1CheckColor();
-    s.m_paintCheckColor   = Preferences::instance()->getPaintCheckColor();
-
-    TRop::quickPut(icon, rasCM32, timage->getPalette(), TAffine(), s);
-  } else
-    TRop::quickPut(icon, rasCM32, timage->getPalette(), TAffine());
-
-  assert(iconSize2.lx <= iconSize.lx && iconSize2.ly <= iconSize.ly);
-  TRaster32P outIcon(iconSize);
-  outIcon->clear();
-  int dx = (outIcon->getLx() - icon->getLx()) / 2;
-  int dy = (outIcon->getLy() - icon->getLy()) / 2;
-  assert(dx >= 0 && dy >= 0);
-  TRect box = outIcon->getBounds().enlarge(-dx, -dy);
-  TRop::copy(outIcon->extract(box), icon);
-
-  return outIcon;
-}
-
-//-------------------------------------------------------------------------
-
 TRaster32P convertToIcon(TRasterImageP rimage, const TDimension &iconSize) {
   if (!rimage) return TRaster32P();
   TRasterP ras = rimage->getRaster();
@@ -474,23 +402,6 @@ TRaster32P convertToIcon(TMeshImageP mi, int frame, const TDimension &iconSize,
 }
 
 //-------------------------------------------------------------------------
-
-TRaster32P convertToIcon(TImageP image, int frame, const TDimension &iconSize,
-                         const IconGenerator::Settings &settings) {
-  TRasterImageP ri(image);
-  if (ri) return convertToIcon(ri, iconSize);
-
-  TToonzImageP ti(image);
-  if (ti) return convertToIcon(ti, frame, iconSize, settings);
-
-  TVectorImageP vi(image);
-  if (vi) return convertToIcon(vi, frame, iconSize, settings);
-
-  TMeshImageP mi(image);
-  if (mi) return convertToIcon(mi, frame, iconSize, settings);
-
-  return TRaster32P();
-}
 
 }  // namespace
 
@@ -886,12 +797,6 @@ void ToonzImageIconRenderer::runIcon() {
   }
 
   if (!m_sl->getPalette()) return;
-
-  TPaletteP plt = m_sl->getPalette()->clone();
-  if (!plt) return;
-
-  int frame = m_sl->guessIndex(m_fid);
-  plt->setFrame(frame);
 
   setIcon_TnzImg(rasCM32);
 }
