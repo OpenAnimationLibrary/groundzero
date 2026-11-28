@@ -160,6 +160,27 @@ class ReleaseTests(unittest.TestCase):
             },
         )
 
+    def test_release_json_records_the_minimum_macos_and_the_file_that_sets_it(self) -> None:
+        """The macOS package adds minimum_system beside the five release facts."""
+        with tempfile.TemporaryDirectory() as name:
+            layout = package.macos_layout(Path(name))
+            write(layout.mcp / "package.json", json.dumps({"version": "0.1.0"}).encode())
+            identity = {"version": "1.8", "build_digest": "ab" * 32, "protocol_version": 6}
+            minimum = package.MinimumSystem("27.2", "Contents/Frameworks/liblz4.1.dylib")
+            package.write_release(layout, identity, minimum)
+            record = json.loads((layout.mcp / "release.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            record,
+            {
+                "schema": 1,
+                "version": "1.8",
+                "build_digest": "ab" * 32,
+                "protocol_version": 6,
+                "adapter_version": "0.1.0",
+                "minimum_system": {"version": "27.2", "file": "Contents/Frameworks/liblz4.1.dylib"},
+            },
+        )
+
     def test_zip_and_checksum_name_the_version_and_verify(self) -> None:
         """The Windows-style zip is named from the version; the .sha256 matches its bytes."""
         with tempfile.TemporaryDirectory() as name:
@@ -568,6 +589,262 @@ class FfmpegTests(unittest.TestCase):
         self.assertNotIn(
             "add_ffmpeg", source.split("def prepare_windows", 1)[1].split("\ndef ", 1)[0]
         )
+
+
+class MinimumSystemTests(unittest.TestCase):
+    """The application declares the highest macOS its bundled Mach-O files need (W8-89)."""
+
+    MACH_O = b"\xcf\xfa\xed\xfe"
+    FAT = b"\xca\xfe\xba\xbe"
+    ID_DYLIB = (
+        "      cmd LC_ID_DYLIB\n  cmdsize 48\n         name @rpath/lib.dylib (offset 24)\n"
+        "   time stamp 1 Thu Jan  1 01:00:01 1970\n      current version 5.0.0\n"
+        "compatibility version 1.0.0\n"
+    )
+    SOURCE_VERSION = "      cmd LC_SOURCE_VERSION\n  cmdsize 16\n  version 0.0\n"
+
+    @staticmethod
+    def build_version(minos: str, platform: str = "1") -> str:
+        return (
+            "      cmd LC_BUILD_VERSION\n  cmdsize 32\n"
+            f" platform {platform}\n    minos {minos}\n      sdk 27.2\n   ntools 1\n"
+            "     tool 3\n  version 27106.1\n"
+        )
+
+    @staticmethod
+    def legacy(version: str) -> str:
+        return f"      cmd LC_VERSION_MIN_MACOSX\n  cmdsize 16\n  version {version}\n  sdk 11.0\n"
+
+    def listing(self, *commands: str) -> str:
+        """The text of otool -l for one slice, around the load commands given."""
+        body = (self.ID_DYLIB, *commands, self.SOURCE_VERSION)
+        return "".join(f"Load command {n}\n{text}" for n, text in enumerate(body))
+
+    def universal(self, **slices: str) -> str:
+        """The text of otool -l for a universal file: each slice under its architecture."""
+        return "".join(f"lib.dylib (architecture {a}):\n{text}" for a, text in slices.items())
+
+    def bundle(self, root: Path, files: dict[str, str | bytes]) -> tuple[Path, dict[str, str]]:
+        """An application holding the files; a str is a Mach-O file whose otool -l is that text."""
+        app = root / "GroundZero.app"
+        output: dict[str, str] = {}
+        for relative, content in files.items():
+            if isinstance(content, str):
+                write(app / relative, self.MACH_O)
+                output[relative] = content
+            else:
+                write(app / relative, content)
+        return app, output
+
+    @staticmethod
+    def reader(app: Path, output: dict[str, str]) -> Callable[[Path], str]:
+        """A reader of otool -l that knows the Mach-O files only: any other file would fail."""
+
+        def load_commands(image: Path) -> str:
+            return output[image.relative_to(app).as_posix()]
+
+        return load_commands
+
+    def info(self, **values: object) -> bytes:
+        return plistlib.dumps(
+            {"CFBundleName": "GroundZero", "NSHighResolutionCapable": True, **values}
+        )
+
+    def test_each_kind_of_declaration_is_read_and_nothing_else(self) -> None:
+        """LC_BUILD_VERSION minos and LC_VERSION_MIN_MACOSX version count; other versions do not."""
+        read = package.parse_minimum_systems
+        self.assertEqual(read(self.listing(self.build_version("27.2"))), ["27.2"])
+        self.assertEqual(read(self.listing(self.build_version("26.0.1"))), ["26.0.1"])
+        self.assertEqual(read(self.listing(self.legacy("10.15"))), ["10.15"])
+        self.assertEqual(read(self.listing()), [])
+        self.assertEqual(read(self.listing(self.build_version("17.0", platform="2"))), [])
+        self.assertEqual(read("notes.txt: is not an object file\n"), [])
+
+    def test_a_universal_file_counts_its_arm64_slices_only(self) -> None:
+        """The archive is arm64: an x86_64 slice, however new, says nothing about it."""
+        read = package.parse_minimum_systems
+        both = self.universal(
+            x86_64=self.listing(self.build_version("99.0")),
+            arm64=self.listing(self.build_version("26.5")),
+        )
+        self.assertEqual(read(both), ["26.5"])
+        three = self.universal(
+            arm64=self.listing(self.build_version("26.5")),
+            arm64e=self.listing(self.build_version("27.0")),
+            x86_64=self.listing(self.legacy("10.9")),
+        )
+        self.assertEqual(read(three), ["26.5", "27.0"])
+        self.assertEqual(read(self.universal(x86_64=self.listing(self.build_version("14.0")))), [])
+
+    def test_the_highest_of_the_files_wins_and_names_the_file(self) -> None:
+        """Files at 26.0 and 27.2, a universal one and files that are not Mach-O give 27.2."""
+        files: dict[str, str | bytes] = {
+            "Contents/MacOS/OpenToonz": self.listing(self.build_version("26.0")),
+            "Contents/Frameworks/libB.dylib": self.listing(self.build_version("27.2")),
+            "Contents/Frameworks/libA.dylib": self.listing(self.build_version("27.2")),
+            "Contents/Frameworks/libFat.dylib": self.universal(
+                arm64=self.listing(self.build_version("26.5")),
+                x86_64=self.listing(self.build_version("99.0")),
+            ),
+            "Contents/Resources/mcp/package.json": b'{"version": "0.1.0"}',
+            "Contents/Resources/NOTICES": b"licences",
+            "Contents/Info.plist": self.info(),
+        }
+        with tempfile.TemporaryDirectory() as name:
+            app, output = self.bundle(Path(name), files)
+            (app / "Contents/Frameworks/libLink.dylib").symlink_to("libA.dylib")
+            found = package.bundled_minimum_system(app, self.reader(app, output))
+        self.assertEqual(found, package.MinimumSystem("27.2", "Contents/Frameworks/libA.dylib"))
+
+    def test_versions_compare_as_numbers_not_as_text(self) -> None:
+        """10.15 is newer than 10.9, and 27.2 equals 27.2.0."""
+        files: dict[str, str | bytes] = {
+            "Contents/MacOS/a": self.listing(self.legacy("10.9")),
+            "Contents/MacOS/b": self.listing(self.legacy("10.15")),
+            "Contents/MacOS/c": self.listing(self.legacy("10.15.0")),
+        }
+        with tempfile.TemporaryDirectory() as name:
+            app, output = self.bundle(Path(name), files)
+            found = package.bundled_minimum_system(app, self.reader(app, output))
+        self.assertEqual(found, package.MinimumSystem("10.15", "Contents/MacOS/b"))
+
+    def test_the_bundled_node_and_the_adapters_addons_count(self) -> None:
+        """Files added after the deployment, such as Node.js, are read like the rest."""
+        files: dict[str, str | bytes] = {
+            "Contents/MacOS/OpenToonz": self.listing(self.build_version("27.0")),
+            "Contents/Resources/mcp/node/bin/node": self.listing(self.build_version("28.1")),
+            "Contents/Resources/mcp/node_modules/x/build/x.node": self.listing(
+                self.build_version("27.2")
+            ),
+        }
+        with tempfile.TemporaryDirectory() as name:
+            app, output = self.bundle(Path(name), files)
+            found = package.bundled_minimum_system(app, self.reader(app, output))
+        self.assertEqual(found.file, "Contents/Resources/mcp/node/bin/node")
+        self.assertEqual(found.version, "28.1")
+
+    def test_a_bundle_that_declares_no_minimum_is_refused(self) -> None:
+        """Nothing to read proves nothing: the package stops instead of keeping the old value."""
+        files: dict[str, str | bytes] = {
+            "Contents/MacOS/OpenToonz": self.listing(),
+            "Contents/Frameworks/libFat.dylib": self.universal(x86_64=self.listing()),
+        }
+        with tempfile.TemporaryDirectory() as name:
+            app, output = self.bundle(Path(name), files)
+            with self.assertRaisesRegex(package.PackageError, "declares a minimum macOS"):
+                package.bundled_minimum_system(app, self.reader(app, output))
+
+    def test_a_declaration_that_is_not_a_version_is_refused(self) -> None:
+        for bad in ("27", "next", "27.2-beta"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(package.PackageError, "not a macOS"):
+                package.parse_minimum_systems(self.listing(self.build_version(bad)))
+        with self.assertRaisesRegex(package.PackageError, "no minos field"):
+            package.parse_minimum_systems(
+                self.listing("      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n")
+            )
+
+    def prepared(
+        self, root: Path, info: bytes | None, highest: str = "27.2"
+    ) -> tuple[Path, Callable[[Path], str]]:
+        """An application with files at 26.0 and `highest`, and the reader of their otool -l."""
+        files: dict[str, str | bytes] = {
+            "Contents/MacOS/OpenToonz": self.listing(self.build_version("26.0")),
+            "Contents/Frameworks/liblz4.1.dylib": self.listing(self.build_version(highest)),
+        }
+        if info is not None:
+            files["Contents/Info.plist"] = info
+        app, output = self.bundle(root, files)
+        return app, self.reader(app, output)
+
+    def raised(self, info: bytes | None) -> tuple[package.MinimumSystem, bytes]:
+        """Raise the minimum of a prepared application; return the result and the plist."""
+        with tempfile.TemporaryDirectory() as name:
+            app, load_commands = self.prepared(Path(name), info)
+            found = package.raise_minimum_system(app, load_commands)
+            return found, (app / "Contents/Info.plist").read_bytes()
+
+    def test_a_plist_without_a_minimum_gets_the_highest_and_keeps_its_other_keys(self) -> None:
+        found, written = self.raised(self.info())
+        self.assertEqual(found, package.MinimumSystem("27.2", "Contents/Frameworks/liblz4.1.dylib"))
+        self.assertEqual(
+            plistlib.loads(written),
+            {
+                "CFBundleName": "GroundZero",
+                "NSHighResolutionCapable": True,
+                "LSMinimumSystemVersion": "27.2",
+            },
+        )
+
+    def test_a_lower_minimum_is_raised_and_a_binary_plist_stays_binary(self) -> None:
+        for fmt in (plistlib.FMT_XML, plistlib.FMT_BINARY):
+            with self.subTest(fmt=fmt):
+                info = plistlib.dumps({"LSMinimumSystemVersion": "26.0"}, fmt=fmt)
+                found, written = self.raised(info)
+                self.assertEqual(found.version, "27.2")
+                self.assertEqual(plistlib.loads(written), {"LSMinimumSystemVersion": "27.2"})
+                self.assertEqual(written.startswith(b"bplist"), fmt == plistlib.FMT_BINARY)
+
+    def test_a_higher_minimum_is_kept_and_the_plist_names_itself(self) -> None:
+        info = self.info(LSMinimumSystemVersion="28.0")
+        found, written = self.raised(info)
+        self.assertEqual(found, package.MinimumSystem("28.0", "Contents/Info.plist"))
+        self.assertEqual(written, info)
+
+    def test_a_plist_that_cannot_be_read_or_raised_stops_the_package(self) -> None:
+        """A lower minimum the packager cannot raise would start the app on a macOS too old."""
+        for broken in (None, b"not a plist"):
+            with (
+                self.subTest(info=broken),
+                self.assertRaisesRegex(
+                    package.PackageError, r"cannot be read as an Info\.plist.*27\.2.*liblz4"
+                ),
+            ):
+                self.raised(broken)
+        for odd, message in ((26, "not text"), ("soon", "not a macOS version")):
+            with self.subTest(declared=odd), self.assertRaisesRegex(package.PackageError, message):
+                self.raised(self.info(LSMinimumSystemVersion=odd))
+        with tempfile.TemporaryDirectory() as name:
+            info = self.info(LSMinimumSystemVersion="26.0")
+            app, load_commands = self.prepared(Path(name), info)
+            with patch.object(Path, "write_bytes", side_effect=OSError("read-only")):
+                with self.assertRaisesRegex(
+                    package.PackageError, r"declares 26\.0.*cannot be raised to 27\.2.*liblz4"
+                ):
+                    package.raise_minimum_system(app, load_commands)
+            self.assertEqual((app / "Contents/Info.plist").read_bytes(), info)
+
+    def test_a_plist_that_does_not_keep_the_value_stops_the_package(self) -> None:
+        """The value is read back from the file; a write that changed nothing is not accepted."""
+        with tempfile.TemporaryDirectory() as name:
+            app, load_commands = self.prepared(Path(name), self.info())
+            same = self.info()
+            with patch.object(package.plistlib, "dumps", return_value=same):
+                with self.assertRaisesRegex(
+                    package.PackageError, "reads LSMinimumSystemVersion None"
+                ):
+                    package.raise_minimum_system(app, load_commands)
+
+    def test_the_package_reads_every_file_after_the_bundle_is_complete_on_macos_only(self) -> None:
+        """Node.js is added after the deployment, so the files are read after install_adapter."""
+        source = Path(package.__file__).read_text(encoding="utf-8")
+        whole = source.split("def package(", 1)[1].split("\ndef ", 1)[0]
+        self.assertLess(whole.index("install_adapter"), whole.index("raise_minimum_system"))
+        self.assertLess(whole.index('"--verify"'), whole.index("raise_minimum_system"))
+        self.assertLess(whole.index("raise_minimum_system"), whole.index("read_identity"))
+        self.assertLess(whole.index("read_identity"), whole.index("write_release"))
+        self.assertIn("write_release(layout, identity, minimum)", whole)
+        macos = whole.split('if platform == "macos":\n            closure', 1)[1]
+        self.assertLess(macos.index("raise_minimum_system"), macos.index("require_left_out_absent"))
+        for other in ("prepare_windows", "make_archive"):
+            self.assertNotIn("minimum", source.split(f"def {other}", 1)[1].split("\ndef ", 1)[0])
+
+    @unittest.skipUnless(Path("/usr/bin/otool").exists(), "needs the macOS otool")
+    def test_the_real_otool_output_is_read(self) -> None:
+        """A system program lists a minimum in the format the parser reads."""
+        found = package.parse_minimum_systems(package.otool_load_commands(Path("/usr/bin/true")))
+        self.assertTrue(found)
+        for version in found:
+            self.assertRegex(version, r"^\d+\.\d+(\.\d+)?$")
 
 
 class TestOnlyProgramTests(unittest.TestCase):

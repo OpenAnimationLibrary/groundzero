@@ -8,20 +8,26 @@
 // would give it, and the stroke put back, as an undo does, parts the runs
 // again. eraseStyleIds frees the strokes it erases. A drawing whose group is
 // not one run of strokes, which the public calls can make, is regrouped without
-// looping.
+// looping. Strokes that cross each other, removed in one call with the
+// strokes between them kept, leave the drawing of the strokes kept: the edges
+// of the intersections and of the regions name the strokes they are on.
 
 #include "tregion.h"
 #include "tstroke.h"
 #include "tvectorimage.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdlib>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -480,6 +486,133 @@ void aGroupSplitByASubgroupDoesNotStopTheRegrouping() {
           "the runs before and after a group share a group");
 }
 
+// Three horizontal and three vertical strokes make a grid of four cells. Three
+// more strokes cross the grid without touching one of its crossings, two of
+// them among the strokes of the grid, so the strokes after them change index
+// when they are removed.
+struct Segment {
+  double x0, y0, x1, y1;
+  bool crossesGrid;
+};
+
+const Segment kCrossing[] = {
+    {-20, 0, 220, 0, false},     {-20, 20, 220, 60, true},
+    {0, -20, 0, 220, false},     {-20, 100, 220, 100, false},
+    {30, -20, 70, 220, true},    {100, -20, 100, 220, false},
+    {-20, 200, 220, 200, false}, {200, -20, 200, 220, false},
+    {150, -20, 150, 220, true},
+};
+
+TVectorImageP crossingDrawing(bool withCrossingStrokes) {
+  TVectorImageP image = new TVectorImage();
+  for (const Segment& segment : kCrossing)
+    if (withCrossingStrokes || !segment.crossesGrid)
+      image->addStroke(line(segment.x0, segment.y0, segment.x1, segment.y1));
+  image->findRegions();
+  return image;
+}
+
+using EdgeKey   = std::tuple<int, long long, long long>;
+using RegionKey = std::vector<EdgeKey>;
+using BranchKey = std::tuple<int, long long, bool>;
+
+// Every edge of every region, as the stroke it is on and the part of it: the
+// stroke the edge points at is the stroke at its index.
+std::vector<RegionKey> regionKeys(const TVectorImageP& image) {
+  std::vector<RegionKey> keys;
+  for (UINT region = 0; region < image->getRegionCount(); ++region) {
+    const TRegion* found = image->getRegion(region);
+    RegionKey key;
+    for (UINT edge = 0; edge < found->getEdgeCount(); ++edge) {
+      const TEdge* part = found->getEdge(edge);
+      require(part->m_index >= 0 &&
+                  part->m_index < static_cast<int>(image->getStrokeCount()),
+              "a region has an edge on a stroke the drawing does not have");
+      require(image->getStroke(part->m_index) == part->m_s,
+              "a region has an edge that is not on the stroke at its index");
+      key.emplace_back(part->m_index,
+                       std::llround(std::min(part->m_w0, part->m_w1) * 1e4),
+                       std::llround(std::max(part->m_w0, part->m_w1) * 1e4));
+    }
+    std::sort(key.begin(), key.end());
+    keys.push_back(key);
+  }
+  std::sort(keys.begin(), keys.end());
+  return keys;
+}
+
+// Every branch of every intersection, as the stroke it is on and where.
+std::vector<BranchKey> branchKeys(const TVectorImageP& image) {
+  std::unique_ptr<TVectorImage::IntersectionBranch[]> data;
+  const UINT count = image->getFillData(data);
+  std::vector<BranchKey> keys;
+  for (UINT index = 0; index < count; ++index) {
+    const TVectorImage::IntersectionBranch& branch = data[index];
+    require(
+        branch.m_strokeIndex >= 0 &&
+            branch.m_strokeIndex < static_cast<int>(image->getStrokeCount()),
+        "an intersection has a branch on a stroke the drawing does not have");
+    keys.emplace_back(branch.m_strokeIndex, std::llround(branch.m_w * 1e4),
+                      branch.m_gettingOut);
+  }
+  std::sort(keys.begin(), keys.end());
+  return keys;
+}
+
+void requireSameDrawing(const TVectorImageP& image, const TVectorImageP& wanted,
+                        const char* message) {
+  require(image->getStrokeCount() == wanted->getStrokeCount(), message);
+  for (UINT index = 0; index < wanted->getStrokeCount(); ++index) {
+    const TThickPoint start   = image->getStroke(index)->getControlPoint(0);
+    const TThickPoint wanted0 = wanted->getStroke(index)->getControlPoint(0);
+    require(start.x == wanted0.x && start.y == wanted0.y, message);
+  }
+  require(image->getRegionCount() == wanted->getRegionCount(), message);
+  require(regionKeys(image) == regionKeys(wanted), message);
+  require(branchKeys(image) == branchKeys(wanted), message);
+}
+
+// removeStrokes frees a stroke's slot before it renumbers the edges of the
+// intersections, which name strokes by index. The slot is gone from the
+// drawing by then and nothing the renumbering reads is in it, so what is left
+// must be the drawing of the strokes kept: each edge on the stroke at its
+// index, the regions and the intersections those of a drawing made of the
+// strokes kept alone, and the same once the regions are computed again or the
+// drawing is cloned.
+void strokesRemovedFromACrossingDrawingLeaveTheStrokesKept() {
+  const TVectorImageP kept = crossingDrawing(false);
+  require(kept->getRegionCount() == 4, "the grid must make four cells");
+
+  std::vector<int> removed;
+  for (int index = 0; index < static_cast<int>(std::size(kCrossing)); ++index)
+    if (kCrossing[index].crossesGrid) removed.push_back(index);
+  require(removed.size() == 3 && removed[1] - removed[0] > 1 &&
+              removed[2] - removed[1] > 1,
+          "the strokes removed must not lie next to each other");
+
+  for (bool recompute : {true, false}) {
+    const TVectorImageP image = crossingDrawing(true);
+    require(image->getRegionCount() > kept->getRegionCount(),
+            "the strokes across must cut the cells of the grid");
+
+    image->removeStrokes(removed, true, recompute);
+    image->findRegions();
+    requireSameDrawing(image, kept,
+                       "the drawing left by the strokes removed is not the "
+                       "drawing of the strokes kept");
+
+    image->validateRegions(false);
+    image->findRegions();
+    requireSameDrawing(image, kept,
+                       "the regions computed again are not those of the "
+                       "strokes kept");
+
+    requireSameDrawing(image->clone(), kept,
+                       "a clone of the drawing is not the drawing of the "
+                       "strokes kept");
+  }
+}
+
 struct Case {
   const char* name;
   void (*run)();
@@ -550,6 +683,8 @@ int main() {
        aGroupInTwoRunsDoesNotStopTheRegrouping},
       {"a group split by a subgroup does not stop the regrouping",
        aGroupSplitByASubgroupDoesNotStopTheRegrouping},
+      {"strokes removed from a crossing drawing leave the strokes kept",
+       strokesRemovedFromACrossingDrawingLeaveTheStrokesKept},
   };
   int failed = 0;
   for (const Case& test : cases) {
