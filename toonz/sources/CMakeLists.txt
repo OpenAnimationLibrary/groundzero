@@ -1384,7 +1384,8 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME enteredgroup COMMAND enteredgroup_test)
     set_tests_properties(enteredgroup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
     # Undo and redo of the Type and Geometric tools on a vector drawing remove
-    # and restore exactly the strokes the tool added
+    # and restore exactly the strokes the tool added; those of the Control
+    # Point Editor and Tape tool free the strokes they take out
     add_executable(enteredgroupundo_test tnztools/tests/enteredgroupundo_test.cpp)
     target_link_libraries(enteredgroupundo_test PRIVATE tnztools toonzqt toonzlib tnzext tnzbase tnzcore
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets

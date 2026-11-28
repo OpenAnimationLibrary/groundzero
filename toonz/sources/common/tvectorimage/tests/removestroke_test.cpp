@@ -214,6 +214,27 @@ void eraseStyleIdsFreesTheStrokesItErases() {
                       "drawing");
 }
 
+// removeStroke gives the stroke to its caller and frees nothing of it, so a
+// caller that drops it leaks it; deleteStroke is the call that frees it. The
+// undo of a paste into several drawings takes strokes out with deleteStroke.
+void aRemovedStrokeIsFreedByItsCaller() {
+  int freed           = 0;
+  TVectorImageP image = strokes(3);
+  for (int index = 0; index < 3; ++index) {
+    TStroke* stroke = image->getStroke(index);
+    stroke->setProp(new FreedWith(stroke, freed));
+  }
+
+  std::unique_ptr<TStroke> removed(image->removeStroke(0));
+  require(freed == 0, "removeStroke freed the stroke it gave to its caller");
+  removed.reset();
+  require(freed == 1, "the stroke the caller freed was not freed");
+
+  image->deleteStroke(0);
+  require(freed == 2 && image->getStrokeCount() == 1,
+          "deleteStroke did not free the stroke it took out");
+}
+
 // A group that keeps a stroke still lies between its runs, and a stroke taken
 // from a run leaves the run as it was: nothing is joined that a group parts.
 void removingAStrokeKeepsTheGroupsThatPartTheRuns() {
@@ -406,6 +427,8 @@ int main() {
        removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions},
       {"eraseStyleIds frees the strokes it erases",
        eraseStyleIdsFreesTheStrokesItErases},
+      {"a removed stroke is freed by its caller",
+       aRemovedStrokeIsFreedByItsCaller},
       {"a group put back parts the runs again",
        puttingBackTheOnlyStrokeOfAGroupPartsTheRunsAgain},
       {"two groups put back part three runs",

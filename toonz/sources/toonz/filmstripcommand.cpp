@@ -717,7 +717,7 @@ public:
         // remove strokes in reverse order
         for (auto it2 = imageIndices.rbegin(); it2 != imageIndices.rend();
              ++it2)
-          img->removeStroke(*it2);
+          img->deleteStroke(*it2);
       }
     }
 

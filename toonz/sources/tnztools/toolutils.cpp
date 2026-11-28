@@ -1434,7 +1434,7 @@ void ToolUtils::UndoControlPointEditor::undo() const {
   if (!image) return;
   QMutexLocker lock(image->getMutex());
 
-  if (!m_isStrokeDelete) image->removeStroke(m_newStroke.first, false);
+  if (!m_isStrokeDelete) delete image->removeStroke(m_newStroke.first, false);
 
   UINT i      = 0;
   VIStroke *s = cloneVIStroke(m_oldStroke.second);
@@ -1467,7 +1467,7 @@ void ToolUtils::UndoControlPointEditor::redo() const {
   if (!image) return;
   QMutexLocker lock(image->getMutex());
 
-  image->removeStroke(m_oldStroke.first, false);
+  delete image->removeStroke(m_oldStroke.first, false);
 
   if (!m_isStrokeDelete) {
     VIStroke *s = cloneVIStroke(m_newStroke.second);
@@ -1489,7 +1489,8 @@ void ToolUtils::UndoControlPointEditor::restoreBefore() const {
   TVectorImageP image = m_level->getFrame(m_frameId, false);
   if (!image || !m_oldStroke.second) return;
   QMutexLocker lock(image->getMutex());
-  if (!m_isStrokeDelete) image->removeStroke(m_oldStroke.first, false);
+  if (!m_isStrokeDelete)
+    delete image->removeStroke(m_oldStroke.first, false);
   image->insertStrokeAt(cloneVIStroke(m_oldStroke.second), m_oldStroke.first);
   image->findRegions();
   ImageUtils::assignFillingInformation(*image, m_beforeFills);
