@@ -223,9 +223,7 @@ class GuardTest(unittest.TestCase):
 
     def test_an_overlapping_bracket_is_skipped_not_blamed(self) -> None:
         first = self.guard.before("first", READ)
-        other = guard.SharedGuard.from_arguments(
-            ["app", "--shared-root", f"library={self.shared}"]
-        )
+        other = guard.SharedGuard.from_arguments(["app", "--shared-root", f"library={self.shared}"])
         assert other is not None
         ticket = other.before("second", WRITE_SHARED)
         self.shared_file.write_text("by the second")
