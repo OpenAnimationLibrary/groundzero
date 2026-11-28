@@ -240,10 +240,11 @@ void pinCoverAndCapture(Context& context) {
   context.removeDocument(document.id);
 }
 
-// Probe P6, second half: a frame no bone is pinned at switches the root to
-// XY for good when it is evaluated (computeIkRootOffset); admission refuses
-// such a scene, and rig.pin.clear still clears it.
-void uncoveredFrameFlips(Context& context) {
+// Probe P6, second half: a frame no bone is pinned at used to switch the root
+// to XY for good when it was evaluated (computeIkRootOffset); since W6R-3 the
+// root keeps its IK status there. Admission refuses such a scene by its pin
+// ranges, and rig.pin.clear still clears it.
+void uncoveredFrameKeepsIk(Context& context) {
   Dispatcher dispatcher(context);
   Leg leg            = createLeg(context, dispatcher);
   Document& document = *leg.document;
@@ -251,9 +252,8 @@ void uncoveredFrameFlips(Context& context) {
   leg.bones[2]->getPinnedRangeSet()->removeRange(50, 1000000);
   leg.bones[0]->invalidate();
   leg.bones[0]->getPlacement(60);
-  require(!isIk(leg.bones[0]),
-          "An uncovered frame did not switch the root to XY (P6)");
-  leg.bones[0]->setStatus(TStageObject::IK);
+  require(isIk(leg.bones[0]),
+          "An uncovered frame switched the root to XY (P6, W6R-3)");
   const auto refused = request(dispatcher, "scene.save_copy",
                                at(document, {{"directory", "ik-gap"}}));
   require(errorOf(refused).value("details").toObject().value("reason") ==
@@ -574,7 +574,7 @@ void ikCoverAdmission(Context& context) {
 
 void runAutomationIkTests(Context& context) {
   pinCoverAndCapture(context);
-  uncoveredFrameFlips(context);
+  uncoveredFrameKeepsIk(context);
   pinCutAndClear(context);
   ikMatchesNativeDrags(context);
   footCorrection(context);
