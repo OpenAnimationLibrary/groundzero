@@ -8,7 +8,15 @@ import sys
 from collections.abc import Generator
 from contextlib import contextmanager
 
-BUSY_LOOP = "while True:\n    pass\n"
+# A burner spins until the process that started it is gone, so a load whose owner is killed by a
+# signal (and never reaches its cleanup) does not keep the machine busy for every later timed run.
+BUSY_LOOP = (
+    "import os, sys\n"
+    "owner = int(sys.argv[1])\n"
+    "while os.getppid() == owner:\n"
+    "    for _ in range(200000):\n"
+    "        pass\n"
+)
 
 
 @contextmanager
@@ -24,7 +32,7 @@ def cpu_load(burners: int | None = None) -> Generator[int]:
     count = burners if burners is not None else (os.cpu_count() or 1)
     processes = [
         subprocess.Popen(
-            [sys.executable, "-I", "-c", BUSY_LOOP],
+            [sys.executable, "-I", "-c", BUSY_LOOP, str(os.getpid())],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
