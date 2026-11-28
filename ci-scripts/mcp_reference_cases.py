@@ -1021,6 +1021,39 @@ def psd_reference_refresh_decodes_the_same_layer_again(case: NativeAcceptance) -
     case.assertEqual((record["sources"][0]["psd_layer"], record["copies"]), (2, 1))
 
 
+@acceptance_case
+def psd_import_job_records_its_graph_step_and_a_refresh_changes_none(
+    case: NativeAcceptance,
+) -> None:
+    """The PSD import job applies outside any request yet the FX graph journal records its column;
+    a refresh of a changed PSD then adds no graph change, as its effect declaration says.
+
+    Without the journal step, the test build's check of the declaration reports the import's
+    column as changed by the refresh.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("PsdGraphJournal")
+    start = case.revisions[document]
+    source = case.inputs / "psd-graph-journal"
+    _board(source)
+    summary, _drawing = _psd_import(case, document, **_psd_params(source, psd_layer=2))
+    level = summary["level"]["level_id"]
+    imported = case.success("fx.graph.delta", {"document_id": document, "from_revision": start})
+    created = [row for row in imported["changes"] if row.get("change") == "created"]
+    case.assertEqual([row["kind"] for row in created], ["node"], imported)
+    greener = fixtures.PsdLayer("Sketch", 2, 1, 3, 3, (30, 200, 30, 255), opacity=128)
+    changed = fixtures.psd(*PSD_SIZE, layers=(BACKGROUND, greener, HIDDEN), merged=_merged)
+    _write(source / "board.psd", changed)
+    imported_revision = case.revisions[document]
+    case.assertEqual(_refresh(case, document, level, "keep")["outcome"], "refreshed")
+    refreshed = case.success(
+        "fx.graph.delta", {"document_id": document, "from_revision": imported_revision}
+    )
+    case.assertEqual(refreshed["changes"], [], refreshed)
+
+
 VEIL = (200, 100, 50, 128)
 VEIL_PREMULTIPLIED = (100, 50, 25, 128)
 CLEAR = (0, 0, 0, 0)
