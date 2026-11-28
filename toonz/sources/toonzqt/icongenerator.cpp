@@ -577,25 +577,35 @@ public:
 // GUI thread. A drawing that is not in the cache is built from its file by the
 // worker, apart from the cache, so that it too is the renderer's alone.
 class VectorImageIconRenderer final : public IconRenderer {
-  TVectorImageP m_vimage;  // The renderer's own drawing, if it has one yet
+  TVectorImageP m_vimage;  // The drawing it draws, if it has a copy of it yet
   TXshSimpleLevelP m_sl;
   TFrameId m_fid;
   int m_frame = 0;
   IconGenerator::Settings m_settings;
 
-  void copyCachedDrawing();
-
 public:
+  // The copy of the drawing of a frame that is in the image cache, or none
+  static TVectorImageP copyCachedDrawing(TXshSimpleLevel *sl,
+                                         const TFrameId &fid);
+
+  // \p copy is the drawing of the frame as copyCachedDrawing returns it, which
+  // renderers of the same frame may share: the worker runs one at a time
+  VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
+                          TXshSimpleLevelP sl, const TFrameId &fid,
+                          const IconGenerator::Settings &settings,
+                          TVectorImageP copy)
+      : IconRenderer(id, iconSize)
+      , m_vimage(copy)
+      , m_sl(sl)
+      , m_fid(fid)
+      , m_frame(copy ? sl->guessIndex(fid) : 0)
+      , m_settings(settings) {}
+
   VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
                           TXshSimpleLevelP sl, const TFrameId &fid,
                           const IconGenerator::Settings &settings)
-      : IconRenderer(id, iconSize)
-      , m_vimage()
-      , m_sl(sl)
-      , m_fid(fid)
-      , m_settings(settings) {
-    copyCachedDrawing();
-  }
+      : VectorImageIconRenderer(id, iconSize, sl, fid, settings,
+                                copyCachedDrawing(sl.getPointer(), fid)) {}
 
   VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
                           TVectorImageP vimage,
@@ -614,13 +624,14 @@ public:
 
 // The copy has the drawing's fill data but not its regions: finding them is
 // most of the cost of a full clone, so the worker finds them on the copy.
-void VectorImageIconRenderer::copyCachedDrawing() {
-  if (!m_sl->isFid(m_fid)) return;
-  if (!TImageCache::instance()->isCached(m_sl->getImageId(m_fid))) return;
-  TVectorImageP drawing = m_sl->getFrameIcon(m_fid);
-  if (!drawing) return;
-  m_vimage = drawing->cloneWithoutRegions();
-  m_frame  = m_sl->guessIndex(m_fid);
+TVectorImageP VectorImageIconRenderer::copyCachedDrawing(
+    TXshSimpleLevel *sl, const TFrameId &fid) {
+  if (!sl->isFid(fid)) return TVectorImageP();
+  if (!TImageCache::instance()->isCached(sl->getImageId(fid)))
+    return TVectorImageP();
+  TVectorImageP drawing = sl->getFrameIcon(fid);
+  if (!drawing) return TVectorImageP();
+  return drawing->cloneWithoutRegions();
 }
 
 //-----------------------------------------------------------------------------
@@ -868,25 +879,34 @@ void ToonzImageIconRenderer::runIcon() {
 // change, made on the GUI thread when the drawing is in the image cache, or
 // built from the file by the worker apart from the cache when it is not.
 class MeshImageIconRenderer final : public IconRenderer {
-  TMeshImageP m_image;  // The renderer's own mesh image, if it has one yet
+  TMeshImageP m_image;  // The mesh image it draws, if it has a copy of it yet
   TXshSimpleLevelP m_sl;
   TFrameId m_fid;
   int m_frame = 0;
   IconGenerator::Settings m_settings;
 
-  void copyCachedMesh();
-
 public:
+  // The copy of the mesh image of a frame that is in the image cache, or none
+  static TMeshImageP copyCachedMesh(TXshSimpleLevel *sl, const TFrameId &fid);
+
+  // \p copy is the mesh image of the frame as copyCachedMesh returns it, which
+  // renderers of the same frame may share: the worker runs one at a time
+  MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
+                        TXshSimpleLevelP sl, const TFrameId &fid,
+                        const IconGenerator::Settings &settings,
+                        TMeshImageP copy)
+      : IconRenderer(id, iconSize)
+      , m_image(copy)
+      , m_sl(sl)
+      , m_fid(fid)
+      , m_frame(copy ? sl->guessIndex(fid) : 0)
+      , m_settings(settings) {}
+
   MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
                         TXshSimpleLevelP sl, const TFrameId &fid,
                         const IconGenerator::Settings &settings)
-      : IconRenderer(id, iconSize)
-      , m_image()
-      , m_sl(sl)
-      , m_fid(fid)
-      , m_settings(settings) {
-    copyCachedMesh();
-  }
+      : MeshImageIconRenderer(id, iconSize, sl, fid, settings,
+                              copyCachedMesh(sl.getPointer(), fid)) {}
 
   MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
                         TMeshImageP image,
@@ -903,13 +923,14 @@ public:
 
 //-----------------------------------------------------------------------------
 
-void MeshImageIconRenderer::copyCachedMesh() {
-  if (!m_sl->isFid(m_fid)) return;
-  if (!TImageCache::instance()->isCached(m_sl->getImageId(m_fid))) return;
-  TMeshImageP mesh = m_sl->getFrameIcon(m_fid);
-  if (!mesh) return;
-  m_image = TMeshImageP(new TMeshImage(*mesh));
-  m_frame = m_sl->guessIndex(m_fid);
+TMeshImageP MeshImageIconRenderer::copyCachedMesh(TXshSimpleLevel *sl,
+                                                  const TFrameId &fid) {
+  if (!sl->isFid(fid)) return TMeshImageP();
+  if (!TImageCache::instance()->isCached(sl->getImageId(fid)))
+    return TMeshImageP();
+  TMeshImageP mesh = sl->getFrameIcon(fid);
+  if (!mesh) return TMeshImageP();
+  return TMeshImageP(new TMeshImage(*mesh));
 }
 
 //-----------------------------------------------------------------------------
@@ -1782,6 +1803,10 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
 
     int type = sl->getType();
 
+    // The film strip and the small icon of a drawing draw one copy of it
+    TVectorImageP vectorCopy;
+    TMeshImageP meshCopy;
+
     switch (type) {
     case OVL_XSHLEVEL:
     case TZI_XSHLEVEL:
@@ -1789,8 +1814,9 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
       break;
     case PLI_XSHLEVEL:
       removeIcon(id);
+      vectorCopy = VectorImageIconRenderer::copyCachedDrawing(sl, fid);
       addTask(id, new VectorImageIconRenderer(id, getIconSize(), sl, fid,
-                                              m_settings));
+                                              m_settings, vectorCopy));
       break;
     case TZP_XSHLEVEL:
       if (sl->getFrameStatus(fid) == TXshSimpleLevel::Scanned)
@@ -1800,8 +1826,9 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
                                                m_settings));
       break;
     case MESH_XSHLEVEL:
+      meshCopy = MeshImageIconRenderer::copyCachedMesh(sl, fid);
       addTask(id, new MeshImageIconRenderer(id, getIconSize(), sl, fid,
-                                            m_settings));
+                                            m_settings, meshCopy));
       break;
     default:
       addTask(id, new NoImageIconRenderer(id, getIconSize()));
@@ -1827,7 +1854,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
       break;
     case PLI_XSHLEVEL:
       addTask(id, new VectorImageIconRenderer(id, TDimension(80, 60), sl, fid,
-                                              m_settings));
+                                              m_settings, vectorCopy));
       break;
     case TZP_XSHLEVEL:
       if (sl->getFrameStatus(fid) == TXshSimpleLevel::Scanned)
@@ -1839,7 +1866,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
       break;
     case MESH_XSHLEVEL:
       addTask(id, new MeshImageIconRenderer(id, TDimension(80, 60), sl, fid,
-                                            m_settings));
+                                            m_settings, meshCopy));
       break;
     default:
       addTask(id, new NoImageIconRenderer(id, TDimension(80, 60)));

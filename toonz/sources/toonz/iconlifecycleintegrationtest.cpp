@@ -58,6 +58,7 @@
 #include <exception>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -1317,6 +1318,125 @@ void visitorKeepsOnionSkinExtentCheck(IconGenerator *icons) {
             << std::endl;
 }
 
+// The film strip icon and the small icon of a frame, both made
+void makeBothIcons(IconGenerator *icons, TXshSimpleLevel *level) {
+  icons->remove(level, TFrameId(1));
+  icons->getIcon(level, TFrameId(1), true);
+  icons->getIcon(level, TFrameId(1), false);
+  waitUntil(
+      [&]() {
+        return !icons->getIcon(level, TFrameId(1), true, true).isNull() &&
+               !icons->getIcon(level, TFrameId(1), false, true).isNull();
+      },
+      "Native film strip and small icons did not finish");
+}
+
+// Asks for the icons of the frame again, with the first worker task parked
+// until the caller releases it. Returns how long the request took this thread.
+class InvalidateProbe final {
+public:
+  InvalidateProbe(IconGenerator *icons, TXshSimpleLevel *level)
+      : m_icons(icons), m_level(level), m_gate(std::make_shared<TaskGate>()) {
+    const auto gate = m_gate;
+    gate->arm(0);
+    icons->setTaskTestHook([gate](quint64 token) { gate->run(token); });
+  }
+  ~InvalidateProbe() {
+    m_gate->release();
+    m_icons->setTaskTestHook({});
+    QElapsedTimer deadline;
+    deadline.start();
+    while (!m_icons->lifecycleTestTasks().empty() && deadline.elapsed() < 10000)
+      QApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 10);
+  }
+
+  qint64 invalidate(bool onlyFilmStrip) {
+    QElapsedTimer clock;
+    clock.start();
+    m_icons->invalidate(m_level, TFrameId(1), onlyFilmStrip);
+    const qint64 nanoseconds = clock.nsecsElapsed();
+    waitUntil([&]() { return m_gate->hasEntered(); },
+              "Native invalidated icon worker did not reach its task");
+    return nanoseconds;
+  }
+  void finish() {
+    m_gate->release();
+    waitUntil([&]() { return m_icons->lifecycleTestTasks().empty(); },
+              "Native invalidated icons did not finish");
+  }
+
+private:
+  IconGenerator *m_icons;
+  TXshSimpleLevel *m_level;
+  std::shared_ptr<TaskGate> m_gate;
+};
+
+QImage iconOf(IconGenerator *icons, TXshSimpleLevel *level, bool filmStrip) {
+  return icons->getIcon(level, TFrameId(1), filmStrip, true).toImage();
+}
+
+// A drawing that has icons in the film strip and in the small size has both
+// asked for again when it changes. They draw one copy of the drawing, made when
+// they are asked for: an edit after that reaches neither.
+void invalidateSharedCopyCheck(IconGenerator *icons, const DrawingKind &kind) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(kind.levelType, kind.levelName)->getSimpleLevel();
+  require(level, "Cannot create the native invalidated icon level");
+  level->setFrame(TFrameId(1), kind.drawing(level->getPalette()));
+  makeBothIcons(icons, level);
+  const QImage strip = iconOf(icons, level, true), small = iconOf(icons, level, false);
+
+  {
+    InvalidateProbe probe(icons, level);
+    probe.invalidate(false);
+    TImageP live = level->getFrame(TFrameId(1), true);
+    require(live && kind.shapes(live.getPointer()) == 3,
+            "The invalidated icon level lost its drawing");
+    kind.addFarShapes(live.getPointer());
+    probe.finish();
+  }
+  require(iconOf(icons, level, true) == strip,
+          "The film strip icon drew the drawing edited after it was asked for again");
+  require(iconOf(icons, level, false) == small,
+          "The small icon drew the drawing edited after it was asked for again");
+
+  {
+    InvalidateProbe probe(icons, level);
+    probe.invalidate(false);
+    probe.finish();
+  }
+  require(iconOf(icons, level, true) != strip && iconOf(icons, level, false) != small,
+          "Asking for the icons again did not show the edited drawing");
+  icons->remove(level, TFrameId(1));
+  std::cout << "icon-snapshot-native: " << kind.label
+            << " icons asked for again draw one copy PASS" << std::endl;
+}
+
+// What the copy costs the GUI thread: a changed drawing with both icons has its
+// icons asked for again, which copies it for the renderers. Reports the best of
+// five requests for the film strip icon alone and for both icons.
+void invalidateCostReport(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Icon invalidate cost")->getSimpleLevel();
+  require(level, "Cannot create the native invalidate cost level");
+  level->setFrame(TFrameId(1), snapshotDrawing(level->getPalette(), 1023));
+  makeBothIcons(icons, level);
+  qint64 filmStripOnly = std::numeric_limits<qint64>::max(), both = filmStripOnly;
+  for (int round = 0; round < 5; ++round)
+    for (const bool onlyFilmStrip : {true, false}) {
+      InvalidateProbe probe(icons, level);
+      qint64 &best = onlyFilmStrip ? filmStripOnly : both;
+      best = std::min(best, probe.invalidate(onlyFilmStrip));
+      probe.finish();
+    }
+  icons->remove(level, TFrameId(1));
+  std::cout << "icon-snapshot-native: asking for the icons of a 1023-stroke drawing again took "
+            << filmStripOnly / 1000 << " us for the film strip icon, " << both / 1000
+            << " us for both icons" << std::endl;
+}
+
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
   for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
     cachedDrawingSnapshotCheck(icons, *kind);
@@ -1329,6 +1449,9 @@ void runIconSnapshotNativeChecks(IconGenerator *icons) {
   sceneRenderKeepsGlobalSettingsCheck(icons);
   subXsheetFrameIconCheck(icons);
   visitorKeepsOnionSkinExtentCheck(icons);
+  for (const DrawingKind *kind : {&vectorKind, &meshKind})
+    invalidateSharedCopyCheck(icons, *kind);
+  invalidateCostReport(icons);
 }
 }  // namespace
 
