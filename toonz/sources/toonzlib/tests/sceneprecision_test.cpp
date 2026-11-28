@@ -3,10 +3,12 @@
 // The scene writer printed numbers with the six significant digits of the
 // stream's default, so ruler guides (stage units), the field guide's aspect
 // ratio and the export aspect ratios (fractions such as 1/3 or 16/9) reopened
-// as a different number. TSceneProperties::saveData now writes them at full
-// precision. This test saves a scene's properties with such values, loads them
-// into new properties and checks every one comes back to within 1e-12, where
-// six digits are off by 1e-7 or more.
+// as a different number. TSceneProperties::saveData now writes them, and the
+// frame rates (24000/1001 and 30000/1001 are not representable in six digits),
+// at full precision. This test saves a scene's properties with such values,
+// loads them into new properties and checks every one comes back to within
+// 1e-12, where six digits are off by 1e-7 or more; frame rates must come back
+// bit for bit.
 
 #include "toonz/sceneproperties.h"
 #include "tconvert.h"
@@ -100,6 +102,28 @@ void testValuesReopenUnchanged(const QString& directory) {
               "the preview aspect export ratio");
 }
 
+void testFrameRatesReopenExactly(const QString& directory) {
+  const double rates[] = {24000.0 / 1001.0, 30000.0 / 1001.0, 60000.0 / 1001.0,
+                          23.976,           12.5,             24};
+  for (const double rate : rates) {
+    TSceneProperties saved;
+    saved.getOutputProperties()->setFrameRate(rate);
+    saved.getPreviewProperties()->setFrameRate(rate);
+    const QString path = QDir(directory).filePath("rates.xml");
+    save(saved, path);
+    TSceneProperties loaded;
+    load(loaded, path);
+    require(loaded.getOutputProperties()->getFrameRate() == rate,
+            "the output frame rate " + std::to_string(rate) +
+                " reopened as " +
+                std::to_string(loaded.getOutputProperties()->getFrameRate()));
+    require(loaded.getPreviewProperties()->getFrameRate() == rate,
+            "the preview frame rate " + std::to_string(rate) +
+                " reopened as " +
+                std::to_string(loaded.getPreviewProperties()->getFrameRate()));
+  }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -113,6 +137,7 @@ int main(int argc, char* argv[]) {
     TEnv::setStuffDir(TFilePath(stuff.toStdWString()));
 
     testValuesReopenUnchanged(directory.path());
+    testFrameRatesReopenExactly(directory.path());
   } catch (const TException& error) {
     std::cerr << "FAIL: " << ::to_string(error.getMessage()) << '\n';
     return 1;
