@@ -479,13 +479,49 @@ test("lists and calls a starter tool of a disabled toolset the launch grants", a
   expect(await names(ungranted.client)).not.toContain("animation.set_keys");
 });
 
-test("every starter tool belongs to a native toolset in the census", async () => {
-  const census = JSON.parse(
+interface CensusTool {
+  toolset?: string;
+  origin?: string;
+  writes?: boolean;
+}
+
+async function census(): Promise<{ tools: Record<string, CensusTool> }> {
+  return JSON.parse(
     await readFile(new URL("../../../ci-scripts/mcp_census.json", import.meta.url), "utf8"),
-  ) as { tools: Record<string, { toolset?: string; origin?: string }> };
+  ) as { tools: Record<string, CensusTool> };
+}
+
+test("every starter tool belongs to a native toolset in the census", async () => {
+  const { tools } = await census();
   for (const name of STARTER_TOOLS) {
-    expect(census.tools[name]?.origin, name).toBe("worker");
-    expect(census.tools[name]?.toolset, name).toMatch(/^[a-z][a-z0-9-]*$/u);
+    expect(tools[name]?.origin, name).toBe("worker");
+    expect(tools[name]?.toolset, name).toMatch(/^[a-z][a-z0-9-]*$/u);
   }
   expect(new Set(STARTER_TOOLS).size).toBe(STARTER_TOOLS.length);
+});
+
+test("the starter view lists runtime.inspect, a read, and fits the exposed-tool limit", async () => {
+  const { tools } = await census();
+  expect(STARTER_TOOLS).toContain("runtime.inspect");
+  expect(tools["runtime.inspect"]).toMatchObject({ origin: "worker", writes: false });
+  expect(STARTER_TOOLS.length + TOOLSET_TOOLS.length).toBeLessThanOrEqual(MAX_EXPOSED_TOOLS);
+});
+
+test("the starter view lists runtime.inspect and answers it before core is enabled", async () => {
+  const runtimeGroups: Group[] = [
+    { name: "core", tools: ["scene.summary", "fx.create", "scene.create", "runtime.inspect"] },
+    ...starterGroups.slice(1),
+  ];
+  const { client } = await session(["starter"], capabilities(runtimeGroups), () => ({
+    platform: { os: "macos" },
+  }));
+  expect(await names(client)).toEqual([
+    "scene.summary",
+    "scene.create",
+    "runtime.inspect",
+    ...toolsetNames,
+  ]);
+  const inspected = await client.callTool({ name: "runtime.inspect", arguments: {} });
+  expect(inspected.isError).not.toBe(true);
+  expect(inspected.structuredContent).toEqual({ platform: { os: "macos" } });
 });
