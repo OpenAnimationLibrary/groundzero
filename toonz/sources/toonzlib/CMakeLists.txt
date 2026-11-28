@@ -725,6 +725,16 @@ if(BUILD_SCENECHECKER_TESTS)
     add_test(NAME scenechecker COMMAND scenechecker_test)
 endif()
 
+# Optional regression target for the drawing a worker thread reads
+# (TXshSimpleLevel::getFrameForWorker): a copy under the drawing's lock.
+option(BUILD_FRAMEFORWORKER_TESTS "Build the frame-for-worker regression test" ${BUILD_TESTS})
+if(BUILD_FRAMEFORWORKER_TESTS)
+    add_executable(frameforworker_test tests/frameforworker_test.cpp)
+    target_link_libraries(frameforworker_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME frameforworker COMMAND frameforworker_test)
+    set_tests_properties(frameforworker PROPERTIES LABELS regression TIMEOUT 120)
+endif()
+
 if(BUILD_RELIABILITY_TESTS)
     add_executable(childstack_lifetime_test tests/childstack_lifetime_test.cpp)
     target_link_libraries(childstack_lifetime_test PRIVATE

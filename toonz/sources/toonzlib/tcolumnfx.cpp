@@ -1330,11 +1330,14 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
 
     img = builder.getImage();
   } else {
-    // Vector case (loading is immediate)
+    // Vector case (loading is immediate). This runs on a render thread, so
+    // the drawing is a copy when the editor can be changing it.
     if (!img) {
-      img = sl->getFullsampledFrame(
-          fid, ((info.m_bpp == 64) ? ImageManager::is64bitEnabled : 0) |
-                   ImageManager::dontPutInCache);
+      img = sl->getFrameForWorker(
+          fid,
+          ((info.m_bpp == 64) ? ImageManager::is64bitEnabled : 0) |
+              ImageManager::dontPutInCache,
+          1);
     }
   }
 
@@ -1836,15 +1839,22 @@ bool TLevelColumnFx::doGetBBox(double frame, TRectD &bBox,
   } else {
     TImageP img = m_levelColumn->getRemappedCell(row).getImage(false);
     if (!img) return false;
-    bBox = img->getBBox();
 
-    // Deform Strokes: the bounds of the deformed strokes, which are the ones a
-    // drawing stored with those strokes has. Bounds wider than that, made by
-    // adding the thickness to the outline's, let the fringe of the
-    // antialiasing show on a side where the stored drawing's tile ends.
+    // The drawing is read under its lock, as this can run on a render thread
+    // while the editor changes it
     TVectorImageP vi = img;
-    if (vi && hasStrokeDeformers(info.m_data))
-      bBox = applyStrokeDeformers(vi, info.m_data, frame)->getBBox();
+    if (vi) {
+      QMutexLocker lock(vi->getMutex());
+      bBox = vi->getBBox();
+
+      // Deform Strokes: the bounds of the deformed strokes, which are the ones
+      // a drawing stored with those strokes has. Bounds wider than that, made
+      // by adding the thickness to the outline's, let the fringe of the
+      // antialiasing show on a side where the stored drawing's tile ends.
+      if (hasStrokeDeformers(info.m_data))
+        bBox = applyStrokeDeformers(vi, info.m_data, frame)->getBBox();
+    } else
+      bBox = img->getBBox();
   }
 
   // Add the enlargement of the bbox due to Tzp render data

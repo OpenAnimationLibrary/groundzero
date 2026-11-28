@@ -185,6 +185,14 @@ public:
         fid, toBeModified ? ImageManager::toBeModified : ImageManager::none, 0);
   }
 
+  // The frame's image for a reader that is not on the GUI thread. A vector
+  // drawing in the image cache is the one the editor changes, and its strokes
+  // are not all locked against that, so the reader gets a copy of it, taken
+  // under the drawing's lock. Any other image is the reader's alone, as
+  // getFrame() returns it.
+  TImageP getFrameForWorker(const TFrameId &fid, UCHAR imgManagerParamsMask,
+                            int subsampling) const;
+
   TImageP getFullsampledFrame(const TFrameId &fid,
                               UCHAR imgManagerParamsMask) const;
   TImageInfo *getFrameInfo(const TFrameId &fid, bool toBeModified);
