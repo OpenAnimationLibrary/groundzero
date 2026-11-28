@@ -1390,8 +1390,10 @@ void fullColorFill(const TRaster32P &ras, const FillParameters &params,
         oldpix++, x++;
       }
     }
-    // Add pending segment as new seed
-    if (oldxd > 0) seeds.push(FillSeed(oldxc, oldxd, y, dy));
+    // Add pending segment as new seed. A segment that ends at column 0 is a
+    // segment too: dropping it stopped the flood along a one-pixel column at
+    // the left border
+    if (oldxd >= 0) seeds.push(FillSeed(oldxc, oldxd, y, dy));
   }
   // Apply actual pixel painting
   std::map<int, std::vector<std::pair<int, int>>>::iterator it;
