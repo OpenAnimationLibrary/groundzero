@@ -464,7 +464,8 @@ void StageBuilder::addCell(PlayerSet &players, ToonzScene *scene, TXsheet *xsh,
       TPointD cameraDpi =//use cameraDpi for rasterized vector image
           xsh->getStageObjectTree()->getCurrentCamera()->getDpi();
         player.m_dpiAff =
-          sl ? ((sl->getType() == PLI_XSHLEVEL && sl->m_rasterizePli)
+          sl ? ((sl->getType() == PLI_XSHLEVEL && sl->m_rasterizePli &&
+                 !ImageIsolation::current())
                     ? TScale(Stage::inch / cameraDpi.x,
                              Stage::inch / cameraDpi.y)
                     : getDpiAffine(sl, cell.m_frameId))

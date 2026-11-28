@@ -10,6 +10,7 @@
 #include "timageinfo.h"
 
 // STD includes
+#include <map>
 #include <string>
 
 // Qt includes
@@ -229,6 +230,41 @@ private:
   // Not copyable
   ImageManager(const ImageManager &);
   ImageManager &operator=(const ImageManager &);
+};
+
+//***************************************************************************************
+//    ImageIsolation declaration
+//***************************************************************************************
+
+//! While an ImageIsolation lives on a thread, the images that thread asks the
+//! ImageManager for are its own, which the editor on another thread cannot
+//! change under it: the cache is neither written nor given out for a vector or
+//! mesh drawing, and "Visualize Vector As Raster" does not apply.
+/*!
+    A thread that renders a scene in the background, for an icon, makes one
+    from copies of the drawings it will read, taken on the thread that edits
+    them. An image in \p images is returned as it is. A vector or mesh drawing
+    that is cached and has no copy there is built again from its source, as it
+    is stored; the other images, and the drawings that are not cached, are got
+    as usual but never put in the cache. Nothing is shared with other threads:
+    the choice is the thread's, and no global setting is changed.
+*/
+class DVAPI ImageIsolation {
+  const ImageIsolation *m_previous;
+  std::map<std::string, TImageP> m_images;
+
+public:
+  explicit ImageIsolation(std::map<std::string, TImageP> images);
+  ~ImageIsolation();
+
+  ImageIsolation(const ImageIsolation &)            = delete;
+  ImageIsolation &operator=(const ImageIsolation &) = delete;
+
+  //! The isolation of the calling thread, if it has one.
+  static const ImageIsolation *current();
+
+  //! The copy of the image of the specified identifier, or an empty pointer.
+  TImageP copy(const std::string &id) const;
 };
 
 //***************************************************************************************

@@ -39,6 +39,10 @@
 #include "toonz/preferences.h"
 #include "toonz/sceneresources.h"
 #include "toonz/stage2.h"
+#include "toonz/stage.h"
+#include "toonz/stagevisitor.h"
+#include "toonz/stageplayer.h"
+#include "toonz/imagemanager.h"
 #include "trop.h"
 
 // TnzQt includes
@@ -402,6 +406,59 @@ TRaster32P convertToIcon(TMeshImageP mi, int frame, const TDimension &iconSize,
 }
 
 //-------------------------------------------------------------------------
+
+// What the icon of a scene frame reads of the drawings the editor changes: a
+// scene is rendered by the icon worker as a whole, and its vector and mesh
+// drawings, which are changed in place, are copied on the GUI thread, as the
+// editor holds them when the icon is requested. The worker reads these copies,
+// and builds from their files the drawings that are not in the cache.
+class DrawingRecorder final : public Stage::Visitor {
+public:
+  std::vector<std::pair<TXshSimpleLevel *, TFrameId>> m_drawings;
+
+  explicit DrawingRecorder(const ImagePainter::VisualSettings &settings)
+      : Stage::Visitor(settings) {}
+
+  void onImage(const Stage::Player &player) override {
+    if (player.m_sl) m_drawings.emplace_back(player.m_sl, player.m_fid);
+  }
+  void onRasterImage(TRasterImage *, const Stage::Player &) override {}
+  void enableMask() override {}
+  void disableMask() override {}
+  void beginMask() override {}
+  void endMask() override {}
+};
+
+std::map<std::string, TImageP> copyFrameDrawings(ToonzScene *scene,
+                                                 TXsheet *xsheet, int row) {
+  std::map<std::string, TImageP> copies;
+  if (!scene || !xsheet) return copies;
+
+  ImagePainter::VisualSettings settings;
+  settings.m_forSceneIcon = true;
+  DrawingRecorder recorder(settings);
+  Stage::visit(recorder, scene, xsheet, row);
+
+  for (const auto &drawing : recorder.m_drawings) {
+    TXshSimpleLevel *level = drawing.first;
+    const std::string id   = level->getImageId(drawing.second);
+    if (copies.count(id) || !TImageCache::instance()->isCached(id)) continue;
+
+    TImageP image = level->getFrameIcon(drawing.second);
+    if (TVectorImageP vector = image)
+      copies[id] = TImageP(vector->cloneWithoutRegions().getPointer());
+    else if (TMeshImageP mesh = image)
+      copies[id] = TImageP(new TMeshImage(*mesh));
+  }
+  return copies;
+}
+
+// The copies of vector drawings have their fill data and not their regions:
+// the worker finds them.
+void findRegionsOfCopies(const std::map<std::string, TImageP> &copies) {
+  for (const auto &copy : copies)
+    if (TVectorImageP vector = copy.second) vector->findRegions();
+}
 
 }  // namespace
 
@@ -901,6 +958,7 @@ void MeshImageIconRenderer::runIcon() {
 class XsheetIconRenderer final : public IconRenderer {
   TXsheet *m_xsheet;
   int m_row;
+  std::map<std::string, TImageP> m_copies;  // Its own copies of the drawings
 
 public:
   XsheetIconRenderer(const std::string &id, const TDimension &iconSize,
@@ -909,6 +967,7 @@ public:
     if (m_xsheet) {
       assert(m_xsheet->getRefCount() > 0);
       m_xsheet->addRef();
+      m_copies = copyFrameDrawings(m_xsheet->getScene(), m_xsheet, m_row);
     }
   }
 
@@ -957,17 +1016,13 @@ TRaster32P XsheetIconRenderer::generateRaster(
   bgColor.m        = 255;
   ras->fill(bgColor);
 
-  TImageCache::instance()->setEnabled(false);
-  // temporarily disable "Visualize Vector As Raster" option to prevent crash.
-  // (see the issue #2862)
-  bool rasterizePli               = TXshSimpleLevel::m_rasterizePli;
-  TXshSimpleLevel::m_rasterizePli = false;
+  // The render caches nothing and does not rasterize the vector levels as the
+  // viewer may (see the issue #2862), for this thread only
+  findRegionsOfCopies(m_copies);
+  ImageIsolation isolation(m_copies);
 
   // All checks are disabled
   scene->renderFrame(ras, m_row, m_xsheet, false);
-
-  TXshSimpleLevel::m_rasterizePli = rasterizePli;
-  TImageCache::instance()->setEnabled(true);
 
   return ras;
 }
@@ -976,6 +1031,7 @@ TRaster32P XsheetIconRenderer::generateRaster(
 
 void XsheetIconRenderer::runIcon() {
   TRaster32P ras = generateRaster(getIconSize());
+  m_copies.clear();
   if (ras) setIcon(ras);
 }
 
@@ -1352,10 +1408,14 @@ void FileIconRenderer::runIcon() {
 
 class SceneIconRenderer final : public IconRenderer {
   ToonzScene *m_toonzScene;
+  std::map<std::string, TImageP> m_copies;  // Its own copies of the drawings
 
 public:
   SceneIconRenderer(const TDimension &iconSize, ToonzScene *scene)
-      : IconRenderer(getId(), iconSize), m_toonzScene(scene) {}
+      : IconRenderer(getId(), iconSize)
+      , m_toonzScene(scene)
+      , m_copies(copyFrameDrawings(scene, scene ? scene->getXsheet() : nullptr,
+                                   0)) {}
 
   static std::string getId() { return "currentScene"; }
   ToonzScene *sourceScene() const override { return m_toonzScene; }
@@ -1373,6 +1433,8 @@ TRaster32P SceneIconRenderer::generateIcon(const TDimension &iconSize) const {
   bgColor.m        = 255;
   ras->fill(bgColor);
 
+  findRegionsOfCopies(m_copies);
+  ImageIsolation isolation(m_copies);
   m_toonzScene->renderFrame(ras, 0, 0, false);
 
   return ras;
@@ -1380,7 +1442,10 @@ TRaster32P SceneIconRenderer::generateIcon(const TDimension &iconSize) const {
 
 //-----------------------------------------------------------------------------
 
-void SceneIconRenderer::runIcon() { setIcon(generateIcon(getIconSize())); }
+void SceneIconRenderer::runIcon() {
+  setIcon(generateIcon(getIconSize()));
+  m_copies.clear();
+}
 
 //=============================================================================
 
