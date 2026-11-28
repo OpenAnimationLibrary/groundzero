@@ -348,9 +348,13 @@ struct FilterGuard final {
 
 // The swatch of the popup, shown on the level's frame: its task is handed the
 // image of the cell on the GUI thread and vectorizes it on a worker thread.
+// The vectorizers may add styles to the palette they are given, so the worker
+// is given a copy of the level's palette and never the level's own.
 void checkSwatchTask(int levelType) {
   resetScene();
   const Fixture fixture = makeFixture(levelType);
+  TPalette* levelPalette = fixture.m_level->getPalette();
+  const std::vector<TPixel32> levelColors = styleColors(levelPalette);
 
   EditAfterSwatchHandoff handoff([&] { editLevel(fixture, levelType); });
   FilterGuard filter(&handoff);
@@ -380,6 +384,16 @@ void checkSwatchTask(int levelType) {
   require(hasLineAt(fixture.m_level->getFrame(fixture.m_fid, false), levelType,
                     rightLine),
           "the swatch test's edit did not reach the level's image");
+
+  require(drawing->getPalette() != levelPalette,
+          "the swatch vectorized the frame with the level's own palette: its "
+          "worker could write it");
+  require(fixture.m_level->getPalette() == levelPalette &&
+              styleColors(levelPalette) == levelColors,
+          "the swatch changed the source level's palette");
+  if (levelType == TZP_XSHLEVEL)
+    require(styleColors(drawing->getPalette()) == levelColors,
+            "the swatch's palette is not a copy of the level's");
 }
 
 void checkVectorizerHandoff() {
