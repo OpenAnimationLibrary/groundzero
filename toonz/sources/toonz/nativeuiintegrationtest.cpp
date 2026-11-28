@@ -16,6 +16,7 @@
 #include "castvectorintegrationtest.h"
 #include "combinedfidelityintegrationtest.h"
 #include "vectorworkflowintegrationtest.h"
+#include "vectorizerhandoffintegrationtest.h"
 #include "fillworkflowintegrationtest.h"
 #include "contourworkflowintegrationtest.h"
 #include "opacityrenderintegrationtest.h"
@@ -1705,6 +1706,12 @@ int runNativeUiIntegrationTest(QMainWindow *window) {
     if (!runRasterPasteIntegrationTest(&rasterPasteError)) {
       std::cerr << "native-ui-integration: FAIL: raster paste: "
                 << rasterPasteError.toStdString() << std::endl;
+      return 1;
+    }
+    QString vectorizerHandoffError;
+    if (!runVectorizerHandoffIntegrationTest(&vectorizerHandoffError)) {
+      std::cerr << "native-ui-integration: FAIL: vectorizer hand-off: "
+                << vectorizerHandoffError.toStdString() << std::endl;
       return 1;
     }
     QString drawingCacheError;
