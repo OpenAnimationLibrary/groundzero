@@ -7,6 +7,8 @@
 #include "tstroke.h"
 #include "tvectorimage.h"
 
+#include <QSet>
+
 #include <cmath>
 #include <iostream>
 #include <memory>
@@ -494,6 +496,38 @@ void coincidentCopyInADrawingWithAGroupKeepsThePaintedRegion() {
           "a copy under all took the paint off the region");
 }
 
+// A stroke added below the strokes of the styles it goes under lands at the
+// foot of the run of ungrouped strokes at the top of the drawing, above a
+// group when there is one, and takes the group of that run, which the last
+// stroke carries: the loader gives a run one group, so a stroke of a group of
+// its own would be one in memory and another after a reload (BUGS.md M34). A
+// copy of a painted square added this way leaves one region, still painted,
+// whether a group lies below the square or the square is the whole drawing.
+void strokeAddedBelowJoinsTheRunItLandsIn() {
+  for (bool withGroup : {false, true}) {
+    TVectorImageP image = new TVectorImage();
+    if (withGroup) {
+      image->addStroke(line(10, 200, 90, 200));
+      image->addStroke(line(10, 300, 90, 300));
+      image->group(0, 2);
+    }
+    const int squareIndex = int(image->getStrokeCount());
+    image->addStroke(square(0, 0, 100));
+    image->findRegions();
+    require(image->fill(TPointD(50, 50), 7) >= 0, "the square has no region");
+    const int copyIndex = image->addStrokeBelow(
+        copyWithThickness(*image->getStroke(squareIndex), 0), QSet<int>{1},
+        false);
+    require(copyIndex == squareIndex,
+            "a copy added below did not land under the square");
+    image->findRegions();
+    require(image->getRegionCount() == 1,
+            "a copy added below made a region of its own beside the square's");
+    require(image->getRegion(0)->getStyle() == 7,
+            "a copy added below took the paint off the region");
+  }
+}
+
 // The copy is in a group of its own, both loops still new: strokes of two
 // groups never make a region together, so each group keeps one, and the two
 // loops do not take each other's nodes where they start at the same point.
@@ -658,6 +692,8 @@ int main() {
         coincidentCopyKeepsThePaintedRegion);
     run("coincidentCopyInADrawingWithAGroupKeepsThePaintedRegion",
         coincidentCopyInADrawingWithAGroupKeepsThePaintedRegion);
+    run("strokeAddedBelowJoinsTheRunItLandsIn",
+        strokeAddedBelowJoinsTheRunItLandsIn);
     run("coincidentCopyInAnotherGroupKeepsBothRegions",
         coincidentCopyInAnotherGroupKeepsBothRegions);
     run("copyMakesTheRegionWhenItsTwinGoes", copyMakesTheRegionWhenItsTwinGoes);
