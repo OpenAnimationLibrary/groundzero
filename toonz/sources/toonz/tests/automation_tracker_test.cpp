@@ -232,7 +232,7 @@ void workerTrackingEqualsNative(Context& context) {
 }
 
 // P-TK-2: admission refuses non-dense tracker ids, which the native tracker
-// set dereferences as a null (records/w6-probes/tracker.md).
+// set dereferences as a null.
 void nonDenseIdsAreRefused(Context& context) {
   Dispatcher dispatcher(context);
   const Fixture fixture = buildFixture(context, dispatcher, "tracker-p-tk-2");

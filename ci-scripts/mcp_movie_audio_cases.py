@@ -8,8 +8,8 @@ movie's own audio stream is decoded by the configured ffmpeg run from here and i
 compared with the model's: every click within 2 ms, the last frame's included.
 
 The tolerances marked provisional come from the contract's probe P-AU-7 (the movie's audio lag,
-decoded sample count, edit list, encoder delay and duration), which is owed at the W7 close
-(`records/w7-probes/movieaudio.md`); the close replaces them with the measured bounds.
+decoded sample count, edit list, encoder delay and duration), which is owed at the W7 close;
+the close replaces them with the measured bounds.
 """
 
 from __future__ import annotations

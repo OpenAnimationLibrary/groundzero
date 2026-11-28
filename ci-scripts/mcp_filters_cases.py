@@ -2,7 +2,7 @@
 
 Thirty-five effect types: fifteen from the ino set and twenty others (`STD_lightShadingFx` is
 not admitted until the two-tiling probe, and `STD_autoPatchFx` until an input is shown to change
-its output, records/w7-probes/filters.md). Their native versions,
+its output). Their native versions,
 bounds and extents, the quad rule of cast shadow and corner pin, the ino blur's refused
 Reference input, the source box limit of auto matte and tile, colour script's short text, the
 Toonz level source the palette types need, presets through a copy and a reopen, and the float

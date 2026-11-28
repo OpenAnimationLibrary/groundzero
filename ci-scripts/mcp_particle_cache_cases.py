@@ -5,7 +5,7 @@
 disables the node, a changed source makes every render fail `cache_stale`, and
 `particles.cache.export` writes the cache in another particle format and publishes it through
 delivery. Probe P-PT-3 (bake order, cache against
-capture, cancel) is owed at the W7 close: `records/w7-probes/particles.md`.
+capture, cancel) is owed at the W7 close.
 """
 
 from __future__ import annotations
