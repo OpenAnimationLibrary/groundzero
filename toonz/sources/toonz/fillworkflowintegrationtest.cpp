@@ -295,9 +295,10 @@ void undoWithConcurrentRenderer(const TVectorImageP &image,
 }
 
 // The caller's live Apply/Undo oracle stays exact. A native PLI reopen also
-// performs legacy region normalization: the writer stores XY at scale 16384
-// (absolute first point, rounded deltas thereafter), then the reader's
-// findRegions truncates new, non-point strokes to the 1/128 region grid.
+// performs legacy region normalization: the writer moves every control point
+// to its nearest step of the 1/16384 grid and stores the deltas between those
+// points, then the reader's findRegions truncates new, non-point strokes to
+// the 1/128 region grid.
 // Widths use rounded bytes relative to ceil(maximum width). Predict those
 // documented representations without invoking the production reader/region
 // code on the expected image. Opacity/profile/style fields remain untouched.
@@ -327,18 +328,12 @@ TVectorImageP expectedMorphPliDrawing(const TVectorImageP &source) {
     TPointD previousStored;
     for (int i = 0; i < count; ++i) {
       const auto p = stroke->getControlPoint(i);
-      TPointD stored;
-      if (!i) stored = TPointD(std::trunc(p.x * storedScale) / storedScale,
-                               std::trunc(p.y * storedScale) / storedScale);
-      else {
-        const auto prior = stroke->getControlPoint(i - 1);
-        const TPointD delta(std::round((p.x - prior.x) * storedScale) / storedScale,
-                            std::round((p.y - prior.y) * storedScale) / storedScale);
-        // The native reader repairs coincident quadratic handles. This
-        // deliberately nondegenerate fixture must not exercise that policy.
-        require(delta != TPointD(), "morph PLI fixture acquired a degenerate stored handle");
-        stored = previousStored + delta;
-      }
+      const TPointD stored(std::round(p.x * storedScale) / storedScale,
+                           std::round(p.y * storedScale) / storedScale);
+      // The native reader repairs coincident quadratic handles. This
+      // deliberately nondegenerate fixture must not exercise that policy.
+      require(!i || stored != previousStored,
+              "morph PLI fixture acquired a degenerate stored handle");
       previousStored = stored;
       const TThickPoint point(std::trunc(stored.x * regionScale) / regionScale,
                                std::trunc(stored.y * regionScale) / regionScale,
