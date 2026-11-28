@@ -68,8 +68,8 @@ DISPOSITIONS = {
 OUTCOME_FIELDS = {"id", "domain", "outcome", "classification", "tools", "disposition"}
 OUTCOME_OPTIONAL_FIELDS = {"requires", "journey"}
 ORIGINS = ("worker", "adapter", "live_bridge")
-# W9 was removed, W7 holds the old W8 and the old W10 to W12 are W8, the release; the old W11
-# extras are "optional": built only if the owner asks.
+# A planned outcome belongs to a milestone W0 to W8, W8 being the release, or is "optional":
+# built only if the owner asks.
 MILESTONE = re.compile(r"^W[0-8]$")
 OPTIONAL_MILESTONE = "optional"
 TEST_CAPS = {"acceptance": 4, "matrix": 1, "native": 2, "adapter": 1, "script": 1}
@@ -138,8 +138,7 @@ def _milestone_problems(name: str, classification: str, disposition: dict[str, A
     if MILESTONE.match(milestone):
         return []
     return [
-        f"{name}: a planned outcome needs a milestone label W0 to W8 or optional, not "
-        f"{milestone!r} (W9 was removed, W7 holds the old W8, W8 is the release)"
+        f"{name}: a planned outcome needs a milestone label W0 to W8 or optional, not {milestone!r}"
     ]
 
 
