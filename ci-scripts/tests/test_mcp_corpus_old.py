@@ -16,6 +16,20 @@ import mcp_corpus_compare as corpus
 import mcp_corpus_old_build as old
 
 
+def unrecord(root: Path, manifest: dict[str, Any]) -> None:
+    """Put a copy of the corpus in the state before its baselines were recorded.
+
+    The tests start from this state whether or not the repository's corpus has been recorded:
+    no baseline frame, no recorded source hash, no generator note and an empty history.
+    """
+    shutil.rmtree(root / "baselines", ignore_errors=True)
+    manifest.pop("generator_baselines", None)
+    manifest["history"] = []
+    for scene in manifest["scenes"].values():
+        scene["baseline"] = {"files": {}, "rendered_from": None}
+    (root / "manifest.json").write_text(corpus.dump_manifest(manifest), encoding="utf-8")
+
+
 def record(root: Path, manifest: dict[str, Any], altered: str | None = None) -> None:
     """Stand in for the recording at the close: give each scene its twin's frames.
 
@@ -59,12 +73,16 @@ class OldCorpusTest(unittest.TestCase):
         self.root = Path(self.directory.name) / "corpus_old"
         shutil.copytree(corpus.CORPUS_OLD, self.root)
         self.manifest = corpus.load_manifest(self.root / "manifest.json")
+        unrecord(self.root, self.manifest)
 
-    def test_the_committed_corpus_passes_while_its_baselines_await_recording(self) -> None:
+    def test_the_committed_corpus_passes_the_static_check_recorded_or_not(self) -> None:
         self.assertEqual(corpus.check(corpus.CORPUS_OLD, unrecorded_ok=True), [])
 
+    def test_a_corpus_passes_while_its_baselines_await_recording(self) -> None:
+        self.assertEqual(corpus.check(self.root, unrecorded_ok=True), [])
+
     def test_the_acceptance_check_fails_until_the_baselines_are_recorded(self) -> None:
-        found = corpus.check(corpus.CORPUS_OLD)
+        found = corpus.check(self.root)
         self.assertEqual(len(found), len(self.manifest["scenes"]))
         self.assertTrue(all("mcp_corpus_build.py baselines --corpus old" in line for line in found))
 
