@@ -28,6 +28,11 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 RED_HALF = (255, 0, 0, 128)
+# Half transparent and dark. The card premultiplies in 8 bits, to 5, 10 and 15 of the alpha 128,
+# and the 16-bit file stores each as that value times 65535 over 128: 2559.96, 5119.92, 7679.88.
+# Rounded they are 2560, 5120 and 7680; truncating the division stores each one step low.
+DARK_HALF = (10, 20, 30, 128)
+DARK_HALF_PNG16 = (2560, 5120, 7680, 32896)
 OPAQUE = (200, 100, 50, 255)
 SIZE = {"width": 24, "height": 16}
 # A camera of 128 by 96 pixels at 128 pixels to the inch, rendered at its own size.
@@ -53,7 +58,9 @@ def _single(value: float) -> float:
     return struct.unpack("<f", struct.pack("<f", value))[0]
 
 
-def _card(case: NativeAcceptance, name: str) -> tuple[str, str]:
+def _card(
+    case: NativeAcceptance, name: str, color: tuple[int, int, int, int] = RED_HALF
+) -> tuple[str, str]:
     document = case.create(name)
     effect = case.mutate("fx.create", document, type="colorCardFx", frame_count=2)
     case.mutate(
@@ -61,7 +68,7 @@ def _card(case: NativeAcceptance, name: str) -> tuple[str, str]:
         document,
         fx_id=effect["fx_id"],
         parameter="color",
-        value=list(RED_HALF),
+        value=list(color),
     )
     case.mutate("fx.terminal.set", document, fx_id=effect["fx_id"], enabled=True)
     return document, effect["fx_id"]
@@ -421,7 +428,9 @@ def sixteen_bit_output_decodes_to_the_bit(case: NativeAcceptance) -> None:
 @acceptance_case
 def alpha_convention_is_declared_and_met_by_each_format(case: NativeAcceptance) -> None:
     """A half-transparent red pixel comes back straight from a PNG, premultiplied from a TIFF
-    and an EXR, and the artifact and its fidelity record say which."""
+    and an EXR, and the artifact and its fidelity record say which. A half-transparent dark
+    pixel comes back from a 16-bit PNG with each channel exactly the premultiplied channel
+    divided by the alpha and rounded, never truncated."""
     document, _effect = _card(case, "Alpha card")
     small = {"width": 24, "height": 16}
     straight = {"rgba8-png": RED_HALF, "rgba16-png": (65535, 0, 0, 32896)}
@@ -431,6 +440,9 @@ def alpha_convention_is_declared_and_met_by_each_format(case: NativeAcceptance) 
             decode = _png8 if profile == "rgba8-png" else _png16
             case.assertEqual(set(decode(case, artifact)[2]), {expected})
             case.assertEqual((artifact["alpha"], artifact["fidelity"]["alpha"]), ("straight",) * 2)
+    dark, _dark_effect = _card(case, "Alpha dark card", DARK_HALF)
+    stored = _png16(case, _frame(case, dark, "rgba16-png", small))
+    case.assertEqual(set(stored[2]), {DARK_HALF_PNG16}, "a 16-bit PNG stored a channel low")
     tiff = _frame(case, document, "rgba16-tiff", small)
     case.assertEqual(set(_tiff16(case, tiff)[2]), {(32896, 0, 0, 32896)})
     case.assertEqual((tiff["alpha"], tiff["fidelity"]["alpha"]), ("premultiplied",) * 2)
