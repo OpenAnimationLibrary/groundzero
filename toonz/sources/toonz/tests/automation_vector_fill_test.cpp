@@ -129,8 +129,16 @@ TVectorImageP openContourDrawing() {
   return image;
 }
 
+// A style on the first palette page: a write refuses a style that sits on no
+// page, as a removed one does (M46).
+int onFirstPage(Fixture& fixture, int style) {
+  fixture.level->getPalette()->getPage(0)->addStyle(style);
+  return style;
+}
+
 int addSolid(Fixture& fixture, int red) {
-  return fixture.level->getPalette()->addStyle(TPixel32(red, 20, 30));
+  return onFirstPage(
+      fixture, fixture.level->getPalette()->addStyle(TPixel32(red, 20, 30)));
 }
 
 // A style of the native kind: stroke-only or region-only.
@@ -142,7 +150,8 @@ int addKind(Fixture& fixture, bool region) {
     if (!style || style->isRegionStyle() == style->isStrokeStyle() ||
         style->isRegionStyle() != region)
       continue;
-    return fixture.level->getPalette()->addStyle(style.release());
+    return onFirstPage(fixture,
+                       fixture.level->getPalette()->addStyle(style.release()));
   }
   throw std::runtime_error("No native style of the wanted kind");
 }
