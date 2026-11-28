@@ -190,6 +190,10 @@ QString defaultFFmpegDir() {
   // Contents/Resources/ffmpeg of the application; every program of the bundle
   // runs from Contents/MacOS.
   return "../Resources/ffmpeg";
+#elif defined(_WIN32)
+  // The ffmpeg folder beside OpenToonz.exe in the release archive. The leading
+  // dot makes findFFmpeg and runFFmpeg resolve it against the program's folder.
+  return "./ffmpeg";
 #else
   return "";
 #endif

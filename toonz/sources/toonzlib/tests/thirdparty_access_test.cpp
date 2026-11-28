@@ -178,6 +178,9 @@ void defaultFolderIsRelativeToTheProgram() {
 #ifdef MACOSX
   require(folder == "../Resources/ffmpeg",
           "The macOS default is not the bundle's Resources/ffmpeg");
+#elif defined(_WIN32)
+  require(folder == "./ffmpeg",
+          "The Windows default is not the ffmpeg folder beside the program");
 #else
   require(folder.isEmpty(), "A platform with no bundled FFmpeg has a default");
 #endif
