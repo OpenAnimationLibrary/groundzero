@@ -58,8 +58,13 @@ TImageP Stage::Player::image() const {
   }  // use cameraDpi to rasterize vector
         
 
-  if (TXshSimpleLevel::m_fillFullColorRaster.load() &&
-      (slType == OVL_XSHLEVEL || slType == TZI_XSHLEVEL))
+  // The viewer clears the shared fill setting while it draws; a thread that
+  // renders on its own has the setting it was given
+  const ImageIsolation *isolation = ImageIsolation::current();
+  const bool fillFullColorRaster =
+      isolation ? isolation->fillFullColorRaster()
+                : TXshSimpleLevel::m_fillFullColorRaster.load();
+  if (fillFullColorRaster && (slType == OVL_XSHLEVEL || slType == TZI_XSHLEVEL))
     id = id + "_filled";
 
   return ImageManager::instance()->getImage(id, ImageManager::none, &extData);

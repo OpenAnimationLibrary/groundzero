@@ -980,6 +980,8 @@ class XsheetIconRenderer final : public IconRenderer {
   TXsheet *m_xsheet;
   int m_row;
   std::map<std::string, TImageP> m_copies;  // Its own copies of the drawings
+  // The user's setting when it was requested, not the viewer's while it draws
+  bool m_fillFullColorRaster = TXshSimpleLevel::m_fillFullColorRaster.load();
 
 public:
   XsheetIconRenderer(const std::string &id, const TDimension &iconSize,
@@ -1042,7 +1044,7 @@ TRaster32P XsheetIconRenderer::generateRaster(
   // The render caches nothing and does not rasterize the vector levels as the
   // viewer may (see the issue #2862), for this thread only
   findRegionsOfCopies(m_copies);
-  ImageIsolation isolation(m_copies);
+  ImageIsolation isolation(m_copies, m_fillFullColorRaster);
 
   // All checks are disabled
   scene->renderFrame(ras, m_row, m_xsheet, false);
@@ -1432,6 +1434,8 @@ void FileIconRenderer::runIcon() {
 class SceneIconRenderer final : public IconRenderer {
   ToonzScene *m_toonzScene;
   std::map<std::string, TImageP> m_copies;  // Its own copies of the drawings
+  // The user's setting when it was requested, not the viewer's while it draws
+  bool m_fillFullColorRaster = TXshSimpleLevel::m_fillFullColorRaster.load();
 
 public:
   SceneIconRenderer(const TDimension &iconSize, ToonzScene *scene)
@@ -1457,7 +1461,7 @@ TRaster32P SceneIconRenderer::generateIcon(const TDimension &iconSize) const {
   ras->fill(bgColor);
 
   findRegionsOfCopies(m_copies);
-  ImageIsolation isolation(m_copies);
+  ImageIsolation isolation(m_copies, m_fillFullColorRaster);
   m_toonzScene->renderFrame(ras, 0, 0, false);
 
   return ras;
@@ -1694,16 +1698,20 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
   if (!xl) return QPixmap();
 
   if (TXshChildLevel *cl = xl->getChildLevel()) {
-    std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
-    QPixmap pix;
-    if (::getIcon(id, pix)) return pix;
-
-    // if (onDemand) return pix;
-
+    // One icon for each size, kept by the frame so that it is removed with it
+    const std::string baseId =
+        XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
     TDimension iconSize = TDimension(80, 60);
     if (dim != TDimension(0, 0)) {
       iconSize = dim;
     }
+    const std::string id = responsiveIconKey(baseId, iconSize, 0);
+    retainResponsiveIcon(baseId, id);
+
+    QPixmap pix;
+    if (::getIcon(id, pix)) return pix;
+
+    // if (onDemand) return pix;
 
     // The icon must be calculated - add an IconRenderer task.
     // storeIcon(id, QPixmap());   //It was automatically added by the former
@@ -1879,8 +1887,9 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
 
     std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
     removeIcon(id);
+    removeResponsiveSizedIcons(id);
 
-    getIcon(xl, fid);
+    getIcon(xl, fid, false);
   }
 }
 
@@ -1897,8 +1906,11 @@ void IconGenerator::remove(TXshLevel *xl, const TFrameId &fid,
     if (!onlyFilmStrip) removeIcon(id + "_small");
   } else {
     TXshChildLevel *cl = xl->getChildLevel();
-    if (cl && !onlyFilmStrip)
-      removeIcon(XsheetIconRenderer::getId(cl, fid.getNumber() - 1));
+    if (cl && !onlyFilmStrip) {
+      const std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
+      removeIcon(id);
+      removeResponsiveSizedIcons(id);
+    }
   }
 }
 

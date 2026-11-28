@@ -422,7 +422,8 @@ bool ImageFiller::getInfo(TImageInfo &info, int imFlags, void *extData) {
 //-------------------------------------------------------------------------
 
 TImageP ImageFiller::build(int imFlags, void *extData) {
-  assert(imFlags == ImageManager::none);
+  // An isolated thread builds it with dontPutInCache
+  assert(!(imFlags & (ImageManager::toBeModified | ImageManager::toBeSaved)));
 
   // Fetch image
   assert(extData);
