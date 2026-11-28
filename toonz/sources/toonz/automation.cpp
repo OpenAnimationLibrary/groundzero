@@ -628,6 +628,11 @@ Options parseOptions(const QStringList& arguments) {
   return options;
 }
 
+#ifdef BUILD_UI_PORT_TESTS
+// The descriptor reserveProtocolOutput returned, which the flood fault writes to.
+int protocolDescriptor = -1;
+#endif
+
 int reserveProtocolOutput() {
   std::fflush(stdout);
 #ifdef _WIN32
@@ -650,6 +655,9 @@ int reserveProtocolOutput() {
     throw Error("io_error",
                 "Could not isolate the worker protocol descriptor.");
   }
+#endif
+#ifdef BUILD_UI_PORT_TESTS
+  protocolDescriptor = descriptor;
 #endif
   return descriptor;
 }
@@ -907,13 +915,17 @@ void injectChildFault(const QString& fault) {
   if (fault == "hang")
     for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
   if (fault == "flood") {
-    // 64 MiB on the standard output, past every child output bound, then
+    // 64 MiB on the protocol output, past every child output bound, then
     // wait: a missing bound shows as a timeout instead of an endless stream.
-    const std::string block(1024 * 1024, 'x');
-    for (int index = 0; index < 64; ++index) {
-      std::fwrite(block.data(), 1, block.size(), stdout);
-      std::fflush(stdout);
-    }
+    // The standard output is the log by now (reserveProtocolOutput), so the
+    // flood goes through the protocol descriptor the supervisor reads.
+    QFile protocol;
+    if (!protocol.open(protocolDescriptor, QIODevice::WriteOnly,
+                       QFileDevice::DontCloseHandle))
+      std::cerr << "automation-worker: flood fault has no protocol output\n";
+    const QByteArray block(1024 * 1024, 'x');
+    for (int index = 0; index < 64 && protocol.isOpen(); ++index)
+      if (protocol.write(block) != block.size() || !protocol.flush()) break;
     for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
   }
   if (fault != "memory") return;
