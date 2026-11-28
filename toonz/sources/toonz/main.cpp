@@ -33,6 +33,7 @@
 #include "nativeuiintegrationtest.h"
 #include "iconlifecycleintegrationtest.h"
 #include "mcpliveintegrationtest.h"
+#include "tests/mcp_live_calibration.h"
 #include "tests/mcp_live_disabled_test.h"
 #include "tests/mcp_live_fx_test.h"
 #include "tests/mcp_old_scene_test.h"
@@ -331,6 +332,10 @@ int main(int argc, char *argv[]) {
   if (argc == 2 &&
       QString::fromLocal8Bit(argv[1]) == "--automation-build-manifest")
     return GroundzeroAutomation::printBuildManifest(argc, argv);
+#ifdef BUILD_UI_PORT_TESTS
+  if (argc == 2 && QString::fromLocal8Bit(argv[1]) == "--test-live-calibration")
+    return printMcpLiveCalibration();
+#endif
   if (argc > 1 && QString::fromLocal8Bit(argv[1]) == "--automation-worker")
     return GroundzeroAutomation::runWorker(argc, argv);
   GroundzeroAutomation::Live::Options liveOptions;
