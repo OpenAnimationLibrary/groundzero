@@ -1341,6 +1341,36 @@ void subXsheetSizedIconCheck(IconGenerator *icons) {
   std::cout << "icon-snapshot-native: sub-xsheet icons of two sizes PASS" << std::endl;
 }
 
+// Invalidating the icon of an edited sub-xsheet frame regenerates it: nothing asks for
+// the icon again, as the check only looks at what the generator holds.
+void subXsheetInvalidateCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  const SubXsheet sub = makeSubXsheet(scene);
+  sub.level->setFrame(TFrameId(1), snapshotDrawing(sub.level->getPalette(), 3));
+  require(sub.child->getXsheet()->setCell(0, 0, TXshCell(sub.level, TFrameId(1))),
+          "Cannot expose the native invalidated sub-xsheet icon drawing");
+  const QImage original = subXsheetIcon(icons, sub.child, 1);
+
+  TVectorImageP live = sub.level->getFrame(TFrameId(1), true);
+  require(live && live->getStrokeCount() == 3, "The sub-xsheet icon level lost its drawing");
+  addViewStrokes(live.getPointer(), 4);
+  icons->invalidate(sub.child, TFrameId(1));
+  QPixmap regenerated;
+  waitUntil(
+      [&]() {
+        regenerated = icons->getIcon(sub.child, TFrameId(1), false, true);
+        return !regenerated.isNull();
+      },
+      "Invalidating a sub-xsheet frame did not regenerate its icon");
+  require(regenerated.toImage() != original,
+          "The regenerated sub-xsheet frame icon does not show the edit");
+
+  icons->remove(sub.child, TFrameId(1));
+  waitUntil([&]() { return icons->lifecycleTestTasks().empty(); },
+            "Native invalidated sub-xsheet icon tasks did not finish");
+  std::cout << "icon-snapshot-native: invalidated sub-xsheet icon regenerates PASS" << std::endl;
+}
+
 bool sameExtent(const Stage::OnionSkinExtent &a, const Stage::OnionSkinExtent &b) {
   return a.m_frontSize == b.m_frontSize && a.m_backSize == b.m_backSize &&
          a.m_firstFront == b.m_firstFront && a.m_firstBack == b.m_firstBack &&
@@ -1553,6 +1583,7 @@ void runIconSnapshotNativeChecks(IconGenerator *icons) {
   sceneIconFillCheck(icons);
   subXsheetFrameIconCheck(icons);
   subXsheetSizedIconCheck(icons);
+  subXsheetInvalidateCheck(icons);
   visitorKeepsOnionSkinExtentCheck(icons);
   for (const DrawingKind *kind : {&vectorKind, &meshKind})
     invalidateSharedCopyCheck(icons, *kind);

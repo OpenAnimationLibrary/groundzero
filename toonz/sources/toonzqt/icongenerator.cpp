@@ -1889,7 +1889,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
     removeIcon(id);
     removeResponsiveSizedIcons(id);
 
-    getIcon(xl, fid);
+    getIcon(xl, fid, false);
   }
 }
 
