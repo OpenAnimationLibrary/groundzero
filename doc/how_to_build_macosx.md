@@ -17,8 +17,7 @@ the build produces `toonz/build/toonz/OpenToonz.app`.
 - Python 3.10 or later, Bison 3.8.2 and Flex 2.6.4 (SeExpr is always built)
 
 Qt 5.15 is what builds and releases use. `-DOT_QT_MAJOR_VERSION=6` is experimental: only the
-manual `workflow_linux_qt6.yml` and a nightly job in `tests_linux.yml` build it, and no
-release uses it.
+`qt6` job of `nightly.yml` builds it, and no release uses it.
 
 ## Building on macOS
 

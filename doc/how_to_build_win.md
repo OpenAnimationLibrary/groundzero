@@ -40,8 +40,7 @@ target and the executable are named `OpenToonz`: the build produces
 - The default `QT_PATH` is `C:/Qt/5.15.2/msvc2019_64`. Pass `-DQT_PATH=<folder>` for another
   location.
 - Qt 5.15 is what builds and releases use. `-DOT_QT_MAJOR_VERSION=6` is experimental: only
-  the manual `workflow_linux_qt6.yml` and a nightly job in `tests_linux.yml` build it, and
-  no release uses it.
+  the `qt6` job of `nightly.yml` builds it, and no release uses it.
 
 #### Customized Qt 5.15.2 with WinTab support
 - Qt has supported Windows Ink since 5.12. Unlike the WinTab API used until Qt 5.9, the

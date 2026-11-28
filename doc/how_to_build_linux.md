@@ -38,8 +38,8 @@ OpenEXR 3.5 or newer instead, configure with `-DOT_USE_SYSTEM_OPENEXR=ON`.
 `OT_SEEXPR_WITH_LLVM` is off by default (it needs LLVM 14) and is not needed.
 
 Qt 5.15 is what builds and releases use. `-DOT_QT_MAJOR_VERSION=6` is experimental: only the
-manual `workflow_linux_qt6.yml` and a nightly job in `tests_linux.yml` build it, the build is
-not expected to succeed yet, and no release uses it.
+`qt6` job of `nightly.yml` builds it, the build is not expected to succeed yet, and no
+release uses it.
 
 ### Installing Dependencies on Debian / Ubuntu
 

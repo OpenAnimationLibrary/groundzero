@@ -1,16 +1,22 @@
-name: Linux Tests
+name: Nightly
 
-# Builds with BUILD_TESTS=ON, runs every registered test with ctest, and builds
-# the Qt 6 port next to it. It never runs on pull requests, so pull requests
-# keep the Linux build and installed-package checks. It runs nightly or
-# by hand. Failures are reported as annotations of the
-# run (the log host is not reachable from every environment).
+# The qualification that is too slow or too wide for a pull request, run once a day on the
+# default branch, and by hand (Actions > Nightly > Run workflow, with the branch selected).
+# It never runs on pull requests: the automatic checks are at their budget
+# (ci-scripts/check_ci_budget.rb), and a sanitizer or a second compiler build is a full build.
 #
-# Missing or differing FX references fail. Candidate images are uploaded for
-# review; this workflow never changes the committed reference images.
+#   linux, macos, windows  the three platform workflows without baseline_only: the full native
+#                          integration, the neural host, the artist workloads, the SeExpr native
+#                          steps, Cadmium, and the MCP acceptance suite (ci-scripts/mcp_acceptance.py)
+#   asan                   the Linux application under AddressSanitizer, the full native UI suite
+#   tests                  BUILD_TESTS and every registered ctest test, with the FX references
+#   compat                 compat_regression built from edition and from this branch, compared
+#   qt6                    the Qt 6 port: build and ctest (it may fail until the port is done)
+#   seexpr                 the interpreter and LLVM 14 matrix on the three systems
 #
-# The Compat job builds the compat_regression tool from edition and from this
-# branch and fails if their outputs differ (doc/compat_regression.md).
+# Missing or differing FX references fail the tests job. Candidate images are uploaded for
+# review; the workflow never changes the committed reference images. Failures are reported as
+# annotations of the run (the log host is not reachable from every environment).
 on:
   schedule:
     - cron: '3 3 * * *'
@@ -20,11 +26,135 @@ permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  Tests:
+  linux:
+    name: Linux Build
+    # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
+    uses: ./.github/workflows/workflow_linux.yml # zizmor: ignore[self-repository]
+    with:
+      baseline_only: false
+
+  macos:
+    name: macOS Build
+    # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
+    uses: ./.github/workflows/workflow_macos.yml # zizmor: ignore[self-repository]
+    with:
+      baseline_only: false
+
+  windows:
+    name: Windows Build
+    # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
+    uses: ./.github/workflows/workflow_windows.yml # zizmor: ignore[self-repository]
+    with:
+      baseline_only: false
+
+  asan:
+    name: Native UI under AddressSanitizer
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+
+    - name: Install libraries
+      run: |
+        # Processing the man-db trigger can take most of an hour on the hosted
+        # images
+        echo 'set man-db/auto-update false' | sudo debconf-communicate >/dev/null || true
+        sudo rm -f /var/lib/man-db/auto-update
+        # The runner's Azure mirror has stalled downloads for an hour: use the
+        # main archive, and time out and retry a stalled request
+        sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+        ok=0
+        for attempt in 1 2 3; do
+          if timeout 600 sudo apt-get update -o Acquire::http::Timeout=30 -o Acquire::Retries=5 &&
+             timeout 900 sudo apt-get install -y -o Acquire::http::Timeout=30 -o Acquire::Retries=5 xvfb libgl1-mesa-dri build-essential cmake pkg-config ninja-build ccache bison flex gdb python3-dev libboost-all-dev qtbase5-dev qt6-base-dev qt5-qmake qtdeclarative5-dev qtdeclarative5-dev-tools qttools5-dev qttools5-dev-tools qttranslations5-l10n qtmultimedia5-dev qtwayland5 libqt5svg5-dev libqt5opengl5-dev libqt5multimedia5-plugins libqt5serialport5-dev libsuperlu-dev liblz4-dev libusb-1.0-0-dev liblzo2-dev libpng-dev libjpeg-dev libglew-dev freeglut3-dev libfreetype6-dev libjson-c-dev libmypaint-dev libopencv-dev libturbojpeg-dev libomp-dev libfuse2 ffmpeg; then ok=1; break; fi
+          echo "::warning title=apt::attempt $attempt failed, retrying"
+          sleep 20
+        done
+        [ "$ok" = 1 ]
+
+    - name: Set up cache
+      run: mkdir -p /home/runner/.ccache
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/.ccache
+        key: ${{ runner.os }}-native-asan-${{ github.sha }}
+        restore-keys: |
+          ${{ runner.os }}-native-asan-
+
+    - name: Build libtiff
+      run: |
+        cd thirdparty/tiff-4.0.3
+        CFLAGS='-fPIC' CXXFLAGS='-fPIC' ./configure --disable-jbig
+        make -j "$(nproc)"
+
+    - name: Build the application with AddressSanitizer
+      id: build
+      run: |
+        export CCACHE_DIR=/home/runner/.ccache
+        mkdir toonz/build
+        cd toonz/build
+        set -o pipefail
+        sanitizer='-fsanitize=address -fno-omit-frame-pointer -g1'
+        cmake ../sources -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc -DWITH_TRANSLATION=ON -DBUILD_UI_PORT_TESTS=ON -DBUILD_CELFX_TESTS=ON -DBUILD_CADMIUM_TESTS=ON -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON -DBUILD_STREAM_TESTS=ON -DBUILD_SCENEBENCH_TESTS=ON -DBUILD_FXRENDER_TESTS=ON -DBUILD_FFMPEG_TESTS=ON -DBUILD_PSD_TESTS=ON -DBUILD_EXR_TESTS=ON -DBUILD_SEEXPR_TESTS=ON -DBUILD_SEEXPR_PYTHON=OFF "-DCMAKE_CXX_FLAGS=-Werror=return-type $sanitizer" "-DCMAKE_C_FLAGS=$sanitizer" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address -DCMAKE_MODULE_LINKER_FLAGS=-fsanitize=address 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+        # -k 0: keep going, so one run reports every file that fails
+        ninja -k 0 OpenToonz tconverter 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+
+    - name: Report build errors
+      if: ${{ failure() && steps.build.outcome == 'failure' }}
+      run: |
+        grep -E 'error:|undefined reference|FAILED:|CMake Error' build.log | head -40 | while IFS= read -r line; do
+          echo "::error title=Sanitizer build::$line"
+        done
+
+    - name: Test native application integration under AddressSanitizer
+      id: native
+      timeout-minutes: 60
+      env:
+        GZ_CAST_WORKFLOW_REPORT: ${{ github.workspace }}/toonz/build/cast-workflow-metrics.json
+      run: |
+        set -euo pipefail
+        mkdir -p "$GITHUB_WORKSPACE/toonz/build/asan-logs"
+        # abort_on_error makes a memory error fatal whatever the exit code;
+        # exitcode=0 then keeps a leak-only exit from failing the run.
+        # The shared libraries define some globals twice, which is not what
+        # this run looks for.
+        export ASAN_OPTIONS="detect_leaks=1:abort_on_error=1:exitcode=0:detect_odr_violation=0:log_path=$GITHUB_WORKSPACE/toonz/build/asan-logs/asan"
+        ulimit -S -c 0
+        QT_QPA_PLATFORM=xcb xvfb-run -a python3 ci-scripts/run_native_ui_test.py toonz/build/bin/OpenToonz stuff --require-function-workflow --require-offline-gl-workflow --require-vector-workflows --require-combined-workflows --output toonz/build/ui-integration-output.txt
+
+    - name: Report native application integration failure
+      if: ${{ failure() && steps.native.outcome == 'failure' }}
+      run: python3 ci-scripts/report_ui_tests.py toonz/build/ui-integration-output.txt "Native UI under AddressSanitizer"
+
+    - name: Report sanitizer findings
+      if: ${{ !cancelled() && steps.native.outcome != 'skipped' }}
+      run: python3 ci-scripts/native_asan_report.py toonz/build/asan-logs
+
+    - name: Retain sanitizer logs
+      if: ${{ !cancelled() && steps.native.outcome != 'skipped' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: native-asan-${{ github.sha }}
+        path: |
+          toonz/build/asan-logs
+          toonz/build/ui-integration-output*.txt
+        if-no-files-found: warn
+
+  tests:
+    name: Linux tests
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     env:
@@ -157,7 +287,8 @@ jobs:
   # from edition (base/, with the tool's source and CMake block copied in) and
   # from this branch (new/), each one runs on its own checkout, each one loads
   # the scene the other saved, and every output must be the same.
-  Compat:
+  compat:
+    name: Compat
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     env:
@@ -432,7 +563,8 @@ jobs:
           run-*.log
         if-no-files-found: ignore
 
-  Qt6:
+  qt6:
+    name: Qt 6
     runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 180
@@ -577,3 +709,210 @@ jobs:
     - name: Fail if Qt 6 tests failed
       if: ${{ !cancelled() && steps.qt6tests.outcome == 'failure' }}
       run: exit 1
+
+  seexpr:
+    name: SeExpr ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.backend == 'llvm14' && matrix.runner == 'windows-2025' && 90 || 25 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: Linux interpreter, runner: ubuntu-22.04, backend: interpreter}
+          - {label: Linux interpreter PyQt6, runner: ubuntu-22.04, backend: interpreter, qt_api: pyqt6}
+          - {label: Windows interpreter, runner: windows-2025, backend: interpreter}
+          - {label: macOS interpreter, runner: macos-15-intel, backend: interpreter}
+          - {label: Linux LLVM 14, runner: ubuntu-22.04, backend: llvm14}
+          - {label: Windows LLVM 14, runner: windows-2025, backend: llvm14}
+          - {label: macOS LLVM 14, runner: macos-15-intel, backend: llvm14}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install Python UI qualification dependency
+        shell: bash
+        env:
+          SEEXPR_QT_API: ${{ matrix.qt_api || 'pyqt5' }}
+        run: |
+          if [ "$SEEXPR_QT_API" = 'pyqt6' ]; then
+            python -m pip install --disable-pip-version-check --retries 3 PyQt6==6.7.1
+          else
+            python -m pip install --disable-pip-version-check --retries 3 PyQt5==5.15.11
+          fi
+      - name: Install Linux parser tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -o Acquire::http::Timeout=30 -o Acquire::Retries=3
+          sudo apt-get install -y bison flex python3-dev libegl1
+      - name: Install LLVM 14 qualification dependencies
+        if: matrix.backend == 'llvm14' && runner.os == 'Linux'
+        run: |
+          set -o pipefail
+          sudo apt-get install -y llvm-14-dev libffi-dev libtinfo-dev zlib1g-dev
+          printf '%s\n' 'LLVM_DIR=/usr/lib/llvm-14/lib/cmake/llvm' >> "$GITHUB_ENV"
+          python ci-scripts/seexpr/install_llvm.py --license-only 2>&1 | tee seexpr-llvm-dependency.log
+      - name: Cache pinned LLVM 14 development SDK
+        id: llvm_cache
+        if: matrix.backend == 'llvm14' && runner.os != 'Linux'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/seexpr-llvm14-sdk
+          key: seexpr-llvm14-sdk-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ hashFiles('ci-scripts/seexpr/install_llvm.py') }}
+      - name: Install pinned LLVM 14 development SDK
+        if: matrix.backend == 'llvm14' && runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -o pipefail
+          python ci-scripts/seexpr/install_llvm.py 2>&1 | tee seexpr-llvm-dependency.log
+      - name: Save installed LLVM 14 development SDK
+        if: matrix.backend == 'llvm14' && runner.os != 'Linux' && steps.llvm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/seexpr-llvm14-sdk
+          key: ${{ steps.llvm_cache.outputs.cache-primary-key }}
+      - name: Install macOS parser tools
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          brew list --versions bison >/dev/null || brew install bison
+          brew list --versions flex >/dev/null || brew install flex
+          brew --prefix bison | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          brew --prefix flex | sed 's|$|/bin|' >> "$GITHUB_PATH"
+      - name: Install Windows parser tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./ci-scripts/seexpr/install_parser_windows.ps1
+      - name: Configure Windows offscreen fonts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "QT_QPA_FONTDIR=$env:WINDIR\Fonts" -Encoding utf8
+      - name: Configure interpreter qualification
+        if: matrix.backend == 'interpreter'
+        shell: bash
+        env:
+          SEEXPR_QT_API: ${{ matrix.qt_api || 'pyqt5' }}
+        run: |
+          set -o pipefail
+          cmake -S ci-scripts/seexpr -B seexpr-build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SEEXPR_PYTHON=ON -DBUILD_SEEXPR_PYTHON_UI_TESTS=ON -DSEEXPR_PYTHON_QT_API="$SEEXPR_QT_API" 2>&1 | tee seexpr-configure.log
+      - name: Configure LLVM qualification
+        if: matrix.backend == 'llvm14'
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake -S ci-scripts/seexpr -B seexpr-build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SEEXPR_PYTHON=ON -DBUILD_SEEXPR_PYTHON_UI_TESTS=ON -DOT_SEEXPR_WITH_LLVM=ON -DLLVM_DIR="$LLVM_DIR" 2>&1 | tee seexpr-configure.log
+      - name: Build core and bindings
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build seexpr-build --config RelWithDebInfo --parallel 4 2>&1 | tee seexpr-build.log
+      - name: Test native runtime and SDK
+        shell: bash
+        run: |
+          set -o pipefail
+          ctest --test-dir seexpr-build -C RelWithDebInfo --output-on-failure --output-junit seexpr-tests.xml --no-tests=error --timeout 120 2>&1 | tee seexpr-tests.log
+      - name: Report qualification failure
+        if: failure()
+        run: python ci-scripts/seexpr/report.py seexpr-llvm-dependency.log seexpr-configure.log seexpr-build.log seexpr-tests.log
+      - name: Install and qualify the standalone SDK
+        id: installed_sdk
+        shell: bash
+        env:
+          SEEXPR_BACKEND: ${{ matrix.backend }}
+        run: |
+          set -o pipefail
+          sdk_dependency=()
+          if [ "$SEEXPR_BACKEND" = llvm14 ]; then
+            sdk_dependency=("-DLLVM_DIR=$LLVM_DIR")
+          fi
+          cmake --install seexpr-build --config RelWithDebInfo --prefix "$GITHUB_WORKSPACE/seexpr-sdk" 2>&1 | tee seexpr-sdk-install.log
+          cmake -S ci-scripts/seexpr/sdk_consumer -B seexpr-sdk-consumer -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/seexpr-sdk/sdk" "${sdk_dependency[@]}" 2>&1 | tee seexpr-sdk-configure.log
+          cmake --build seexpr-sdk-consumer --config RelWithDebInfo --parallel 2 2>&1 | tee seexpr-sdk-build.log
+          ctest --test-dir seexpr-sdk-consumer -C RelWithDebInfo --output-on-failure --no-tests=error 2>&1 | tee seexpr-sdk-tests.log
+      - name: Package optional backend notices
+        if: matrix.backend == 'llvm14'
+        shell: bash
+        run: |
+          if [ ! -s "$LLVM_LICENSE_FILE" ]; then
+            echo '::error title=SeExpr qualification::The optional backend distribution notice is missing.'
+            exit 1
+          fi
+          for destination in seexpr-sdk/sdk/share/licenses/LICENSE_LLVM.txt seexpr-build/seexpr-python/LICENSE_LLVM.txt; do
+            if ! cp "$LLVM_LICENSE_FILE" "$destination"; then
+              echo '::error title=SeExpr qualification::Could not package the optional backend distribution notice.'
+              exit 1
+            fi
+          done
+      - name: Report installed SDK failure
+        if: ${{ failure() && steps.installed_sdk.outcome == 'failure' }}
+        run: python ci-scripts/seexpr/report.py seexpr-sdk-install.log seexpr-sdk-configure.log seexpr-sdk-build.log seexpr-sdk-tests.log
+      # Preserve a qualified SDK across transient artifact-service DNS failures.
+      # Only delivery is retried; an unsuccessful final attempt still fails CI.
+      - name: Upload qualified native SDK
+        id: upload_native_sdk
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          name: SeExpr-SDK-${{ runner.os }}-${{ matrix.backend }}-${{ matrix.qt_api || 'pyqt5' }}-${{ github.sha }}
+          path: seexpr-sdk/sdk
+          if-no-files-found: error
+          overwrite: true
+      - name: Wait before retrying native SDK upload
+        if: ${{ !cancelled() && steps.upload_native_sdk.outcome == 'failure' }}
+        shell: bash
+        run: sleep 10
+      - name: Retry qualified native SDK upload
+        id: upload_native_sdk_retry
+        if: ${{ !cancelled() && steps.upload_native_sdk.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          name: SeExpr-SDK-${{ runner.os }}-${{ matrix.backend }}-${{ matrix.qt_api || 'pyqt5' }}-${{ github.sha }}
+          path: seexpr-sdk/sdk
+          if-no-files-found: error
+          overwrite: true
+      - name: Wait before final native SDK upload attempt
+        if: ${{ !cancelled() && steps.upload_native_sdk_retry.outcome == 'failure' }}
+        shell: bash
+        run: sleep 30
+      - name: Final qualified native SDK upload attempt
+        if: ${{ !cancelled() && steps.upload_native_sdk_retry.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        with:
+          name: SeExpr-SDK-${{ runner.os }}-${{ matrix.backend }}-${{ matrix.qt_api || 'pyqt5' }}-${{ github.sha }}
+          path: seexpr-sdk/sdk
+          if-no-files-found: error
+          overwrite: true
+      - name: Package Python SDK notices
+        shell: bash
+        run: |
+          cp stuff/doc/LICENSE/LICENSE_seexpr.txt seexpr-build/seexpr-python/LICENSE_seexpr.txt
+      - name: Upload qualified Python SDK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SeExpr-Python-${{ runner.os }}-${{ matrix.backend }}-${{ matrix.qt_api || 'pyqt5' }}-${{ github.sha }}
+          path: seexpr-build/seexpr-python
+          if-no-files-found: error
+      - name: Retain qualification diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SeExpr-reports-${{ runner.os }}-${{ matrix.backend }}-${{ matrix.qt_api || 'pyqt5' }}-${{ github.sha }}
+          path: |
+            seexpr-llvm-dependency.log
+            seexpr-configure.log
+            seexpr-build.log
+            seexpr-tests.log
+            seexpr-build/seexpr-tests.xml
+            seexpr-sdk-install.log
+            seexpr-sdk-configure.log
+            seexpr-sdk-build.log
+            seexpr-sdk-tests.log
+          if-no-files-found: warn

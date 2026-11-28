@@ -1,12 +1,12 @@
 # Compatibility regression check
 
-The `Compat` job of `.github/workflows/tests_linux.yml` shows that a branch does
+The `compat` job of `.github/workflows/nightly.yml` shows that a branch does
 not change the behaviour of existing content compared with `edition`. It builds
 one small tool twice, from `edition` and from the branch the run was started on,
 runs the same workload with both and fails if any output differs.
 
-The `Linux Tests` workflow runs nightly (03:03 UTC) and on manual dispatch
-(Actions > Linux Tests > Run workflow, with the branch to compare selected); it does not
+The `Nightly` workflow runs every day (03:03 UTC) and on manual dispatch
+(Actions > Nightly > Run workflow, with the branch to compare selected); it does not
 run on pull requests. The nightly run compares `edition` with itself.
 
 ## The tool

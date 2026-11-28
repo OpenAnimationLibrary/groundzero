@@ -6,7 +6,7 @@ synthetic scene file, phase by phase, and fails when what it loads differs from 
 ## The benchmark
 
 It is registered as the ctest test `scenebench` (CMake option
-`BUILD_SCENEBENCH_TESTS`, on with `BUILD_TESTS`). The Linux Tests workflow runs it with the other tests, then
+`BUILD_SCENEBENCH_TESTS`, on with `BUILD_TESTS`). The `tests` job of the Nightly workflow runs it with the other tests, then
 again with `ctest -V -R '^(scenebench|seexpr_animation)$'`, and shows every line
 starting with `NOTICE:` as a notice of the run. The
 [paired benchmarks](paired_benchmarks.md) run it with `--repeat 1` to compare two
