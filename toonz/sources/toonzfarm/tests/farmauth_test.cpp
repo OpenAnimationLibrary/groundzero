@@ -855,11 +855,7 @@ void checkANormalFarmRender() {
             << std::endl;
 }
 
-}  // namespace
-
-int main(int argc, char* argv[]) {
-  QCoreApplication application(argc, argv);
-  TThread::init();
+int runChecks() {
   int result = 0;
   try {
     checkProofsBindEveryField();
@@ -878,6 +874,25 @@ int main(int argc, char* argv[]) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     result = 1;
   }
+  return result;
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  QCoreApplication application(argc, argv);
+  TThread::init();
+  // The server gives each connection to an executor, and the executor's
+  // workers are assigned by the main thread's event loop, which the farm
+  // programs run. The checks wait on the server, so they run on another
+  // thread while this one serves that loop.
+  int result = 1;
+  std::thread checks([&] {
+    result = runChecks();
+    QMetaObject::invokeMethod(&application, "quit", Qt::QueuedConnection);
+  });
+  application.exec();
+  checks.join();
   TThread::shutdown();
   return result;
 }
