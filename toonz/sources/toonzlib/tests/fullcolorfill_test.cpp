@@ -6,6 +6,11 @@
 // save stores such a pixel limited to its alpha, and the drawing reopens
 // different and renders too bright). The point fill and the rectangle fill
 // now premultiply the colour first. An opaque colour is the same either way.
+//
+// The flood of the point fill follows the run it painted on each row into the
+// next row. The last run of a row was followed only if it ended after column
+// 0, so a run that is the one pixel at the left border was painted but not
+// followed, and what lies beyond it stayed transparent.
 
 #include "toonz/fill.h"
 #include "tpalette.h"
@@ -15,6 +20,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -181,6 +187,58 @@ void floodFromTheBorderGivesBackTheCopy() {
     }
 }
 
+// '.' is transparent, '#' is an opaque pixel the flood does not enter. The
+// first row is row 0.
+TRaster32P fromRows(const std::vector<std::string>& rows) {
+  TRaster32P raster(static_cast<int>(rows[0].size()),
+                    static_cast<int>(rows.size()));
+  for (int y = 0; y < raster->getLy(); ++y)
+    for (int x = 0; x < raster->getLx(); ++x)
+      raster->pixels(y)[x] = rows[y][x] == '#' ? TPixel32(200, 40, 40, 255)
+                                               : TPixel32(0, 0, 0, 0);
+  return raster;
+}
+
+// Every transparent pixel connected to the click gets the colour and the
+// opaque pixels stay as they are.
+void requireFloodReachesEveryTransparentPixel(
+    const std::vector<std::string>& rows, const TPoint& click,
+    const std::string& what) {
+  const TPixel32 opaque(10, 200, 30, 255);
+  TRaster32P raster = fromRows(rows);
+  Fill fill(opaque, click);
+  fullColorFill(raster, fill.params);
+  for (int y = 0; y < raster->getLy(); ++y)
+    for (int x = 0; x < raster->getLx(); ++x)
+      requirePixel(raster, x, y,
+                   rows[y][x] == '#' ? TPixel32(200, 40, 40, 255) : opaque,
+                   what);
+}
+
+// The only way from row 0 to row 2 is the one pixel at column 0 of row 1.
+void floodFollowsAOnePixelRunAtTheLeftBorderDownward() {
+  requireFloodReachesEveryTransparentPixel({"....",
+                                            ".###",
+                                            "...."},
+                                           TPoint(0, 0), "a flood downward");
+}
+
+void floodFollowsAOnePixelRunAtTheLeftBorderUpward() {
+  requireFloodReachesEveryTransparentPixel({"....",
+                                            ".###",
+                                            "...."},
+                                           TPoint(0, 2), "a flood upward");
+}
+
+// The same picture with the gap one column in was already followed.
+void floodFollowsAOnePixelRunAwayFromTheBorder() {
+  requireFloodReachesEveryTransparentPixel({"....",
+                                            "#.##",
+                                            "...."},
+                                           TPoint(0, 0),
+                                           "a flood through column 1");
+}
+
 }  // namespace
 
 int main() {
@@ -195,6 +253,11 @@ int main() {
       {"erasing fill", erasingFillLeavesTransparentPixels},
       {"translucent rectangle fill", translucentRectangleFillIsPremultiplied},
       {"flood from the border", floodFromTheBorderGivesBackTheCopy},
+      {"run at the left border, downward",
+       floodFollowsAOnePixelRunAtTheLeftBorderDownward},
+      {"run at the left border, upward",
+       floodFollowsAOnePixelRunAtTheLeftBorderUpward},
+      {"run away from the border", floodFollowsAOnePixelRunAwayFromTheBorder},
   };
   for (const auto& test : cases) {
     try {
