@@ -188,7 +188,8 @@ def _tree(root: Path) -> dict[str, str]:
         if path.is_file()
         else "dir"
         for path in sorted(root.rglob("*"))
-        if ".groundzero" not in path.parts and "full" not in path.parts
+        # .groundzero is the worker's state, .groundzero-logs the adapter's bounded logs.
+        if not {".groundzero", ".groundzero-logs", "full"} & set(path.parts)
     }
 
 

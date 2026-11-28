@@ -294,6 +294,7 @@ class Worker:
         log: Path,
         *,
         media_tools: Path | None = None,
+        lipsync_tools: Path | None = None,
         shared_roots: dict[str, Path] | None = None,
         shared_write: tuple[str, ...] = (),
         test_arguments: tuple[str, ...] = (),
@@ -327,6 +328,8 @@ class Worker:
         ]
         if media_tools is not None:
             arguments.extend(["--media-tools", str(media_tools)])
+        if lipsync_tools is not None:
+            arguments.extend(["--lipsync-tools", str(lipsync_tools)])
         for role, root in (shared_roots or {}).items():
             arguments.extend(["--shared-root", f"{role}={root}"])
         for role in shared_write:
