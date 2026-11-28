@@ -640,7 +640,8 @@ TImageInfo* TXshSimpleLevel::getFrameInfo(const TFrameId& fid,
 
 //-----------------------------------------------------------------------------
 
-TImageP TXshSimpleLevel::getFrameIcon(const TFrameId& fid) const {
+TImageP TXshSimpleLevel::getFrameIcon(const TFrameId& fid,
+                                      bool rebuild) const {
   assert(m_type != UNKNOWN_XSHLEVEL);
 
   if (m_frames.count(fid) == 0) return TImageP();
@@ -650,8 +651,10 @@ TImageP TXshSimpleLevel::getFrameIcon(const TFrameId& fid) const {
   extData.m_icon = true;
 
   const std::string& imgId = getImageId(fid);
-  TImageP img              = ImageManager::instance()->getImage(
-      imgId, ImageManager::dontPutInCache, &extData);
+  const int imFlags        = rebuild ? ImageManager::dontPutInCache |
+                                           ImageManager::forceRebuild
+                                     : ImageManager::dontPutInCache;
+  TImageP img = ImageManager::instance()->getImage(imgId, imFlags, &extData);
 
   if (TToonzImageP timg = img) {
     if (m_palette) timg->setPalette(m_palette.getPointer());

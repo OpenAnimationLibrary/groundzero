@@ -602,11 +602,20 @@ public:
 //    VectorImageIconRenderer class
 //--------------------------------------
 
+// The icon worker never draws an image the editor can change: the person edits
+// the drawing on the GUI thread while the icon renders, and the drawing's
+// strokes are neither locked nor immutable. A drawing in the image cache is the
+// editor's, so the renderer takes its own copy of it when it is built, on the
+// GUI thread. A drawing that is not in the cache is built from its file by the
+// worker, apart from the cache, so that it too is the renderer's alone.
 class VectorImageIconRenderer final : public IconRenderer {
-  TVectorImageP m_vimage;
+  TVectorImageP m_vimage;  // The renderer's own drawing, if it has one yet
   TXshSimpleLevelP m_sl;
   TFrameId m_fid;
+  int m_frame = 0;
   IconGenerator::Settings m_settings;
+
+  void copyCachedDrawing();
 
 public:
   VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
@@ -616,7 +625,9 @@ public:
       , m_vimage()
       , m_sl(sl)
       , m_fid(fid)
-      , m_settings(settings) {}
+      , m_settings(settings) {
+    copyCachedDrawing();
+  }
 
   VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
                           TVectorImageP vimage,
@@ -633,21 +644,33 @@ public:
 
 //-----------------------------------------------------------------------------
 
+// The copy has the drawing's fill data but not its regions: finding them is
+// most of the cost of a full clone, so the worker finds them on the copy.
+void VectorImageIconRenderer::copyCachedDrawing() {
+  if (!m_sl->isFid(m_fid)) return;
+  if (!TImageCache::instance()->isCached(m_sl->getImageId(m_fid))) return;
+  TVectorImageP drawing = m_sl->getFrameIcon(m_fid);
+  if (!drawing) return;
+  m_vimage = drawing->cloneWithoutRegions();
+  m_frame  = m_sl->guessIndex(m_fid);
+}
+
+//-----------------------------------------------------------------------------
+
 TRaster32P VectorImageIconRenderer::generateRaster(
     const TDimension &iconSize) const {
-  TVectorImageP vimage;
+  TVectorImageP vimage = m_vimage;
 
-  int frame = 0;
-  if (!m_vimage) {
+  int frame = m_frame;
+  if (!vimage) {
     assert(m_sl);
     if (!m_sl->isFid(m_fid)) return TRaster32P();
-    TImageP image = m_sl->getFrameIcon(m_fid);
+    TImageP image = m_sl->getFrameIcon(m_fid, true);
     if (!image) return TRaster32P();
     vimage = (TVectorImageP)image;
     if (!vimage) return TRaster32P();
     frame = m_sl->guessIndex(m_fid);
-  } else
-    vimage = m_vimage;
+  }
   assert(vimage);
 
   TRaster32P ras(convertToIcon(vimage, frame, iconSize, m_settings));
@@ -659,11 +682,14 @@ TRaster32P VectorImageIconRenderer::generateRaster(
 
 void VectorImageIconRenderer::runIcon() {
   try {
+    if (m_vimage) m_vimage->findRegions();
     TRaster32P ras(generateRaster(getIconSize()));
 
     if (ras) setIcon(ras);
   } catch (...) {
   }
+  // The copy of a large drawing is not kept until the request is retired.
+  m_vimage = TVectorImageP();
 }
 
 //=============================================================================

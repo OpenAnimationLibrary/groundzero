@@ -106,7 +106,8 @@ public:
   enum {
     none           = 0x0,
     dontPutInCache = 0x1,  // Prevents IM from storing built images in the cache
-    forceRebuild   = 0x2,  // Forces rebuild of images (like an invalidate())
+    forceRebuild   = 0x2,  // Builds a new image from its source for the caller
+                           // alone: the cache is neither read nor written
     toBeModified =
         0x4,          // Whether the retrieved image will be signed as modified
     toBeSaved = 0x8,  // User will save the image, reverts toBeModified

@@ -313,6 +313,8 @@ TImageP ImageManager::getImage(const std::string &id, int imFlags,
            (imFlags & ImageManager::dontPutInCache)));
   assert(!((imFlags & ImageManager::toBeModified) &&
            (imFlags & ImageManager::toBeSaved)));
+  assert(!((imFlags & ImageManager::forceRebuild) &&
+           (imFlags & (ImageManager::toBeModified | ImageManager::toBeSaved))));
 
   // Lock for table read and try to find data in the cache
   QReadLocker tableLocker(&m_imp->m_tableLock);
@@ -325,8 +327,11 @@ TImageP ImageManager::getImage(const std::string &id, int imFlags,
   bool modified          = builder->m_modified;
 
   // Analyze imFlags
-  bool _putInCache =
-      TImageCache::instance()->isEnabled() && !(bool)(imFlags & dontPutInCache);
+  // A rebuilt image is the caller's own: it is never read from or stored in the
+  // cache, where the editor keeps the image it changes.
+  const bool _rebuild = (imFlags & forceRebuild);
+  bool _putInCache    = TImageCache::instance()->isEnabled() &&
+                     !(bool)(imFlags & dontPutInCache) && !_rebuild;
   bool _toBeModified = (imFlags & toBeModified);
   bool _toBeSaved    = (imFlags & toBeSaved);
 
@@ -339,7 +344,7 @@ TImageP ImageManager::getImage(const std::string &id, int imFlags,
   // Now, fetch the image.
   TImageP img;
 
-  if (builder->m_cached) {
+  if (builder->m_cached && !_rebuild) {
     if (modified || builder->isImageCompatible(imFlags, extData)) {
       img = TImageCache::instance()->get(id, _toBeModified);
 
@@ -353,7 +358,7 @@ TImageP ImageManager::getImage(const std::string &id, int imFlags,
 
   // As multiple threads may block on filesLocker, re-check if the image is now
   // available
-  if (builder->m_cached) {
+  if (builder->m_cached && !_rebuild) {
     if (modified || builder->isImageCompatible(imFlags, extData)) {
       img = TImageCache::instance()->get(id, _toBeModified);
 
