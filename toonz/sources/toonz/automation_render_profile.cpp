@@ -565,6 +565,26 @@ std::vector<quint32> tiffValues(const HeaderBytes& reader, qint64 entry) {
   return values;
 }
 
+// Only the tags readTiffFacts reads are parsed; the writer also emits others
+// (Software, X/YResolution as RATIONAL) that are not SHORT or LONG arrays.
+bool isReadTiffTag(quint16 tag) {
+  switch (tag) {
+  case TiffWidth:
+  case TiffLength:
+  case TiffBits:
+  case TiffCompression:
+  case TiffPhotometric:
+  case TiffStripOffset:
+  case TiffSamples:
+  case TiffStripBytes:
+  case TiffPlanar:
+  case TiffExtra:
+    return true;
+  default:
+    return false;
+  }
+}
+
 quint32 tiffOne(const std::map<quint16, std::vector<quint32>>& tags,
                 quint16 tag) {
   const auto found = tags.find(tag);
@@ -605,7 +625,7 @@ RasterFacts readTiffFacts(const QByteArray& data) {
   for (int index = 0; index < entries; ++index) {
     const qint64 entry = directory + 2 + 12 * index;
     const quint16 tag  = reader.uint16(entry);
-    tags[tag]          = tiffValues(reader, entry);
+    if (isReadTiffTag(tag)) tags[tag] = tiffValues(reader, entry);
   }
   RasterFacts facts;
   facts.width           = int(tiffOne(tags, TiffWidth));
