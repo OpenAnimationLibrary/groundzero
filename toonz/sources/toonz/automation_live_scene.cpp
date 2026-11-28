@@ -55,6 +55,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <unordered_map>
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -113,7 +114,8 @@ struct ReadBudget final {
   QElapsedTimer timer;
   int parameters = 0;
   int keys       = 0;
-  std::map<TParam*, int> owners;
+  // A parameter once for each owner that read it.
+  std::vector<TParam*> owners;
   QJsonArray reasons;
   // The members of the section being written (a level, column, stage object
   // or FX each) and where each one's bytes start; with `only`, the members
@@ -316,7 +318,7 @@ QString jsonDigest(const QJsonObject& value) {
 template <typename T>
 struct Handles final {
   std::map<QString, TSmartPointerT<T>> ids;
-  std::map<const T*, QString> pointers;
+  std::unordered_map<const T*, QString> pointers;
   void clear() {
     ids.clear();
     pointers.clear();
@@ -408,7 +410,7 @@ public:
   Handles<TFx> nativeEffects;
   Handles<TXshLevel> levels;
   Handles<TXshColumn> columns;
-  std::map<TParam*, ParameterIdentity> parameters;
+  std::unordered_map<TParam*, ParameterIdentity> parameters;
   quint64 nextParameter = 0;
   std::map<QString, IssuedFingerprint> fingerprints;
   QJsonArray reasons;
@@ -790,7 +792,7 @@ void writeStageCurves(SnapshotWriter& writer, TStageObject* object,
   writer.object("channel_defaults", [&]() {
     for (int index = 0; index < MaxStageChannels; ++index) {
       auto* curve = object->getParam(TStageObject::Channel(index));
-      ++budget.owners[curve];
+      budget.owners.push_back(curve);
       writer.number(channelName(index), finite(curve->getDefaultValue()));
     }
   });
@@ -911,7 +913,7 @@ void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
   limit(++budget.parameters > MaxFxParameters,
         QString("Live inspection exceeds %1 FX parameters.")
             .arg(MaxFxParameters));
-  ++budget.owners[param];
+  budget.owners.push_back(param);
   if (auto* curve = dynamic_cast<TDoubleParam*>(param)) {
     // A plain curve is its default; its range and unit are its FX type's.
     if (!plainCurve(curve))
@@ -1040,7 +1042,7 @@ void writeEffects(SceneState& state, SnapshotWriter& writer,
 // compare a section, or one member of it, before and after an edit (R-C3).
 struct SectionRecord final {
   QString digest;
-  std::map<TParam*, int> owners;
+  std::vector<TParam*> owners;
   QJsonArray reasons;
   int parameters = 0;
   int keys       = 0;
@@ -1053,7 +1055,6 @@ struct Snapshot final {
   // What live.inspect shows (View mode only).
   QJsonObject value;
   QJsonArray reasons;
-  std::map<TParam*, int> owners;
   std::map<QString, SectionRecord> sections;
   // A digest per section (`documentParts`), the content digest over all of
   // them, and the metadata digest that adds the history generation.
@@ -1064,12 +1065,19 @@ struct Snapshot final {
 
 namespace {
 
-QString parameterIdentities(SceneState& state, const Snapshot& data) {
+// The digest of the parameters read and of how many owners read each, by the
+// serial the state gives a parameter. `owners` lists a parameter once for each
+// owner; it is sorted here.
+QString parameterIdentities(SceneState& state, std::vector<TParam*>& owners) {
+  std::sort(owners.begin(), owners.end());
   std::vector<std::pair<quint64, int>> identities;
-  identities.reserve(data.owners.size());
-  for (const auto& entry : data.owners)
-    if (entry.second > 0)
-      identities.emplace_back(state.parameterSerial(entry.first), entry.second);
+  for (size_t first = 0; first < owners.size();) {
+    size_t end = first;
+    while (end < owners.size() && owners[end] == owners[first]) ++end;
+    identities.emplace_back(state.parameterSerial(owners[first]),
+                            int(end - first));
+    first = end;
+  }
   std::sort(identities.begin(), identities.end());
   QByteArray bytes;
   for (const auto& identity : identities) {
@@ -1093,13 +1101,12 @@ const std::vector<const char*>& sectionNames() {
 // identities), then the metadata digest over content and history generation.
 void digestSnapshot(SceneState& state, Snapshot& result) {
   result.parts   = {};
-  result.owners  = {};
   result.reasons = {};
+  std::vector<TParam*> owners;
   for (const char* name : sectionNames()) {
     const SectionRecord& section = result.sections.at(name);
     result.parts.insert(QLatin1String(name), section.digest);
-    for (const auto& owner : section.owners)
-      result.owners[owner.first] += owner.second;
+    owners.insert(owners.end(), section.owners.begin(), section.owners.end());
     for (const QJsonValue& reason : section.reasons)
       if (!result.reasons.contains(reason)) result.reasons.append(reason);
   }
@@ -1111,7 +1118,7 @@ void digestSnapshot(SceneState& state, Snapshot& result) {
       "unsupported",
       sha256Hex(QJsonDocument(result.reasons).toJson(QJsonDocument::Compact)));
   result.parts.insert("parameter_identities",
-                      parameterIdentities(state, result));
+                      parameterIdentities(state, owners));
   result.contentDigest =
       jsonDigest({{"profile", "qualified_target_dependencies_v1"},
                   {"parts", result.parts}});
