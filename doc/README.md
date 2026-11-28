@@ -21,7 +21,7 @@ which files open in both. The MCP server and Live Automation are described in
 - [Gradient Transform tool](animate_gradient_transform.md) and Make Unique Style.
 - [Vector alignment](vector_alignment.md): the Align and Distribute panel.
 - [Contour Editor](contour_editor.md): convert brush strokes to outline shapes.
-- [Review Fills](vector_fill_review.md) before accepting a reshape.
+- [Review Fills](vector_reshape_fills.md) before accepting a reshape.
 - [Line Boil](line_boil.md): animated texture on Texture styles.
 - [Smarter morphing](morphing.md): stroke pairs, zone hints and the ease curve of Inbetween.
 - [Cadmium assisted paint](cadmium.md): flat fills from painted reference drawings.
