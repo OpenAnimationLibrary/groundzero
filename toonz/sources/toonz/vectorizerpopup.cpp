@@ -175,31 +175,46 @@ void replaceMyPaintBrushStyles(TPalette *palette) {
 
 //-----------------------------------------------------------------------------
 
+// Runs f on the GUI thread, where the editor changes the levels and the cast
+// reads them, and waits for it. The vectorizing thread waits for the GUI thread,
+// which serves it in the loop that waits for the vectorization to finish.
+template <class F>
+void runOnGuiThread(QObject *guiObject, F f) {
+  if (QThread::currentThread() == guiObject->thread())
+    f();
+  else
+    QMetaObject::invokeMethod(guiObject, f, Qt::BlockingQueuedConnection);
+}
+
 // A frame to vectorize and the transform of its dpi
 struct FrameToVectorize {
   TImageP m_image;
   TAffine m_dpiAff;
 };
 
-// Takes the frame on the GUI thread, where the editor changes the level: the
-// image is a copy of the level's, so the vectorizing thread never reads the
-// level's own, and the transform is read there too. The vectorizing thread
-// waits for the GUI thread, which serves it in the loop that waits for the
-// vectorization to finish.
+// Takes the frame on the GUI thread: the image is a copy of the level's, so
+// the vectorizing thread never reads the level's own, and the transform is
+// read there too.
 FrameToVectorize takeFrameOnGuiThread(QObject *guiObject, TXshSimpleLevel *sl,
                                       const TFrameId &fid) {
   FrameToVectorize frame;
-  auto take = [&]() {
+  runOnGuiThread(guiObject, [&]() {
     frame.m_image =
         sl->getFullsampledFrameCopy(fid, ImageManager::dontPutInCache);
     if (frame.m_image) frame.m_dpiAff = getDpiAffine(sl, fid, true);
-  };
-
-  if (QThread::currentThread() == guiObject->thread())
-    take();
-  else
-    QMetaObject::invokeMethod(guiObject, take, Qt::BlockingQueuedConnection);
+  });
   return frame;
+}
+
+// Stores the vectorized frame in the new level on the GUI thread: the level is
+// in the scene's cast from the moment it is created, and the vectorizing
+// thread must not write it.
+void storeFrameOnGuiThread(QObject *guiObject, TXshSimpleLevel *vl,
+                           const TFrameId &fid, TVectorImageP vi) {
+  runOnGuiThread(guiObject, [&]() {
+    vl->setFrame(fid, vi);
+    vi->setPalette(vl->getPalette());
+  });
 }
 
 }  // namespace
@@ -397,8 +412,7 @@ int Vectorizer::doVectorize() {
 
       if (fid.getNumber() < 0) fid = TFrameId(1, ft->getLetter());
 
-      m_vLevel->setFrame(fid, vi);
-      vi->setPalette(m_vLevel->getPalette());
+      storeFrameOnGuiThread(this, m_vLevel.getPointer(), fid, vi);
 
       emit frameDone(++count);
     }
