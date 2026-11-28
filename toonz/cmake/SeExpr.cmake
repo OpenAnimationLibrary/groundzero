@@ -120,7 +120,8 @@ target_include_directories(groundzero_seexpr_core SYSTEM PUBLIC
     "$<INSTALL_INTERFACE:sdk/include>"
     "$<INSTALL_INTERFACE:sdk/include/SeExpr2>")
 target_include_directories(groundzero_seexpr_core PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/../sources/common/expressions")
+    "${CMAKE_CURRENT_LIST_DIR}/../sources/common/expressions"
+    "${CMAKE_CURRENT_LIST_DIR}/../sources/include")
 target_link_libraries(groundzero_seexpr_core PRIVATE
     Threads::Threads ${CMAKE_DL_LIBS})
 if(OT_SEEXPR_WITH_LLVM)
