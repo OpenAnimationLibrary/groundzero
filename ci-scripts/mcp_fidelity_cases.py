@@ -476,7 +476,7 @@ def sixteen_bit_profiles_state_their_conversions(case: NativeAcceptance) -> None
     document, _effect = _card(case, "Sixteen bit conversions")
     sequence = {"start_frame": 0, "end_frame": 0, **SIZE}
     cases = (
-        (128, "rgba16-png", ["quantize_to_16bit", "clip_hdr"], ["depremultiply_truncation"]),
+        (128, "rgba16-png", ["quantize_to_16bit", "clip_hdr"], ["depremultiply_rounding"]),
         (32, "rgba16-tiff", ["widen_8bit_pipeline"], []),
     )
     for bpp, profile, avoidable, inherent in cases:
@@ -500,7 +500,7 @@ def sixteen_bit_profiles_state_their_conversions(case: NativeAcceptance) -> None
             case.assertEqual(artifact["fidelity"]["conversions"], [*inherent, *avoidable])
     case.mutate("scene.output.set", document, apply_to=["output"], settings={"bpp": 64})
     native = _frame(case, document, "rgba16-png", SIZE, pipeline="scene")
-    case.assertEqual(native["fidelity"]["conversions"], ["depremultiply_truncation"])
+    case.assertEqual(native["fidelity"]["conversions"], ["depremultiply_rounding"])
     refused = case.write_params(document, {"profile": "rgba16-mp4", **sequence})
     case.schema_failure("render.submit", refused)
 
@@ -526,7 +526,7 @@ def fidelity_record_states_what_each_export_keeps(case: NativeAcceptance) -> Non
                 "frame_rate": {"numerator": 24, "denominator": 1},
                 "frame_count": 2,
                 "audio": None,
-                "conversions": ["depremultiply_truncation"],
+                "conversions": ["depremultiply_rounding"],
                 "omissions": [],
             },
         )

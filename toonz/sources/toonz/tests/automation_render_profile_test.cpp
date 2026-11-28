@@ -78,7 +78,7 @@ void inherentConversions() {
   const std::vector<EffectPrecision> none;
   require(kinds(renderConversions(RenderProfile::Rgba8Png, pipeline(32), none,
                                   {}, {}),
-                false) == QStringList{"depremultiply_truncation"},
+                false) == QStringList{"depremultiply_rounding"},
           "8-bit PNG lists other than its inherent conversion");
   require(
       kinds(renderConversions(RenderProfile::Opaque8Mp4, pipeline(32), none, {},
@@ -93,7 +93,7 @@ void inherentConversions() {
           "A float EXR from a float pipeline converted something");
   require(kinds(renderConversions(RenderProfile::Rgba16Png, pipeline(64), none,
                                   {}, {}),
-                false) == QStringList{"depremultiply_truncation"},
+                false) == QStringList{"depremultiply_rounding"},
           "16-bit PNG lists other than its inherent conversion");
   require(kinds(renderConversions(RenderProfile::Rgba16Tiff, pipeline(64),
                                   none, {}, {}),
@@ -545,7 +545,7 @@ void fidelityRecords() {
   require(rate.value("numerator") == 2997 && rate.value("denominator") == 125,
           "A fidelity record lost the frame rate's fraction");
   require(png.value("conversions").toArray() ==
-              QJsonArray{"depremultiply_truncation"} &&
+              QJsonArray{"depremultiply_rounding"} &&
               png.value("omissions").toArray() == QJsonArray{"shrink"},
           "A fidelity record did not list what was converted and omitted");
   const QJsonObject exr = fidelityRecord(
