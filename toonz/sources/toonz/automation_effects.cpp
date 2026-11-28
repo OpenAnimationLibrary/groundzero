@@ -1515,7 +1515,7 @@ const QHash<QString, Declaration>& declarations() {
       {"vector.edit",
        {kEditPlanned,
         {"losses_not_accepted", "plan_changed", "unsupported_geometry",
-         "unsupported_target"}}},
+         "unsupported_style", "unsupported_target"}}},
       {"vector.export_svg",
        {kExport,
         {"already_exists", "asset_unavailable", "invalid_argument", "io_error",
