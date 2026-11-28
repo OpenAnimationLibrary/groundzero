@@ -7,8 +7,11 @@
 
 #include "tpalette.h"
 #include "trasterimage.h"
+#include "tstroke.h"
 #include "ttoonzimage.h"
 #include "tvectorimage.h"
+#include "toonz/imagemanager.h"
+#include "toonz/tcenterlinevectorizer.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/tframehandle.h"
 #include "toonz/toonzscene.h"
@@ -32,8 +35,10 @@
 #include <atomic>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace {
 // A black vertical line on white paper, 6 pixels wide. The frame has it at the
@@ -99,6 +104,13 @@ struct Fixture {
   TXshSimpleLevel* m_level;
   TFrameId m_fid;
 };
+
+std::vector<TPixel32> styleColors(const TPalette* palette) {
+  std::vector<TPixel32> colors;
+  for (int s = 0; s < palette->getStyleCount(); ++s)
+    colors.push_back(palette->getStyle(s)->getMainColor());
+  return colors;
+}
 
 bool isLineColumn(int x, int lineX) {
   return x >= lineX && x < lineX + lineWidth;
@@ -209,14 +221,35 @@ void checkVectorizedFrame(TXshSimpleLevel* vectorized, const Fixture& fixture,
       (name + ": the editor's edit did not reach the level's image").c_str());
 }
 
+// The palette that the vectorizers leave when they are given the palette of the
+// new level and run on this thread, as they did before the worker was given a
+// copy: the vectorizers add the styles of the colours they find to it.
+std::vector<TPixel32> directlyVectorizedColors(
+    const Fixture& fixture, const VectorizerParameters& parameters,
+    const TPalette* levelPalette) {
+  TPaletteP palette = levelPalette->clone();
+  TImageP frame     = fixture.m_level->getFullsampledFrameCopy(
+      fixture.m_fid, ImageManager::dontPutInCache);
+  std::unique_ptr<VectorizerConfiguration> configuration(
+      parameters.getCurrentConfiguration(0.0));
+  VectorizerCore core;
+  require(bool(core.vectorize(frame, *configuration, palette.getPointer())),
+          "the reference vectorization of the frame failed");
+  return styleColors(palette.getPointer());
+}
+
 // The run behind the popup: the thread takes each frame from the GUI thread
 // and stores each drawing there. The test is the GUI thread, and serves the
-// thread only when it chooses to.
-void checkPopupRun(int levelType) {
+// thread only when it chooses to. The outline vectorization of a full-color
+// frame adds the colours of the frame to the palette it is given: the new
+// level's palette must not be written by the thread, and must have them once
+// the drawing is stored.
+void checkPopupRun(int levelType, bool outline) {
   resetScene();
   const Fixture fixture = makeFixture(levelType);
 
   VectorizerParameters parameters;
+  parameters.m_isOutline = outline;
   Vectorizer vectorizer;
   ThreadGuard guard(vectorizer);
   vectorizer.setParameters(parameters);
@@ -225,6 +258,14 @@ void checkPopupRun(int levelType) {
   TXshSimpleLevel* vectorized = vectorizer.getVectorizedLevel();
   require(vectorized && vectorized->getFrameCount() == 0,
           "the vectorizer did not create an empty level");
+  const std::vector<TPixel32> startColors =
+      styleColors(vectorized->getPalette());
+  const std::vector<TPixel32> expectedColors = directlyVectorizedColors(
+      fixture, parameters, vectorized->getPalette());
+  if (outline && levelType == OVL_XSHLEVEL)
+    require(expectedColors != startColors,
+            "the outline vectorization of the full-color frame added no "
+            "style, so this run would not show a write to the palette");
 
   // The thread announces the frame after it has taken its copy and before it
   // vectorizes it, and waits for the GUI thread to serve the announcement.
@@ -252,6 +293,9 @@ void checkPopupRun(int levelType) {
   QThread::msleep(settleMs);
   require(vectorizer.isRunning() && vectorized->getFrameCount() == 0,
           "the vectorizing thread wrote the new level without the GUI thread");
+  require(styleColors(vectorized->getPalette()) == startColors,
+          "the vectorizing thread wrote the new level's palette without the "
+          "GUI thread");
 
   pumpUntil([&] { return vectorizer.isFinished(); },
             "the vectorizing thread did not finish");
@@ -259,6 +303,15 @@ void checkPopupRun(int levelType) {
   require(vectorized->getFrameCount() == 1,
           "the vectorizing thread did not store its drawing in the new level");
   checkVectorizedFrame(vectorized, fixture, levelType, "the popup's run");
+  require(styleColors(vectorized->getPalette()) == expectedColors,
+          "the new level's palette is not the one that the vectorization of "
+          "the frame leaves");
+  const TVectorImageP drawing = vectorized->getFrame(fixture.m_fid, false);
+  for (UINT i = 0; i < drawing->getStrokeCount(); ++i)
+    require(drawing->getStroke(i)->getStyle() <
+                vectorized->getPalette()->getStyleCount(),
+            "a stroke of the drawing has a style that the new level's palette "
+            "does not have");
 }
 
 // Hands the swatch task's blocking start to the GUI thread as the event loop
@@ -331,9 +384,12 @@ void checkSwatchTask(int levelType) {
 
 void checkVectorizerHandoff() {
   for (int levelType : {OVL_XSHLEVEL, TZP_XSHLEVEL}) {
-    checkPopupRun(levelType);
-    std::cout << "vectorizer-handoff-native: popup run passed for level type "
-              << levelType << std::endl;
+    for (bool outline : {false, true}) {
+      checkPopupRun(levelType, outline);
+      std::cout << "vectorizer-handoff-native: popup run passed for level type "
+                << levelType << (outline ? " in outline mode" : "")
+                << std::endl;
+    }
     checkSwatchTask(levelType);
     std::cout << "vectorizer-handoff-native: swatch task passed for level type "
               << levelType << std::endl;
@@ -360,8 +416,8 @@ bool runVectorizerHandoffIntegrationTest(QString* error) {
   if (error) *error = failure;
   if (!failure.isEmpty()) return false;
   std::cout << "vectorizer-handoff-native: PASS popup run and swatch task read "
-               "a copy of the frame and the new level is written on the GUI "
-               "thread"
+               "a copy of the frame and the new level and its palette are "
+               "written on the GUI thread"
             << std::endl;
   return true;
 }
