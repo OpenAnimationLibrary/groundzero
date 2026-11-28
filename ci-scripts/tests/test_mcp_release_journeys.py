@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -355,12 +358,13 @@ class PersonEnvironmentTest(unittest.TestCase):
         node = Path("/installed/node/bin/node")
         seen: list[str] = []
 
-        def record(*_: Any) -> dict[str, Any]:
-            seen.append(os.environ["PATH"])
+        def record(*_: Any, **__: Any) -> dict[str, Any]:
+            seen.append(os.environ.get("PATH", ""))
             return {}
 
         context = {
             "media_tools": Path("/media"),
+            "fixtures": Path("/build/mcp-fixtures"),
             "executable": Path("/installed/OpenToonz"),
             "node": node,
             "adapter": Path("/adapter"),
@@ -377,6 +381,77 @@ class PersonEnvironmentTest(unittest.TestCase):
             self.assertEqual(seen[-1], expected)
 
 
+class CasesFixturesTest(unittest.TestCase):
+    """The cases run beside an unpacked archive, with no build tree above it, and still find the
+    test-only programs: the run names the build's folder for them, as it names the media tools."""
+
+    def commands(self, *, sdk: bool) -> list[list[str]]:
+        found: list[list[str]] = []
+
+        def record(_names: list[str], _count: int, _output: Path, command: list[str]) -> int:
+            found.append(command)
+            return 0
+
+        with tempfile.TemporaryDirectory() as folder:
+            context = {
+                "media_tools": Path("/media"),
+                "fixtures": Path("/build/mcp-fixtures"),
+                "executable": Path("/installed/OpenToonz"),
+                "node": Path("/installed/node"),
+                "adapter": Path("/stage"),
+            }
+            with mock.patch.object(runner, "SDK_SUPPORTED", sdk):
+                with mock.patch.object(runner.mcp_shards, "run", record):
+                    runner.run_cases(["test_a"], context, Path(folder), 1)
+        return found
+
+    def test_every_mode_is_given_the_fixtures_folder(self) -> None:
+        for sdk in (False, True):
+            commands = self.commands(sdk=sdk)
+            self.assertEqual(len(commands), 2 if sdk else 1)
+            for command in commands:
+                self.assertEqual(command[command.index("--fixtures") + 1], "/build/mcp-fixtures")
+                self.assertEqual(command[command.index("--media-tools") + 1], "/media")
+
+    def arguments(self, *extra: str) -> Any:
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder).resolve()
+            for name in ("media", "fixtures", "other"):
+                (base / name).mkdir()
+            (base / "fixtures" / "mcp_fake_rhubarb").write_bytes(b"")
+            (base / "archive.zip").write_bytes(b"")
+            argv = ["--archive", str(base / "archive.zip"), "--media-tools", str(base / "media")]
+            argv += [
+                "--output",
+                str(base / "out"),
+                *(item.replace("@", str(base)) for item in extra),
+            ]
+            return runner.parse_arguments(argv), base
+
+    def test_the_fake_recognizers_folder_is_the_default_fixtures_folder(self) -> None:
+        found, base = self.arguments("--fake-rhubarb", "@/fixtures/mcp_fake_rhubarb")
+        self.assertEqual(found.fixtures, base / "fixtures")
+
+    def test_a_named_fixtures_folder_wins(self) -> None:
+        found, base = self.arguments(
+            "--fixtures", "@/other", "--fake-rhubarb", "@/fixtures/mcp_fake_rhubarb"
+        )
+        self.assertEqual(found.fixtures, base / "other")
+        self.assertEqual(found.fake_rhubarb, base / "fixtures" / "mcp_fake_rhubarb")
+
+    def test_the_cases_are_refused_without_any_fixtures_folder(self) -> None:
+        for only in ("cases", "cases,journeys", None):
+            extra = ["--only", only] if only else []
+            with contextlib.redirect_stderr(io.StringIO()) as error:
+                with self.assertRaises(SystemExit):
+                    self.arguments(*extra)
+            self.assertIn("--fixtures", error.getvalue())
+
+    def test_the_other_phases_need_no_fixtures_folder(self) -> None:
+        found, _ = self.arguments("--only", "journeys,faults")
+        self.assertIsNone(found.fixtures)
+
+
 class StageAdapterTest(unittest.TestCase):
     """The staged adapter runs the installed `dist` beside the checkout's client."""
 
@@ -384,8 +459,10 @@ class StageAdapterTest(unittest.TestCase):
         app = base / install.APPLICATION
         (install.adapter(app) / "dist").mkdir(parents=True)
         (install.adapter(app) / "dist" / "cli.js").write_text("installed", encoding="utf-8")
-        source = base / "tools-mcp"
+        source = base / "checkout" / "tools" / "mcp"
         (source / "fixtures").mkdir(parents=True)
+        (base / "checkout" / "ci-scripts").mkdir()
+        (base / "checkout" / "ci-scripts" / "mcp_census.json").write_text("census", "utf-8")
         (source / "fixtures" / "native-client.mjs").write_text("client", encoding="utf-8")
         (source / "node_modules").mkdir()
         (source / "package.json").write_text("{}", encoding="utf-8")
@@ -403,6 +480,28 @@ class StageAdapterTest(unittest.TestCase):
                 (staged / "fixtures" / "native-client.mjs").read_text("utf-8"), "client"
             )
             self.assertEqual((staged / "dist" / "cli.js").read_text("utf-8"), "installed")
+
+    def test_the_census_is_where_the_client_looks_for_it(self) -> None:
+        client = (Path(runner.__file__).parent.parent / "tools" / "mcp" / "fixtures").joinpath(
+            "native-client.mjs"
+        )
+        looked = re.search(
+            r'new URL\("([^"]*mcp_census\.json)", import\.meta\.url\)', client.read_text("utf-8")
+        )
+        self.assertIsNotNone(looked, "the client no longer reads the census beside its checkout")
+        with tempfile.TemporaryDirectory() as folder:
+            app, source = self.tree(Path(folder).resolve())
+            staged = stage.stage_adapter(app, source, Path(folder).resolve() / "stage")
+            found = os.path.normpath(staged / "fixtures" / looked.group(1))
+            self.assertEqual(Path(found).read_text("utf-8"), "census")
+
+    def test_a_checkout_without_a_census_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            app, source = self.tree(Path(folder).resolve())
+            (source.parents[1] / "ci-scripts" / "mcp_census.json").unlink()
+            with self.assertRaises(install.CaseFailure) as refused:
+                stage.stage_adapter(app, source, Path(folder).resolve() / "stage")
+            self.assertIn("mcp_census.json", str(refused.exception))
 
     def test_missing_dependencies_are_named(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

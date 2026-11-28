@@ -163,7 +163,7 @@ posix(
     await asked;
     expect(first.runtime).toBeUndefined();
     expect(first.runtimeProblem).toBe(
-      `the server did not answer toolsets.enable within ${RUNTIME_TIMEOUT_MS / 1000} s`,
+      `the server did not answer runtime.inspect within ${RUNTIME_TIMEOUT_MS / 1000} s`,
     );
     expect(silent.silent).toBe(true);
     const second = newEvidence([], true);
@@ -175,32 +175,28 @@ posix(
   },
 );
 
-// A session starts with the starter view, which does not list runtime.inspect: the server
-// refuses it until core is enabled, as the adapter does.
-const CORE_GATED_SERVER = `
+// A session starts with the starter view, which lists runtime.inspect: the server answers only
+// that tool, so the bundle must not enable a toolset first.
+const STARTER_SERVER = `
 const readline = require("node:readline");
-let core = false;
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, params } = JSON.parse(line);
   const reply = (structuredContent, isError = false) =>
     console.log(JSON.stringify({ jsonrpc: "2.0", id, result: { structuredContent, isError } }));
-  if (params.name === "toolsets.enable") {
-    core = params.arguments.names.includes("core");
-    reply({ changed: core });
-  } else if (core) {
+  if (params.name === "runtime.inspect") {
     reply({ worker: { build: {} }, platform: {}, graphics: {} });
   } else {
-    reply({ error: { code: "TOOLSET_DISABLED", message: "Enable the core toolset" } }, true);
+    reply({ error: { code: "UNEXPECTED_CALL", message: params.name } }, true);
   }
 });
 `;
 
 posix(
-  "the bundle gets the worker's runtime report from a session that starts without core",
+  "the bundle gets the worker's runtime report from a starter session without enabling a toolset",
   async () => {
     const session = new StdioSession(
       process.execPath,
-      ["-e", CORE_GATED_SERVER],
+      ["-e", STARTER_SERVER],
       process.env as Record<string, string | undefined>,
     );
     const evidence = newEvidence([], true);

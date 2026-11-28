@@ -9,11 +9,13 @@ const TOOLSET_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const REQUIRED_TOOLSET = "core";
 /** The adapter's always-listed view: what a first session needs, and no more. */
 export const STARTER_TOOLSET = "starter";
-/** The tools the starter view lists, in the order of a first job: open or create a scene,
- * bring in artwork, lay out cells, set the camera, key a move, render, save. Most are core;
- * animation.set_keys is in the animation toolset, which holds the curve writes. */
+/** The tools the starter view lists: what the worker can do and run, then, in the order of a
+ * first job, open or create a scene, bring in artwork, lay out cells, set the camera, key a
+ * move, render, save. Most are core; animation.set_keys is in the animation toolset, which
+ * holds the curve writes. */
 export const STARTER_TOOLS: readonly string[] = [
   "automation.capabilities",
+  "runtime.inspect",
   "automation.list_documents",
   "tool.describe",
   "operation.status",
@@ -40,9 +42,9 @@ export const STARTER_TOOLS: readonly string[] = [
   "artifact.read",
 ];
 const STARTER_DESCRIPTION =
-  "Always listed: the tools a first session needs to create or open a scene, import " +
-  "artwork, expose it in cells, set the camera, key a move, render and save. Enable core for " +
-  "every other core tool, and a toolset for the rest of its tools.";
+  "Always listed: the tools a first session needs to see what the worker can run, create or " +
+  "open a scene, import artwork, expose it in cells, set the camera, key a move, render and " +
+  "save. Enable core for every other core tool, and a toolset for the rest of its tools.";
 
 export interface ToolsetDescriptor {
   name: string;

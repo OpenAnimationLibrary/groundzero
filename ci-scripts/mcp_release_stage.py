@@ -6,7 +6,9 @@ is a development tool: it needs `@modelcontextprotocol/client`, which the archiv
 and it starts the adapter that sits beside it (`../dist/cli.js`). `stage_adapter` builds a folder
 in which the client and its library come from the checkout while `dist` is the installed
 adapter's own, so the adapter that runs is byte for byte the one a person installed, with its own
-dependencies and its own `release.json`.
+dependencies and its own `release.json`. The client also reads `ci-scripts/mcp_census.json` three
+folders above itself, so the staged folder keeps the checkout's layout (`tools/mcp` and
+`ci-scripts` under one root).
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ from typing import Any
 from mcp_install_cases import adapter, environment, require
 
 SDK_CLIENT_FOLDER = "fixtures"
+ADAPTER_FOLDER = Path("tools") / "mcp"
+CENSUS = Path("ci-scripts") / "mcp_census.json"
 RESULT = re.compile(
     r"^(test_\w+) \([^)]*\)\n?[^\n]*? \.\.\. (ok|FAIL|ERROR|skipped '(.*)')$", re.MULTILINE
 )
@@ -67,23 +71,32 @@ def link_directory(target: Path, link: Path) -> None:
         )
 
 
-def stage_adapter(app: Path, source: Path, destination: Path) -> Path:
+def stage_adapter(app: Path, source: Path, root: Path) -> Path:
     """Build the adapter folder the SDK client runs against: the installed `dist`, the client.
 
-    The result has `dist` (a link to the installed adapter's), `fixtures` (a copy of the
-    checkout's), `node_modules` (a link to the checkout's, which holds the SDK client) and
-    `package.json`. The journeys take it as `--adapter`.
+    The result, `<root>/tools/mcp`, has `dist` (a link to the installed adapter's), `fixtures` (a
+    copy of the checkout's), `node_modules` (a link to the checkout's, which holds the SDK
+    client) and `package.json`; the checkout's census is copied to `<root>/ci-scripts`, where the
+    client looks for it. The journeys take the folder as `--adapter`.
 
     Args:
         app: The installed application.
         source: The checkout's `tools/mcp`, with its fixtures and installed dependencies.
-        destination: A new folder.
+        root: A new folder.
+
+    Returns:
+        The staged adapter folder.
     """
+    census = source.parents[1] / CENSUS
     for needed in (source / "fixtures" / "native-client.mjs", source / "node_modules"):
         require(needed.exists(), f"{needed} is missing: install the adapter's dependencies")
+    require(census.is_file(), f"{census} is missing: --adapter-source is a checkout's tools/mcp")
     installed = adapter(app)
     require((installed / "dist" / "cli.js").is_file(), "the archive has no installed adapter")
+    destination = root / ADAPTER_FOLDER
     destination.mkdir(parents=True)
+    (root / CENSUS).parent.mkdir()
+    shutil.copy2(census, root / CENSUS)
     link_directory(installed / "dist", destination / "dist")
     link_directory(source / "node_modules", destination / "node_modules")
     shutil.copytree(source / "fixtures", destination / SDK_CLIENT_FOLDER)

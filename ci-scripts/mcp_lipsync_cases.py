@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_audio_model import constant, tone, wav_file
 from mcp_case import acceptance_case
-from mcp_worker import Worker, fixture_program
+from mcp_worker import Worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -504,7 +504,7 @@ DEADLINE_MS = 10000
 
 def _tools(case: NativeAcceptance, name: str = "rhubarb-tools", sphinx: bool = True) -> Path:
     """A private tool directory holding a copy of the fake Rhubarb and a small res/ tree."""
-    fake = fixture_program(case.native_executable, FAKE_RHUBARB)
+    fake = case.program_fixture(FAKE_RHUBARB)
     directory = case.directory / name
     (directory / "res").mkdir(parents=True)
     shutil.copy2(fake, directory / "rhubarb")
