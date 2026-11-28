@@ -751,9 +751,9 @@ void testDamagedLayerReportsItsCause(const TFilePath &dir) {
   std::vector<unsigned char> data = readFile(path);
   const size_t colorEnd           = 26 + 4 + bigEndian32(data, 26);
   const size_t resourcesEnd = colorEnd + 4 + bigEndian32(data, colorEnd);
-  // layer and mask length, layer info length, layer count, the four bounds,
-  // then the channel count
-  const size_t channelCount = resourcesEnd + 4 + 4 + 4 + 2 + 16;
+  // layer and mask length, layer info length, layer count (2 bytes), the four
+  // bounds (4 bytes each), then the channel count
+  const size_t channelCount = resourcesEnd + 4 + 4 + 2 + 16;
   require(channelCount + 2 <= data.size(), "The written PSD is too short");
   data[channelCount]     = 0;
   data[channelCount + 1] = 65;  // more than the 64 a layer may have
@@ -1051,7 +1051,8 @@ void testLayered8Bit(const TFilePath &dir) {
   require(found == 2, "TPSDReader layer names mismatch");
 
   // A layer too large to load (the bottom of the first record set beyond the
-  // limit) is not loaded, and the next layer is still read from its own data
+  // limit) is not loaded and says so (W8-38), and the next layer is still read
+  // from its own data
   Bytes big = readFile(path);
   {
     ByteReader in(big);
@@ -1070,8 +1071,16 @@ void testLayered8Bit(const TFilePath &dir) {
   require(bigReader.getPSDHeaderInfo().layersCount == 3,
           "TPSDReader layer count mismatch with a layer too large");
   TRasterImageP skipped;
-  bigReader.load(skipped, bigReader.getLayerInfo(0)->layerId);
+  std::string tooLargeCause;
+  try {
+    bigReader.load(skipped, bigReader.getLayerInfo(0)->layerId);
+  } catch (const TException &error) {
+    tooLargeCause = QString::fromStdWString(error.getMessage()).toStdString();
+  }
   require(!skipped, "A layer too large to load was loaded");
+  require(tooLargeCause.find("Invalid PSD layer") != std::string::npos,
+          "A layer too large to load did not say why it was not loaded: " +
+              tooLargeCause);
   // The layer after it loads exactly as it does from the unmodified file
   TRaster32P reference =
       loadLayer(reader, reader.getLayerInfo(1)->layerId, lx, ly);

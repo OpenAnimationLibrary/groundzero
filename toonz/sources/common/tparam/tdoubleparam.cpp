@@ -403,7 +403,14 @@ inline double getSimilarShapeValue(const void *curve,
     rv0 = getExpressionValue(k0, k1, k0.m_frame + offset, measure);
     rv1 = getExpressionValue(k0, k1, k1.m_frame + offset, measure);
   }
-  double rv = getExpressionValue(k0, k1, frame + offset, measure);
+  // At an end of the segment the text's value is the anchor itself: a text
+  // that reads its own curve (cycle()) would read it again outside the scope
+  // above and miss the key's value there.
+  double rv = rv0;
+  if (frame == k1.m_frame)
+    rv = rv1;
+  else if (frame != k0.m_frame)
+    rv = getExpressionValue(k0, k1, frame + offset, measure);
   double v0 = k0.m_value;
   double v1 = k1.m_value;
   if (rv1 != rv0)

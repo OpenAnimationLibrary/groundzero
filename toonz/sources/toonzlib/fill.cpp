@@ -1233,7 +1233,9 @@ void fill(const TRaster32P &ras, const TRaster32P &ref,
         oldpix++, x++;
       }
     }
-    if (oldxd > 0) seeds.push(FillSeed(oldxc, oldxd, y, dy));
+    // A run that ends at column 0 is a run too: dropping it stopped the flood
+    // along a one-pixel column at the left border
+    if (oldxd >= 0) seeds.push(FillSeed(oldxc, oldxd, y, dy));
   }
   std::map<int, std::vector<std::pair<int, int>>>::iterator it;
   for (it = segments.begin(); it != segments.end(); it++) {

@@ -1118,6 +1118,16 @@ if(BUILD_RELIABILITY_TESTS)
     add_executable(malformed_palette_test toonzlib/tests/malformed_palette_test.cpp)
     target_link_libraries(malformed_palette_test PRIVATE
         toonzlib image tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_dependencies(malformed_palette_test lzocompress lzodecompress)
+    if(BUILD_ENV_APPLE)
+        # A TZL palette is compressed by helpers found beside the running
+        # executable. macOS test binaries live outside the application bundle.
+        add_custom_command(TARGET malformed_palette_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:lzocompress> $<TARGET_FILE:lzodecompress>
+                $<TARGET_FILE_DIR:malformed_palette_test>
+            VERBATIM)
+    endif()
     add_test(NAME malformed_palette COMMAND malformed_palette_test)
     set_tests_properties(malformed_palette PROPERTIES TIMEOUT 120 LABELS regression)
     # A vector drawing keeps its stroke order and group tree through a PLI

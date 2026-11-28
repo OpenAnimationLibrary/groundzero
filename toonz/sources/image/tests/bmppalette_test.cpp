@@ -23,6 +23,7 @@
 #include "timage_io.h"
 #include "timageinfo.h"
 #include "tiio.h"
+#include "tiio_std.h"
 #include "tnzimage.h"
 #include "trasterimage.h"
 
@@ -503,7 +504,9 @@ void runLengthCodedPalettes(const QString& directory) {
   bmp.bitCount    = 8;
   bmp.compression = 1;
   bmp.rows  = {{4, 4, 4, 4, 4, 4}, {1, 2, 3, 15, 15, 15}, {7, 7, 7, 7, 10, 11}};
-  bmp.coded = {0x04, 0x07, 0x00, 0x02, 0x0a, 0x0b, 0x00, 0x00,  // 7 x4, 10, 11
+  // An absolute run holds three pixels or more (00 02 is a delta), so the two
+  // single pixels 10 and 11 are runs of one.
+  bmp.coded = {0x04, 0x07, 0x01, 0x0a, 0x01, 0x0b, 0x00, 0x00,  // 7 x4, 10, 11
                0x00, 0x03, 0x01, 0x02, 0x03, 0x00, 0x03, 0x0f, 0x00, 0x00,
                0x06, 0x04, 0x00, 0x01};                        // 4 x6; the end
   colourPaletteOpensWithItsColours(directory, "rle8.bmp", bmp);
@@ -552,6 +555,8 @@ int main(int argc, char* argv[]) {
         QDir().mkpath(QDir(stuff).filePath("profiles/layouts/rooms/Default")),
         "cannot create the stuff directory");
     TEnv::setStuffDir(TFilePath(stuff.toStdWString()));
+    // BMP and JPEG are defined by the standard formats, not by initImageIo
+    Tiio::defineStd();
     initImageIo();
     eightBitPaletteWithItsEntriesOnly(storage.path());
     eightBitPaletteWithAFullTable(storage.path());

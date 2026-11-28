@@ -779,11 +779,16 @@ void VectorBrush::insertStroke(const TVectorImageP& vi, TStroke* stroke,
       }
       // Undo removes later splits before retiring the drawing; redo creates it
       // first.
-      if (sink.recordsUndo())
-        sink.addUndo(
+      if (sink.recordsUndo()) {
+        auto* undo =
             new UndoPencil(str, fillInformation, sl, id, i == 0 && frameCreated,
-                           i == 0 && levelCreated, autoGroup, autoFill));
-      else
+                           i == 0 && levelCreated, autoGroup, autoFill);
+        // Pieces added over all strokes are appended, and the drawing computes
+        // the regions once, after the last of them: redo does the same. The
+        // others are inserted, and computed as they come, as they were drawn.
+        undo->setComputeRegionsOnRedo(drawOrder != OverAll || i == n - 1);
+        sink.addUndo(undo);
+      } else
         delete fillInformation;
     }
     sink.endUndoBlock();
