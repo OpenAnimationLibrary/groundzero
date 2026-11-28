@@ -500,6 +500,10 @@ def wait_terminal(session: Session, job: str, seconds: float = 120.0) -> dict[st
         time.sleep(0.02)
 
 
+# The most frames an image-sequence render takes (render.capabilities max_frames).
+SEQUENCE_FRAMES = 120
+
+
 def submit(rig: Rig, session: Session, scene: Scene, frames: int, size: int) -> str:
     """Start a render of `frames` frames and return its job id."""
     result = rig.edit(
@@ -553,14 +557,14 @@ def case_cancel_before_commit(context: Context) -> dict[str, Any]:
     with person(context, "cancel-before-commit") as rig:
         rig.known.add("renders")
         session = rig.session()
-        scene = rig.scene(session, frames=240)
+        scene = rig.scene(session, frames=SEQUENCE_FRAMES)
         baseline = helper_processes(rig)
-        job = submit(rig, session, scene, 240, 512)
+        job = submit(rig, session, scene, SEQUENCE_FRAMES, 512)
         running = wait_for(lambda: job_record(session, job)["status"] == "running", 60, 0.02)
         require(running, "the job never reached running")
         rig.write(session, "job.cancel", {"job_id": job})
         record = wait_terminal(session, job)
-        outcome = require_atomic(rig, session, job, record, 240)
+        outcome = require_atomic(rig, session, job, record, SEQUENCE_FRAMES)
         require(outcome == "canceled", f"the job finished before the cancel took effect: {record}")
         require(record["completed_frames"] < record["frame_count"], "every frame was rendered")
         require(not list(rig.workspace.rglob("frame*.png")), "frames were left by a canceled job")
@@ -608,7 +612,14 @@ def case_cancel_after_commit(context: Context) -> dict[str, Any]:
         changes = difference(before, snapshot(folder))
         require(not any(changes.values()), f"the cancel changed the published frames: {changes}")
         same = session.call("job.result", {"job_id": job}).require_data("job.result")
+        # The record notes the late request as not effective; nothing else may change.
+        noted = same["job"].pop("cancellation")
+        result["job"].pop("cancellation")
         require(same == result, "the job's result changed after the cancel")
+        require(
+            (noted["requested"], noted["effective"]) == (True, False),
+            f"the late cancel is not noted as requested and not effective: {noted}",
+        )
         return {"outcome": "completed", **rig.finish(session)}
 
 
@@ -617,8 +628,8 @@ def case_worker_killed_mid_render(context: Context) -> dict[str, Any]:
     with person(context, "worker-killed-render") as rig:
         rig.known.add("renders")
         session = rig.session()
-        scene = rig.scene(session, frames=240)
-        job = submit(rig, session, scene, 240, 512)
+        scene = rig.scene(session, frames=SEQUENCE_FRAMES)
+        job = submit(rig, session, scene, SEQUENCE_FRAMES, 512)
         frames = rig.workspace / "renders" / job / "frames"
         started = wait_for(lambda: frames.is_dir() and any(frames.glob("*.png")), 60, 0.005)
         require(started, "the job wrote no frame")
