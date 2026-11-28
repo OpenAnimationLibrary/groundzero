@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr
 import io
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -136,7 +137,9 @@ class RegressionReportingTest(unittest.TestCase):
                 status, output = invoke(SCRIPTS / "run_regression_tests.py",
                                         ["--report", report, "--include-prefix", "ui_"])
             self.assertEqual(status, 0)
-            self.assertEqual(output, b"Running 1 regression tests: ui_success\n")
+            # The text stream writes the platform line ending, as on a real console.
+            self.assertEqual(output, ("Running 1 regression tests: ui_success" + os.linesep)
+                             .encode("utf-8"))
             with patch.object(subprocess, "run", side_effect=ctest) as run:
                 status, output = invoke(SCRIPTS / "run_regression_tests.py",
                                         ["--include-prefix", "ui_描画"])
