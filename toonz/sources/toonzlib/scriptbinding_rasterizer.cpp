@@ -111,7 +111,7 @@ Q_INVOKABLE QJSValue Rasterizer::rasterize(QJSValue arg) {
     } else {
       for (int i = 0; i < n; i++) {
         TFrameId fid    = sl->index2fid(i);
-        TImageP drawing = sl->getFrame(fid, false);
+        TImageP drawing = sl->getFrameForWorker(fid, ImageManager::none, 0);
         TImageP outImg  = vectorToToonzRaster(drawing, res, aff, dpi);
         setFrame(engine(), result, fid, outImg);
       }
@@ -134,7 +134,7 @@ Q_INVOKABLE QJSValue Rasterizer::rasterize(QJSValue arg) {
     } else {
       for (int i = 0; i < n; i++) {
         TFrameId fid    = sl->index2fid(i);
-        TImageP drawing = sl->getFrame(fid, false);
+        TImageP drawing = sl->getFrameForWorker(fid, ImageManager::none, 0);
         glContext->clear(TPixel32::White);
         TImageP outImg =
             renderVectorImage(glContext, rd, dpi, drawing, bgColor);
