@@ -5,7 +5,7 @@
 // builds); on every platform the test checks that the stroke the caller
 // received is whole and that the drawing is intact. The only stroke of a group
 // removed between two runs of ungrouped strokes leaves one run, as the loader
-// would give it.
+// would give it. eraseStyleIds frees the strokes it erases.
 
 #include "tregion.h"
 #include "tstroke.h"
@@ -45,6 +45,20 @@ TStroke* line(double x0, double y0, double x1, double y1) {
   result->setStyle(1);
   return result;
 }
+
+// A stroke frees its prop with itself, so a prop that counts its own deletion
+// shows a stroke was freed in every build, with or without instance counting.
+class FreedWith final : public TStrokeProp {
+  int& m_freed;
+
+public:
+  FreedWith(const TStroke* stroke, int& freed)
+      : TStrokeProp(stroke), m_freed(freed) {}
+  ~FreedWith() override { ++m_freed; }
+  TStrokeProp* clone(const TStroke*) const override { return nullptr; }
+  void draw(const TVectorRenderData&) override {}
+  const TColorStyle* getColorStyle() const override { return nullptr; }
+};
 
 // Open strokes side by side, ten apart: they make no region.
 TVectorImageP strokes(int count) {
@@ -135,6 +149,36 @@ void removingTheOnlyStrokeOfAGroupJoinsTheRunsAroundIt() {
   }
 }
 
+// The strokes eraseStyleIds erases are the drawing's to free: it takes them
+// out and nothing else holds them. They used to be taken out and dropped.
+// The group of one stroke it erases between two runs leaves one run.
+void eraseStyleIdsFreesTheStrokesItErases() {
+  int freed           = 0;
+  TVectorImageP image = strokes(6);
+  image->group(2, 1);
+  for (int index = 0; index < 6; ++index) {
+    TStroke* stroke = image->getStroke(index);
+    if (index == 2 || index == 4) stroke->setStyle(2);
+    stroke->setProp(new FreedWith(stroke, freed));
+  }
+
+  image->eraseStyleIds(std::vector<int>{2});
+
+  require(freed == 2, "the strokes eraseStyleIds took out were not freed");
+  require(image->getStrokeCount() == 4, "eraseStyleIds erased the wrong strokes");
+  const double kept[] = {0, 10, 30, 50};
+  for (int index = 0; index < 4; ++index) {
+    require(image->getStroke(index)->getControlPoint(0).x == kept[index],
+            "eraseStyleIds kept strokes in another order");
+    require(image->getStroke(index)->getStyle() == 1 &&
+                !image->isStrokeGrouped(index) && image->sameGroup(0, index),
+            "the strokes left by eraseStyleIds are not one run");
+  }
+  image = TVectorImageP();
+  require(freed == 6, "the strokes eraseStyleIds kept were not freed with the "
+                      "drawing");
+}
+
 // A group that keeps a stroke still lies between its runs, and a stroke taken
 // from a run leaves the run as it was: nothing is joined that a group parts.
 void removingAStrokeKeepsTheGroupsThatPartTheRuns() {
@@ -187,20 +231,38 @@ void removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions() {
   }
 }
 
+struct Case {
+  const char* name;
+  void (*run)();
+};
+
 }  // namespace
 
 int main() {
-  try {
-    removedStrokeIsTheCallers();
-    clonedStrokesFreeTheirEdges();
-    keptStrokesAreTheCallers();
-    removingTheOnlyStrokeOfAGroupJoinsTheRunsAroundIt();
-    removingAStrokeKeepsTheGroupsThatPartTheRuns();
-    removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions();
-  } catch (const std::exception& error) {
-    std::cerr << "vectorimage-removestroke-test: " << error.what() << std::endl;
-    return 1;
+  const Case cases[] = {
+      {"removed stroke is the caller's", removedStrokeIsTheCallers},
+      {"cloned strokes free their edges", clonedStrokesFreeTheirEdges},
+      {"kept strokes are the caller's", keptStrokesAreTheCallers},
+      {"the only stroke of a group joins the runs around it",
+       removingTheOnlyStrokeOfAGroupJoinsTheRunsAroundIt},
+      {"a stroke removed keeps the groups that part the runs",
+       removingAStrokeKeepsTheGroupsThatPartTheRuns},
+      {"the runs a group lay between make regions together",
+       removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions},
+      {"eraseStyleIds frees the strokes it erases",
+       eraseStyleIdsFreesTheStrokesItErases},
+  };
+  int failed = 0;
+  for (const Case& test : cases) {
+    try {
+      test.run();
+    } catch (const std::exception& error) {
+      std::cerr << "vectorimage-removestroke-test: " << test.name << ": "
+                << error.what() << std::endl;
+      ++failed;
+    }
   }
+  if (failed != 0) return 1;
   std::cout << "vectorimage-removestroke-test: removed strokes belong to the "
                "caller, their slots are freed, a removed group joins its "
                "runs PASS"

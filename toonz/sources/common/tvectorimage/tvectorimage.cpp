@@ -1632,7 +1632,7 @@ void TVectorImage::eraseStyleIds(const std::vector<int> styleIds) {
     int i;
     for (i = strokeCount - 1; i >= 0; i--) {
       TStroke *stroke = getStroke(i);
-      if (stroke && stroke->getStyle() == styleId) removeStroke(i);
+      if (stroke && stroke->getStyle() == styleId) deleteStroke(i);
     }
     int regionCount = getRegionCount();
     for (i = 0; i < regionCount; i++) {
