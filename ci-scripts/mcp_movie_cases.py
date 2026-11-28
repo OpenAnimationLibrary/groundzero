@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_import_job_cases import imported
 from mcp_scene_access_cases import discard, open_scene
 from mcp_worker import Worker
 
@@ -484,6 +483,9 @@ def _with_stored_rate(case: NativeAcceptance, fps: float, stored: str) -> str:
     source = case.inputs / f"stored-{stored}" / "scene.tnz"
     source.parent.mkdir()
     source.write_text(edited, encoding="utf-8")
+    # Imported on use: at module level it closes an import cycle through mcp_failure_cases.
+    from mcp_import_job_cases import imported
+
     read_only = open_scene(case, case.worker, source, "standalone")["document_id"]
     record = imported(case, case.worker, read_only)
     opened = case.mutate("scene.open", None, import_job_id=record["job_id"])
