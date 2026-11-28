@@ -1981,9 +1981,14 @@ void Journal::writeCheckpoint() {
 
 bool Journal::loadCheckpoint() {
   QFile file(path("checkpoint"));
-  if (!file.open(QIODevice::ReadOnly)) return false;
-  const QByteArray bytes = file.readAll();
-  if (bytes.size() < 66 || bytes.at(64) != '\n') return false;
+  if (!file.open(QIODevice::ReadOnly) || file.size() < 66) return false;
+  // Mapped, not read: a heap copy of its 40 MB is freed into malloc's cache
+  // of large blocks, which stays resident after the start.
+  const uchar* mapped = file.map(0, file.size());
+  if (!mapped) return false;
+  const QByteArray bytes = QByteArray::fromRawData(
+      reinterpret_cast<const char*>(mapped), qsizetype(file.size()));
+  if (bytes.at(64) != '\n') return false;
   const QByteArray payload =
       QByteArray::fromRawData(bytes.constData() + 65, bytes.size() - 65);
   if (sha256Hex(payload) != bytes.left(64) || payload.size() < 8) return false;
@@ -2040,7 +2045,7 @@ bool Journal::loadCheckpoint() {
     operation.pin             = json(row.value(QStringLiteral("p")));
     operation.outcome         = json(row.value(QStringLiteral("o")));
     operation.reconcile       = json(row.value(QStringLiteral("r")));
-    operation.responseSegment = text("rs");
+    operation.responseSegment = intern(text("rs"));
     operation.responseOffset  = row.value(QStringLiteral("ro")).toInteger(-1);
     operation.sharedStages =
         row.value(QStringLiteral("h")).toJsonValue().toArray();
