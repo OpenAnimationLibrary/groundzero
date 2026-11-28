@@ -83,6 +83,33 @@ QStringList captures(const QString &text, const QString &pattern) {
   return found;
 }
 
+// The effect ids of a set (<internal> or <terminal>) in the order the file
+// lists them. An effect the file already wrote, a column effect with its
+// column, is only a reference in the set: its id is the one of its definition.
+QStringList fxIdsOfSet(const QString &text, const QString &tag) {
+  const QString idPattern = "<fxId>\\s*\"?([A-Za-z0-9]+)\"?\\s*</fxId>";
+  const QRegularExpression node(
+      "<fxnode>\\s*<(\\w+) id='(\\d+)'(/?)>(.*?)</fxnode>",
+      QRegularExpression::DotMatchesEverythingOption);
+  QStringList found;
+  QRegularExpressionMatchIterator it = node.globalMatch(section(text, tag));
+  while (it.hasNext()) {
+    const QRegularExpressionMatch entry = it.next();
+    const bool reference                = !entry.captured(3).isEmpty();
+    const QString where = reference ? text : entry.captured(4);
+    const QRegularExpression id(
+        reference ? QString("<%1 id='%2'>.*?%3")
+                        .arg(entry.captured(1), entry.captured(2), idPattern)
+                  : idPattern,
+        QRegularExpression::DotMatchesEverythingOption);
+    const QRegularExpressionMatch match = id.match(where);
+    require(match.hasMatch(), "an effect of <" + tag.toStdString() +
+                                  "> has no id in the file");
+    found << match.captured(1);
+  }
+  return found;
+}
+
 QString idName(const QString &prefix, int number) {
   return QString("%1%2").arg(prefix).arg(number, 2, 10, QLatin1Char('0'));
 }
@@ -184,9 +211,8 @@ void effectSetsAreWrittenInAFixedOrder(const QString &dir) {
   xsh->updateFrameCount();
 
   const QString text         = saveText(scene, dir, "effects.tnz");
-  const QString idTag        = "<fxId>\\s*\"?([A-Za-z0-9]+)\"?\\s*</fxId>";
-  const QStringList internal = captures(section(text, "internal"), idTag);
-  const QStringList terminal = captures(section(text, "terminal"), idTag);
+  const QStringList internal = fxIdsOfSet(text, "internal");
+  const QStringList terminal = fxIdsOfSet(text, "terminal");
   require(sameList(internal, expectedInternal),
           "<internal> is not written by effect id: " +
               internal.join(' ').toStdString());
