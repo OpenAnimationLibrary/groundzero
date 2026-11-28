@@ -43,17 +43,22 @@ inline void getCurrentXsheetPosition(int &row, int &col) {
 
 //-----------------------------------------------------------------------------
 
-inline TImageP getXsheetImage(int row, int col) {
+// The image of the cell, on the GUI thread. The swatch's task vectorizes it on
+// a worker thread, so it asks for a copy that the editor's painting does not
+// reach; the GUI thread's own reads, which draw it or check its palette, take
+// the image where it is.
+inline TImageP getXsheetImage(int row, int col, bool forWorker = false) {
   TApp *app    = TApp::instance();
   TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
 
   const TXshCell &cell = xsh->getCell(row, col);
   TXshSimpleLevel *sl  = cell.getSimpleLevel();
+  if (!sl) return TImageP();
 
-  return sl
-             ? sl->getFullsampledFrame(cell.getFrameId(),
-                                       ImageManager::dontPutInCache)
-             : TImageP();
+  return forWorker ? sl->getFullsampledFrameCopy(cell.getFrameId(),
+                                                 ImageManager::dontPutInCache)
+                   : sl->getFullsampledFrame(cell.getFrameId(),
+                                             ImageManager::dontPutInCache);
 }
 
 //-----------------------------------------------------------------------------
@@ -240,8 +245,9 @@ void VectorizationSwatchTask::onStarted(TThread::RunnableP task) {
   if (builder->m_done || builder->m_row != m_row || builder->m_col != m_col)
     return;
 
-  // Retrieve the image to be vectorized
-  m_image = getXsheetImage(m_row, m_col);
+  // Retrieve the image to be vectorized: this runs on the GUI thread, and run()
+  // reads the copy on the worker thread
+  m_image = getXsheetImage(m_row, m_col, true);
 
   // Build the vectorization configuration
   m_config = getCurrentVectorizerConfiguration(m_row, m_col);

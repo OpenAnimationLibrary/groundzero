@@ -719,10 +719,14 @@ TImageP TXshSimpleLevel::getFrameForWorker(const TFrameId& fid,
                                            UCHAR imFlags,
                                            int subsampling) const {
   TImageP img = getFrame(fid, imFlags, subsampling);
+  if (!img || !TImageCache::instance()->isCached(getImageId(fid))) return img;
+
+  // A mesh image has no lock for the editor to take, so the copy is made here,
+  // where the image is fetched, and what the reader does with it is its own.
+  if (TMeshImageP mesh = img) return TImageP(mesh->cloneImage());
 
   TVectorImageP drawing = img;
-  if (!drawing || !TImageCache::instance()->isCached(getImageId(fid)))
-    return img;
+  if (!drawing) return img;
 
   // The copy has the drawing's fill data but not its regions: finding them is
   // most of the cost of a full clone, so it is done outside the lock.
@@ -754,6 +758,15 @@ TImageP TXshSimpleLevel::getFullsampledFrame(const TFrameId& fid,
   }
 
   return img;
+}
+
+//-----------------------------------------------------------------------------
+
+TImageP TXshSimpleLevel::getFullsampledFrameCopy(const TFrameId& fid,
+                                                 UCHAR imFlags) const {
+  TImageP img = getFullsampledFrame(fid, imFlags);
+  if (!img || !TImageCache::instance()->isCached(getImageId(fid))) return img;
+  return TImageP(img->cloneImage());
 }
 
 //-----------------------------------------------------------------------------

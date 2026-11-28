@@ -173,6 +173,35 @@ void replaceMyPaintBrushStyles(TPalette *palette) {
   }
 }
 
+//-----------------------------------------------------------------------------
+
+// A frame to vectorize and the transform of its dpi
+struct FrameToVectorize {
+  TImageP m_image;
+  TAffine m_dpiAff;
+};
+
+// Takes the frame on the GUI thread, where the editor changes the level: the
+// image is a copy of the level's, so the vectorizing thread never reads the
+// level's own, and the transform is read there too. The vectorizing thread
+// waits for the GUI thread, which serves it in the loop that waits for the
+// vectorization to finish.
+FrameToVectorize takeFrameOnGuiThread(QObject *guiObject, TXshSimpleLevel *sl,
+                                      const TFrameId &fid) {
+  FrameToVectorize frame;
+  auto take = [&]() {
+    frame.m_image =
+        sl->getFullsampledFrameCopy(fid, ImageManager::dontPutInCache);
+    if (frame.m_image) frame.m_dpiAff = getDpiAffine(sl, fid, true);
+  };
+
+  if (QThread::currentThread() == guiObject->thread())
+    take();
+  else
+    QMetaObject::invokeMethod(guiObject, take, Qt::BlockingQueuedConnection);
+  return frame;
+}
+
 }  // namespace
 
 //*****************************************************************************
@@ -325,16 +354,17 @@ int Vectorizer::doVectorize() {
 
   std::vector<TFrameId>::const_iterator ft, fEnd = m_fids.end();
   for (ft = m_fids.begin(); ft != fEnd; ++ft) {
-    // Retrieve the image to be vectorized
-    TImageP img;
+    // Retrieve the image to be vectorized, as a copy made on the GUI thread
+    FrameToVectorize frame;
     if (sl->getType() == OVL_XSHLEVEL || sl->getType() == TZP_XSHLEVEL ||
         sl->getType() == TZI_XSHLEVEL)
-      img = sl->getFullsampledFrame(*ft, ImageManager::dontPutInCache);
+      frame = takeFrameOnGuiThread(this, sl, *ft);
 
+    TImageP img = frame.m_image;
     if (!img) continue;
 
     // Build image-toonz coordinate transformation
-    TAffine dpiAff = getDpiAffine(sl, *ft, true);
+    TAffine dpiAff = frame.m_dpiAff;
     double factor  = norm(dpiAff * TPointD(1, 0));
 
     TPointD center;

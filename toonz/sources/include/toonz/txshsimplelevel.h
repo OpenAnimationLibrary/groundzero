@@ -186,15 +186,25 @@ public:
   }
 
   // The frame's image for a reader that is not on the GUI thread. A vector
-  // drawing in the image cache is the one the editor changes, and its strokes
-  // are not all locked against that, so the reader gets a copy of it, taken
-  // under the drawing's lock. Any other image is the reader's alone, as
-  // getFrame() returns it.
+  // drawing or a mesh image in the image cache is the one the editor changes,
+  // and neither is locked against that in every edit, so the reader gets a
+  // copy of it: a drawing's is taken under the drawing's lock, a mesh image's
+  // is taken without one, as it has none. Any other image is the reader's
+  // alone, as getFrame() returns it.
   TImageP getFrameForWorker(const TFrameId &fid, UCHAR imgManagerParamsMask,
                             int subsampling) const;
 
   TImageP getFullsampledFrame(const TFrameId &fid,
                               UCHAR imgManagerParamsMask) const;
+
+  // The full-size frame for a worker thread that the GUI thread starts and
+  // that reads the image while the editor can paint on it. An image in the
+  // image cache is the one the editor paints on, so it is returned as a copy;
+  // an image that was loaded for this call is the caller's alone, as
+  // getFullsampledFrame() returns it. Call this on the GUI thread, where the
+  // editor paints, and hand the result to the worker.
+  TImageP getFullsampledFrameCopy(const TFrameId &fid,
+                                  UCHAR imgManagerParamsMask) const;
   TImageInfo *getFrameInfo(const TFrameId &fid, bool toBeModified);
   // The frame's image for an icon. This is the editor's image, shared with
   // whoever edits the frame, when the frame is in the image cache. With

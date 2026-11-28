@@ -280,7 +280,9 @@ void PlasticDeformerFx::doCompute(TTile &tile, double frame,
   TStageObject *meshColumnObj =
       m_xsh->getStageObject(TStageObjectId::ColumnId(m_col));
 
-  TMeshImageP mi(meshSl->getFrame(meshFid, false));
+  // This runs on a render thread while the editor can change the mesh, so the
+  // render reads a copy of it
+  TMeshImageP mi(meshSl->getFrameForWorker(meshFid, ImageManager::none, 0));
   if (!mi) return;
 
   // Retrieve deformation data
@@ -488,7 +490,9 @@ void PlasticDeformerFx::doDryCompute(TRectD &rect, double frame,
   TStageObject *meshColumnObj =
       m_xsh->getStageObject(TStageObjectId::ColumnId(m_col));
 
-  TMeshImageP mi(meshSl->getFrame(meshFid, false));
+  // This runs on a render thread while the editor can change the mesh, so the
+  // render reads a copy of it
+  TMeshImageP mi(meshSl->getFrameForWorker(meshFid, ImageManager::none, 0));
   if (!mi) return;
 
   const PlasticSkeletonDeformationP &sd =

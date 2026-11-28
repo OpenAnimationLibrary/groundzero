@@ -725,8 +725,8 @@ if(BUILD_SCENECHECKER_TESTS)
     add_test(NAME scenechecker COMMAND scenechecker_test)
 endif()
 
-# Optional regression target for the drawing a worker thread reads
-# (TXshSimpleLevel::getFrameForWorker): a copy under the drawing's lock.
+# Optional regression target for the drawing or mesh image a worker thread reads
+# (TXshSimpleLevel::getFrameForWorker): a copy that later edits do not reach.
 option(BUILD_FRAMEFORWORKER_TESTS "Build the frame-for-worker regression test" ${BUILD_TESTS})
 if(BUILD_FRAMEFORWORKER_TESTS)
     add_executable(frameforworker_test tests/frameforworker_test.cpp)
