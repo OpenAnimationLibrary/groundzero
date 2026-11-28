@@ -1425,9 +1425,9 @@ QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
   result["document_fingerprint"] = issue(state, data);
   result["history"]              = historyStatus(state);
   result["document"]             = documentSection(state);
-  limit(
-      QJsonDocument(result).toJson(QJsonDocument::Compact).size() > 1024 * 1024,
-      "Live inspection exceeds its 1 MiB response limit.");
+  // The response size limit is enforced where the response is framed
+  // (bounded() in the service, frameMessage()), not by a third serialization
+  // here.
   totalBudget.check();
   return result;
 }
