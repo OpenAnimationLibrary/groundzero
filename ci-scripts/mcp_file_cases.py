@@ -39,6 +39,7 @@ FOLDING = {"case alias of an existing name", "decomposed spelling of a composed 
 FOLDING |= {"composed spelling of a decomposed name"}
 PERMISSION = {"unreadable folder", "read-only folder"}
 JOURNAL = "/.groundzero/journal/"
+ADAPTER_LOGS = "/.groundzero-logs/"
 SCHEMA_REJECTION = "INVALID_ARGUMENTS"
 
 
@@ -64,8 +65,13 @@ def file_tools_are_all_qualified(case: NativeAcceptance) -> None:
     case.assertTrue(named <= covered, named - covered)
 
 
-def _without_journal(files: dict[str, Any]) -> dict[str, Any]:
-    return {path: state for path, state in files.items() if JOURNAL not in str(path)}
+def _without_reserved(files: dict[str, Any]) -> dict[str, Any]:
+    """Drop the two stores no tool can reach: the workspace journal and the adapter's logs."""
+    return {
+        path: state
+        for path, state in files.items()
+        if JOURNAL not in str(path) and ADAPTER_LOGS not in str(path)
+    }
 
 
 class Observation:
@@ -83,10 +89,12 @@ class Observation:
         """Compare with now: whether nothing changed, and what did if something did.
 
         The workspace journal is left out: a write refused after its admission records the
-        admission and its release there by design.
+        admission and its release there by design. So are the adapter's logs in
+        `.groundzero-logs`, which the adapter writes on every call; the worker reserves the
+        `.groundzero-` names, so no tool call can read, write or list them.
         """
-        files = _without_journal(tree_state(self.roots))
-        before = _without_journal(self.files)
+        files = _without_reserved(tree_state(self.roots))
+        before = _without_reserved(self.files)
         added = sorted(set(files) - set(before))
         removed = sorted(set(before) - set(files))
         changed = sorted(p for p in set(files) & set(before) if files[p] != before[p])
