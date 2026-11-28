@@ -49,6 +49,7 @@
 #include "toonz/preferences.h"
 #include "toonz/studiopalette.h"
 #include "toonz/toonzfolders.h"
+#include "toonz/toonzscene.h"
 #include "toonz/txshsoundcolumn.h"
 #include "tw/stringtable.h"
 
@@ -83,6 +84,7 @@
 #include <string>
 #include <utility>
 #include <iostream>
+#include <sstream>
 #include <thread>
 #include <vector>
 
@@ -945,14 +947,35 @@ std::string domainFailure() {
 
 using DomainTest = std::pair<const char*, std::function<void()>>;
 
+QStringList openDocumentIds(const Context& context) {
+  QStringList ids;
+  for (const QJsonValue& entry : context.documents())
+    ids.append(entry.toObject().value("document_id").toString());
+  return ids;
+}
+
+// Closes the documents a failed test opened and never got to close, so one
+// failure cannot fill the worker's 32 documents and fail every test after it
+// with resource_limit. Returns how many were closed.
+int closeDocumentsOpenedSince(Context& context, const QStringList& before) {
+  int closed = 0;
+  for (const QString& id : openDocumentIds(context)) {
+    if (before.contains(id)) continue;
+    context.removeDocument(id);
+    ++closed;
+  }
+  return closed;
+}
+
 // Runs the tests named in `only` (every test when it is empty), in order,
-// whatever an earlier one did; a failure can leave state that makes a later
-// test fail too. Each test's result is printed: a pass as "domain test
-// passed", a failure with its cause, and a name that matches no test as a
-// failure, so a mistyped or removed name cannot pass unseen. The last line
-// counts the tests selected.
+// whatever an earlier one did. A test that fails has its open documents
+// closed, so what it leaves behind cannot fail a later test; other state a
+// failure leaves can still do that. Each test's result is printed: a pass as
+// "domain test passed", a failure with its cause, and a name that matches no
+// test as a failure, so a mistyped or removed name cannot pass unseen. The
+// last line counts the tests selected.
 int runDomainTests(const std::vector<DomainTest>& tests,
-                   const QStringList& only) {
+                   const QStringList& only, Context& context) {
   int selected = 0;
   int failed   = 0;
   for (const QString& name : only) {
@@ -968,6 +991,7 @@ int runDomainTests(const std::vector<DomainTest>& tests,
   for (const auto& [name, run] : tests) {
     if (!only.isEmpty() && !only.contains(QString::fromLatin1(name))) continue;
     ++selected;
+    const QStringList before = openDocumentIds(context);
     try {
       run();
       std::cerr << "automation-worker: domain test passed: " << name << '\n';
@@ -975,6 +999,16 @@ int runDomainTests(const std::vector<DomainTest>& tests,
       ++failed;
       std::cerr << "automation-worker: domain tests: " << name << ": "
                 << domainFailure() << '\n';
+      try {
+        const int closed = closeDocumentsOpenedSince(context, before);
+        if (closed > 0)
+          std::cerr << "automation-worker: domain test cleanup: " << name
+                    << " left " << closed << " documents open; closed them\n";
+      } catch (...) {
+        std::cerr << "automation-worker: domain test cleanup: " << name
+                  << ": closing its documents failed: " << domainFailure()
+                  << '\n';
+      }
     }
   }
   if (failed == 0) {
@@ -984,6 +1018,54 @@ int runDomainTests(const std::vector<DomainTest>& tests,
   std::cerr << "automation-worker: domain tests: " << failed << " of "
             << selected << " failed\n";
   return 2;
+}
+
+// A failing test must not leave documents behind for the tests after it: the
+// first of two probe tests opens three documents and throws, the second opens
+// one and passes. The runner closes the three, keeps the passing test's one
+// and reports both results, as the worker would (the lines go to a buffer, so
+// the log shows no failure for the probe).
+void runnerClosesWhatAFailedTestLeft(Context& context) {
+  const auto open = [&context](int count) {
+    for (int index = 0; index < count; ++index)
+      context.addDocument(std::make_unique<ToonzScene>());
+  };
+  const std::vector<DomainTest> probes{
+      {"FailingProbe",
+       [&open] {
+         open(3);
+         throw std::runtime_error("probe failure");
+       }},
+      {"PassingProbe", [&open] { open(1); }}};
+  const QStringList before = openDocumentIds(context);
+  std::ostringstream captured;
+  std::streambuf* const original = std::cerr.rdbuf(captured.rdbuf());
+  int result                     = -1;
+  try {
+    result = runDomainTests(probes, {}, context);
+  } catch (...) {
+    std::cerr.rdbuf(original);
+    throw;
+  }
+  std::cerr.rdbuf(original);
+  const QStringList after = openDocumentIds(context);
+  const std::string text  = captured.str();
+  QStringList left;
+  for (const QString& id : after)
+    if (!before.contains(id)) left.append(id);
+  closeDocumentsOpenedSince(context, before);
+  if (result != 2 || left.size() != 1 ||
+      text.find("domain tests: FailingProbe: probe failure") ==
+          std::string::npos ||
+      text.find("domain test passed: PassingProbe") == std::string::npos ||
+      text.find("FailingProbe left 3 documents open; closed them") ==
+          std::string::npos ||
+      text.find("domain tests: 1 of 2 failed") == std::string::npos)
+    throw std::runtime_error(
+        "The runner did not close the failed test's documents and keep the "
+        "passing test's: " +
+        std::to_string(left.size()) + " open, result " +
+        std::to_string(result) + ", " + text);
 }
 
 // Runs the domain tests, all of them or the groups GROUNDZERO_DOMAIN_TESTS
@@ -1125,13 +1207,16 @@ int domainTestResult(Context& context) {
       {"AutomationCleanupTests",
        [&context] { runAutomationCleanupTests(context); }},
       {"AutomationSvgTests", [&context] { runAutomationSvgTests(context); }},
+      {"AutomationDomainRunnerTests",
+       [&context] { runnerClosesWhatAFailedTestLeft(context); }},
       // Last: its retention case fills the analysis lane of this shared worker.
       {"AutomationDrawingAnalysisTests",
        [&context] { runAutomationDrawingAnalysisTests(context); }},
   };
   return runDomainTests(tests,
                         qEnvironmentVariable("GROUNDZERO_DOMAIN_TESTS")
-                            .split(',', Qt::SkipEmptyParts));
+                            .split(',', Qt::SkipEmptyParts),
+                        context);
 }
 
 int executeDomainTests(QApplication& application, Context& context) {
