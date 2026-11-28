@@ -71,6 +71,12 @@ void limit(bool exceeded, const QString& message) {
   if (exceeded) throw Error("resource_limit", message);
 }
 
+// For a literal message: the check runs per curve key, name and parameter, so
+// the message is not built unless it is thrown.
+void limit(bool exceeded, const char* message) {
+  if (exceeded) throw Error("resource_limit", QString::fromUtf8(message));
+}
+
 void guiThread() {
   if (!QCoreApplication::instance() ||
       QThread::currentThread() != QCoreApplication::instance()->thread())
@@ -254,8 +260,9 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
                 CurveRule rule = CurveRule::Profile) {
   budget.check();
   budget.keys += curve->getKeyframeCount();
-  limit(budget.keys > MaxCurveKeys,
-        QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
+  if (budget.keys > MaxCurveKeys)
+    limit(true,
+          QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
   // The scene leaves the qualified profile only for keys no detached tool
   // reads (AM-LS-2, AM-LC-2-2).
   bool readableKeys   = true;
@@ -910,9 +917,9 @@ void writeGroup(SnapshotWriter& writer, TParamSet* group, ReadBudget& budget,
 void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
                     int depth, CurveRule rule) {
   budget.check();
-  limit(++budget.parameters > MaxFxParameters,
-        QString("Live inspection exceeds %1 FX parameters.")
-            .arg(MaxFxParameters));
+  if (++budget.parameters > MaxFxParameters)
+    limit(true, QString("Live inspection exceeds %1 FX parameters.")
+                    .arg(MaxFxParameters));
   budget.owners.push_back(param);
   if (auto* curve = dynamic_cast<TDoubleParam*>(param)) {
     // A plain curve is its default; its range and unit are its FX type's.
@@ -947,8 +954,8 @@ void writeFxParameters(SnapshotWriter& writer, TFx* fx, ReadBudget& budget) {
   // present data (AM-LC-2-2): a loop remap cycles it.
   auto* column        = dynamic_cast<TLevelColumnFx*>(fx);
   const TParam* remap = column ? column->getTimeRemapParam() : nullptr;
-  limit(parameters->getParamCount() > MaxFxParameters,
-        QString("FX parameter count exceeds %1.").arg(MaxFxParameters));
+  if (parameters->getParamCount() > MaxFxParameters)
+    limit(true, QString("FX parameter count exceeds %1.").arg(MaxFxParameters));
   writer.array("parameters", [&]() {
     for (int index = 0; index < parameters->getParamCount(); ++index)
       writer.object(nullptr, [&]() {
