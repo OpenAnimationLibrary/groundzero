@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from windows_ci_live_test import stage_dependencies
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from windows_ci_live_test import stage_dependencies  # noqa: E402
 
 
 def package(
