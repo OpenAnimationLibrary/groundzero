@@ -54,6 +54,7 @@ import mcp_release_journey_registry as registry_module
 import mcp_release_matrix as matrix
 import mcp_release_stage as stage
 import mcp_shards
+from mcp_acceptance import timed_test_names
 from mcp_install_cases import (
     adapter,
     editor_program,
@@ -109,6 +110,8 @@ def run_mode_cases(
 ) -> dict[str, Any]:
     """Run the named acceptance tests in shards against one executable and read their results.
 
+    The tests marked timed run after the shards, alone, and are read from the same folder.
+
     Args:
         names: The test method names.
         executable: The installed editor, or the staged SDK client.
@@ -128,7 +131,7 @@ def run_mode_cases(
         str(fixtures),
     ]
     output.mkdir(parents=True)
-    mcp_shards.run(names, shards, output, command)
+    mcp_shards.run(names, shards, output, command, timed_test_names())
     return stage.case_record(stage.read_results(output))
 
 

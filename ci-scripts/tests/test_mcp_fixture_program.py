@@ -112,9 +112,17 @@ class AcceptanceFixturesTest(unittest.TestCase):
 
     def test_the_shards_are_started_with_the_fixtures_folder(self) -> None:
         commands: list[list[str]] = []
+        timed: list[frozenset[str]] = []
 
-        def record(_names: list[str], _count: int, _output: Path, command: list[str]) -> int:
+        def record(
+            _names: list[str],
+            _count: int,
+            _output: Path,
+            command: list[str],
+            timed_names: frozenset[str],
+        ) -> int:
             commands.append(command)
+            timed.append(timed_names)
             return 0
 
         argv = ["mcp_acceptance.py", "--executable", str(self.installed)]
@@ -124,6 +132,8 @@ class AcceptanceFixturesTest(unittest.TestCase):
             self.assertEqual(mcp_acceptance.main(), 0)
         self.assertEqual(commands[0][commands[0].index("--fixtures") + 1], str(self.fixtures))
         self.assertEqual(mcp_acceptance.NativeAcceptance.fixtures, self.fixtures)
+        self.assertEqual(timed, [mcp_acceptance.timed_test_names()])
+        self.assertIn("test_journal_at_its_full_limits_stays_within_budget", timed[0])
 
 
 if __name__ == "__main__":

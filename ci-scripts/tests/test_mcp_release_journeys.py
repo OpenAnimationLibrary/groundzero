@@ -388,7 +388,14 @@ class CasesFixturesTest(unittest.TestCase):
     def commands(self, *, sdk: bool) -> list[list[str]]:
         found: list[list[str]] = []
 
-        def record(_names: list[str], _count: int, _output: Path, command: list[str]) -> int:
+        def record(
+            _names: list[str],
+            _count: int,
+            _output: Path,
+            command: list[str],
+            timed: frozenset[str],
+        ) -> int:
+            self.assertIn("test_journal_at_its_full_limits_stays_within_budget", timed)
             found.append(command)
             return 0
 
