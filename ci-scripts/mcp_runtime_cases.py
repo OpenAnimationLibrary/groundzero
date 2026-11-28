@@ -491,7 +491,7 @@ def preview_reports_effective_output(case: NativeAcceptance) -> None:
     case.assertEqual(effective["color"]["output"]["sample"], "uint8")
     case.assertEqual(
         effective["conversions"],
-        [{"kind": "depremultiply_truncation", "class": "inherent", "accepted": True}],
+        [{"kind": "depremultiply_rounding", "class": "inherent", "accepted": True}],
     )
     case.assertEqual((effective["frame_rate"], effective["audio"]), (24, False))
     job = case.mutate("render.preview", document, frame=0)

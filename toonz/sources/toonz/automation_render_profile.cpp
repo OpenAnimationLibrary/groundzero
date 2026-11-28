@@ -63,7 +63,9 @@ void addInherent(std::vector<Conversion>& result, RenderProfile profile) {
   switch (profile) {
   case RenderProfile::Rgba8Png:
   case RenderProfile::Rgba16Png:
-    kinds = QStringList{"depremultiply_truncation"};
+    // The writers store straight alpha: each premultiplied channel divided by
+    // the alpha and rounded to the nearest step (depremultRounded).
+    kinds = QStringList{"depremultiply_rounding"};
     break;
   case RenderProfile::Opaque8Mp4:
     kinds = QStringList{"yuv420_subsampling", "lossy_video_codec",

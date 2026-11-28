@@ -8486,7 +8486,7 @@
           "conversions": {
             "items": {
               "enum": [
-                "depremultiply_truncation",
+                "depremultiply_rounding",
                 "yuv420_subsampling",
                 "lossy_video_codec",
                 "alpha_flattened_black",
@@ -9113,7 +9113,7 @@
                 },
                 "kind": {
                   "enum": [
-                    "depremultiply_truncation",
+                    "depremultiply_rounding",
                     "yuv420_subsampling",
                     "lossy_video_codec",
                     "alpha_flattened_black",
@@ -60658,7 +60658,7 @@
                     },
                     "kind": {
                       "enum": [
-                        "depremultiply_truncation",
+                        "depremultiply_rounding",
                         "yuv420_subsampling",
                         "lossy_video_codec",
                         "alpha_flattened_black",
@@ -63995,7 +63995,7 @@
                     "conversions": {
                       "items": {
                         "enum": [
-                          "depremultiply_truncation",
+                          "depremultiply_rounding",
                           "yuv420_subsampling",
                           "lossy_video_codec",
                           "alpha_flattened_black",
@@ -64431,7 +64431,7 @@
                             },
                             "kind": {
                               "enum": [
-                                "depremultiply_truncation",
+                                "depremultiply_rounding",
                                 "yuv420_subsampling",
                                 "lossy_video_codec",
                                 "alpha_flattened_black",
@@ -68993,7 +68993,7 @@
               "conversions": {
                 "items": {
                   "enum": [
-                    "depremultiply_truncation",
+                    "depremultiply_rounding",
                     "yuv420_subsampling",
                     "lossy_video_codec",
                     "alpha_flattened_black",
@@ -69875,7 +69875,7 @@
                     },
                     "kind": {
                       "enum": [
-                        "depremultiply_truncation",
+                        "depremultiply_rounding",
                         "yuv420_subsampling",
                         "lossy_video_codec",
                         "alpha_flattened_black",
@@ -102389,7 +102389,7 @@
                     },
                     "kind": {
                       "enum": [
-                        "depremultiply_truncation",
+                        "depremultiply_rounding",
                         "yuv420_subsampling",
                         "lossy_video_codec",
                         "alpha_flattened_black",
@@ -102973,7 +102973,7 @@
                 },
                 "kind": {
                   "enum": [
-                    "depremultiply_truncation",
+                    "depremultiply_rounding",
                     "yuv420_subsampling",
                     "lossy_video_codec",
                     "alpha_flattened_black",
@@ -104064,7 +104064,7 @@
                 },
                 "kind": {
                   "enum": [
-                    "depremultiply_truncation",
+                    "depremultiply_rounding",
                     "yuv420_subsampling",
                     "lossy_video_codec",
                     "alpha_flattened_black",
