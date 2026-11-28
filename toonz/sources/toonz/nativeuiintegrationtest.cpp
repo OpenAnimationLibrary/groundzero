@@ -72,6 +72,7 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshpalettelevel.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonzqt/flipconsole.h"
 #include "toonzqt/menubarcommand.h"
 #include "toonzqt/selection.h"
 #include "toonzqt/styleeditor.h"
@@ -107,6 +108,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QTranslator>
+#include <QVBoxLayout>
 
 #include <exception>
 #include <iostream>
@@ -1047,6 +1049,29 @@ void exerciseWorkflowSwitching(QMainWindow *window) {
     require(destroyed, "tree model replacement removed a destroyed listener");
   }
   checkpoint("workflow tree destruction listeners passed");
+  // A console deleted while active never gets its owner's hideEvent, so it
+  // must leave the static console registries on its own. A stale entry is
+  // dereferenced by the next console that disables one of its buttons.
+  {
+    auto host     = std::make_unique<QWidget>();
+    auto *layout  = new QVBoxLayout(host.get());
+    auto *console = new FlipConsole(layout, {}, false, nullptr,
+                                    "NativeUiRegistryConsole", nullptr);
+    layout->addWidget(console);
+    host->show();
+    console->setActive(true);
+    require(FlipConsole::m_visibleConsoles.contains(console) &&
+                FlipConsole::m_currentConsole == console,
+            "an active console did not register itself");
+    const auto address = reinterpret_cast<quintptr>(console);
+    host.reset();
+    for (const FlipConsole *registered : FlipConsole::m_visibleConsoles)
+      require(reinterpret_cast<quintptr>(registered) != address,
+              "a destroyed console stayed in the visible console list");
+    require(reinterpret_cast<quintptr>(FlipConsole::m_currentConsole) != address,
+            "a destroyed console stayed the current console");
+  }
+  checkpoint("workflow console registry release passed");
   // Exercise real lazy/eager panels, including Function Editor and pooled
   // floating Flipbooks, rather than testing a mock layout switch.
   for (bool lazy : {true, false}) {
@@ -1083,6 +1108,15 @@ void exerciseWorkflowSwitching(QMainWindow *window) {
       for (const auto &retiredWidget : retired)
         require(retiredWidget.isNull(),
                 "workflow retained an outgoing room, panel or menu");
+      {
+        const QWidgetList live = QApplication::allWidgets();
+        for (FlipConsole *registered : FlipConsole::m_visibleConsoles)
+          require(live.contains(registered),
+                  "workflow retained a destroyed console in the console list");
+        require(!FlipConsole::m_currentConsole ||
+                    live.contains(FlipConsole::m_currentConsole),
+                "workflow retained a destroyed current console");
+      }
       check();
       // Reopening a pooled Flipbook after teardown must not reuse a dead
       // widget.
