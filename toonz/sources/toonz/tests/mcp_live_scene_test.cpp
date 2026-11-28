@@ -12,6 +12,7 @@
 #include <QtGlobal>
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -29,6 +30,7 @@
 #include "tparamcontainer.h"
 #include "tundo.h"
 #include "toonz/fxdag.h"
+#include "toonz/levelproperties.h"
 #include "toonz/levelset.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
@@ -39,6 +41,7 @@
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txshcell.h"
+#include "toonz/txshcolumn.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
@@ -612,6 +615,108 @@ WriteTimes timeDomainWrites(Session& session, bool leavingLimits) {
   return worst;
 }
 
+// The members of one section of an inspection whose entries differ from the
+// same member's entry in another inspection, by handle.
+QStringList changedMembers(const QJsonObject& before, const QJsonObject& after,
+                           const char* section, const char* idField) {
+  const auto entries = [&](const QJsonObject& inspected) {
+    std::map<QString, QJsonValue> result;
+    for (const QJsonValue& item : inspected.value(section).toArray())
+      result[item.toObject().value(idField).toString()] = item;
+    return result;
+  };
+  const auto left = entries(before), right = entries(after);
+  QStringList changed;
+  for (const auto& member : left) {
+    const auto found = right.find(member.first);
+    if (found == right.end() || found->second != member.second)
+      changed.append(member.first);
+  }
+  for (const auto& member : right)
+    if (!left.count(member.first)) changed.append(member.first);
+  return changed;
+}
+
+// One edit made behind the live core's back, with the section it changes and
+// the way back.
+struct NativeEdit final {
+  const char* section;
+  const char* idField;
+  std::function<void()> apply;
+  std::function<void()> undo;
+};
+
+// A member's digest is cached while its bytes stay as they were. An edit to
+// one member after an inspection that filled the cache moves that member's
+// entry, no other entry, and both the fingerprint and the document digest;
+// the edit undone, they return to what they were. One edit per section kind.
+void editAfterCachedInspectionMovesItsEntryAndTheFingerprint() {
+  TXshLevel* level = scene()->getLevelSet()->getLevel(0);
+  sheet()->setCell(sheet()->getColumnCount(), 0, TXshCell(level, TFrameId(1)));
+  const int column = sheet()->getColumnCount() - 1;
+  TFx* effect      = addBlur();
+  Session session;
+  const QJsonObject first = session.inspect();
+  const QString digest    = session.digest();
+  const QJsonObject again = session.inspect();
+  require(again.value("document_fingerprint") ==
+                  first.value("document_fingerprint") &&
+              session.digest() == digest,
+          "An unchanged scene moved its fingerprint");
+
+  require(level->getSimpleLevel() != nullptr,
+          "The scene's first level is not a simple level");
+  LevelProperties* properties   = level->getSimpleLevel()->getProperties();
+  const bool premultiply        = properties->doPremultiply();
+  const UCHAR opacity           = sheet()->getColumn(column)->getOpacity();
+  const double cameraDefault    = cameraX()->getDefaultValue();
+  const std::wstring effectName = effect->getName();
+  const std::vector<NativeEdit> edits{
+      {"levels", "level_id",
+       [&] { properties->setDoPremultiply(!premultiply); },
+       [&] { properties->setDoPremultiply(premultiply); }},
+      {"columns", "column_id",
+       [&] {
+         sheet()->getColumn(column)->setOpacity(
+             UCHAR(opacity ? opacity - 1 : 1));
+       },
+       [&] { sheet()->getColumn(column)->setOpacity(opacity); }},
+      {"stage_objects", "object_id",
+       [&] { cameraX()->setDefaultValue(cameraDefault + 1); },
+       [&] { cameraX()->setDefaultValue(cameraDefault); }},
+      {"fx", "fx_id", [&] { effect->setName(L"Edited by hand"); },
+       [&] { effect->setName(effectName); }}};
+  for (const NativeEdit& edit : edits) {
+    edit.apply();
+    const QJsonObject edited = session.inspect();
+    require(edited.value("document_fingerprint") !=
+                first.value("document_fingerprint"),
+            std::string("An edit to a member of ") + edit.section +
+                " left the fingerprint as it was");
+    require(session.digest() != digest,
+            std::string("An edit to a member of ") + edit.section +
+                " left the document digest as it was");
+    for (const NativeEdit& other : edits) {
+      const QStringList changed =
+          changedMembers(first, edited, other.section, other.idField);
+      const bool sameSection = std::string(other.section) == edit.section;
+      require(changed.size() == (sameSection ? 1 : 0),
+              std::string("An edit to a member of ") + edit.section +
+                  " moved " + std::to_string(changed.size()) + " entries of " +
+                  other.section);
+    }
+    edit.undo();
+    const QJsonObject restored = session.inspect();
+    require(restored.value("document_fingerprint") ==
+                    first.value("document_fingerprint") &&
+                session.digest() == digest,
+            std::string("Undoing an edit to a member of ") + edit.section +
+                " did not return the fingerprint");
+  }
+  sheet()->getFxDag()->getInternalFxs()->removeFx(effect);
+  sheet()->removeColumn(column);
+}
+
 // The fingerprint and every section digest are SHA-256, whichever
 // implementation the platform gives it: the standard answers and the lengths
 // around the 64-byte block.
@@ -1096,6 +1201,8 @@ void runNativeLiveSceneTests() {
   named("cyclesFollowTheDetachedPolicy", cyclesFollowTheDetachedPolicy);
   named("scopeCheckCatchesUndeclared", scopeCheckCatchesUndeclared);
   named("plainBlurIsNeverTheKeyedOne", plainBlurIsNeverTheKeyedOne);
+  named("editAfterCachedInspectionMovesItsEntryAndTheFingerprint",
+        editAfterCachedInspectionMovesItsEntryAndTheFingerprint);
   named("snapshotDigestIsSha256", snapshotDigestIsSha256);
   named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
   named("expressionKeysAreNotLiveEdits", expressionKeysAreNotLiveEdits);
