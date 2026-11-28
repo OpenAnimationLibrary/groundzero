@@ -416,7 +416,7 @@ public:
 //
 // UndoControlPointEditor
 //
-class UndoControlPointEditor final : public TToolUndo {
+class DVAPI UndoControlPointEditor final : public TToolUndo {
   std::pair<int, VIStroke *> m_oldStroke;
   std::pair<int, VIStroke *> m_newStroke;
   std::vector<TFilledRegionInf> m_beforeFills, m_afterFills;
