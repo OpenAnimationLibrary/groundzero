@@ -58,8 +58,28 @@ REQUIRED_TOOLS = {
     "artifact.read",
 }
 SDK_CLIENT = "native-client.mjs"
+DOMAIN_FAILURE_PREFIXES = (
+    "automation-worker: domain tests: ",
+    "automation-worker: domain test cleanup: ",
+)
+WORKER_LINE_PREFIX = "automation-"
 SCHEMA_REJECTION = "INVALID_ARGUMENTS"
 CaseMethod = Callable[["NativeAcceptance"], None]
+
+
+def domain_failures(text: str) -> str:
+    """The lines of a domain test run that name a failed test and why, each with the lines its
+    cause continues on, so a failure is named even when the run is long."""
+    kept: list[str] = []
+    continuing = False
+    for line in text.splitlines():
+        if line.startswith(DOMAIN_FAILURE_PREFIXES):
+            continuing = True
+        elif line.startswith(WORKER_LINE_PREFIX):
+            continuing = False
+        if continuing:
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def worker_only(reason: str) -> Callable[[CaseMethod], CaseMethod]:
@@ -475,7 +495,8 @@ class NativeAcceptance(unittest.TestCase):
     def test_native_domain_regressions(self) -> None:
         code, text = self.run_domain_tests("native-domain-tests")
         domain_workspace = self.directory / "native-domain-tests-workspace"
-        self.assertEqual(code, 0, text[-4096:])
+        failed = domain_failures(text)
+        self.assertEqual(code, 0, f"{failed}\n{text[-4096:]}" if failed else text[-4096:])
         self.assertRegex(text, r"domain tests passed: [1-9][0-9]*\n")
         reports = json.loads((domain_workspace / "media-verifier-report.json").read_text())
         self.assertTrue(reports, "Native movie verifier cases did not run")
