@@ -7079,8 +7079,8 @@
   "id": "plastic-skeleton-in-stage-inches",
   "file": "toonz/sources/toonz/automation_plastic_skeleton.cpp",
   "native": true,
-  "find": "      automationStoredDouble(position.value(\"x\").toDouble() * Stage::inch),\n",
-  "replace": "      automationStoredDouble(position.value(\"x\").toDouble() * 120),\n",
+  "find": "  return TPointD(position.value(\"x\").toDouble() * Stage::inch,\n",
+  "replace": "  return TPointD(position.value(\"x\").toDouble() * 120,\n",
   "why": "Skeletons are in the column's stage units (Stage::inch per inch); a child hanging from a vertex moves by them (W6D-7).",
   "tests": [
    {

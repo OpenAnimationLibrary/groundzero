@@ -46,14 +46,14 @@ QString runPlasticRenderCheck(Context& context);
 //   end: Last top-sheet row (inclusive).
 bool automationRowsUsePlastic(ToonzScene& scene, int start, int end);
 
-// A double as the native mesh and scene writers keep it: six significant
-// digits, and zero for magnitudes below 1e-8 (tstream.cpp). Worker-made
-// meshes and skeletons are stored this way, so a saved and reopened scene
-// equals the document (BUGS W6D-4).
+// A double as the scene writer keeps it by default: six significant digits,
+// and zero for magnitudes below 1e-8 (tstream.cpp). Vertex animation curves
+// are saved this way, so the worker stores their keys rounded and a saved and
+// reopened scene equals the document. Mesh files and skeleton vertex rest
+// positions keep every digit (W6D-4) and are not rounded.
 double automationStoredDouble(double value);
 // Native stage units (a skeleton coordinate, a vertex distance) in inches to
-// 1e-6: the native value over Stage::inch, which the scene writer keeps to
-// six significant digits (automationStoredDouble).
+// 1e-6: the native value over Stage::inch, as the tools report them.
 double automationPlasticInches(double native);
 
 // PA-6 admission of a mesh level: at most 4096 drawings, each a mesh image
