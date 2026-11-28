@@ -262,29 +262,24 @@ QJsonObject drawingRow(const QString& kind, const QString& levelId,
 
 constexpr int kMaxDrawingStrokes = 4096;
 
-// Regions of one detached clone, copied and built off the application thread.
-// The copy reads the document's drawing under the drawing's own lock, as the
-// library's other readers do; everything after it touches only the clone.
+// Regions of one detached copy, built off the application thread. The copy of
+// the document's drawing is taken on the application thread, where the editor
+// changes the drawing, under the drawing's lock; the pool thread touches only
+// the copy.
 struct Rebuild final {
-  TVectorImageP source;
   TVectorImageP image;
   std::map<int, int> byStyle;
   int regions = 0;
   QString error;
   std::atomic<bool> done{false};
   // The job was cancelled: nothing is delivered and nothing shared is touched
-  // from here on, apart from a copy already under way.
+  // from here on.
   std::atomic<bool> abandoned{false};
 };
 
 void runRebuild(const std::shared_ptr<Rebuild>& rebuild) {
   try {
     if (!rebuild->abandoned) {
-      {
-        QMutexLocker lock(rebuild->source->getMutex());
-        rebuild->image = rebuild->source->cloneWithoutRegions();
-      }
-      rebuild->source = TVectorImageP();
       rebuild->image->findRegions();
       rebuild->regions = int(rebuild->image->getRegionCount());
       for (int index = 0; index < rebuild->regions; ++index)
@@ -295,9 +290,8 @@ void runRebuild(const std::shared_ptr<Rebuild>& rebuild) {
   } catch (...) {
     rebuild->error = "The native region rebuild raised an unrecognized error.";
   }
-  rebuild->source = TVectorImageP();
-  rebuild->image  = TVectorImageP();
-  rebuild->done   = true;
+  rebuild->image = TVectorImageP();
+  rebuild->done  = true;
 }
 
 // One region rebuild runs at a time, as the lane admits one analysis job; a
@@ -760,15 +754,19 @@ bool DrawingAnalysisJob::admitDrawing(
   return true;
 }
 
-// The clone is made here; its regions are built on the rebuild pool so the
-// application thread keeps answering. Returns whether slices remain to run.
+// The copy is made here, on the application thread, with its fill data but
+// without its regions; they are built on the rebuild pool so the application
+// thread keeps answering. Returns whether slices remain to run.
 bool DrawingAnalysisJob::startRebuild(const TFrameId& frame,
                                       const TVectorImageP& image) {
   Pending pending;
-  pending.frame           = frame;
-  pending.strokes         = strokeStyleUsage(*image);
-  pending.rebuild         = std::make_shared<Rebuild>();
-  pending.rebuild->source = image;
+  pending.frame   = frame;
+  pending.strokes = strokeStyleUsage(*image);
+  pending.rebuild = std::make_shared<Rebuild>();
+  {
+    QMutexLocker lock(image->getMutex());
+    pending.rebuild->image = image->cloneWithoutRegions();
+  }
   const auto rebuild      = pending.rebuild;
   m_pending               = std::move(pending);
   if (rebuildInline) {
