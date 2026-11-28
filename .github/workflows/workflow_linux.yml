@@ -93,43 +93,43 @@ jobs:
         enable-cache: false
 
     - name: Verify native diagnostic isolation
-      run: python3 -m unittest discover -s ci-scripts/tests -p test_native_ui_diagnostics.py
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_diagnostics.py
 
     - name: Verify original native crash identity and process contracts
       run: |
-        python3 -m unittest discover -s ci-scripts/tests -p test_native_macos_crash.py -v
-        python3 -m unittest discover -s ci-scripts/tests -p test_windows_process.py -v
+        python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_macos_crash.py -v
+        python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_windows_process.py -v
 
     - name: Verify early harness failure reporting
       run: |
         set -euo pipefail
-        python3 -m unittest discover -s ci-scripts/tests -p test_harness_reporting.py -v
+        python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_harness_reporting.py -v
         python3 ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py \
           --report mcp-media-staging-contracts.txt
 
     - name: Verify native lifecycle harness contracts
-      run: python3 -m unittest discover -s ci-scripts/tests -p test_native_ui_lifecycle.py
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_lifecycle.py
 
     - name: Verify original native core capture
-      run: python3 -m unittest discover -s ci-scripts/tests -p test_native_ui_core.py -v
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_core.py -v
 
     - name: Verify bounded desktop GL launcher
-      run: python3 -m unittest discover -s ci-scripts/tests -p test_windows_gl_test.py -v
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_windows_gl_test.py -v
 
     - name: Verify CI failure classification and pagination
-      run: python3 -m unittest discover -s ci-scripts/tests -p test_ci_audit.py -v
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_ci_audit.py -v
 
     - name: Verify the no-PII hook resolves commit repositories
-      run: python3 -m unittest discover -s ci-scripts/tests -p test_no_pii.py -v
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_no_pii.py -v
 
     - name: Verify regression runner and test registration
-      run: python3 -m unittest discover -s ci-scripts/tests -p "test_regression_*.py" -v
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p "test_regression_*.py" -v
 
     - name: Verify isolated image-cache leak qualification contracts
-      run: python3 -m unittest discover -s ci-scripts/tests -p test_image_cache_lsan.py -v
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_image_cache_lsan.py -v
 
     - name: Verify native sanitizer report contracts
-      run: python3 -m unittest discover -s ci-scripts/tests -p test_native_asan_report.py -v
+      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_asan_report.py -v
 
     - name: Install libraries
       id: libraries
@@ -269,11 +269,16 @@ jobs:
     - name: Check native MCP acceptance scripts
       if: ${{ !cancelled() }}
       run: |
-        set -euo pipefail
-        uvx ruff@0.17.5 check --select E,F,I,C90 --line-length 100 \
-          --config 'lint.mccabe.max-complexity=8' ci-scripts/mcp_*.py
-        uvx ruff@0.17.5 format --check --line-length 100 ci-scripts/mcp_*.py
-        uvx ty@0.0.104 check --python-version 3.13 --error-on-warning ci-scripts/mcp_*.py
+        set -uo pipefail
+        # Every finding is printed as an annotation; all three checks run.
+        status=0
+        uvx ruff@0.17.5 check --output-format github --select E,F,I,C90 --line-length 100 \
+          --config 'lint.mccabe.max-complexity=8' ci-scripts/mcp_*.py || status=1
+        uvx ruff@0.17.5 format --check --output-format github --line-length 100 \
+          ci-scripts/mcp_*.py || status=1
+        uvx ty@0.0.104 check --output-format github --python-version 3.13 --error-on-warning \
+          ci-scripts/mcp_*.py || status=1
+        exit "$status"
 
     - name: Give MCP acceptance evidence names the upload accepts
       if: always()
@@ -964,7 +969,7 @@ jobs:
       if: ${{ !cancelled() }}
       run: |
         set -euo pipefail
-        python3 -m unittest discover -s .github/scripts -p test_release_notes.py -v \
+        python3 ci-scripts/run_unittests.py -s .github/scripts -p test_release_notes.py -v \
           2>&1 | tee release-notes.log
 
     - name: Validate and build the reference wiki

@@ -105,17 +105,17 @@ jobs:
           python-version: '3.12'
 
       - name: Verify native diagnostic isolation
-        run: python3 -m unittest discover -s ci-scripts/tests -p test_native_ui_diagnostics.py
+        run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_diagnostics.py
 
       - name: Verify original native crash identity and process contracts
         run: |
-          python3 -m unittest discover -s ci-scripts/tests -p test_native_macos_crash.py -v
-          python3 -m unittest discover -s ci-scripts/tests -p test_windows_process.py -v
+          python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_macos_crash.py -v
+          python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_windows_process.py -v
 
       - name: Verify early harness failure reporting
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s ci-scripts/tests -p test_harness_reporting.py -v
+          python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_harness_reporting.py -v
           python3 ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py \
             --report mcp-media-staging-contracts.txt
 
@@ -264,16 +264,16 @@ jobs:
 
       - name: Verify benchmark harness contracts
         if: ${{ !inputs.baseline_only }}
-        run: python3 -m unittest discover -s ci-scripts/tests -p test_paired_benchmark.py
+        run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_paired_benchmark.py
 
       - name: Verify native lifecycle harness contracts
-        run: python3 -m unittest discover -s ci-scripts/tests -p test_native_ui_lifecycle.py
+        run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_lifecycle.py
 
       - name: Verify bounded desktop GL launcher
-        run: python3 -m unittest discover -s ci-scripts/tests -p test_windows_gl_test.py -v
+        run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_windows_gl_test.py -v
 
       - name: Verify regression runner and test registration
-        run: python3 -m unittest discover -s ci-scripts/tests -p "test_regression_*.py" -v
+        run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p "test_regression_*.py" -v
 
       - name: Test SeExpr native integration
         id: seexpr_tests

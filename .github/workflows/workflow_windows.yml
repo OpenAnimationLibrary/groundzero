@@ -283,7 +283,7 @@ jobs:
       - name: Verify early harness failure reporting
         shell: pwsh
         run: |
-          python -m unittest discover -s ci-scripts/tests -p test_harness_reporting.py -v
+          python ci-scripts/run_unittests.py -s ci-scripts/tests -p test_harness_reporting.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py `
             --report mcp-media-staging-contracts.txt
@@ -294,13 +294,13 @@ jobs:
         run: python ci-scripts/run_harness_tests.py --pattern test_native_windows_bundle.py --report native-windows-bundle-contracts-output.txt
 
       - name: Verify native diagnostic isolation
-        run: python -m unittest discover -s ci-scripts/tests -p test_native_ui_diagnostics.py
+        run: python ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_diagnostics.py
 
       - name: Verify bounded desktop GL launcher
-        run: python -m unittest discover -s ci-scripts/tests -p test_windows_gl_test.py -v
+        run: python ci-scripts/run_unittests.py -s ci-scripts/tests -p test_windows_gl_test.py -v
 
       - name: Verify regression runner and test registration
-        run: python -m unittest discover -s ci-scripts/tests -p "test_regression_*.py" -v
+        run: python ci-scripts/run_unittests.py -s ci-scripts/tests -p "test_regression_*.py" -v
 
       - name: Install SeExpr parser tools
         shell: pwsh
@@ -417,10 +417,10 @@ jobs:
 
       - name: Verify benchmark harness contracts
         if: ${{ !inputs.baseline_only }}
-        run: python -m unittest discover -s ci-scripts/tests -p test_paired_benchmark.py
+        run: python ci-scripts/run_unittests.py -s ci-scripts/tests -p test_paired_benchmark.py
 
       - name: Verify native lifecycle harness contracts
-        run: python -m unittest discover -s ci-scripts/tests -p test_native_ui_lifecycle.py
+        run: python ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_lifecycle.py
 
       # Show the compile and link errors on the run (annotations), since the
       # full log is not always reachable
