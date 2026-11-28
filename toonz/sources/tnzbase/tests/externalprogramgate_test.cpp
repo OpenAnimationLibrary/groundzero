@@ -13,6 +13,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QUuid>
 
@@ -40,6 +41,34 @@ std::string markerArguments(const QString& marker) {
 
 std::string uniqueName() {
   return QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString();
+}
+
+// The program to start: this test binary. A program started through /bin/sh
+// loads the libraries it was built with (@executable_path on macOS, taken from
+// the file the path leads to) from the folder of the executable, and /bin/sh
+// drops the DYLD_LIBRARY_PATH that finds them for this test: on macOS the
+// program is a copy in a folder that holds links to the libraries beside the
+// binary and in DYLD_LIBRARY_PATH.
+QString workerProgram(const QDir& directory) {
+  const QString binary = QCoreApplication::applicationFilePath();
+#ifdef __APPLE__
+  const QDir fixture(directory.filePath("program"));
+  require(QDir().mkpath(fixture.path()), "Cannot create the program fixture");
+  QStringList folders = QString::fromLocal8Bit(qgetenv("DYLD_LIBRARY_PATH"))
+                            .split(':', Qt::SkipEmptyParts);
+  folders.prepend(QFileInfo(binary).absolutePath());
+  for (const QString& folder : folders)
+    for (const QFileInfo& library :
+         QDir(folder).entryInfoList({"*.dylib"}, QDir::Files))
+      QFile::link(library.absoluteFilePath(),
+                  fixture.filePath(library.fileName()));
+  const QString copy = fixture.filePath(QFileInfo(binary).fileName());
+  require(QFile::copy(binary, copy), "Cannot create the program copy");
+  return copy;
+#else
+  (void)directory;
+  return binary;
+#endif
 }
 
 // Computes one frame and returns its error, empty when the frame succeeded.
@@ -182,10 +211,10 @@ int main(int argc, char** argv) {
   const QStringList arguments = application.arguments();
   if (arguments.size() > 1) return worker(arguments);
   try {
-    const QString program = QCoreApplication::applicationFilePath();
     QTemporaryDir temporary;
     require(temporary.isValid(), "Cannot create a temporary folder");
     const QDir directory(temporary.path());
+    const QString program = workerProgram(directory);
     launchNeedsApproval(program, directory);
     // Allowed from here: what a scene names must still not start.
     TExternalProgramPolicy::setAllowed(true);
