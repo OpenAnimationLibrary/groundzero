@@ -1662,6 +1662,9 @@ private:
   }
 
   bool movie() const { return m_plan.request.movie(); }
+  // A read-only document renders PNG only: render_admission refuses its
+  // movie, so the movie's writer and tools are not checked.
+  bool readOnlyMovie() const { return m_document.readOnly && movie(); }
 
   void frameRange(Check& check) {
     if (m_plan.framesValid()) return;
@@ -1797,6 +1800,8 @@ private:
           "(settings, cache, stuff); its writers and effects use them. "
           "Restart the worker.",
           {{"missing", QJsonArray::fromStringList(gone)}});
+    if (readOnlyMovie())
+      return check.skip("not_applicable", "read_only_png_only");
     if (movie()) {
       if (!mp4WriterRegistered())
         check.unavailable(
@@ -1815,6 +1820,8 @@ private:
 
   void mediaTools(Check& check) {
     if (!movie()) return check.skip("not_applicable", "image_sequence");
+    if (readOnlyMovie())
+      return check.skip("not_applicable", "read_only_png_only");
     if (m_context.mediaToolsDirectory.isEmpty())
       return check.unavailable(
           "media_tools_not_configured",
@@ -1834,6 +1841,8 @@ private:
 
   void encoder(Check& check) {
     if (!movie()) return check.skip("not_applicable", "image_sequence");
+    if (readOnlyMovie())
+      return check.skip("not_applicable", "read_only_png_only");
     if (!passed("media_tools"))
       return check.skip("not_run", "media_tools_failed");
     const MediaProbe& probe = *m_context.runtimeState->media;

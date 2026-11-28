@@ -624,3 +624,41 @@ def render_job_reserving_two_gib_keeps_its_schema(case: NativeAcceptance) -> Non
     ended = case.wait_job(job["job_id"])
     case.assertIn(ended["status"], {"canceled", "completed"}, ended)
     case.assertEqual(ended["limits"]["storage_reserved_bytes"], reserved)
+
+
+@acceptance_case
+def read_only_movie_is_refused_as_png_only_before_the_writer(case: NativeAcceptance) -> None:
+    """A read-only document asked for an MP4, on a worker with media tools, is refused by
+    render_admission as read_only_png_only; the writer, media-tool and encoder checks are not
+    applicable to it, so a missing movie writer can never be the reason given."""
+    _start_configured_worker(case, _media_directory(case))
+    document = _rate_scene(case, 24)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "saved"))
+    scenes = sorted(Path(saved["package_directory"]).rglob("*.tnz"))
+    case.assertEqual(len(scenes), 1, scenes)
+    source = case.inputs / "read-only-movie" / "scene.tnz"
+    source.parent.mkdir()
+    shutil.copy2(scenes[0], source)
+    read_only = open_scene(case, case.worker, source, "standalone")["document_id"]
+    request = {
+        "document_id": read_only,
+        "expected_revision": "0",
+        "profile": "opaque8-mp4",
+        "start_frame": 0,
+        "end_frame": RATE_FRAMES - 1,
+        "step": 1,
+        "width": 64,
+        "height": 48,
+    }
+    error = case.failure("render.submit", case.write_params(None, request))
+    case.assertEqual(
+        (error["code"], error["details"]["reason"]), ("render_unavailable", "read_only_png_only")
+    )
+    report = case.success("render.preflight", {**request, "kind": "sequence"})
+    statuses = {
+        row["id"]: (row["status"], row["details"].get("reason")) for row in report["checks"]
+    }
+    for skipped in ("writer", "media_tools", "encoder"):
+        case.assertEqual(statuses[skipped], ("not_applicable", "read_only_png_only"), statuses)
+    case.assertEqual(statuses["render_admission"][0], "fail", statuses)
+    discard(case, case.worker, read_only)
