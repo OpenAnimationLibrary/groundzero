@@ -393,6 +393,44 @@ void similarShapeKeyKeepsItsUnit() {
           "a similar-shape degree unit did not survive a save and a load");
 }
 
+// SA-7: a similar-shape key is scaled by its text's values at the two ends of
+// its segment. cycle() in the text reads the curve's own earlier frames, and
+// at the far end that is a frame of the same segment, whose value needs the end
+// value again: the evaluation never ended, and the worker died of a stack
+// overflow on the first such key. An end value that reads its own key meets
+// the curve's default, so the key evaluates, to the same values every time,
+// with or without a unit.
+void similarShapeCycleDoesNotOverflowTheStack() {
+  TXsheet sheet;
+  const TSyntax::Grammar *grammar = sheet.getStageObjectTree()->getGrammar();
+  CurrentUnit unit("length", L"inch");
+  for (const char *measure : {"", "length"}) {
+    TDoubleParamP curve(new TDoubleParam);
+    curve->setGrammar(grammar);
+    curve->setMeasureName(measure);
+    curve->setKeyframe(
+        key(0, 0, TDoubleKeyframe::SimilarShape, "cycle(2) + f"));
+    curve->setKeyframe(key(10, 4, TDoubleKeyframe::Linear));
+    std::vector<double> first;
+    for (int frame = -2; frame <= 12; ++frame) {
+      double value = 0;
+      std::string error;
+      require(curve->getValueChecked(frame, value, error) && error.empty(),
+              "a similar-shape key with cycle() did not evaluate: " + error);
+      require(std::isfinite(value),
+              "a similar-shape key with cycle() is not finite");
+      first.push_back(value);
+    }
+    expectNear(curve->getValue(0), 0,
+               "a similar-shape key with cycle() lost its own value");
+    expectNear(curve->getValue(10), 4,
+               "a similar-shape key with cycle() missed the next key's value");
+    for (int frame = -2; frame <= 12; ++frame)
+      expectNear(curve->getValue(frame), first[frame + 2],
+                 "a similar-shape key with cycle() changed between samples");
+  }
+}
+
 // W6E-12: two threads that evaluated a file key whose table was not read yet
 // both ran TDoubleParamFileData::read, which cleared its dirty flag before it
 // filled the table: a second thread sampled the table while the first was
@@ -576,6 +614,7 @@ int main(int argc, char **argv) {
     replacedSimilarShapeKeyEvaluatesItsNewText();
     degreeUnitSurvivesSaveAndLoad();
     similarShapeKeyKeepsItsUnit();
+    similarShapeCycleDoesNotOverflowTheStack();
     racingThreadsReadAFileKeyOnce();
     std::cout << "nativeexpression: PASS\n";
     return 0;
