@@ -80,6 +80,10 @@ jobs:
               Opentoonz-macOS-*)
                 f=$(find "$d" -maxdepth 1 -name '*.dmg' | head -1)
                 cp "$f" "out/${base}-macOS-x86_64.dmg" ;;
+              # The GroundZero archives of a Release Archive run (workflow_release.yml)
+              # keep their own names and the .sha256 file beside each.
+              groundzero-release-macos-arm64-*|groundzero-release-win-x64-*)
+                find "$d" -maxdepth 1 -name 'GroundZero-*.zip*' -exec cp {} out/ \; ;;
               *) echo "skip $name: not a release package" ;;
             esac
           done
