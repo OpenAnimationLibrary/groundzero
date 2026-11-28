@@ -1,0 +1,367 @@
+#include "vectorizerhandoffintegrationtest.h"
+
+#include "nativeuiintegrationtest.h"
+#include "tapp.h"
+#include "vectorizerpopup.h"
+#include "vectorizerswatch.h"
+
+#include "tpalette.h"
+#include "trasterimage.h"
+#include "ttoonzimage.h"
+#include "tvectorimage.h"
+#include "toonz/tcolumnhandle.h"
+#include "toonz/tframehandle.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/txshcell.h"
+#include "toonz/txsheet.h"
+#include "toonz/txsheethandle.h"
+#include "toonz/txshlevelhandle.h"
+#include "toonz/txshleveltypes.h"
+#include "toonz/txshsimplelevel.h"
+#include "toonz/vectorizerparameters.h"
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEvent>
+#include <QEventLoop>
+#include <QObject>
+#include <QString>
+#include <QThread>
+
+#include <atomic>
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+#include <utility>
+
+namespace {
+// A black vertical line on white paper, 6 pixels wide. The frame has it at the
+// left; the editor's edit in each case moves it to the right, so that a
+// vectorization of the frame as it was has its drawing left of the centre and a
+// vectorization of the frame as it became has it right of it.
+constexpr int canvasSize = 96;
+constexpr double dpi = 96.0;
+constexpr int lineWidth = 6;
+constexpr int lineTop = 16;
+constexpr int lineBottom = 80;
+constexpr int leftLine = 16;
+constexpr int rightLine = 72;
+
+// A thread that is not served by the GUI thread cannot write the level; the
+// check that the level is still empty waits this long, in which the worker has
+// vectorized its small frame many times over.
+constexpr int settleMs = 500;
+constexpr int timeoutMs = 60000;
+
+void require(bool condition, const char* message) {
+  if (!condition) throw std::runtime_error(message);
+}
+
+void resetScene() {
+  QString error;
+  if (!resetNativeUiIntegrationScene(&error))
+    throw std::runtime_error(error.toStdString());
+}
+
+// Serves the GUI thread's events, as the loop of the popup that waits for the
+// vectorization does, until the condition holds. The condition is checked after
+// every pass over the events, so that a check that follows a particular event
+// is not preceded by the events that the thread queues after it.
+void pumpUntil(const std::function<bool()>& condition, const char* message) {
+  QElapsedTimer timer;
+  timer.start();
+  while (!condition()) {
+    require(timer.elapsed() < timeoutMs, message);
+    QCoreApplication::processEvents(QEventLoop::AllEvents);
+    QThread::msleep(1);
+  }
+}
+
+// Lets a thread that a failed check left blocked on the GUI thread finish, so
+// that the thread object is not destroyed while it runs.
+class ThreadGuard final {
+  Vectorizer& m_vectorizer;
+
+ public:
+  explicit ThreadGuard(Vectorizer& vectorizer) : m_vectorizer(vectorizer) {}
+  ~ThreadGuard() {
+    m_vectorizer.cancel();
+    QElapsedTimer timer;
+    timer.start();
+    while (m_vectorizer.isRunning() && timer.elapsed() < timeoutMs)
+      QCoreApplication::processEvents(QEventLoop::AllEvents);
+    m_vectorizer.wait(timeoutMs);
+  }
+};
+
+struct Fixture {
+  TXshSimpleLevel* m_level;
+  TFrameId m_fid;
+};
+
+bool isLineColumn(int x, int lineX) {
+  return x >= lineX && x < lineX + lineWidth;
+}
+
+// Paints the frame as the editor's tools do: on the image the level holds, on
+// the GUI thread. The frame is the line at lineX alone.
+void paintLine(const TImageP& image, int levelType, int lineX) {
+  if (levelType == TZP_XSHLEVEL) {
+    TToonzImageP indexed = image;
+    require(bool(indexed), "the Toonz raster fixture lost its indexed image");
+    TRasterCM32P raster = indexed->getRaster();
+    raster->fill(TPixelCM32());
+    for (int y = lineTop; y < lineBottom; ++y)
+      for (int x = lineX; x < lineX + lineWidth; ++x)
+        raster->pixels(y)[x] = TPixelCM32(1, 0, 0);
+    return;
+  }
+  TRasterImageP fullColor = image;
+  require(bool(fullColor), "the raster fixture lost its image");
+  TRaster32P raster = fullColor->getRaster();
+  raster->fill(TPixel32::White);
+  for (int y = lineTop; y < lineBottom; ++y)
+    for (int x = lineX; x < lineX + lineWidth; ++x)
+      raster->pixels(y)[x] = TPixel32::Black;
+}
+
+bool hasLineAt(const TImageP& image, int levelType, int lineX) {
+  const int y = (lineTop + lineBottom) / 2;
+  bool onLine = false;
+  bool offLine = false;
+  for (int x = 0; x < canvasSize; ++x) {
+    bool ink = false;
+    if (levelType == TZP_XSHLEVEL) {
+      TToonzImageP indexed = image;
+      ink = indexed->getRaster()->pixels(y)[x] == TPixelCM32(1, 0, 0);
+    } else {
+      TRasterImageP fullColor = image;
+      TRaster32P raster = fullColor->getRaster();
+      ink = raster->pixels(y)[x] == TPixel32::Black;
+    }
+    (isLineColumn(x, lineX) ? onLine : offLine) |= ink;
+  }
+  return onLine && !offLine;
+}
+
+// A level with the frame, exposed in the first cell and made current, as the
+// swatch of the popup reads it.
+Fixture makeFixture(int levelType) {
+  auto* app = TApp::instance();
+  TPaletteP palette = new TPalette;
+  palette->setStyle(1, TPixel32::Black);
+  auto* level = app->getCurrentScene()
+                    ->getScene()
+                    ->createNewLevel(levelType, L"VectorizerHandoffFixture",
+                                     TDimension(canvasSize, canvasSize), dpi)
+                    ->getSimpleLevel();
+  require(level, "the vectorizer fixture level was not created");
+  level->setPalette(palette.getPointer());
+  TImageP image;
+  if (levelType == TZP_XSHLEVEL) {
+    TRasterCM32P raster(canvasSize, canvasSize);
+    TToonzImageP drawing(raster, raster->getBounds());
+    drawing->setDpi(dpi, dpi);
+    image = drawing;
+  } else {
+    TRaster32P raster(canvasSize, canvasSize);
+    TRasterImageP drawing(raster);
+    drawing->setDpi(dpi, dpi);
+    image = drawing;
+  }
+  paintLine(image, levelType, leftLine);
+  image->setPalette(palette.getPointer());
+  const TFrameId fid(1);
+  level->setFrame(fid, image);
+  app->getCurrentXsheet()->getXsheet()->setCell(0, 0, TXshCell(level, fid));
+  app->getCurrentXsheet()->notifyXsheetChanged();
+  app->getCurrentFrame()->setFrame(0);
+  app->getCurrentColumn()->setColumnIndex(0);
+  app->getCurrentLevel()->setLevel(level);
+  return {level, fid};
+}
+
+// The editor's edit: the line moves to the right on the level's own image.
+void editLevel(const Fixture& fixture, int levelType) {
+  paintLine(fixture.m_level->getFrame(fixture.m_fid, true), levelType,
+            rightLine);
+}
+
+// The vectorized frame must be what the frame was when the worker was handed
+// it (the line at the left), not what the editor made of it afterwards.
+void checkVectorizedFrame(TXshSimpleLevel* vectorized, const Fixture& fixture,
+                          int levelType, const char* who) {
+  TVectorImageP drawing = vectorized->getFrame(fixture.m_fid, false);
+  const std::string name = who;
+  require(drawing && drawing->getStrokeCount() > 0,
+          (name + " did not vectorize the frame").c_str());
+  require(drawing->getPalette() == vectorized->getPalette(),
+          (name + " left the drawing without the new level's palette").c_str());
+  const TRectD box = drawing->getBBox();
+  require(box.x1 < 0, (name + " vectorized the frame as the editor painted it "
+                              "after the hand-off: its worker read the level's "
+                              "own image")
+                          .c_str());
+  require(
+      hasLineAt(fixture.m_level->getFrame(fixture.m_fid, false), levelType,
+                rightLine),
+      (name + ": the editor's edit did not reach the level's image").c_str());
+}
+
+// The run behind the popup: the thread takes each frame from the GUI thread
+// and stores each drawing there. The test is the GUI thread, and serves the
+// thread only when it chooses to.
+void checkPopupRun(int levelType) {
+  resetScene();
+  const Fixture fixture = makeFixture(levelType);
+
+  VectorizerParameters parameters;
+  Vectorizer vectorizer;
+  ThreadGuard guard(vectorizer);
+  vectorizer.setParameters(parameters);
+  vectorizer.setLevel(fixture.m_level);
+  vectorizer.setFids({fixture.m_fid});
+  TXshSimpleLevel* vectorized = vectorizer.getVectorizedLevel();
+  require(vectorized && vectorized->getFrameCount() == 0,
+          "the vectorizer did not create an empty level");
+
+  // The thread announces the frame after it has taken its copy and before it
+  // vectorizes it, and waits for the GUI thread to serve the announcement.
+  // The edit made in it is the editor painting after the hand-off.
+  std::atomic<bool> edited{false};
+  std::atomic<bool> editedOnGuiThread{false};
+  QObject guiThread;
+  QObject::connect(
+      &vectorizer, &Vectorizer::frameName, &guiThread,
+      [&](const QString&) {
+        editedOnGuiThread = QThread::currentThread() == qApp->thread();
+        editLevel(fixture, levelType);
+        edited = true;
+      },
+      Qt::BlockingQueuedConnection);
+  vectorizer.start();
+  pumpUntil([&] { return edited.load(); },
+            "the vectorizing thread never announced its frame");
+  require(editedOnGuiThread,
+          "the popup test's edit did not run on the GUI thread");
+
+  // The thread now vectorizes its copy and then needs the GUI thread to store
+  // the drawing. The GUI thread serves nothing for a while: a thread that
+  // wrote the level itself would have done it, and be finished, by now.
+  QThread::msleep(settleMs);
+  require(vectorizer.isRunning() && vectorized->getFrameCount() == 0,
+          "the vectorizing thread wrote the new level without the GUI thread");
+
+  pumpUntil([&] { return vectorizer.isFinished(); },
+            "the vectorizing thread did not finish");
+  vectorizer.wait();
+  require(vectorized->getFrameCount() == 1,
+          "the vectorizing thread did not store its drawing in the new level");
+  checkVectorizedFrame(vectorized, fixture, levelType, "the popup's run");
+}
+
+// Hands the swatch task's blocking start to the GUI thread as the event loop
+// does, then makes the editor's edit before the worker, which the start
+// releases, can read its image: the task's first queued call is the start that
+// the worker waits for (the finish is the second).
+class EditAfterSwatchHandoff final : public QObject {
+  std::function<void()> m_edit;
+  bool m_handedOff = false;
+
+ public:
+  explicit EditAfterSwatchHandoff(std::function<void()> edit)
+      : m_edit(std::move(edit)) {}
+  bool handedOff() const { return m_handedOff; }
+
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (m_handedOff || event->type() != QEvent::MetaCall ||
+        !qobject_cast<VectorizationSwatchTask*>(watched))
+      return false;
+    m_handedOff = true;
+    watched->event(event);
+    m_edit();
+    return true;
+  }
+};
+
+struct FilterGuard final {
+  QObject* m_filter;
+  explicit FilterGuard(QObject* filter) : m_filter(filter) {
+    QCoreApplication::instance()->installEventFilter(filter);
+  }
+  ~FilterGuard() { QCoreApplication::instance()->removeEventFilter(m_filter); }
+};
+
+// The swatch of the popup, shown on the level's frame: its task is handed the
+// image of the cell on the GUI thread and vectorizes it on a worker thread.
+void checkSwatchTask(int levelType) {
+  resetScene();
+  const Fixture fixture = makeFixture(levelType);
+
+  EditAfterSwatchHandoff handoff([&] { editLevel(fixture, levelType); });
+  FilterGuard filter(&handoff);
+  VectorizerSwatchArea area;
+  area.resize(240, 150);
+  area.show();
+  struct HideArea {
+    VectorizerSwatchArea& m_area;
+    ~HideArea() { m_area.hide(); }
+  } hide{area};
+
+  VectorizerSwatchArea::Swatch* result = area.rightSwatch();
+  pumpUntil(
+      [&] {
+        TVectorImageP drawing = result->image();
+        return drawing && drawing->getStrokeCount() > 0;
+      },
+      "the swatch did not vectorize the frame");
+  require(handoff.handedOff(),
+          "the swatch task's start was not handed to the GUI thread");
+
+  const TVectorImageP drawing = result->image();
+  const TRectD box = drawing->getBBox();
+  require(box.x1 < 0,
+          "the swatch vectorized the frame as the editor painted it after the "
+          "hand-off: its worker read the level's own image");
+  require(hasLineAt(fixture.m_level->getFrame(fixture.m_fid, false), levelType,
+                    rightLine),
+          "the swatch test's edit did not reach the level's image");
+}
+
+void checkVectorizerHandoff() {
+  for (int levelType : {OVL_XSHLEVEL, TZP_XSHLEVEL}) {
+    checkPopupRun(levelType);
+    std::cout << "vectorizer-handoff-native: popup run passed for level type "
+              << levelType << std::endl;
+    checkSwatchTask(levelType);
+    std::cout << "vectorizer-handoff-native: swatch task passed for level type "
+              << levelType << std::endl;
+  }
+}
+}  // namespace
+
+bool runVectorizerHandoffIntegrationTest(QString* error) {
+  if (error) error->clear();
+  QString failure;
+  try {
+    checkVectorizerHandoff();
+  } catch (const std::exception& exception) {
+    failure = QString::fromUtf8(exception.what());
+  } catch (...) {
+    failure = "Unknown exception during native vectorizer hand-off test";
+  }
+  if (!failure.isEmpty())
+    std::cerr << "vectorizer-handoff-native: " << failure.toStdString()
+              << std::endl;
+  QString cleanup;
+  if (!resetNativeUiIntegrationScene(&cleanup))
+    failure += " Fixture cleanup: " + cleanup;
+  if (error) *error = failure;
+  if (!failure.isEmpty()) return false;
+  std::cout << "vectorizer-handoff-native: PASS popup run and swatch task read "
+               "a copy of the frame and the new level is written on the GUI "
+               "thread"
+            << std::endl;
+  return true;
+}

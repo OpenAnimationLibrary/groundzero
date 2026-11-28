@@ -1791,6 +1791,8 @@ if(BUILD_UI_PORT_TESTS)
         castinterruptionintegrationtest.cpp castinterruptionintegrationtest.h)
     add_dependencies(ui_port_tests ui_functionworkflow_test ui_functioncurveoperations_test castworkflow_test activechecks_test activecheckscolumn_test)
     target_sources(OpenToonz PRIVATE vectorworkflowintegrationtest.cpp vectorworkflowintegrationtest.h)
+    target_sources(OpenToonz PRIVATE
+        vectorizerhandoffintegrationtest.cpp vectorizerhandoffintegrationtest.h)
     target_sources(OpenToonz PRIVATE opacityrenderintegrationtest.cpp opacityrenderintegrationtest.h)
     target_sources(OpenToonz PRIVATE nativeprocessmemory.cpp nativeprocessmemory.h)
     if(WIN32)
