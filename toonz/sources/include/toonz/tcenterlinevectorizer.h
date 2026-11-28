@@ -79,13 +79,6 @@ it to a ToonzImage */
   /*!Converts \b image to vectors in outline mode, depending on \b
 configuration.
 Returns image converted.*/
-  TVectorImageP outlineVectorize(const TImageP &image,
-                                 const OutlineConfiguration &configuration,
-                                 TPalette *palette);
-
-  /*!Converts \b image to vectors in outline mode, depending on \b
-configuration.
-Returns image converted.*/
   TVectorImageP newOutlineVectorize(
       const TImageP &image, const NewOutlineConfiguration &configuration,
       TPalette *palette);
@@ -96,8 +89,6 @@ Returns image converted.*/
                        const VectorizerConfiguration &c);
   void applyFillColors(TRegion *r, const TRasterP &ras, TPalette *palette,
                        const CenterlineConfiguration &c, int regionCount);
-  // void applyFillColors(TRegion *r, const TRasterP &ras, TPalette *palette,
-  //                     const OutlineConfiguration &c, int regionCount);
 
   //! Traduces the input VectorizerConfiguration into an edible form.
   VectorizerConfiguration traduceConfiguration(
