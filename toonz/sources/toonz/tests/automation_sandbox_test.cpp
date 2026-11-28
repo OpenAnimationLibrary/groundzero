@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 
 #ifndef _WIN32
@@ -32,6 +33,9 @@
 #include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
+#ifdef __APPLE__
+#include <sys/xattr.h>
 #endif
 
 namespace GroundzeroAutomation {
@@ -238,6 +242,151 @@ void toonzlibStartsGoThroughTheLauncher() {
   require(process.waitForFinished(60000) &&
               process.exitStatus() == QProcess::NormalExit,
           "A start through the launcher hook did not run the program");
+}
+
+// ------------------------------------------------------ toonzlib's tool tree
+
+#ifdef _WIN32
+const char ToolSuffix[] = ".exe";
+#else
+const char ToolSuffix[] = "";
+#endif
+
+QString toolPath(const QString& directory, const char* name) {
+  return directory + "/" + name + ToolSuffix;
+}
+
+// A tool tree as --media-tools names one: a folder with an ffmpeg and an
+// ffprobe that pass every rule and print "tool" when they run.
+QString makeToolTree(const QString& parent, const char* name) {
+  const QString directory = parent + "/" + name;
+  require(QDir().mkpath(directory), "Cannot make a tool tree for the test");
+  for (const char* tool : {"ffmpeg", "ffprobe"}) {
+    const QString path = toolPath(directory, tool);
+    const QByteArray script("#!/bin/sh\nprintf tool\n");
+    {
+      QFile file(path);
+      require(file.open(QIODevice::WriteOnly) &&
+                  file.write(script) == script.size(),
+              "Cannot write a tool of the test tree");
+    }
+    require(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner |
+                                            QFile::ExeOwner),
+            "Cannot make a tool of the test tree executable");
+  }
+  return directory;
+}
+
+// toonzlib's FFmpeg folder while this lives; the worker's own is put back.
+class FfmpegFolder final {
+public:
+  explicit FfmpegFolder(const QString& directory)
+      : m_previous(ThirdParty::getFFmpegDir()) {
+    ThirdParty::setFFmpegDir(directory);
+  }
+  ~FfmpegFolder() { ThirdParty::setFFmpegDir(m_previous); }
+  FfmpegFolder(const FfmpegFolder&)            = delete;
+  FfmpegFolder& operator=(const FfmpegFolder&) = delete;
+
+private:
+  QString m_previous;
+};
+
+// What the launcher says on standard error while this lives.
+class StandardErrorCapture final {
+public:
+  StandardErrorCapture() : m_original(std::cerr.rdbuf(m_text.rdbuf())) {}
+  ~StandardErrorCapture() { std::cerr.rdbuf(m_original); }
+  StandardErrorCapture(const StandardErrorCapture&)            = delete;
+  StandardErrorCapture& operator=(const StandardErrorCapture&) = delete;
+  QString text() const { return QString::fromStdString(m_text.str()); }
+
+private:
+  std::ostringstream m_text;
+  std::streambuf* m_original;
+};
+
+const char RuleMessage[] = "do not pass their rules";
+
+// toonzlib starts its FFmpeg from `directory`; what the launcher said.
+QString startFfmpegFrom(const QString& directory, QProcess& process) {
+  const FfmpegFolder folder(directory);
+  const StandardErrorCapture capture;
+  ThirdParty::runFFmpeg(process, QStringList{"-version"});
+  return capture.text();
+}
+
+// A tree that breaks `reason` is refused by the rules check itself (what the
+// launcher says names it) and the program does not run.
+void requireRuleRefusal(const QString& directory, const char* reason) {
+  const QString what = QString("a tool tree that fails with %1").arg(reason);
+  require(toolTreeRuleFailure(mediaToolsSpec(), directory) == reason,
+          qPrintable("The fixture of " + what + " breaks another rule"));
+  QProcess process;
+  const QString said = startFfmpegFrom(directory, process);
+  const bool started = process.state() != QProcess::NotRunning;
+  if (started) {
+    process.kill();
+    process.waitForFinished(5000);
+  }
+  require(!started && process.error() == QProcess::FailedToStart,
+          qPrintable("A start from " + what + " was not refused"));
+  require(said.contains(RuleMessage) &&
+              said.contains(QString("(%1)").arg(reason)),
+          qPrintable("A start from " + what + " was not refused by its rule"));
+}
+
+// A start from a tree that passes every rule is not refused by them, and the
+// program runs under the native policy.
+void requireCleanTreeStarts(const QString& directory) {
+  require(toolTreeRuleFailure(mediaToolsSpec(), directory).isEmpty(),
+          "The clean fixture tree breaks a rule");
+#ifndef _WIN32
+  QProcess process;
+  const QString said = startFfmpegFrom(directory, process);
+  require(!said.contains(RuleMessage),
+          "A start from a tree that passes every rule was refused by them");
+  require(process.waitForFinished(60000) &&
+              process.exitStatus() == QProcess::NormalExit &&
+              process.readAllStandardOutput() == "tool",
+          "A start from a tree that passes every rule did not run the tool");
+#endif
+}
+
+// toonzlib's start asks the rules again (R-PROG-5): a tool tree that a person
+// changed after the render's preflight does not run, and no Gatekeeper dialog
+// can open for a headless call. Each rule a person can break is refused.
+void toonzlibRefusesAToolTreeThatBreaksARule() {
+  QTemporaryDir parent;
+  const QString root = canonicalTemporary(parent);
+  requireCleanTreeStarts(makeToolTree(root, "clean"));
+  const QString missing = makeToolTree(root, "missing");
+  require(QFile::remove(toolPath(missing, "ffprobe")),
+          "Cannot remove a tool of the test tree");
+  requireRuleRefusal(missing, "missing");
+#ifndef _WIN32
+  const QString writable = makeToolTree(root, "writable");
+  require(QFile::setPermissions(toolPath(writable, "ffmpeg"),
+                                QFile::ReadOwner | QFile::WriteOwner |
+                                    QFile::ExeOwner | QFile::WriteGroup),
+          "Cannot make a tool of the test tree writable by its group");
+  requireRuleRefusal(writable, "tool_permissions");
+  const QString replaced = makeToolTree(root, "replaced");
+  require(QFile::remove(toolPath(replaced, "ffmpeg")) &&
+              QFile::link("/bin/sh", toolPath(replaced, "ffmpeg")),
+          "Cannot replace a tool of the test tree by a link");
+  requireRuleRefusal(replaced, "tool_layout");
+#endif
+#ifdef __APPLE__
+  const QString quarantined = makeToolTree(root, "quarantined");
+  const QByteArray program =
+      QFile::encodeName(toolPath(quarantined, "ffmpeg"));
+  const char value[] = "0081;00000000;Safari;";
+  require(setxattr(program.constData(), "com.apple.quarantine", value,
+                   sizeof(value) - 1, 0, 0) == 0,
+          "Cannot quarantine a tool of the test tree");
+  requireRuleRefusal(quarantined, "quarantined");
+#endif
 }
 
 // Rhubarb, pdftoppm and otlut have no worker policy: the hook refuses them.
@@ -645,6 +794,8 @@ void runAutomationSandboxTests() {
       {"start refuses a caller's profile", startRefusesACallersProfile},
       {"toonzlib starts go through the launcher",
        toonzlibStartsGoThroughTheLauncher},
+      {"toonzlib refuses a tool tree that breaks a rule",
+       toonzlibRefusesAToolTreeThatBreaksARule},
       {"toonzlib programs without a policy are refused",
        toonzlibProgramsWithoutAPolicyAreRefused},
 #ifdef __APPLE__
