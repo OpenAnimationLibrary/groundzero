@@ -22,6 +22,11 @@ struct HelperPolicy;
 // The variable that carries a helper's profile. Only startHelper() sets it;
 // a start whose environment names it is refused.
 inline constexpr char SandboxProfileVariable[] = "GROUNDZERO_SANDBOX_PROFILE";
+// Tests only (BUILD_UI_PORT_TESTS): the one variable of the worker's
+// environment that reaches a configured program. The encoder fixture reads
+// it (no-read: never drain the input pipe).
+inline constexpr char TestEncoderModeVariable[] =
+    "GROUNDZERO_TEST_ENCODER_MODE";
 // The first argument of this executable acting as the trampoline: it applies
 // the profile and then executes the configured program that follows.
 inline constexpr char SandboxTrampolineOption[] = "--automation-sandbox-exec";

@@ -202,11 +202,12 @@ bool testUnsandboxed(const HelperPolicy& policy) {
 }
 
 // Tests only: a configured program inherits nothing, so the mode the encoder
-// fixture reads (no-read: never drain the pipe) is handed to it by name.
+// fixture reads (no-read: never drain the pipe) is handed to it by name. The
+// macOS sandbox trampoline passes it on (automation_sandbox_macos.cpp).
 void passTestEncoderMode(QProcessEnvironment& environment) {
-  constexpr const char* Name = "GROUNDZERO_TEST_ENCODER_MODE";
-  if (qEnvironmentVariableIsSet(Name))
-    environment.insert(Name, qEnvironmentVariable(Name));
+  if (qEnvironmentVariableIsSet(TestEncoderModeVariable))
+    environment.insert(TestEncoderModeVariable,
+                       qEnvironmentVariable(TestEncoderModeVariable));
 }
 #endif
 
