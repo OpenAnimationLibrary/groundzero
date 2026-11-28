@@ -52,7 +52,7 @@ EXECUTABLE_MODE = 0o755
 READABLE_MODE = 0o644
 LIBRARY = "library"
 DELIVERIES = "deliveries"
-# The exit checklist lines the steps prove (MASTER-PLAN section 3, W7 and W8).
+# The exit checklist lines the steps prove, for W7 and W8.
 JOURNEY_W7 = "W7: Journey W7 (dialogue, panels, lip-sync, retime, movie with sound, collect)"
 INTERRUPTED = "W7: interrupted relink, collection and recovery leave originals intact"
 SHARED = "W7: shared files change only through declared tools"

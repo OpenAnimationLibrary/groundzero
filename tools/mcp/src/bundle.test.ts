@@ -444,6 +444,8 @@ posix(
     await expectManifestListsEverything(bundle);
     expectNoSentinel(await everyByte(bundle));
     expectNoSentinel(await everyByte(home));
+    // A session that names its folder keeps its adapter log in that folder, not in the home.
+    expectNoSentinel(await everyByte(join(folder, ".groundzero-logs")));
     const names = await files(bundle);
     expect(names).toEqual(
       expect.arrayContaining(["doctor.txt", "runtime.json", "server-stderr.txt", "settings.json"]),

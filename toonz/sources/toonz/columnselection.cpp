@@ -325,7 +325,7 @@ void TColumnSelection::cloneChild() {
 }
 
 //-----------------------------------------------------------------------------
-// Time remap (master plan B7): the level columns of the selection are held,
+// Time remap: the level columns of the selection are held,
 // looped or reversed through their time remap. Looping and reversing take the
 // cells of each column; holding holds the cell at the current row to the end of
 // the cells of each column.

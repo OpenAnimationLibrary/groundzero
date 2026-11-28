@@ -5,7 +5,7 @@ import type { CallRecord } from "#mcp/diagnostics";
 import { runDoctor } from "#mcp/doctor";
 import { WorkerError } from "#mcp/errors";
 import { processEnvironment } from "#mcp/locate";
-import { parseOptions } from "#mcp/options";
+import { resolveLaunch } from "#mcp/options";
 import type { AdapterOptions, DetachedOptions, WorkerOptions } from "#mcp/options";
 import type { LogFields } from "#mcp/diagnostic-log";
 import { launchLive } from "#mcp/live";
@@ -80,17 +80,23 @@ async function main(): Promise<void> {
     process.exitCode = await runDoctor(args.slice(1), (line) => process.stdout.write(`${line}\n`));
     return;
   }
-  const diagnostics = Diagnostics.start();
+  // The log's folder depends on the workspace, so the launch is read first; a launch that is
+  // refused has no workspace, and its failure goes to the per-user log.
+  let diagnostics: Diagnostics | undefined;
   try {
-    await serve(args, diagnostics);
+    const launch = await resolveLaunch(args);
+    diagnostics = Diagnostics.start(processEnvironment(), launch.workspace);
+    await serve(launch.options, diagnostics);
   } catch (error) {
-    diagnostics.report("startup.failed", `Groundzero MCP startup failed: ${String(error)}`);
+    (diagnostics ?? Diagnostics.start()).report(
+      "startup.failed",
+      `Groundzero MCP startup failed: ${String(error)}`,
+    );
     process.exitCode = 1;
   }
 }
 
-async function serve(args: string[], diagnostics: Diagnostics): Promise<void> {
-  const options = await parseOptions(args);
+async function serve(options: AdapterOptions, diagnostics: Diagnostics): Promise<void> {
   diagnostics.learn(options);
   diagnostics.event("session.start", sessionFields(options));
   terminalHint();

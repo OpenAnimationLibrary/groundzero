@@ -338,9 +338,9 @@ async function addEditorLogs(folder: BundleFolder, directory: string): Promise<s
   return `${String(names.length)} editor logs`;
 }
 
-function adapterLogFolder(environment: LaunchEnvironment): string {
+function adapterLogFolder(environment: LaunchEnvironment, evidence: Evidence): string {
   try {
-    return logDirectory(environment);
+    return logDirectory(environment, evidence.launch?.workspace);
   } catch {
     return path.join(environment.home, "no-log-folder");
   }
@@ -423,7 +423,7 @@ export async function writeBundle(
       "the server's standard error during doctor",
       evidence.serverStderr,
     );
-    notes["adapter"] = await addAdapterLogs(folder, adapterLogFolder(environment));
+    notes["adapter"] = await addAdapterLogs(folder, adapterLogFolder(environment, evidence));
     notes["editor"] =
       request.editorLogs === undefined
         ? "not requested: pass --editor-logs with the folder the editor's Diagnostics settings open"

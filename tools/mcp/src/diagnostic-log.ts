@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { LaunchEnvironment } from "#mcp/locate";
+import type { WorkspaceOrigin } from "#mcp/options";
 import type { Redactor } from "#mcp/redact";
 import { defaultWorkspacePath } from "#mcp/workspace";
 
@@ -30,6 +31,9 @@ export const MAX_REDACTED_INPUT_CHARS = 16 * 1024;
 export const CUT_MARGIN_CHARS = 128;
 
 export const LOG_DIRECTORY = "mcp-logs";
+/** Where a session that names its own workspace keeps its logs, inside that workspace. The
+ * worker reserves every `.groundzero-` name there, so no tool can read or write the logs. */
+export const WORKSPACE_LOG_DIRECTORY = ".groundzero-logs";
 export const FAILURE_LOG = "failures.log";
 export const SESSION_LOG = /^session-\d{8}-\d{9}-\d+\.log(?:\.1)?$/u;
 
@@ -47,15 +51,24 @@ export interface LogStatus {
   dropped: number;
 }
 
-/** The folder of the adapter's logs, beside the default workspace in the per-user folder.
+/** The folder of the adapter's logs for a session.
+ *
+ * A session in the default workspace keeps them beside it, in the per-user folder. A session
+ * whose workspace the person named with `--folder` or `--workspace` keeps them inside that
+ * workspace and creates nothing in the per-user folder.
  *
  * Args:
  *   environment: The environment, platform and home folder to resolve with.
+ *   workspace: The session's workspace; absent for a live session, which has none.
  * Returns:
- *   `<per-user GroundZero folder>/mcp-logs`; throws when the home folder is unknown.
+ *   `<named workspace>/.groundzero-logs` or `<per-user GroundZero folder>/mcp-logs`; throws
+ *   when the home folder is unknown and the per-user folder is needed.
  */
-export function logDirectory(environment: LaunchEnvironment): string {
+export function logDirectory(environment: LaunchEnvironment, workspace?: WorkspaceOrigin): string {
   const flavour = environment.platform === "win32" ? path.win32 : path.posix;
+  if (workspace !== undefined && workspace.source !== "default") {
+    return flavour.join(workspace.path, WORKSPACE_LOG_DIRECTORY);
+  }
   return flavour.join(flavour.dirname(defaultWorkspacePath(environment)), LOG_DIRECTORY);
 }
 

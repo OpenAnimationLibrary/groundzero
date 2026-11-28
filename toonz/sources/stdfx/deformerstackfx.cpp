@@ -52,8 +52,8 @@
 // envelopes saves as before. Older builds read a layer of another type as an
 // Envelope layer.
 //
-// The warp is made on the rendered Source raster, so vector art is resampled
-// rather than deformed as strokes.
+// Unless Deform Strokes is on, the warp is made on the rendered Source raster,
+// so vector art is resampled rather than deformed as strokes.
 //
 // With Deform Strokes on, a Toonz Vector Source is deformed as strokes,
 // live: the fx passes its deformer to the column, which deforms a copy of

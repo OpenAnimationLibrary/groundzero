@@ -1306,8 +1306,7 @@ QString PreferencesPopup::getUIString(PreferencesItemId id) {
        tr("Replace Toonz Level after SaveLevelAs command")},
       {backupEnabled, tr("Backup Scene and Animation Levels when Saving")},
       {backupKeepCount, tr("# of backups to keep:")},
-      {compressSceneFiles, tr("Compress Scene Files (smaller, loads faster; "
-                              "older versions can't open them)")},
+      {compressSceneFiles, tr("Compress Scene Files (smaller, loads faster)")},
       {sceneNumberingEnabled, tr("Add Info water mark in Rendered Frames")},
       {checkSceneBeforeRendering,
        tr("Check the Scene before Rendering and Ask when It Has Errors")},

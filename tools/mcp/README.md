@@ -300,17 +300,19 @@ them. The editor keeps one 5 MiB file and three backups.
 
 | What | Where | Kept |
 | --- | --- | --- |
-| Adapter, one file per session | `mcp-logs` in the per-user GroundZero folder, `session-<date>-<time>-<process id>.log` | 512 KiB and one `.1` backup per session; the last 8 sessions |
-| Adapter failure record | `mcp-logs/failures.log` in the per-user GroundZero folder | 64 KiB and one `.1` backup, shared by all sessions |
+| Adapter, one file per session | `mcp-logs` in the per-user GroundZero folder, or `.groundzero-logs` in the folder you name with `--folder` or `--workspace`; `session-<date>-<time>-<process id>.log` | 512 KiB and one `.1` backup per session; the last 8 sessions |
+| Adapter failure record | `failures.log` beside the session logs | 64 KiB and one `.1` backup, shared by all sessions of that log folder |
 | Editor diagnostics | the folder *Open Log Folder* opens | 5 MiB and three backups; off until you turn it on |
 
 The per-user GroundZero folder is `~/Library/Application Support/GroundZero` on macOS,
 `%LOCALAPPDATA%\GroundZero` on Windows and `$XDG_DATA_HOME/groundzero` (or
-`~/.local/share/groundzero`) elsewhere. The adapter logs are JSON lines. They record what a
-session did, never what a call carried: no arguments, scene names or file contents. Each tool
-call leaves one `call` record with the request id, the tool, the duration in milliseconds, the
-state (`ok`, `error` or `cancelled`) and the error code. A log that cannot be written turns
-itself off and says why (`doctor` prints where the log is); it never stops a session. Your
+`~/.local/share/groundzero`) elsewhere. A session that names its own folder creates nothing
+there: its logs stay in `.groundzero-logs` inside that folder, a name the worker reserves, and
+`doctor` with the same `--folder` prints that folder and bundles its logs. The adapter logs are
+JSON lines. They record what a session did, never what a call carried: no arguments, scene names
+or file contents. Each tool call leaves one `call` record with the request id, the tool, the
+duration in milliseconds, the state (`ok`, `error` or `cancelled`) and the error code. A log that
+cannot be written turns itself off and says why (`doctor` prints where the log is); it never stops a session. Your
 client keeps its own server log too; see its documentation for where.
 
 ### Start-up messages

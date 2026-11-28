@@ -422,7 +422,7 @@ std::string dumpCurve(const char *name, TDoubleParam *param) {
 }
 
 // Column fxs are named by their column: the parameters they hold differ
-// between the builds (the time remap of tier12 is saved only when it is used)
+// between the builds (the time remap is saved only when it is used)
 std::string fxName(TFx *fx) {
   if (!fx) return "none";
   if (TColumnFx *columnFx = dynamic_cast<TColumnFx *>(fx))

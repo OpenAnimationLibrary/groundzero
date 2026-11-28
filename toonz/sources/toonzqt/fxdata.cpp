@@ -120,7 +120,10 @@ void FxsData::setFxs(const QList<TFxP> &selectedFxs,
 
   QList<int>::const_iterator it;
   for (it = columnIndexes.begin(); it != columnIndexes.end(); it++) {
-    TXshColumn *col    = xsh->getColumn(*it);
+    TXshColumn *col = xsh->getColumn(*it);
+    // An index with no column behind it (an empty slot, or past the last
+    // column) has nothing to copy.
+    if (!col) continue;
     TXshColumn *newCol = col->clone();
     makeSceneFxResourcesAbsolute(newCol->getFx(), scene);
     newCol->getFx()->getAttributes()->setDagNodePos(

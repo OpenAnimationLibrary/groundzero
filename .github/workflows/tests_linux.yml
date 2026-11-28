@@ -152,7 +152,7 @@ jobs:
       if: ${{ !cancelled() && steps.ctest.outcome == 'failure' }}
       run: exit 1
 
-  # Shows that the unmerged tiers do not change the behaviour for existing
+  # Shows that this branch does not change the behaviour for existing
   # content (doc/compat_regression.md): the compat_regression tool is built
   # from edition (base/, with the tool's source and CMake block copied in) and
   # from this branch (new/), each one runs on its own checkout, each one loads
@@ -218,8 +218,8 @@ jobs:
           echo "::error title=Compat::no compat_regression block in toonz/sources/toonzlib/CMakeLists.txt"
           exit 1
         fi
-        # edition has the block since Tier 12 was merged: add it only to an
-        # older tree, or the target is defined twice
+        # edition already has the block: add it only to an older tree, or
+        # the target is defined twice
         if ! grep -q '^# compat_regression: begin$' base/toonz/sources/toonzlib/CMakeLists.txt; then
           printf '\n%s\n' "$block" >> base/toonz/sources/toonzlib/CMakeLists.txt
         fi
@@ -506,7 +506,7 @@ jobs:
         make -j "$(nproc)"
 
     # With the tests, which run below: the first step of running the
-    # application with Qt 6 (master plan D1, roadmap F1)
+    # application with Qt 6
     - name: Build with Qt 6
       run: |
         export CCACHE_DIR=/home/runner/.ccache

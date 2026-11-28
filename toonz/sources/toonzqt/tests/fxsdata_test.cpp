@@ -2,11 +2,13 @@
 // effect from the FX Browser to the FX Schematic. The drag has no xsheet in
 // hand when it starts; a null xsheet must give the same copy of the effects
 // as a real one, without reading the scene of the xsheet. Columns can only be
-// copied from an xsheet: columns selected with a null xsheet copy nothing.
+// copied from an xsheet: columns selected with a null xsheet copy nothing, and
+// a column index with no column behind it in the xsheet is skipped.
 
 #include "fxdata.h"
 
 #include "toonz/txsheet.h"
+#include "toonz/txshlevelcolumn.h"
 #include "tfx.h"
 #include "tfxattributes.h"
 
@@ -105,6 +107,28 @@ void nullXsheetWithColumnsCopiesNothing() {
         "columns selected without an xsheet reported a connected graph");
 }
 
+// A selection may name an index with no column behind it: an empty slot, or one
+// past the last column. It has nothing to copy; the call must not read through
+// the null column, and the columns that do exist are still copied.
+void emptyColumnIndexIsSkipped() {
+  TXsheetP xsh = new TXsheet;
+  xsh->insertColumn(0, new TXshLevelColumn);
+  check(xsh->getColumn(1) == nullptr, "the test needs an index with no column");
+  TFxP fx = makeFx(12.0, 34.0);
+  if (!fx) return;
+
+  FxsData data;
+  data.setFxs(QList<TFxP>{fx}, QList<TFxCommand::Link>(), QList<int>{1, 0, 7},
+              xsh.getPointer());
+  QList<TFxP> fxs;
+  QMap<TFx *, int> zeraryColumnSizes;
+  QList<TXshColumnP> columns;
+  data.getFxs(fxs, zeraryColumnSizes, columns);
+  check(fxs.size() == 1, "the selected effect was not copied");
+  check(columns.size() == 1,
+        "the existing column was not copied, or an empty index added one");
+}
+
 // Cloning the data, as the schematic does when it takes a drop, keeps the
 // effect that the drag started with.
 void cloneKeepsTheEffect() {
@@ -126,6 +150,7 @@ int main(int argc, char **argv) {
   xsheetWithoutScene();
   nullXsheetNothingSelected();
   nullXsheetWithColumnsCopiesNothing();
+  emptyColumnIndexIsSkipped();
   cloneKeepsTheEffect();
 
   if (failures) {

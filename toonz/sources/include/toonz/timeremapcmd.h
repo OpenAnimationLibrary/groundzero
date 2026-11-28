@@ -20,9 +20,8 @@
 class TXsheetHandle;
 
 //=============================================================================
-// Commands of the time remap of the level columns (master plan B7,
-// doc/time_remap.md). Each command is one undo step, whatever the number of
-// columns it changes.
+// Commands of the time remap of the level columns (doc/time_remap.md). Each
+// command is one undo step, whatever the number of columns it changes.
 //=============================================================================
 
 namespace TimeRemapCmd {

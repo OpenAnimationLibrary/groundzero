@@ -3,7 +3,7 @@ import { DiagnosticLog, logDirectory } from "#mcp/diagnostic-log";
 import type { LogFields } from "#mcp/diagnostic-log";
 import { processEnvironment } from "#mcp/locate";
 import type { LaunchEnvironment } from "#mcp/locate";
-import type { AdapterOptions } from "#mcp/options";
+import type { AdapterOptions, WorkspaceOrigin } from "#mcp/options";
 import { baseRedactor } from "#mcp/redact";
 import type { Redactor } from "#mcp/redact";
 import { StderrRelay, relayStderr } from "#mcp/stderr-relay";
@@ -71,11 +71,16 @@ export class Diagnostics {
     private readonly stderr: (text: string) => void = writeStandardError,
   ) {}
 
-  /** Start this process's log in the per-user folder; a log that cannot start is off. */
-  static start(environment: LaunchEnvironment = processEnvironment()): Diagnostics {
+  /** Start this process's log where `logDirectory` puts it for the session's workspace: in the
+   * per-user folder unless the person named the workspace. A log that cannot start is off. */
+  static start(
+    environment: LaunchEnvironment = processEnvironment(),
+    workspace?: WorkspaceOrigin,
+  ): Diagnostics {
     const redactor = baseRedactor(environment);
     try {
-      return new Diagnostics(redactor, DiagnosticLog.open(logDirectory(environment), redactor));
+      const directory = logDirectory(environment, workspace);
+      return new Diagnostics(redactor, DiagnosticLog.open(directory, redactor));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       return new Diagnostics(redactor, DiagnosticLog.off(redactor, reason));
