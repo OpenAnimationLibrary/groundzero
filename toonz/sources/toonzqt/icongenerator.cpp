@@ -1698,16 +1698,20 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
   if (!xl) return QPixmap();
 
   if (TXshChildLevel *cl = xl->getChildLevel()) {
-    std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
-    QPixmap pix;
-    if (::getIcon(id, pix)) return pix;
-
-    // if (onDemand) return pix;
-
+    // One icon for each size, kept by the frame so that it is removed with it
+    const std::string baseId =
+        XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
     TDimension iconSize = TDimension(80, 60);
     if (dim != TDimension(0, 0)) {
       iconSize = dim;
     }
+    const std::string id = responsiveIconKey(baseId, iconSize, 0);
+    retainResponsiveIcon(baseId, id);
+
+    QPixmap pix;
+    if (::getIcon(id, pix)) return pix;
+
+    // if (onDemand) return pix;
 
     // The icon must be calculated - add an IconRenderer task.
     // storeIcon(id, QPixmap());   //It was automatically added by the former
@@ -1883,6 +1887,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
 
     std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
     removeIcon(id);
+    removeResponsiveSizedIcons(id);
 
     getIcon(xl, fid);
   }
@@ -1901,8 +1906,11 @@ void IconGenerator::remove(TXshLevel *xl, const TFrameId &fid,
     if (!onlyFilmStrip) removeIcon(id + "_small");
   } else {
     TXshChildLevel *cl = xl->getChildLevel();
-    if (cl && !onlyFilmStrip)
-      removeIcon(XsheetIconRenderer::getId(cl, fid.getNumber() - 1));
+    if (cl && !onlyFilmStrip) {
+      const std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
+      removeIcon(id);
+      removeResponsiveSizedIcons(id);
+    }
   }
 }
 

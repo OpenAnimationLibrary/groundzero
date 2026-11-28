@@ -1255,18 +1255,30 @@ QImage xsheetRowIcon(IconGenerator *icons, TXsheet *xsheet, int row) {
   return icon.toImage();
 }
 
+// A sub-xsheet whose camera sees 2 x 1.5 inches, and a drawing level for its cells.
+struct SubXsheet {
+  TXshChildLevel *child;
+  TXshSimpleLevel *level;
+};
+
+SubXsheet makeSubXsheet(ToonzScene &scene) {
+  SubXsheet made{
+      scene.createNewLevel(CHILD_XSHLEVEL, L"Icon sub-xsheet")->getChildLevel(),
+      scene.createNewLevel(PLI_XSHLEVEL, L"Sub-xsheet icon drawings")->getSimpleLevel()};
+  require(made.child && made.level, "Cannot create the native sub-xsheet icon levels");
+  TCamera *camera = made.child->getXsheet()->getStageObjectTree()->getCurrentCamera();
+  camera->setRes(TDimension(80, 60));
+  camera->setSize(TDimensionD(2.0, 1.5));
+  return made;
+}
+
 // Frame n of a sub-xsheet shows row n - 1 of its xsheet, not always the first.
 void subXsheetFrameIconCheck(IconGenerator *icons) {
   ToonzScene scene;
-  TXshChildLevel *child =
-      scene.createNewLevel(CHILD_XSHLEVEL, L"Icon sub-xsheet")->getChildLevel();
-  TXshSimpleLevel *level =
-      scene.createNewLevel(PLI_XSHLEVEL, L"Sub-xsheet icon drawings")->getSimpleLevel();
-  require(child && level, "Cannot create the native sub-xsheet icon levels");
+  const SubXsheet sub = makeSubXsheet(scene);
+  TXshChildLevel *child = sub.child;
+  TXshSimpleLevel *level = sub.level;
   TXsheet *inner = child->getXsheet();
-  TCamera *camera = inner->getStageObjectTree()->getCurrentCamera();
-  camera->setRes(TDimension(80, 60));
-  camera->setSize(TDimensionD(2.0, 1.5));
   level->setFrame(TFrameId(1), snapshotDrawing(level->getPalette(), 3));
   TVectorImageP second = snapshotDrawing(level->getPalette(), 3);
   addViewStrokes(second.getPointer(), 4);
@@ -1290,6 +1302,43 @@ void subXsheetFrameIconCheck(IconGenerator *icons) {
   waitUntil([&]() { return icons->lifecycleTestTasks().empty(); },
             "Native sub-xsheet icon tasks did not finish");
   std::cout << "icon-snapshot-native: sub-xsheet frame icons show their row PASS" << std::endl;
+}
+
+// Frame 1 of a sub-xsheet at a size, as the generator gives it once the worker is done.
+QImage sizedSubXsheetIcon(IconGenerator *icons, TXshChildLevel *child, const TDimension &size) {
+  QPixmap icon;
+  waitUntil(
+      [&]() {
+        icon = icons->getSizedIcon(child, TFrameId(1), "", size);
+        return !icon.isNull();
+      },
+      "Native sized sub-xsheet icon did not finish");
+  return icon.toImage();
+}
+
+// Each size asked of a sub-xsheet frame is its own icon: the first size asked does not win.
+void subXsheetSizedIconCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  const SubXsheet sub = makeSubXsheet(scene);
+  sub.level->setFrame(TFrameId(1), snapshotDrawing(sub.level->getPalette(), 3));
+  require(sub.child->getXsheet()->setCell(0, 0, TXshCell(sub.level, TFrameId(1))),
+          "Cannot expose the native sized sub-xsheet icon drawing");
+
+  const TDimension small(60, 45), large(100, 75);
+  require(sizedSubXsheetIcon(icons, sub.child, small).size() == QSize(60, 45),
+          "The small icon of a sub-xsheet frame is not of the size asked");
+  require(sizedSubXsheetIcon(icons, sub.child, large).size() == QSize(100, 75),
+          "The large icon of a sub-xsheet frame got the icon of the size asked first");
+  require(sizedSubXsheetIcon(icons, sub.child, small).size() == QSize(60, 45),
+          "Asking for the large icon of a sub-xsheet frame replaced its small icon");
+
+  icons->remove(sub.child, TFrameId(1));
+  require(icons->getSizedIcon(sub.child, TFrameId(1), "", small).isNull(),
+          "Removing a sub-xsheet frame's icon kept the icon of one of its sizes");
+  icons->remove(sub.child, TFrameId(1));
+  waitUntil([&]() { return icons->lifecycleTestTasks().empty(); },
+            "Native sized sub-xsheet icon tasks did not finish");
+  std::cout << "icon-snapshot-native: sub-xsheet icons of two sizes PASS" << std::endl;
 }
 
 bool sameExtent(const Stage::OnionSkinExtent &a, const Stage::OnionSkinExtent &b) {
@@ -1503,6 +1552,7 @@ void runIconSnapshotNativeChecks(IconGenerator *icons) {
   sceneRenderKeepsGlobalSettingsCheck(icons);
   sceneIconFillCheck(icons);
   subXsheetFrameIconCheck(icons);
+  subXsheetSizedIconCheck(icons);
   visitorKeepsOnionSkinExtentCheck(icons);
   for (const DrawingKind *kind : {&vectorKind, &meshKind})
     invalidateSharedCopyCheck(icons, *kind);
