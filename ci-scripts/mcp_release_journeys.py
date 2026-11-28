@@ -351,13 +351,18 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         parser.error(f"--journey takes {', '.join(known)}")
     for name in ("archive", "media_tools", "adapter_source"):
         setattr(arguments, name, getattr(arguments, name).resolve(strict=True))
+    resolve_fixtures(parser, arguments)
+    return arguments
+
+
+def resolve_fixtures(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> None:
+    """Default --fixtures to the folder of --fake-rhubarb; the cases phase cannot run without it."""
     if arguments.fixtures is None and arguments.fake_rhubarb is not None:
         arguments.fixtures = arguments.fake_rhubarb.parent
     if "cases" in arguments.only and arguments.fixtures is None:
         parser.error("the cases need --fixtures (the build's mcp-fixtures folder)")
     if arguments.fixtures is not None:
         arguments.fixtures = arguments.fixtures.resolve(strict=True)
-    return arguments
 
 
 def main(argv: list[str] | None = None) -> int:
