@@ -361,9 +361,9 @@ QJsonObject outputSettingsSchema() {
                        {"step", integerSchema(1, 1000000)},
                        {"shrink", integerSchema(1, 64)},
                        {"bpp", QJsonObject{{"type", "integer"},
-                                           {"enum", QJsonArray{32, 64}},
+                                           {"enum", QJsonArray{32, 64, 128}},
                                            {"minimum", 32},
-                                           {"maximum", 64}}},
+                                           {"maximum", 128}}},
                        {"aspect_export", aspect}},
                       {});
 }

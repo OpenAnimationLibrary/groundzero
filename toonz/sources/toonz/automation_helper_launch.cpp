@@ -200,6 +200,14 @@ bool testUnsandboxed(const HelperPolicy& policy) {
           .split(',', Qt::SkipEmptyParts);
   return kinds.contains(policy.kind);
 }
+
+// Tests only: a configured program inherits nothing, so the mode the encoder
+// fixture reads (no-read: never drain the pipe) is handed to it by name.
+void passTestEncoderMode(QProcessEnvironment& environment) {
+  constexpr const char* Name = "GROUNDZERO_TEST_ENCODER_MODE";
+  if (qEnvironmentVariableIsSet(Name))
+    environment.insert(Name, qEnvironmentVariable(Name));
+}
 #endif
 
 QProcessEnvironment helperEnvironment(const HelperLaunch& launch) {
@@ -240,6 +248,9 @@ const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
   QProcessEnvironment environment =
       policy.configuredProgram ? programEnvironment(launch.stagingDirectory)
                                : helperEnvironment(launch);
+#ifdef BUILD_UI_PORT_TESTS
+  if (policy.configuredProgram) passTestEncoderMode(environment);
+#endif
   if (!plan.profile.isEmpty()) {
     environment.insert(SandboxProfileVariable, plan.profile);
     // A contained helper cannot write the system temporary folder.

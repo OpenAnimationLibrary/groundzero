@@ -79,8 +79,8 @@ def explicit_settings_make_two_shots_identical(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def output_blocks_change_only_when_named(case: NativeAcceptance) -> None:
-    """Setting the preview block leaves the output block alone; 128 bpp is not settable and
-    an empty request is refused (SCN-09 F2, F4)."""
+    """Setting the preview block leaves the output block alone; 128 bpp (float output) is
+    settable and survives a reopen; an empty request is refused (SCN-09 F2, F4)."""
     document = case.create("Blocks")
     before = properties(case, document)["output"]
     result = case.mutate(
@@ -97,10 +97,10 @@ def output_blocks_change_only_when_named(case: NativeAcceptance) -> None:
     revision = case.revisions[document]
     case.mutate("scene.output.set", document, apply_to=["preview"], settings={"shrink": 2})
     case.assertEqual(case.revisions[document], revision)
-    case.schema_failure(
-        "scene.output.set",
-        case.write_params(document, {"apply_to": ["output"], "settings": {"bpp": 128}}),
-    )
+    preview_bpp = properties(case, document)["preview"]["bpp"]
+    result = case.mutate("scene.output.set", document, apply_to=["output"], settings={"bpp": 128})
+    case.assertEqual(result["output"]["bpp"], 128)
+    case.assertEqual(result["preview"]["bpp"], preview_bpp)
     error = case.handler_failure(
         "scene.output.set",
         case.write_params(document, {"apply_to": ["output"], "sync_color_settings": True}),
@@ -265,10 +265,11 @@ def a_stored_color_depth_never_reaches_a_render(case: NativeAcceptance) -> None:
         [result[block]["worker_render_applies"] for block in ("output", "preview")], [False] * 2
     )
     case.assertEqual(case.preview(document), before)
-    case.schema_failure(
-        "scene.output.set",
-        case.write_params(document, {"apply_to": ["output"], "settings": {"bpp": 128}}),
+    result = case.mutate("scene.output.set", document, apply_to=["output"], settings={"bpp": 128})
+    case.assertEqual(
+        (result["output"]["bpp"], result["output"]["worker_render_applies"]), (128, False)
     )
+    case.assertEqual(case.preview(document), before)
     case.schema_failure(
         "scene.output.set",
         case.write_params(document, {"apply_to": ["output"], "settings": {"linear_color": True}}),

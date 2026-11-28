@@ -246,6 +246,32 @@ void startConfiguresTheProcess() {
                      home + "\n",
           "A configured program's environment or directory is not R-PROG-8's");
 }
+
+#ifdef BUILD_UI_PORT_TESTS
+// Test builds hand the encoder fixture's mode to a configured program and
+// nothing else of the worker's environment: the fixture never enters its
+// no-read mode otherwise and the pipe-full cancel case cannot run.
+void startPassesTheEncoderModeToAConfiguredProgram() {
+  qputenv("GROUNDZERO_TEST_ENCODER_MODE", "no-read");
+  qputenv("GROUNDZERO_HELPER_TEST_MARKER", "inherited");
+  const QString script =
+      "printf '%s|%s' \"${GROUNDZERO_TEST_ENCODER_MODE-unset}\" "
+      "\"${GROUNDZERO_HELPER_TEST_MARKER-unset}\"";
+  QTemporaryDir staging;
+  require(staging.isValid(), "No staging directory for the launch test");
+  HelperLaunch program;
+  program.kind             = HelperKinds::ProgramFfmpeg;
+  program.stagingDirectory = QDir(staging.path()).canonicalPath();
+  const QByteArray passed  = shellOutput(program, script);
+  qunsetenv("GROUNDZERO_TEST_ENCODER_MODE");
+  const QByteArray unset = shellOutput(program, script);
+  qunsetenv("GROUNDZERO_HELPER_TEST_MARKER");
+  require(passed == "no-read|unset",
+          "A configured program did not get the encoder mode alone");
+  require(unset == "unset|unset",
+          "A configured program got an encoder mode nobody set");
+}
+#endif
 #endif
 
 }  // namespace
@@ -260,6 +286,10 @@ void runAutomationHelperLaunchTests() {
        nativeStartsOutsideThePolicyAreRefused},
 #ifndef _WIN32
       {"start configures the process", startConfiguresTheProcess},
+#ifdef BUILD_UI_PORT_TESTS
+      {"start passes the encoder mode to a configured program",
+       startPassesTheEncoderModeToAConfiguredProgram},
+#endif
 #endif
   };
   for (const auto& test : cases) {

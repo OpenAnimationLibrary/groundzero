@@ -240,8 +240,9 @@ void TSceneProperties::setCastCollections(const QList<CastCollection> &collectio
 
 namespace {
 
-// Writes values at full precision while alive: guides are stage units and
-// ratios are fractions, which six significant digits change on reload.
+// Writes values at full precision while alive: guides are stage units, ratios
+// are fractions and frame rates may be 24000/1001, which six significant
+// digits change on reload.
 class FullPrecision {
 public:
   explicit FullPrecision(TOStream& os)
@@ -312,7 +313,10 @@ void TSceneProperties::saveData(TOStream &os) const {
     os.child("step") << step;
     os.child("shrink") << rs.m_shrinkX;
     os.child("applyShrinkToViewer") << (rs.m_applyShrinkToViewer ? 1 : 0);
-    os.child("fps") << out.getFrameRate();
+    {
+      FullPrecision precision(os);
+      os.child("fps") << out.getFrameRate();
+    }
     os.child("path") << outPath;
     os.child("bpp") << rs.m_bpp;
     if (rs.m_linearColorSpace) {

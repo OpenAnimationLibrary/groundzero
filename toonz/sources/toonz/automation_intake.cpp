@@ -4,6 +4,7 @@
 #include "automation_cells.h"
 #include "automation_drawing.h"
 #include "automation_files.h"
+#include "automation_fx_journal.h"
 #include "automation_helper_launch.h"
 #include "automation_intake_snapshot.h"
 #include "automation_jobs.h"
@@ -1854,7 +1855,13 @@ void IntakeJob::apply() {
     } guard{context, marked};
     outcome = applyImport(*context, document, plan, loaded,
                           [&changed]() { changed = true; });
-    if (changed) ++document.revision;
+    if (changed) {
+      ++document.revision;
+      // No dispatcher completes this write, so the FX graph journal would
+      // never see the columns and effects the import added.
+      recordFxGraphStep(*context, document.id, "intake.import", {}, true,
+                        nullptr);
+    }
     outcome.insert("document_id", document.id);
     outcome.insert("revision", document.revisionText());
     finish(State::Completed);

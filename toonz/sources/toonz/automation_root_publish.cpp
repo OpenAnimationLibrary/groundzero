@@ -916,6 +916,9 @@ QJsonValue DeferredPublication::finish() {
     if (m_failure) std::rethrow_exception(m_failure);
     stored = m_plan.publication->commit(m_context);
   } catch (Error& error) {
+    // A failed publication removes its staging container as it is released;
+    // the failure is described only after, so it never reports one left.
+    m_plan.publication.reset();
     if (m_plan.describeFailure) m_plan.describeFailure(error);
     throw;
   }

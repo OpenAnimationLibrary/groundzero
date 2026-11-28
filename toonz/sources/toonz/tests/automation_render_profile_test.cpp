@@ -462,7 +462,8 @@ void rasterFacts() {
   const std::vector<TiffTag> tags{
       {256, 4, 1, 3}, {257, 4, 1, 2}, {258, 3, 4, 0xffffffff}, {259, 3, 1, 1},
       {262, 3, 1, 2}, {277, 3, 1, 4},  {284, 3, 1, 1},          {338, 3, 1, 1},
-      {273, 4, 1, 0}, {279, 4, 1, 48}};
+      {273, 4, 1, 0}, {282, 5, 1, 0},  {283, 5, 1, 0},          {305, 2, 4, 0},
+      {279, 4, 1, 48}};
   std::vector<TiffTag> placed = tags;
   const quint32 pixels = 8 + 2 + 12 * quint32(tags.size()) + 4 + 8;
   placed.back().value  = 48;
@@ -470,7 +471,17 @@ void rasterFacts() {
   const RasterFacts facts = readTiffFacts(tiff(placed, 48));
   require(facts.width == 3 && facts.height == 2 && facts.bitsPerSample == 16 &&
               facts.samplesPerPixel == 4 && facts.alpha == "premultiplied",
-          "A 16-bit RGBA TIFF directory was misread");
+          "A 16-bit RGBA TIFF directory was misread; the writer's RATIONAL "
+          "resolution and ASCII software tags must be skipped");
+  refused = false;
+  try {
+    std::vector<TiffTag> rationalWidth = placed;
+    rationalWidth[0].type              = 5;
+    readTiffFacts(tiff(rationalWidth, 48));
+  } catch (const Error& error) {
+    refused = error.code == "invalid_artifact";
+  }
+  require(refused, "A TIFF whose width is not a SHORT or LONG was accepted");
   refused = false;
   try {
     std::vector<TiffTag> unspecified = placed;
