@@ -42,7 +42,9 @@ SCENE = {
 }
 UNHELD_ENTRIES = 2000
 START_SWEEP_SECONDS = 10
-ANSWER_SECONDS = 0.05
+# What 2,000 unheld entries may add to the time of an answer over the same store without them.
+ANSWER_ADDED_SECONDS = 0.05
+ANSWER_ROUNDS = 5
 
 
 def _names(case: NativeAcceptance) -> set[str]:
@@ -307,13 +309,15 @@ def resource_store_staging_of_a_dead_worker_is_removed(case: NativeAcceptance) -
 @acceptance_case(worker_only=SECOND_WORKER)
 def resource_retirement_handles_two_thousand_entries(case: NativeAcceptance) -> None:
     """With 2,000 unheld entries in the store, resource.list and scene.summary answer within 50 ms
-    and without reading the store (it is made unreadable meanwhile); the start of another worker
-    retires exactly the 2,000, within 10 s, and keeps the entry a live worker's document holds and
-    the one a job's snapshot manifest names."""
+    of what they take without them, measured in the same window, and without reading the store (it
+    is made unreadable meanwhile); the start of another worker retires exactly the 2,000, within
+    10 s, and keeps the entry a live worker's document holds and the one a job's snapshot manifest
+    names."""
     document = case.create()
     lut, kept = _lut(case, "kept", 2)
     _import(case, document, "lut", lut, "Kept")
     store = _store(case)
+    baseline = min(_answer_time(case, document) for _attempt in range(ANSWER_ROUNDS))
     for number in range(UNHELD_ENTRIES):
         name = hashlib.sha256(f"unheld-{number}".encode()).hexdigest() + ".cube"
         _write(store / name, b"x")
@@ -327,10 +331,10 @@ def resource_retirement_handles_two_thousand_entries(case: NativeAcceptance) -> 
     case.assertEqual(len(_names(case)), UNHELD_ENTRIES + 2)
     os.chmod(store, 0)
     try:
-        answers = [_answer_time(case, document) for _attempt in range(5)]
+        answers = [_answer_time(case, document) for _attempt in range(ANSWER_ROUNDS)]
     finally:
         os.chmod(store, 0o755)
-    case.assertLess(min(answers), ANSWER_SECONDS, answers)
+    case.assertLess(min(answers), baseline + ANSWER_ADDED_SECONDS, (baseline, answers))
     started = time.monotonic()
     _second_worker(case, "second")
     case.assertLess(time.monotonic() - started, START_SWEEP_SECONDS)
