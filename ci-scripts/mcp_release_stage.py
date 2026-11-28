@@ -40,8 +40,9 @@ def as_person(home: Path) -> Generator[None]:
         home: The temporary home folder.
     """
     saved = dict(os.environ)
+    person = environment(home)
     os.environ.clear()
-    os.environ.update(environment(home))
+    os.environ.update(person)
     try:
         yield
     finally:

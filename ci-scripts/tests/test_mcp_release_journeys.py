@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import copy
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_install_cases as install
@@ -333,6 +335,46 @@ class LogReaderTest(unittest.TestCase):
             ],
             "failed",
         )
+
+
+class PersonEnvironmentTest(unittest.TestCase):
+    """The run is made as a person: the machine's environment, their own home, no overrides."""
+
+    def test_the_person_keeps_the_machines_path_and_loses_the_loader_overrides(self) -> None:
+        machine = {"PATH": "/usr/bin:/bin", "DYLD_LIBRARY_PATH": "/build", "QT_QPA_PLATFORM": "x"}
+        with mock.patch.dict(os.environ, machine, clear=True):
+            with stage.as_person(Path("/person")):
+                self.assertEqual(os.environ["PATH"], "/usr/bin:/bin")
+                self.assertEqual(os.environ["HOME"], str(Path("/person")))
+                self.assertNotIn("DYLD_LIBRARY_PATH", os.environ)
+                self.assertNotIn("QT_QPA_PLATFORM", os.environ)
+            self.assertEqual(dict(os.environ), machine)
+
+    @unittest.skipUnless(runner.SDK_SUPPORTED, "the SDK client mode needs a POSIX host")
+    def test_the_client_runs_with_the_installed_node_first_when_the_path_is_unset(self) -> None:
+        node = Path("/installed/node/bin/node")
+        seen: list[str] = []
+
+        def record(*_: Any) -> dict[str, Any]:
+            seen.append(os.environ["PATH"])
+            return {}
+
+        context = {
+            "media_tools": Path("/media"),
+            "executable": Path("/installed/OpenToonz"),
+            "node": node,
+            "adapter": Path("/adapter"),
+        }
+        bin_folder = str(node.parent)
+        for machine, expected in (
+            ({}, bin_folder),
+            ({"PATH": "/bin"}, os.pathsep.join([bin_folder, "/bin"])),
+        ):
+            with mock.patch.dict(os.environ, machine, clear=True):
+                with mock.patch.object(runner, "run_mode_cases", record):
+                    runner.run_cases(["test_a"], context, Path("/out"), 1)
+                self.assertEqual(dict(os.environ), machine)
+            self.assertEqual(seen[-1], expected)
 
 
 class StageAdapterTest(unittest.TestCase):

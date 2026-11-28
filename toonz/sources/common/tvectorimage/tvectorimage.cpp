@@ -339,7 +339,20 @@ static void deleteSubRegionWithStroke(TRegion *region, TStroke *s) {
 //-----------------------------------------------------------------------------
 
 TStroke *TVectorImage::removeStroke(int index, bool doComputeRegions) {
-  return m_imp->removeStroke(index, doComputeRegions);
+  TStroke *removed = m_imp->removeStroke(index, doComputeRegions);
+
+  // The only stroke of a group removed between two runs of ungrouped strokes
+  // leaves the runs side by side with a ghost group each, where the loader
+  // would give them one: the strokes of two groups make no region together, so
+  // the drawing differs from its saved copy until it is loaded again. Imp's
+  // own callers remove a stroke only to put one back in the same place with the
+  // group they kept, so they do not regroup.
+  std::vector<int> changedStrokes;
+  m_imp->regroupGhosts(changedStrokes);
+  if (!changedStrokes.empty())
+    m_imp->notifyChangedStrokes(changedStrokes, std::vector<TStroke *>(),
+                                false);
+  return removed;
 }
 
 TStroke *TVectorImage::Imp::removeStroke(int index, bool doComputeRegions) {

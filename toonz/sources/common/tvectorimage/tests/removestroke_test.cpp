@@ -3,7 +3,9 @@
 // it and the edges it owns (W8-46). The slot used to leak, a leak the
 // allocation tracker finds when this test links the leak sanitizer (Linux
 // builds); on every platform the test checks that the stroke the caller
-// received is whole and that the drawing is intact.
+// received is whole and that the drawing is intact. The only stroke of a group
+// removed between two runs of ungrouped strokes leaves one run, as the loader
+// would give it.
 
 #include "tregion.h"
 #include "tstroke.h"
@@ -35,6 +37,21 @@ TStroke* square(double x, double y, double size) {
   result->setSelfLoop(true);
   result->setStyle(1);
   return result;
+}
+
+TStroke* line(double x0, double y0, double x1, double y1) {
+  auto* result = new TStroke(std::vector<TThickPoint>{
+      {x0, y0, 1}, {(x0 + x1) / 2, (y0 + y1) / 2, 1}, {x1, y1, 1}});
+  result->setStyle(1);
+  return result;
+}
+
+// Open strokes side by side, ten apart: they make no region.
+TVectorImageP strokes(int count) {
+  TVectorImageP image = new TVectorImage();
+  for (int index = 0; index < count; ++index)
+    image->addStroke(line(index * 10, 0, index * 10 + 4, 0));
+  return image;
 }
 
 // Two overlapping squares make regions, so the clone's strokes own edges.
@@ -99,6 +116,77 @@ void keptStrokesAreTheCallers() {
   }
 }
 
+// The loader gives ungrouped strokes that lie side by side one group. The only
+// stroke of a group removed between two runs of ungrouped strokes left the runs
+// side by side with a group each until the drawing was saved and loaded;
+// removeStroke gives them one at once, as the load does.
+void removingTheOnlyStrokeOfAGroupJoinsTheRunsAroundIt() {
+  for (bool recompute : {true, false}) {
+    TVectorImageP image = strokes(6);
+    image->group(2, 1);
+    require(!image->sameGroup(1, 3),
+            "the runs on both sides of a group share a group");
+    std::unique_ptr<TStroke> removed(image->removeStroke(2, recompute));
+    require(removed != nullptr, "the stroke was not handed back");
+    require(image->getStrokeCount() == 5, "the stroke was not removed");
+    for (int index = 1; index < 5; ++index)
+      require(image->sameGroup(0, index) && !image->isStrokeGrouped(index),
+              "the runs a removed group lay between are not one run");
+  }
+}
+
+// A group that keeps a stroke still lies between its runs, and a stroke taken
+// from a run leaves the run as it was: nothing is joined that a group parts.
+void removingAStrokeKeepsTheGroupsThatPartTheRuns() {
+  TVectorImageP kept = strokes(6);
+  kept->group(2, 2);
+  std::unique_ptr<TStroke> fromGroup(kept->removeStroke(2));
+  require(kept->getStrokeCount() == 5 && kept->getGroupDepth(2) == 1,
+          "the group lost more than the stroke removed");
+  require(!kept->sameGroup(1, 2) && !kept->sameGroup(2, 3) &&
+              !kept->sameGroup(1, 3),
+          "a group with a stroke left no longer parts the runs");
+
+  TVectorImageP thinned = strokes(6);
+  thinned->group(2, 1);
+  std::unique_ptr<TStroke> fromRun(thinned->removeStroke(0));
+  require(thinned->getStrokeCount() == 5 && thinned->getGroupDepth(1) == 1,
+          "removing a stroke of a run changed the group between the runs");
+  require(!thinned->sameGroup(0, 1) && !thinned->sameGroup(1, 2) &&
+              !thinned->sameGroup(0, 2) && thinned->sameGroup(2, 4),
+          "removing a stroke of a run joined the runs to the group");
+}
+
+// Strokes of two groups make no region together, so a line in the run after a
+// group cut no square in the run before it while the group lay between them.
+// Once the group is removed they are one run, as after a save and a load, and
+// the line cuts the square as it does in a drawing that never had the group.
+void removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions() {
+  TVectorImageP never = new TVectorImage();
+  never->addStroke(square(0, 0, 100));
+  never->addStroke(line(-20, 50, 120, 50));
+  never->findRegions();
+  const int cut = never->getRegionCount();
+  require(cut == 2, "the line must cut the square in two");
+
+  for (bool recompute : {true, false}) {
+    TVectorImageP image = new TVectorImage();
+    image->addStroke(square(0, 0, 100));
+    image->addStroke(line(10, 200, 90, 200));
+    image->addStroke(line(-20, 50, 120, 50));
+    image->group(1, 1);
+    image->findRegions();
+    require(image->getRegionCount() == 1,
+            "a line in another group cut the square");
+    std::unique_ptr<TStroke> removed(image->removeStroke(1, recompute));
+    image->findRegions();
+    require(image->getStrokeCount() == 2 && image->sameGroup(0, 1),
+            "the strokes left by the removed group are not one run");
+    require(image->getRegionCount() == cut,
+            "the run after a removed group does not cut the run before it");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -106,12 +194,16 @@ int main() {
     removedStrokeIsTheCallers();
     clonedStrokesFreeTheirEdges();
     keptStrokesAreTheCallers();
+    removingTheOnlyStrokeOfAGroupJoinsTheRunsAroundIt();
+    removingAStrokeKeepsTheGroupsThatPartTheRuns();
+    removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions();
   } catch (const std::exception& error) {
     std::cerr << "vectorimage-removestroke-test: " << error.what() << std::endl;
     return 1;
   }
   std::cout << "vectorimage-removestroke-test: removed strokes belong to the "
-               "caller, their slots are freed PASS"
+               "caller, their slots are freed, a removed group joins its "
+               "runs PASS"
             << std::endl;
   return 0;
 }
