@@ -6,15 +6,22 @@
 // received is whole and that the drawing is intact. The only stroke of a group
 // removed between two runs of ungrouped strokes leaves one run, as the loader
 // would give it, and the stroke put back, as an undo does, parts the runs
-// again. eraseStyleIds frees the strokes it erases.
+// again. eraseStyleIds frees the strokes it erases. A drawing whose group is
+// not one run of strokes, which the public calls can make, is regrouped without
+// looping.
 
 #include "tregion.h"
 #include "tstroke.h"
 #include "tvectorimage.h"
 
+#include <chrono>
+#include <condition_variable>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -407,10 +414,80 @@ void aGroupPutBackKeepsTheRunsFromMakingRegionsTogether() {
   }
 }
 
+// The public calls can leave the strokes of a group in two runs: a stroke put
+// back far from its group, or a subgroup made inside a group between its own
+// strokes. Regrouping the ghost runs of such a drawing never got past the
+// second run of the group, which it had seen already. The group stays as it is
+// and the ghost runs around it are the loader's.
+void aGroupInTwoRunsDoesNotStopTheRegrouping() {
+  TVectorImageP image = strokes(6);
+  image->group(1, 2);
+  const KeptStroke kept = keep(image, 1);
+
+  image->insertStrokeAt(cloneVIStroke(kept.get()), 5);
+
+  require(image->getStrokeCount() == 7 && image->getGroupDepth(5) == 1 &&
+              image->sameGroup(1, 2) && image->sameGroup(1, 5),
+          "the group stroke put back far from its group changed groups");
+  require(image->sameGroup(3, 4) && !image->sameGroup(3, 6) &&
+              !image->sameGroup(0, 3) && !image->sameGroup(0, 6),
+          "the runs on both sides of the stray group stroke share a group");
+}
+
+void aGroupSplitByASubgroupDoesNotStopTheRegrouping() {
+  TVectorImageP image = strokes(7);
+  image->group(1, 5);
+  image->group(2, 2, 1);
+  require(image->getGroupDepth(1) == 1 && image->getGroupDepth(2) == 2 &&
+              image->getGroupDepth(4) == 1,
+          "the subgroup was not made inside the group");
+
+  std::unique_ptr<TStroke> removed(image->removeStroke(3));
+
+  require(image->getStrokeCount() == 6 && image->getGroupDepth(1) == 1 &&
+              image->getGroupDepth(2) == 2 && image->getGroupDepth(3) == 1 &&
+              image->sameGroup(1, 4),
+          "the group split by a subgroup changed groups");
+  require(!image->sameGroup(0, 5),
+          "the runs before and after a group share a group");
+}
+
 struct Case {
   const char* name;
   void (*run)();
 };
+
+// A case that loops forever ends the run with its name after the limit, where
+// it would hang the run until the test runner gave up.
+void runWithinLimit(const Case& test) {
+  std::mutex mutex;
+  std::condition_variable changed;
+  bool finished = false;
+  std::thread watchdog([&] {
+    std::unique_lock<std::mutex> lock(mutex);
+    if (!changed.wait_for(lock, std::chrono::seconds(20),
+                          [&] { return finished; })) {
+      std::cerr << "vectorimage-removestroke-test: " << test.name
+                << ": did not finish in 20 seconds" << std::endl;
+      std::_Exit(1);
+    }
+  });
+  const auto finish = [&] {
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      finished = true;
+    }
+    changed.notify_one();
+    watchdog.join();
+  };
+  try {
+    test.run();
+  } catch (...) {
+    finish();
+    throw;
+  }
+  finish();
+}
 
 }  // namespace
 
@@ -439,11 +516,15 @@ int main() {
        puttingBackAStrokeOfARunKeepsTheRun},
       {"a group put back keeps the runs from making regions together",
        aGroupPutBackKeepsTheRunsFromMakingRegionsTogether},
+      {"a group in two runs does not stop the regrouping",
+       aGroupInTwoRunsDoesNotStopTheRegrouping},
+      {"a group split by a subgroup does not stop the regrouping",
+       aGroupSplitByASubgroupDoesNotStopTheRegrouping},
   };
   int failed = 0;
   for (const Case& test : cases) {
     try {
-      test.run();
+      runWithinLimit(test);
     } catch (const std::exception& error) {
       std::cerr << "vectorimage-removestroke-test: " << test.name << ": "
                 << error.what() << std::endl;
