@@ -225,8 +225,10 @@ def removed_style_is_not_attachable_to_vector_writes(test: NativeAcceptance) -> 
         error = test.handler_failure(method, params, "unsupported_style")
         test.assertEqual(error["details"]["reason"], "not_paged", (method, error))
         test.assertEqual(error["details"]["style_id"], green, (method, error))
-    added = test.mutate("vector.edit", document, **target, edits=[_square(0, blue)])
-    test.assertTrue(added["changed"], "a paged style is refused")
+    apart = [{"x": x, "y": 40, "thickness": 0.6} for x in (-5, 0, 5)]
+    stroke = {"action": "add", "style_id": blue, "closed": False, "points": apart}
+    added = test.mutate("vector.edit", document, **target, edits=[stroke])
+    test.assertTrue(added["changed"], "a paged style was refused")
 
 
 @acceptance_case

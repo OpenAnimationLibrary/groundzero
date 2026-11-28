@@ -3,7 +3,8 @@
 The cases start the worker, directly or behind the adapter, with a private home folder and
 secrets in its environment, put more of them in scene names, file names and scene content, and
 then read every log the session left: the worker's standard error, which behind the adapter is
-what the adapter relayed, and the adapter's own session logs in the private per-user folder.
+what the adapter relayed, and the adapter's own logs: in the private per-user folder for a
+session in the default workspace, in the workspace's `.groundzero-logs` for a named one.
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ FAILURE_LOG_BYTES = 64 * 1024
 RELAY_BYTES = 1024 * 1024
 REFUSALS = 3000
 LOG_PATTERNS = ("*.log", "*.log.1")
+WORKSPACE_LOGS = ".groundzero-logs"
 
 
 def _private_home(case: NativeAcceptance) -> Path:
@@ -67,12 +69,24 @@ def _start_private_session(case: NativeAcceptance, home: Path) -> None:
         _fault_worker(case, "diagnostics")
 
 
+def _log_files(case: NativeAcceptance, home: Path, *patterns: str) -> list[Path]:
+    """The adapter's log files matching `patterns`, wherever the session kept them.
+
+    A session in the default workspace keeps them in the private per-user folder; one whose
+    workspace was named keeps them in that workspace's `.groundzero-logs`.
+    """
+    found: list[Path] = []
+    for folder in (home, case.workspace / WORKSPACE_LOGS):
+        for pattern in patterns:
+            found += sorted(folder.rglob(pattern))
+    return found
+
+
 def _logs(case: NativeAcceptance, home: Path) -> dict[str, bytes]:
     """Every log the session left: the worker's standard error and the adapter's logs."""
     found = {"the worker's standard error": case.worker.log_path.read_bytes()}
-    for pattern in LOG_PATTERNS:
-        for log in sorted(home.rglob(pattern)):
-            found[str(log.relative_to(home))] = log.read_bytes()
+    for log in _log_files(case, home, *LOG_PATTERNS):
+        found[str(log.relative_to(case.directory))] = log.read_bytes()
     return found
 
 
@@ -120,8 +134,9 @@ def adapter_logs_are_bounded_and_say_what_happened(case: NativeAcceptance) -> No
     document = case.create(f"Scene {SCENE_PLANT}")
     case.worker.call("scene.discard", case.write_params(document, {}))
     case.worker.close()
-    sessions = sorted(home.rglob("session-*.log*"))
-    case.assertTrue(sessions, "the adapter wrote no session log in the private per-user folder")
+    in_workspace = sorted((case.workspace / WORKSPACE_LOGS).glob("session-*.log*"))
+    case.assertTrue(in_workspace, "the adapter wrote no session log in the session's workspace")
+    sessions = _log_files(case, home, "session-*.log*")
     case.assertLessEqual(len({log.name.removesuffix(".1") for log in sessions}), SESSION_LOGS_KEPT)
     for log in sessions:
         case.assertLessEqual(log.stat().st_size, SESSION_LOG_BYTES, log.name)
@@ -133,17 +148,17 @@ def adapter_logs_are_bounded_and_say_what_happened(case: NativeAcceptance) -> No
     ]
     for expected in ("session.start", "worker.launch", "worker.closed", "worker.exit"):
         case.assertIn(expected, events)
-    for failure in home.rglob("failures.log*"):
+    for failure in _log_files(case, home, "failures.log*"):
         case.assertLessEqual(failure.stat().st_size, FAILURE_LOG_BYTES, failure.name)
 
 
 CALL_FIELDS = {"t", "level", "event", "request_id", "tool", "duration_ms", "state", "error"}
 
 
-def _call_records(home: Path) -> list[dict[str, Any]]:
+def _call_records(case: NativeAcceptance, home: Path) -> list[dict[str, Any]]:
     """The call records of the session log, in the order they were written."""
     calls = []
-    for log in sorted(home.rglob("session-*.log*")):
+    for log in _log_files(case, home, "session-*.log*"):
         for line in log.read_text(encoding="utf-8").splitlines():
             record = json.loads(line)
             if record["event"] == "call":
@@ -167,7 +182,7 @@ def adapter_log_records_each_call_by_request_without_what_it_carried(
     case.worker.call("scene.open", {"path": planted})
     case.worker.call("no.such.tool", {"value": planted})
     case.worker.close()
-    calls = _call_records(home)
+    calls = _call_records(case, home)
     for record in calls:
         case.assertEqual(set(record), CALL_FIELDS, record)
         case.assertIn(record["state"], {"ok", "error", "cancelled"}, record)

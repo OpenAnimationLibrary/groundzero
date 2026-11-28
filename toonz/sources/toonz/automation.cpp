@@ -1088,7 +1088,11 @@ int domainTestResult(Context& context) {
       {"AutomationFxAdmissionTests", [] { runAutomationFxAdmissionTests(); }},
       {"AutomationFxRegistryTests", [] { runAutomationFxRegistryTests(); }},
       {"AutomationFxTitleKindsTests", [] { runAutomationFxTitleKindsTests(); }},
-      {"AutomationFxTests", [&context] { runAutomationFxTests(context); }},
+      // Early: its probe opens three documents against the context's limit of
+      // 32, and the runner keeps every passing test's documents.
+      {"AutomationDomainRunnerTests",
+       [&context] { runnerClosesWhatAFailedTestLeft(context); }},
+      {"AutomationFxTests",[&context] { runAutomationFxTests(context); }},
       {"AutomationFxAuthoringTests",
        [&context] { runAutomationFxAuthoringTests(context); }},
       {"AutomationColorCompositeTests",
@@ -1219,8 +1223,6 @@ int domainTestResult(Context& context) {
       {"AutomationCleanupTests",
        [&context] { runAutomationCleanupTests(context); }},
       {"AutomationSvgTests", [&context] { runAutomationSvgTests(context); }},
-      {"AutomationDomainRunnerTests",
-       [&context] { runnerClosesWhatAFailedTestLeft(context); }},
       // Last: its retention case fills the analysis lane of this shared worker.
       {"AutomationDrawingAnalysisTests",
        [&context] { runAutomationDrawingAnalysisTests(context); }},
