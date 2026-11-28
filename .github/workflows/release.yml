@@ -1,33 +1,61 @@
-name: Release Archive
+name: Release
 
 # Builds the unsigned GroundZero release archives (macOS arm64 and Windows x64) from a clean
 # checkout, with none of the BUILD_*TESTS targets (the --test-native-ui hooks must not ship),
-# and qualifies each archive with the install cases and the installed fault cases (a kill, a
-# full disk, a hung-up client, injected into the installed application). Neither archive is
+# qualifies each archive with the install cases and the installed fault cases (a kill, a full
+# disk, a hung-up client, injected into the installed application), and attaches the archives
+# and their .sha256 files to the GitHub release named by the tag input. Neither archive is
 # signed or notarized.
 #
-# Manual only. The automatic pull request checks are at their budget
-# (ci-scripts/check_ci_budget.rb counts every job of every workflow a pull request reaches,
-# skipped jobs included), and the archive needs a build of its own: the macOS application is
-# built for Apple silicon, which workflow_macos.yml does not do (macos-15-intel), and the
-# Windows application is built without the test targets and without the CI-only recorder.
+# Manual only: the archives are built for a release, not for every change. The macOS
+# application is built for Apple silicon, which workflow_macos.yml does not do (macos-15-intel),
+# and the Windows application is built without the test targets and without the CI-only
+# recorder.
 #
-# The archives are uploaded under names that contain neither "macOS", "Windows", "Linux" nor
-# "recorder": publish_release.yml sorts the artifacts of a run by those words and would treat
-# them as its own packages. build_release.yml does not call this workflow.
+# The release is created as a draft when it does not exist, with the changelog since the
+# previous published release. It stays a draft: publishing it is a decision of the person who
+# ran the workflow. A release that exists keeps its notes and receives the archives (a file of
+# the same name is replaced).
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, v followed by the version (for example v0.1.0)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}
+  group: release-${{ inputs.tag }}
   cancel-in-progress: false
 
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+
 jobs:
+  # Fails before the two long builds when the tag is not a release tag
+  # (.github/scripts/release_notes.py accepts v<version>). Every other job needs it, so a fork
+  # skips the whole workflow.
+  check:
+    name: Check the tag
+    if: ${{ github.repository == 'OpenAnimationLibrary/groundzero' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9][0-9A-Za-z._-]*$ ]]; then
+            echo "::error title=Release tag::Expected v followed by the version (for example v0.1.0), got: $RELEASE_TAG"
+            exit 1
+          fi
+
   macos:
     name: macOS arm64 archive
+    needs: check
     runs-on: macos-15
     timeout-minutes: 240
     steps:
@@ -191,7 +219,7 @@ jobs:
 
   windows:
     name: Windows x64 archive
-    if: ${{ github.repository == 'OpenAnimationLibrary/groundzero' }}
+    needs: check
     runs-on: windows-2025
     timeout-minutes: 240
     env:
@@ -374,3 +402,108 @@ jobs:
             ${{ runner.temp }}\release\GroundZero-*-Windows-x64.zip.sha256
           if-no-files-found: error
           compression-level: 0
+
+  publish:
+    name: Attach the archives to the release
+    needs: [macos, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # Create the draft release and attach the archives.
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_SHA: ${{ github.sha }}
+    steps:
+      - name: Check out release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts/release_notes.py
+          sparse-checkout-cone-mode: false
+
+      - name: Download the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: groundzero-release-*
+          merge-multiple: true
+          path: out
+
+      - name: Check the archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd out
+          for suffix in macOS-arm64 Windows-x64; do
+            archives=(GroundZero-*-"$suffix".zip)
+            if [ "${#archives[@]}" -ne 1 ] || [ ! -s "${archives[0]}" ]; then
+              echo "::error title=Release archives::Expected one GroundZero-*-${suffix}.zip, found: ${archives[*]}"
+              exit 1
+            fi
+            sha256sum -c "${archives[0]}.sha256"
+          done
+          ls -la
+
+      - name: Attach the archives to the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The log host is not reachable from every environment, so every
+          # command here reports its failure as an annotation (see CLAUDE.md).
+          report() {
+            local status=$1; shift
+            echo "::error title=Release::$* failed (exit $status): $(tr '\n' ' ' < step-error.log | cut -c1-1000)"
+            return "$status"
+          }
+          # One try: creating a release twice would leave two drafts.
+          run() {
+            "$@" 2> step-error.log || report $? "$@"
+          }
+          # Three tries for the calls that can be repeated (notes, edit, upload
+          # with --clobber): asset uploads fail now and then on the network.
+          retry() {
+            local attempt status=0
+            for attempt in 1 2 3; do
+              "$@" 2> step-error.log && return 0
+              status=$?
+              if [ "$attempt" -lt 3 ]; then
+                echo "::warning title=Release::attempt $attempt of: $* failed: $(tr '\n' ' ' < step-error.log | cut -c1-500)"
+                sleep $((attempt * 20))
+              fi
+            done
+            report "$status" "$@"
+          }
+          # Only a release that does not exist is created: any other failure
+          # of the lookup stops here, as a second draft would be a duplicate.
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2> view-error.log); then
+            :
+          elif grep -q 'release not found' view-error.log; then
+            {
+              echo "GroundZero ${RELEASE_TAG}, built from commit ${BUILD_SHA}."
+              echo
+              echo "Unsigned archives for macOS (Apple silicon, arm64) and Windows x64, each with its .sha256 file."
+              echo
+              echo "Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            } > release-notes.md
+            retry python3 .github/scripts/release_notes.py \
+              --tag "$RELEASE_TAG" --target "$BUILD_SHA" \
+              --intro-file release-notes.md --output release-notes.md
+            run gh release create "$RELEASE_TAG" --draft --latest=false \
+              --target "$BUILD_SHA" --title "GroundZero ${RELEASE_TAG}" \
+              --notes-file release-notes.md
+            draft=true
+          else
+            cp view-error.log step-error.log
+            report 1 gh release view "$RELEASE_TAG"
+          fi
+          # Resume a draft with its original generated notes and baseline. A
+          # published release keeps its notes.
+          if [ "$draft" = true ]; then
+            retry python3 .github/scripts/release_notes.py \
+              --tag "$RELEASE_TAG" --target "$BUILD_SHA" --existing-only \
+              --output release-notes.md
+            retry gh release edit "$RELEASE_TAG" --notes-file release-notes.md
+          fi
+          retry gh release upload "$RELEASE_TAG" out/* --clobber
+          echo "Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}" >> "$GITHUB_STEP_SUMMARY"

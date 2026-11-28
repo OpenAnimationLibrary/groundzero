@@ -221,60 +221,7 @@ class ReleaseNotesTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_build_check_skips_only_published_prereleases_for_the_commit(self):
-        root = Path(__file__).resolve().parents[1]
-        workflow = (root / "workflows/build_release.yml").read_text(encoding="utf-8")
-        check = workflow.split("      - name: Check for a published build of this commit\n", 1)[1]
-        check = check.split("        run: |\n", 1)[1].split("\n  windows:", 1)[0]
-        script = "\n".join(line[10:] for line in check.splitlines())
-        tags = "\n".join([
-            f"{OTHER_SHA}\trefs/tags/build-1",
-            f"{SHA}\trefs/tags/build-2^{{}}",
-            f"{SHA}\trefs/tags/build-3",
-            f"{SHA}\trefs/tags/build-4",
-            f"{SHA}\trefs/tags/v0.0.0",
-        ])
-        unmatched = [release("build-1"), release("build-3", draft=True),
-                     release("v0.0.0", prerelease=False)]
-        for name, refs, pages, api_status, expected in (
-            ("no_matching_tag", "", [], 1, "build=true\n"),
-            ("no_published_match", tags, [unmatched], 0, "build=true\n"),
-            ("annotated_match", tags, [unmatched, [release("build-2")]], 0, ""),
-            ("lightweight_match", tags, [[release("build-4")]], 0, ""),
-            ("api_failure", tags, [], 1, None),
-        ):
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
-                directory = Path(directory)
-                git = directory / "git"
-                git.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_TAGS"\n', encoding="utf-8")
-                git.chmod(0o755)
-                gh = directory / "gh"
-                gh.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_RELEASES"\nexit "$FAKE_API_STATUS"\n',
-                              encoding="utf-8")
-                gh.chmod(0o755)
-                output = directory / "output"
-                output.touch()
-                summary = directory / "summary.md"
-                env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}",
-                           FAKE_TAGS=refs, FAKE_RELEASES=json.dumps(pages),
-                           FAKE_API_STATUS=str(api_status), GITHUB_SHA=SHA,
-                           GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY=REPO,
-                           GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
-                result = subprocess.run(["bash", "-c", script], cwd=root.parent, env=env,
-                                        text=True, capture_output=True)
-                self.assertEqual(result.returncode == 0, expected is not None, result.stderr)
-                self.assertEqual(output.read_text(encoding="utf-8"), expected or "")
-                if expected == "":
-                    self.assertIn("already published as build-", summary.read_text(encoding="utf-8"))
-
-    def test_workflow_publication_with_fake_github(self):
-        """Exercise the actual publisher shell and real helper against a fake gh."""
-        root = Path(__file__).resolve().parents[1]
-        workflow = (root / "workflows/build_release.yml").read_text(encoding="utf-8")
-        publisher = workflow.split("      - name: Publish prerelease\n", 1)[1]
-        publisher = publisher.split("        run: |\n", 1)[1]
-        script = "\n".join(line[10:] for line in publisher.splitlines())
-        fake_gh = '''#!/usr/bin/env python3
+    FAKE_GH = '''#!/usr/bin/env python3
 import json, os, pathlib, sys
 p = pathlib.Path(os.environ["FAKE_STATE"])
 state = json.loads(p.read_text())
@@ -294,95 +241,117 @@ if a[0] == "api":
         print(json.dumps({"body": "* Merged drawing fix in #42"}))
     else: sys.exit(2)
 elif a[:2] == ["release", "view"]:
-    if current is None or state.get("view_failure"): sys.exit(1)
+    if state.get("view_failure"):
+        print("HTTP 502: Bad Gateway", file=sys.stderr)
+        sys.exit(1)
+    if current is None:
+        print("release not found", file=sys.stderr)
+        sys.exit(1)
     print(str(current["draft"]).lower())
 elif a[:2] == ["release", "create"]:
     body = pathlib.Path(a[a.index("--notes-file") + 1]).read_text()
-    releases.append({"tag_name": tag, "draft": True, "body": body,
+    releases.append({"tag_name": tag, "draft": "--draft" in a, "body": body,
                      "target_commitish": os.environ["BUILD_SHA"],
-                     "prerelease": True, "published_at": None})
+                     "prerelease": False, "published_at": None})
 elif a[:2] == ["release", "edit"]:
     if "--notes-file" in a:
         current["body"] = pathlib.Path(a[a.index("--notes-file") + 1]).read_text()
-    if "--draft=false" in a: current["draft"] = False
 elif a[:2] == ["release", "upload"]:
     if state.get("upload_failure"): sys.exit(1)
+    current["assets"] = a[3:]
 else: sys.exit(2)
 p.write_text(json.dumps(state))
 '''
-        original = notes.generate_notes(FakeGitHub([release("build-1")]), REPO, "build-3", target=SHA)
+
+    @staticmethod
+    def attach_script():
+        """The shell of the step that attaches the archives to the release."""
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / "workflows/release.yml").read_text(encoding="utf-8")
+        step = workflow.split("      - name: Attach the archives to the release\n", 1)[1]
+        step = step.split("        run: |\n", 1)[1]
+        return "\n".join(line[10:] for line in step.splitlines())
+
+    @staticmethod
+    def fake_tools(directory, state):
+        """A gh that keeps its state in a file, and a sleep that does not wait."""
+        state["calls"] = []
+        state_file = directory / "state.json"
+        state_file.write_text(json.dumps(state), encoding="utf-8")
+        for name, text in (("gh", WorkflowTests.FAKE_GH), ("sleep", "#!/bin/sh\n")):
+            tool = directory / name
+            tool.write_text(text, encoding="utf-8")
+            tool.chmod(0o755)
+        return state_file
+
+    def test_workflow_publication_with_fake_github(self):
+        """Exercise the actual publisher shell and real helper against a fake gh."""
+        root = Path(__file__).resolve().parents[1]
+        script = self.attach_script()
+        original = notes.generate_notes(
+            FakeGitHub([release("v0.0.1", prerelease=False)]), REPO, "v0.1.0", target=SHA)
+        previous = release("v0.0.9", prerelease=False)
         cases = {
-            "new": {"releases": [release("build-2")]},
-            "legacy_draft": {"releases": [release("build-3", draft=True, body="Keep introduction"), release("build-2")]},
-            "retry": {"releases": [release("build-3", draft=True, body=original), release("build-2")]},
-            "published": {"releases": [release("build-3", body="Published notes")]},
-            "duplicate": {"releases": [release("build-2")]},
-            "notes_failure": {"releases": [release("build-2")], "notes_failure": True},
-            "upload_failure": {"releases": [release("build-2")], "upload_failure": True},
+            "new": {"releases": [previous]},
+            "legacy_draft": {"releases": [release("v0.1.0", draft=True, body="Keep introduction"),
+                                          previous]},
+            "retry": {"releases": [release("v0.1.0", draft=True, body=original), previous]},
+            "published": {"releases": [release("v0.1.0", prerelease=False, body="Published notes")]},
+            "notes_failure": {"releases": [previous], "notes_failure": True},
+            "upload_failure": {"releases": [previous], "upload_failure": True},
+            "lookup_failure": {"releases": [previous], "view_failure": True},
         }
+        archive = "out/GroundZero-1.0.0-macOS-arm64.zip"
         for name, state in cases.items():
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
-                state["calls"] = []
-                state_file = directory / "state.json"
-                state_file.write_text(json.dumps(state), encoding="utf-8")
-                executable = directory / "gh"
-                executable.write_text(fake_gh, encoding="utf-8")
-                executable.chmod(0o755)
-                git = directory / "git"
-                git.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_TAGS"\n', encoding="utf-8")
-                git.chmod(0o755)
+                state_file = self.fake_tools(directory, state)
                 (directory / ".github/scripts").mkdir(parents=True)
-                for filename in ("release_notes.py", "find_published_build.sh"):
-                    (directory / ".github/scripts" / filename).write_text(
-                        (root / "scripts" / filename).read_text(encoding="utf-8"), encoding="utf-8"
-                    )
-                (directory / "release-notes.md").write_text("Build details\n", encoding="utf-8")
+                (directory / ".github/scripts/release_notes.py").write_text(
+                    (root / "scripts/release_notes.py").read_text(encoding="utf-8"),
+                    encoding="utf-8")
                 (directory / "out").mkdir()
-                (directory / "out/package.zip").write_text("package", encoding="utf-8")
+                (directory / archive).write_text("package", encoding="utf-8")
+                (directory / f"{archive}.sha256").write_text("sum", encoding="utf-8")
                 env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}",
-                           FAKE_STATE=str(state_file), RELEASE_TAG="build-3", BUILD_SHA=SHA, GITHUB_SHA=SHA,
-                           FAKE_TAGS=f"{SHA}\trefs/tags/build-2" if name == "duplicate" else "",
+                           FAKE_STATE=str(state_file), RELEASE_TAG="v0.1.0", BUILD_SHA=SHA,
                            GH_REPO=REPO, GITHUB_SERVER_URL="https://github.com",
-                           GITHUB_REPOSITORY=REPO, GITHUB_STEP_SUMMARY=str(directory / "summary.md"))
+                           GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID="7",
+                           GITHUB_STEP_SUMMARY=str(directory / "summary.md"))
                 result = subprocess.run(["bash", "-c", script], cwd=directory, env=env,
                                         text=True, capture_output=True)
                 final = json.loads(state_file.read_text(encoding="utf-8"))
-                failed = name in ("notes_failure", "upload_failure")
-                self.assertEqual(result.returncode == 0, not failed, result.stderr)
-                current = next((r for r in final["releases"] if r["tag_name"] == "build-3"), None)
+                failed = name in ("notes_failure", "upload_failure", "lookup_failure")
+                self.assertEqual(result.returncode == 0, not failed, result.stderr + result.stdout)
+                current = next((r for r in final["releases"] if r["tag_name"] == "v0.1.0"), None)
+                created = [a for a in final["calls"] if a[:2] == ["release", "create"]]
+                uploaded = [a for a in final["calls"] if a[:2] == ["release", "upload"]]
+                self.assertFalse(any("--draft=false" in a for a in final["calls"]))
                 if name == "notes_failure":
                     self.assertIsNone(current)
-                    self.assertFalse(any(a[:2] == ["release", "upload"] for a in final["calls"]))
+                    self.assertFalse(uploaded)
+                elif name == "lookup_failure":
+                    self.assertIsNone(current)
+                    self.assertFalse(created or uploaded)
+                    self.assertIn("HTTP 502", result.stdout)
                 elif name == "upload_failure":
                     self.assertTrue(current["draft"])
                 elif name == "published":
                     self.assertEqual(current["body"], "Published notes")
-                    self.assertEqual(len(final["calls"]), 1)
-                elif name == "duplicate":
-                    self.assertIsNone(current)
-                    self.assertEqual(len(final["calls"]), 1)
+                    self.assertFalse(created)
+                    self.assertEqual(len(uploaded), 1)
                 else:
-                    self.assertFalse(current["draft"])
+                    self.assertTrue(current["draft"])
                     self.assertIn("Changes since", current["body"])
+                    self.assertEqual(len(uploaded), 1)
+                    self.assertEqual(len(created), 1 if name == "new" else 0)
                     if name == "retry":
                         self.assertEqual(current["body"], original)
                     if name == "legacy_draft":
                         self.assertTrue(current["body"].startswith("Keep introduction\n"))
-
-    def test_manual_status_api_failure_stops_the_step(self):
-        root = Path(__file__).resolve().parents[1]
-        workflow = (root / "workflows/publish_release.yml").read_text(encoding="utf-8")
-        block = workflow.split("      - name: Add changelog to draft release\n", 1)[1]
-        block = block.split("        run: |\n", 1)[1].split("\n      - name:", 1)[0]
-        script = "\n".join(line[10:] for line in block.splitlines())
-        with tempfile.TemporaryDirectory() as directory:
-            gh = Path(directory) / "gh"
-            gh.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-            gh.chmod(0o755)
-            env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}", TAG="v0.1.0")
-            result = subprocess.run(["bash", "-c", script], env=env, capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
+                    if name == "new":
+                        self.assertTrue(current["body"].startswith("GroundZero v0.1.0"))
+                    self.assertEqual(current["assets"], [archive, f"{archive}.sha256", "--clobber"])
 
 
 if __name__ == "__main__":
