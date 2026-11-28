@@ -97,7 +97,8 @@ void levelDpiKeepsItsDigits(const QString &dir) {
   TXshLevel *drawing = scene.createNewLevel(PLI_XSHLEVEL, L"Drawing");
   require(drawing && drawing->getSimpleLevel(), "cannot create a vector level");
   scene.getXsheet()->setCell(0, 0, TXshCell(drawing, TFrameId(1)));
-  const TPointD dpi(96.12345678901234, 299.99999999999994);
+  // A level has one DPI for both axes: setDpi takes the x of its argument
+  const TPointD dpi(96.12345678901234, 96.12345678901234);
   LevelProperties *properties = drawing->getSimpleLevel()->getProperties();
   properties->setDpiPolicy(LevelProperties::DP_CustomDpi);
   properties->setDpi(dpi);
@@ -110,8 +111,10 @@ void levelDpiKeepsItsDigits(const QString &dir) {
   require(level && level->getSimpleLevel(), "the reopened scene lost the level");
   const TPointD back = level->getSimpleLevel()->getProperties()->getDpi();
   require(back.x == dpi.x && back.y == dpi.y,
-          "the level's DPI came back as (" + std::to_string(back.x) + ", " +
-              std::to_string(back.y) + ") from a custom DPI with more digits");
+          "the level's DPI came back as (" +
+              QString::number(back.x, 'g', 17).toStdString() + ", " +
+              QString::number(back.y, 'g', 17).toStdString() +
+              ") from a custom DPI with more digits");
   std::cout << "  level: a custom DPI is saved with all its digits"
             << std::endl;
 }
