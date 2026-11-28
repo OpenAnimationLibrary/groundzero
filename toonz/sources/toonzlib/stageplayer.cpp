@@ -67,7 +67,7 @@ TImageP Stage::Player::image() const {
   }  // use cameraDpi to rasterize vector
         
 
-  if (TXshSimpleLevel::m_fillFullColorRaster &&
+  if (TXshSimpleLevel::m_fillFullColorRaster.load() &&
       (slType == OVL_XSHLEVEL || slType == TZI_XSHLEVEL))
     id = id + "_filled";
 

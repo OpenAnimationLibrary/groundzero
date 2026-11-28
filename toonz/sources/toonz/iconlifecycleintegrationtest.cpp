@@ -64,6 +64,7 @@
 #include <set>
 #include <stdexcept>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -1124,6 +1125,12 @@ void unloadedSceneSnapshotCheck(IconGenerator *icons) {
   std::cout << "icon-snapshot-native: drawing loaded and edited during a scene icon PASS"
             << std::endl;
 }
+
+// The viewer clears this switch while it draws, and the icon worker reads it in
+// the render of a full color raster drawing.
+static_assert(std::is_same<decltype(TXshSimpleLevel::m_fillFullColorRaster),
+                           std::atomic<bool>>::value,
+              "The switch the viewer and the icon worker share must be atomic");
 
 // The worker's render must not change what the editor reads: the image cache
 // stays on, and the viewer's "Visualize Vector As Raster" stays as it is set.
