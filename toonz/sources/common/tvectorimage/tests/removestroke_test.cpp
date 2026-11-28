@@ -5,7 +5,8 @@
 // builds); on every platform the test checks that the stroke the caller
 // received is whole and that the drawing is intact. The only stroke of a group
 // removed between two runs of ungrouped strokes leaves one run, as the loader
-// would give it.
+// would give it, and the stroke put back, as an undo does, parts the runs
+// again. eraseStyleIds frees the strokes it erases.
 
 #include "tregion.h"
 #include "tstroke.h"
@@ -44,6 +45,53 @@ TStroke* line(double x0, double y0, double x1, double y1) {
       {x0, y0, 1}, {(x0 + x1) / 2, (y0 + y1) / 2, 1}, {x1, y1, 1}});
   result->setStyle(1);
   return result;
+}
+
+// A stroke frees its prop with itself, so a prop that counts its own deletion
+// shows a stroke was freed in every build, with or without instance counting.
+class FreedWith final : public TStrokeProp {
+  int& m_freed;
+
+public:
+  FreedWith(const TStroke* stroke, int& freed)
+      : TStrokeProp(stroke), m_freed(freed) {}
+  ~FreedWith() override { ++m_freed; }
+  TStrokeProp* clone(const TStroke*) const override { return nullptr; }
+  void draw(const TVectorRenderData&) override {}
+  const TColorStyle* getColorStyle() const override { return nullptr; }
+};
+
+using KeptStroke = std::unique_ptr<VIStroke, void (*)(VIStroke*)>;
+
+// What an undo keeps of a stroke to put it back: the stroke with its group.
+KeptStroke keep(const TVectorImageP& image, int index) {
+  return KeptStroke(cloneVIStroke(image->getVIStroke(index)), deleteVIStroke);
+}
+
+// The drawing as the loader builds it: every stroke is added after the one
+// before it and a group of one stroke is made as soon as its stroke is there.
+TVectorImageP loaded(int count, const std::vector<int>& groupedAt) {
+  TVectorImageP image = new TVectorImage();
+  for (int index = 0; index < count; ++index) {
+    image->addStroke(line(index * 10, 0, index * 10 + 4, 0));
+    for (int grouped : groupedAt)
+      if (grouped == index) image->group(index, 1);
+  }
+  return image;
+}
+
+// Which strokes share a group: the depth of every stroke and, for every two
+// strokes, whether they are of the same group, ghost groups of ungrouped runs
+// included.
+void requireGroupedAs(const TVectorImageP& image, const TVectorImageP& wanted,
+                      const char* message) {
+  const int count = image->getStrokeCount();
+  require(count == (int)wanted->getStrokeCount(), message);
+  for (int i = 0; i < count; ++i) {
+    require(image->getGroupDepth(i) == wanted->getGroupDepth(i), message);
+    for (int j = 0; j < count; ++j)
+      require(image->sameGroup(i, j) == wanted->sameGroup(i, j), message);
+  }
 }
 
 // Open strokes side by side, ten apart: they make no region.
@@ -135,6 +183,37 @@ void removingTheOnlyStrokeOfAGroupJoinsTheRunsAroundIt() {
   }
 }
 
+// The strokes eraseStyleIds erases are the drawing's to free: it takes them
+// out and nothing else holds them. They used to be taken out and dropped.
+// The group of one stroke it erases between two runs leaves one run.
+void eraseStyleIdsFreesTheStrokesItErases() {
+  int freed           = 0;
+  TVectorImageP image = strokes(6);
+  image->group(2, 1);
+  for (int index = 0; index < 6; ++index) {
+    TStroke* stroke = image->getStroke(index);
+    if (index == 2 || index == 4) stroke->setStyle(2);
+    stroke->setProp(new FreedWith(stroke, freed));
+  }
+
+  image->eraseStyleIds(std::vector<int>{2});
+
+  require(freed == 2, "the strokes eraseStyleIds took out were not freed");
+  require(image->getStrokeCount() == 4,
+          "eraseStyleIds erased the wrong strokes");
+  const double kept[] = {0, 10, 30, 50};
+  for (int index = 0; index < 4; ++index) {
+    require(image->getStroke(index)->getControlPoint(0).x == kept[index],
+            "eraseStyleIds kept strokes in another order");
+    require(image->getStroke(index)->getStyle() == 1 &&
+                !image->isStrokeGrouped(index) && image->sameGroup(0, index),
+            "the strokes left by eraseStyleIds are not one run");
+  }
+  image = TVectorImageP();
+  require(freed == 6, "the strokes eraseStyleIds kept were not freed with the "
+                      "drawing");
+}
+
 // A group that keeps a stroke still lies between its runs, and a stroke taken
 // from a run leaves the run as it was: nothing is joined that a group parts.
 void removingAStrokeKeepsTheGroupsThatPartTheRuns() {
@@ -187,23 +266,171 @@ void removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions() {
   }
 }
 
+// An undo puts a removed stroke back where it was, with the group it had. The
+// only stroke of a group, put back between the runs that its removal joined,
+// parts them again: the loader gives the runs on both sides of a group a ghost
+// group each, so the drawing is grouped as the loader groups it, not as one run
+// around the group.
+void puttingBackTheOnlyStrokeOfAGroupPartsTheRunsAgain() {
+  for (bool recompute : {true, false}) {
+    TVectorImageP image = strokes(6);
+    image->group(2, 1);
+    const KeptStroke kept = keep(image, 2);
+    std::unique_ptr<TStroke> removed(image->removeStroke(2, recompute));
+    require(image->sameGroup(0, 4), "the runs were not joined by the removal");
+
+    image->insertStrokeAt(cloneVIStroke(kept.get()), 2, recompute);
+
+    requireGroupedAs(image, loaded(6, {2}),
+                     "the runs around a stroke put back share a group");
+    require(image->isStrokeGrouped(2) && !image->sameGroup(1, 3) &&
+                image->sameGroup(0, 1) && image->sameGroup(3, 5),
+            "a stroke put back does not part the runs it lies between");
+  }
+}
+
+// The same through removeStrokes, with two groups of one stroke put back one
+// after the other in ascending order, as the lasso and the eraser undo.
+void puttingBackTwoGroupsPartsThreeRuns() {
+  for (bool recompute : {true, false}) {
+    TVectorImageP image = strokes(8);
+    image->group(2, 1);
+    image->group(5, 1);
+    const KeptStroke first  = keep(image, 2);
+    const KeptStroke second = keep(image, 5);
+    image->removeStrokes(std::vector<int>{2, 5}, true, recompute);
+    require(image->getStrokeCount() == 6 && image->sameGroup(0, 5),
+            "the runs were not joined by the removal");
+
+    image->insertStrokeAt(cloneVIStroke(first.get()), 2, recompute);
+    image->insertStrokeAt(cloneVIStroke(second.get()), 5, recompute);
+
+    requireGroupedAs(image, loaded(8, {2, 5}),
+                     "the runs around the groups put back are not those of "
+                     "the loader");
+    require(!image->sameGroup(1, 3) && !image->sameGroup(4, 6) &&
+                !image->sameGroup(1, 6),
+            "three runs share a group after two groups are put back");
+  }
+}
+
+// The stroke selection deletes strokes with splitImage and undoes the deletion
+// with insertImage, which puts them back in one call: the groups of one stroke
+// it puts back part the runs they lie between as the loader groups them.
+void insertingAnImagePartsTheRunsAgain() {
+  for (const std::vector<int>& groupedAt :
+       {std::vector<int>{2}, std::vector<int>{2, 5}}) {
+    const int count     = groupedAt.size() == 1 ? 6 : 8;
+    const int remaining = count - static_cast<int>(groupedAt.size());
+    TVectorImageP image = strokes(count);
+    for (auto grouped = groupedAt.rbegin(); grouped != groupedAt.rend();
+         ++grouped)
+      image->group(*grouped, 1);
+
+    TVectorImageP taken = image->splitImage(groupedAt, true);
+    require(image->getStrokeCount() == static_cast<UINT>(remaining) &&
+                image->sameGroup(0, remaining - 1),
+            "the runs were not joined by the removal");
+
+    image->insertImage(taken, groupedAt);
+
+    requireGroupedAs(image, loaded(count, groupedAt),
+                     "the runs around the groups inserted are not those of "
+                     "the loader");
+  }
+}
+
+// A stroke of a run, put back into its run, in the middle or at the end of the
+// drawing, changes no run.
+void puttingBackAStrokeOfARunKeepsTheRun() {
+  TVectorImageP image = strokes(6);
+  image->group(2, 1);
+  const KeptStroke fromRun = keep(image, 4);
+  std::unique_ptr<TStroke> removed(image->removeStroke(4));
+  image->insertStrokeAt(cloneVIStroke(fromRun.get()), 4);
+  requireGroupedAs(image, loaded(6, {2}),
+                   "a stroke put back into its run changed the runs");
+
+  const KeptStroke last = keep(image, 5);
+  std::unique_ptr<TStroke> takenOff(image->removeStroke(5));
+  image->insertStrokeAt(cloneVIStroke(last.get()), 5);
+  requireGroupedAs(image, loaded(6, {2}),
+                   "a stroke put back at the end changed the runs");
+}
+
+// Strokes of two groups make no region together: a line in the run after a
+// group cuts no square in the run before it while the group lies between them,
+// and a drawing whose group was removed and put back, as an undo does, is cut
+// no more than the one that never lost it.
+void aGroupPutBackKeepsTheRunsFromMakingRegionsTogether() {
+  for (bool recompute : {true, false}) {
+    TVectorImageP image = new TVectorImage();
+    image->addStroke(square(0, 0, 100));
+    image->addStroke(line(10, 200, 90, 200));
+    image->addStroke(line(-20, 50, 120, 50));
+    image->group(1, 1);
+    image->findRegions();
+    require(image->getRegionCount() == 1,
+            "a line in another group cut the square");
+    const KeptStroke kept = keep(image, 1);
+    std::unique_ptr<TStroke> removed(image->removeStroke(1, recompute));
+    image->findRegions();
+    require(image->getRegionCount() == 2,
+            "the run after a removed group does not cut the run before it");
+
+    image->insertStrokeAt(cloneVIStroke(kept.get()), 1, recompute);
+
+    image->findRegions();
+    require(image->getRegionCount() == 1,
+            "the runs around a group put back still make regions together");
+  }
+}
+
+struct Case {
+  const char* name;
+  void (*run)();
+};
+
 }  // namespace
 
 int main() {
-  try {
-    removedStrokeIsTheCallers();
-    clonedStrokesFreeTheirEdges();
-    keptStrokesAreTheCallers();
-    removingTheOnlyStrokeOfAGroupJoinsTheRunsAroundIt();
-    removingAStrokeKeepsTheGroupsThatPartTheRuns();
-    removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions();
-  } catch (const std::exception& error) {
-    std::cerr << "vectorimage-removestroke-test: " << error.what() << std::endl;
-    return 1;
+  const Case cases[] = {
+      {"removed stroke is the caller's", removedStrokeIsTheCallers},
+      {"cloned strokes free their edges", clonedStrokesFreeTheirEdges},
+      {"kept strokes are the caller's", keptStrokesAreTheCallers},
+      {"the only stroke of a group joins the runs around it",
+       removingTheOnlyStrokeOfAGroupJoinsTheRunsAroundIt},
+      {"a stroke removed keeps the groups that part the runs",
+       removingAStrokeKeepsTheGroupsThatPartTheRuns},
+      {"the runs a group lay between make regions together",
+       removingTheOnlyStrokeOfAGroupLetsTheRunsAroundItMakeRegions},
+      {"eraseStyleIds frees the strokes it erases",
+       eraseStyleIdsFreesTheStrokesItErases},
+      {"a group put back parts the runs again",
+       puttingBackTheOnlyStrokeOfAGroupPartsTheRunsAgain},
+      {"two groups put back part three runs",
+       puttingBackTwoGroupsPartsThreeRuns},
+      {"an image inserted parts the runs again",
+       insertingAnImagePartsTheRunsAgain},
+      {"a stroke of a run put back keeps the run",
+       puttingBackAStrokeOfARunKeepsTheRun},
+      {"a group put back keeps the runs from making regions together",
+       aGroupPutBackKeepsTheRunsFromMakingRegionsTogether},
+  };
+  int failed = 0;
+  for (const Case& test : cases) {
+    try {
+      test.run();
+    } catch (const std::exception& error) {
+      std::cerr << "vectorimage-removestroke-test: " << test.name << ": "
+                << error.what() << std::endl;
+      ++failed;
+    }
   }
+  if (failed != 0) return 1;
   std::cout << "vectorimage-removestroke-test: removed strokes belong to the "
                "caller, their slots are freed, a removed group joins its "
-               "runs PASS"
+               "runs and a group put back parts them PASS"
             << std::endl;
   return 0;
 }

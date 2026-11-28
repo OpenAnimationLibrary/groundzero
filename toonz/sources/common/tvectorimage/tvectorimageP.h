@@ -205,6 +205,9 @@ public:
   void reindexGroups(Imp &img);
   void addRegion(TRegion *region);
   void regroupGhosts(std::vector<int> &changedStrokes);
+  // Gives the runs of ungrouped strokes the ghost groups the loader would give
+  // them, one to each run, and recomputes what the strokes that changed make
+  void regroupGhostsAndNotify();
   bool inCurrentGroup(int strokeIndex) const;
   int lastIndexInEnteredGroup() const;
   int enteredGroupInsertIndex(int lastIndex, int atIndex) const;
