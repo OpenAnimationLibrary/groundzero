@@ -70,6 +70,7 @@ import argparse
 import hashlib
 import json
 import os
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -96,6 +97,8 @@ UNICODE_FOLDER = "\u00dcn\u00efc\u00f8d\u00e9 \u52d5\u753b"
 SPACE_FOLDER = "Folder With Spaces"
 STATE_FILE = ".stuff-template.json"
 RELEASE_KEYS = {"schema", "version", "build_digest", "protocol_version", "adapter_version"}
+# The macOS archive's release.json also names the oldest macOS it starts on.
+MAC_RELEASE_KEYS = RELEASE_KEYS | {"minimum_system"}
 # Where the editor and the adapter may leave files, below the home folder. Removing these removes
 # everything the application ever wrote (the documented way to remove user state).
 if MAC:
@@ -697,7 +700,10 @@ def case_archive_verifies(context: Context) -> dict[str, Any]:
     )
     app = unpack(context.archive, context.work / "verify")
     record = json.loads((adapter(app) / "release.json").read_text(encoding="utf-8"))
-    require(set(record) == RELEASE_KEYS, f"release.json has keys {sorted(record)}")
+    wanted = MAC_RELEASE_KEYS if MAC else RELEASE_KEYS
+    require(set(record) == wanted, f"release.json has keys {sorted(record)}")
+    if MAC:
+        require_declared_minimum(app, record["minimum_system"])
     manifest = subprocess.run(
         [str(editor_program(app)), "--automation-build-manifest"],
         env=environment(context.work),
@@ -723,6 +729,21 @@ def case_archive_verifies(context: Context) -> dict[str, Any]:
     bill = require_bill_of_materials(app, record["version"])
     remove(app.parent)
     return {"version": record["version"], "build_digest": digest, **bill}
+
+
+def require_declared_minimum(app: Path, minimum: dict[str, str]) -> None:
+    """Require the application to declare the macOS version release.json records for it.
+
+    Args:
+        app: The unpacked application.
+        minimum: The minimum_system entry of release.json.
+    """
+    info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    require(
+        info.get("LSMinimumSystemVersion") == minimum["version"],
+        f"Info.plist declares {info.get('LSMinimumSystemVersion')!r} as the oldest macOS, "
+        f"release.json {minimum['version']!r}",
+    )
 
 
 def require_bill_of_materials(app: Path, version: str) -> dict[str, int]:

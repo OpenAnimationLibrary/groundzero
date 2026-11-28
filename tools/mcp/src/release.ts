@@ -5,6 +5,12 @@ import { WorkerError, isObject } from "#mcp/errors";
 /** The file an installed adapter carries beside its `dist/`, written when the archive is made. */
 export const RELEASE_FILE = "release.json";
 const RELEASE_FIELDS = ["schema", "version", "build_digest", "protocol_version", "adapter_version"];
+// Only the macOS archive has it: the oldest macOS the application declares and the bundled file
+// that needs it. The adapter does not use it; the record is still checked field by field.
+const MINIMUM_SYSTEM_FIELD = "minimum_system";
+const MINIMUM_SYSTEM_FIELDS = ["version", "file"];
+const SYSTEM_VERSION = /^\d+(?:\.\d+){1,2}$/u;
+const MAX_FILE_CHARS = 512;
 const SHA256 = /^[0-9a-f]{64}$/u;
 const MAX_VERSION_CHARS = 64;
 const MAX_RELEASE_BYTES = 4096;
@@ -96,11 +102,37 @@ function recordObject(text: string): Record<string, unknown> {
     throw malformed("it is not JSON");
   }
   if (!isObject(value)) throw malformed("it is not a JSON object");
-  const keys = Object.keys(value);
+  const keys = Object.keys(value).filter((key) => key !== MINIMUM_SYSTEM_FIELD);
   if (keys.length !== RELEASE_FIELDS.length || keys.some((key) => !RELEASE_FIELDS.includes(key))) {
-    throw malformed(`it must have exactly the fields ${RELEASE_FIELDS.join(", ")}`);
+    throw malformed(
+      `it must have exactly the fields ${RELEASE_FIELDS.join(", ")}, and may add ${MINIMUM_SYSTEM_FIELD}`,
+    );
   }
+  if (MINIMUM_SYSTEM_FIELD in value) checkMinimumSystem(value[MINIMUM_SYSTEM_FIELD]);
   return value;
+}
+
+function hasExactly(value: Record<string, unknown>, fields: string[]): boolean {
+  const keys = Object.keys(value);
+  return keys.length === fields.length && fields.every((field) => keys.includes(field));
+}
+
+function checkMinimumSystem(minimum: unknown): void {
+  if (!isObject(minimum) || !hasExactly(minimum, MINIMUM_SYSTEM_FIELDS)) {
+    throw malformed(
+      `${MINIMUM_SYSTEM_FIELD} must be an object with exactly ${MINIMUM_SYSTEM_FIELDS.join(" and ")}`,
+    );
+  }
+  const version = minimum["version"];
+  if (typeof version !== "string" || !SYSTEM_VERSION.test(version)) {
+    throw malformed(`${MINIMUM_SYSTEM_FIELD} version must be a macOS version such as 27.2`);
+  }
+  const file = minimum["file"];
+  if (typeof file !== "string" || file.length < 1 || file.length > MAX_FILE_CHARS) {
+    throw malformed(
+      `${MINIMUM_SYSTEM_FIELD} file must be text of 1 to ${MAX_FILE_CHARS} characters`,
+    );
+  }
 }
 
 function parseRelease(text: string): Release {

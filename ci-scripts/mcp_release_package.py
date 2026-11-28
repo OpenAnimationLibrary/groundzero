@@ -47,6 +47,14 @@ mcp_release_sbom.py, which fails on any component it cannot name a licence for) 
 mcp/release.json from the identity; zip. The adapter compares release.json with the
 application it starts and refuses a mismatch.
 
+The macOS application declares the oldest macOS it starts on (LSMinimumSystemVersion in its
+Info.plist). Homebrew's libraries are built for the macOS of the machine that built them, so a
+bundled library can need a newer macOS than the application says. Once everything is in the
+bundle, the package reads the minimum macOS of every Mach-O file in it (otool -l: LC_BUILD_VERSION
+minos, or the version of LC_VERSION_MIN_MACOSX; the arm64 slices of a universal file), raises
+LSMinimumSystemVersion to the highest one (it never lowers it) and records that version and the
+file that sets it as minimum_system in release.json. A package that cannot raise it stops.
+
 The archive is neither signed nor notarized. On macOS, a person who downloaded it removes
 the quarantine mark, or opens the application once with a right click and Open:
 
@@ -63,6 +71,7 @@ import argparse
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -76,6 +85,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from xml.parsers.expat import ExpatError
 
 from mcp_release_components import SbomError
 from mcp_release_libraries import (
@@ -143,10 +153,24 @@ FFMPEG_LIBRARY = re.compile(
     re.MULTILINE,
 )
 DYLIB_VERSION = re.compile(r"current version (\d+\.\d+\.\d+)")
+MINIMUM_SYSTEM_KEY = "LSMinimumSystemVersion"
+INFO_PLIST = "Contents/Info.plist"
+SYSTEM_VERSION = re.compile(r"^\d+(?:\.\d+){1,2}$")
+LOAD_COMMAND = re.compile(r"^Load command \d+\s*$", re.MULTILINE)
+# A universal file's slices are each listed under "<path> (architecture <name>):" by otool -l.
+SLICE_HEADER = re.compile(r"^\S.* \(architecture (\S+)\):$", re.MULTILINE)
 
 
 class PackageError(RuntimeError):
     """A packaging step failed; the message says which and what to change."""
+
+
+@dataclass(frozen=True)
+class MinimumSystem:
+    """The oldest macOS the package declares, and the file that sets it."""
+
+    version: str
+    file: str
 
 
 @dataclass(frozen=True)
@@ -501,21 +525,26 @@ def read_identity(executable: Path) -> dict[str, Any]:
     }
 
 
-def write_release(layout: Layout, identity: dict[str, Any]) -> None:
+def write_release(
+    layout: Layout, identity: dict[str, Any], minimum: MinimumSystem | None = None
+) -> None:
     """Write mcp/release.json from the packaged application's own identity.
 
     Args:
         layout: The platform's layout.
         identity: What read_identity returned.
+        minimum: The oldest macOS the macOS package declares and what sets it; None on Windows.
     """
     adapter = json.loads((layout.mcp / "package.json").read_text(encoding="utf-8"))
-    record = {
+    record: dict[str, Any] = {
         "schema": RELEASE_SCHEMA,
         "version": identity["version"],
         "build_digest": identity["build_digest"],
         "protocol_version": identity["protocol_version"],
         "adapter_version": adapter["version"],
     }
+    if minimum is not None:
+        record["minimum_system"] = {"version": minimum.version, "file": minimum.file}
     (layout.mcp / "release.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
 
@@ -794,6 +823,177 @@ def require_matching_ffmpeg(
     return {"ffmpeg_release": release, "ffmpeg_libraries": sorted(checked)}
 
 
+def otool_load_commands(image: Path) -> str:
+    """Return the load commands of a Mach-O file as otool -l prints them.
+
+    Args:
+        image: The Mach-O file; each slice of a universal one is listed under its architecture.
+    """
+    return run(["/usr/bin/otool", "-l", str(image)]).stdout
+
+
+def system_version(text: str, where: str) -> str:
+    """Return a macOS version as given, raising PackageError when it is not one.
+
+    Args:
+        text: A version such as "27.2" or "10.15.1".
+        where: What the version was read from, for the message.
+    """
+    if not SYSTEM_VERSION.match(text):
+        raise PackageError(f"{where} is not a macOS version such as 27.2: {text!r}.")
+    return text
+
+
+def version_key(text: str) -> tuple[int, int, int]:
+    """Return a macOS version as numbers that compare, "27.2" equal to "27.2.0".
+
+    Args:
+        text: A version that system_version accepted.
+    """
+    numbers = [int(part) for part in text.split(".")]
+    return (numbers[0], numbers[1], numbers[2] if len(numbers) > 2 else 0)
+
+
+def load_command_minimum(block: str) -> str | None:
+    """Return the macOS version one load command declares, or None when it declares none.
+
+    Args:
+        block: The text of one load command in otool -l's output.
+    """
+    kind = re.search(r"^\s*cmd (LC_\w+)\s*$", block, re.MULTILINE)
+    if kind is None or kind.group(1) not in ("LC_BUILD_VERSION", "LC_VERSION_MIN_MACOSX"):
+        return None
+
+    def field(name: str) -> str:
+        found = re.search(rf"^\s*{name} (\S+)\s*$", block, re.MULTILINE)
+        if found is None:
+            raise PackageError(f"A {kind.group(1)} load command has no {name} field: {block[:200]}")
+        return found.group(1)
+
+    if kind.group(1) == "LC_VERSION_MIN_MACOSX":
+        return system_version(field("version"), "LC_VERSION_MIN_MACOSX version")
+    if field("platform").lower() not in ("1", "macos"):
+        return None
+    return system_version(field("minos"), "LC_BUILD_VERSION minos")
+
+
+def parse_minimum_systems(output: str) -> list[str]:
+    """Return the macOS versions an image declares, one per slice that declares one.
+
+    A universal file has one slice per architecture; the archive is arm64, so only the arm64
+    slices (arm64e too) count. Text that is no Mach-O listing (otool says "is not an object
+    file") declares none.
+
+    Args:
+        output: What otool -l printed for one file.
+    """
+    pieces = SLICE_HEADER.split(output)
+    if len(pieces) == 1:
+        slices = [output]
+    else:
+        pairs = zip(pieces[1::2], pieces[2::2], strict=True)
+        slices = [text for architecture, text in pairs if architecture.startswith("arm64")]
+    found = []
+    for text in slices:
+        for block in LOAD_COMMAND.split(text)[1:]:
+            version = load_command_minimum(block)
+            if version is not None:
+                found.append(version)
+    return found
+
+
+def bundled_minimum_system(
+    application: Path, load_commands: Callable[[Path], str] = otool_load_commands
+) -> MinimumSystem:
+    """Return the highest minimum macOS any Mach-O file of the application declares.
+
+    Args:
+        application: The application folder, complete.
+        load_commands: Reads a file's otool -l output; replaceable for a test.
+
+    Returns:
+        The version and the file (relative to the application folder, "/" separators) that
+        declares it; the first in path order when several declare it.
+    """
+    highest: MinimumSystem | None = None
+    for image in sorted((application / "Contents").rglob("*")):
+        if not is_macho(image):
+            continue
+        for version in parse_minimum_systems(load_commands(image)):
+            if highest is None or version_key(version) > version_key(highest.version):
+                highest = MinimumSystem(version, image.relative_to(application).as_posix())
+    if highest is None:
+        raise PackageError(
+            f"No Mach-O file in {application} declares a minimum macOS version, so the "
+            "package cannot say which macOS it starts on. Fix: check that otool -l lists "
+            "LC_BUILD_VERSION for the bundle's files."
+        )
+    return highest
+
+
+def declared_system_version(info: dict[str, Any]) -> str | None:
+    """Return the LSMinimumSystemVersion an Info.plist declares, None when it has none.
+
+    Args:
+        info: The Info.plist as plistlib read it.
+    """
+    declared = info.get(MINIMUM_SYSTEM_KEY)
+    if declared is None:
+        return None
+    where = f"{INFO_PLIST} {MINIMUM_SYSTEM_KEY}"
+    if not isinstance(declared, str):
+        raise PackageError(f"{where} is {declared!r}, not text.")
+    return system_version(declared, where)
+
+
+def raise_minimum_system(
+    application: Path, load_commands: Callable[[Path], str] = otool_load_commands
+) -> MinimumSystem:
+    """Make the application's LSMinimumSystemVersion at least what its bundled files need.
+
+    The Info.plist's value is raised to the highest minimum of the Mach-O files (set when it is
+    absent or lower) and never lowered.
+
+    Args:
+        application: The application folder, complete.
+        load_commands: Reads a file's otool -l output; replaceable for a test.
+
+    Returns:
+        The version now declared and what sets it: the file that needs it, or Info.plist when it
+        already declared a higher one.
+    """
+    needed = bundled_minimum_system(application, load_commands)
+    path = application / INFO_PLIST
+    try:
+        original = path.read_bytes()
+        info = plistlib.loads(original)
+    except (OSError, ValueError, ExpatError) as error:
+        raise PackageError(
+            f"{path} cannot be read as an Info.plist ({error}), so {MINIMUM_SYSTEM_KEY} cannot be "
+            f"raised to {needed.version}, which {needed.file} needs."
+        ) from error
+    declared = declared_system_version(info)
+    if declared is not None and version_key(declared) > version_key(needed.version):
+        return MinimumSystem(declared, INFO_PLIST)
+    info[MINIMUM_SYSTEM_KEY] = needed.version
+    form = plistlib.FMT_BINARY if original.startswith(b"bplist") else plistlib.FMT_XML
+    try:
+        path.write_bytes(plistlib.dumps(info, fmt=form))
+        written = plistlib.loads(path.read_bytes()).get(MINIMUM_SYSTEM_KEY)
+    except (OSError, ValueError, ExpatError) as error:
+        raise PackageError(
+            f"{INFO_PLIST} declares {declared or 'no'} {MINIMUM_SYSTEM_KEY} and cannot be "
+            f"raised to {needed.version}, which {needed.file} needs ({error}); the application "
+            "would not start on older macOS. Fix: make the file writable."
+        ) from error
+    if written != needed.version:
+        raise PackageError(
+            f"{INFO_PLIST} reads {MINIMUM_SYSTEM_KEY} {written!r} after it was set to "
+            f"{needed.version}."
+        )
+    return needed
+
+
 def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespace) -> str:
     """Copy the application from the build tree and close its dependencies.
 
@@ -887,6 +1087,7 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         adapter = build_adapter(node_root, scratch, arguments.pnpm_store)
         build_tree = arguments.build_tree.resolve(strict=True)
         proven: dict[str, Any] = {}
+        minimum: MinimumSystem | None = None
         if platform == "macos":
             release = prepare_macos(layout, build_tree, arguments)
         else:
@@ -896,13 +1097,14 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         if platform == "macos":
             closure = SOURCE / "ci-scripts" / "macos_bundle.py"
             run([sys.executable, str(closure), "--verify", str(layout.root)])
+            minimum = raise_minimum_system(layout.root)
         require_left_out_absent(layout.root)
         with clean_environment():
             if platform == "macos":
                 proven = require_matching_ffmpeg(layout.root, release)
             identity = read_identity(layout.executable)
         add_extras(layout, arguments, platform, identity["version"])
-        write_release(layout, identity)
+        write_release(layout, identity, minimum)
         packed = make_archive(layout, identity["version"], output)
     return {
         "archive": str(packed),
@@ -910,6 +1112,7 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         "version": identity["version"],
         "build_digest": identity["build_digest"],
         "template_id": identifier,
+        **({"minimum_system": minimum.version} if minimum is not None else {}),
         **proven,
     }
 

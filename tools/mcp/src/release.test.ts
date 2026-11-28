@@ -80,6 +80,20 @@ test("the record sits beside dist/, also in a folder with spaces and Unicode", a
   });
 });
 
+test("the record of a macOS archive also names the oldest macOS it starts on", async () => {
+  const minimum = { version: "27.2", file: "Contents/Frameworks/liblz4.1.dylib" };
+  const adapter = await installed(JSON.stringify({ ...record, minimum_system: minimum }));
+  expect(await readRelease(adapter)).toEqual({
+    release: {
+      version: "1.8",
+      buildDigest: DIGEST,
+      protocolVersion: 6,
+      adapterVersion: "0.1.0",
+    },
+    releaseFile: releaseFilePath(adapter),
+  });
+});
+
 test("a source checkout has no record and is matched by the native protocol alone", async () => {
   const adapter = await installed(undefined);
   expect(await readRelease(adapter)).toBeUndefined();
@@ -95,7 +109,37 @@ const BAD_RECORDS: [string, string][] = [
     "it must have exactly the fields",
     JSON.stringify({ schema: 1, version: "1.8", build_digest: DIGEST }),
   ],
+  [
+    "it must have exactly the fields",
+    JSON.stringify({
+      schema: 1,
+      build_digest: DIGEST,
+      protocol_version: 6,
+      adapter_version: "0.1.0",
+      minimum_system: { version: "27.2", file: "a" },
+    }),
+  ],
   ["schema 2 is not supported", JSON.stringify({ ...record, schema: 2 })],
+  [
+    "minimum_system must be an object with exactly",
+    JSON.stringify({ ...record, minimum_system: "27.2" }),
+  ],
+  [
+    "minimum_system must be an object with exactly",
+    JSON.stringify({ ...record, minimum_system: { version: "27.2" } }),
+  ],
+  [
+    "minimum_system must be an object with exactly",
+    JSON.stringify({ ...record, minimum_system: { version: "27.2", file: "a", extra: 1 } }),
+  ],
+  [
+    "minimum_system version must be a macOS version",
+    JSON.stringify({ ...record, minimum_system: { version: "27", file: "a" } }),
+  ],
+  [
+    "minimum_system file must be text",
+    JSON.stringify({ ...record, minimum_system: { version: "27.2", file: "" } }),
+  ],
   [
     "build_digest must be 64 lowercase",
     JSON.stringify({ ...record, build_digest: "A".repeat(64) }),
