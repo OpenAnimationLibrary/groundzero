@@ -201,9 +201,7 @@ def decode_refusals(case: NativeAcceptance) -> None:
     # An installed adapter configures its bundled media tools: only a worker without them
     # shows the unconfigured refusal (the raw worker runs this case without them).
     if case.success("automation.capabilities", {})["authority"]["media_tools"] is None:
-        unconfigured = case.failure(
-            "audio.decode", case.write_params(None, {"path": str(garbage)})
-        )
+        unconfigured = case.failure("audio.decode", case.write_params(None, {"path": str(garbage)}))
         case.assertEqual(unconfigured["code"], "decoder_unavailable")
         case.assertIn(
             unconfigured["details"]["reason"], {"not_configured", "unsupported_containment"}

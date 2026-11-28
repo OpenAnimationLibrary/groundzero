@@ -213,7 +213,14 @@ def _native_journey(case: NativeAcceptance) -> list[tuple[str, Any]]:
     inputs.mkdir()
     write_fixture(inputs / "quadrants.png")
     log = case.directory / "native-journey.stderr.log"
-    worker = Worker(case.native_executable, workspace, inputs, log, **tools)
+    worker = Worker(
+        case.native_executable,
+        workspace,
+        inputs,
+        log,
+        media_tools=tools.get("media_tools"),
+        lipsync_tools=tools.get("lipsync_tools"),
+    )
     case.addCleanup(worker.close)
     record = run_journey(Journey(case, worker, inputs))
     return _normalized(record, {workspace: "<workspace>", inputs: "<inputs>"})
