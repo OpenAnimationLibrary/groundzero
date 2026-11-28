@@ -9,8 +9,10 @@
 
 #include <QSet>
 
+#include <chrono>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -732,6 +734,140 @@ void removingAGroupLetsTheRunsAroundItMakeRegions() {
   }
 }
 
+// A grid of crossing strokes: every horizontal stroke meets every vertical
+// one, and the wiggle of their control points makes each pair meet more than
+// once. Some regions are painted so that the styles of the branches differ.
+TVectorImageP crossingGrid(int lines) {
+  TVectorImageP image = new TVectorImage();
+  for (int index = 0; index < lines; ++index) {
+    const double at = 10.0 + index * 7.0 + (index % 3);
+    for (bool vertical : {false, true}) {
+      std::vector<TThickPoint> points;
+      for (int k = 0; k < 9; ++k) {
+        const double along = k * 7.0 * lines / 8.0 + (k % 2) * 2;
+        points.push_back(vertical ? TThickPoint(at, along, 1.5)
+                                  : TThickPoint(along, at, 1.5));
+      }
+      auto* stroke = new TStroke(points);
+      stroke->setStyle(1 + index % 3);
+      image->addStroke(stroke);
+    }
+  }
+  image->findRegions();
+  for (UINT index = 0; index < image->getRegionCount(); index += 3)
+    image->getRegion(index)->setStyle(2 + int(index % 5));
+  return image;
+}
+
+using FillData = std::unique_ptr<TVectorImage::IntersectionBranch[]>;
+
+// FNV-1a over every field of every branch; the position along the stroke is
+// rounded, as two compilers may differ in its last digits.
+unsigned long long fillDataDigest(const FillData& data, UINT count) {
+  unsigned long long digest = 1469598103934665603ull;
+  const auto mix            = [&digest](long long value) {
+    for (int byte = 0; byte < 8; ++byte) {
+      digest ^= (unsigned long long)((value >> (8 * byte)) & 0xff);
+      digest *= 1099511628211ull;
+    }
+  };
+  for (UINT index = 0; index < count; ++index) {
+    const auto& branch = data[index];
+    mix(branch.m_strokeIndex);
+    mix(branch.m_style);
+    mix(std::llround(branch.m_w * 1e4));
+    mix(branch.m_currInter);
+    mix(branch.m_nextBranch);
+    mix(branch.m_gettingOut);
+  }
+  return digest;
+}
+
+void sameFillData(const FillData& a, UINT countA, const FillData& b, UINT countB,
+                  const char* message) {
+  bool same = countA == countB;
+  for (UINT index = 0; same && index < countA; ++index)
+    same = a[index].m_strokeIndex == b[index].m_strokeIndex &&
+           a[index].m_style == b[index].m_style && a[index].m_w == b[index].m_w &&
+           a[index].m_currInter == b[index].m_currInter &&
+           a[index].m_nextBranch == b[index].m_nextBranch &&
+           a[index].m_gettingOut == b[index].m_gettingOut;
+  require(same, message);
+}
+
+// A branch is paired with the branch its stroke continues in, which is paired
+// with it, or with itself when its stroke ends there, or with none.
+void pairsAreMutual(const FillData& data, UINT count) {
+  for (UINT index = 0; index < count; ++index) {
+    const UINT next = data[index].m_nextBranch;
+    if (next == index || next == (std::numeric_limits<UINT>::max)()) continue;
+    require(next < count && data[next].m_nextBranch == index,
+            "a branch is paired with one that is not paired back");
+  }
+}
+
+// The fill data of a drawing, which a clone, an undo and a save of the drawing
+// copy branch by branch, is what it was before its lookups were made linear
+// (the digests are of the output of the quadratic ones), and a drawing built
+// from it gives it back unchanged.
+void fillDataKeepsItsOutput() {
+  struct Expected {
+    int lines;
+    UINT branches;
+    unsigned long long digest;
+  };
+  const Expected expected[] = {{10, 420, 13047493770447923236ull},
+                               {30, 3364, 2868750840786723319ull}};
+  for (const Expected& fixture : expected) {
+    const TVectorImageP image = crossingGrid(fixture.lines);
+    FillData data;
+    const UINT count = image->getFillData(data);
+    std::cout << "vectorimage-test: " << fixture.lines * 2 << " strokes, "
+              << image->getRegionCount() << " regions, " << count
+              << " branches, digest " << fillDataDigest(data, count) << std::endl;
+    require(count == fixture.branches &&
+                fillDataDigest(data, count) == fixture.digest,
+            "the fill data of a drawing differs from what it was");
+    pairsAreMutual(data, count);
+
+    const TVectorImageP copy = image->clone();
+    FillData copied;
+    const UINT copiedCount = copy->getFillData(copied);
+    sameFillData(data, count, copied, copiedCount,
+                 "a clone of a drawing has other fill data");
+    require(copy->getRegionCount() == image->getRegionCount(),
+            "a clone of a drawing has other regions");
+
+    const TVectorImageP bare = image->cloneWithoutRegions();
+    bare->findRegions();
+    FillData found;
+    const UINT foundCount = bare->getFillData(found);
+    sameFillData(data, count, found, foundCount,
+                 "a clone without regions has other fill data");
+    require(bare->getRegionCount() == image->getRegionCount(),
+            "a clone without regions finds other regions");
+  }
+}
+
+// Timing only, for the commit that made the lookups linear: the cost of the
+// fill data of a dense drawing grows with its branches, not their square.
+void fillDataTiming() {
+  const TVectorImageP image = crossingGrid(50);
+  using Clock               = std::chrono::steady_clock;
+  FillData data;
+  const auto start = Clock::now();
+  const UINT count = image->getFillData(data);
+  const auto mid   = Clock::now();
+  const TVectorImageP bare = image->cloneWithoutRegions();
+  const auto end           = Clock::now();
+  const auto ms = [](Clock::duration d) {
+    return std::chrono::duration_cast<std::chrono::microseconds>(d).count() / 1000.0;
+  };
+  std::cout << "vectorimage-test: " << count << " branches: getFillData "
+            << ms(mid - start) << " ms, cloneWithoutRegions " << ms(end - mid) << " ms"
+            << std::endl;
+}
+
 void run(const char* name, void (*test)()) {
   try {
     test();
@@ -783,6 +919,8 @@ int main() {
         removingStrokesKeepsTheGroupsThatPartTheRuns);
     run("removingAGroupLetsTheRunsAroundItMakeRegions",
         removingAGroupLetsTheRunsAroundItMakeRegions);
+    run("fillDataKeepsItsOutput", fillDataKeepsItsOutput);
+    run("fillDataTiming", fillDataTiming);
   } catch (const std::exception& error) {
     std::cerr << "vectorimage-test: " << error.what() << std::endl;
     return 1;
