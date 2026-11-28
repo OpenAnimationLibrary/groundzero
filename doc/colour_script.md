@@ -24,7 +24,7 @@ look is kept for other scenes as an ordinary FX preset.
 
 - **Toonz Vector and Toonz Raster levels**: the shift is made on a copy of the
   palette when the column is rendered, through the same render data as the
-  Colour Override FX (`ColourOverrideFxRenderData`, which now carries a shift
+  Colour Override FX (`ColourOverrideFxRenderData`, which carries a shift
   besides its per-style overrides). Every colour of every style changes, the
   level's palette is never modified, and lines and fills stay clean. The
   overrides of a Colour Override in the same chain are applied first.
@@ -45,6 +45,8 @@ and lightness, turns and moves them, and converts back. It is tested by
 `toonzlib/tests/colourscript_test.cpp` together with the render data that
 applies it to a palette.
 
-Not in this version: a LUT mode (the Lut3D Bake FX covers `.cube` and `.3dl`
-files) and a From/To/Mix of two presets; animating the three values covers
-blending between looks.
+## Limits
+
+There is no LUT mode (the [3D LUT Bake FX](lut_bake_fx.md) covers `.cube` and
+`.3dl` files) and no From/To/Mix of two presets; animating the three values
+covers blending between looks.

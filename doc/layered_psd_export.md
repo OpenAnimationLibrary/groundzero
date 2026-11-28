@@ -2,9 +2,8 @@
 
 **File > Export > Export Layered PSD...** renders a range of frames of the
 current xsheet and writes one layered Photoshop file for each frame, with one
-layer for each top-level column (master plan E2, parity plan Q6). The existing
-PSD level writer is unchanged for users: it still writes one flattened file
-per frame. Nothing is added to scenes.
+layer for each top-level column. The PSD level writer writes one flattened file
+per frame. Nothing is saved in the scene.
 
 ## Use
 
@@ -52,8 +51,7 @@ so the files are large).
 
 ## Compatibility
 
-- Opt-in: a new command; no existing behaviour, scene or file format changes.
-  With Include Hidden Columns, the render toggle of a hidden column is
+- With Include Hidden Columns, the render toggle of a hidden column is
   switched on while its render tree is built, and restored right after.
 - The PSD files use the same structure as those of the single layer writer
   (version 1, RGB with alpha, normal blend mode, layer names in ASCII and
@@ -66,7 +64,7 @@ so the files are large).
   merged, layers, dpiX, dpiY)` with `TLayeredPsdLayer` (name, raster, opacity,
   visibility). It is exported by the image library, so the application can call
   it. `TLevelWriterPsd::save()` goes through the same file writer, with one
-  layer which is also the merged image, and writes the same bytes as before.
+  layer which is also the merged image.
   Checked by `tiio_psd_test` (`BUILD_PSD_TESTS`), which parses the layered
   files independently of the reader: layer records, names, opacity, visibility
   flag, and the exact channel data of the layers and of the merged image, for 8
@@ -78,7 +76,7 @@ so the files are large).
   frames of rasters are in memory. A layer's tree is built as the multimedia
   render builds its column trees: `buildSceneFx()` with the column's chain as
   the root and only the column transforms, put in place of the xsheet node in
-  a clone of the post-xsheet tree (`buildPostSceneFx()`, with a new overload
+  a clone of the post-xsheet tree (`buildPostSceneFx()`, with an overload
   taking the xsheet, for a sub-xsheet being edited).
 - The command is `MI_ExportLayeredPSD`, in the File > Export menu and in the
   default `menubar_template.xml`. Menu files which were customized in an older

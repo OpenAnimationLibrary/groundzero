@@ -14,10 +14,9 @@ The helper entry point is:
 tconverter --shell-thumbnail ABSOLUTE_INPUT SIZE ABSOLUTE_OUTPUT
 ```
 
-This private mode uses the existing `IconGenerator` implementations for PLI,
-TNZ, TLV and TGA, including first-drawing selection and the scene thumbnail's
-normal background and aspect ratio. Existing conversion arguments keep their
-previous behavior. The output is a private, versioned bitmap exchange file,
+This private mode uses the `IconGenerator` implementations for PLI, TNZ, TLV
+and TGA, including first-drawing selection and the scene thumbnail's normal
+background and aspect ratio. The output is a private, versioned bitmap exchange file,
 not a project or image interchange format. Its explicit little-endian header
 describes dimensions followed by bottom-up, premultiplied BGRA bytes. It is
 written atomically only after rendering succeeds, without an overwrite prompt.
@@ -38,24 +37,14 @@ junctions during cleanup. Missing helpers, malformed results and unsupported
 input return a failing HRESULT with no bitmap. The renderer executable is
 selected by its absolute installed sibling path, without a PATH search.
 
-Static palette-icon registration uses the existing Windows configuration
-location (`HKLM\SOFTWARE\OpenToonz\OpenToonz`, `TOONZCONFIG` or `TOONZROOT`),
-or the installed sibling `portablestuff` tree, without loading Qt in Explorer.
+Static palette-icon registration uses the Windows configuration location
+(`HKLM\SOFTWARE\OpenToonz\OpenToonz`, `TOONZCONFIG` or `TOONZROOT`), or the
+installed sibling `portablestuff` tree, without loading Qt in Explorer.
 
-## CI coverage
+## Tests
 
-The Windows `ui_shellthumbnail` fixture creates real ordinary and envelope PLI
-files and TNZ scenes that reference them. It compares the actual thumbnail CLI
-output with bitmaps from the DLL's declared COM class factory and
-`IThumbnailProvider::GetThumbnail`, invoked on a separate STA worker while the
-host owns only a `QCoreApplication`. It verifies visible artwork and envelope
-differences through RGB; normal icon backgrounds may be opaque. It also checks
-the Shell ARGB contract, Unicode paths, a one-pixel request, timeout,
-cancellation, malformed output, missing executables and request-directory
-cleanup. Timeout and corrupt-output children belong only to the test fixture.
-
-The launcher uses disposable application settings and the existing pinned
-Windows Mesa test renderer. `ui_shellthumbnail_test.exe` is a CI-only artifact;
-the installed application needs only the normal `tconverter.exe` and
-`toonzpreview.dll`. The fixture and renderer changes await supported CI;
-builds and tests were not run locally.
+The Windows test target `ui_shellthumbnail_test` compares the output of the
+thumbnail CLI with bitmaps from the DLL's `IThumbnailProvider::GetThumbnail`, for
+ordinary and envelope PLI files and TNZ scenes that reference them. It is a
+test-only executable; the installed application needs only `tconverter.exe` and
+`toonzpreview.dll`.

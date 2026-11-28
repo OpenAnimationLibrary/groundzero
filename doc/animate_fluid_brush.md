@@ -5,7 +5,7 @@ the line gets thinner where the pen moves fast and stays full width where it
 moves slowly, like the speed sensitive brushes in other animation programs.
 It works with a mouse as well as with a tablet.
 
-At 0 the Brush behaves exactly as before.
+At 0 the speed has no effect on the width.
 
 ## Where it is
 
@@ -44,8 +44,8 @@ The other brushes (Toonz Raster, Raster, MyPaint) do not have it.
 ## Presets and saved settings
 
 - The slider value is part of a Brush preset, like Pressure and Smooth. A
-  preset only stores it when it is above 0, so existing presets are not
-  changed, and presets saved before this option existed load with it off.
+  preset only stores it when it is above 0, so presets without the value
+  load with it off.
 - The last value is kept in the user settings (`VectorBrushFluidWidth`), not
   in scenes. The strokes you draw are ordinary strokes with a thickness per
   control point, so scenes and levels open in older versions unchanged.
@@ -56,7 +56,8 @@ The other brushes (Toonz Raster, Raster, MyPaint) do not have it.
   dependency; its test is `toonz/sources/tnztools/tests/fluidwidth_test.cpp`.
   The speed reference, limits and smoothing time are constants at the top of
   the header.
-- The factor is applied in `ToonzVectorBrushTool::inputPaintTracks`, from the
-  time and length that every point of the final input track already carries,
-  so it sees the result of the stabiliser and the assistants. The speed history
-  is kept point by point so the tool can take preview points back.
+- The factor is applied in `VectorBrush::Gesture::inputPaintTracks`
+  (`tnztools/vectorbrushbuilder.cpp`), from the time and length that every
+  point of the final input track already carries, so it sees the result of the
+  stabiliser and the assistants. The speed history is kept point by point so
+  the tool can take preview points back.

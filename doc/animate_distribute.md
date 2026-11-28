@@ -6,7 +6,7 @@ shapes into separate layers (columns), into successive frames, or into a
 symbol.
 
 They only create ordinary Toonz Vector levels, columns and sub-xsheet levels,
-so scenes and levels are saved exactly as before and open in older builds.
+so the scenes and levels they produce open in older builds.
 
 ## Where they are
 
@@ -19,10 +19,9 @@ so scenes and levels are saved exactly as before and open in older builds.
 They are enabled only when all of this is true; otherwise they stay greyed out
 and do nothing:
 
-- the Selection tool is on a Toonz Vector level, in its standard selection
-  mode (the "Selected Frames", "Whole Level" and "Same Style" modes select
-  across drawings, and are not supported);
-- at least one stroke is selected;
+- at least one stroke is selected in the current Toonz Vector drawing, in the
+  standard selection mode (the "Selected Frames", "Whole Level" and "Same
+  Style" modes select across drawings, and are not supported);
 - the drawing is edited from a column of the Xsheet or Timeline, not from the
   Level Strip, where there are no columns;
 - the level, the drawing and the column are not locked or read only.

@@ -11,14 +11,14 @@ Although any LESS compiler will work fine, here is a recommended setup.
 
 1. Install [Visual Studio Code](https://code.visualstudio.com/) by Microsoft.
 2. Add the [Easy LESS](https://marketplace.visualstudio.com/items?itemName=mrcrowl.easy-less) extension (by **mrcrowl**) from the marketplace which will be used as the compiler (on save).
-3. In VSCode, navigate to your OpenToonz stuff folder and open `config/qss/Default/less`.
+3. In VSCode, open `stuff/config/qss/Default/less` in the repository.
 
 A `settings.json` file is already included to ensure developers work to the same standards located in `.vscode`. If the file must be created manually then the following should apply.
 
 ``` json
   "editor.tabSize": 2,
   "less.compile": {
-  "compress":  true,
+  "compress":  false,
   "sourceMap": false,
   "out":       false
 }
@@ -74,7 +74,7 @@ To compile a single theme, name it:
 $ python3 ci-scripts/compile_qss.py Charcoal
 ```
 
-To check that the committed `.qss` files match their LESS sources without
+To check that the committed `.qss` files match their LESS sources withou
 writing anything (exits non-zero when one is stale):
 ```
 $ python3 ci-scripts/compile_qss.py --check
@@ -86,12 +86,18 @@ The equivalent `lessc` call for one theme, run from
 $ lessc themes/others/blue-theme.less ../../Blue/Blue.qss
 ```
 
+### Committing compiled stylesheets
+The compiled `.qss` files under `stuff/config/qss/<Theme>/` are committed. After editing
+any LESS file, run `python3 ci-scripts/compile_qss.py` and commit the generated `.qss`
+files with the LESS change. The Linux Build workflow runs `compile_qss.py --check` and
+fails with a "Stale stylesheet" error for every `.qss` that differs from its LESS sources.
+
 ## How They Work
 The stylesheets use LESS to separate the layout structure from theme colors. A shared base skeleton defines the component structure without hard-coded colors, while individual theme files provide color variables.
 
 Each theme is compiled with the same base layout to generate the final QSS files for different color schemes.
 
-### Cascade Hierarchy 
+### Cascade Hierarchy
 The include pathway is important as certain parts need to be included before others so they can be overridden later. The important chain is as follows as defined in `_main.less`:
 
 ``` LESS
@@ -105,7 +111,7 @@ The include pathway is important as certain parts need to be included before oth
 // Others (at this point any order is fine)
 ```
 
-The `_mainwindows.less` file contains classes for ScrollBars, Tabs, and general window styles that other panels may override, so it is important this is included early.
+The `_mainwindow.less` file contains classes for ScrollBars, Tabs, and general window styles that other panels may override, so it is important this is included early.
 
 ## Variables
 The themes use a variable-driven system where a set of base variables define the interface colors and properties. Many variables may be derived from others such as using LESS color functions like `darken()`. This allows a theme to change the entire interface appearance by overriding only a few base variables.
@@ -131,7 +137,7 @@ This is an example of how to add new features into the layout files.
 #NewWindow {
   background-color: @bg-color;
   border: 1 solid @accent-color;
-  
+
   & QPushButton#OK {
     background-color: @button-bg-color;
     border-color: @button-border-color;
@@ -174,9 +180,9 @@ To reuse styles from another class you can reference another class as a mixin:
 
 The `Charcoal`, `Slate` and `Midnight` themes change colours only; the panel
 layout is unchanged. Their flip marker and tab accent images live beside the
-other shared assets in `Default/imgs/white`. They were named `Animate`,
-`ToonBoom` and `Premiere` before: a saved preference that names an old theme
-selects the renamed one (`include/toonz/themenames.h`).
+other shared assets in `Default/imgs/white`. A saved preference that names the
+theme `Animate`, `ToonBoom` or `Premiere` selects `Charcoal`, `Slate` or
+`Midnight` (`toonz/sources/include/toonz/themenames.h`).
 
 # Creating New Themes
 It's possible to create custom themes.
@@ -201,7 +207,7 @@ If creating an empty file, make sure to include the required sections:
 // Theme to inherit/override (this inherits colors/properties)
 @import '../default/default-theme.less';
 
-// Image path relative to where this *.qss is output
+// Image path relative to where this *.qss is outpu
 @img-url: '../Default/imgs/white';
 
 //------------------------------------------------------------------------------
@@ -218,14 +224,14 @@ If creating an empty file, make sure to include the required sections:
 ```
 
 > [!NOTE]
-> You only need to override most base variables, like `@bg-color`, if another variable referenced it using a LESS color function the updated color is automatically propogated.
+> You only need to override most base variables, like `@bg-color`, if another variable referenced it using a LESS color function the updated color is automatically propagated.
 
 > [!TIP]
 > A full list of possible color variables and properties can be found by viewing the default theme file at `themes/default/default-theme.less`.
 
 # Development Guidelines
 > [!IMPORTANT]
-> - Always develop using the **Default** theme first as most layout changes will automatically propogate to other themes.<br>
+> - Always develop using the **Default** theme first as most layout changes will automatically propagate to other themes.<br>
 > - Only adjust other themes if a variable override is needed.
 > - Avoid hard-coded colors in layout files and always use variables so themes remain compatible.
 

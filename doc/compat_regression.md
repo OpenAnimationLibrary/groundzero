@@ -1,9 +1,13 @@
 # Compatibility regression check
 
-The `Compat` job of `.github/workflows/tests_linux.yml` shows that the
-unmerged tiers do not change the behaviour of OpenToonz for existing content.
-It builds one small tool twice, from `edition` and from the pushed branch, runs
-the same workload with both and fails if any output differs.
+The `Compat` job of `.github/workflows/tests_linux.yml` shows that a branch does
+not change the behaviour of existing content compared with `edition`. It builds
+one small tool twice, from `edition` and from the branch the run was started on,
+runs the same workload with both and fails if any output differs.
+
+The `Linux Tests` workflow runs nightly (03:03 UTC) and on manual dispatch
+(Actions > Linux Tests > Run workflow, with the branch to compare selected); it does not
+run on pull requests. The nightly run compares `edition` with itself.
 
 ## The tool
 
@@ -11,7 +15,7 @@ the same workload with both and fails if any output differs.
 `compat_regression` (CMake option `BUILD_COMPAT_REGRESSION`, on with
 `BUILD_TESTS`; it is not a ctest test).
 
-    compat_regression <repository root> <output folder>
+    compat_regression [--require-rendering] <repository root> <output folder>
     compat_regression --load <scene.tnz> <output folder>
     compat_regression --resave <scene.tnz>
 
@@ -28,8 +32,10 @@ The first form writes:
 | `manifest.txt` | what was done, skipped or failed |
 
 `<key>` is the path of the level in the repository, with `/` replaced by `__`
-and spaces by `_`. With `--load`, the tool writes only `scene_dump.txt`, for a
-scene saved by the other build.
+and spaces by `_`. With `--require-rendering` (first form only), a missing
+OpenGL context or a failed scene render is an error and the tool exits with
+status 1; without it the tool skips the PNG files. With `--load`, the tool writes
+only `scene_dump.txt`, for a scene saved by the other build.
 
 With `--resave`, the tool loads the scene without its resources, names its first
 column and saves the scene over itself, as a batch tool that never starts an
@@ -37,16 +43,18 @@ editor saves it. `ci-scripts/mcp_corpus_old_gui_cases.py` compares that file
 with the one the editor saves for the same scene, with the live bridge off and
 on, for the old-format corpus (`ci-scripts/fixtures/corpus_old`).
 
-The same source file is compiled in the `edition` tree (the job copies it and
-the CMake block between the `# compat_regression: begin` and `end` markers
-there), so it may use only the API that `edition` has.
+The same source file is compiled in the `edition` tree (the job copies it, and
+adds the CMake block between the `# compat_regression: begin` and `end` markers
+when the `edition` tree does not have it), so it may use only the API that
+`edition` has.
 
 ## The comparison
 
 The job runs each tool on its own checkout (`out_base/`, `out_new/`), then the
 new tool on the scene of the base one (`cross_new/`) and the base tool on the
 scene of the new one (`cross_base/`). Every file of `out_base/` and `out_new/`
-must be identical byte for byte, and each cross dump must be identical to the
+must be identical byte for byte (scene files after the normalisation below), and
+each cross dump must be identical to the
 dump of the scene it loaded. It reports one notice with the counts, one error
 per differing file (the first 10, with the start of the `diff -u`, or the
 number of differing pixels and the largest channel difference for a PNG) and
@@ -62,14 +70,20 @@ one error with all the differing names.
   two builds: the comparison sorts the lines of the `<terminal>` block. The
   scene has a single internal FX for the same reason, and the dumps sort the
   FX nodes and stage objects by name.
-- Column FX nodes are dumped by type and column only: tier12 adds time remap
-  parameters to them, which are saved only when used.
+- The levels of a cast folder are listed in the order of their addresses, so the
+  comparison sorts the `<level id=.../>` items of such a line, and a level gets a
+  random cast id when the scene is made, so the comparison checks that `castId`
+  is present and ignores its value.
+- Column FX nodes are dumped by type and column only: the time remap parameters
+  of a column FX are saved only when used.
 
 ## Limits
 
 - The renders need an OpenGL context: the job runs the tools under `xvfb-run`
-  with the Mesa software renderer. Without a context the tool skips the PNG
-  files (`opengl no` in `manifest.txt`) and the job warns that only the dumps
-  and the saved files were compared.
+  with the Mesa software renderer. The job passes `--require-rendering`, so it
+  fails when rendering is unavailable: a tool exits with an error without a
+  context, and the comparison reports an error when either `manifest.txt` does
+  not say `opengl yes` or when `scene.1.png`, `scene.6.png` or `scene.12.png` is
+  missing or empty in either output.
 - The workload covers the PLI files of the repository and one synthetic scene.
   Raster and toonz raster levels, sub-xsheets and most FX are not exercised.

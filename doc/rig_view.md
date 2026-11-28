@@ -1,18 +1,18 @@
 # Rig view
 
-The Rig view is a display mode of the Stage Schematic (master plan A2, parity
-plan F4). It shows, on the nodes, what is attached to the objects, lets the
-user publish chosen channels of an object as named ports on its node, and
-filters the nodes. The Stage Schematic behaves exactly as before while the
-toggle is off (the default; the state is not saved).
+The Rig view is a display mode of the Stage Schematic. It shows, on the nodes,
+what is attached to the objects, lets the user publish chosen channels of an
+object as named ports on its node, and filters the nodes. While the toggle is
+off (the default; the state is not saved), the Stage Schematic shows none of
+this.
 
 Only publishing channels adds data to the scene (see "File format and
 compatibility"); everything else reads the scene.
 
 ## Use
 
-The bottom toolbar of the Stage Schematic has a **Rig View** toggle (left of
-the New Pegbar button). When it is on, a **Filter nodes** and a **Filter
+The bottom toolbar of the Stage Schematic has a **Rig View** toggle (to the
+right of the New Pegbar button). When it is on, a **Filter nodes** and a **Filter
 ports** field appear next to it, and the nodes get small badges and port rows
 under them.
 
@@ -36,12 +36,11 @@ is grey. Each shows its type and its name, which the filter looks for.
   after the column when it has none, and makes it the current FX.
 
 Every change is one undo step, and edits the FX DAG that the FX Schematic
-shows. Before this, a Deformers badge listed them, and it found none: it
-compared the FX types without their `STD_` prefix.
+shows.
 
 ### Badges (column nodes)
 
-- **Offsets**: the offset layers of the column (doc/offset_layers.md); a
+- **Offsets**: the offset layers of the column ([offset_layers.md](offset_layers.md)); a
   disabled layer is marked "(off)".
 - **Controllers**: the master controllers (pegbars named `ctrl_*`) that drive a
   channel of the column or the weight of one of its offset layers, found as
@@ -57,9 +56,8 @@ button) while the Rig view is on:
 ### Published channels and ports (any stage object)
 
 A stage object can publish some of its channels, each with a name of the
-user's choice, as ports of its node. This is the "group node with published
-ports" of the master plan: the node of a rig part (a pegbar, a column, the
-camera) lists the few channels the animator needs, in one block.
+user's choice, as ports of its node. The node of a rig part (a pegbar, a
+column, the camera) lists the few channels the animator needs, in one block.
 
 - **Publish Channel...** (context menu of the node, while the Rig view is on)
   asks the channel and the port name. The channels are the animatable ones of
@@ -93,14 +91,13 @@ controllers, and the names of its published channels.
 
 ### Port filter
 
-The **Filter ports** field is the "port filtering" of master plan C2 on the
-published channel rows, and looks like the field of the FX Schematic (see
-"Port filter in the FX Schematic"). It hides the published channel rows whose
-name does not contain the text, ignoring the case; the nodes, their links and
-their badges always stay visible. The rows that remain are stacked again under
-the badges, so the hidden ones leave no gap (the rows hang under the node and
-are not part of its size, so the nodes keep their size and place). An empty
-field shows every row.
+The **Filter ports** field works on the published channel rows, and looks like
+the field of the FX Schematic (see "Port filter in the FX Schematic"). It hides
+the published channel rows whose name does not contain the text, ignoring the
+case; the nodes, their links and their badges always stay visible. The rows
+that remain are stacked again under the badges, so the hidden ones leave no gap
+(the rows hang under the node and are not part of its size, so the nodes keep
+their size and place). An empty field shows every row.
 
 The two filters work together: the node filter decides which nodes are shown,
 the port filter which rows of the shown nodes. Both are in memory only, are
@@ -110,8 +107,9 @@ is rebuilt. The code is `StageSchematicScene::applyRigPortFilter`
 
 ## File format and compatibility
 
-An object with published channels gets a new child tag of the stage object in
-the scene file, written only for objects that have at least one:
+An object with published channels gets a `publishedChannels` child tag of the
+stage object in the scene file, written only for objects that have at least
+one:
 
 ```xml
 <publishedChannels>
@@ -129,18 +127,18 @@ the scene file, written only for objects that have at least one:
 </publishedChannels>
 ```
 
-Scenes that do not use published channels are saved byte for byte as before.
-**Older builds cannot open scenes that use published channels**: they stop
-loading with "unexpected tag", as they do for offset layers. The ports are
-carried by cloning, duplicating and copying objects, by the sub-xsheet
-commands, and by undo, like the offset layers. The Rig view itself (toggle,
-filters) is not saved.
+Scenes that do not use published channels have no such tag. **Older builds
+cannot open scenes that use published channels**: they stop loading with
+"unexpected tag", as they do for offset layers. The ports are carried by
+cloning, duplicating and copying objects, by the sub-xsheet commands, and by
+undo, like the offset layers. The Rig view itself (toggle, filters) is not
+saved.
 
 The code is in `toonzlib/tstageobject.cpp` (`TStageObject::PublishedChannel`),
 `toonzlib/tstageobjectcmd.cpp` (`publishChannel`, `unpublishChannel`) and
 `toonzqt/stageschematicscene.cpp`.
 
-## Partial
+## Limits
 
 - Deformer nodes are laid out by the view, beside their column's node: they
   cannot be dragged, nor wired to another column (remove the deformer and add
@@ -177,7 +175,7 @@ the Stage Schematic's Rig view. The text is matched without regard to case:
 - the nodes that match neither are hidden, and so is every link that ends on
   a hidden node or a hidden port.
 
-An empty field leaves the schematic exactly as before. The filter is in
+An empty field shows the whole schematic. The filter is in
 memory only (not saved with the scene or the preferences). It is applied again
 whenever the schematic is rebuilt, and clearing the text shows everything
 back. The code is `FxSchematicScene::applyPortFilter` (`toonzqt/
@@ -186,17 +184,3 @@ fxschematicscene.cpp`), modeled on `StageSchematicScene::applyRigFilter`.
 Limits: the rows of the hidden ports are not packed (a gap stays in the
 node), the ports without a name (the Output node's) are never filtered, and
 the output ports, the group editors and the macro editors are not filtered.
-
-## Lock Timeline Ruler
-
-Nothing was added: the Timeline already behaves like this. In the Timeline
-orientation the frame ruler (`RowArea`) lives in its own scroll area
-(`XsheetViewer::m_rowScrollArea`, positioned over the header-layer range and
-the body-frame range in `XsheetViewer::positionSections`). Its vertical
-scroll bar is not connected to the cells (`connectOrDisconnectScrollBars`
-links the row area to the cells along the frame axis only, and the layer axis
-goes to the column area), so scrolling the layers never moves the ruler; the
-ruler follows the cells horizontally, which it must, to keep the frame
-numbers aligned. The same holds in the Xsheet orientation, where the column
-headers stay put when the rows scroll vertically. A separate "lock" toggle
-would therefore have no behaviour to switch.

@@ -2,11 +2,11 @@
 
 An offset layer keeps animation that is added to the animation of a column,
 pegbar, camera or table apart from its base keys. It is the runtime of the
-Harmony Attribute Controller (master plan A3, parity plan F5): poses and
-controllers can be stacked, scaled and removed without baking keys.
+Harmony Attribute Controller: poses and controllers can be stacked, scaled and
+removed without baking keys.
 
-Nothing changes for a scene that does not use them: an object without layers
-reads, places, renders and saves exactly as before.
+An object without layers reads, places, renders and saves as it does in stock
+OpenToonz.
 
 ## Model
 
@@ -67,7 +67,7 @@ to layers; Plastic vertex channels and Path are skipped.
 
 ## Master Controller widgets
 
-The Master Controllers panel (master plan A4) has, for each controller, a
+The Master Controllers panel has, for each controller, a
 widget mode: **Slider**, **2D Pad** or **Pose Blend**. The mode is a property
 of the panel, not of the scene. It is Pose Blend by default for a controller
 that has been bound to poses.
@@ -97,7 +97,8 @@ stay at their last key after the last frame; the widget modes are not saved.
 
 ## File format and compatibility
 
-Objects with layers get a new child tag of the stage object in the scene file:
+Objects with layers get an `offsetLayers` child tag of the stage object in the
+scene file:
 
 ```xml
 <offsetLayers>
@@ -113,7 +114,7 @@ Objects with layers get a new child tag of the stage object in the scene file:
 
 The tag is written only for objects with at least one layer. Builds without
 this feature stop loading a scene with the tag ("unexpected tag"); scenes
-without layers are the same as before and load anywhere. Layers are carried by
+without layers have no such tag and load anywhere. Layers are carried by
 cloning, duplicating and copying objects, by the sub-xsheet commands, and by
 undo.
 
