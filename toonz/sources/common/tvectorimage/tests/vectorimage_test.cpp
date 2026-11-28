@@ -1,6 +1,6 @@
 // Native behaviour of TVectorImage that the editor tools and the automation
 // worker depend on: moving strokes between groups, filling regions with a
-// lasso, and joining strokes.
+// lasso, joining strokes and splitting a stroke.
 
 #include "tpalette.h"
 #include "tregion.h"
@@ -520,6 +520,91 @@ void movedCopyMakesItsOwnRegion() {
           "moving a copy took the paint off the first region");
 }
 
+// splitStroke is what the vector eraser calls to cut the parts it passes over
+// out of a stroke: it takes the ranges of the stroke to keep. removeStroke
+// frees the slot of the stroke it hands back (W8-46), and the split went on
+// reading and freeing that slot, so the eraser and the worker's stroke split
+// died on the first stroke they cut. The stroke is cut here on every path:
+// open, closed with its ends apart, closed with the cut across its start (the
+// first and last pieces join), and with a painted region the cut leaves whole.
+double lengthOf(const TVectorImageP& image, int index) {
+  return image->getStroke(index)->getLength();
+}
+
+void splitOpenStrokeKeepsTheRangesItIsGiven() {
+  TVectorImageP image = new TVectorImage();
+  auto* stroke        = new TStroke(
+      std::vector<TThickPoint>{{0, 0, 1}, {50, 0, 1}, {100, 0, 1}});
+  stroke->setStyle(3);
+  image->addStroke(stroke);
+  image->splitStroke(0, std::vector<DoublePair>{{0.1, 0.4}, {0.6, 0.9}});
+  require(image->getStrokeCount() == 2,
+          "splitting an open stroke in two ranges did not leave two strokes");
+  for (int index = 0; index < 2; ++index) {
+    require(image->getStroke(index)->getStyle() == 3,
+            "a piece of a split stroke lost its style");
+    require(std::abs(lengthOf(image, index) - 30) < 0.5,
+            "a piece of a split open stroke has the wrong length");
+  }
+  const double firstStart = image->getStroke(0)->getPoint(0.0).x;
+  const double lastEnd    = image->getStroke(1)->getPoint(1.0).x;
+  require(std::abs(firstStart - 10) < 0.5 && std::abs(lastEnd - 90) < 0.5,
+          "the pieces of a split open stroke are not where the ranges were");
+}
+
+void splitClosedStrokeKeepsItsPiecesApart() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100));
+  image->splitStroke(0, std::vector<DoublePair>{{0.2, 0.4}, {0.6, 0.8}});
+  require(image->getStrokeCount() == 2,
+          "a closed stroke cut away from its start did not leave two pieces");
+  for (int index = 0; index < 2; ++index)
+    require(std::abs(lengthOf(image, index) - 80) < 1,
+            "a piece of a split closed stroke has the wrong length");
+}
+
+// The ranges that begin at 0 and end at 1 meet at the stroke's start, so the
+// first piece and the last are one stroke: the eraser passing over the middle
+// of a closed shape leaves one open stroke, not two.
+void splitClosedStrokeAcrossItsStartJoinsTheEnds() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100));
+  image->splitStroke(0, std::vector<DoublePair>{{0.0, 0.3}, {0.6, 1.0}});
+  require(image->getStrokeCount() == 1,
+          "the ends of a closed stroke cut across its start were not joined");
+  require(std::abs(lengthOf(image, 0) - 280) < 2,
+          "the joined stroke is not the two kept pieces end to end");
+  require(image->getStroke(0)->getStyle() == 1,
+          "the joined stroke lost its style");
+
+  TVectorImageP three = new TVectorImage();
+  three->addStroke(square(0, 0, 100));
+  three->splitStroke(
+      0, std::vector<DoublePair>{{0.0, 0.2}, {0.4, 0.6}, {0.8, 1.0}});
+  require(three->getStrokeCount() == 2,
+          "three ranges across a closed stroke's start did not leave two");
+}
+
+// Two overlapping squares make a painted region where they cross. Cutting a
+// piece out of the left side of the first, far from the crossing, leaves the
+// region whole, and it keeps its paint.
+void splitKeepsThePaintOfARegionTheCutDoesNotReach() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100));
+  image->addStroke(square(50, 50, 100));
+  image->findRegions();
+  require(image->fill(TPointD(75, 75), 7) >= 0,
+          "the crossing of the squares has no region");
+  image->splitStroke(0, std::vector<DoublePair>{{0.0, 0.9}, {0.95, 1.0}});
+  require(image->getStrokeCount() == 2,
+          "the cut stroke and the other square must be two strokes");
+  TRegion* crossing = image->getRegion(TPointD(75, 75));
+  require(crossing != nullptr,
+          "cutting the far side of a square removed the region at the crossing");
+  require(crossing->getStyle() == 7,
+          "cutting the far side of a square took the paint off the crossing");
+}
+
 void run(const char* name, void (*test)()) {
   try {
     test();
@@ -553,10 +638,18 @@ int main() {
         coincidentCopyInAnotherGroupKeepsBothRegions);
     run("copyMakesTheRegionWhenItsTwinGoes", copyMakesTheRegionWhenItsTwinGoes);
     run("movedCopyMakesItsOwnRegion", movedCopyMakesItsOwnRegion);
+    run("splitOpenStrokeKeepsTheRangesItIsGiven",
+        splitOpenStrokeKeepsTheRangesItIsGiven);
+    run("splitClosedStrokeKeepsItsPiecesApart",
+        splitClosedStrokeKeepsItsPiecesApart);
+    run("splitClosedStrokeAcrossItsStartJoinsTheEnds",
+        splitClosedStrokeAcrossItsStartJoinsTheEnds);
+    run("splitKeepsThePaintOfARegionTheCutDoesNotReach",
+        splitKeepsThePaintOfARegionTheCutDoesNotReach);
   } catch (const std::exception& error) {
     std::cerr << "vectorimage-test: " << error.what() << std::endl;
     return 1;
   }
-  std::cout << "vectorimage-test: group moves, lasso fills, region containment, smooth join, coincident strokes PASS" << std::endl;
+  std::cout << "vectorimage-test: group moves, lasso fills, region containment, smooth join, coincident strokes, stroke split PASS" << std::endl;
   return 0;
 }
