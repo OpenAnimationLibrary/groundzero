@@ -471,10 +471,14 @@ function printLines(lines: SetupLines, print: Print): void {
 }
 
 /** Say where the adapter keeps its logs and how a person collects them. */
-function describeLogs(environment: LaunchEnvironment, report: Report): void {
+function describeLogs(
+  environment: LaunchEnvironment,
+  report: Report,
+  workspace: WorkspaceOrigin,
+): void {
   let directory: string;
   try {
-    directory = logDirectory(environment);
+    directory = logDirectory(environment, workspace);
   } catch (error) {
     report.note("Logs", `the adapter keeps no log: ${message(error)}`);
     return;
@@ -512,7 +516,7 @@ async function checkSetup(
   }
   report.ok("Application", `${application.executable} (${SOURCES[application.source]})`);
   reportGrants(options, workspace, report);
-  describeLogs(environment, report);
+  describeLogs(environment, report, workspace);
   const clientArgs = clientArguments(args, launch, environment);
   const env = { ...environment.env };
   delete env[EXECUTABLE_VARIABLE];

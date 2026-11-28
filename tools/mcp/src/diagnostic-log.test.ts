@@ -11,6 +11,9 @@ import {
   SESSION_LOG_BYTES,
   logDirectory,
 } from "#mcp/diagnostic-log";
+import { Diagnostics } from "#mcp/diagnostics";
+import type { LaunchEnvironment } from "#mcp/locate";
+import type { WorkspaceOrigin } from "#mcp/options";
 import { Redactor } from "#mcp/redact";
 
 const scratch: string[] = [];
@@ -157,4 +160,36 @@ test("the log folder sits beside the default workspace on each platform", () => 
   expect(ann("win32", String.raw`C:\Users\ann`, { LOCALAPPDATA: String.raw`D:\Local` })).toBe(
     String.raw`D:\Local\GroundZero\mcp-logs`,
   );
+});
+
+test("a session that names its workspace logs inside it and makes nothing in the home", async () => {
+  const home = await mkdtemp(join(tmpdir(), "groundzero-home-"));
+  scratch.push(home);
+  const folder = join(home, "Shot");
+  await mkdir(folder);
+  const environment: LaunchEnvironment = {
+    env: { HOME: home },
+    platform: process.platform,
+    home,
+    adapterFile: "",
+  };
+  const named = (source: WorkspaceOrigin["source"]): WorkspaceOrigin => ({
+    path: folder,
+    source,
+    created: false,
+  });
+  for (const source of ["folder", "workspace"] as const) {
+    expect(logDirectory(environment, named(source))).toBe(join(folder, ".groundzero-logs"));
+  }
+  expect(logDirectory(environment, named("default"))).toBe(logDirectory(environment));
+
+  const diagnostics = Diagnostics.start(environment, named("folder"));
+  diagnostics.event("session.start", { mode: "detached" });
+  diagnostics.log.close();
+  expect(diagnostics.log.status().enabled).toBe(true);
+  const written = (await readdir(join(folder, ".groundzero-logs"))).filter((name) =>
+    SESSION_LOG.test(name),
+  );
+  expect(written).toHaveLength(1);
+  expect(await readdir(home)).toEqual(["Shot"]);
 });
