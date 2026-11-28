@@ -136,7 +136,8 @@ def run_cases(
     client = context["adapter"] / "fixtures" / SDK_CLIENT
     saved = dict(os.environ)
     os.environ["GROUNDZERO_NATIVE_EXECUTABLE"] = str(context["executable"])
-    os.environ["PATH"] = f"{context['node'].parent}{os.pathsep}{saved['PATH']}"
+    folders = [str(context["node"].parent), *filter(None, [saved.get("PATH")])]
+    os.environ["PATH"] = os.pathsep.join(folders)
     try:
         cases["sdk"] = run_mode_cases(names, client, media, output / "sdk", shards)
     finally:
