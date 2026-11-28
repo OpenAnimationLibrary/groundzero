@@ -799,11 +799,46 @@ def library_pose_set_naming_the_table_is_refused_and_the_scene_stays(
     case.assertEqual(refused["code"], "unsupported_target", refused)
     case.assertEqual(_offsets(case, mine), before)
     case.assertEqual(case.success("scene.summary", {"document_id": mine})["revision"], revision)
+    case.assertLess(text.index(b"Peg1"), text.index(b"</base>"))
+    path.write_bytes(text.replace(b"Peg1", b"Table", 1))
+    base_only = case.failure(
+        "library.pose_set.load",
+        case.write_params(mine, {**params, "expected_file_revision": file_revision(path)}),
+    )
+    case.assertEqual(base_only["code"], "unsupported_target", base_only)
+    case.assertEqual(_offsets(case, mine), before)
+    _refuse_table_in_a_pose_that_is_not_merged(case, path, text)
     path.write_bytes(text)
     loaded = _load(case, mine, file_revision(path), collision_policy="refuse")
     case.assertEqual(loaded["added"], ["Reach"])
     case.assertEqual(sorted(_offsets(case, mine)), ["Mine", "Reach"])
     case.assertEqual(published["poses"], 1)
+
+
+def _refuse_table_in_a_pose_that_is_not_merged(
+    case: NativeAcceptance, path: Path, text: bytes
+) -> None:
+    """A set that names the table is refused although the scene keeps its own pose of the same
+    name (skip_existing) and its own base, so no entry of the table reaches the pose library to
+    be admitted afterwards: the set's entries are refused as they are read."""
+    owner = _poses(case)["document"]
+    case.mutate("pose.capture", owner, name="Reach", frame=3)
+    before = _offsets(case, owner)
+    revision = case.success("scene.summary", {"document_id": owner})["revision"]
+    params = {"collision_policy": "skip_existing", "base_policy": "keep_scene_base"}
+    path.write_bytes(text)
+    kept = _load(case, owner, file_revision(path), **params)
+    case.assertEqual((kept["kept"], kept["added"], kept["changed"]), (["Reach"], [], False))
+    path.write_bytes(text.replace(b"Peg1", b"Table"))
+    refused = case.failure(
+        "library.pose_set.load",
+        case.write_params(
+            owner, {**params, "name": "Moves", "expected_file_revision": file_revision(path)}
+        ),
+    )
+    case.assertEqual(refused["code"], "unsupported_target", refused)
+    case.assertEqual(_offsets(case, owner), before)
+    case.assertEqual(case.success("scene.summary", {"document_id": owner})["revision"], revision)
 
 
 def _open_item(case: NativeAcceptance, name: str, pins: dict[str, Any]) -> dict[str, Any]:

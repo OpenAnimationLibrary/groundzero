@@ -370,6 +370,14 @@ void poseTableIsNotATarget(Context& context) {
                                         {"frame", 0}})))
                   .value("code") == "unsupported_target",
           "pose.base.set accepted the table");
+  // The check on the handle refuses the table by itself: a list that names the
+  // table and then repeats an object is refused for the table, not as a repeat.
+  require(errorOf(request(dispatcher, "pose.base.set",
+                          at(document, {{"object_ids",
+                                         QJsonArray{table, rig.peg, rig.peg}},
+                                        {"frame", 0}})))
+                  .value("code") == "unsupported_target",
+          "pose.base.set read past the table to the rest of its list");
   require(document.scene->getPoseLibrary()->getPose(0).m_entries.size() == 2,
           "A refused pose.update changed the pose");
   context.removeDocument(document.id);
