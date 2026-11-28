@@ -200,8 +200,19 @@ elsewhere. A workspace, default or named, is refused when it is a drive root, th
 or a folder that contains it. Paths outside the workspace and the input roots are refused with
 `path_denied`. To work on your own artwork, give the folder that holds it, for example
 `--folder /work/animation` after `cli.js`, in the `doctor` command and in the line it
-prints: the session then reads the artwork in that folder and writes its renders and saved
-scenes there.
+prints: the session then reads the artwork in that folder and writes its render output and
+saved scenes there.
+
+Render output is not a place to keep files. A render writes its frames to
+`renders/job_<id>` in the workspace, one folder per render job, and the folder belongs to
+the worker that made it. It stays until you release it with `job.discard` or until that worker
+ends: the next worker that starts in the same workspace removes every `renders/job_*` folder
+whose worker has ended. A worker also retains at most 32 render jobs, so a long session
+releases finished ones with `job.discard` too. To keep a render, enable the `delivery` toolset
+and publish the finished job with `delivery.publish` into an output root you named when you
+started the server (`--output-root NAME=DIR`); it copies the verified files into a new folder
+below that root, and nothing sweeps that folder. Scenes saved with `scene.save_copy` are not
+swept.
 
 The adapter finds GroundZero in this order, and the first one named or present is used; one
 that is named but does not work is an error, never skipped:
@@ -387,7 +398,7 @@ not touch your per-user data:
 | System | Location | What it holds |
 | --- | --- | --- |
 | macOS | `~/Library/Application Support/GroundZero/stuff` | your copy of the editor's settings, library and projects; scenes saved in its projects are here |
-| macOS | `~/Library/Application Support/GroundZero/mcp-workspace` | the default MCP workspace: renders, saved scenes and packages, and the journal (`.groundzero`) of sessions that did not name `--folder` |
+| macOS | `~/Library/Application Support/GroundZero/mcp-workspace` | the default MCP workspace: render output (removed once the worker that made it has ended), saved scenes and packages, and the journal (`.groundzero`) of sessions that did not name `--folder` |
 | macOS | `~/Library/Application Support/GroundZero/mcp-logs` | the adapter's logs |
 | macOS | `~/Library/Application Support/OpenToonz`, `~/Library/Caches/OpenToonz` | the editor's local data (its diagnostic logs if you turned them on) and caches |
 | macOS | the editor's `.plist` file in `~/Library/Preferences`, its folder in `~/Library/Saved Application State` | the editor's settings and saved window state |
