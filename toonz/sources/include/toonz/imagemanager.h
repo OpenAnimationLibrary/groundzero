@@ -248,20 +248,13 @@ private:
     is stored; the other images, and the drawings that are not cached, are got
     as usual but never put in the cache. Nothing is shared with other threads:
     the choice is the thread's, and no global setting is changed.
-
-    \p fillFullColorRaster is the setting that fills the full color rasters
-    the thread draws, as the editor had it when the thread was given its work:
-    the viewer clears the shared one while it draws, which the thread must not
-    see.
 */
 class DVAPI ImageIsolation {
   const ImageIsolation *m_previous;
   std::map<std::string, TImageP> m_images;
-  bool m_fillFullColorRaster;
 
 public:
-  ImageIsolation(std::map<std::string, TImageP> images,
-                 bool fillFullColorRaster);
+  explicit ImageIsolation(std::map<std::string, TImageP> images);
   ~ImageIsolation();
 
   ImageIsolation(const ImageIsolation &)            = delete;
@@ -272,9 +265,6 @@ public:
 
   //! The copy of the image of the specified identifier, or an empty pointer.
   TImageP copy(const std::string &id) const;
-
-  //! Whether the thread draws full color rasters filled.
-  bool fillFullColorRaster() const { return m_fillFullColorRaster; }
 };
 
 //***************************************************************************************

@@ -44,7 +44,7 @@ class TOStream;
   inherits
             this base class to include its specific parameters.
 
-  \sa       Classes \p OutlineConfiguration, \p CenterlineConfiguration,
+  \sa       Classes \p NewOutlineConfiguration, \p CenterlineConfiguration,
             \p VectorizerPopup, \p Vectorizer and \p VectorizerCore.
 */
 class DVAPI VectorizerConfiguration {
@@ -173,43 +173,6 @@ public:
       , m_maxColors(50)
       , m_transparentColor(TPixel32::White)
       , m_toneTol(128) {}
-};
-
-//*****************************************************************************
-//    OutlineConfiguration  definition
-//*****************************************************************************
-
-/*!
-  \brief        OutlineConfiguration is the \p VectorizerConfiguration
-                specialization for the outline vectorization method.
-
-  \deprecated   Substituted by \p NewOutlineConfiguration, along
-                with a different outline vectorization algorithm.
-*/
-
-class DVAPI OutlineConfiguration final : public VectorizerConfiguration {
-public:
-  int m_smoothness;  // Outline
-
-  //! User can specify a color to recognize as ink, in outline vectorization
-  //! mode.
-  TPixel32 m_inkColor;  // Outline
-  int m_strokeStyleId;  // Outline
-  //! Ignore colors separation for ink areas, in outline mode.
-  bool m_ignoreInkColors;       // Outline
-  double m_interpolationError;  // Outline
-
-  double m_resolution;  // Outline
-
-public:
-  OutlineConfiguration()
-      : VectorizerConfiguration(true)
-      , m_smoothness(3)
-      , m_inkColor(TPixel::Black)
-      , m_strokeStyleId(1)
-      , m_ignoreInkColors(false)
-      , m_interpolationError(0.4)
-      , m_resolution(1) {}
 };
 
 //*****************************************************************************

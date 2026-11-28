@@ -114,18 +114,4 @@ protected:
   TImageP build(int imFlags, void *extData) override;
 };
 
-//-----------------------------------------------------------------------------
-
-class ImageFiller final : public ImageBuilder {
-public:
-  ImageFiller() {}
-  ~ImageFiller() {}
-
-  bool isImageCompatible(int imFlags, void *extData) override { return true; }
-
-protected:
-  bool getInfo(TImageInfo &info, int imFlags, void *extData) override;
-  TImageP build(int imFlags, void *extData) override;
-};
-
 #endif  // IMAGE_BUILDERS_H

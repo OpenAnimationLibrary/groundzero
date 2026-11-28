@@ -319,11 +319,8 @@ bool isEditedDrawing(const TImageP &image) {
 }
 }  // namespace
 
-ImageIsolation::ImageIsolation(std::map<std::string, TImageP> images,
-                               bool fillFullColorRaster)
-    : m_previous(l_isolation)
-    , m_images(std::move(images))
-    , m_fillFullColorRaster(fillFullColorRaster) {
+ImageIsolation::ImageIsolation(std::map<std::string, TImageP> images)
+    : m_previous(l_isolation), m_images(std::move(images)) {
   l_isolation = this;
 }
 
