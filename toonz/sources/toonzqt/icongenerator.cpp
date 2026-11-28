@@ -807,11 +807,17 @@ void ToonzImageIconRenderer::runIcon() {
 //    MeshImageIconRenderer class
 //--------------------------------------
 
+// As the vector renderer: the worker draws a copy that the editor cannot
+// change, made on the GUI thread when the drawing is in the image cache, or
+// built from the file by the worker apart from the cache when it is not.
 class MeshImageIconRenderer final : public IconRenderer {
-  TMeshImageP m_image;
+  TMeshImageP m_image;  // The renderer's own mesh image, if it has one yet
   TXshSimpleLevelP m_sl;
   TFrameId m_fid;
+  int m_frame = 0;
   IconGenerator::Settings m_settings;
+
+  void copyCachedMesh();
 
 public:
   MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
@@ -821,7 +827,9 @@ public:
       , m_image()
       , m_sl(sl)
       , m_fid(fid)
-      , m_settings(settings) {}
+      , m_settings(settings) {
+    copyCachedMesh();
+  }
 
   MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
                         TMeshImageP image,
@@ -838,24 +846,34 @@ public:
 
 //-----------------------------------------------------------------------------
 
+void MeshImageIconRenderer::copyCachedMesh() {
+  if (!m_sl->isFid(m_fid)) return;
+  if (!TImageCache::instance()->isCached(m_sl->getImageId(m_fid))) return;
+  TMeshImageP mesh = m_sl->getFrameIcon(m_fid);
+  if (!mesh) return;
+  m_image = TMeshImageP(new TMeshImage(*mesh));
+  m_frame = m_sl->guessIndex(m_fid);
+}
+
+//-----------------------------------------------------------------------------
+
 TRaster32P MeshImageIconRenderer::generateRaster(
     const TDimension &iconSize) const {
-  TMeshImageP mi;
+  TMeshImageP mi = m_image;
 
-  int frame = 0;
-  if (!m_image) {
+  int frame = m_frame;
+  if (!mi) {
     assert(m_sl);
     if (!m_sl->isFid(m_fid)) return TRaster32P();
 
-    TImageP image = m_sl->getFrameIcon(m_fid);
+    TImageP image = m_sl->getFrameIcon(m_fid, true);
     if (!image) return TRaster32P();
 
     mi = (TMeshImageP)image;
     if (!mi) return TRaster32P();
 
     frame = m_sl->guessIndex(m_fid);
-  } else
-    mi = m_image;
+  }
 
   assert(mi);
 
@@ -871,6 +889,7 @@ void MeshImageIconRenderer::runIcon() {
     if (ras) setIcon(ras);
   } catch (...) {
   }
+  m_image = TMeshImageP();
 }
 
 //=============================================================================

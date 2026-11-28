@@ -23,6 +23,7 @@
 #include "toonzqt/icongenerator.h"
 #include "timagecache.h"
 #include "tlevel_io.h"
+#include "tmeshimage.h"
 #include "tstroke.h"
 #include "ttoonzimage.h"
 #include "tpalette.h"
@@ -822,20 +823,63 @@ private:
   std::shared_ptr<TaskGate> m_gate;
 };
 
+// The drawings whose icons are drawn from a copy: the vector and the mesh
+// ones. The edit adds shapes far from the drawing, which changes its icon.
+struct DrawingKind {
+  const char *label;
+  int levelType;
+  const wchar_t *levelName;
+  const char *file;  // A mesh level is a sequence of files: one per drawing
+  TImageP (*drawing)(TPalette *palette);
+  size_t (*shapes)(TImage *image);
+  void (*addFarShapes)(TImage *image);
+};
+
+TMeshImageP meshDrawing(int meshes, double x0) {
+  TMeshImageP image(new TMeshImage);
+  for (int index = 0; index < meshes; ++index) {
+    const double x = x0 + index * 40;
+    TTextureMeshP mesh(new TTextureMesh);
+    mesh->addVertex(TTextureVertex(RigidPoint(x, 0)));
+    mesh->addVertex(TTextureVertex(RigidPoint(x + 30, 0)));
+    mesh->addVertex(TTextureVertex(RigidPoint(x + 15, 30)));
+    mesh->addFace(0, 1, 2);
+    image->meshes().push_back(mesh);
+  }
+  image->setDpi(120, 120);
+  return image;
+}
+
+const DrawingKind vectorKind{
+    "vector", PLI_XSHLEVEL, L"Icon snapshot vector", "snapshot.pli",
+    [](TPalette *palette) { return TImageP(snapshotDrawing(palette, 3).getPointer()); },
+    [](TImage *image) { return size_t(static_cast<TVectorImage *>(image)->getStrokeCount()); },
+    [](TImage *image) { addFarStrokes(static_cast<TVectorImage *>(image), 40); }};
+
+const DrawingKind meshKind{
+    "mesh", MESH_XSHLEVEL, L"Icon snapshot mesh", "snapshot..mesh",
+    [](TPalette *) { return TImageP(meshDrawing(3, 0).getPointer()); },
+    [](TImage *image) { return static_cast<TMeshImage *>(image)->meshes().size(); },
+    [](TImage *image) {
+      auto &meshes            = static_cast<TMeshImage *>(image)->meshes();
+      const TMeshImageP extra = meshDrawing(40, 300);
+      for (const auto &mesh : extra->meshes()) meshes.push_back(mesh);
+    }};
+
 // The drawing is in the image cache, so the editor owns the image the icon
 // shows. Edits made after the request must not reach the icon.
-void cachedDrawingSnapshotCheck(IconGenerator *icons) {
+void cachedDrawingSnapshotCheck(IconGenerator *icons, const DrawingKind &kind) {
   ToonzScene scene;
   TXshSimpleLevel *level =
-      scene.createNewLevel(PLI_XSHLEVEL, L"Icon snapshot cached")->getSimpleLevel();
+      scene.createNewLevel(kind.levelType, kind.levelName)->getSimpleLevel();
   require(level, "Cannot create the native icon snapshot level");
-  level->setFrame(TFrameId(1), snapshotDrawing(level->getPalette(), 3));
+  level->setFrame(TFrameId(1), kind.drawing(level->getPalette()));
   SnapshotProbe probe(icons, level);
   const QImage original = probe.render();
   const quint64 token = probe.requestParked();
-  TVectorImageP live = level->getFrame(TFrameId(1), true);
-  require(live && live->getStrokeCount() == 3, "The snapshot level lost its drawing");
-  addFarStrokes(live.getPointer(), 40);
+  TImageP live = level->getFrame(TFrameId(1), true);
+  require(live && kind.shapes(live.getPointer()) == 3, "The snapshot level lost its drawing");
+  kind.addFarShapes(live.getPointer());
   probe.release();
   const QImage parked = probe.finish(token);
   const QImage edited = probe.render();
@@ -843,25 +887,26 @@ void cachedDrawingSnapshotCheck(IconGenerator *icons) {
   require(parked == original,
           "An icon drew the live drawing that was edited after the request");
   icons->remove(level, TFrameId(1));
-  std::cout << "icon-snapshot-native: cached drawing edited during its icon PASS" << std::endl;
+  std::cout << "icon-snapshot-native: cached " << kind.label
+            << " drawing edited during its icon PASS" << std::endl;
 }
 
 // The drawing is not loaded when the icon is requested, so the worker builds
 // it from the file. A person who opens it and edits it meanwhile puts the
 // editor's image in the cache; the worker must not draw that one.
-void unloadedDrawingSnapshotCheck(IconGenerator *icons) {
+void unloadedDrawingSnapshotCheck(IconGenerator *icons, const DrawingKind &kind) {
   QTemporaryDir folder;
   require(folder.isValid(), "Cannot create the native icon snapshot folder");
-  const QString file = folder.path() + "/snapshot.pli";
+  const QString file = folder.path() + "/" + kind.file;
   {
     TPaletteP palette = new TPalette;
     TLevelWriterP writer{TFilePath(file)};
-    writer->getFrameWriter(TFrameId(1))->save(snapshotDrawing(palette.getPointer(), 3));
+    writer->getFrameWriter(TFrameId(1))->save(kind.drawing(palette.getPointer()));
   }
   ToonzScene scene;
   scene.setScenePath(TFilePath(folder.path() + "/scene.tnz"));
   TXshSimpleLevel *level =
-      scene.createNewLevel(PLI_XSHLEVEL, L"Icon snapshot file")->getSimpleLevel();
+      scene.createNewLevel(kind.levelType, kind.levelName)->getSimpleLevel();
   require(level, "Cannot create the native icon file level");
   level->setPath(TFilePath(file));
   level->load();
@@ -870,9 +915,9 @@ void unloadedDrawingSnapshotCheck(IconGenerator *icons) {
   require(!TImageCache::instance()->isCached(level->getImageId(TFrameId(1))),
           "The file's drawing was cached by its own icon");
   const quint64 token = probe.requestParked();
-  TVectorImageP live = level->getFrame(TFrameId(1), true);
-  require(live && live->getStrokeCount() == 3, "The file's drawing did not load");
-  addFarStrokes(live.getPointer(), 40);
+  TImageP live = level->getFrame(TFrameId(1), true);
+  require(live && kind.shapes(live.getPointer()) == 3, "The file's drawing did not load");
+  kind.addFarShapes(live.getPointer());
   probe.release();
   const QImage parked = probe.finish(token);
   const QImage edited = probe.render();
@@ -880,7 +925,8 @@ void unloadedDrawingSnapshotCheck(IconGenerator *icons) {
   require(parked == original,
           "An icon drew the image the editor loaded and edited after the request");
   icons->remove(level, TFrameId(1));
-  std::cout << "icon-snapshot-native: drawing loaded and edited during its icon PASS" << std::endl;
+  std::cout << "icon-snapshot-native: " << kind.label
+            << " drawing loaded and edited during its icon PASS" << std::endl;
 }
 
 // The editor reshapes and adds strokes without pause until the icon of the
@@ -942,8 +988,10 @@ void toonzRasterIconCheck(IconGenerator *icons) {
 }
 
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
-  cachedDrawingSnapshotCheck(icons);
-  unloadedDrawingSnapshotCheck(icons);
+  for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
+    cachedDrawingSnapshotCheck(icons, *kind);
+    unloadedDrawingSnapshotCheck(icons, *kind);
+  }
   concurrentEditsCheck(icons);
   toonzRasterIconCheck(icons);
 }
