@@ -87,10 +87,11 @@ void checkLimitsStayInsideTheRangesThroughAPliSave(const QString& directory) {
     writer->getFrameWriter(TFrameId(1))->save(TImageP(image));
   }
   TLevelReaderP reader{TFilePath(path.toStdWString())};
-  reader->loadInfo();
+  // The palette of a PLI belongs to its level; a frame read alone carries none.
+  const TLevelP level = reader->loadInfo();
   TVectorImageP loaded = reader->getFrameReader(TFrameId(1))->load();
-  require(loaded && loaded->getPalette(), "the drawing did not reopen");
-  const TColorStyle* back = loaded->getPalette()->getStyle(styleId);
+  require(loaded && level && level->getPalette(), "the drawing did not reopen");
+  const TColorStyle* back = level->getPalette()->getStyle(styleId);
   require(back && back->getTagId() == NormalStyleTag,
           "the Normal style did not reopen");
   requireInsideTheRange(*back, "after a PLI save of the minimums");
