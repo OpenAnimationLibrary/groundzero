@@ -497,6 +497,60 @@ void nativeProgramIsHeldToTheFoldersItNames() {
           "A native program's files are not where its start allows");
 }
 
+// A media tool carried in an application bundle links the bundle's libraries
+// by @loader_path (Contents/Resources/ffmpeg to Contents/Frameworks), so its
+// start may read them and nothing else of the bundle; a tool folder that is
+// not in a bundle gets no Frameworks folder beside it.
+QString whatTheToolReads(const QString& tools, const QString& library,
+                         const QString& other) {
+  const QString program = tools + "/tool.sh";
+  QDir().mkpath(tools);
+  writeFile(program,
+            "#!/bin/sh\n"
+            "if read -r line < \"$1\"; then printf library_read; "
+            "else printf library_denied; fi; printf '|'; "
+            "if read -r line < \"$2\"; then printf other_read; "
+            "else printf other_denied; fi\n");
+  require(QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner |
+                                             QFile::ExeOwner),
+          "Cannot make the sandbox test tool executable");
+  HelperLaunch launch;
+  launch.kind          = HelperKinds::NativeFfprobe;
+  launch.program       = program;
+  launch.arguments     = QStringList{library, other};
+  launch.standardInput = true;
+  launch.standardError = true;
+  QProcess process;
+  startHelper(process, launch);
+  require(process.waitForFinished(60000), "The media tool did not finish");
+  return QString::fromUtf8(process.readAllStandardOutput());
+}
+
+void bundledToolReadsItsBundleLibraries() {
+  QTemporaryDir directory;
+  const QString root       = canonicalTemporary(directory);
+  const QString contents   = root + "/GroundZero.app/Contents";
+  const QString library    = contents + "/Frameworks/libavcodec.dylib";
+  const QString executable = contents + "/MacOS/OpenToonz";
+  QDir().mkpath(contents + "/Frameworks");
+  QDir().mkpath(contents + "/MacOS");
+  writeFile(library, "library\n");
+  writeFile(executable, "executable\n");
+  require(whatTheToolReads(contents + "/Resources/ffmpeg", library,
+                           executable) == "library_read|other_denied",
+          "A tool in a bundle cannot read exactly the bundle's libraries");
+
+  const QString loose        = root + "/loose";
+  const QString looseLibrary = loose + "/Frameworks/libavcodec.dylib";
+  QDir().mkpath(loose + "/Frameworks");
+  writeFile(looseLibrary, "library\n");
+  writeFile(loose + "/other.txt", "other\n");
+  require(whatTheToolReads(loose + "/ffmpeg", looseLibrary,
+                           loose + "/other.txt") ==
+              "library_denied|other_denied",
+          "A tool outside a bundle was given a Frameworks folder beside it");
+}
+
 void startWithoutAnExistingProgramIsRefused() {
   QTemporaryDir stagingDirectory;
   QProcess process;
@@ -601,6 +655,8 @@ void runAutomationSandboxTests() {
        startWithoutAnExistingProgramIsRefused},
       {"a native program is held to its folders",
        nativeProgramIsHeldToTheFoldersItNames},
+      {"a tool in a bundle reads the bundle's libraries",
+       bundledToolReadsItsBundleLibraries},
 #endif
   };
   for (const auto& test : cases) {
