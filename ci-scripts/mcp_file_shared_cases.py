@@ -299,6 +299,12 @@ class Writer:
 
     def __init__(self, case: NativeAcceptance, worker: Worker) -> None:
         self.case, self.worker, self.count = case, worker, 0
+        # The case's own worker is idle here, and finishes its start by itself: it writes its
+        # preferences into its runtime folder, inside the workspace every probe watches, a second
+        # or two after it starts, which under load fell in the first probe's window. It answers
+        # once, as a shared pool's worker does at its start, before the first probe observes.
+        settled = case.worker.call("automation.list_documents", {})
+        case.assertNotIn("error", settled, settled)
         scene = self.write(
             "scene.create",
             {

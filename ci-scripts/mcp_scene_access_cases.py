@@ -80,6 +80,10 @@ FORWARDED = {
 ANSWERED_BY_WORKER = {"job.list"}
 # A read that refuses a read-only document by naming the step that makes it editable.
 NAMES_THE_NEXT_STEP = {"scene.save_preflight": "scene.import_plan"}
+# The scene host gives a scene up after 60 s (SceneHostOpenDeadlineMs); a call waits that long and a
+# margin more, so a slow open ends with the host's own answer and not the harness's 30 s timeout.
+HOST_OPEN_DEADLINE_SECONDS = 60
+HOST_ANSWER_MARGIN_SECONDS = 30
 CHILD_ID = 2000
 TIFF_ID = 2100
 
@@ -1441,6 +1445,7 @@ def _bound(
 def read_only_structure_limits_hold_at_their_bounds(case: NativeAcceptance) -> None:
     """Columns, effects per sheet and per scene, sheets and stage objects: the bound opens,
     one more is a scene_limit; rows past 999,999 are refused by the native parser."""
+    case.enterContext(case.worker.patient(HOST_OPEN_DEADLINE_SECONDS + HOST_ANSWER_MARGIN_SECONDS))
     base = kept_base_package(case)
     text = (base / "scene.tnz").read_text()
     plain = open_scene(case, case.worker, _variant(case, base, "plain", text), "standalone")

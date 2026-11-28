@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_import_job_cases import imported
+from mcp_scene_access_cases import discard, open_scene
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -465,19 +467,28 @@ def movie_carries_fractional_frame_rates(case: NativeAcceptance) -> None:
 
 
 def _with_stored_rate(case: NativeAcceptance, fps: float, stored: str) -> str:
-    """Save a scene, copy the package, write `stored` as the copy's frame rate and open it."""
+    """Write `stored` as the frame rate of a plain copy of a saved scene file, import that scene
+    and open the import.
+
+    A saved package cannot carry the edit: its manifest holds the scene file's digest and the
+    worker admits only the packages it registered, so an edited package is never opened. A scene
+    file somebody else wrote is read and imported instead, and keeps the rate it stores."""
     document = _rate_scene(case, fps)
     folder = case.workspace / f"saved-{stored}"
     saved = case.mutate("scene.save_copy", document, directory=str(folder))
-    moved = case.workspace / f"moved-{stored}"
-    shutil.copytree(saved["package_directory"], moved)
-    scenes = sorted(moved.rglob("*.tnz"))
+    scenes = sorted(Path(saved["package_directory"]).rglob("*.tnz"))
     case.assertEqual(len(scenes), 1, scenes)
     text = scenes[0].read_text(encoding="utf-8")
     edited = re.sub(r"<fps>[^<]*</fps>", f"<fps>{stored}</fps>", text, count=1)
     case.assertNotEqual(edited, text, "the scene file has no <fps> element to edit")
-    scenes[0].write_text(edited, encoding="utf-8")
-    return case.mutate("scene.open", None, path=str(moved))["document_id"]
+    source = case.inputs / f"stored-{stored}" / "scene.tnz"
+    source.parent.mkdir()
+    source.write_text(edited, encoding="utf-8")
+    read_only = open_scene(case, case.worker, source, "standalone")["document_id"]
+    record = imported(case, case.worker, read_only)
+    opened = case.mutate("scene.open", None, import_job_id=record["job_id"])
+    discard(case, case.worker, read_only)
+    return opened["document_id"]
 
 
 @acceptance_case

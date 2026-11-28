@@ -44,6 +44,7 @@ TOONZLIB_HOOK = APP / "automation_toonzlib_programs.cpp"
 KINDS_HEADER = APP / "automation_helper_launch.h"
 # The kind only a test build registers.
 TEST_ONLY_KINDS = {"sandbox_probe"}
+MEDIA_WARMUP_SECONDS = 120
 
 # The starts that stay outside the launcher (contract w7-helper-sandbox D-SB-10), one row each:
 # the file, and the text of every process start in it. Removing a row, and its entry in
@@ -255,7 +256,10 @@ def sandbox_native_writer_ffmpeg_runs_under_the_launcher(case: NativeAcceptance)
     of a program start to its log.
     """
     _start_configured_worker(case, _media_directory(case))
-    report = case.success("runtime.inspect", {})["sandbox"]
+    # The first start of the media programs through the launcher took 12 to 19 s on a loaded
+    # machine, over the 30 s of a call that also renders; it is done here, before the render.
+    with case.worker.patient(MEDIA_WARMUP_SECONDS):
+        report = case.success("runtime.inspect", {"probes": ["media"]})["sandbox"]
     case.assertNotIn("mp4_writer_ffmpeg", report["excluded"], report)
     if report["enforced"]:
         case.assertIn("native:ffmpeg", report["contained_kinds"], report)

@@ -1060,9 +1060,10 @@ def intake_import_column_keeps_references(case: NativeAcceptance) -> None:
 
 
 def _numbered_column(case: NativeAcceptance, document: str, numbers: list[int]) -> dict[str, Any]:
-    """A column that shows drawing numbers[row] on each row."""
+    """A column that shows drawing numbers[row] on each row; a repeated number is one drawing
+    shown on several rows."""
     level = case.mutate("level.create", document, name="Numbers", format="vector")["level_id"]
-    for number in numbers:
+    for number in dict.fromkeys(numbers):
         drawing = {"number": number, "suffix": ""}
         case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
     column = case.mutate("column.create", document, name="Numbered")

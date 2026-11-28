@@ -404,13 +404,23 @@ class FfmpegTests(unittest.TestCase):
         "libavformat    62. 12.102 / 62. 12.102\n"
         "libswscale      9.  5.102 /  9.  5.102\n"
     )
-    BUNDLED = {"libavutil": "60.26.102", "libavcodec": "62.28.102", "libavformat": "62.12.102"}
+    BUNDLED = {
+        "libavutil": "60.26.102",
+        "libavcodec": "62.28.102",
+        "libavformat": "62.12.102",
+        "libswscale": "9.5.102",
+    }
 
     def bundle(self, root: Path) -> Path:
-        """An application folder whose Frameworks hold the three libraries and whose
-        Resources/ffmpeg holds the two programs."""
+        """An application folder whose Frameworks hold the libraries the version report names and
+        whose Resources/ffmpeg holds the two programs."""
         app = root / "GroundZero.app"
-        for name, major in (("libavutil", 60), ("libavcodec", 62), ("libavformat", 62)):
+        for name, major in (
+            ("libavutil", 60),
+            ("libavcodec", 62),
+            ("libavformat", 62),
+            ("libswscale", 9),
+        ):
             write(app / "Contents" / "Frameworks" / f"{name}.{major}.dylib")
         for name in package.FFMPEG_PROGRAMS:
             write(app / "Contents" / "Resources" / "ffmpeg" / name)
