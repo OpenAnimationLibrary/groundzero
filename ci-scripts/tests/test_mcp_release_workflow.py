@@ -97,9 +97,19 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for action in used:
             self.assertRegex(action, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 
-    def test_the_upstream_release_workflows_neither_call_it_nor_share_its_artifacts(self) -> None:
+    def test_the_upstream_release_workflows_never_call_it(self) -> None:
         for name in ("build_release.yml", "publish_release.yml"):
-            self.assertNotIn("workflow_release", self.text(name), name)
+            self.assertNotRegex(self.text(name), r"uses: \S*workflow_release", name)
+        self.assertNotIn("workflow_release", self.text("build_release.yml"))
+
+    def test_publish_release_attaches_its_archives_by_their_own_names(self) -> None:
+        """Publish Release attaches the archives of a Release Archive run it is given, each with
+        its .sha256, under their own names; it repackages the platform builds only."""
+        publish = self.text("publish_release.yml")
+        self.assertIn("groundzero-release-macos-arm64-*|groundzero-release-win-x64-*)", publish)
+        self.assertIn("-name 'GroundZero-*.zip*' -exec cp {} out/", publish)
+        for name in re.findall(r"^\s+name: (groundzero-release-[^\n]+)$", self.text(), re.M):
+            self.assertRegex(name, r"^groundzero-release-(macos-arm64|win-x64)-")
 
 
 if __name__ == "__main__":
