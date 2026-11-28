@@ -6853,7 +6853,7 @@
   "id": "plastic-mesh-digest-on-reopen",
   "file": "toonz/sources/toonz/automation_persistence.cpp",
   "native": true,
-  "find": "  requireReopenedMeshes(*level, entry);\n",
+  "find": "  requireReopenedMeshes(context, *level, entry);\n",
   "replace": "",
   "why": "A reopened mesh is compared with the saved mesh by its digest (PA-9).",
   "tests": [
