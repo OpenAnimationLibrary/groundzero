@@ -1293,7 +1293,7 @@ void runVectorMorphNativeChecks() {
   require(StrokeSelection::countUnresolvedInbetweenHints(level,TFrameId(1),TFrameId(3)) == 0,
           "resolving saved hints were counted as unresolved");
   std::unique_ptr<TStroke> removed(new TStroke(*first->getStroke(2)));
-  first->removeStroke(2,false);
+  delete first->removeStroke(2,false);
   require(StrokeSelection::getInbetweenStrokePairs(level,TFrameId(1),TFrameId(3)).empty() &&
               StrokeSelection::getInbetweenZoneHints(level,TFrameId(1),TFrameId(3)).empty(),
           "deleted member left a stale pair or zone active");

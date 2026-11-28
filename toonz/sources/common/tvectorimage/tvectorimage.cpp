@@ -3223,49 +3223,32 @@ void TVectorImage::Imp::regroupGhostsAndNotify() {
 //-----------------------------------------------------------------
 
 void TVectorImage::Imp::regroupGhosts(std::vector<int> &changedStrokes) {
-  TGroupId currGroupId;
-  std::set<TGroupId> groupMap;
-  std::set<TGroupId>::iterator it;
+  const auto isGhost = [](const TGroupId &id) {
+    return !!id && id.isGrouped(true) != 0;
+  };
+  std::set<TGroupId> ghostsSeen;
   UINT i = 0;
 
   while (i < m_strokes.size()) {
-    assert(m_strokes[i]->m_groupId != currGroupId);
-    assert(i == 0 ||
-           m_strokes[i - 1]->m_groupId.isGrouped() !=
-               m_strokes[i]->m_groupId.isGrouped() != 0 ||
-           (m_strokes[i]->m_groupId.isGrouped() != 0 &&
-            m_strokes[i - 1]->m_groupId != m_strokes[i]->m_groupId));
+    const TGroupId first = m_strokes[i]->m_groupId;
 
-    currGroupId = m_strokes[i]->m_groupId;
-    it          = groupMap.find(currGroupId);
-    if (it != groupMap.end())  // esisteva gia un gruppo con questo id!
-    {
-      if (currGroupId.isGrouped() != 0)
-        assert(!"errore: due gruppi con lo stesso id!");
-      else  // gruppo ghost; gli do un nuovo id
-      {
-        TGroupId newGroup(m_vi, true);
+    // A group of strokes is not the ghosts' to change. Its strokes are one run
+    // when the drawing keeps the rule of its groups, but the public calls can
+    // leave a group in two runs, with ghost strokes or the strokes of another
+    // group between them: each run is passed over as it comes.
+    if (!isGhost(first)) {
+      while (i < m_strokes.size() && m_strokes[i]->m_groupId == first) i++;
+      continue;
+    }
 
-        while (i < m_strokes.size() &&
-               m_strokes[i]->m_groupId.isGrouped(true) != 0) {
-          m_strokes[i]->m_groupId = newGroup;
-          changedStrokes.push_back(i);
-          i++;
-        }
-      }
-    } else {
-      groupMap.insert(currGroupId);
-      while (i < m_strokes.size() &&
-             ((currGroupId.isGrouped(false) != 0 &&
-               m_strokes[i]->m_groupId == currGroupId) ||
-              (currGroupId.isGrouped(true) != 0 &&
-               m_strokes[i]->m_groupId.isGrouped(true) != 0))) {
-        if (m_strokes[i]->m_groupId != currGroupId) {
-          m_strokes[i]->m_groupId = currGroupId;
-          changedStrokes.push_back(i);
-        }
-        i++;
-      }
+    // A run of ghost strokes is one ghost group, and a ghost group an earlier
+    // run has is not this run's: it gets a new one.
+    const TGroupId run =
+        ghostsSeen.insert(first).second ? first : TGroupId(m_vi, true);
+    for (; i < m_strokes.size() && isGhost(m_strokes[i]->m_groupId); i++) {
+      if (m_strokes[i]->m_groupId == run) continue;
+      m_strokes[i]->m_groupId = run;
+      changedStrokes.push_back(i);
     }
   }
 }

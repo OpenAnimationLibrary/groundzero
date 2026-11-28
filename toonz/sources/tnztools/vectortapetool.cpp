@@ -123,7 +123,7 @@ public:
     if (!image) return;
     QMutexLocker lock(image->getMutex());
     int strokeIndex = image->getStrokeIndexById(m_newStrokeId);
-    if (strokeIndex != -1) image->removeStroke(strokeIndex);
+    if (strokeIndex != -1) image->deleteStroke(strokeIndex);
 
     if (m_oldStroke1)
       image->insertStrokeAt(cloneVIStroke(m_oldStroke1), m_pos1);
@@ -158,12 +158,12 @@ public:
     QMutexLocker lock(image->getMutex());
     if (m_oldStroke1) {
       int strokeIndex = image->getStrokeIndexById(m_oldStrokeId1);
-      if (strokeIndex != -1) image->removeStroke(strokeIndex);
+      if (strokeIndex != -1) image->deleteStroke(strokeIndex);
     }
 
     if (m_oldStroke2) {
       int strokeIndex = image->getStrokeIndexById(m_oldStrokeId2);
-      if (strokeIndex != -1) image->removeStroke(strokeIndex);
+      if (strokeIndex != -1) image->deleteStroke(strokeIndex);
     }
 
     VIStroke *stroke = cloneVIStroke(m_newStroke);

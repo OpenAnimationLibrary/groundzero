@@ -7,8 +7,13 @@
 // removes the strokes the tool added and Redo puts them back as they were.
 // The Geometric tool's Auto Group also grouped the drawing's last stroke, not
 // the new one, and made the group outside the entered group.
+//
+// The Control Point Editor and Tape tool undos take strokes out of the drawing
+// with removeStroke, which hands each stroke to its caller, and dropped them:
+// every Undo and Redo leaked the strokes it took out. They free them now.
 
 #include "tools/tool.h"
+#include "tools/toolutils.h"
 #include "tproperty.h"
 #include "tools/toolhandle.h"
 #include "toonz/levelset.h"
@@ -44,6 +49,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -136,6 +142,26 @@ void initialize(const QString& root, const char* executable) {
       TFilePath((root + "/cache").toStdWString()));
   StudioPalette::enable(false);
   TThread::init();
+}
+
+// A stroke frees its prop with itself, so a prop that counts its own deletion
+// shows the stroke was freed, in builds with and without instance counting.
+class FreedWith final : public TStrokeProp {
+  int& m_freed;
+
+public:
+  FreedWith(const TStroke* stroke, int& freed)
+      : TStrokeProp(stroke), m_freed(freed) {}
+  ~FreedWith() override { ++m_freed; }
+  TStrokeProp* clone(const TStroke*) const override { return nullptr; }
+  void draw(const TVectorRenderData&) override {}
+  const TColorStyle* getColorStyle() const override { return nullptr; }
+};
+
+// Counts the deletion of the stroke now at `index`
+void watch(const TVectorImageP& image, int index, int& freed) {
+  TStroke* stroke = image->getStroke(index);
+  stroke->setProp(new FreedWith(stroke, freed));
 }
 
 // A drawing as the PLI loader builds one: the children of a group first, then
@@ -388,6 +414,189 @@ void autoGroupCase(Fixture& f, int depth, bool fill) {
   std::cout << "enteredgroupundo-test: " << what << " PASS" << std::endl;
 }
 
+// An edit of a stroke's control points, as the Control Point Editor records it:
+// the stroke as it was, the stroke as it is, and the undo that swaps them.
+struct ControlPointEdit {
+  TXshSimpleLevel* level;
+  TVectorImageP image;
+  std::unique_ptr<ToolUtils::UndoControlPointEditor> undo;
+  double before;
+  double after;
+};
+
+ControlPointEdit startEdit(Fixture& f, bool isDelete) {
+  const TVectorImageP shown = show(f, {s(0), s(1), s(2)}, 0, 0);
+  ControlPointEdit edit;
+  edit.level = f.app.level.getSimpleLevel();
+  edit.image = edit.level->getFrame(TFrameId(1), true);
+  require(edit.image && edit.image->getStrokeCount() == 3,
+          "the drawing to edit is not there");
+  edit.undo = std::make_unique<ToolUtils::UndoControlPointEditor>(
+      edit.level, TFrameId(1));
+  edit.undo->addOldStroke(1, edit.image->getVIStroke(1));
+  edit.undo->isStrokeDelete(isDelete);
+  edit.before = edit.image->getStroke(1)->getControlPoint(1).y;
+  edit.after  = edit.before + 40;
+  return edit;
+}
+
+double middleY(const TVectorImageP& image) {
+  return image->getStroke(1)->getControlPoint(1).y;
+}
+
+// Undo and Redo of an edit take the edited stroke out and put the other in,
+// and free the one they take out, every time
+void controlPointEditorFreesWhatItTakesOut(Fixture& f) {
+  ControlPointEdit edit = startEdit(f, false);
+  TStroke* edited       = edit.image->getStroke(1);
+  edited->setControlPoint(1, TThickPoint(edited->getControlPoint(1).x,
+                                         edit.after, 1));
+  TUndoManager::manager()->reset();
+  TUndoManager::manager()->add(edit.undo.release());
+
+  int freed = 0;
+  for (int pass = 1; pass <= 2; pass++) {
+    watch(edit.image, 1, freed);
+    TUndoManager::manager()->undo();
+    require(freed == 2 * pass - 1,
+            "Undo of a Control Point Editor edit did not free the stroke it "
+            "took out");
+    require(middleY(edit.image) == edit.before,
+            "Undo of a Control Point Editor edit did not restore the stroke");
+    watch(edit.image, 1, freed);
+    TUndoManager::manager()->redo();
+    require(freed == 2 * pass,
+            "Redo of a Control Point Editor edit did not free the stroke it "
+            "took out");
+    require(middleY(edit.image) == edit.after,
+            "Redo of a Control Point Editor edit did not put the edit back");
+  }
+  require(edit.image->getStrokeCount() == 3,
+          "an edit left the drawing with another number of strokes");
+  TUndoManager::manager()->reset();
+  std::cout << "enteredgroupundo-test: Control Point Editor edit frees what "
+               "Undo and Redo take out PASS"
+            << std::endl;
+}
+
+// The Control Point Editor deletes a stroke: Undo puts it back, Redo takes it
+// out again and frees it
+void controlPointEditorFreesADeletedStroke(Fixture& f) {
+  ControlPointEdit edit = startEdit(f, true);
+  delete edit.image->removeStroke(1);
+  TUndoManager::manager()->reset();
+  TUndoManager::manager()->add(edit.undo.release());
+
+  int freed = 0;
+  for (int pass = 1; pass <= 2; pass++) {
+    TUndoManager::manager()->undo();
+    require(edit.image->getStrokeCount() == 3 && middleY(edit.image) ==
+                                                     edit.before,
+            "Undo of a stroke delete did not put the stroke back");
+    watch(edit.image, 1, freed);
+    TUndoManager::manager()->redo();
+    require(edit.image->getStrokeCount() == 2 && freed == pass,
+            "Redo of a stroke delete did not free the stroke it took out");
+  }
+  TUndoManager::manager()->reset();
+  std::cout << "enteredgroupundo-test: Control Point Editor delete frees what "
+               "Redo takes out PASS"
+            << std::endl;
+}
+
+// An uncommitted drag is dropped: the stroke as it is goes, freed, and the
+// stroke as it was comes back
+void controlPointEditorFreesADroppedDrag(Fixture& f) {
+  ControlPointEdit edit = startEdit(f, false);
+  TStroke* dragged      = edit.image->getStroke(1);
+  dragged->setControlPoint(1, TThickPoint(dragged->getControlPoint(1).x,
+                                          edit.after, 1));
+  int freed = 0;
+  watch(edit.image, 1, freed);
+
+  edit.undo->restoreBefore();
+
+  require(freed == 1, "restoreBefore did not free the stroke it took out");
+  require(edit.image->getStrokeCount() == 3 && middleY(edit.image) ==
+                                                   edit.before,
+          "restoreBefore did not put the stroke back");
+  std::cout << "enteredgroupundo-test: Control Point Editor dropped drag "
+               "frees what restoreBefore takes out PASS"
+            << std::endl;
+}
+
+// The Tape tool joins the end of one stroke to the start of the next: Undo
+// takes the joined stroke out and puts the two strokes back, Redo takes the
+// two out and puts the joined one back, and each frees the strokes it takes
+// out
+void tapeToolFreesWhatItTakesOut(Fixture& f) {
+  const TVectorImageP shown = show(f, {s(0), s(10), s(20)}, 0, 0);
+  TXshSimpleLevel* level    = f.app.level.getSimpleLevel();
+  const TVectorImageP image = level->getFrame(TFrameId(1), true);
+  f.app.tool.setTool("T_Tape");
+  TTool* tool = f.app.tool.getTool();
+  require(tool && tool->getName() == "T_Tape", "no T_Tape");
+  tool->onActivate();
+  setBool(tool, "JoinStrokes", true);
+  tool->onPropertyChanged("JoinStrokes");
+
+  TUndoManager::manager()->reset();
+  tool->mouseMove(TPointD(0.5, 0), TMouseEvent());
+  tool->leftButtonDown(TPointD(0.5, 0), TMouseEvent());
+  tool->leftButtonDrag(TPointD(10, 0), TMouseEvent());
+  tool->leftButtonUp(TPointD(10, 0), TMouseEvent());
+  require(TUndoManager::manager()->getHistoryCount() == 1 &&
+              image->getStrokeCount() == 2,
+          "the Tape tool did not join the two strokes in one undo step");
+  const std::string joined = structure(image);
+
+  int freed = 0;
+  for (int pass = 1; pass <= 2; pass++) {
+    watch(image, 0, freed);
+    TUndoManager::manager()->undo();
+    require(image->getStrokeCount() == 3 && freed == 3 * pass - 2,
+            "Undo of the Tape tool did not free the joined stroke");
+    watch(image, 0, freed);
+    watch(image, 1, freed);
+    TUndoManager::manager()->redo();
+    require(image->getStrokeCount() == 2 && freed == 3 * pass,
+            "Redo of the Tape tool did not free the two strokes it took out");
+    requireEqual(structure(image), joined, "the Tape tool, redone");
+  }
+  tool->onDeactivate();
+  f.app.tool.setTool("T_UndoRegression");
+  TUndoManager::manager()->reset();
+  std::cout << "enteredgroupundo-test: Tape tool frees what Undo and Redo take "
+               "out PASS"
+            << std::endl;
+}
+
+// Runs the cases on the strokes the undos take out one after another, and
+// names each one that fails
+void freeingCases(Fixture& f) {
+  struct Case {
+    const char* name;
+    void (*run)(Fixture&);
+  };
+  const Case list[] = {
+      {"Control Point Editor edit", controlPointEditorFreesWhatItTakesOut},
+      {"Control Point Editor delete", controlPointEditorFreesADeletedStroke},
+      {"Control Point Editor dropped drag",
+       controlPointEditorFreesADroppedDrag},
+      {"Tape tool", tapeToolFreesWhatItTakesOut},
+  };
+  std::string failures;
+  for (const Case& entry : list) {
+    try {
+      entry.run(f);
+    } catch (const std::exception& error) {
+      failures += std::string("\n  ") + entry.name + ": " + error.what();
+    }
+  }
+  require(failures.empty(),
+          "strokes the undos take out are not freed:" + failures);
+}
+
 void cases(Fixture& f) {
   for (int depth = 0; depth <= 2; depth++) {
     const std::string at =
@@ -399,6 +608,7 @@ void cases(Fixture& f) {
     autoGroupCase(f, depth, false);
     autoGroupCase(f, depth, true);
   }
+  freeingCases(f);
 }
 
 }  // namespace
