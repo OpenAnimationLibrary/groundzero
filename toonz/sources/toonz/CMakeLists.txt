@@ -1752,6 +1752,7 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_curves_fx_test.cpp)
     target_sources(OpenToonz PRIVATE
         mcpliveintegrationtest.cpp mcpliveintegrationtest.h
+        tests/mcp_live_calibration.cpp tests/mcp_live_calibration.h
         tests/mcp_live_security_fixture.cpp tests/mcp_live_security_fixture.h)
     target_sources(OpenToonz PRIVATE nativeuiintegrationtest.cpp nativeuiintegrationtest.h
         animationworkflowintegrationtest.cpp animationworkflowintegrationtest.h)

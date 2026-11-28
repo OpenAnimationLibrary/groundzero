@@ -29,6 +29,7 @@
 #include "tcolorstyles.h"
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
+#include "tests/mcp_live_calibration.h"
 #include "tests/mcp_live_generation_test.h"
 #include "tests/mcp_live_history_test.h"
 #include "tests/mcp_live_drawing_test.h"
@@ -192,6 +193,7 @@ class LiveFixture final : public QObject {
   QString m_root;
   QString m_error;
   QJsonArray m_phases;
+  QJsonObject m_calibrationStart, m_calibrationEnd;
   QMetaObject::Connection m_historyStop;
   bool m_finished = false;
   bool m_panelPassed         = false;
@@ -213,6 +215,7 @@ public:
 
   void start() {
     guard([this]() {
+      m_calibrationStart = measureMcpLiveCalibration();
       require(!qEnvironmentVariableIsSet("GROUNDZERO_ARTIST_BENCHMARK"),
               "Live diagnostic suite cannot select the artist benchmark");
       QString error;
@@ -755,6 +758,8 @@ private:
                    {"active_shutdown", m_shutdownRequested},
                    {"stop_during_history", m_historyStopObserved},
                    {"panel", m_panelPassed},
+                   {"calibration",
+                    QJsonObject{{"start", m_calibrationStart}, {"end", m_calibrationEnd}}},
                    {"phases", m_phases}});
     } catch (const std::exception& error) {
       std::cerr << "mcp-live-native: evidence failure: " << error.what() << std::endl;
@@ -768,6 +773,7 @@ private:
     m_deadline.stop();
     if (!m_pending.isEmpty()) m_error = "SDK fixture ended during a phase frame";
     if (onGuiLoop()) closeGuiOwners();
+    m_calibrationEnd = measureMcpLiveCalibration();
     retainResult(code, status);
     m_result = succeeded(code, status) ? 0 : 1;
     std::cout << "mcp-live-native: " << (m_result == 0 ? "PASS" : "FAIL") << std::endl;
