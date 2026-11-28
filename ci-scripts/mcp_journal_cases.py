@@ -961,8 +961,6 @@ def journal_at_its_full_limits_stays_within_budget(case: NativeAcceptance) -> No
     empty, full = case.directory / "empty-workspace", case.directory / "full-workspace"
     empty.mkdir()
     full.mkdir()
-    base_seconds, base_rss, base = timed_start(case, empty, "empty")
-    base.close()
     _seconds, _rss, probe = timed_start(case, full, "probe")
     probe.close()
     authority = journal_authority(full)
@@ -987,6 +985,10 @@ def journal_at_its_full_limits_stays_within_budget(case: NativeAcceptance) -> No
     case.assertIsNone(recovery["checkpoint_seq"])
     case.assertGreaterEqual(recovery["read_bytes"], written["bytes"])
     first.close()
+    # Both bounds are differences between two starts: the empty worker starts right before the
+    # checkpointed one, so a load that comes and goes weighs on both.
+    base_seconds, base_rss, base = timed_start(case, empty, "empty")
+    base.close()
     seconds, rss, worker = timed_start(case, full, "checkpointed")
     recovery = recovery_of(worker)
     case.assertGreaterEqual(recovery["checkpoint_seq"], written["last_seq"])
