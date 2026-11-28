@@ -1232,6 +1232,18 @@ def register_cases() -> None:
 register_cases()
 
 
+def timed_test_names() -> frozenset[str]:
+    """The tests whose bound is on the clock (`acceptance_case(timed=...)`), as `test_<name>`.
+
+    Sharded runs and the break checks run them with nothing else running beside them.
+    """
+    return frozenset(
+        name
+        for name, method in vars(NativeAcceptance).items()
+        if getattr(method, "timed_reason", "")
+    )
+
+
 class TimedResult(unittest.TextTestResult):
     """A text result that also records how many seconds each test took."""
 
@@ -1307,7 +1319,9 @@ def main() -> int:
     if args.fixtures:
         command += ["--fixtures", str(args.fixtures)]
     names = unittest.defaultTestLoader.getTestCaseNames(NativeAcceptance)
-    return mcp_shards.run(list(names), args.shards, NativeAcceptance.output, command)
+    return mcp_shards.run(
+        list(names), args.shards, NativeAcceptance.output, command, timed_test_names()
+    )
 
 
 if __name__ == "__main__":

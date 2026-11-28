@@ -3,9 +3,11 @@
 The planning follows the local qualification's shard runner: the longest test goes first onto
 the least loaded shard, a test without a recorded duration counts as the median, and the tests
 that must never run at the same time as each other all go to the first shard, counted as its
-load. Each shard is one `mcp_acceptance.py --only` process with its own output folder. The run
-fails when a shard fails a test, ends without reporting every test it was given, or has a worker
-that missed its exit deadline.
+load. The tests marked `timed` (their bound is on the clock) are in no shard: one process of
+their own runs them after every shard has finished, so nothing runs beside them. Each shard is
+one `mcp_acceptance.py --only` process with its own output folder. The run fails when a shard
+fails a test, ends without reporting every test it was given, or has a worker that missed its
+exit deadline.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from run_harness_tests import annotation
 DURATIONS = Path(__file__).resolve().parent / "mcp_suite_durations.json"
 DURATIONS_NAME = "durations.json"
 STALLED_EXIT = "*.stalled-exit*.txt"
+TIMED_FOLDER = "shard-timed"
 
 # Tests that use the host's disk-image service (hdiutil) run in one shard, one after another:
 # concurrent hdiutil work timed out and stalled a worker exit in the local qualification.
@@ -81,6 +84,14 @@ def plan(names: list[str], durations: dict[str, float], count: int) -> list[list
     return [shard for shard in shards if shard]
 
 
+def split_timed(names: list[str], timed: frozenset[str]) -> tuple[list[str], list[str]]:
+    """Split names into those the shards run and the timed ones that run alone afterwards."""
+    return (
+        [name for name in names if name not in timed],
+        [name for name in names if name in timed],
+    )
+
+
 @dataclass
 class Shard:
     """One acceptance process, its tests and how it ended."""
@@ -90,6 +101,12 @@ class Shard:
     output: Path
     process: subprocess.Popen[bytes] | None = None
     seconds: float = 0.0
+    alone: bool = False  # the process of the timed tests, started after every other has ended
+
+    @property
+    def label(self) -> str:
+        """The name used in messages and annotations."""
+        return "timed shard" if self.alone else f"shard {self.index}"
 
     def problems(self) -> list[str]:
         """Name what makes this shard fail beyond the failures its tests reported."""
@@ -131,38 +148,65 @@ def _start(shard: Shard, command: list[str], lock: threading.Lock) -> threading.
     )
     assert shard.process.stdout is not None
     reader = threading.Thread(
-        target=_forward, args=(shard.process.stdout, f"shard {shard.index}", lock), daemon=True
+        target=_forward, args=(shard.process.stdout, shard.label, lock), daemon=True
     )
     reader.start()
     return reader
 
 
-def run(names: list[str], count: int, output: Path, command: list[str]) -> int:
+def _run_stage(
+    stage: list[Shard], command: list[str], lock: threading.Lock, started: float
+) -> None:
+    """Start the shards of a stage together and wait until each has ended."""
+    readers = [_start(shard, command, lock) for shard in stage]
+    for shard, reader in zip(stage, readers, strict=True):
+        assert shard.process is not None and shard.process.stdout is not None
+        shard.process.wait()
+        reader.join()
+        shard.process.stdout.close()
+        shard.seconds = time.monotonic() - started
+
+
+def run(
+    names: list[str],
+    count: int,
+    output: Path,
+    command: list[str],
+    timed: frozenset[str] = frozenset(),
+) -> int:
     """Run the named tests in count shards under output and return the exit status.
 
     Args:
         names: Every test of the suite.
         count: How many shards to run at once.
-        output: The evidence folder; each shard writes to `shard-<n>` in it.
+        output: The evidence folder; each shard writes to `shard-<n>` in it, and the timed
+            tests to `shard-timed`.
         command: The acceptance command without `--output` and `--only`.
+        timed: The tests whose bound is on the clock. They are in no shard: one process runs
+            them, one after another, when every shard has ended, and its results are read from
+            the output folder like the shards'.
     """
+    shared, alone = split_timed(names, timed)
     shards = [
         Shard(index, tests, output / f"shard-{index}")
-        for index, tests in enumerate(plan(names, load_durations(), count))
+        for index, tests in enumerate(plan(shared, load_durations(), count))
     ]
+    stages = [list(shards)]
+    if alone:
+        timed_shard = Shard(len(shards), alone, output / TIMED_FOLDER, alone=True)
+        shards.append(timed_shard)
+        stages.append([timed_shard])
     print(
-        f"running {len(names)} tests in {len(shards)} shard(s): "
-        + ", ".join(f"shard {shard.index} {len(shard.tests)}" for shard in shards),
+        f"running {len(names)} tests in {len(stages[0])} shard(s): "
+        + ", ".join(f"{shard.label} {len(shard.tests)}" for shard in stages[0])
+        + (f", then {len(alone)} timed test(s) alone" if alone else ""),
         flush=True,
     )
     lock = threading.Lock()
     started = time.monotonic()
-    readers = [_start(shard, command, lock) for shard in shards]
-    for shard, reader in zip(shards, readers, strict=True):
-        assert shard.process is not None
-        shard.process.wait()
-        reader.join()
-        shard.seconds = time.monotonic() - started
+    for stage in stages:
+        if stage:
+            _run_stage(stage, command, lock, started)
     return _judge(shards, output)
 
 
@@ -172,7 +216,7 @@ def _judge(shards: list[Shard], output: Path) -> int:
     for shard in shards:
         assert shard.process is not None
         print(
-            f"shard {shard.index}: {len(shard.tests)} tests, exit code "
+            f"{shard.label}: {len(shard.tests)} tests, exit code "
             f"{shard.process.returncode}, done after {shard.seconds:.0f} s",
             flush=True,
         )
@@ -181,7 +225,7 @@ def _judge(shards: list[Shard], output: Path) -> int:
             durations.update(load_durations(reported))
         problems = shard.problems()
         for problem in problems:
-            annotation(f"acceptance shard {shard.index}", problem)
+            annotation(f"acceptance {shard.label}", problem)
         failed = failed or bool(problems) or shard.process.returncode != 0
     # The record a later plan can be refreshed from.
     (output / DURATIONS_NAME).write_text(json.dumps(durations, indent=1, sort_keys=True) + "\n")

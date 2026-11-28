@@ -204,11 +204,7 @@ def timed_cases() -> frozenset[str]:
     """
     import mcp_acceptance
 
-    return frozenset(
-        name.removeprefix("test_")
-        for name, method in vars(mcp_acceptance.NativeAcceptance).items()
-        if getattr(method, "timed_reason", "")
-    )
+    return frozenset(name.removeprefix("test_") for name in mcp_acceptance.timed_test_names())
 
 
 def acceptance_steps(test: dict[str, Any], setting: Setting) -> list[Step]:
