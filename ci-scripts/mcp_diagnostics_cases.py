@@ -33,6 +33,10 @@ INPUT_SECRETS = {
     "mail": "gzq.sentinel@example.org",
     "farm": "farm secret: gzq-input-farm-secret-sentinel-5d8e3a02",
 }
+# A scene or column name is bounded at 128 characters, so the planted values are spread over the
+# names: the e-mail address and token in the scene name, the key and farm secret in a column name.
+SCENE_PLANT = f"{INPUT_SECRETS['mail']} {INPUT_SECRETS['token']}"
+COLUMN_PLANT = f"{INPUT_SECRETS['key']} {INPUT_SECRETS['farm']}"
 # The bounds the adapter documents: a session log and one backup, the sessions kept, the failure
 # record and one backup, and what one child may pass on to standard error.
 SESSION_LOG_BYTES = 512 * 1024
@@ -85,11 +89,11 @@ def logs_hold_no_planted_secret_or_private_place(case: NativeAcceptance) -> None
     planted = " ".join(INPUT_SECRETS.values())
     name = f"{INPUT_SECRETS['mail']}-{INPUT_SECRETS['token']}.tnz"
     outside = str(case.directory / "outside-everything" / name)
-    document = case.create(f"Scene {planted}")
+    document = case.create(f"Scene {SCENE_PLANT}")
     responses = [
         case.worker.call("scene.open", case.write_params(None, {"path": outside})),
         case.worker.call("scene.save_copy", case.write_params(document, {"directory": outside})),
-        case.worker.call("column.create", case.write_params(document, {"name": planted})),
+        case.worker.call("column.create", case.write_params(document, {"name": COLUMN_PLANT})),
         case.worker.call("scene.open", {"path": planted}),
         case.worker.call("no.such.tool", {"value": planted}),
     ]
@@ -113,7 +117,7 @@ def adapter_logs_are_bounded_and_say_what_happened(case: NativeAcceptance) -> No
         case.skipTest("the adapter keeps no log when the worker is driven directly")
     home = _private_home(case)
     _start_private_session(case, home)
-    document = case.create(f"Scene {' '.join(INPUT_SECRETS.values())}")
+    document = case.create(f"Scene {SCENE_PLANT}")
     case.worker.call("scene.discard", case.write_params(document, {}))
     case.worker.close()
     sessions = sorted(home.rglob("session-*.log*"))
@@ -158,8 +162,8 @@ def adapter_log_records_each_call_by_request_without_what_it_carried(
     home = _private_home(case)
     _start_private_session(case, home)
     planted = " ".join(INPUT_SECRETS.values())
-    document = case.create(f"Scene {planted}")
-    case.worker.call("column.create", case.write_params(document, {"name": planted}))
+    document = case.create(f"Scene {SCENE_PLANT}")
+    case.worker.call("column.create", case.write_params(document, {"name": COLUMN_PLANT}))
     case.worker.call("scene.open", {"path": planted})
     case.worker.call("no.such.tool", {"value": planted})
     case.worker.close()
