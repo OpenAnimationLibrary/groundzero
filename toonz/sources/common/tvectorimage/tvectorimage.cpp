@@ -282,6 +282,14 @@ void TVectorImage::Imp::moveStrokes(int fromIndex, int count, int moveBefore,
 void TVectorImage::insertStrokeAt(VIStroke *vs, int strokeIndex,
                                   bool recomputeRegions) {
   m_imp->insertStrokeAt(vs, strokeIndex, recomputeRegions);
+
+  // A stroke put back, as an undo does, with the group it had: the only stroke
+  // of a group, put back between the runs of ungrouped strokes that its removal
+  // joined, leaves both runs with one ghost group around it, where the loader
+  // gives each its own, so the strokes of the runs make regions together that
+  // the group keeps apart. Imp's own callers put a stroke back in the same
+  // place with the group it kept, so they do not regroup.
+  m_imp->regroupGhostsAndNotify();
 }
 
 /*
@@ -347,11 +355,7 @@ TStroke *TVectorImage::removeStroke(int index, bool doComputeRegions) {
   // the drawing differs from its saved copy until it is loaded again. Imp's
   // own callers remove a stroke only to put one back in the same place with the
   // group they kept, so they do not regroup.
-  std::vector<int> changedStrokes;
-  m_imp->regroupGhosts(changedStrokes);
-  if (!changedStrokes.empty())
-    m_imp->notifyChangedStrokes(changedStrokes, std::vector<TStroke *>(),
-                                false);
+  m_imp->regroupGhostsAndNotify();
   return removed;
 }
 
@@ -390,11 +394,7 @@ void TVectorImage::removeStrokes(const std::vector<int> &toBeRemoved,
   // drawing differs from its saved copy until it is loaded again. Imp's own
   // callers remove strokes only to put one back in the same place with the
   // group they kept, so they do not regroup.
-  std::vector<int> changedStrokes;
-  m_imp->regroupGhosts(changedStrokes);
-  if (!changedStrokes.empty())
-    m_imp->notifyChangedStrokes(changedStrokes, std::vector<TStroke *>(),
-                                false);
+  m_imp->regroupGhostsAndNotify();
 }
 
 //-----------------------------------------------------------------------------
@@ -1674,6 +1674,10 @@ void TVectorImage::insertImage(const TVectorImageP &img,
 
   notifyChangedStrokes(changedStrokeArray, std::vector<TStroke *>(), false);
   // m_imp->computeRegions();
+
+  // The strokes go back with the groups they had, as an undo of a deletion
+  // puts them: see insertStrokeAt for the ghost groups of the runs around them.
+  m_imp->regroupGhostsAndNotify();
 }
 
 //-----------------------------------------------------------------------------
@@ -3205,6 +3209,15 @@ bool TVectorImage::Imp::canMoveStrokes(int strokeIndex, int count,
   }
 
   return true;
+}
+
+//-----------------------------------------------------------------
+
+void TVectorImage::Imp::regroupGhostsAndNotify() {
+  std::vector<int> changedStrokes;
+  regroupGhosts(changedStrokes);
+  if (!changedStrokes.empty())
+    notifyChangedStrokes(changedStrokes, std::vector<TStroke *>(), false);
 }
 
 //-----------------------------------------------------------------

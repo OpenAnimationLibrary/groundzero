@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -92,6 +93,12 @@ std::string structure(const TVectorImageP& image) {
     out << "] ";
   }
   return out.str();
+}
+
+void requireSameText(const std::string& actual, const std::string& wanted,
+                     const std::string& what) {
+  require(actual == wanted,
+          what + ":\n  got    " + actual + "\n  wanted " + wanted);
 }
 
 void requireStructure(const TVectorImageP& actual, const TVectorImageP& wanted,
@@ -346,6 +353,71 @@ void coincidentCopyWithAGroupRoundTrip(Files& files) {
   std::cout << "groupstrokeorder-test: " << what << " PASS" << std::endl;
 }
 
+// Which strokes share a group, the ghost groups of ungrouped runs included:
+// each stroke's depth and, for every two strokes, whether they share a group.
+std::string sharedGroups(const TVectorImageP& image) {
+  std::ostringstream out;
+  const int count = image->getStrokeCount();
+  for (int i = 0; i < count; i++) {
+    out << image->getStroke(i)->getControlPoint(0).x << ':'
+        << image->getGroupDepth(i) << '[';
+    for (int j = 0; j < count; j++) out << image->sameGroup(i, j);
+    out << "] ";
+  }
+  return out.str();
+}
+
+// The only stroke of a group, taken out between two runs of ungrouped strokes
+// and put back, as the undo of a tool does. The runs are one while the stroke
+// is out, and the loader gives each its own ghost group, so the stroke put
+// back has to part them again: with the runs sharing a group, a line of the
+// run after the group cut a square of the run before it, which the saved copy,
+// loaded, does not.
+void groupPutBackRoundTrip(Files& files) {
+  const std::string what = "a group of one stroke put back between two runs";
+  TVectorImageP image    = new TVectorImage;
+  image->setPalette(files.palette.getPointer());
+  auto* square = new TStroke(std::vector<TThickPoint>{
+      {0, 0, 1}, {50, 0, 1}, {100, 0, 1}, {100, 50, 1}, {100, 100, 1},
+      {50, 100, 1}, {0, 100, 1}, {0, 50, 1}, {0, 0, 1}});
+  square->setSelfLoop(true);
+  square->setStyle(1);
+  image->addStroke(square);
+  auto* apart = new TStroke(
+      std::vector<TThickPoint>{{10, 200, 1}, {50, 200, 1}, {90, 200, 1}});
+  apart->setStyle(1);
+  image->addStroke(apart);
+  auto* across = new TStroke(
+      std::vector<TThickPoint>{{-20, 50, 1}, {50, 50, 1}, {120, 50, 1}});
+  across->setStyle(1);
+  image->addStroke(across);
+  image->group(1, 1);
+  image->findRegions();
+  require(image->getRegionCount() == 1,
+          what + ": a line in another group cut the square");
+
+  VIStroke* kept = cloneVIStroke(image->getVIStroke(1));
+  std::unique_ptr<TStroke> removed(image->removeStroke(1));
+  image->findRegions();
+  require(image->getRegionCount() == 2,
+          what + ": the runs of a removed group do not make regions together");
+  image->insertStrokeAt(kept, 1);
+  image->findRegions();
+  require(image->getStrokeCount() == 3 && image->getGroupDepth(1) == 1,
+          what + ": the stroke did not go back into its group");
+  require(image->getRegionCount() == 1,
+          what + ": the runs around the group still make regions together");
+
+  const TVectorImageP loaded = saveAndLoad(files, image);
+  loaded->findRegions();
+  requireSameText(sharedGroups(image), sharedGroups(loaded),
+                  what + ": the drawing is grouped otherwise than its saved "
+                         "copy");
+  require(loaded->getRegionCount() == image->getRegionCount(),
+          what + ": the saved copy makes other regions");
+  std::cout << "groupstrokeorder-test: " << what << " PASS" << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -364,6 +436,7 @@ int main(int argc, char** argv) {
     unchangedRoundTrips(files);
     coincidentCopyRoundTrip(files);
     coincidentCopyWithAGroupRoundTrip(files);
+    groupPutBackRoundTrip(files);
     for (int depth = 1; depth <= 3; depth++) {
       mergeIntoEnteredGroup(files, depth);
       drawIntoGroupWithSubgroups(files, depth);
