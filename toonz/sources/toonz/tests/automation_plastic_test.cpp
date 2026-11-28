@@ -219,8 +219,11 @@ QJsonObject call(Dispatcher& dispatcher, const QString& method,
 
 // PA-9: a package is verified by reopening it before it is published, and a
 // reopened mesh is compared with the saved one by its digest. The native mesh
-// file keeps six digits of a coordinate, so a vertex with more is refused.
-void saveRefusesAMeshTheFileCannotKeep(Context& context) {
+// file used to keep six digits of a coordinate, so a vertex with more was
+// refused; it keeps every digit since W6D-4, so such a mesh is published and
+// its digest holds after the reopen. A writer that went back to six digits
+// would fail this save again.
+void saveKeepsAMeshWithEveryDigitOfItsCoordinates(Context& context) {
   Dispatcher dispatcher(context);
   const QJsonObject created =
       call(dispatcher, "scene.create",
@@ -253,12 +256,17 @@ void saveRefusesAMeshTheFileCannotKeep(Context& context) {
         "A mesh the file keeps exactly was not saved: " +
         QJsonDocument(kept).toJson(QJsonDocument::Compact).toStdString());
   level->setFrame(TFrameId(1), triangle(0.1234567891));
-  const QJsonObject lost  = save("mesh-lost");
-  const QJsonObject error = lost.value("error").toObject();
-  require(error.value("code") == "invalid_package" &&
-              error.value("message").toString().contains("reopened mesh") &&
-              !QDir(context.workspace() + "/mesh-lost").exists(),
-          "A mesh the file cannot keep was published");
+  const QJsonObject full = save("mesh-full");
+  if (!full.contains("result"))
+    throw std::runtime_error(
+        "A mesh with more than six digits was not saved: " +
+        QJsonDocument(full).toJson(QJsonDocument::Compact).toStdString());
+  require(QDir(full.value("result")
+                   .toObject()
+                   .value("package_directory")
+                   .toString())
+              .exists(),
+          "A mesh with more than six digits was not published");
 }
 
 }  // namespace
@@ -267,7 +275,7 @@ void runAutomationPlasticTests(Context& context) {
   plasticRenderIsCheckedOnTheApplicationThread(context);
   plasticRowsFollowTheNativeInsertion();
   plasticAdmissionRefusesWhatLoadKeeps(context);
-  saveRefusesAMeshTheFileCannotKeep(context);
+  saveKeepsAMeshWithEveryDigitOfItsCoordinates(context);
   std::cout << "automation-plastic-test: Plastic render check PASS\n";
 }
 
