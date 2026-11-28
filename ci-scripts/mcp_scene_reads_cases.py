@@ -383,7 +383,7 @@ def _many_objects(base: Path, folder: Path) -> Path:
     return folder / "shot.tnz"
 
 
-@acceptance_case
+@acceptance_case(timed="the 65,536-row page is bound to INVENTORY_PAGE_SECONDS")
 def read_only_inventory_bounds_its_rows(case: NativeAcceptance) -> None:
     """A section past 65,536 rows is cut there and says so; pages stay within 1 MiB."""
     base = access.kept_base_package(case)

@@ -835,7 +835,10 @@ def recovery_of(worker: Worker) -> dict[str, Any]:
     return worker.call("journal.status", {})["result"]["last_recovery"]
 
 
-@acceptance_case(worker_only="starts raw workers on synthetic workspaces")
+@acceptance_case(
+    worker_only="starts raw workers on synthetic workspaces",
+    timed="the checkpointed start is bound to a second more than the empty one",
+)
 def start_reads_the_journal_after_its_checkpoint(case: NativeAcceptance) -> None:
     """A worker starts within its budget on a journal ten times the W7 soak's 36 MB
     (W7CL-67): the first start after the journal was written reads it all and leaves a
@@ -866,7 +869,10 @@ def start_reads_the_journal_after_its_checkpoint(case: NativeAcceptance) -> None
     worker.close()
 
 
-@acceptance_case(worker_only="starts a raw worker on a synthetic workspace")
+@acceptance_case(
+    worker_only="starts a raw worker on a synthetic workspace",
+    timed="a call at the receipt limit is bound to three times the early ones, or 0.15 s more",
+)
 def calls_at_the_receipt_limit_stay_within_budget(case: NativeAcceptance) -> None:
     """At its receipt limit the journal compacts once the limit's margin is passed, not after
     every write (W7CL-68): no sealed segment is rewritten by 40 writes past the limit, and a
@@ -950,7 +956,10 @@ def journal_authority(workspace: Path) -> str:
     raise AssertionError("the worker recorded no start")
 
 
-@acceptance_case(worker_only="starts raw workers on a synthetic workspace at the journal limits")
+@acceptance_case(
+    worker_only="starts raw workers on a synthetic workspace at the journal limits",
+    timed="the checkpointed start is bound to 1.5 s more than the empty one",
+)
 def journal_at_its_full_limits_stays_within_budget(case: NativeAcceptance) -> None:
     """A workspace whose journal holds its designed 16,384 full receipts and 262,144 stubs
     (W7CL-69) starts, once its checkpoint is written, within 1.5 s and 80 MiB of the worker on

@@ -20,7 +20,7 @@ def acceptance_case(function: Case, /) -> Case: ...
 
 @overload
 def acceptance_case(
-    *, name: str = "", worker_only: str = "", shared_worker: bool = False
+    *, name: str = "", worker_only: str = "", shared_worker: bool = False, timed: str = ""
 ) -> Callable[[Case], Case]: ...
 
 
@@ -31,6 +31,7 @@ def acceptance_case(
     name: str = "",
     worker_only: str = "",
     shared_worker: bool = False,
+    timed: str = "",
 ) -> Any:
     """Mark a function taking the acceptance fixture as a case of the suite.
 
@@ -43,11 +44,15 @@ def acceptance_case(
             turn instead of starting their own (see `mcp_shared_worker.py`). Only for a case
             that works on documents it opens itself and touches no worker-wide state: not
             startup, shutdown, grants, limits, retention, journals, faults or crashes.
+        timed: Why the case's bound is on the clock (a start within seconds of another start, a
+            page within its seconds): the break checks run it with the machine to itself,
+            because another worker or build beside it can fail the bound before anything is
+            broken.
     """
 
     def mark(case: FunctionType) -> FunctionType:
         details = {"name": name or case.__name__, "worker_only": worker_only}
-        setattr(case, MARK, details | {"shared_worker": shared_worker})
+        setattr(case, MARK, details | {"shared_worker": shared_worker, "timed": timed})
         return case
 
     return mark if function is None else mark(function)

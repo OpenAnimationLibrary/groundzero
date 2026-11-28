@@ -3,11 +3,13 @@
 A group of tests is `{"kind": ..., ...}` as `mcp_break_guards.json` writes it. `run_group`
 returns a verdict: failed means a test noticed the break. Every command runs in its own process
 group with a time limit; the commands that start a worker or the editor window hold slots of the
-machine's slot gate while they run (the editor window holds all of them).
+machine's slot gate while they run (the editor window, and the cases marked `timed` in
+`mcp_case.acceptance_case`, hold all of them and start only on a quiet machine).
 """
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import shlex
@@ -34,6 +36,8 @@ SKIPPED_EXIT = 5
 SKIPPED_LINE = re.compile(r"^SKIPPED: test_(\w+): ", re.MULTILINE)
 # An editor-window step measures GUI latency (17 ms per write), so it starts only on a quiet
 # machine: the full run's live baseline failed at the load of its own lanes and passed alone.
+# A timed acceptance case is bound on the clock the same way: its baseline failed at 7.3 s
+# against a 5.6 s bound beside seven other lanes.
 QUIET_LOAD = 8.0
 QUIET_WAIT_SECONDS = 1800
 QUIET_POLL_SECONDS = 15
@@ -78,6 +82,7 @@ class Step:
     env: dict[str, str] = field(default_factory=dict)
     scratch: Path | None = None
     quiet: bool = False  # wait for a 1-minute load under QUIET_LOAD before starting
+    names: tuple[str, ...] = ()  # the cases an acceptance step runs
 
 
 @dataclass
@@ -190,11 +195,29 @@ def static_steps(test: dict[str, Any], setting: Setting) -> list[Step]:
     return python_step([f"ci-scripts/{test['script']}.py"], TIMEOUTS["static"])
 
 
+@functools.cache
+def timed_cases() -> frozenset[str]:
+    """The suite's cases whose bound is on the clock, by name without `test_`.
+
+    They are read from the case registry of the ci-scripts this runner belongs to, which is the
+    HEAD under test: the throwaway trees differ from it in one guarded line.
+    """
+    import mcp_acceptance
+
+    return frozenset(
+        name.removeprefix("test_")
+        for name, method in vars(mcp_acceptance.NativeAcceptance).items()
+        if getattr(method, "timed_reason", "")
+    )
+
+
 def acceptance_steps(test: dict[str, Any], setting: Setting) -> list[Step]:
     """Named NativeAcceptance cases of the tree against the app, one worker at a time.
 
     A group with `"client": "sdk"` runs its cases through the MCP SDK client and the adapter of
-    HEAD, for cases that skip on a direct worker (those that need contained helpers).
+    HEAD, for cases that skip on a direct worker (those that need contained helpers). The
+    cases marked timed run in a step of their own that holds every slot of the gate and waits
+    for a quiet machine, after the others: a bound of seconds fails beside the other lanes.
     """
     argv = [PYTHON, str(RUNNER), "--acceptance-worktree", str(setting.tree)]
     argv += ["--app", str(setting.app)]
@@ -203,8 +226,17 @@ def acceptance_steps(test: dict[str, Any], setting: Setting) -> list[Step]:
     if test.get("client") == "sdk":
         argv += ["--client", "sdk", "--adapter", str(setting.options.adapter)]
         argv += ["--node", str(setting.options.node)]
-    timeout = TIMEOUTS["acceptance"] + 60 * len(test["names"])
-    return [Step([*argv, *test["names"]], 1, timeout, app_environment(setting))]
+    timed = timed_cases()
+    steps = []
+    for alone in (False, True):
+        names = tuple(name for name in test["names"] if (name in timed) == alone)
+        if not names:
+            continue
+        timeout = TIMEOUTS["acceptance"] + 60 * len(names)
+        weight = setting.options.gui_slots if alone else 1
+        env = app_environment(setting)
+        steps.append(Step([*argv, *names], weight, timeout, env, quiet=alone, names=names))
+    return steps
 
 
 def domain_steps(test: dict[str, Any], setting: Setting) -> list[Step]:
@@ -343,7 +375,8 @@ def run_baseline_test(test: dict[str, Any], setting: Setting, log: Path) -> set[
     red: set[str] = set()
     for step in KIND_STEPS[test["kind"]](test, setting):
         code, text = run_step(step, setting, log)
-        red |= red_keys(test, code, text)
+        asked = {**test, "names": list(step.names)} if step.names else test
+        red |= red_keys(asked, code, text)
     return red
 
 

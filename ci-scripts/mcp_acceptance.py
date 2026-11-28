@@ -1188,7 +1188,7 @@ class NativeAcceptance(unittest.TestCase):
         self.failure("scene.summary", {"document_id": document})
 
 
-def _method(function: CaseMethod, reason: str, shared: bool) -> CaseMethod:
+def _method(function: CaseMethod, reason: str, shared: bool, timed: str) -> CaseMethod:
     # No docstring: unittest would print it in place of the test's name.
     def run(case: NativeAcceptance) -> None:
         if reason and case.through_sdk:
@@ -1197,6 +1197,7 @@ def _method(function: CaseMethod, reason: str, shared: bool) -> CaseMethod:
 
     setattr(run, "worker_only_reason", reason)
     setattr(run, "shared_worker", shared)
+    setattr(run, "timed_reason", timed)
     return run
 
 
@@ -1213,7 +1214,7 @@ def register_cases() -> None:
             name = f"test_{mark['name']}"
             if name in vars(NativeAcceptance):
                 raise RuntimeError(f"{path.name}: {name} is already a test of the suite")
-            method = _method(function, mark["worker_only"], mark["shared_worker"])
+            method = _method(function, mark["worker_only"], mark["shared_worker"], mark["timed"])
             setattr(NativeAcceptance, name, method)
 
 
