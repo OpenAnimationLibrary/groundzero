@@ -12,12 +12,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace GroundzeroAutomation {
 namespace {
 
 constexpr qint64 HashChunkBytes = 1024 * 1024;
+// ffprobe decodes every frame to count them: 17.7 ms a frame single-threaded
+// for 2048 x 2048 full-frame noise on Apple M-series, so 40 ms a frame on top
+// of the policy's fixed deadline for the hashes and the probe's start.
+constexpr qint64 ProbeMsPerFrame = 40;
 
 bool ratesMatch(double actual, double expected) {
   return std::isfinite(actual) && actual > 0 &&
@@ -216,7 +221,10 @@ public:
                        if (auto self = weak.lock()) self->probed(code, status);
                      });
     m_deadline.setSingleShot(true);
-    m_deadline.start(m_policy.deadlineMs);
+    m_deadline.start(int(std::min<qint64>(
+        qint64(m_policy.deadlineMs) +
+            qint64(std::max(0, m_config.frameCount)) * ProbeMsPerFrame,
+        std::numeric_limits<int>::max())));
     beginHash();
   }
 

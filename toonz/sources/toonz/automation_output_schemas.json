@@ -61018,7 +61018,7 @@
                 "type": "integer"
               },
               "storage_reserved_bytes": {
-                "maximum": 671088640,
+                "maximum": 2147483648,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -62203,7 +62203,7 @@
                 "type": "integer"
               },
               "storage_reserved_bytes": {
-                "maximum": 536870912,
+                "maximum": 2147483648,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -62842,7 +62842,7 @@
                 "type": "integer"
               },
               "storage_reserved_bytes": {
-                "maximum": 536870912,
+                "maximum": 2147483648,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -64790,7 +64790,7 @@
                         "type": "integer"
                       },
                       "storage_reserved_bytes": {
-                        "maximum": 671088640,
+                        "maximum": 2147483648,
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -65951,7 +65951,7 @@
                         "type": "integer"
                       },
                       "storage_reserved_bytes": {
-                        "maximum": 536870912,
+                        "maximum": 2147483648,
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -66583,7 +66583,7 @@
                         "type": "integer"
                       },
                       "storage_reserved_bytes": {
-                        "maximum": 536870912,
+                        "maximum": 2147483648,
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -70240,7 +70240,7 @@
                 "type": "integer"
               },
               "storage_reserved_bytes": {
-                "maximum": 671088640,
+                "maximum": 2147483648,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -71446,7 +71446,7 @@
                 "type": "integer"
               },
               "storage_reserved_bytes": {
-                "maximum": 536870912,
+                "maximum": 2147483648,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -72106,7 +72106,7 @@
                 "type": "integer"
               },
               "storage_reserved_bytes": {
-                "maximum": 536870912,
+                "maximum": 2147483648,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -101810,6 +101810,11 @@
         "minimum": -1.7976931348623157e+308,
         "type": "number"
       },
+      "max_movie_frames": {
+        "maximum": 1.7976931348623157e+308,
+        "minimum": -1.7976931348623157e+308,
+        "type": "number"
+      },
       "max_preview_dimension": {
         "maximum": 1.7976931348623157e+308,
         "minimum": -1.7976931348623157e+308,
@@ -102041,6 +102046,7 @@
       "max_active_jobs",
       "max_dimension",
       "max_frames",
+      "max_movie_frames",
       "max_preview_dimension",
       "max_retained_jobs",
       "mp4",
@@ -103326,7 +103332,7 @@
             "type": "integer"
           },
           "storage_reserved_bytes": {
-            "maximum": 134217728,
+            "maximum": 2147483648,
             "minimum": 0,
             "type": "integer"
           }
@@ -104417,7 +104423,7 @@
             "type": "integer"
           },
           "storage_reserved_bytes": {
-            "maximum": 134217728,
+            "maximum": 2147483648,
             "minimum": 0,
             "type": "integer"
           }
