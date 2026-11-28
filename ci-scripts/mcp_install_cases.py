@@ -1226,6 +1226,22 @@ def bundle_files(bundle: Path, manifest: dict[str, Any]) -> list[str]:
     return listed
 
 
+def diagnostic_bundles(home: Path) -> list[Path]:
+    """Return the diagnostic bundles below a home folder.
+
+    A bundle is a folder that holds doctor.txt beside the manifest.json that lists its files. A
+    manifest.json alone is not one: the worker writes one into every render's snapshot folder.
+
+    Args:
+        home: The person's temporary home folder.
+    """
+    return sorted(
+        manifest.parent
+        for manifest in home.rglob("manifest.json")
+        if (manifest.parent / "doctor.txt").is_file()
+    )
+
+
 def case_diagnostic_bundle(context: Context) -> dict[str, Any]:
     """Run doctor with and without --bundle on the installed application."""
     person = new_person(context.work, "bundle", SPACE_FOLDER)
@@ -1234,11 +1250,14 @@ def case_diagnostic_bundle(context: Context) -> dict[str, Any]:
     plain = run_doctor(app, person.home, (), PLANTED_SECRETS)
     require_doctor_passes(plain)
     require("Bundle:" not in plain.stdout, "doctor wrote a bundle without being asked")
-    require(not list(person.home.rglob("manifest.json")), "a bundle appeared unasked")
+    unasked = diagnostic_bundles(person.home)
+    require(not unasked, f"a bundle appeared unasked: {unasked}")
     bundle = person.home / "tmp" / "diagnostic-bundle"
     asked = run_doctor(app, person.home, ("--bundle", str(bundle)), PLANTED_SECRETS)
     require_doctor_passes(asked)
     require(f"Bundle: {bundle}" in asked.stdout, f"doctor named no bundle:\n{asked.stdout[-2000:]}")
+    found = diagnostic_bundles(person.home)
+    require(found == [bundle], f"the bundles below the home folder are {found}, not {[bundle]}")
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
     listed = bundle_files(bundle, manifest)
     text = "\n".join((bundle / name).read_text(encoding="utf-8") for name in listed)
