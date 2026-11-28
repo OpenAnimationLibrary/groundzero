@@ -542,14 +542,14 @@ def _texture_refusals(test: NativeAcceptance, document: str, level: str, good: P
 
 @acceptance_case
 def palette_style_color_follows_the_main_color_of_the_style(test: NativeAcceptance) -> None:
-    """`color` is a style's main color: palette.inspect leaves it out for a style with none (a
-    texture), while palette.create_style, .update_style, .rename_style and .clone_style, whose
-    results require it, only handle solid, gradient and procedural styles, which all have one,
-    and refuse the texture (M40)."""
-    texture = test.inputs / "no-main-color.png"
+    """`color` is a style's main color: palette.inspect reports it for a texture too, whose main
+    color is the average of its file, while palette.create_style, .update_style, .rename_style
+    and .clone_style, whose results require it, only handle solid, gradient and procedural
+    styles and refuse the texture (M40)."""
+    texture = test.inputs / "textured-main-color.png"
     write_fixture(texture)
-    document, level, textured = _textured_square(test, "No main color", texture)
-    test.assertNotIn("color", _inspect_all(test, document, level)[textured])
+    document, level, textured = _textured_square(test, "Textured main color", texture)
+    test.assertIn("color", _inspect_all(test, document, level)[textured])
     solid = test.mutate("palette.create_style", document, level_id=level, name="Solid", color=RED)
     sky = test.mutate(
         "palette.create_style",
