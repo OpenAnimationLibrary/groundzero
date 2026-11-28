@@ -97,13 +97,20 @@ QString columnKind(TXshColumn* column) {
   return kind.isEmpty() ? QString("unsupported") : kind;
 }
 
-QJsonObject groupStack(const QStack<int>& ids,
-                       const QStack<std::wstring>& names) {
-  QJsonArray idList, nameList;
-  for (int id : ids) idList.append(id);
-  for (const std::wstring& name : names)
-    nameList.append(QString::fromStdWString(name).left(4096));
-  return {{"ids", idList}, {"names", nameList}};
+// A group stack written as it is shown: ids and names, straight into the
+// snapshot (no JSON is built for a digest-only traversal).
+void writeGroupStack(SnapshotWriter& writer, const char* key,
+                     const QStack<int>& ids,
+                     const QStack<std::wstring>& names) {
+  writer.object(key, [&]() {
+    writer.array("ids", [&]() {
+      for (int id : ids) writer.integer(nullptr, id);
+    });
+    writer.array("names", [&]() {
+      for (const std::wstring& name : names)
+        writer.string(nullptr, QString::fromStdWString(name).left(4096));
+    });
+  });
 }
 
 QJsonObject outputBlock(TOutputProperties& output) {
@@ -155,26 +162,32 @@ void writeSheetColumnFields(SceneState& state, SnapshotWriter& writer,
   writer.number("opacity", column->getOpacity() / 255.0);
   writer.integer("color_filter_id", column->getColorFilterId());
   writer.boolean("object_locked", object ? object->isLocked() : false);
-  writer.json("group_stack", object ? groupStack(object->getGroupIdStack(),
-                                                 object->getGroupNameStack())
-                                    : groupStack({}, {}));
-  writer.json("fx_group_stack",
-              fx ? groupStack(fx->getAttributes()->getGroupIdStack(),
-                              fx->getAttributes()->getGroupNameStack())
-                 : groupStack({}, {}));
+  if (object)
+    writeGroupStack(writer, "group_stack", object->getGroupIdStack(),
+                    object->getGroupNameStack());
+  else
+    writeGroupStack(writer, "group_stack", {}, {});
+  if (fx)
+    writeGroupStack(writer, "fx_group_stack",
+                    fx->getAttributes()->getGroupIdStack(),
+                    fx->getAttributes()->getGroupNameStack());
+  else
+    writeGroupStack(writer, "fx_group_stack", {}, {});
 }
 
-QJsonObject sheetStageFields(TStageObject& object) {
-  QJsonObject result{{"group_stack", groupStack(object.getGroupIdStack(),
-                                                object.getGroupNameStack())},
-                     {"cycle", object.isCycleEnabled()}};
+void writeSheetStageFields(SnapshotWriter& writer, TStageObject& object) {
+  writeGroupStack(writer, "group_stack", object.getGroupIdStack(),
+                  object.getGroupNameStack());
+  writer.boolean("cycle", object.isCycleEnabled());
   if (TCamera* camera = object.getCamera()) {
     const TRect interest = camera->getInterestRect();
-    result.insert("x_prevalence", camera->isXPrevalence());
-    result.insert("interest_rect", QJsonArray{interest.x0, interest.y0,
-                                              interest.x1, interest.y1});
+    writer.boolean("x_prevalence", camera->isXPrevalence());
+    writer.array("interest_rect", [&]() {
+      for (const int edge :
+           {interest.x0, interest.y0, interest.x1, interest.y1})
+        writer.integer(nullptr, edge);
+    });
   }
-  return result;
 }
 
 QJsonObject sheetSceneProperties(SceneState& state) {

@@ -55,6 +55,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <unordered_map>
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -68,6 +69,12 @@ constexpr int MaxParameterIdentities =
 
 void limit(bool exceeded, const QString& message) {
   if (exceeded) throw Error("resource_limit", message);
+}
+
+// For a literal message: the check runs per curve key, name and parameter, so
+// the message is not built unless it is thrown.
+void limit(bool exceeded, const char* message) {
+  if (exceeded) throw Error("resource_limit", QString::fromUtf8(message));
 }
 
 void guiThread() {
@@ -113,7 +120,8 @@ struct ReadBudget final {
   QElapsedTimer timer;
   int parameters = 0;
   int keys       = 0;
-  std::map<TParam*, int> owners;
+  // A parameter once for each owner that read it.
+  std::vector<TParam*> owners;
   QJsonArray reasons;
   // The members of the section being written (a level, column, stage object
   // or FX each) and where each one's bytes start; with `only`, the members
@@ -252,8 +260,9 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
                 CurveRule rule = CurveRule::Profile) {
   budget.check();
   budget.keys += curve->getKeyframeCount();
-  limit(budget.keys > MaxCurveKeys,
-        QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
+  if (budget.keys > MaxCurveKeys)
+    limit(true,
+          QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
   // The scene leaves the qualified profile only for keys no detached tool
   // reads (AM-LS-2, AM-LC-2-2).
   bool readableKeys   = true;
@@ -316,7 +325,7 @@ QString jsonDigest(const QJsonObject& value) {
 template <typename T>
 struct Handles final {
   std::map<QString, TSmartPointerT<T>> ids;
-  std::map<const T*, QString> pointers;
+  std::unordered_map<const T*, QString> pointers;
   void clear() {
     ids.clear();
     pointers.clear();
@@ -408,7 +417,7 @@ public:
   Handles<TFx> nativeEffects;
   Handles<TXshLevel> levels;
   Handles<TXshColumn> columns;
-  std::map<TParam*, ParameterIdentity> parameters;
+  std::unordered_map<TParam*, ParameterIdentity> parameters;
   quint64 nextParameter = 0;
   std::map<QString, IssuedFingerprint> fingerprints;
   QJsonArray reasons;
@@ -790,7 +799,7 @@ void writeStageCurves(SnapshotWriter& writer, TStageObject* object,
   writer.object("channel_defaults", [&]() {
     for (int index = 0; index < MaxStageChannels; ++index) {
       auto* curve = object->getParam(TStageObject::Channel(index));
-      ++budget.owners[curve];
+      budget.owners.push_back(curve);
       writer.number(channelName(index), finite(curve->getDefaultValue()));
     }
   });
@@ -832,9 +841,7 @@ void writeStage(SceneState& state, SnapshotWriter& writer, TStageObject* object,
     writer.string("parent_handle", text(object->getParentHandle()));
     writeStageCurves(writer, object, budget);
     // Group stack, cycle and full camera of the sheet domain (R-S3).
-    const QJsonObject fields = sheetStageFields(*object);
-    for (auto it = fields.begin(); it != fields.end(); ++it)
-      writer.json(it.key().toUtf8().constData(), it.value());
+    writeSheetStageFields(writer, *object);
     // Paths, layers, controls, pins and Plastic, where present (AM-LC-2-2).
     W6Reader reader = w6Reader(writer, budget);
     writeW6StageFields(reader, *object);
@@ -908,10 +915,10 @@ void writeGroup(SnapshotWriter& writer, TParamSet* group, ReadBudget& budget,
 void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
                     int depth, CurveRule rule) {
   budget.check();
-  limit(++budget.parameters > MaxFxParameters,
-        QString("Live inspection exceeds %1 FX parameters.")
-            .arg(MaxFxParameters));
-  ++budget.owners[param];
+  if (++budget.parameters > MaxFxParameters)
+    limit(true, QString("Live inspection exceeds %1 FX parameters.")
+                    .arg(MaxFxParameters));
+  budget.owners.push_back(param);
   if (auto* curve = dynamic_cast<TDoubleParam*>(param)) {
     // A plain curve is its default; its range and unit are its FX type's.
     if (!plainCurve(curve))
@@ -945,8 +952,8 @@ void writeFxParameters(SnapshotWriter& writer, TFx* fx, ReadBudget& budget) {
   // present data (AM-LC-2-2): a loop remap cycles it.
   auto* column        = dynamic_cast<TLevelColumnFx*>(fx);
   const TParam* remap = column ? column->getTimeRemapParam() : nullptr;
-  limit(parameters->getParamCount() > MaxFxParameters,
-        QString("FX parameter count exceeds %1.").arg(MaxFxParameters));
+  if (parameters->getParamCount() > MaxFxParameters)
+    limit(true, QString("FX parameter count exceeds %1.").arg(MaxFxParameters));
   writer.array("parameters", [&]() {
     for (int index = 0; index < parameters->getParamCount(); ++index)
       writer.object(nullptr, [&]() {
@@ -1040,7 +1047,7 @@ void writeEffects(SceneState& state, SnapshotWriter& writer,
 // compare a section, or one member of it, before and after an edit (R-C3).
 struct SectionRecord final {
   QString digest;
-  std::map<TParam*, int> owners;
+  std::vector<TParam*> owners;
   QJsonArray reasons;
   int parameters = 0;
   int keys       = 0;
@@ -1053,7 +1060,6 @@ struct Snapshot final {
   // What live.inspect shows (View mode only).
   QJsonObject value;
   QJsonArray reasons;
-  std::map<TParam*, int> owners;
   std::map<QString, SectionRecord> sections;
   // A digest per section (`documentParts`), the content digest over all of
   // them, and the metadata digest that adds the history generation.
@@ -1064,12 +1070,19 @@ struct Snapshot final {
 
 namespace {
 
-QString parameterIdentities(SceneState& state, const Snapshot& data) {
+// The digest of the parameters read and of how many owners read each, by the
+// serial the state gives a parameter. `owners` lists a parameter once for each
+// owner; it is sorted here.
+QString parameterIdentities(SceneState& state, std::vector<TParam*>& owners) {
+  std::sort(owners.begin(), owners.end());
   std::vector<std::pair<quint64, int>> identities;
-  identities.reserve(data.owners.size());
-  for (const auto& entry : data.owners)
-    if (entry.second > 0)
-      identities.emplace_back(state.parameterSerial(entry.first), entry.second);
+  for (size_t first = 0; first < owners.size();) {
+    size_t end = first;
+    while (end < owners.size() && owners[end] == owners[first]) ++end;
+    identities.emplace_back(state.parameterSerial(owners[first]),
+                            int(end - first));
+    first = end;
+  }
   std::sort(identities.begin(), identities.end());
   QByteArray bytes;
   for (const auto& identity : identities) {
@@ -1093,13 +1106,12 @@ const std::vector<const char*>& sectionNames() {
 // identities), then the metadata digest over content and history generation.
 void digestSnapshot(SceneState& state, Snapshot& result) {
   result.parts   = {};
-  result.owners  = {};
   result.reasons = {};
+  std::vector<TParam*> owners;
   for (const char* name : sectionNames()) {
     const SectionRecord& section = result.sections.at(name);
     result.parts.insert(QLatin1String(name), section.digest);
-    for (const auto& owner : section.owners)
-      result.owners[owner.first] += owner.second;
+    owners.insert(owners.end(), section.owners.begin(), section.owners.end());
     for (const QJsonValue& reason : section.reasons)
       if (!result.reasons.contains(reason)) result.reasons.append(reason);
   }
@@ -1111,7 +1123,7 @@ void digestSnapshot(SceneState& state, Snapshot& result) {
       "unsupported",
       sha256Hex(QJsonDocument(result.reasons).toJson(QJsonDocument::Compact)));
   result.parts.insert("parameter_identities",
-                      parameterIdentities(state, result));
+                      parameterIdentities(state, owners));
   result.contentDigest =
       jsonDigest({{"profile", "qualified_target_dependencies_v1"},
                   {"parts", result.parts}});
@@ -1425,9 +1437,9 @@ QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
   result["document_fingerprint"] = issue(state, data);
   result["history"]              = historyStatus(state);
   result["document"]             = documentSection(state);
-  limit(
-      QJsonDocument(result).toJson(QJsonDocument::Compact).size() > 1024 * 1024,
-      "Live inspection exceeds its 1 MiB response limit.");
+  // The response size limit is enforced where the response is framed
+  // (bounded() in the service, frameMessage()), not by a third serialization
+  // here.
   totalBudget.check();
   return result;
 }

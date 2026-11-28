@@ -4,6 +4,10 @@
 
 #include <cstring>
 
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#endif
+
 namespace GroundzeroAutomation {
 namespace Live {
 
@@ -138,15 +142,27 @@ QJsonObject SnapshotWriter::take() {
   return std::move(m_frames.front().object);
 }
 
-QString sha256Hex(const QByteArray& bytes) {
-  return QString::fromLatin1(
-      QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+namespace {
+
+// Qt's own SHA-256 hashes about 150 MB/s; the system's uses the processor's
+// SHA instructions where the platform has them. Both give the standard digest.
+QByteArray sha256(const QByteArray& bytes) {
+#ifdef __APPLE__
+  unsigned char hash[CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256(bytes.constData(), CC_LONG(bytes.size()), hash);
+  return QByteArray(reinterpret_cast<const char*>(hash), sizeof hash);
+#else
+  return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+#endif
 }
 
-QString snapshotDigest(const QByteArray& bytes) {
-  return QString::fromLatin1(
-      QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}  // namespace
+
+QString sha256Hex(const QByteArray& bytes) {
+  return QString::fromLatin1(sha256(bytes).toHex());
 }
+
+QString snapshotDigest(const QByteArray& bytes) { return sha256Hex(bytes); }
 
 }  // namespace Live
 }  // namespace GroundzeroAutomation
