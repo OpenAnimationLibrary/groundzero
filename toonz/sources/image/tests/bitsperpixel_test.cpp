@@ -15,6 +15,7 @@
 #include "texception.h"
 #include "timage_io.h"
 #include "tiio.h"
+#include "tiio_std.h"
 #include "tnzimage.h"
 #include "tproperty.h"
 #include "trasterimage.h"
@@ -103,6 +104,8 @@ int main(int argc, char* argv[]) {
         QDir().mkpath(QDir(stuff).filePath("profiles/layouts/rooms/Default")),
         "cannot create the stuff directory");
     TEnv::setStuffDir(TFilePath(stuff.toStdWString()));
+    // BMP and JPEG are defined by the standard formats, not by initImageIo
+    Tiio::defineStd();
     initImageIo();
     tiffHasAOneBitChoice();
     otherFormatsAreLeftAlone();
