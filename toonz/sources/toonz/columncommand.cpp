@@ -390,16 +390,17 @@ void deleteColumnsWithoutUndo(std::set<int> *indices,
 
 //-----------------------------------------------------------------------------
 
-void resetColumns(
+// Puts the stored columns and their links back without notifying, so a caller
+// that still has state to restore notifies once afterwards.
+bool restoreColumnObjects(
     const QMimeData *mimeData, std::set<int> *indices,
     const QMap<TFxPort *, TFx *> &columnFxLinks,
     const QMap<TStageObjectId, TStageObjectId> &columnObjParents,
     const QMap<TStageObjectId, QList<TStageObjectId>> &columnObjChildren) {
   const StageObjectsData *data =
       dynamic_cast<const StageObjectsData *>(mimeData);
-  if (!data) return;
-  TApp *app    = TApp::instance();
-  TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
+  if (!data) return false;
+  TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
   std::list<int> restoredSplineIds;
   data->restoreObjects(*indices, restoredSplineIds, xsh, 0);
   QMap<TFxPort *, TFx *>::const_iterator it;
@@ -428,9 +429,23 @@ void resetColumns(
       }
     }
   }
+  return true;
+}
 
+void notifyColumnsRestored() {
+  TApp *app = TApp::instance();
   app->getCurrentXsheet()->notifyXsheetChanged();
   app->getCurrentObject()->notifyObjectIdSwitched();
+}
+
+void resetColumns(
+    const QMimeData *mimeData, std::set<int> *indices,
+    const QMap<TFxPort *, TFx *> &columnFxLinks,
+    const QMap<TStageObjectId, TStageObjectId> &columnObjParents,
+    const QMap<TStageObjectId, QList<TStageObjectId>> &columnObjChildren) {
+  if (restoreColumnObjects(mimeData, indices, columnFxLinks, columnObjParents,
+                           columnObjChildren))
+    notifyColumnsRestored();
 }
 
 //-----------------------------------------------------------------------------
@@ -701,10 +716,12 @@ public:
 
   void undo() const override {
     std::set<int> indices = m_indices;
-    resetColumns(m_data.get(), &indices, m_columnFxLinks, m_columnObjParents,
-                 m_columnObjChildren);
-    restoreSchematicStates(TApp::instance()->getCurrentXsheet()->getXsheet());
-    TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+    if (restoreColumnObjects(m_data.get(), &indices, m_columnFxLinks,
+                             m_columnObjParents, m_columnObjChildren)) {
+      TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+      restoreSchematicStates(xsh);
+      notifyColumnsRestored();
+    }
 
     restoreExternalReferences(TApp::instance()->getCurrentXsheet()->getXsheet());
 

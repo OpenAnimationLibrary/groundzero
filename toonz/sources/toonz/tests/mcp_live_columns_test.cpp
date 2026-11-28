@@ -818,19 +818,20 @@ void faultedCreateMoveDuplicateAreRestored() {
   for (int index = 0; index < 2; ++index) {
     freshFixture();
     LiveSheetTest::Session session;
-    const LiveSheetTest::ThreeWayCase edit = cases(session).at(index);
-    require(edit.tool == (index == 0 ? "column.create" : "column.move"),
+    const auto edit = [&]() { return cases(session).at(index); };
+    require(edit().tool == (index == 0 ? "column.create" : "column.move"),
             "The restored column case is not the create or the move");
-    LiveSheetTest::faultedEditIsRestored(session, "columns", edit.tool,
-                                         edit.live);
+    LiveSheetTest::faultedEditIsRestored(session, "columns", edit().tool,
+                                         [&]() { return edit().live; });
   }
   freshFixture();
   columnObject(1)->setName("Dup source");
   TUndoManager::manager()->reset();
   LiveSheetTest::Session session;
   LiveSheetTest::faultedEditIsRestored(
-      session, "columns", "column.duplicate",
-      duplicateInput(columnHandle(session, 1), "column_only"));
+      session, "columns", "column.duplicate", [&]() {
+        return duplicateInput(columnHandle(session, 1), "column_only");
+      });
 }
 
 void writeProbes() {

@@ -698,17 +698,30 @@ QJsonObject lockedColumn() {
   return {{"case", "column_locked"}, {"passed", true}};
 }
 
+// An empty column with its own object, name and key, after the graph's
+// columns: where fx.create keeps a column a caller made (W6L-1). Returns its
+// index.
+int addKeptColumn() {
+  const int kept = root()->getColumnCount();
+  root()->insertColumn(kept, new TXshLevelColumn());
+  TStageObject* object = root()->getStageObject(TStageObjectId::ColumnId(kept));
+  object->setName("Kept");
+  object->getParam(TStageObject::T_X)->setValue(0, 3);
+  return kept;
+}
+
 // W8-13: a step after the native change of a live generator create or output
 // select fails before its entry exists: the sheet is restored, no entry is
 // added, the mutation is not marked started, and the same edit then adds one
 // entry that one Undo takes back.
-QJsonObject faultedEditIsRestored(const QString& name) {
+QJsonObject faultedEditIsRestored(const QString& name,
+                                  const Extra& fixture = {}) {
   const std::vector<Case> all = graphCases();
   const auto found =
       std::find_if(all.begin(), all.end(),
                    [&](const Case& item) { return item.name == name; });
   require(found != all.end(), "The restored FX case is missing: " + name);
-  buildFixture(found->extra);
+  buildFixture(fixture ? fixture : found->extra);
   Session session;
   const QString before     = savedDigest();
   const History at         = history();
@@ -741,8 +754,13 @@ QJsonObject faultedEditIsRestored(const QString& name) {
   return {{"case", "restored_" + name}, {"passed", true}};
 }
 
+// Only a generator that goes one slot on, after an empty column the agent
+// made (W6L-1), is placed by a live-owned undo that changeOrRestore can run
+// back; a generator at the paste's own slot goes through the editor's paste
+// as one block, which has no entry-less window to restore from. So the
+// restored generator create starts from a sheet with that empty column.
 QJsonObject faultedGeneratorIsRestored() {
-  return faultedEditIsRestored("create-generator");
+  return faultedEditIsRestored("create-generator", []() { addKeptColumn(); });
 }
 
 QJsonObject faultedOutputIsRestored() {
@@ -952,14 +970,7 @@ QJsonObject generatorUnlink() {
 // the same function.)
 QJsonObject generatorKeepsEmptyColumn() {
   int kept = -1;
-  buildFixture([&kept]() {
-    kept = root()->getColumnCount();
-    root()->insertColumn(kept, new TXshLevelColumn());
-    TStageObject* object =
-        root()->getStageObject(TStageObjectId::ColumnId(kept));
-    object->setName("Kept");
-    object->getParam(TStageObject::T_X)->setValue(0, 3);
-  });
+  buildFixture([&kept]() { kept = addKeptColumn(); });
   TXshColumn* column    = root()->getColumn(kept);
   const auto keptIntact = [&]() {
     TStageObject* object =
