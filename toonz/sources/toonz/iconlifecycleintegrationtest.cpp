@@ -1237,6 +1237,86 @@ void subXsheetFrameIconCheck(IconGenerator *icons) {
   std::cout << "icon-snapshot-native: sub-xsheet frame icons show their row PASS" << std::endl;
 }
 
+bool sameExtent(const Stage::OnionSkinExtent &a, const Stage::OnionSkinExtent &b) {
+  return a.m_frontSize == b.m_frontSize && a.m_backSize == b.m_backSize &&
+         a.m_firstFront == b.m_firstFront && a.m_firstBack == b.m_firstBack &&
+         a.m_lastBackVisible == b.m_lastBackVisible &&
+         a.m_shiftAndTrace == b.m_shiftAndTrace;
+}
+
+bool hasOnionSkins(const Stage::OnionSkinExtent &extent) {
+  return extent.m_frontSize != 0 || extent.m_backSize != 0;
+}
+
+// The onion skins that a visit finds are kept by the visitor of that visit.
+// The visits that the icon worker makes for a scene frame, and any other on
+// another thread, leave the ones another visitor holds as they were.
+void visitorKeepsOnionSkinExtentCheck(IconGenerator *icons) {
+  ToonzScene scene;
+  TXshSimpleLevel *level =
+      scene.createNewLevel(PLI_XSHLEVEL, L"Onion skin extent")->getSimpleLevel();
+  require(level, "Cannot create the native onion skin level");
+  for (int frame = 1; frame <= 4; ++frame) {
+    level->setFrame(TFrameId(frame), snapshotDrawing(level->getPalette(), frame));
+    require(scene.getXsheet()->setCell(frame - 1, 0, TXshCell(level, TFrameId(frame))),
+            "Cannot expose the native onion skin drawing");
+  }
+  scene.getCurrentCamera()->setRes(TDimension(80, 60));
+  scene.getCurrentCamera()->setSize(TDimensionD(2.0, 1.5));
+
+  OnionSkinMask ghosts, tracing;
+  ghosts.enable(true);
+  ghosts.setMos(-1, true);
+  ghosts.setMos(1, true);
+  ghosts.setMos(2, true);
+  tracing.setShiftTraceStatus(OnionSkinMask::ENABLED);
+
+  const ImagePainter::VisualSettings settings;
+  auto visit = [&](RecordingVisitor &visitor, const OnionSkinMask &mask) {
+    Stage::VisitArgs args;
+    args.m_scene = &scene;
+    args.m_xsh   = scene.getXsheet();
+    args.m_row   = 1;
+    args.m_col   = 0;
+    args.m_osm   = &mask;
+    Stage::visit(visitor, args);
+  };
+  RecordingVisitor onionSkin(settings), shiftAndTrace(settings);
+  visit(onionSkin, ghosts);
+  visit(shiftAndTrace, tracing);
+  const Stage::OnionSkinExtent shown = onionSkin.m_onionSkin;
+  require(hasOnionSkins(shown) && !shown.m_shiftAndTrace,
+          "A visit with onion skin found none");
+  require(shiftAndTrace.m_onionSkin.m_shiftAndTrace,
+          "A visit with Shift and Trace did not find it enabled");
+
+  Stage::OnionSkinExtent plain;
+  std::exception_ptr failure;
+  std::thread worker([&]() {
+    try {
+      RecordingVisitor visitor(settings);
+      visit(visitor, OnionSkinMask());
+      plain = visitor.m_onionSkin;
+    } catch (...) {
+      failure = std::current_exception();
+    }
+  });
+  worker.join();
+  if (failure) std::rethrow_exception(failure);
+  SceneIconProbe probe(icons, scene.getXsheet());
+  probe.render();
+  icons->removeXsheetFrameIcons(scene.getXsheet());
+
+  require(!hasOnionSkins(plain) && !plain.m_shiftAndTrace,
+          "A visit without onion skin found some from another visit");
+  require(sameExtent(onionSkin.m_onionSkin, shown),
+          "Visits on another thread changed the onion skins of a visitor");
+  require(shiftAndTrace.m_onionSkin.m_shiftAndTrace && !onionSkin.m_onionSkin.m_shiftAndTrace,
+          "Visits on another thread changed Shift and Trace of a visitor");
+  std::cout << "icon-snapshot-native: onion skins of a visit stay with its visitor PASS"
+            << std::endl;
+}
+
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
   for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
     cachedDrawingSnapshotCheck(icons, *kind);
@@ -1248,6 +1328,7 @@ void runIconSnapshotNativeChecks(IconGenerator *icons) {
   unloadedSceneSnapshotCheck(icons);
   sceneRenderKeepsGlobalSettingsCheck(icons);
   subXsheetFrameIconCheck(icons);
+  visitorKeepsOnionSkinExtentCheck(icons);
 }
 }  // namespace
 

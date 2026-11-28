@@ -103,7 +103,8 @@ using namespace Stage;
 
 namespace {
 
-double getOnionSkinOpacity(const Stage::Player &player) {
+double getOnionSkinOpacity(const Stage::Player &player,
+                           const Stage::OnionSkinExtent &onionSkin) {
   if (player.m_onionSkinDistance == 0) return 0.9;
   const double opacity =
       player.m_onionSkinOpacity >= 0.0
@@ -111,7 +112,7 @@ double getOnionSkinOpacity(const Stage::Player &player) {
           : 1.0 - OnionSkinMask::getOnionSkinFade(player.m_onionSkinDistance);
   // The Ghost Fade multiplies the onion skin ghosts, not the Shift and Trace
   // ones
-  if (Stage::Player::m_isShiftAndTraceEnabled) return opacity;
+  if (onionSkin.m_shiftAndTrace) return opacity;
   return GhostFade::ghostOpacity(opacity,
                                  OnionSkinMask::getGhostFade().opacity);
 }
@@ -121,16 +122,16 @@ double getOnionSkinOpacity(const Stage::Player &player) {
 // Whether the ghosts take the front and back onion skin colours: not the onion
 // skin ghosts with the tint of the Ghost Fade off. The Shift and Trace ghosts
 // follow their own preference.
-bool tintsGhosts() {
-  return Stage::Player::m_isShiftAndTraceEnabled ||
-         OnionSkinMask::getGhostFade().tint;
+bool tintsGhosts(const Stage::OnionSkinExtent &onionSkin) {
+  return onionSkin.m_shiftAndTrace || OnionSkinMask::getGhostFade().tint;
 }
 
 // The onion skin colours, black (no tint, as a node without onion skin) when
 // the ghosts are not tinted
-void getGhostColors(TPixel32 &front, TPixel32 &back, bool &inksOnly) {
+void getGhostColors(TPixel32 &front, TPixel32 &back, bool &inksOnly,
+                    const Stage::OnionSkinExtent &onionSkin) {
   Preferences::instance()->getOnionData(front, back, inksOnly);
-  if (!tintsGhosts()) front = back = TPixel32::Black;
+  if (!tintsGhosts(onionSkin)) front = back = TPixel32::Black;
 }
 
 //----------------------------------------------------------------
@@ -418,7 +419,8 @@ void onMeshImage(TMeshImage *mi, const Stage::Player &player,
 void onPlasticDeformedImage(TStageObject *playerObj,
                             const Stage::Player &player,
                             const ImagePainter::VisualSettings &vs,
-                            const TAffine &viewAff);
+                            const TAffine &viewAff,
+                            const Stage::OnionSkinExtent &onionSkin);
 
 //----------------------------------------------------------------
 // Transparency Check helper
@@ -756,7 +758,8 @@ void RasterPainter::flushRasterImagesCpu(bool drawBBox) {
   TPixel32 frontOnionColor, backOnionColor;
   bool onionInksOnly;
 
-  getGhostColors(frontOnionColor, backOnionColor, onionInksOnly);
+  getGhostColors(frontOnionColor, backOnionColor, onionInksOnly,
+                 m_onionSkin);
 
   // Stack every node on top of the raster buffer
   for (i = 0; i < nodesCount; ++i) {
@@ -1387,7 +1390,8 @@ bool RasterPainter::flushRasterImagesGpu() {
 
   TPixel32 frontOnionColor, backOnionColor;
   bool onionInksOnly;
-  getGhostColors(frontOnionColor, backOnionColor, onionInksOnly);
+  getGhostColors(frontOnionColor, backOnionColor, onionInksOnly,
+                 m_onionSkin);
 
   // Retrieve (or build) the texture of each node that can be drawn on GPU
   std::vector<const GpuTexture *> textures(nodesCount, 0);
@@ -1725,7 +1729,7 @@ void RasterPainter::onImage(const Stage::Player &player) {
   if (obj && QThread::currentThread() == qGuiApp->thread() &&
       !m_vs.m_forSceneIcon) {
     flushRasterImages();
-    ::onPlasticDeformedImage(obj, player, m_vs, m_viewAff);
+    ::onPlasticDeformedImage(obj, player, m_vs, m_viewAff, m_onionSkin);
   } else {
     // Common image draw
     const TImageP &img = player.image();
@@ -1806,10 +1810,10 @@ void RasterPainter::onVectorImage(TVectorImage *vi,
     TPixel32 frontOnionColor, backOnionColor;
 
     if (player.m_onionSkinDistance != 0 &&
-        (!player.m_isShiftAndTraceEnabled ||
+        (!m_onionSkin.m_shiftAndTrace ||
          Preferences::instance()->areOnionColorsUsedForShiftAndTraceGhosts())) {
       prefs.getOnionData(frontOnionColor, backOnionColor, inksOnly);
-      if (tintsGhosts())
+      if (tintsGhosts(m_onionSkin))
         bgColor =
             (player.m_onionSkinDistance < 0) ? backOnionColor : frontOnionColor;
     }
@@ -1817,7 +1821,7 @@ void RasterPainter::onVectorImage(TVectorImage *vi,
     double m[4] = {1.0, 1.0, 1.0, 1.0}, c[4];
 
     // Weighted addition to RGB and matte multiplication
-    m[3] = getOnionSkinOpacity(player);
+    m[3] = getOnionSkinOpacity(player, m_onionSkin);
     c[0] = (1.0 - m[3]) * bgColor.r, c[1] = (1.0 - m[3]) * bgColor.g,
     c[2] = (1.0 - m[3]) * bgColor.b;
     c[3] = 0.0;
@@ -1868,15 +1872,15 @@ void RasterPainter::onVectorImage(TVectorImage *vi,
       (player.m_isCurrentColumn || player.m_isCurrentXsheetLevel)) {
     if (player.m_isGuidedDrawingEnabled == 3         // show guides on all
         || (player.m_isGuidedDrawingEnabled == 1 &&  // show guides on closest
-            (player.m_onionSkinDistance == player.m_firstBackOnionSkin ||
-             player.m_onionSkinDistance == player.m_firstFrontOnionSkin)) ||
+            (player.m_onionSkinDistance == m_onionSkin.m_firstBack ||
+             player.m_onionSkinDistance == m_onionSkin.m_firstFront)) ||
         (player.m_isGuidedDrawingEnabled == 2 &&  // show guides on farthest
-         (player.m_onionSkinDistance == player.m_onionSkinBackSize ||
-          player.m_onionSkinDistance == player.m_onionSkinFrontSize)) ||
+         (player.m_onionSkinDistance == m_onionSkin.m_backSize ||
+          player.m_onionSkinDistance == m_onionSkin.m_frontSize)) ||
         (player.m_isEditingLevel &&  // fix for level editing mode sending
                                      // extra players
          player.m_isGuidedDrawingEnabled == 2 &&
-         player.m_onionSkinDistance == player.m_lastBackVisibleSkin)) {
+         player.m_onionSkinDistance == m_onionSkin.m_lastBackVisible)) {
       rd.m_showGuidedDrawing = player.m_isGuidedDrawingEnabled > 0;
       int currentStrokeCount = 0;
       int totalStrokes       = vi->getStrokeCount();
@@ -1888,19 +1892,19 @@ void RasterPainter::onVectorImage(TVectorImage *vi,
         if (vecImage) currentStrokeCount = vecImage->getStrokeCount();
         if (currentStrokeCount < 0) currentStrokeCount = 0;
         if (player.m_guidedFrontStroke != -1 &&
-            (player.m_onionSkinDistance == player.m_onionSkinFrontSize ||
-             player.m_onionSkinDistance == player.m_firstFrontOnionSkin))
+            (player.m_onionSkinDistance == m_onionSkin.m_frontSize ||
+             player.m_onionSkinDistance == m_onionSkin.m_firstFront))
           rd.m_indexToHighlight = player.m_guidedFrontStroke;
         else if (player.m_guidedBackStroke != -1 &&
-                 (player.m_onionSkinDistance == player.m_onionSkinBackSize ||
-                  player.m_onionSkinDistance == player.m_firstBackOnionSkin))
+                 (player.m_onionSkinDistance == m_onionSkin.m_backSize ||
+                  player.m_onionSkinDistance == m_onionSkin.m_firstBack))
           rd.m_indexToHighlight = player.m_guidedBackStroke;
         else if (currentStrokeCount < totalStrokes)
           rd.m_indexToHighlight = currentStrokeCount;
 
         double guidedM[4] = {1.0, 1.0, 1.0, 1.0}, guidedC[4];
         TPixel32 bgColor  = TPixel32::Blue;
-        guidedM[3] = getOnionSkinOpacity(player);
+        guidedM[3] = getOnionSkinOpacity(player, m_onionSkin);
 
         guidedC[0] = (1.0 - guidedM[3]) * bgColor.r,
         guidedC[1] = (1.0 - guidedM[3]) * bgColor.g,
@@ -1979,9 +1983,9 @@ void RasterPainter::onRasterImage(TRasterImage *ri,
     // 1 opaque -> 0 completely transparent
     // So I invert the result of the function, being careful about case 0
     // (where the value 0.9 was carved)
-    double onionSkinOpacity = getOnionSkinOpacity(player);
+    double onionSkinOpacity = getOnionSkinOpacity(player, m_onionSkin);
     alpha = tcrop(tround(onionSkinOpacity * 255.0), 0, 255);
-    if (player.m_isShiftAndTraceEnabled &&
+    if (m_onionSkin.m_shiftAndTrace &&
         !Preferences::instance()->areOnionColorsUsedForShiftAndTraceGhosts())
       onionMode = Node::eOnionSkinNone;
     else {
@@ -2046,10 +2050,10 @@ void RasterPainter::onToonzImage(TToonzImage *ti, const Stage::Player &player) {
     //    I therefore reverse the result of the function by being attentive to
     //    case 0
     //    (where the value 0.9 was carved)
-    double onionSkinOpacity = getOnionSkinOpacity(player);
+    double onionSkinOpacity = getOnionSkinOpacity(player, m_onionSkin);
     alpha = tcrop(tround(onionSkinOpacity * 255.0), 0, 255);
 
-    if (player.m_isShiftAndTraceEnabled &&
+    if (m_onionSkin.m_shiftAndTrace &&
         !Preferences::instance()->areOnionColorsUsedForShiftAndTraceGhosts())
       onionMode = Node::eOnionSkinNone;
     else {
@@ -2127,7 +2131,7 @@ void OpenGlPainter::onImage(const Stage::Player &player) {
   // Attempt Plastic-deformed drawing
   if (TStageObject *obj =
           ::plasticDeformedObj(player, m_vs.m_plasticVisualSettings))
-    ::onPlasticDeformedImage(obj, player, m_vs, m_viewAff);
+    ::onPlasticDeformedImage(obj, player, m_vs, m_viewAff, m_onionSkin);
   else if (const TImageP &image = player.image()) {
     if (TVectorImageP vi = image)
       onVectorImage(vi.getPointer(), player);
@@ -2162,7 +2166,7 @@ void OpenGlPainter::onVectorImage(TVectorImage *vi,
                                        // vPalette's mutex here...
   if (player.m_onionSkinDistance != c_noOnionSkin) {
     TPixel32 bgColor = TPixel32::White;
-    double opacity   = getOnionSkinOpacity(player);
+    double opacity   = getOnionSkinOpacity(player, m_onionSkin);
     double m[4]      = {1.0, 1.0, 1.0, opacity};
     double c[4]      = {(1.0 - opacity) * bgColor.r,
                         (1.0 - opacity) * bgColor.g,
@@ -2228,8 +2232,7 @@ void OpenGlPainter::onRasterImage(TRasterImage *ri,
             : 0.5 - 0.45 *
                         (1 - 1 /
                                  (1 + 0.15 * abs(player.m_onionSkinDistance)));
-    if (player.m_onionSkinDistance != 0 &&
-        !Stage::Player::m_isShiftAndTraceEnabled)
+    if (player.m_onionSkinDistance != 0 && !m_onionSkin.m_shiftAndTrace)
       opacity = GhostFade::ghostOpacity(opacity,
                                         OnionSkinMask::getGhostFade().opacity);
     if ((int)matteChan.size() < r->getLx() * r->getLy())
@@ -2482,7 +2485,8 @@ void onMeshImage(TMeshImage *mi, const Stage::Player &player,
 void onPlasticDeformedImage(TStageObject *playerObj,
                             const Stage::Player &player,
                             const ImagePainter::VisualSettings &vs,
-                            const TAffine &viewAff) {
+                            const TAffine &viewAff,
+                            const Stage::OnionSkinExtent &onionSkin) {
   bool doOnionSkin    = (player.m_onionSkinDistance != c_noOnionSkin);
   bool onionSkinImage = doOnionSkin && (player.m_onionSkinDistance != 0);
 
@@ -2494,12 +2498,12 @@ void onPlasticDeformedImage(TStageObject *playerObj,
       TPixel32 frontOnionColor, backOnionColor;
       bool inksOnly;
 
-      getGhostColors(frontOnionColor, backOnionColor, inksOnly);
+      getGhostColors(frontOnionColor, backOnionColor, inksOnly, onionSkin);
 
       const TPixel32 &refColor =
           (player.m_onionSkinDistance < 0) ? backOnionColor : frontOnionColor;
 
-      pixScale[3] = getOnionSkinOpacity(player);
+      pixScale[3] = getOnionSkinOpacity(player, onionSkin);
       pixScale[0] =
           (refColor.r / 255.0) * pixScale[3];  // refColor is not premultiplied
       pixScale[1] = (refColor.g / 255.0) * pixScale[3];
