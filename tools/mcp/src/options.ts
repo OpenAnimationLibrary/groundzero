@@ -457,7 +457,10 @@ async function installedMedia(
     throw error;
   }
   try {
-    return await toolDirectory(folder, ["ffmpeg", "ffprobe"]);
+    // The folder is derived from the executable's path, which a launcher may spell another way
+    // (drive-letter or folder case, short names, a linked parent); only a folder a person names
+    // must be given in its canonical form.
+    return await toolDirectory(await realpath(folder), ["ffmpeg", "ffprobe"]);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(

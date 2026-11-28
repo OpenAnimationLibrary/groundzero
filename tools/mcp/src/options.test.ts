@@ -690,6 +690,18 @@ test("an application that carries ffmpeg and ffprobe gives its worker that folde
   expect(workerArguments(launch.options)).toEqual(expect.arrayContaining(["--media-tools", tools]));
 });
 
+test("an application reached by a non-canonical path still gives its worker its ffmpeg", async () => {
+  const machine = await bareMachine();
+  const { executable, tools } = await applicationWithMedia(true);
+  const canonical = await realpath(executable);
+  const linked = canonical.startsWith("/private/") ? canonical.slice("/private".length) : undefined;
+  if (linked === undefined) return;
+  const args = ["--executable", linked, "--workspace", await workspace()];
+  const launch = await resolveLaunch(args, machine);
+  assert(!("liveSession" in launch.options));
+  expect(launch.options.mediaToolsDirectory).toBe(await realpath(tools));
+});
+
 test("--media-tools replaces the application's own ffmpeg and a digest alone is refused", async () => {
   const machine = await bareMachine();
   const { executable } = await applicationWithMedia(true);
