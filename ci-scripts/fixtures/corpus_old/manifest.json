@@ -31,10 +31,157 @@
     "last": 5,
     "width": 32
   },
+  "generator_baselines": {
+    "arguments": "-nthreads 1 -range 1 6 (window-system platform, one thread)",
+    "binary_sha256": "1cd8089ec4ea60b2bb1ddb863b12c62972cdd4a8148129dd36dda0b85e020d06",
+    "same_build_as_candidate": true,
+    "tool": "tcomposer"
+  },
   "generator_scenes": {
     "tool": "mcp_corpus_old_build.py scenes"
   },
-  "history": [],
+  "history": [
+    {
+      "baseline_set_sha256": "a9c2c44952f94ba2acb0a24f5044ad91859b167ceb485313549e8e3960d82018",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+            "frame.0002.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+            "frame.0003.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+            "frame.0004.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+            "frame.0005.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+            "frame.0006.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2"
+          },
+          "before": {},
+          "scene": "builtin_effects_v1_19"
+        },
+        {
+          "after": {
+            "frame.0001.png": "0ed5476235ee033516770a73cd58e06077ed180353ad3b2dbc16bf717db9c94a",
+            "frame.0002.png": "f71ed35e98a3ff5146c50dbb6c1db0f197c3712a63e2302af10303cd5ac52351",
+            "frame.0003.png": "09ef77f0380b80f92c2658b3db74f9a36c7b6048cbfaf789e253985fda86264c",
+            "frame.0004.png": "ecfb1d418e723c5053ce4048456b3ea159ee3075c868c341d53492b671ad3872",
+            "frame.0005.png": "1fb150a1221b23e444a3669a143b78c03745d730cf2cce3e09da6c35bc9dc1b3",
+            "frame.0006.png": "2eb0921a470fb232f1dbbcb2aca0708ef59cf57c647a8e43108647729a93ee67"
+          },
+          "before": {},
+          "scene": "keyed_effects_v70_1"
+        },
+        {
+          "after": {
+            "frame.0001.png": "cd859762181e28a34c64fc2c68f5f468b7d4a73434d3d099d2176cdd6ed19e23",
+            "frame.0002.png": "cd859762181e28a34c64fc2c68f5f468b7d4a73434d3d099d2176cdd6ed19e23",
+            "frame.0003.png": "cd859762181e28a34c64fc2c68f5f468b7d4a73434d3d099d2176cdd6ed19e23",
+            "frame.0004.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0005.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0006.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd"
+          },
+          "before": {},
+          "scene": "pli_v5_5_custom_style"
+        },
+        {
+          "after": {
+            "frame.0001.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0002.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0003.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0004.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0005.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0006.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472"
+          },
+          "before": {},
+          "scene": "pli_v6_4_vector_brush"
+        },
+        {
+          "after": {
+            "frame.0001.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0002.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0003.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0004.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0005.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0006.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd"
+          },
+          "before": {},
+          "scene": "pli_v6_6_vector_brush"
+        },
+        {
+          "after": {
+            "frame.0001.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0002.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0003.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0004.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0005.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+            "frame.0006.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472"
+          },
+          "before": {},
+          "scene": "pli_v71_0_vector_brush"
+        },
+        {
+          "after": {
+            "frame.0001.png": "49216d4d78cafd291ba8c7a76495fdf0a1ca86908da0dd709aedfabb0d918abf",
+            "frame.0002.png": "cea61d44a34e7eb28bf1e6dc0178f782a7095a1ae0a7d6ab95c3b783c2c5eb97",
+            "frame.0003.png": "0c57cc9495348210bb06fe2457f6b3cffc8aeb4d4fed6a598c11e8af7dad0b73",
+            "frame.0004.png": "2a832bce65ba2db8e24a9f6e3b9b28feabd139d5706fb19707ffec9b7bba2ffa",
+            "frame.0005.png": "728e66de84c898ee7b494ec9194b6d1528405489719bde31fcc23011fe72b771",
+            "frame.0006.png": "2513c16e8e4808e019eaffee69261b3dc050d2c3142db089d2aaf00ee1383568"
+          },
+          "before": {},
+          "scene": "png_alpha_v71_0"
+        },
+        {
+          "after": {
+            "frame.0001.png": "49216d4d78cafd291ba8c7a76495fdf0a1ca86908da0dd709aedfabb0d918abf",
+            "frame.0002.png": "cea61d44a34e7eb28bf1e6dc0178f782a7095a1ae0a7d6ab95c3b783c2c5eb97",
+            "frame.0003.png": "0c57cc9495348210bb06fe2457f6b3cffc8aeb4d4fed6a598c11e8af7dad0b73",
+            "frame.0004.png": "2a832bce65ba2db8e24a9f6e3b9b28feabd139d5706fb19707ffec9b7bba2ffa",
+            "frame.0005.png": "728e66de84c898ee7b494ec9194b6d1528405489719bde31fcc23011fe72b771",
+            "frame.0006.png": "2513c16e8e4808e019eaffee69261b3dc050d2c3142db089d2aaf00ee1383568"
+          },
+          "before": {},
+          "scene": "png_alpha_v71_1"
+        },
+        {
+          "after": {
+            "frame.0001.png": "2fc895db70eddd6af233b9cc58a7016dc3cd85a893185818e5a45d05ecd96d3a",
+            "frame.0002.png": "d059c3c31b65d71d09547fa6882b00403a81fef43b77c88dde1a10b4325446f8",
+            "frame.0003.png": "c57326c48de2057f99f8df8a448614056295857cf92e39c7659838247de29e42",
+            "frame.0004.png": "7c6fa378e45ce7a233bc777228329d314fa012937d4f1318644b4ad672458bfd",
+            "frame.0005.png": "d0ce0449e57ef56d8f0a8f355ea471d48eb39cf7b99d91d9205bf45c8622bf4e",
+            "frame.0006.png": "71820a4cecfdd37bb15483cdfe19b8a84b2dd5ebe2ce097f2130cde4e2b41ec3"
+          },
+          "before": {},
+          "scene": "png_pan_v71_0"
+        },
+        {
+          "after": {
+            "frame.0001.png": "c7afb5c1d3cb769dcc69c10f0351e0dff8f3f33ff73512eb8c39fa7c7c961302",
+            "frame.0002.png": "9a0345a1fd41c337a696243ad95ba1be2dcc898b15425353e95496c5f5551fdc",
+            "frame.0003.png": "724d9ce6cf51b5a71eadc00627bda7228c22726c69dae108779537f00d68c263",
+            "frame.0004.png": "9fe7861c96f50919fa38ab19df47ef9a9ecde699ca394b3219dcf6863025aa77",
+            "frame.0005.png": "755ac05b54200b2d2232d48193eb562d2b1175e31219d23008ce624b3cbe305b",
+            "frame.0006.png": "c3b4567df1796c435e813252a75a354847861dba4edb0eb2f36be802e10f6b49"
+          },
+          "before": {},
+          "scene": "raster_effects_tab_v71_0"
+        },
+        {
+          "after": {
+            "frame.0001.png": "35c8a2a3e6c0696622f8351c8a9790811105bfec46aa908d228cb0ca69638a1d",
+            "frame.0002.png": "65237d943bbd9f402b6de29b198667597e4874093fab5301f463b1c7c4522051",
+            "frame.0003.png": "e373cd017644a73ce1fb1ba054e1cbb12f0c6c141783e979c4a31a8e4c66ed33",
+            "frame.0004.png": "b3db65bc01a8ef956061f47d17ef5f410dbcd0e36c91be2d56c158a37c8007e3",
+            "frame.0005.png": "ce7fbb05b8fe545f68d6bc59c25bb24c676227d526e50b496b373ad4129c3e99",
+            "frame.0006.png": "df118ced3fbae494b1aa45a537b7c034ab8337ee8a8af76b71151b5d3020f624"
+          },
+          "before": {},
+          "scene": "vector_effects_v71_0"
+        }
+      ],
+      "generator_sha256": "1cd8089ec4ea60b2bb1ddb863b12c62972cdd4a8148129dd36dda0b85e020d06",
+      "reason": "first recording of the old-format corpus baselines on the W8 close build de4f00153",
+      "when": "2026-11-27 22:03:58"
+    }
+  ],
   "provenance": {
     "human_review": "none",
     "kind": "rewritten_to_older_formats",
@@ -44,8 +191,15 @@
   "scenes": {
     "builtin_effects_v1_19": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+          "frame.0002.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+          "frame.0003.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+          "frame.0004.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+          "frame.0005.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2",
+          "frame.0006.png": "54358ee129ac1c5d41f0becfa4e1a4146106cb2ef222bbe4289ffe3f8dd37fd2"
+        },
+        "rendered_from": "b7f2e35aa17c63288f0ef34a0df5e4ef13b643cc9b8042447845379fdd4889c4"
       },
       "bypassed": [],
       "description": "A card, an over and an invert (effects not named STD_) around a vector and a raster; the stamp 1.19, no generator tag and the Over effects' ports named Up and Down",
@@ -129,8 +283,15 @@
     },
     "keyed_effects_v70_1": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "0ed5476235ee033516770a73cd58e06077ed180353ad3b2dbc16bf717db9c94a",
+          "frame.0002.png": "f71ed35e98a3ff5146c50dbb6c1db0f197c3712a63e2302af10303cd5ac52351",
+          "frame.0003.png": "09ef77f0380b80f92c2658b3db74f9a36c7b6048cbfaf789e253985fda86264c",
+          "frame.0004.png": "ecfb1d418e723c5053ce4048456b3ea159ee3075c868c341d53492b671ad3872",
+          "frame.0005.png": "1fb150a1221b23e444a3669a143b78c03745d730cf2cce3e09da6c35bc9dc1b3",
+          "frame.0006.png": "2eb0921a470fb232f1dbbcb2aca0708ef59cf57c647a8e43108647729a93ee67"
+        },
+        "rendered_from": "7bee1ce6edd417e91731b95d4a1691d479091e90eb2582f395a2c10bc4d88e2c"
       },
       "bypassed": [],
       "description": "A vector stroke whose brightness and contrast are keyed across the frames; a 70.x stamp, the version series before OpenToonz 1.4",
@@ -195,8 +356,15 @@
     },
     "pli_v5_5_custom_style": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "cd859762181e28a34c64fc2c68f5f468b7d4a73434d3d099d2176cdd6ed19e23",
+          "frame.0002.png": "cd859762181e28a34c64fc2c68f5f468b7d4a73434d3d099d2176cdd6ed19e23",
+          "frame.0003.png": "cd859762181e28a34c64fc2c68f5f468b7d4a73434d3d099d2176cdd6ed19e23",
+          "frame.0004.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+          "frame.0005.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+          "frame.0006.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd"
+        },
+        "rendered_from": "f69208027f9c2015afa9acf75a5ece7ef864a006840addb4eb3e94e493f4f747"
       },
       "bypassed": [],
       "description": "One vector level, the genuine PLI 5.5 file stuff/library/custom styles/pare2.pli (drawings 1, 2) held across the six frames; a custom style of the oldest file version the reader still reads, two drawings. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
@@ -238,8 +406,15 @@
     },
     "pli_v6_4_vector_brush": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0002.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0003.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0004.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0005.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0006.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472"
+        },
+        "rendered_from": "da3f821d1ce1416acfc39a6ac610dc9c366e4d2293a3813dbd6e2667b5181a04"
       },
       "bypassed": [],
       "description": "One vector level, the genuine PLI 6.4 file stuff/library/vector brushes/toonz vector brushes/thickening.pli (drawings 1) held across the six frames; a Toonz vector brush saved as file version 6.4. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
@@ -280,8 +455,15 @@
     },
     "pli_v6_6_vector_brush": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+          "frame.0002.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+          "frame.0003.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+          "frame.0004.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+          "frame.0005.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+          "frame.0006.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd"
+        },
+        "rendered_from": "a5829a869f6d9d69a41a218952325d866ace5e9a2815bf62b5d99062a131eda8"
       },
       "bypassed": [],
       "description": "One vector level, the genuine PLI 6.6 file stuff/library/vector brushes/toonz vector brushes/buttonhole.pli (drawings 1) held across the six frames; a Toonz vector brush saved as file version 6.6, which adds the drawing's letter suffix. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
@@ -322,8 +504,15 @@
     },
     "pli_v71_0_vector_brush": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0002.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0003.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0004.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0005.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472",
+          "frame.0006.png": "f0f2df8d2872cac677e951ec2eece37f322bfe35e67a76fc521d5a2de5286472"
+        },
+        "rendered_from": "16ff797763d784cb56413836ad153ce60275a465d04fd42d230f911831b0f87e"
       },
       "bypassed": [],
       "description": "One vector level, the genuine PLI 71.0 file stuff/library/vector brushes/ink regular taper.pli (drawings 1) held across the six frames; an OpenToonz vector brush saved as file version 71.0. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
@@ -364,8 +553,15 @@
     },
     "png_alpha_v71_0": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "49216d4d78cafd291ba8c7a76495fdf0a1ca86908da0dd709aedfabb0d918abf",
+          "frame.0002.png": "cea61d44a34e7eb28bf1e6dc0178f782a7095a1ae0a7d6ab95c3b783c2c5eb97",
+          "frame.0003.png": "0c57cc9495348210bb06fe2457f6b3cffc8aeb4d4fed6a598c11e8af7dad0b73",
+          "frame.0004.png": "2a832bce65ba2db8e24a9f6e3b9b28feabd139d5706fb19707ffec9b7bba2ffa",
+          "frame.0005.png": "728e66de84c898ee7b494ec9194b6d1528405489719bde31fcc23011fe72b771",
+          "frame.0006.png": "2513c16e8e4808e019eaffee69261b3dc050d2c3142db089d2aaf00ee1383568"
+        },
+        "rendered_from": "6cc08f87276fd857380a7028eedeacf0ba88c48fba6504c9affa7bd6ddf6ded2"
       },
       "bypassed": [],
       "description": "A PNG level on a peg that pans and turns; the same PNG level with Premultiply on in a 71.0 scene, which is turned off on load",
@@ -403,8 +599,15 @@
     },
     "png_alpha_v71_1": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "49216d4d78cafd291ba8c7a76495fdf0a1ca86908da0dd709aedfabb0d918abf",
+          "frame.0002.png": "cea61d44a34e7eb28bf1e6dc0178f782a7095a1ae0a7d6ab95c3b783c2c5eb97",
+          "frame.0003.png": "0c57cc9495348210bb06fe2457f6b3cffc8aeb4d4fed6a598c11e8af7dad0b73",
+          "frame.0004.png": "2a832bce65ba2db8e24a9f6e3b9b28feabd139d5706fb19707ffec9b7bba2ffa",
+          "frame.0005.png": "728e66de84c898ee7b494ec9194b6d1528405489719bde31fcc23011fe72b771",
+          "frame.0006.png": "2513c16e8e4808e019eaffee69261b3dc050d2c3142db089d2aaf00ee1383568"
+        },
+        "rendered_from": "21e55c7382e11ecc13779361c936b8e3cd29a7712dde545f631adb3523c90439"
       },
       "bypassed": [],
       "description": "A PNG level on a peg that pans and turns; a PNG level with translucent pixels, saved as this release saves it (the twin)",
@@ -438,8 +641,15 @@
     },
     "png_pan_v71_0": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "2fc895db70eddd6af233b9cc58a7016dc3cd85a893185818e5a45d05ecd96d3a",
+          "frame.0002.png": "d059c3c31b65d71d09547fa6882b00403a81fef43b77c88dde1a10b4325446f8",
+          "frame.0003.png": "c57326c48de2057f99f8df8a448614056295857cf92e39c7659838247de29e42",
+          "frame.0004.png": "7c6fa378e45ce7a233bc777228329d314fa012937d4f1318644b4ad672458bfd",
+          "frame.0005.png": "d0ce0449e57ef56d8f0a8f355ea471d48eb39cf7b99d91d9205bf45c8622bf4e",
+          "frame.0006.png": "71820a4cecfdd37bb15483cdfe19b8a84b2dd5ebe2ce097f2130cde4e2b41ec3"
+        },
+        "rendered_from": "b32d34ce8705a7dc9cf66de4462c7e2a2dc4a1180f0b4f1d032e30c40657565e"
       },
       "bypassed": [],
       "description": "A PNG level on a peg that pans and turns; a PNG level with the option off, as an OpenToonz 1.4 scene saves one",
@@ -504,8 +714,15 @@
     },
     "raster_effects_tab_v71_0": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "c7afb5c1d3cb769dcc69c10f0351e0dff8f3f33ff73512eb8c39fa7c7c961302",
+          "frame.0002.png": "9a0345a1fd41c337a696243ad95ba1be2dcc898b15425353e95496c5f5551fdc",
+          "frame.0003.png": "724d9ce6cf51b5a71eadc00627bda7228c22726c69dae108779537f00d68c263",
+          "frame.0004.png": "9fe7861c96f50919fa38ab19df47ef9a9ecde699ca394b3219dcf6863025aa77",
+          "frame.0005.png": "755ac05b54200b2d2232d48193eb562d2b1175e31219d23008ce624b3cbe305b",
+          "frame.0006.png": "c3b4567df1796c435e813252a75a354847861dba4edb0eb2f36be802e10f6b49"
+        },
+        "rendered_from": "a09fdb71e8b8ad4856aaf05bbf6286a67be70548b2cf4aead137eb8f81836811"
       },
       "bypassed": [],
       "description": "A painted Toonz raster block turned in hue across the frames and raised in gamma; the root tag `tab` of the first Toonz scenes, with a 71.0 stamp",
@@ -598,8 +815,15 @@
     },
     "vector_effects_v71_0": {
       "baseline": {
-        "files": {},
-        "rendered_from": null
+        "files": {
+          "frame.0001.png": "35c8a2a3e6c0696622f8351c8a9790811105bfec46aa908d228cb0ca69638a1d",
+          "frame.0002.png": "65237d943bbd9f402b6de29b198667597e4874093fab5301f463b1c7c4522051",
+          "frame.0003.png": "e373cd017644a73ce1fb1ba054e1cbb12f0c6c141783e979c4a31a8e4c66ed33",
+          "frame.0004.png": "b3db65bc01a8ef956061f47d17ef5f410dbcd0e36c91be2d56c158a37c8007e3",
+          "frame.0005.png": "ce7fbb05b8fe545f68d6bc59c25bb24c676227d526e50b496b373ad4129c3e99",
+          "frame.0006.png": "df118ced3fbae494b1aa45a537b7c034ab8337ee8a8af76b71151b5d3020f624"
+        },
+        "rendered_from": "8a9246223b0e984d06e205b59c9b6c378b556b83597162f144783341cacd035a"
       },
       "bypassed": [],
       "description": "Two vector strokes: one blurred more each frame, one darkened by a value scale; the stamp and generator of an OpenToonz 1.4 save",
