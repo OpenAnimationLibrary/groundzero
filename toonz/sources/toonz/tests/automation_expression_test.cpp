@@ -23,6 +23,8 @@
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
 #include "toonz/tstageobjecttree.h"
+#include "toonz/txshcell.h"
+#include "toonz/txshleveltypes.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheetexpr.h"
 
@@ -125,17 +127,27 @@ void scanAdmitsTheProfile() {
           cell.references[0].channel == "cell" &&
           !cell.references[0].readsStageCurve(),
       "A drawing number was read wrongly");
-  const ExpressionScan fx = scanExpression("1 + FX.Glow01.Color.r(f - 1)");
-  require(!fx.usesFrame && fx.references.size() == 1 &&
-              fx.references[0].object == ExpressionReference::Object::Fx &&
-              fx.references[0].fxId == "Glow01" &&
-              fx.references[0].parameter == "Color" &&
-              fx.references[0].leaf == "r" && fx.references[0].frameArgument &&
-              fx.references[0].channel == "fx_parameter" &&
-              fx.references[0].position == 4 && fx.references[0].length == 11 &&
-              fx.references[0].nativeToken() == "fx.Glow01" &&
-              !fx.references[0].readsStageCurve(),
+  // The reference is the object token "fx.Glow01" (the word, the dot and the
+  // id: 9 bytes at 4); the frame argument reads f, so the text uses the frame.
+  // The native pattern's first keyword is the lowercase fx, so FX is no
+  // reference (a row of scanRefusesWithReasons).
+  const ExpressionScan fx = scanExpression("1 + fx.Glow01.Color.r(f - 1)");
+  require(fx.admitted() && fx.references.size() == 1,
+          "An effect reference was not read as one reference");
+  const ExpressionReference& glow = fx.references[0];
+  require(glow.object == ExpressionReference::Object::Fx &&
+              glow.fxId == "Glow01" && glow.parameter == "Color" &&
+              glow.leaf == "r" && glow.frameArgument &&
+              glow.channel == "fx_parameter" &&
+              glow.nativeToken() == "fx.Glow01" && !glow.readsStageCurve(),
           "An effect reference was read wrongly");
+  require(glow.position == 4 && glow.length == 9,
+          "An effect reference names the wrong text span");
+  require(fx.usesFrame,
+          "The frame argument of an effect reference was not "
+          "counted as reading the frame");
+  require(!scanExpression("1 + fx.Glow01.Color.r").usesFrame,
+          "An effect reference without f read the frame");
 }
 
 void scanRefusesWithReasons() {
@@ -164,6 +176,7 @@ void scanRefusesWithReasons() {
       {"col1.cel", "parse_error", "unknown_channel"},
       {"peg1.cell", "parse_error", "unknown_channel"},
       {"col123456.rot", "unsupported_reference", "index_out_of_range"},
+      {"FX.a.b", "parse_error", "unknown_identifier"},
       {"fx", "parse_error", "syntax"},
       {"fx.a", "parse_error", "syntax"},
       {"fx.a.", "parse_error", "incomplete_reference"},
@@ -595,6 +608,11 @@ void graphAdmitsCellAndFxReferences() {
   Document document(std::make_unique<ToonzScene>());
   TXsheet& sheet = *document.scene->getXsheet();
   insertAutomationColumn(sheet, 0, "C0");
+  // A save drops the empty columns after the last used one, and the scene
+  // check refuses an expression that names one: the column the drawing
+  // numbers read holds a cell.
+  TXshLevel* sub = document.scene->createNewLevel(CHILD_XSHLEVEL, L"Sub");
+  sheet.setCell(0, 0, TXshCell(sub, TFrameId(1)));
   TStageObject* follower = peg(document, 0);
   TDoubleParam* rotation = follower->getParam(TStageObject::T_Angle);
   const auto admitted    = [&](const std::string& text) {
@@ -646,12 +664,15 @@ void graphAdmitsCellAndFxReferences() {
   requireNoExpressionFxReferences(document, blur.getPointer());
 }
 
+// A similar-shape key converts cycle() with the unit it records. The native
+// setKeyframe records the channel's current unit on every key of a curve that
+// has a measure, so a key made through a curve of the peg always has one; a
+// key records none only when it comes from a scene saved before units were
+// saved, which a curve without a measure stands for here.
 void similarShapeCycleNeedsARecordedUnit() {
   Document document(std::make_unique<ToonzScene>());
   TStageObject* follower = peg(document, 0);
-  const auto write       = [&](const std::string& unit) {
-    TDoubleParamP curve(
-        new TDoubleParam(*follower->getParam(TStageObject::T_X)));
+  const auto write = [&](const TDoubleParamP& curve, const std::string& unit) {
     curve->clearKeyframes();
     TDoubleKeyframe similar(0, 0);
     similar.m_type           = TDoubleKeyframe::SimilarShape;
@@ -667,12 +688,32 @@ void similarShapeCycleNeedsARecordedUnit() {
       requireExpressionWrite(document, follower, TStageObject::T_X, *curve);
     });
   };
-  const std::unique_ptr<Error> bare = write("");
+  const auto described = [](const std::unique_ptr<Error>& error) {
+    return error ? error->code.toStdString() + " " +
+                       QJsonDocument(error->details)
+                           .toJson(QJsonDocument::Compact)
+                           .toStdString()
+                 : std::string("admitted");
+  };
+  const auto measured = [&] {
+    return TDoubleParamP(
+        new TDoubleParam(*follower->getParam(TStageObject::T_X)));
+  };
+  for (const std::string unit : {"", "inch", "mm"}) {
+    const TDoubleParamP curve             = measured();
+    const std::unique_ptr<Error> rejected = write(curve, unit);
+    require(!rejected && !curve->getKeyframe(0).m_unitName.empty(),
+            "cycle() in a similar-shape key on a measured curve was refused "
+            "or recorded no unit: " +
+                described(rejected));
+  }
+  const TDoubleParamP unmeasured(new TDoubleParam());
+  const std::unique_ptr<Error> bare = write(unmeasured, "inch");
   require(bare && bare->code == "invalid_params" &&
               bare->details.value("reason") == "unit_not_recorded",
-          "cycle() in a similar-shape key without a unit was admitted");
-  require(!write("inch") && !write("mm"),
-          "cycle() in a similar-shape key with a recorded unit was refused");
+          "cycle() in a similar-shape key that records no unit was not "
+          "refused as unit_not_recorded: " +
+              described(bare));
 }
 
 void writesRefuseNonFiniteValues() {

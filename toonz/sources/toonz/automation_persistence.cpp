@@ -36,6 +36,7 @@
 #include "timage.h"
 #include "tcolorstyles.h"
 #include "tlevel_io.h"
+#include "tmeshimage.h"
 #include "tpalette.h"
 #include "trasterimage.h"
 #include "ttoonzimage.h"
@@ -636,9 +637,36 @@ void restoreSavedFrames(TXshSimpleLevel& level, TLevelReaderP& reader,
   }
 }
 
+#ifdef BUILD_UI_PORT_TESTS
+// The test fault reopen:mesh: the first vertex of each reopened mesh drawing
+// moves, as it would with a writer that dropped digits, so the digest check
+// has a difference to refuse.
+void corruptReopenedMeshes(TXshSimpleLevel& level, const QJsonObject& entry) {
+  for (const QJsonValue& value : entry.value("drawings").toArray()) {
+    const QJsonObject drawing = value.toObject();
+    const TFrameId frame(drawing.value("number").toInt(),
+                         drawing.value("suffix").toString());
+    const TMeshImageP image = level.getFrame(frame, false);
+    if (!image) continue;
+    TMeshImageP moved(new TMeshImage(*image));
+    if (moved->meshes().empty() || moved->meshes().front()->verticesCount() < 1)
+      continue;
+    moved->meshes().front()->vertex(0).P().x += 1;
+    level.setFrame(frame, moved);
+  }
+}
+#endif
+
 // The mesh digests a package recorded, recomputed from the decoded meshes.
-void requireReopenedMeshes(TXshSimpleLevel& level, const QJsonObject& entry) {
+void requireReopenedMeshes(const Context& context, TXshSimpleLevel& level,
+                           const QJsonObject& entry) {
   if (level.getType() != MESH_XSHLEVEL) return;
+#ifdef BUILD_UI_PORT_TESTS
+  if (writeFaultFires(context, "reopen:mesh"))
+    corruptReopenedMeshes(level, entry);
+#else
+  Q_UNUSED(context);
+#endif
   for (const QJsonValue& value : entry.value("drawings").toArray()) {
     const QJsonObject drawing = value.toObject();
     const TFrameId frame(drawing.value("number").toInt(),
@@ -654,7 +682,8 @@ void requireReopenedMeshes(TXshSimpleLevel& level, const QJsonObject& entry) {
   }
 }
 
-void reopenLevel(ToonzScene& scene, const QJsonObject& entry,
+void reopenLevel(const Context& context, ToonzScene& scene,
+                 const QJsonObject& entry,
                  const std::function<void()>& drawn = {}) {
   TXshSimpleLevel* level             = findSavedLevel(scene, entry);
   const std::vector<TFrameId> frames = expectedFrames(entry);
@@ -676,7 +705,7 @@ void reopenLevel(ToonzScene& scene, const QJsonObject& entry,
   validateLevelProfile(level);
   PaletteTypes::requireTombstonesUnused(*level);
   requireReopenedDrawings(*level, entry);
-  requireReopenedMeshes(*level, entry);
+  requireReopenedMeshes(context, *level, entry);
   if (paletteManifest(*level) != entry.value("palette"))
     throw Error("invalid_package",
                 "The reopened palette differs from the source palette.");
@@ -722,9 +751,10 @@ std::unique_ptr<ToonzScene> reopenPackage(
   for (const QJsonValue& entry : entries) {
     const int before = verified;
     int decoded      = 0;
-    reopenLevel(*scene, entry.toObject(), [&progress, before, &decoded]() {
-      if (progress) progress(before + ++decoded);
-    });
+    reopenLevel(context, *scene, entry.toObject(),
+                [&progress, before, &decoded]() {
+                  if (progress) progress(before + ++decoded);
+                });
     verified += entry.toObject().value("drawings").toArray().size();
     if (progress) progress(verified);
   }
@@ -1792,7 +1822,7 @@ DefinitionScene automationDefinitionScene(Context& context, Document& document,
     const QJsonObject entry = value.toObject();
     if (!cast->getLevel(entry.value("name").toString().toStdWString()))
       continue;
-    reopenLevel(*result.scene, entry);
+    reopenLevel(context, *result.scene, entry);
     result.drawings += entry.value("drawings").toArray().size();
     --simple;
   }

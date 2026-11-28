@@ -296,7 +296,7 @@ void posesOnDroppedColumns(Context& context) {
          at(document,
             {{"object_ids", QJsonArray{rig.peg, rig.columnObject, spareObject}},
              {"frame", 0}}));
-  capture(dispatcher, document, "Reach", 5);
+  const auto reach = capture(dispatcher, document, "Reach", 5);
   const auto saved = result(dispatcher, "scene.save_copy",
                             at(document, {{"directory", "poses-dropped"}}));
   require(saved.value("trailing_empty_columns_dropped").toArray() ==
@@ -318,8 +318,20 @@ void posesOnDroppedColumns(Context& context) {
               entriesOnColumn(source.getBase(), 1) == 11 &&
               entriesOnColumn(source.getPose(0).m_entries, 1) == 1,
           "Saving changed the open document's library");
-  result(dispatcher, "pose.base.set",
-         at(document, {{"object_ids", QJsonArray{spareObject}}, {"frame", 0}}));
+  // The base that keeps only the spare column drops values the pose names
+  // (W7CL-65): it is refused until the pose is gone.
+  const auto onlySpare = [&] {
+    return at(document,
+              {{"object_ids", QJsonArray{spareObject}}, {"frame", 0}});
+  };
+  const auto stale = errorOf(request(dispatcher, "pose.base.set", onlySpare()));
+  require(
+      stale.value("code") == "revision_conflict" &&
+          stale.value("details").toObject().value("reason") == "base_changed",
+      "A base that drops what a stored pose names was not a conflict");
+  result(dispatcher, "pose.delete",
+         at(document, {{"pose_id", reach.value("pose_id")}}));
+  result(dispatcher, "pose.base.set", onlySpare());
   const auto refused =
       errorOf(request(dispatcher, "scene.save_copy",
                       at(document, {{"directory", "poses-no-base"}})));

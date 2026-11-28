@@ -339,19 +339,10 @@ private:
                  {"drawing_id", DrawingCommon::frameJson(fid)}});
   }
 
-  // Squeezed, as the writer saves it, and rounded to what it keeps.
+  // Squeezed, as the writer saves it. The writer keeps every digit of the DPI
+  // and the coordinates (W6D-4), so they are not rounded here.
   static void storedForm(const TMeshImageP& mesh) {
-    double dpiX = 0, dpiY = 0;
-    mesh->getDpi(dpiX, dpiY);
-    mesh->setDpi(automationStoredDouble(dpiX), automationStoredDouble(dpiY));
-    for (const auto& part : mesh->meshes()) {
-      part->squeeze();
-      for (int index = 0; index < part->verticesCount(); ++index) {
-        RigidPoint& point = part->vertex(index).P();
-        point.x           = automationStoredDouble(point.x);
-        point.y           = automationStoredDouble(point.y);
-      }
-    }
+    for (const auto& part : mesh->meshes()) part->squeeze();
   }
 
   BuiltMesh checked(const TFrameId& fid, const TMeshImageP& mesh) const {

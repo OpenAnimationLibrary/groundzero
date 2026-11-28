@@ -217,48 +217,94 @@ QJsonObject call(Dispatcher& dispatcher, const QString& method,
       {{"id", "plastic"}, {"method", method}, {"params", params}});
 }
 
-// PA-9: a package is verified by reopening it before it is published, and a
-// reopened mesh is compared with the saved one by its digest. The native mesh
-// file keeps six digits of a coordinate, so a vertex with more is refused.
-void saveRefusesAMeshTheFileCannotKeep(Context& context) {
-  Dispatcher dispatcher(context);
-  const QJsonObject created =
-      call(dispatcher, "scene.create",
-           {{"name", "Mesh digest"}, {"width_px", 32}, {"height_px", 32}});
-  require(created.contains("result"), "The mesh test scene was not created");
-  Document& document = context.document(
-      created.value("result").toObject().value("document_id").toString());
-  struct Remove {
-    Context& context;
-    QString id;
-    ~Remove() { context.removeDocument(id); }
-  } remove{context, document.id};
-  auto* level =
-      document.scene->createNewLevel(MESH_XSHLEVEL, L"Mesh")->getSimpleLevel();
-  level->getProperties()->setDpiPolicy(LevelProperties::DP_CustomDpi);
-  level->getProperties()->setDpi(TPointD(120, 120));
-  level->setFrame(TFrameId(1), triangle(0.5));
-  TXsheet* sheet = document.scene->getXsheet();
-  sheet->insertColumn(0, new TXshMeshColumn);
-  sheet->setCell(0, 0, TXshCell(level, TFrameId(1)));
-  const auto save = [&](const QString& directory) {
+// A scene whose one mesh column shows a one-drawing mesh level, and the save
+// of it; the document closes with the fixture, also when a check fails.
+struct MeshScene final {
+  Context& context;
+  Dispatcher dispatcher;
+  Document& document;
+  TXshSimpleLevel* level = nullptr;
+
+  explicit MeshScene(Context& owner)
+      : context(owner), dispatcher(owner), document(open(owner, dispatcher)) {
+    level = document.scene->createNewLevel(MESH_XSHLEVEL, L"Mesh")
+                ->getSimpleLevel();
+    level->getProperties()->setDpiPolicy(LevelProperties::DP_CustomDpi);
+    level->getProperties()->setDpi(TPointD(120, 120));
+    level->setFrame(TFrameId(1), triangle(0.5));
+    TXsheet* sheet = document.scene->getXsheet();
+    sheet->insertColumn(0, new TXshMeshColumn);
+    sheet->setCell(0, 0, TXshCell(level, TFrameId(1)));
+  }
+  ~MeshScene() { context.removeDocument(document.id); }
+  MeshScene(const MeshScene&)            = delete;
+  MeshScene& operator=(const MeshScene&) = delete;
+
+  QJsonObject save(const QString& directory) {
     return call(dispatcher, "scene.save_copy",
                 {{"document_id", document.id},
                  {"expected_revision", document.revisionText()},
                  {"directory", directory}});
-  };
-  const QJsonObject kept = save("mesh-kept");
+  }
+
+private:
+  static Document& open(Context& context, Dispatcher& dispatcher) {
+    const QJsonObject created =
+        call(dispatcher, "scene.create",
+             {{"name", "Mesh digest"}, {"width_px", 32}, {"height_px", 32}});
+    require(created.contains("result"), "The mesh test scene was not created");
+    return context.document(
+        created.value("result").toObject().value("document_id").toString());
+  }
+};
+
+// PA-9: a package is verified by reopening it before it is published, and a
+// reopened mesh is compared with the saved one by its digest. The native mesh
+// file used to keep six digits of a coordinate, so a vertex with more was
+// refused; it keeps every digit since W6D-4, so such a mesh is published and
+// its digest holds after the reopen. A writer that went back to six digits
+// would fail this save again.
+void saveKeepsAMeshWithEveryDigitOfItsCoordinates(Context& context) {
+  MeshScene scene(context);
+  const QJsonObject kept = scene.save("mesh-kept");
   if (!kept.contains("result"))
     throw std::runtime_error(
         "A mesh the file keeps exactly was not saved: " +
         QJsonDocument(kept).toJson(QJsonDocument::Compact).toStdString());
-  level->setFrame(TFrameId(1), triangle(0.1234567891));
-  const QJsonObject lost  = save("mesh-lost");
-  const QJsonObject error = lost.value("error").toObject();
+  scene.level->setFrame(TFrameId(1), triangle(0.1234567891));
+  const QJsonObject full = scene.save("mesh-full");
+  if (!full.contains("result"))
+    throw std::runtime_error(
+        "A mesh with more than six digits was not saved: " +
+        QJsonDocument(full).toJson(QJsonDocument::Compact).toStdString());
+  require(QDir(full.value("result")
+                   .toObject()
+                   .value("package_directory")
+                   .toString())
+              .exists(),
+          "A mesh with more than six digits was not published");
+}
+
+// PA-9, the check itself: with every digit kept no real mesh reopens
+// different, so the test fault reopen:mesh moves a vertex of each reopened
+// mesh and the save must be refused before anything is published. Without the
+// digest comparison the moved mesh would be published.
+void saveRefusesAMeshThatReopensChanged(Context& context) {
+  MeshScene scene(context);
+  struct Fault {
+    Context& context;
+    QString before;
+    explicit Fault(Context& owner) : context(owner), before(owner.writeFault) {
+      context.writeFault = "reopen:mesh";
+    }
+    ~Fault() { context.writeFault = before; }
+  } fault(context);
+  const QJsonObject refused = scene.save("mesh-changed");
+  const QJsonObject error   = refused.value("error").toObject();
   require(error.value("code") == "invalid_package" &&
               error.value("message").toString().contains("reopened mesh") &&
-              !QDir(context.workspace() + "/mesh-lost").exists(),
-          "A mesh the file cannot keep was published");
+              !QDir(context.workspace() + "/mesh-changed").exists(),
+          "A mesh that reopened changed was published");
 }
 
 }  // namespace
@@ -267,7 +313,8 @@ void runAutomationPlasticTests(Context& context) {
   plasticRenderIsCheckedOnTheApplicationThread(context);
   plasticRowsFollowTheNativeInsertion();
   plasticAdmissionRefusesWhatLoadKeeps(context);
-  saveRefusesAMeshTheFileCannotKeep(context);
+  saveKeepsAMeshWithEveryDigitOfItsCoordinates(context);
+  saveRefusesAMeshThatReopensChanged(context);
   std::cout << "automation-plastic-test: Plastic render check PASS\n";
 }
 

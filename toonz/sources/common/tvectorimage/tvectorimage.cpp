@@ -165,12 +165,21 @@ int TVectorImage::addStroke(TStroke *stroke, bool discardPoints, bool underAll) 
     }
   }
 
+  // The stroke joins the ungrouped run it lands next to: the first stroke's
+  // when it goes under all, the last stroke's otherwise. Taking the last
+  // stroke's group for a stroke under all gave it a group of its own whenever
+  // the drawing ended in a group, so a Colour Art copy lying on a stroke was
+  // not of that stroke's group and made a region of its own, which a reload
+  // then merged with the stroke's (BUGS.md M34).
+  const VIStroke *neighbour =
+      m_imp->m_strokes.empty()
+          ? nullptr
+          : (underAll ? m_imp->m_strokes.front() : m_imp->m_strokes.back());
   TGroupId gid;
-  if (m_imp->m_strokes.empty() ||
-      m_imp->m_strokes.back()->m_groupId.isGrouped() != 0)
+  if (!neighbour || neighbour->m_groupId.isGrouped() != 0)
     gid = TGroupId(this, true);
   else
-    gid = m_imp->m_strokes.back()->m_groupId;
+    gid = neighbour->m_groupId;
 
   if (underAll) {
     m_imp->insertStrokeAt(new VIStroke(stroke, gid), 0);
@@ -2009,7 +2018,9 @@ strokeIndex = up-1;
                                it_e = vs->m_edgeList.end();
   for (; it != it_e; ++it) origEdgeList.push_back(new TEdge(**it, false));
 
-  removeStroke(strokeIndex, false);
+  // removeStroke frees the VIStroke and hands its TStroke back; the pieces
+  // are measured against that stroke, and it goes when the split is done.
+  std::unique_ptr<TStroke> original(removeStroke(strokeIndex, false));
 
   std::vector<std::list<TEdge *>> edgeList(sortedWRanges.size());
   strokeIndex--;
@@ -2043,13 +2054,13 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
         wMin = 0.0;
       else
         wMin =
-            recomputeW1(wMin, *(vs->m_s), *(subV->m_s), sortedWRanges[i].first);
+            recomputeW1(wMin, *original, *(subV->m_s), sortedWRanges[i].first);
 
       if (wMax > sortedWRanges[i].second)
         wMax = 1.0;
       else
         wMax =
-            recomputeW1(wMax, *(vs->m_s), *(subV->m_s), sortedWRanges[i].first);
+            recomputeW1(wMax, *original, *(subV->m_s), sortedWRanges[i].first);
 
       if (e->m_w0 < e->m_w1)
         e->m_w0 = wMin, e->m_w1 = wMax;
@@ -2070,17 +2081,17 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
   if (toBeJoined)  // la stroke e' un loop, quindi i due choncketti iniziali e
                    // finali vanno joinati
   {
-    VIStroke *s0           = m_strokes[strokeIndex];
-    VIStroke *s1           = m_strokes[strokeIndex - wSize + 1];
     std::list<TEdge *> &l0 = edgeList.back();
     std::list<TEdge *> &l1 = edgeList.front();
 
     // assert(s0->m_edgeList.empty());
     // assert(s1->m_edgeList.empty());
-    removeStroke(strokeIndex - wSize + 1, false);
+    // The first and the last piece leave the drawing for the joined stroke;
+    // removeStroke hands each one's TStroke back.
+    std::unique_ptr<TStroke> s1(removeStroke(strokeIndex - wSize + 1, false));
 
     strokeIndex--;
-    removeStroke(strokeIndex, false);
+    std::unique_ptr<TStroke> s0(removeStroke(strokeIndex, false));
 
     VIStroke *s = new VIStroke(prepared.joined.release(), groupId);
     insertStrokeAt(s, strokeIndex);
@@ -2089,16 +2100,16 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
     for (; it != it_e; ++it) {
       (*it)->m_s     = s->m_s;
       (*it)->m_index = strokeIndex;
-      (*it)->m_w0    = recomputeW2((*it)->m_w0, *(s0->m_s), *(s->m_s), 0);
-      (*it)->m_w1    = recomputeW2((*it)->m_w1, *(s0->m_s), *(s->m_s), 0);
+      (*it)->m_w0    = recomputeW2((*it)->m_w0, *s0, *(s->m_s), 0);
+      (*it)->m_w1    = recomputeW2((*it)->m_w1, *s0, *(s->m_s), 0);
     }
     it            = l1.begin();
-    double length = s0->m_s->getLength();
+    double length = s0->getLength();
     while (it != l1.end()) {
       (*it)->m_s     = s->m_s;
       (*it)->m_index = strokeIndex;
-      (*it)->m_w0    = recomputeW2((*it)->m_w0, *(s1->m_s), *(s->m_s), length);
-      (*it)->m_w1    = recomputeW2((*it)->m_w1, *(s1->m_s), *(s->m_s), length);
+      (*it)->m_w0    = recomputeW2((*it)->m_w0, *s1, *(s->m_s), length);
+      (*it)->m_w1    = recomputeW2((*it)->m_w1, *s1, *(s->m_s), length);
       l0.push_back(*it);
       it = l1.erase(it);
     }
@@ -2108,9 +2119,6 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
     std::vector<DoublePair> appSortedWRanges;
 
     wSize--;
-
-    delete s0;
-    delete s1;
   }
 
   // checkIntersections();
@@ -2130,8 +2138,6 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
   }
 
   for (i = 0; i < wSize; i++) clearPointerContainer(edgeList[i]);
-
-  delete vs;
 }
 
 //-----------------------------------------------------------------------------

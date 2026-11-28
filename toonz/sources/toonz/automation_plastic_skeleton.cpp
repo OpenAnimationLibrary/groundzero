@@ -261,11 +261,11 @@ int requireVertex(const PlasticSkeleton& skeleton, const QString& name) {
 
 // Skeletons are in the column's stage units (Stage::inch per inch):
 // PlasticDeformerFx maps them to mesh pixels by the mesh DPI over
-// Stage::inch, and vertex handles place children in them.
+// Stage::inch, and vertex handles place children in them. A vertex's rest
+// position is saved with every digit (W6D-4), so it is not rounded here.
 TPointD toNative(const QJsonObject& position) {
-  return TPointD(
-      automationStoredDouble(position.value("x").toDouble() * Stage::inch),
-      automationStoredDouble(position.value("y").toDouble() * Stage::inch));
+  return TPointD(position.value("x").toDouble() * Stage::inch,
+                 position.value("y").toDouble() * Stage::inch);
 }
 
 QJsonObject inches(const TPointD& point) {

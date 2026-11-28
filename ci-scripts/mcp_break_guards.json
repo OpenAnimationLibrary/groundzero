@@ -6853,7 +6853,7 @@
   "id": "plastic-mesh-digest-on-reopen",
   "file": "toonz/sources/toonz/automation_persistence.cpp",
   "native": true,
-  "find": "  requireReopenedMeshes(*level, entry);\n",
+  "find": "  requireReopenedMeshes(context, *level, entry);\n",
   "replace": "",
   "why": "A reopened mesh is compared with the saved mesh by its digest (PA-9).",
   "tests": [
@@ -7079,8 +7079,8 @@
   "id": "plastic-skeleton-in-stage-inches",
   "file": "toonz/sources/toonz/automation_plastic_skeleton.cpp",
   "native": true,
-  "find": "      automationStoredDouble(position.value(\"x\").toDouble() * Stage::inch),\n",
-  "replace": "      automationStoredDouble(position.value(\"x\").toDouble() * 120),\n",
+  "find": "  return TPointD(position.value(\"x\").toDouble() * Stage::inch,\n",
+  "replace": "  return TPointD(position.value(\"x\").toDouble() * 120,\n",
   "why": "Skeletons are in the column's stage units (Stage::inch per inch); a child hanging from a vertex moves by them (W6D-7).",
   "tests": [
    {
