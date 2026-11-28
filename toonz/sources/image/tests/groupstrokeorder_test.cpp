@@ -299,6 +299,53 @@ void coincidentCopyRoundTrip(Files& files) {
   std::cout << "groupstrokeorder-test: " << what << " PASS" << std::endl;
 }
 
+// The same in a drawing that has a group: a stroke added under all took the
+// group of the last stroke, so the copy was not in the square's group in memory
+// and made a region of its own, while the loader gives every ungrouped stroke
+// before the group one group, which made the copy's unpainted region the
+// square's. The copy joins the square's group, and the paint comes back from
+// the file.
+void coincidentCopyWithAGroupRoundTrip(Files& files) {
+  const std::string what =
+      "a copy on a painted square in a drawing with a group";
+  TVectorImageP image = new TVectorImage;
+  image->setPalette(files.palette.getPointer());
+  auto* square = new TStroke(std::vector<TThickPoint>{
+      {0, 0, 1}, {50, 0, 1}, {100, 0, 1}, {100, 50, 1}, {100, 100, 1},
+      {50, 100, 1}, {0, 100, 1}, {0, 50, 1}, {0, 0, 1}});
+  square->setSelfLoop(true);
+  square->setStyle(1);
+  image->addStroke(square);
+  for (double y : {200.0, 300.0}) {
+    auto* line = new TStroke(
+        std::vector<TThickPoint>{{0, y, 1}, {50, y, 1}, {100, y, 1}});
+    line->setStyle(1);
+    image->addStroke(line);
+  }
+  image->group(1, 2);
+  image->findRegions();
+  require(image->fill(TPointD(50, 50), 1) >= 0, what + ": no region to paint");
+
+  auto* copy = new TStroke(*square);
+  for (int i = 0; i < copy->getControlPointCount(); i++)
+    copy->setControlPoint(
+        i, TThickPoint(copy->getControlPoint(i).x, copy->getControlPoint(i).y,
+                       0));
+  image->addStroke(copy, false, true);
+  image->findRegions();
+  require(image->getRegionCount() == 1 &&
+              image->getRegion(0)->getStyle() == 1,
+          what + ": the copy changed the region in memory");
+
+  const TVectorImageP loaded = saveAndLoad(files, image);
+  loaded->findRegions();
+  require(loaded->getStrokeCount() == 4, what + ": the strokes did not load");
+  require(loaded->getRegionCount() == 1 &&
+              loaded->getRegion(0)->getStyle() == 1,
+          what + ": the region or its paint is gone after a save and a load");
+  std::cout << "groupstrokeorder-test: " << what << " PASS" << std::endl;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -316,6 +363,7 @@ int main(int argc, char** argv) {
     Files files{directory.path()};
     unchangedRoundTrips(files);
     coincidentCopyRoundTrip(files);
+    coincidentCopyWithAGroupRoundTrip(files);
     for (int depth = 1; depth <= 3; depth++) {
       mergeIntoEnteredGroup(files, depth);
       drawIntoGroupWithSubgroups(files, depth);

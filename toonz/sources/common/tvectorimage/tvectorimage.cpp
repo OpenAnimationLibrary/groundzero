@@ -165,12 +165,21 @@ int TVectorImage::addStroke(TStroke *stroke, bool discardPoints, bool underAll) 
     }
   }
 
+  // The stroke joins the ungrouped run it lands next to: the first stroke's
+  // when it goes under all, the last stroke's otherwise. Taking the last
+  // stroke's group for a stroke under all gave it a group of its own whenever
+  // the drawing ended in a group, so a Colour Art copy lying on a stroke was
+  // not of that stroke's group and made a region of its own, which a reload
+  // then merged with the stroke's (BUGS.md M34).
+  const VIStroke *neighbour =
+      m_imp->m_strokes.empty()
+          ? nullptr
+          : (underAll ? m_imp->m_strokes.front() : m_imp->m_strokes.back());
   TGroupId gid;
-  if (m_imp->m_strokes.empty() ||
-      m_imp->m_strokes.back()->m_groupId.isGrouped() != 0)
+  if (!neighbour || neighbour->m_groupId.isGrouped() != 0)
     gid = TGroupId(this, true);
   else
-    gid = m_imp->m_strokes.back()->m_groupId;
+    gid = neighbour->m_groupId;
 
   if (underAll) {
     m_imp->insertStrokeAt(new VIStroke(stroke, gid), 0);

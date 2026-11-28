@@ -472,6 +472,28 @@ void coincidentCopyKeepsThePaintedRegion() {
     }
 }
 
+// A stroke added under all took the group of the drawing's last stroke, so
+// in a drawing that ends in a group it got a group of its own: a copy lying on
+// an ungrouped stroke was no stroke of that stroke's group and made a region
+// of its own, which the loader's regrouping then merged with the stroke's, to
+// the copy's unpainted region (BUGS.md M34). The copy joins the group of the
+// stroke it goes under, and the painted region stays the one region.
+void coincidentCopyInADrawingWithAGroupKeepsThePaintedRegion() {
+  TVectorImageP image = new TVectorImage();
+  image->addStroke(square(0, 0, 100));
+  image->addStroke(line(10, 200, 90, 200));
+  image->addStroke(line(10, 300, 90, 300));
+  image->group(1, 2);
+  image->findRegions();
+  require(image->fill(TPointD(50, 50), 7) >= 0, "the square has no region");
+  image->addStroke(copyWithThickness(*image->getStroke(0), 0), false, true);
+  image->findRegions();
+  require(image->getRegionCount() == 1,
+          "a copy under all made a region of its own beside the stroke's");
+  require(image->getRegion(0)->getStyle() == 7,
+          "a copy under all took the paint off the region");
+}
+
 // The copy is in a group of its own, both loops still new: strokes of two
 // groups never make a region together, so each group keeps one, and the two
 // loops do not take each other's nodes where they start at the same point.
@@ -634,6 +656,8 @@ int main() {
     run("smoothJoinJoinsAndRoundsTheCorner", smoothJoinJoinsAndRoundsTheCorner);
     run("coincidentCopyKeepsThePaintedRegion",
         coincidentCopyKeepsThePaintedRegion);
+    run("coincidentCopyInADrawingWithAGroupKeepsThePaintedRegion",
+        coincidentCopyInADrawingWithAGroupKeepsThePaintedRegion);
     run("coincidentCopyInAnotherGroupKeepsBothRegions",
         coincidentCopyInAnotherGroupKeepsBothRegions);
     run("copyMakesTheRegionWhenItsTwinGoes", copyMakesTheRegionWhenItsTwinGoes);
