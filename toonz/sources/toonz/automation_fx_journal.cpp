@@ -954,6 +954,33 @@ bool verifyUnchangedSteps = true;
 #endif
 
 #ifdef BUILD_UI_PORT_TESTS
+// The first few entities that differ between two snapshots, as "node fx_3
+// changed (enabled, terminal)" or "edge fx_3 Source".
+QString namedChanges(const Entities& before, const Entities& after) {
+  constexpr int Shown = 5;
+  QStringList names;
+  for (const auto& changed : changedBefore(before, after)) {
+    if (names.size() == Shown) {
+      names.append("...");
+      break;
+    }
+    QString name = keyParts(changed.first).join(' ');
+    if (keyKind(changed.first) == Node) {
+      const auto found     = after.constFind(changed.first);
+      const QJsonValue now = found == after.constEnd() ? QJsonValue()
+                                                       : found->state;
+      const QJsonObject item = entry(changed.first, changed.second, now);
+      name += " " + item.value("change").toString();
+      QStringList aspectNames;
+      for (const QJsonValue& aspect : item.value("aspects").toArray())
+        aspectNames.append(aspect.toString());
+      if (!aspectNames.isEmpty()) name += " (" + aspectNames.join(", ") + ")";
+    }
+    names.append(name);
+  }
+  return names.join("; ");
+}
+
 void requireUnchanged(Document& document, FxGraphJournal& journal,
                       const QString& tool) {
   const Entities after =
@@ -962,8 +989,12 @@ void requireUnchanged(Document& document, FxGraphJournal& journal,
     throw Error("internal_error",
                 tool +
                     " changed the FX graph, but its effect declaration "
-                    "says it cannot: set fxGraph in its row of "
-                    "automation_effects.cpp.");
+                    "says it cannot: " +
+                    namedChanges(journal.current, after) +
+                    ". If " + tool +
+                    " does not touch these, an earlier write changed the "
+                    "document without recording its journal step; otherwise "
+                    "set fxGraph in its row of automation_effects.cpp.");
 }
 #endif
 
