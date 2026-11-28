@@ -196,7 +196,11 @@ public:
   TImageP getFullsampledFrame(const TFrameId &fid,
                               UCHAR imgManagerParamsMask) const;
   TImageInfo *getFrameInfo(const TFrameId &fid, bool toBeModified);
-  TImageP getFrameIcon(const TFrameId &fid) const;
+  // The frame's image for an icon. This is the editor's image, shared with
+  // whoever edits the frame, when the frame is in the image cache. With
+  // \p rebuild the image is built again from the frame's source instead, and
+  // belongs to the caller alone.
+  TImageP getFrameIcon(const TFrameId &fid, bool rebuild = false) const;
 
   // Load icon (and image) data of all frames into cache
   void loadAllIconsAndPutInCache(bool cacheImagesAsWell);
