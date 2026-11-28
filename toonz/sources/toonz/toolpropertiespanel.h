@@ -367,18 +367,6 @@ private slots:
   void onToolChanged();
   void onToolComboBoxListChanged(const std::string &id);
 
-  // Brush property slots
-  void onSizeChanged(int value);
-  void onHardnessChanged(int value);
-  void onOpacityChanged(int value);
-  void onLockAlphaChanged(bool checked);
-  void onPencilModeChanged(bool checked);
-  void onDrawOrderChanged(int index);
-  void onCapChanged(int index);
-  void onJoinChanged(int index);
-  void onSmoothChanged(int value);
-  void onAssistantsChanged(bool checked);
-  void onPressureChanged(bool checked);
   void onShowHideActionTriggered();
   void rebuildPlasticSkeletonPicker();
   void updatePlasticSkeletonPicker();
