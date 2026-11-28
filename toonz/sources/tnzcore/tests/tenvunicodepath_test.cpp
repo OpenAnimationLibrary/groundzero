@@ -1,5 +1,6 @@
 #include "tenv.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QString>
@@ -53,7 +54,11 @@ void portableStuffUnderUnicodeFolder() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  // TFileStatus reports nothing as existing until a core application exists
+  // (tsystem.cpp), as it does in the editor, which creates its application
+  // before it names the stuff folder.
+  QCoreApplication application(argc, argv);
   const QString start = QDir::currentPath();
   try {
     portableStuffUnderUnicodeFolder();
