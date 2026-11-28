@@ -93,7 +93,7 @@ which files open in both. The MCP server and Live Automation are described in
   [Linux](how_to_build_linux.md) and [BSD](how_to_build_bsd.md).
 - [Stylesheets](how_to_stylesheet.md): editing the LESS sources of the themes.
 - [Testing pull requests](how_to_test_prs.md) with the CI artifacts.
-- [Releases](build_releases.md): daily prereleases and the release archives.
+- [Releases](build_releases.md): the release archives and their draft release.
 - [Compatibility regression check](compat_regression.md).
 - [Paired benchmarks](paired_benchmarks.md) and the
   [scene save and load benchmark](scene_io_profile.md).

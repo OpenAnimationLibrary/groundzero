@@ -1,7 +1,7 @@
 # Setting Up the Development Environment on macOS
 
 The steps below follow the macOS CI (`.github/workflows/workflow_macos.yml`, an Intel
-x86_64 build with Ninja) and the release workflow (`.github/workflows/workflow_release.yml`,
+x86_64 build with Ninja) and the release workflow (`.github/workflows/release.yml`,
 an Apple silicon arm64 build). The application target and the bundle are named `OpenToonz`:
 the build produces `toonz/build/toonz/OpenToonz.app`.
 
