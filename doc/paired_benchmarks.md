@@ -1,21 +1,22 @@
 # Paired performance measurements
 
-The opt-in **Paired Benchmarks** workflow compares two validated builds of one
-platform (Windows or macOS) on the same runner. It produces measurements, not a
-speed threshold for ordinary pull requests.
+The opt-in **Paired Benchmarks** workflow compares two validated builds on the
+same runner, with Windows first and macOS second. It produces measurements, not
+a speed threshold for ordinary pull requests. No performance improvement is
+claimed until a compatible pair has actually run and its results are reviewed.
 
 ## Workload and compatibility
 
-`ci-scripts/benchmarks/scene_io_v2.json` defines the versioned workload. The `small`
+`ci-scripts/benchmarks/scene_io_v2.json` defines the versioned workload. The small
 case has 20 columns, 100 rows, 20 levels, five pegbars and 512 trailing empty
-columns in a separate sparse fixture. The `standard-sparse` case has 200 columns, 500
+columns in a separate sparse fixture. The standard case has 200 columns, 500
 rows, 200 levels, 20 pegbars and 4,096 trailing empty columns. Each process uses
 `scenebench_test --repeat 1`; its correctness checks remain enabled.
 
 These fixtures measure synthetic scene metadata serialization. They do not
 measure drawing files, full document load, startup, rendering, stroke latency or
-scrubbing. [The scene save and load benchmark](scene_io_profile.md) describes what
-`scenebench_test` measures and what it leaves out.
+scrubbing. See [the scene I/O profile](scene_io_profile.md) and the broader
+[performance roadmap](performance_roadmap_2026_10_29.md) for those gaps.
 
 Both input bundles must have identical suite contents, parameters, required
 phase names/units, benchmark fixture source hash, architecture, compiler version,
@@ -32,7 +33,11 @@ from unrelated hosted machines as a paired experiment.
 
 ## Preparing and running an experiment
 
-Both builds and the measurement run in CI.
+Builds and benchmark execution run in CI, as required by `CLAUDE.md`.
+GitHub may require the workflow to be integrated into the repository's default
+branch before manual dispatch is available. The relocated benchmark bundles
+still require an opt-in CI run for runtime validation; static review and harness
+contract checks do not establish that validation or a performance result.
 
 1. Manually dispatch **Windows Build** for each chosen revision with
    `benchmark_bundle` enabled. For the macOS experiment, use **MacOS Build**.

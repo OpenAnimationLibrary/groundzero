@@ -4,10 +4,10 @@
 animation: a `.json` file in the Bodymovin format that lottie-web, the iOS and
 Android Lottie players and most Lottie tools play. Vector drawings stay
 vectors (shapes), the column motion stays keyframes, sub-xsheets become
-precompositions. Nothing is saved in the scene.
+precompositions. Nothing is added to scenes and no file format changes.
 
-What Lottie cannot express is left out and listed (see
-[What is not exported](#what-is-not-exported)).
+This is a first version: what it cannot express is left out and listed at the
+end of the export (see [What is not exported](#what-is-not-exported)).
 
 ## Use
 
@@ -19,14 +19,11 @@ The command opens the save dialog with a few options under the file list:
 - **Frame Rate**: the frame rate of the animation; the scene's by default.
 - **Embed Raster Levels as PNG Data**: checked, the images of the raster
   drawings are stored in the JSON file itself (as base64 PNG data); unchecked,
-  they are saved as PNG files in a `<name>_images_<GUID>` folder next to the
-  JSON file (the GUID is a random id), which must then be copied with it.
+  they are saved as PNG files in a `<name>_images` folder next to the JSON
+  file, which must then be copied with it.
 
-Before any file is written, if the scene has content that Lottie cannot keep,
-the Export Fidelity dialog lists it ("This Lottie export cannot preserve:").
-**Export Supported Content** continues; Cancel stops the export and leaves any
-existing file untouched. When the file is written, a message says what was not
-exported, if anything, and offers to open the folder.
+When the file is written, a message says what was not exported, if anything,
+and offers to open the folder.
 
 ## What is exported
 

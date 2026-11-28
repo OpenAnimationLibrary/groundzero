@@ -3,13 +3,13 @@
 Distort > Deformer Stack (`stdfx/deformerstackfx.cpp`, id `deformerStackFx`)
 bends its Source with up to three deformers, layers **A**, **B** and **C**,
 applied in that order. Each layer works on the result of the one before and
-is blended by its own weight (`TDeformerStack`, `include/toonz/tdeformerstack.h`).
-Each layer can be any of the deformers that have their own FX.
+is blended by its own weight (`TDeformerStack`, `include/toonz/tdeformerstack.h`;
+master plan A1). It also closes the stack follow-up of master plan A5, A7, A8
+and C5: each layer can now be any of the deformers that have their own FX.
 
 ## Layers
 
-The FX Settings have a page for each layer (Layer A, Layer B, Layer C). The
-controls carry the layer's letter, as in "A Weight". Each page has:
+Each layer page in the FX Settings has:
 
 - **Blend**: Weight (0 leaves the Source as it is, 1 applies the whole
   deformer), and an optional distance Falloff: the weight holds within the
@@ -18,18 +18,13 @@ controls carry the layer's letter, as in "A Weight". Each page has:
 - **Type**: Envelope (the default), Curve, Free-Form, Bone or Shape-Aware.
   Only the parameters of the chosen type are shown, and only they are used.
 
-The Layer A page also has a **Vector Art** section with **Deform Strokes**. It
-is a setting of the whole stack. With it on and a Toonz Vector column as the
-Source, the stack deforms the strokes live instead of the rendered raster; see
-[Deformers and Vector Drawings](deformer_bake.md).
-
 ## Painted weights
 
 A layer's weights can also be painted, in the style of the Plastic rigidity
 brush. With the Deformer Stack FX current, turn on **Paint Weights** in the
-Animate tool's options, choose the **Weight Layer:** (A, B or C) and the
-**Weight Brush:** size in screen pixels, and drag in the viewer: the weights
-rise toward 1 under the brush, or fall toward 0 with **Erase Weights**. The
+Animate tool's options, choose the **Weight Layer** (A, B or C) and the
+**Brush** size in screen pixels, and drag in the viewer: the weights rise
+toward 1 under the brush, or fall toward 0 with **Erase Weights**. The
 painted weights show in red, more opaque where higher, and a drag is one undo
 step. The Animate tool does not move objects while Paint Weights is on.
 
@@ -41,11 +36,9 @@ cells on its longer side (`TDeformerWeightPainting` in
 Erasing every cell leaves the layer without effect; the painting stays
 saved.
 
-## Layer types
-
 | Type | Same deformer as | In a stack layer | Parameter names (layer A) |
 |---|---|---|---|
-| Envelope | Envelope Deformer FX | 8 points and their rest points | `a_point1`..`a_point8`, `a_rest1`..`a_rest8` |
+| Envelope | Envelope Deformer FX | 8 points and their rest points | `a_point1`..`a_point8`, `a_rest1`..`a_rest8` (unchanged) |
 | Curve | Curve Deformer FX (`TCurveDeformer`) | 3 anchors with In and Out handles, Width, Falloff | `a_curve_point1`, `a_curve_in1`, `a_curve_out1`, `a_curve_restPoint1`, ..., `a_curve_width`, `a_curve_falloff` |
 | Free-Form | Free-Form Deformer FX (`TFreeFormDeformer`) | 3 x 3 lattice over a rest rectangle | `a_freeForm_center`, `a_freeForm_width`, `a_freeForm_height`, `a_freeForm_point1`..`a_freeForm_point9` |
 | Bone | Bone Deformer FX (`TBoneDeformer`) | chain of 2 bones (3 joints), inner and outer radius | `a_bone_point1`..`a_bone_point3`, `a_bone_rest1`..`a_bone_rest3`, `a_bone_inner`, `a_bone_outer` |
@@ -64,15 +57,17 @@ The parameters of each type, and the code that turns them into a `TDeformer`
 at a frame, are in `stdfx/deformerparams.h` (`deformerfx::CurveDeformerParams`,
 `FreeFormParams`, `BoneChainParams`, `ShapeAwareParams`, and
 `buildEnvelopeDeformer` for the envelope). The Curve, Free-Form, Bone and
-Shape Aware Deformer FXs use the same classes, with an empty name prefix and
-their own point counts, so a stack layer deforms exactly as the FX of its
-type, and the math is in one place.
+Shape Aware Deformer FXs were refactored onto the same classes, with an empty
+name prefix and their own point counts, so a stack layer deforms exactly as
+the FX of its type, and the math is in one place. The single FXs keep their
+parameter names, defaults and order, and render as before.
 
 The Shape-Aware layer keeps its own cache of the weights, as the single FX
 does, so animating the moved handles does not recompute them.
 
-All layer types go through `DeformerStackFx::buildStack()`, so anything that
-builds the stack, such as the vector bake, gets every type.
+All layer types go through `DeformerStackFx::buildStack()` (signature
+unchanged), so anything that builds the stack, such as a vector bake, gets
+the new types too.
 
 ## Viewer gadgets
 
@@ -84,29 +79,27 @@ again (or another one and back) to see the gadgets of the new type.
 ## Compatibility
 
 - A scene whose Deformer Stack layers are all Envelope layers (every scene
-  saved before layer types existed) loads, renders and saves unchanged. The
-  Envelope parameters keep their names and defaults, and the parameters of
-  the other types are not written: `DeformerStackFx::isParamSaved()` writes a
-  layer's `*_type` only when it is not Envelope, and the parameters of a type
-  only for the layers of that type.
-- A layer's Envelope parameters, weight and falloff are always written.
+  made before this change) loads, renders and saves exactly as before. The
+  existing parameters keep their names and defaults, and the new ones are not
+  written: `DeformerStackFx::isParamSaved()` (the `TFx::isParamSaved` hook
+  added for the time remap) writes a layer's `*_type` only when it is not
+  Envelope, and the parameters of a type only for the layers of that type.
+- A layer's Envelope parameters, weight and falloff are always written, as
+  before.
 - A layer's painted weights (`a_paint`, a text parameter not shown in the FX
-  Settings) are written only once painted. Builds without painted weights
-  skip them and apply the layer without them.
-- Builds without the other layer types skip the unknown parameters of a scene
-  that uses them, so they read every layer as an Envelope layer. The
-  deformation of a Curve, Free-Form, Bone or Shape-Aware layer is lost there.
+  Settings) are written only once painted. Older builds skip them and apply
+  the layer without them.
+- Older builds skip the unknown parameters of a scene that uses the new
+  types, so they read every layer as an Envelope layer. The deformation of a
+  Curve, Free-Form, Bone or Shape-Aware layer is lost there.
 - The parameters of a type that a layer does not use are not saved: switching
   a layer from, say, Curve back to Envelope and saving drops the curve's
   edits.
 
 ## Limitations
 
-- Without Deform Strokes the warp is made on the rendered Source raster, so
-  vector art is resampled rather than deformed as strokes. With Deform Strokes
-  on, only a Toonz Vector Source reached as described in
-  [Deformers and Vector Drawings](deformer_bake.md) is deformed as strokes;
-  any other Source is warped as a raster.
+- The warp is made on the rendered Source raster, so vector art is resampled
+  rather than deformed as strokes (as with every deformer FX).
 - The stack uses the sampled bounds of `TDeformer` for all its layers. A
   single Curve Deformer FX uses the curve's own conservative bounds instead,
   because a thin band of influence can fall between the samples; a Curve
@@ -115,8 +108,13 @@ again (or another one and back) to see the gadgets of the new type.
   the stack is an FX on the column's output, not a per-column stack.
 - The point counts of the stack layers are fixed (see the table).
 
-## For developers
+## Tests
 
-Tests are in `toonzlib/tests/deformer_test.cpp` (`testStackCurveAndBone`,
-`testStackIdentityLayers`, `testWeightPainting`). The FX code and the painting
-in the viewer are not unit tested.
+`toonzlib/tests/deformer_test.cpp`: a stack of a Curve and a Bone layer at
+weight 1 deforms, and inverts, as the two deformers applied in order
+(`testStackCurveAndBone`), and Curve, Free-Form, Bone (with a distance
+falloff) and Shape-Aware layers on their rest pose leave points unchanged at
+any weight (`testStackIdentityLayers`). `testWeightPainting` covers the
+painted weights: painting and erasing, their text form, and a painted layer
+in a stack, with its inverse. The FX code and the painting in the viewer are
+not unit tested.

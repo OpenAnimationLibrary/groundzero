@@ -16,7 +16,8 @@ If every one of them is already an outline they go back to normal, otherwise
 all of them become outlines. It can be undone.
 
 The command is `MI_ToggleColumnOutline`, so it appears in the shortcut editor
-(Right-click Menu Commands) and can be given a shortcut. There is no header icon.
+(Right-click Menu Commands) and can be given a shortcut. There is no header icon
+in this version.
 
 ## What it does
 
@@ -55,9 +56,9 @@ not use Outline View either.
 
 Outline View is one bit (0x100) of the column status word, which is saved with
 every column already (it holds the lock, the camstand and preview toggles, the
-mask, the selection lock and the light table exclusion). The bit is clear for a
-column that is not an outline, so a scene that does not use the feature saves
-the same word as stock OpenToonz. Older builds ignore the unknown bit: they
+mask, the selection lock and the light table exclusion). The word is the same
+as before for a column that is not an outline, so a scene that does not use the
+feature is saved exactly as before. Older builds ignore the unknown bit: they
 open the scene and show the column as usual. Nothing else is added to the scene
 or level files.
 

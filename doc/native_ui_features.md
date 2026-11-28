@@ -1,7 +1,8 @@
 # Native interface features
 
-These interface features are available from the application's commands, rooms,
-panels and Preferences. None of them needs manual configuration-file editing.
+These features use the existing application commands, rooms, panels and
+preferences. They do not require a separate template application or manual
+configuration-file editing.
 
 **Command Palette.** Open Windows > Command Palette and type part of a command
 name, identifier or category. The results show its current shortcut and category.
@@ -10,10 +11,10 @@ with the mouse. Escape returns to the previous editing context. Unavailable
 commands remain unavailable, and commands retain their ordinary confirmation
 dialogs, checked state and undo behavior. The panel can be docked or floated.
 
-**Synthwave appearance.** Synthwave is a purple and cyan theme, one of the
-installed themes. It uses the native stylesheet and icon system. Select it from
-the Theme menu or Preferences > Interface > Theme. Additional user styles take
-precedence over the selected theme.
+**Synthwave appearance.** Synthwave adds a purple and cyan appearance alongside
+the existing themes. It uses the native stylesheet and icon system. Select it
+from the Theme menu or Preferences > Interface > Theme. Additional user styles
+continue to take precedence over the selected theme.
 
 **Quick theme selection.** Each room menu provides a Theme menu, including rooms
 with saved custom menus. Choices follow the installed theme directories; the
@@ -24,7 +25,7 @@ reported before a new selection is saved. An invalid additional stylesheet
 remains in the editor for correction and does not replace the applied style.
 
 **Message Center history.** Message Center retains timestamped entries in
-arrival order and has severity filters. Its history is bounded,
+arrival order and keeps its existing severity filters. Its history is bounded,
 with a default of 1,000 entries. Preferences > Diagnostics changes the entry
 limit. Old entries are discarded when the configured limits are reached, with a
 count displayed in the view. Reading older messages does not force scrolling
@@ -54,6 +55,14 @@ or automatically copy inspected metadata into diagnostic logs.
 catalog set during the current session. The manager validates the required
 catalogs before replacing the active language and saving the choice. Missing
 translations can display their English source text. User-authored names and
-document content remain unchanged. Controls and command identities stay the
-same while their presentation refreshes; changing the language does not rebuild
-the workspace.
+document content remain unchanged. The integration retains existing controls
+and command identities while refreshing their presentation; it does not rebuild
+the workspace to change its language.
+
+**Validation.** Automated tests cover command dispatch, shipped theme resources,
+diagnostic retention, inspector input handling, repeated catalog replacement,
+and preservation of user text and editor state. Builds and tests run in CI.
+The native application fixture uses disposable portable data to exercise real
+panel factories, selections, undo/redo and Preferences. It also checks conversion
+and interpolation settings across language changes. These checks complement
+manual desktop, tablet and long-session validation.

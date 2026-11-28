@@ -65,7 +65,7 @@ presets save whether the option is enabled and capture the current scene's
 View state when applied.
 
 Older scenes and presets leave the option off. Older applications can open
-scenes containing these settings, but ignore Active Checks Rendering.
+scenes containing the new settings, but ignore Active Checks Rendering.
 
 ## Rendered exports
 
@@ -73,4 +73,18 @@ The script renderer and rendered-frame Animated SVG export use the output
 check settings. Native vector SVG export does not run the scene renderer.
 Layered PSD export applies source checks to the selected column's layer and
 includes Black BG in the merged preview. Its source layers remain transparent,
-as with the scene background; no background layer is added.
+as with the existing scene-background handling; no background layer is added.
+
+## Application review
+
+The automated tests cover combined check colors, source preservation, snapshot
+serialization and column rendering. Application review should also compare a
+Vector and a Toonz Raster scene with the Viewer, including:
+
+- Ink + Paint + Transparency, Fill + Inks Only, and Black BG combinations;
+- a shared drawing in two columns, with only the selected column checked;
+- a selected column inside a sub-xsheet, including saving that sub-xsheet;
+- changing checks, styles and check colors while previewing;
+- rendering a saved scene through the batch renderer;
+- toggling the option off and comparing with the original render;
+- an unsupported Toonz Raster effect producing the documented error.

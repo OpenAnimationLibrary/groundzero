@@ -1,8 +1,8 @@
 # Python expression inspection and Qt authoring SDK
 
-The optional `BUILD_SEEXPR_PYTHON` build produces a separately packaged Python 3 SDK. The default application build does not embed Python; the opt-in `WITH_PYTHON` build embeds Python for the Python console and scripting, which is separate from this SDK. `BUILD_SEEXPR_PYTHON_UI_TESTS` additionally tests the optional Qt widgets and requires the selected PyQt binding in the test interpreter.
+The optional `BUILD_SEEXPR_PYTHON` build produces a separately packaged Python 3 SDK. The application does not embed Python. `BUILD_SEEXPR_PYTHON_UI_TESTS` additionally qualifies the optional Qt widgets and requires the selected PyQt binding in the test interpreter.
 
-The SDK contains independently implemented authoring widgets and the licensed upstream syntax-inspection parser. It does not redistribute the upstream Qt package initializer with its restrictive notice; that file contains no executable functionality.
+The SDK implementation and named acceptance fixtures form the source inventory. Actual passing evidence comes from the interpreter/LLVM jobs and reports of SeExpr qualification, as recorded in `seexpr_parity.md`. The SDK contains independently implemented authoring widgets and the licensed upstream syntax-inspection parser. It does not redistribute the upstream Qt package initializer with its restrictive notice; that file contains no executable functionality.
 
 ## Native syntax and evaluation
 
@@ -52,6 +52,6 @@ Use `ExprEditor.setContext(variables, functions, result_type)` to bind real host
 
 Literal controls update source and emit apply notifications. Numeric RGB dialogs preserve HDR values and untouched component precision, and canceling them does not change source. Display swatches and the optional display color picker are limited to colors from zero to one; they do not replace the numeric values merely by opening and accepting the dialog. A consumer owns the actual document/scene transaction and should validate before applying it. The main application's native C++ editor owns OT undo, keyframes, references and persistence; the standalone Python widgets do not claim ownership of those application objects.
 
-## Tests
+## Qualification
 
-The fixtures `seexpr_python_ast`, `seexpr_python_eval`, and the optional `seexpr_python_ui` cover syntax ownership and editing, scalar/vector/string and host-callback evaluation, and Qt source, controls, presets and dialog behavior. They load the built SDK before the source tree, use disposable preset directories, and report failures rather than skip missing requested bindings.
+The CI fixtures `seexpr_python_ast`, `seexpr_python_eval`, and optional `seexpr_python_ui` verify syntax ownership/editing, real scalar/vector/string and host-callback evaluation, and real Qt source/controls/presets/dialog behavior. They load the built SDK before the source tree, use disposable preset directories, and report failures rather than skip missing requested bindings. Qt5 is configured on all three platforms and PyQt6 has a separate Linux job; each configuration requires its own actual passing results.

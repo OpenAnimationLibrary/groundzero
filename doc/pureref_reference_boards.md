@@ -3,7 +3,7 @@
 PureRef authors and edits the board; Groundzero displays the saved result in
 **Windows > Reference**. PureRef is optional and is not bundled. This feature
 uses the [documented command-line interface](https://www.pureref.com/handbook/automation/),
-not a reader or writer for the `.pur` format.
+not a reader or writer for the `.pur` format. AI assistance: Codex.
 
 ## Import and use
 
@@ -17,15 +17,14 @@ not a reader or writer for the `.pur` format.
    only the overview. **Yes** imports the overview and the images exported by
    PureRef, with cropping enabled.
 4. The board occupies one entry in **Loaded Images**. Its second selector
-   contains **Board overview** and any imported images. The pan,
+   contains **Board overview** and any imported images. The existing pan,
    zoom, mirror, rotation and opacity controls apply to the displayed image.
    Selection and the board's current viewing state are remembered across
    restarts, as with PSD layer selection. Views are per board, not per member.
 
-The panel has no limit on the number of references and removes none
-automatically. Board members do not become separate top-level references. Only
-the selected image is decoded for display; the list does not keep every image in
-memory.
+There is no longer a 20-reference limit or automatic removal of older images.
+Board members do not become separate top-level references. Only the selected
+image is decoded for display; the list does not keep every image in memory.
 
 **Open in PureRef** opens the original board for authoring. Save there, then
 use **Refresh from PureRef** to update Groundzero's imported images. Refresh
@@ -43,8 +42,8 @@ existing image loader, without configuring an application path.
 
 ## Persistence and failure handling
 
-The `.pur` source path, selected member and viewing state stay in the
-user environment. Reference collections are **not scene properties** and
+The `.pur` source path, selected member and viewing state stay in the existing
+user environment. Reference collections are **not yet scene properties** and
 are not included in scene archives. Converted images and a versioned manifest
 are kept in the application's local data directory, separately from the board.
 Keep the `.pur` and its linked source images together when moving it; then
@@ -69,3 +68,25 @@ PureRef documents no escape for its command separator. Move/rename such a
 board or use manual image export. Commas in board paths are escaped as PureRef
 documents. Decoded exports are limited to 64 million pixels per image to avoid
 unreasonable allocations; this is independent of the number of references.
+
+## Validation
+
+The focused CI test runs a controlled external exporter to cover 80 member
+images, path escaping, restart/offline cache reads, overview-only refresh,
+failed/incomplete/corrupt exports, concurrent source changes, cancellation,
+timeout, missing executable, cache cleanup and invalid manifest paths. It does
+not establish compatibility with an installed PureRef release.
+
+Before merge, test with the supported PureRef release on each target platform:
+
+- Import legacy and current-format boards, with embedded and linked images;
+  compare overview aspect ratio, crops, rotations, text and annotations.
+- Import more than 20 ordinary images and a board with more than 20 images;
+  confirm no reference disappears and member selection works.
+- Restart Groundzero, remove the source temporarily, and verify cached images.
+- Edit/save in PureRef, refresh, and verify the image and panel view update.
+- Keep an unsaved interactive PureRef board open during import; confirm it is
+  neither changed nor closed by the export process. Test non-default PureRef
+  single-window settings as well.
+- Cancel an export and try missing linked files or a damaged board; verify the
+  previous references remain available and the exporter does not stay running.

@@ -1,6 +1,7 @@
 # Width tool and width profiles
 
-Two ways to shape the thickness of a vector line:
+Two ways to shape the thickness of a vector line, inspired by the Width tool
+of Adobe Animate:
 
 - **Width mode of the Pump tool**: drag on a stroke to make it thicker or
   thinner at that spot.
@@ -42,14 +43,15 @@ Details:
   be picked. When strokes overlap, the one drawn on top is picked. Only
   strokes of the group you are inside can be edited, as with the other Pump
   modes.
-- The other Pump modes are Pump, Thicken Brush, Thin Brush and Opacity Brush.
+- The other Pump modes (Pump, Thicken Brush, Thin Brush, Opacity Brush) work
+  as before.
 
 ## Width profiles
 
 A width profile is a list of points: a position along the stroke (0 at the
 start, 1 at the end, measured by length) and a thickness ratio (0 to 1) of
-the stroke's largest thickness. Applying a profile keeps the shape of the
-stroke and its largest thickness and changes the thickness along it.
+the stroke's largest thickness. Applying a profile to a stroke keeps its
+shape and its largest thickness and replaces the thickness along it.
 
 The commands are in the **Level > Width Profile** menu. They work on the
 strokes selected with the **Selection tool** (vector drawing):
@@ -57,75 +59,23 @@ strokes selected with the **Selection tool** (vector drawing):
 | Command | Result |
 |---|---|
 | Uniform Width | The same thickness all along (the stroke's largest) |
-| Taper Start | Starts as a point and reaches full thickness over the first 35% of the stroke |
-| Taper End | Full thickness, then tapers to a point over the last 35% |
+| Taper Start | Starts as a point and reaches full thickness over the first third |
+| Taper End | Full thickness, then tapers to a point over the last third |
 | Taper Both Ends | Pointed at both ends, full thickness in the middle |
 | Pulse | Thin at both ends (a quarter of full), swelling to full in the middle |
-| Apply Saved Width Profile... | Opens the Width Profiles dialog to choose a saved profile |
-| Save Width Profile From Selected Stroke... | Asks for a name for the thickness shape of the selected stroke, then opens the Width Profiles dialog with it in the list |
+| Apply Saved Width Profile... | Choose one of your saved profiles from a list |
+| Save Width Profile From Selected Stroke... | Name and save the thickness shape of the selected stroke |
 
-The five built-in commands apply at once, in Replace mode at 100% strength.
 Each command is a single undo step, whatever the number of selected strokes.
 All of them appear in the shortcut editor, so you can give them shortcuts or
-put them on a command bar. The Selection tool context menu does not list the
-profile commands; use the Level menu or a shortcut. A room that has its own
-saved menu bar shows the Width Profile submenu only after you add it with the
-menu bar customization or reset the menus.
+put them on a command bar.
 
-### Width Profiles dialog
+Notes:
 
-Both **Apply Saved Width Profile...** and **Save Width Profile From Selected
-Stroke...** open the same **Width Profiles** dialog. It shows the saved
-profiles in a list and a preview of the thickness shape. The preview uses the
-thickness of the selected stroke when exactly one stroke is selected, and a
-uniform reference stroke otherwise. It changes no artwork.
-
-- **Apply:** chooses how the profile is combined with the stroke: **Replace
-  pressure** gives the stroke the shape of the profile; **Multiply pressure**
-  multiplies the stroke's own widths (for instance the variation that came from
-  pen pressure) by the profile.
-- **Strength:** (0 to 100%) blends between the stroke's original widths and the
-  result. At 0% nothing changes.
-- **New...** adds a profile and asks for its name. It starts from the
-  **Selected stroke** (when one stroke is selected) or from one of the
-  built-in shapes.
-- **Rename...**, **Delete...** edit the list. **Import...** adds the profiles
-  of a text file, asking before it replaces a profile of the same name; a file
-  with any invalid line is rejected as a whole. **Export...** writes the
-  selected profile to a separate file; it cannot overwrite the library file.
-- **Save Library** saves the list and closes the dialog. **Save and Apply**
-  saves the list and also applies the selected profile to the selection (it is
-  disabled when there is nothing to apply it to). **Cancel** keeps the library
-  and the artwork unchanged. Edits to the list are saved only with Save Library
-  or Save and Apply.
-
-A profile name has 1 to 64 characters, without tabs or line breaks, and does
-not start with `#`. A profile saved with an existing name replaces it after
-you confirm. If the library changed in another window, or another window is
-saving it, the dialog reports an error instead of overwriting it.
-
-### Which strokes are changed
-
-- In the single-drawing modes of the Selection tool's **Mode:** option
-  (Standard, Same Style, Boundary Strokes), the selected strokes of the current
-  drawing are changed. In the multi-frame modes (Selected Frames, Onion Skin
-  Frames, Whole Level, and the Same Style and Boundaries variants on selected
-  frames or the whole level), the profile is applied to the strokes that mode
-  selects in every target drawing. A drawing exposed at several rows is edited
-  once. All the drawings are one undo step.
-- Strokes with no thickness (the invisible fill boundaries) are skipped. If no
-  selected stroke has thickness, nothing changes.
-- The Art Layer filters and the group each drawing is entered in are respected:
-  only strokes of the entered group, and of an editable Art Layer, are changed.
-- If any target drawing is read-only, you get a message and no drawing is
-  changed. If the drawing, the selection or the editing context changes while
-  the dialog is open, nothing is applied and you get a message.
-
-### Notes
-
-- In Replace mode the tips of a taper are a very thin line (0.05), not zero,
-  so the stroke never disappears. In Multiply mode each width is the stroke's
-  own width times the profile, so a taper can reach zero width at its tips.
+- The tips of a taper are a very thin line (0.05), not zero, so the stroke
+  never disappears.
+- Strokes with no thickness are skipped. If none of the selected strokes has
+  thickness you get a message and nothing changes.
 - Saving a profile asks for exactly one selected stroke. The thickness is
   sampled along its length and simplified to a few points. The ratio is
   relative to that stroke's largest thickness, so a profile saved from a thin
@@ -133,8 +83,15 @@ saving it, the dialog reports an error instead of overwriting it.
 - Saved profiles are kept for the user, not in the scene, in the text file
   `width_profiles.txt` in the configuration folder of the OpenToonz stuff
   folder. Each line is a name, a tab, then `position:ratio` pairs separated
-  by commas (lines starting with `#` are comments). The file can be at most
-  4 MiB, with up to 4096 points per profile.
+  by commas. You can edit the file in a text editor, for instance to rename
+  or delete a profile (lines starting with `#` and unreadable lines are
+  ignored). A profile saved with an existing name replaces it.
+- The Selection tool context menu does not list the profile commands; use
+  the Level menu or a shortcut.
+- Menus saved in an existing room are copies of the menu template, so the new
+  Width Profile submenu appears there only when you add it with the menu bar
+  customization, or after resetting the menus. The commands are available in
+  the shortcut editor right away.
 
 ## Limits
 
@@ -147,25 +104,30 @@ saving it, the dialog reports an error instead of overwriting it.
   the closing point, but a taper profile applied to a closed stroke makes the
   stroke thin at the point where it closes.
 - Profiles are positions by length, not by control point, so a stroke with
-  evenly or unevenly spaced points gets the same shape.
-- In Replace mode a profile replaces the thickness the stroke had; only its
-  largest thickness is kept. Use Multiply to keep the variation.
-- A profile applies to vector drawings only.
+  evenly or unevenly spaced points gets the same shape. A profile cannot be
+  applied to a selection of several frames or a whole level, only to the
+  current drawing.
+- A profile replaces the thickness the stroke had (for example the variation
+  that came from pen pressure); only its largest thickness is kept.
 
-## For developers
+## How it is built
 
 The arithmetic (evaluating a profile, the built-in profiles, building a
-profile from thickness samples, mapping a profile to control points, blending
-with the original widths, the falloff of a width change, and the text format of
-saved profiles) is in `toonz/sources/include/tools/widthprofile.h`, which has
-no dependency on strokes or the interface. The dialog is in
-`toonz/sources/include/tools/widthprofilemanager.h`. The Width mode is in
+profile from thickness samples, mapping a profile to control points, the
+falloff of a width change, and the text format of saved profiles) is in
+`toonz/sources/include/tools/widthprofile.h`, which has no dependency on
+strokes or the interface. The Width mode is in
 `toonz/sources/tnztools/pumptool.cpp`, and the selection commands are in
 `toonz/sources/tnztools/widthprofilecommands.cpp`.
 
-The tests are the `widthprofile_test` and `widthprofilemanager_test` targets in
-`toonz/sources/tnztools/tests`. `widthprofile_test` has no Qt dependency and
-can also be compiled on its own from the repo root:
+The standalone test `toonz/sources/tnztools/tests/widthprofile_test.cpp` covers
+profile evaluation (end points, middle, clamping outside 0 to 1), the built-in
+profiles, building a profile from a thickness list and evaluating it again,
+mapping onto control points (same count, monotone positions, scaled to the
+maximum, minimum thickness), the falloff and thickness limits, the text
+format, and degenerate input (empty profile, one point, no length). It
+builds with the other tnztools tests (`BUILD_TNZTOOLS_TESTS`) and can also be
+compiled on its own from the repo root:
 
 ```sh
 g++ -std=c++17 -Itoonz/sources/include \

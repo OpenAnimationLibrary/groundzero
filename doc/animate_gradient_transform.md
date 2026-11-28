@@ -1,8 +1,9 @@
 # Gradient Transform tool
 
 The **Gradient Transform** tool moves, turns and resizes the gradient of a
-filled area in a Toonz Vector level by dragging handles in the viewer. The
-other way is to type numbers in the Style Editor.
+filled area in a Toonz Vector level by dragging handles in the viewer, the way
+the Gradient Transform tool of Adobe Animate does. Without it the only way is
+to type numbers in the Style Editor.
 
 It works on fills that use one of the two gradient styles of the Style Editor
 (Special styles): **Linear Gradient** and **Radial Gradient**. Clicking any other
@@ -67,45 +68,41 @@ click an area again.
 
 The gradient belongs to the palette style, so moving the handles changes every
 area filled with that style. **Make Unique Style** gives the picked area its
-own copy of the style, so that the handles change that area alone.
+own copy of the style, so that the handles change that area alone, as in
+Adobe Animate.
 
 - Pick the area with the Gradient Transform tool, then click **Make Unique**
   in the tool options bar, or right-click the area and choose **Make Unique
   Style**. The command is also in **Tools > More Tools** (next to the tool)
   and in the shortcut editor (**Make Unique Style**, under Right-click Menu
   Commands), without a default shortcut.
-- It is offered whenever a gradient area is picked, also when the style has
-  only one use in the current drawing, because other drawings can still use the
-  original palette style. The tool options bar says how many areas of the
-  drawing share the style ("Style #N is shared by M regions in this drawing")
-  or, for a style with one use, "Style #N has one use here; other drawings may
-  share it". Only the drawing of the current frame is counted, because
+- It is offered when other areas of the same drawing use the style. The tool
+  options bar and the label next to the handles say how many areas of the
+  drawing share it. Only the drawing of the current frame is counted, because
   counting every drawing of the level would mean loading them all.
 - What it does:
   - it adds a copy of the style to the palette, in the same page, right after
     the original. The copy has the same colours and gradient values, and the
     original name with " (unique)" added (then " (unique 2)", " (unique 3)",
     and so on; the smallest free number is used). A copy is not linked to a
-    studio palette, even when the original was;
-  - it fills the picked area with the copy. The other areas, and the other
-    drawings, keep the original style;
+    studio palette, even when the original was. If the original has style
+    keyframes, the copy takes the values of the current frame, without
+    keyframes;
+  - it fills the picked area with the copy. The other areas keep the
+    original style;
   - the copy becomes the current style: the handles and the Style Editor now
     edit it.
-- When the style is animated (it has style keyframes), a dialog asks **Copy
-  Animation** or **Current Appearance**. Copy Animation keeps the keyframes
-  and interpolation in the copy. Current Appearance makes a static copy with
-  the values of the current palette frame and no keyframes. Cancel makes no
-  change.
-- Repeating the command on the same area, or on other areas, each time creates
-  an independent copy.
-- **Edit > Undo** removes the copy (and its animation) and the area change in
-  one step; Redo puts them back.
+- **Edit > Undo** removes both the copy and the area change in one step;
+  Redo puts them back.
 - Nothing happens, and a message says why, when the palette is locked, when
   the drawing cannot be changed (read-only level or locked frame, or a locked
-  column), when no more styles can be added to the palette, or when no
-  gradient area is picked.
+  column), or when no gradient area is picked.
 - The area keeps its own style afterwards. To give the same gradient back to
   several areas, fill them with one style using the Fill tool.
+- If the style is used by this area only in this drawing but also in other
+  drawings, the command is not offered: duplicate the style in the palette
+  (select its chip, **Copy**, then **Paste Insert**) and fill the area with
+  the copy using the Fill tool.
 
 ## What it edits, and its limits
 

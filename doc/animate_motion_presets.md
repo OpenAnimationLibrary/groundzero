@@ -9,10 +9,6 @@ Motion Presets.
 Nothing is added to the scene file for the feature itself: applying a preset
 only sets keyframes (or fills a new offset layer), which scenes already save.
 
-The Function Editor has a separate **Tools > Motion Presets...** command. It
-saves and applies the curve of one channel (`.fcurve` files) and is described in
-`function_editor_usability.md`. The panel described here animates whole objects.
-
 ## Using the panel
 
 Open **Windows > Motion Presets**. The list shows the stock presets and, below
@@ -172,7 +168,7 @@ A `.tnzmotion` file is text in the syntax of the other Toonz files:
     each. They can be 0 for `C`, `L` and `Exp`. In a `multiply` channel the value
     parts are ratios.
   * `linkedHandles` is 0 or 1.
-* Unknown tags are ignored, so the format can be extended without breaking older files.
+* Unknown tags are ignored, so a later version can add to the format.
 
 A file that cannot be read, or whose channels are not valid (unknown channel
 names, frames that do not increase, fewer than two keys in a channel, a null

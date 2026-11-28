@@ -5,24 +5,24 @@ inserted into any scene, like the Library that Adobe Animate shares between
 documents. Inserting a rig or symbol takes a snapshot of its structure; its
 level files can be copied or linked. Scenes retain recorded Library origin,
 but do not automatically follow later structural changes to the item (see
-"Limits" at the end).
+"Not in this version" at the end).
 
 ## The Library panel
 
-**Windows > Library** opens the panel. Rooms saved with a Rig Library panel
-from an earlier build show it as the Library panel. It has three tabs:
+**Windows > Library** opens the panel (it was called Rig Library; rooms
+saved with the Rig Library keep it). It has three tabs:
 
 | Tab | Shows | Double-click |
 |---|---|---|
 | Rigs & Symbols | the templates of the Library: rigs saved with **Save Selection as Template** and symbols saved with **Save Symbol to Library**, with their thumbnail and a "Rig" or "Symbol" badge | inserts it |
 | Pose Sets | the pose sets of the Library, with the number of poses of each | loads it into the scene |
-| Scene Poses | the poses of the current scene | applies the pose |
+| Scene Poses | the poses of the current scene (as before) | applies the pose |
 
 - **Rigs & Symbols**: **Insert**, **Rename...**, **Delete** and
   **Refresh**. A rig or symbol can also be dragged into the xsheet cells.
 - **Pose Sets**: **Load into Scene**, **Save Scene Poses...**,
   **Rename...**, **Delete** and **Refresh**.
-- **Scene Poses**: **Apply** and **Apply as Offset Layer**.
+- **Scene Poses**: **Apply** and **Apply as Offset Layer**, unchanged.
 - The same commands are in the right-click menu of the lists, and the
   tooltip of an item shows its kind, its revision and the scene it was saved
   from.
@@ -33,8 +33,8 @@ from an earlier build show it as the Library panel. It has three tabs:
 ## Saving to the Library
 
 - **Save Selection as Template** (columns selected, Xsheet menu or column
-  header menu): the columns, their pegbars, fxs and cameras become a
-  template.
+  header menu) works as before: the columns, their pegbars, fxs and cameras
+  become a template.
 - **Save Symbol to Library**: right-click a symbol in the Symbols panel and
   choose **Save to Library...**, or use **Xsheet > Save Symbol to Library...**
   (also in the Sub-xsheet menu). The command saves the sub-xsheet of the
@@ -97,12 +97,12 @@ valid metadata from this file supplies its recorded origin in the scene:
   (empty for an untitled scene): never a path or a user name.
 - `levelFolder` (templates only) is the folder of its level files.
 
-Templates without a `.libinfo` file get one the next time they are overwritten
+Older templates without `.libinfo` get one the next time they are overwritten
 or renamed. An insertion without valid Library metadata does not infer an
-origin from the file's location. Scene files preserve the recorded item
+origin from the file's location. Scene files now preserve the recorded item
 identity, revision and ownership relationship on inserted assets, along with
-their own distinct Cast identities. A scene saved without a recorded origin
-stays without one: nothing attributes its assets to a Library item afterwards.
+their own distinct Cast identities. Existing scenes are not retroactively
+attributed to a Library item.
 
 ## Inserting a rig or a symbol
 
@@ -134,9 +134,9 @@ for inspecting these relationships and making local copies.
 The insertion is **one undo step**: Undo removes the new column (or the cells
 put in an empty column), the levels added to the cast and the cast folder
 made for them; Redo puts them back. Undo does not delete the files that
-Import copied into the project. Loading any scene as a sub-xsheet is undoable
-this way, also with Load As Sub-xsheet and when a `.tnz` is dropped from the
-File Browser.
+Import copied into the project. Every scene loaded as a sub-xsheet is now
+undoable this way, also with Load As Sub-xsheet and when a `.tnz` is dropped
+from the File Browser.
 
 ## Loading a pose set
 
@@ -175,7 +175,7 @@ change the scene's pose library, not the saved `.tposes` file.
   scenes where it was inserted with Load lose its level files. It cannot be
   undone.
 
-## Limits
+## Not in this version
 
 - **Update Uses / live structural synchronization**: recorded origin and
   revision identify the inserted snapshot; changing a Library item's rig or

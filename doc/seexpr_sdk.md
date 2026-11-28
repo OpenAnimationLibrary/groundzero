@@ -3,11 +3,12 @@
 The SDK uses the same pinned SeExpr source, generated grammar and core patches
 as the application. Its C++ headers and static library preserve the upstream
 `SeExpr2` API. Native OT rendering uses the separate ownership-safe adapter.
+The implementation and named fixtures described here form the source inventory. Actual passing evidence comes from the SeExpr qualification jobs, clean installed-SDK consumer reports and native platform checks named in `seexpr_parity.md`; source presence alone does not establish readiness. No manual hardware qualification is implied.
 
 ## Building and consuming
 
-`OT_SEEXPR_BUILD_SDK` is ON by default and builds the SDK and command-line
-utilities. The normal interpreter has no LLVM dependency. Enabling
+`OT_SEEXPR_BUILD_SDK=ON` builds the SDK and command-line utilities. The normal
+interpreter remains available with no LLVM dependency. Enabling
 `OT_SEEXPR_WITH_LLVM=ON` requires the selected LLVM14 development package;
 consumers of that SDK also need compatible LLVM14 development libraries.
 
@@ -31,6 +32,11 @@ corrections change internal layouts, so a binary built against an unmodified
 upstream checkout is not automatically compatible even at the same source
 revision. The preserved interface is the C++ source/registration API.
 
+The qualification workflow installs the SDK into a clean prefix, configures a
+separate consumer project against that installation, builds it and evaluates a
+host-variable/custom-function example. Build-tree includes alone therefore do
+not count as SDK packaging validation.
+
 The installed `GroundzeroSeExpr/tseexpranimcurve.h` is a self-contained owned
 curve model with `Key`, `Curve` and `PreparedCurve`. Prepare once, then evaluate
 finite fractional times without retaining host objects. It preserves all seven
@@ -50,7 +56,9 @@ The optional LLVM emitter routes native standard/custom callbacks through checke
 
 Callback data keeps the original ownership contract: `ExprFuncNode::Data(false)` is borrowed from its host, while `Data(true)` is destroyed with the owning expression. Internal curve, Voronoi and variable-dispatch caches opt into ownership. `Expressions::reset()` releases graph-owned expressions and values and invalidates their handles; dependency edges and host-provided string buffers remain borrowed. Graph teardown releases evaluators before their input values, and failed preparation removes its dependency registrations.
 
-The optional Python inspection SDK has its own checked private parser preparation step and is documented in [Python expression inspection and Qt authoring SDK](seexpr_python.md). These transformations preserve the downloaded source and notices. The exact selected files and helper paths are recorded in `toonz/cmake/SeExpr-source.json`.
+The standalone qualification includes deterministic generated/malformed expressions with valid-expression recovery, explicit owned/borrowed callback lifetimes, repeated graph reset and failure recovery. A separate Linux ASan/UBSan job instruments the core, adapter, SDK helpers and plugins; its diagnostics are required evidence rather than a substitute for the ordinary platform/installed-consumer checks.
+
+The optional Python inspection SDK has its own checked private parser preparation step and is documented in `seexpr_python.md`. These transformations preserve the downloaded source and notices. The exact selected files and helper paths are recorded in `toonz/cmake/SeExpr-source.json`.
 
 ## Calculator and grapher
 
@@ -103,3 +111,14 @@ explicit load registers its functions into the fresh registry. Individual
 unloading while formulas are active is unsupported. An
 initializer that throws after registering code keeps its library pinned until
 cleanup so published function pointers cannot immediately become dangling.
+
+The fixture tests cover absence before explicit loading, rejection of a module
+without the entry point, function/help registration and removal, deduplication
+within each registry lifetime, directory re-registration after cleanup and
+repeated cleanup. The fixture accepts either fresh or retained module static
+state after handle release: it explicitly resets its own counter before cleanup,
+then requires exactly one new registration and unchanged counts after duplicate
+explicit/directory loads. This reset callback belongs to the test fixture, not
+the production loader. Formula failures identify the phase, expression and
+expected/actual result. Tests set the environment plugin path deliberately to
+verify that initialization still does not discover it.

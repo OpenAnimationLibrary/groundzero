@@ -1,9 +1,9 @@
 # Particle Cache example project
 
-The example project is the **particle-cache-examples-Linux-gcc** artifact of a
-Linux Build run. Download it, then extract the entire archive. Open it with a
-GroundZero build from the same commit, which includes the Particle Cache FX.
-These scenes do not work in builds without that effect.
+Download the **particle-cache-examples-Linux-gcc** artifact from the Particle Cache CI run
+for this change, then extract the entire archive. Use the OpenToonz build from
+the same change, which includes the Particle Cache FX. These scenes do not work
+in older builds without that effect.
 
 Open a scene below with **File → Load Scene**. Keep the project file,
 `scenes/scenes.xml`, `drawings`, and `extras` together when moving the examples.
@@ -22,11 +22,11 @@ PNG previews are in `previews/`.
 ## Imported motion with OpenToonz artwork
 
 Open `01-external-motion.tnz`, preview frames 1–24, then open the **Particle
-Cache** FX settings on the playback column. Its `cacheFile` is
+Cache** FX settings on the playback column. Its cache path is
 `+extras/external-motion/cache.otpc`. The package contains 13 samples, numbered
 101–113, at 12 fps. Scene frame 1 starts at cache sample 101; the scene advances
-half a cache sample per frame with `interpolation` set to **Interpolate Stable
-IDs**. Frame 24 therefore evaluates sample 112.5. Position and velocity are in OpenToonz world
+half a cache sample per frame with **Interpolate Stable IDs** enabled. Frame 24
+therefore evaluates sample 112.5. Position and velocity are in OpenToonz world
 units and world units per second.
 
 The manifest maps `P` to position, `v` to velocity, and `particleId` to identity.
@@ -36,9 +36,9 @@ on alternate samples. The motion is generated as interchange data; it does not
 require a native OpenToonz particle simulator to play.
 
 Edit the two drawings in the `external-star` level to change the particle look
-without changing its motion. Change `speed`, `timeOffset`, or the artwork
-settings to explore retiming and replacement artwork. **File > Particle Caches >
-Particle Cache Inspector...** shows the source attributes and mapping. Exporting this cache can move
+without changing its motion. Change **Speed**, **Time Offset**, or artwork
+settings to explore retiming and replacement artwork. **Inspect Particle
+Cache** shows the source attributes and mapping. Exporting this cache can move
 the motion to other supported particle formats; artwork rendering remains an
 OpenToonz scene operation.
 
@@ -55,16 +55,16 @@ To compare the original, disconnect the baked playback column from **Xsheet**
 in the FX schematic and connect **EDITABLE SOURCE** to **Xsheet**. Preview the
 same frame range. Connect the playback column again to return to the cache.
 Keep only one of those outputs connected when comparing; otherwise both will
-be composited. To experiment, change the source parameters and use **File >
-Particle Caches > Bake Particle Effect...** to create a new package. The existing bake remains a snapshot
+be composited. To experiment, change the source parameters and use **Bake
+Particle Effect** to create a new package. The existing bake remains a snapshot
 of its captured simulation until you bake again.
 
 The package contains live particle state plus per-frame draw recipes and native
 sprite assets, rather than a flattened movie. This preserves trails, native
 color treatment and tiled appearance while avoiding repeated simulation during
 cache playback. The source drawings remain ordinary editable PNG levels. To
-restyle the cached motion using the connected drawings, turn off
-`useBakedAppearance` in the cache FX; that replaces the captured native
+restyle the cached motion using the connected drawings, disable **Use Baked
+Appearance** in the cache FX; that intentionally replaces the captured native
 appearance with ordinary cache artwork rendering.
 
 Native capture samples the existing generators at integer frames. Increasing
@@ -74,16 +74,22 @@ small workflow demonstrations, not performance benchmarks. External caches can
 use arbitrary source frame rates, stable-ID interpolation, trails and shutter
 sampling through the cache renderer.
 
-## How the project is produced
+## How the bundle is produced and checked
 
-The Linux Build workflow runs `particlecache_demo`
-(`toonz/sources/stdfx/tests/particlecache_demo.cpp`) with a fresh output
-directory and this file, which it copies into the project. The generator uses
+CI builds `particlecache_demo` and runs it with a fresh output directory and this
+README. The generator is
+`toonz/sources/stdfx/tests/particlecache_demo.cpp` in the repository. It uses
 `ToonzScene`, real raster levels, registered production FXs, and the public
-particle cache/bake APIs; it does not hand-author scene XML. It saves the three
-scenes, reopens them, moves the whole project and reopens them again, checking
-that every cache dependency stays inside the project. `previews/` contains one
-rendered PNG from each relocated scene.
+particle cache/bake APIs. It does not hand-author scene XML or persist custom
+test effects.
+
+Before publishing `VALIDATED.txt`, generation saves all three scenes and reopens
+them in place, then moves the whole project and reopens them again. Both checks
+reload scene and artwork files, verify camera and artwork geometry, check every
+cache dependency stays inside the bundle, and compare sample renders with the
+original output. Native live and baked output must match exactly at frames 6, 13
+and 24. The external scene checks frames 1, 12 and 24, including fractional cache
+sampling. `previews/` contains one rendered PNG from each relocated scene.
 
 The generated artwork and particle motion are original example content and may
 be used or modified under the repository's BSD-3-Clause license.

@@ -1,30 +1,41 @@
 # Free Deform on several frames, and the Onion Skin Frames mode
 
-The vector Selection tool's Free Deform moves the corners of the selection box
-and bends everything inside it to follow. It works on the current frame or, with
-the **Mode** option, on several frames at once, including the frames the onion
-skin shows.
+Three changes to the vector Selection tool: a fix for line thickness after a
+Free Deform, Free Deform that can edit several frames at once, and a new
+**Mode** that works on the frames the onion skin shows.
 
-## Line thickness
+## 1. Line thickness after a Free Deform (bug fix)
 
-Unless **Preserve Thickness** is on, a line gets thicker or thinner where the
-drawing is stretched or squeezed: the thickness is multiplied by the square
-root of how much a small piece of surface around that point grows. A 2x
-stretch in both directions means 4x the area, so lines become 2x thicker; a
-pure move changes nothing. The scale is measured at the original point, with
-the exact derivatives of the deformation, so a real distortion (a corner
-pinched, a skew) gives the right width. A box with no width or no height has no
-defined area scale, so the thickness is left alone there.
+Free Deform moves the corners of the selection box and bends everything inside
+it to follow. Unless **Preserve Thickness** is on, a line also gets thicker or
+thinner where the drawing is stretched or squeezed: the thickness is multiplied
+by the square root of how much a small piece of surface around that point
+grows (a 2x stretch in both directions means 4x the area, so lines become 2x
+thicker; a pure move changes nothing).
 
-## Free Deform on several frames
+The code that measured this was wrong in two ways. It looked at points built
+with the x coordinate where the y coordinate belongs, and it looked around the
+point *after* the deformation, while the map goes from the point *before* it.
+For moves and uniform scales the two mistakes cancelled out, but with a real
+distortion (a corner pinched, a skew) the lines came out with the wrong width.
 
-The **Mode** option of the Selection tool lets Move, Rotate, Scale and Free
-Deform act on more than the current frame.
+Now the scale is measured at the original point, with the exact derivatives of
+the map. The maths lives in `include/tools/bilineardeform.h` (no GUI code), and
+`tnztools/tests/bilineardeform_test.cpp` checks it: identity corners, a 2x
+scale (area 4, thickness 2), a pure translation (thickness unchanged), a pinched
+corner (finite, not 1), a mirror, agreement with a numeric estimate, and
+degenerate boxes. A box with no width or no height has no defined area scale,
+so the thickness is left alone there instead of dividing by zero.
+
+## 2. Free Deform on several frames
+
+The **Mode** option of the Selection tool lets Move, Rotate and Scale act on
+more than the current frame. Free Deform now does the same.
 
 - Hold **Ctrl** and drag a corner (or an edge) of the selection box. In the
-  Standard mode this deforms the current frame. In the modes that cover several
-  frames (Selected Frames, Onion Skin Frames, Whole Level) it deforms all of
-  them.
+  Standard mode nothing changes. In the modes that cover several frames
+  (Selected Frames, Onion Skin Frames, Whole Level) Ctrl-dragging used to scale,
+  because Free Deform was not available there; it now starts a Free Deform.
 - Every frame of the mode keeps its own selection box. The handle you drag is
   moved by the same distance in every box (an edge handle moves the two corners
   of that edge), and when you release the mouse each frame is deformed from
@@ -33,9 +44,9 @@ Deform act on more than the current frame.
 - It is one undo step: undo restores the strokes of every frame together.
 - Preserve Thickness is honoured in all frames.
 
-## Onion Skin Frames mode
+## 3. Onion Skin Frames mode
 
-The **Onion Skin Frames** entry of **Mode** (right after Selected Frames)
+The new **Onion Skin Frames** entry of **Mode** (right after Selected Frames)
 selects the whole drawing of the current frame and of the frames the onion skin
 currently shows for the current level, and edits them together.
 
@@ -54,11 +65,4 @@ currently shows for the current level, and edits them together.
 
 ## Files and scenes
 
-Nothing extra is saved. A deformed stroke is an ordinary stroke, so scenes and
-levels open in older versions unchanged.
-
-## For developers
-
-The thickness maths is in `toonz/sources/include/tools/bilineardeform.h`, which
-has no GUI code. Its test target is `bilineardeform_test`
-(`toonz/sources/tnztools/tests/bilineardeform_test.cpp`).
+Nothing new is saved. Scenes and levels are written exactly as before.

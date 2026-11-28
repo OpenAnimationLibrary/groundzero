@@ -81,8 +81,8 @@ viewer's other guides.
   plain math on the samples: spacing, speed, labels, the colour ramp and the
   ticks of the Spacing Chart (doc/spacing_chart.md). `motionarc_test` covers
   both parts.
-- The Animate tool's trajectory takes its range and positions from the same
-  functions (`keyRange`, `worldPos`).
+- The Animate tool's trajectory now gets its range and positions from the
+  same functions (`keyRange`, `worldPos`), unchanged.
 - `toonz/motionarcs.cpp` holds the runtime state of the columns, the settings
   and the drawing, called by `SceneViewer::drawScene` next to the motion path
   spline; `MI_MotionArcs` and `MI_MotionArcsSettings` follow the Pegbar Guide
