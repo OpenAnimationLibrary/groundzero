@@ -883,9 +883,8 @@ if(BUILD_FFMPEG_TESTS)
     endif()
 endif()
 
-# Optional benchmark of scene save and load (master plan E6, see
-# doc/scene_io_profile.md). It prints timings and fails on a failed phase or
-# a round-trip mismatch.
+# Optional benchmark of scene save and load (see doc/scene_io_profile.md).
+# It prints timings and fails on a failed phase or a round-trip mismatch.
 option(BUILD_SCENEBENCH_TESTS "Build the scene save and load benchmark" ${BUILD_TESTS})
 if(BUILD_SCENEBENCH_TESTS)
     add_executable(scenebench_test tests/scenebench_test.cpp)

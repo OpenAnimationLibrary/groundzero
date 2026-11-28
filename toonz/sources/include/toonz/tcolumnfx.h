@@ -72,7 +72,7 @@ class DVAPI TLevelColumnFx : public TColumnFx {
   TThread::Mutex m_mutex;
   TOfflineGL *m_offlineContext;
 
-  // Time remap (master plan B7, see toonz/timeremap.h). The parameters are
+  // Time remap (see toonz/timeremap.h). The parameters are
   // saved only when the remap is used, so the scenes that do not use it are
   // saved as before.
   TDoubleParamP m_timeRemap;

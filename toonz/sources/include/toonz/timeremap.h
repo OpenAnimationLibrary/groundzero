@@ -8,7 +8,7 @@
 #include <vector>
 
 //=============================================================================
-// Pure helpers of the per-column time remap (master plan B7).
+// Pure helpers of the per-column time remap.
 //
 // A level column can carry a remap curve (see TLevelColumnFx): the value of
 // the curve at the row R of the output is the number of the xsheet frame (the

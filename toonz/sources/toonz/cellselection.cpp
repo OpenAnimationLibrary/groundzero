@@ -1648,7 +1648,7 @@ bool TCellSelection::isEnabledCommand(
 }
 
 //-----------------------------------------------------------------------------
-// Time remap (master plan B7): the selected rows of the columns of the
+// Time remap: the selected rows of the columns of the
 // selection are held, looped or reversed through the time remap of the columns
 
 void TCellSelection::timeRemapPreset(int preset) {
