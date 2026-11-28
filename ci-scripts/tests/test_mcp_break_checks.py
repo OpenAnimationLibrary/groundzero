@@ -118,6 +118,62 @@ class QuietTest(unittest.TestCase):
         self.assertRaises(StopIteration, next, loads)
 
 
+class TimedTest(unittest.TestCase):
+    TIMED = "journal_at_its_full_limits_stays_within_budget"
+    OTHER = "operation_conflict_is_refused"
+
+    def setting(self) -> Any:
+        import mcp_break_tests as tests
+
+        options = argparse.Namespace(gate="gate", env=[], media_tools=None, gui_slots=16)
+        return tests.Setting(tree=Path("/tree"), app=Path("/app/OpenToonz"), options=options)
+
+    def test_the_cases_that_read_the_clock_are_marked(self) -> None:
+        import mcp_break_tests as tests
+
+        marked = {
+            "start_reads_the_journal_after_its_checkpoint",
+            "calls_at_the_receipt_limit_stay_within_budget",
+            "read_only_inventory_bounds_its_rows",
+            self.TIMED,
+        }
+        self.assertLessEqual(marked, tests.timed_cases())
+        self.assertNotIn(self.OTHER, tests.timed_cases())
+
+    def test_a_timed_case_runs_alone_on_a_quiet_machine_after_the_others(self) -> None:
+        import mcp_break_tests as tests
+
+        group = {"kind": "acceptance", "names": [self.TIMED, self.OTHER]}
+        steps = tests.acceptance_steps(group, self.setting())
+        self.assertEqual(
+            [(step.names, step.weight, step.quiet) for step in steps],
+            [((self.OTHER,), 1, False), ((self.TIMED,), 16, True)],
+        )
+        self.assertEqual(steps[1].argv[-1], self.TIMED)
+        self.assertEqual(tests.gated(steps[1].argv, 16, self.setting().options)[:2], ["gate", "16"])
+
+    def test_a_group_of_one_kind_of_case_is_one_step(self) -> None:
+        import mcp_break_tests as tests
+
+        for names in ([self.OTHER, "another"], [self.TIMED]):
+            group = {"kind": "acceptance", "names": names}
+            self.assertEqual(len(tests.acceptance_steps(group, self.setting())), 1)
+
+    def test_a_failing_timed_step_makes_only_its_own_cases_red_in_the_baseline(self) -> None:
+        import mcp_break_tests as tests
+
+        log = Path(tempfile.mkdtemp(prefix="gzq-bt-", dir="/tmp")) / "baseline.log"
+        self.addCleanup(shutil.rmtree, log.parent, ignore_errors=True)
+        group = {"kind": "acceptance", "names": [self.OTHER, self.TIMED]}
+        original = tests.run_step
+        tests.run_step = lambda step, setting, path: (1 if step.names == (self.TIMED,) else 0, "")
+        try:
+            red = tests.run_baseline_test(group, self.setting(), log)
+        finally:
+            tests.run_step = original
+        self.assertEqual(red, {f"acceptance:{self.TIMED}"})
+
+
 class NativeFailureTest(unittest.TestCase):
     def test_a_failed_journey_keeps_its_failing_lines_and_drops_its_scratch(self) -> None:
         import mcp_break_tests as tests

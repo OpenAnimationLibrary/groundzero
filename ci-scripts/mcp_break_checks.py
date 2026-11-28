@@ -31,7 +31,8 @@ that file's objects once per patch (the compiler cache is shared by the lanes). 
 lanes is also the number of build trees: `--tree-budget-gb` divided by `--tree-gb` caps it, and
 so does the free disk. Trees are removed when a run finishes (`--keep-trees` keeps them).
 `--gate` is the slot gate's command: the script puts the weight after it (`--build-slots` for a
-build, 1 for a worker, `--gui-slots` for a test that opens the editor window).
+build, 1 for a worker, `--gui-slots` for a test that opens the editor window or one whose bound
+is on the clock: it runs alone).
 
 Test kinds:
   unit        python unittest modules of ci-scripts/tests, run in the lane's worktree.
