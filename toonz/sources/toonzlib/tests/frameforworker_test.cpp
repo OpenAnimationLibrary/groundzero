@@ -1,8 +1,11 @@
-// Regression test of TXshSimpleLevel::getFrameForWorker: the vector drawing or
-// mesh image a render or script thread reads is a copy of the editor's, and
-// no later edit of the editor's image reaches it. A drawing's copy is taken
-// under the drawing's lock; a mesh image has no lock, so its copy is not
-// covered against an edit that overlaps the copying itself.
+// Regression test of the images a worker thread reads. The vector drawing or
+// mesh image a render or script thread asks for with
+// TXshSimpleLevel::getFrameForWorker is a copy of the editor's, and no later
+// edit of the editor's image reaches it. A drawing's copy is taken under the
+// drawing's lock; a mesh image has no lock, so its copy is not covered against
+// an edit that overlaps the copying itself. The raster image the GUI thread
+// copies with TXshSimpleLevel::getFullsampledFrameCopy before it hands it to a
+// worker is a copy that later painting on the editor's raster does not reach.
 
 #include "toonz/imagemanager.h"
 #include "toonz/toonzscene.h"
@@ -14,7 +17,10 @@
 #include "texception.h"
 #include "tmeshimage.h"
 #include "tpalette.h"
+#include "traster.h"
+#include "trasterimage.h"
 #include "tstroke.h"
+#include "ttoonzimage.h"
 #include "tvectorimage.h"
 
 #include <QCoreApplication>
@@ -24,6 +30,8 @@
 #include <QThread>
 
 #include <atomic>
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -219,7 +227,8 @@ void testMeshCopyIsSeparate() {
   require(copy.getPointer() != f.live.getPointer(),
           "the worker was given the editor's own mesh image");
   require(copy->meshes().size() == 1 &&
-              copy->meshes()[0].getPointer() != f.live->meshes()[0].getPointer(),
+              copy->meshes()[0].getPointer() !=
+                  f.live->meshes()[0].getPointer(),
           "the copy shares a mesh with the editor's image");
   require(MeshReading(copy) == before,
           "the copy is not the mesh image the editor had");
@@ -267,6 +276,122 @@ void testCopyHoldsWhileTheEditorEdits() {
           "setup: the editor did not edit its mesh image");
 }
 
+constexpr int kSide = 64;
+constexpr UCHAR kDrawn = 0x11;
+
+TRasterP rasterOf(const TImageP &image) {
+  if (TRasterImageP full = image) return full->getRaster();
+  if (TToonzImageP toonz = image) return toonz->getRaster();
+  throw std::runtime_error("setup: the image is not a raster image");
+}
+
+// The bytes of the raster, for what a reader sees of it
+uint64_t checksum(const TImageP &image) {
+  const TRasterP raster = rasterOf(image);
+  raster->lock();
+  const UCHAR *bytes = raster->getRawData();
+  const size_t size =
+      size_t(raster->getWrap()) * raster->getLy() * raster->getPixelSize();
+  uint64_t hash = 1469598103934665603ULL;
+  for (size_t at = 0; at < size; ++at)
+    hash = (hash ^ bytes[at]) * 1099511628211ULL;
+  raster->unlock();
+  return hash;
+}
+
+// What the editor does to its raster: paints all of it with a value
+void paint(const TImageP &image, UCHAR value) {
+  const TRasterP raster = rasterOf(image);
+  raster->lock();
+  std::memset(raster->getRawData(), value,
+              size_t(raster->getWrap()) * raster->getLy() *
+                  raster->getPixelSize());
+  raster->unlock();
+}
+
+// The editor's raster level, as a full-color or a Toonz raster level
+struct RasterFixture {
+  ToonzScene scene;
+  TXshSimpleLevel *level = nullptr;
+  TImageP live;
+
+  explicit RasterFixture(int levelType) {
+    TProjectManager::instance()->initializeScene(&scene);
+    TXshLevel *created = scene.createNewLevel(
+        levelType, L"Raster", TDimension(kSide, kSide), 120);
+    require(created && created->getSimpleLevel(), "setup: no raster level");
+    level = created->getSimpleLevel();
+    if (levelType == TZP_XSHLEVEL)
+      live = TToonzImageP(TRasterCM32P(kSide, kSide),
+                          TRect(0, 0, kSide - 1, kSide - 1));
+    else
+      live = TRasterImageP(TRaster32P(kSide, kSide));
+    paint(live, kDrawn);
+    level->setFrame(kFrame, live);
+  }
+
+  // What the GUI thread takes for a worker
+  TImageP copyForWorker() const {
+    return level->getFullsampledFrameCopy(kFrame,
+                                          ImageManager::dontPutInCache);
+  }
+};
+
+// The copy of a raster image has a raster of its own with what the editor's
+// had, and painting on the editor's raster afterwards does not reach it.
+void testRasterCopyIsSeparate(int levelType) {
+  RasterFixture f(levelType);
+  require(f.level->getFullsampledFrame(kFrame, ImageManager::dontPutInCache)
+                  .getPointer() == f.live.getPointer(),
+          "setup: the cached frame is not the editor's image");
+  const uint64_t before = checksum(f.live);
+
+  const TImageP copy = f.copyForWorker();
+  require(copy, "the worker got no image");
+  require(copy.getPointer() != f.live.getPointer() &&
+              rasterOf(copy).getPointer() != rasterOf(f.live).getPointer(),
+          "the worker was given the editor's own image");
+  require(rasterOf(copy)->getSize() == rasterOf(f.live)->getSize() &&
+              checksum(copy) == before,
+          "the copy is not the image the editor had");
+
+  paint(f.live, 0x77);
+  require(checksum(f.live) != before, "setup: painting changed nothing");
+  require(checksum(copy) == before,
+          "painting on the editor's image reached the copy");
+}
+
+// A worker that has its copy reads the same pixels however long the editor
+// goes on painting on its own raster, on another thread, in the meantime.
+void testRasterCopyHoldsWhileTheEditorPaints(int levelType) {
+  RasterFixture f(levelType);
+  const uint64_t expected = checksum(f.live);
+  const TImageP copy      = f.copyForWorker();
+  constexpr int kStrokesToOverlap = 3000;
+
+  std::atomic<bool> finished{false};
+  std::atomic<int> strokes{0}, readings{0};
+  std::string failure;
+  std::thread worker([&]() {
+    while (strokes < kStrokesToOverlap && failure.empty()) {
+      if (checksum(copy) != expected)
+        failure = "the worker's image changed while the editor painted";
+      ++readings;
+    }
+    finished = true;
+  });
+
+  for (int stroke = 0; !finished; ++stroke) {
+    paint(f.live, UCHAR(0x20 + stroke % 200));
+    strokes = stroke + 1;
+  }
+  worker.join();
+  require(failure.empty(), failure);
+  require(readings > 0 && strokes >= kStrokesToOverlap,
+          "the editor's painting and the worker's reads did not overlap");
+  require(checksum(f.live) != expected, "setup: the editor did not paint");
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -283,6 +408,10 @@ int main(int argc, char *argv[]) {
     testCopyWaitsForTheDrawingsLock();
     testMeshCopyIsSeparate();
     testCopyHoldsWhileTheEditorEdits();
+    for (const int levelType : {OVL_XSHLEVEL, TZP_XSHLEVEL}) {
+      testRasterCopyIsSeparate(levelType);
+      testRasterCopyHoldsWhileTheEditorPaints(levelType);
+    }
   } catch (const TException &e) {
     std::cerr << "frameforworker_test: " << ::to_string(e.getMessage())
               << std::endl;

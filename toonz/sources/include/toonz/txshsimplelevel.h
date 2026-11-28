@@ -196,6 +196,15 @@ public:
 
   TImageP getFullsampledFrame(const TFrameId &fid,
                               UCHAR imgManagerParamsMask) const;
+
+  // The full-size frame for a worker thread that the GUI thread starts and
+  // that reads the image while the editor can paint on it. An image in the
+  // image cache is the one the editor paints on, so it is returned as a copy;
+  // an image that was loaded for this call is the caller's alone, as
+  // getFullsampledFrame() returns it. Call this on the GUI thread, where the
+  // editor paints, and hand the result to the worker.
+  TImageP getFullsampledFrameCopy(const TFrameId &fid,
+                                  UCHAR imgManagerParamsMask) const;
   TImageInfo *getFrameInfo(const TFrameId &fid, bool toBeModified);
   TImageP getFrameIcon(const TFrameId &fid) const;
 

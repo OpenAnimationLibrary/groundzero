@@ -759,6 +759,15 @@ TImageP TXshSimpleLevel::getFullsampledFrame(const TFrameId& fid,
 
 //-----------------------------------------------------------------------------
 
+TImageP TXshSimpleLevel::getFullsampledFrameCopy(const TFrameId& fid,
+                                                 UCHAR imFlags) const {
+  TImageP img = getFullsampledFrame(fid, imFlags);
+  if (!img || !TImageCache::instance()->isCached(getImageId(fid))) return img;
+  return TImageP(img->cloneImage());
+}
+
+//-----------------------------------------------------------------------------
+
 TRasterImageP TXshSimpleLevel::getFrameRasterized(const TFrameId& fid,
                                                   TPointD dpi) const {
   assert(m_type == PLI_XSHLEVEL);
