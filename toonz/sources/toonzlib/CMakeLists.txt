@@ -777,6 +777,13 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME fullcolorfill COMMAND fullcolorfill_test)
     set_tests_properties(fullcolorfill PROPERTIES TIMEOUT 60 LABELS regression)
 
+    # The flood fill of a Toonz raster level follows a run that ends at column 0
+    add_executable(toonzrasterfill_test tests/toonzrasterfill_test.cpp)
+    target_link_libraries(toonzrasterfill_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME toonzrasterfill COMMAND toonzrasterfill_test)
+    set_tests_properties(toonzrasterfill PROPERTIES TIMEOUT 60 LABELS regression)
+
     # Lock Alpha of the Toonz raster brush recolours ink along the whole
     # stroke and leaves pixels without ink whole
     add_executable(rasterstrokelockalpha_test tests/rasterstrokelockalpha_test.cpp)
