@@ -16,6 +16,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QMutexLocker>
 #include <QThread>
 
 #include <functional>
@@ -407,6 +408,34 @@ void rebuildLeavesTheApplicationThread(Context& context) {
   context.removeDocument(document.id);
 }
 
+// The rebuild works on a copy taken on the application thread when it starts.
+// An editor operation that holds the drawing's lock while the job's first
+// slices run, and then removes strokes before it lets go, does not reach the
+// rebuild. A copy taken by the pool thread would wait for the lock and copy
+// the drawing the operation left.
+void rebuildCopiesTheDrawingAtTheHandOff(Context& context) {
+  const auto fixture            = gridLevel(context, 1200, true);
+  Document& document            = *fixture.document;
+  const TVectorImageP live      = fixture.simple->getFrame(TFrameId(1), false);
+  const TVectorImageP reference = live->clone();
+  const QString job             = jobOf(startDrawingAnalysisScheduled(
+      context, document, params(document, fixture.level, "regions"),
+      AnalysisBudget()));
+  {
+    QMutexLocker editing(live->getMutex());
+    pump([]() { return false; }, 1000);
+    for (int index = 1199; index >= 600; --index)
+      delete live->removeStroke(index, false);
+  }
+  pump([&]() { return statusOf(context, job).value("terminal").toBool(); });
+  require(statusOf(context, job).value("status") == "completed",
+          "The rebuild did not complete");
+  const auto row = resultOf(context, job).value("rows").toArray()[0].toObject();
+  require(row.value("regions").toInt() == int(reference->getRegionCount()),
+          "The rebuild saw an edit made after it started");
+  context.removeDocument(document.id);
+}
+
 void cancelDuringRebuild(Context& context) {
   const auto fixture    = gridLevel(context, 1200, true);
   Document& document    = *fixture.document;
@@ -633,6 +662,8 @@ void runAutomationDrawingAnalysisTests(Context& context) {
       {"row limit", [&context]() { rowLimit(context); }},
       {"rebuild leaves the application thread",
        [&context]() { rebuildLeavesTheApplicationThread(context); }},
+      {"rebuild copies the drawing at the hand-off",
+       [&context]() { rebuildCopiesTheDrawingAtTheHandOff(context); }},
       {"cancel during a rebuild",
        [&context]() { cancelDuringRebuild(context); }},
       {"estimate in slices", [&context]() { estimateInSlices(context); }},

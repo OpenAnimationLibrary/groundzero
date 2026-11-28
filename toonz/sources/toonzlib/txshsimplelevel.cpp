@@ -712,6 +712,28 @@ TRasterImageP TXshSimpleLevel::getFrameToCleanup(const TFrameId& fid,
 
 //-----------------------------------------------------------------------------
 
+TImageP TXshSimpleLevel::getFrameForWorker(const TFrameId& fid,
+                                           UCHAR imFlags,
+                                           int subsampling) const {
+  TImageP img = getFrame(fid, imFlags, subsampling);
+
+  TVectorImageP drawing = img;
+  if (!drawing || !TImageCache::instance()->isCached(getImageId(fid)))
+    return img;
+
+  // The copy has the drawing's fill data but not its regions: finding them is
+  // most of the cost of a full clone, so it is done outside the lock.
+  TVectorImageP copy;
+  {
+    QMutexLocker lock(drawing->getMutex());
+    copy = drawing->cloneWithoutRegions();
+  }
+  copy->findRegions();
+  return copy;
+}
+
+//-----------------------------------------------------------------------------
+
 TImageP TXshSimpleLevel::getFullsampledFrame(const TFrameId& fid,
                                              UCHAR imFlags) const {
   assert(m_type != UNKNOWN_XSHLEVEL);
