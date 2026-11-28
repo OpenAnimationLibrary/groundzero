@@ -1089,7 +1089,8 @@ ToolUtils::UndoPencil::UndoPencil(
     , m_placedStroke(nullptr)
     , m_placedIndex(-1)
     , m_autogroup(autogroup)
-    , m_autofill(autofill) {
+    , m_autofill(autofill)
+    , m_computeRegions(true) {
   m_stroke            = new TStroke(*stroke);
   TVectorImageP image = level ? level->getFrame(frameId, false) : TImageP();
   const int index     = image ? image->getStrokeIndexById(m_strokeId) : -1;
@@ -1170,7 +1171,8 @@ void ToolUtils::UndoPencil::redo() const {
   int index;
   if (m_placedStroke && m_placedIndex <= (int)image->getStrokeCount()) {
     index = m_placedIndex;
-    image->insertStrokeAt(cloneVIStroke(m_placedStroke), index);
+    image->insertStrokeAt(cloneVIStroke(m_placedStroke), index,
+                          m_computeRegions);
     stroke = image->getStroke(index);
   } else {
     stroke = new TStroke(*m_stroke);
@@ -1178,11 +1180,12 @@ void ToolUtils::UndoPencil::redo() const {
     image->addStroke(stroke);
     index = image->getStrokeCount() - 1;
   }
-  // The regions are computed when something reads them, once for all the
-  // strokes put back: the pieces of a broken stroke are redone one after the
-  // other, and computing the regions after each piece gave a region box that
-  // differs (by rounding at the touching ends) from the one the first drawing
-  // got by computing them once after all the pieces.
+  // The pieces of a broken stroke are redone one after the other. Computing
+  // the regions after each piece gave a region box that differs (by rounding
+  // at the touching ends) from the one the first drawing got by computing them
+  // once after all the pieces: only the last piece computes them.
+  if (m_computeRegions && image->isComputedRegionAlmostOnce())
+    image->findRegions();
 
   if (m_autogroup && stroke->isSelfLoop())
     autoGroupStrokes(image.getPointer(), index, 1, stroke, m_autofill);

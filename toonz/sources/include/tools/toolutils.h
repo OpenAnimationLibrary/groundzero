@@ -324,6 +324,7 @@ class UndoPencil final : public TToolUndo {
 
   bool m_autogroup;
   bool m_autofill;
+  bool m_computeRegions;
 
 public:
   UndoPencil(TStroke *stroke, std::vector<TFilledRegionInf> *fillInformation,
@@ -331,6 +332,11 @@ public:
              bool m_createdFrame, bool m_createdLevel, bool autogroup = false,
              bool autofill = false);
   ~UndoPencil();
+  // Whether redo computes the regions of the drawing after putting the stroke
+  // back. The pieces of a stroke broken at its corners are redone one after
+  // the other; only the last computes, so that the regions come out of all the
+  // pieces at once, as they did when the stroke was drawn.
+  void setComputeRegionsOnRedo(bool on) { m_computeRegions = on; }
   void undo() const override;
   void redo() const override;
   int getSize() const override;
