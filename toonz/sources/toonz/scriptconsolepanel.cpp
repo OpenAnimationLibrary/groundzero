@@ -153,8 +153,10 @@ static QJSValue viewFun(ScriptEngine *teng, QJSEngine *engine,
     FlipBook *flipBook;
     flipBook = FlipBookPool::instance()->pop();
     if (image) {
+      // Show a detached copy: the flipbook paints the image on the main
+      // thread, while the script can still change its own.
       ImageViewer *imageViewer = flipBook->getImageViewer();
-      imageViewer->setImage(image->getImg());
+      imageViewer->setImage(TImageP(image->getImg()->cloneImage()));
     } else {
       // Show a detached copy: the script can keep editing the level, or drop
       // it together with its scene, while the flipbook is still open.

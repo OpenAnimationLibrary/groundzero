@@ -1,6 +1,9 @@
 #include "vectorizerhandoffintegrationtest.h"
 
+#include "flipbook.h"
 #include "nativeuiintegrationtest.h"
+#include "pane.h"
+#include "scriptconsolepanel.h"
 #include "tapp.h"
 #include "vectorizerpopup.h"
 #include "vectorizerswatch.h"
@@ -11,6 +14,7 @@
 #include "ttoonzimage.h"
 #include "tvectorimage.h"
 #include "toonz/imagemanager.h"
+#include "toonz/scriptengine.h"
 #include "toonz/tcenterlinevectorizer.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/tframehandle.h"
@@ -23,7 +27,9 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/vectorizerparameters.h"
+#include "toonzqt/scriptconsole.h"
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEvent>
@@ -396,6 +402,73 @@ void checkSwatchTask(int levelType) {
             "the swatch's palette is not a copy of the level's");
 }
 
+// The flipbook that shows an image of the given size, if there is one.
+FlipBook* findFlipBookShowing(int width, int height) {
+  for (QWidget* widget : QApplication::allWidgets()) {
+    auto* flipBook = qobject_cast<FlipBook*>(widget);
+    if (!flipBook) continue;
+    TRasterImageP shown = flipBook->getImageViewer()->getImage();
+    if (shown && shown->getRaster()->getLx() == width &&
+        shown->getRaster()->getLy() == height)
+      return flipBook;
+  }
+  return nullptr;
+}
+
+// Closes the floating flipbook that view() opened, which returns it to the pool.
+struct DismissFlipBook final {
+  FlipBook* m_flipBook;
+  ~DismissFlipBook() {
+    if (auto* panel = qobject_cast<TPanel*>(m_flipBook->parentWidget()))
+      panel->dismissFloatingPanel();
+  }
+};
+
+// The script console's view(image): the flipbook paints the image on the GUI
+// thread, while the script thread goes on with its own image. The script
+// shows a white image and paints it red as soon as view() returns; the
+// flipbook must still show the white one.
+void checkScriptConsoleView() {
+  constexpr int viewWidth  = 37;
+  constexpr int viewHeight = 29;
+  require(!findFlipBookShowing(viewWidth, viewHeight),
+          "a flipbook already shows an image of the script's size");
+
+  ScriptConsolePanel panel;
+  auto* console = qobject_cast<ScriptConsole*>(panel.widget());
+  require(console, "the script console panel has no console");
+  ScriptEngine* engine = console->getEngine();
+
+  QString scriptError;
+  bool finished = false;
+  QObject receiver;
+  QObject::connect(engine, &ScriptEngine::output, &receiver,
+                   [&](int type, const QString& text) {
+                     if (type == ScriptEngine::ExecutionError ||
+                         type == ScriptEngine::SyntaxError)
+                       scriptError = text;
+                   });
+  QObject::connect(engine, &ScriptEngine::evaluationDone, &receiver,
+                   [&] { finished = true; });
+  engine->evaluate(
+      "var img = new ImageBuilder(37, 29, 'Raster').fill('white').image;\n"
+      "view(img);\n"
+      "img.fill('red');");
+  pumpUntil([&] { return finished; }, "the script did not finish");
+  require(scriptError.isEmpty(),
+          ("the script failed: " + scriptError).toStdString().c_str());
+
+  FlipBook* flipBook = findFlipBookShowing(viewWidth, viewHeight);
+  require(flipBook, "view(image) did not show the image in a flipbook");
+  DismissFlipBook dismiss{flipBook};
+  TRaster32P shown = TRasterImageP(flipBook->getImageViewer()->getImage())
+                         ->getRaster();
+  require(shown->pixels(0)[0] == TPixel32::White &&
+              shown->pixels(viewHeight - 1)[viewWidth - 1] == TPixel32::White,
+          "the flipbook shows the script's own image: the script's edit after "
+          "view() reached what the flipbook paints");
+}
+
 void checkVectorizerHandoff() {
   for (int levelType : {OVL_XSHLEVEL, TZP_XSHLEVEL}) {
     for (bool outline : {false, true}) {
@@ -408,6 +481,9 @@ void checkVectorizerHandoff() {
     std::cout << "vectorizer-handoff-native: swatch task passed for level type "
               << levelType << std::endl;
   }
+  checkScriptConsoleView();
+  std::cout << "vectorizer-handoff-native: script console view passed"
+            << std::endl;
 }
 }  // namespace
 
@@ -431,7 +507,8 @@ bool runVectorizerHandoffIntegrationTest(QString* error) {
   if (!failure.isEmpty()) return false;
   std::cout << "vectorizer-handoff-native: PASS popup run and swatch task read "
                "a copy of the frame and the new level and its palette are "
-               "written on the GUI thread"
+               "written on the GUI thread; the script console shows a copy of "
+               "the script's image"
             << std::endl;
   return true;
 }
