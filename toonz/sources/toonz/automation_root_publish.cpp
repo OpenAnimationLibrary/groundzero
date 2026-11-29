@@ -416,9 +416,14 @@ public:
 #ifdef BUILD_UI_PORT_TESTS
     if (!m_armed.contains(QString(point))) return false;
     if (m_mode == "crash") std::_Exit(WriteFaultCrashExitCode);
-    if (m_mode == "hold")
-      for (int tick = 0; tick < 1000 && !cancelled.load(); ++tick)
+    if (m_mode == "hold") {
+      // Ten seconds by the clock: a count of short sleeps runs long on a busy
+      // machine, and the callers time the hold.
+      const auto until =
+          std::chrono::steady_clock::now() + std::chrono::seconds(10);
+      while (!cancelled.load() && std::chrono::steady_clock::now() < until)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
     return true;
 #else
     Q_UNUSED(point);

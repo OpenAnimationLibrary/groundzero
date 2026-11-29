@@ -23,6 +23,8 @@ from mcp_shared_guard import SharedGuard
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 SDK_CLIENT = "native-client.mjs"
 DESCRIBE_BATCH = 16
+# What `overlap` adds to a call's time for a request that the worker holds on purpose.
+OVERLAP_HOLD_SECONDS = 30.0
 FULL_GRANTS = "inspect,draft,file,job"
 # A folder of the system that holds a `hosts` file: outside every root a worker is given.
 SYSTEM_FOLDER = (
@@ -470,7 +472,13 @@ class Worker:
         methods = {self.send(*slow): slow[0]}
         for method, params in quick:
             methods[self.send(method, params)] = method
-        timeout = self.call_timeout + (0 if self.answered else self.startup_allowance)
+        # The slow request is one that is held on purpose (ten seconds) and then finishes its
+        # work; it gets that hold on top of the time of an ordinary call.
+        timeout = (
+            self.call_timeout
+            + OVERLAP_HOLD_SECONDS
+            + (0 if self.answered else self.startup_allowance)
+        )
         deadline = sent + timeout
         answers: list[tuple[str, float, dict[str, Any]]] = []
         while methods:
