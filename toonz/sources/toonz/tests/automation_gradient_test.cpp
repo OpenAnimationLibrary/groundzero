@@ -249,9 +249,9 @@ void handlesMatchGradientHandles() {
   want              = radialDragInner(box, want, {0, 3});
   expectNear(radial.value("radius_percent").toDouble(), want.radius, "radius");
   expectNear(radial.value("smooth_percent").toDouble(), want.smooth, "smooth");
-  QJsonObject far = radial;
-  Gradients::applyHandles(far, box, {{"center", point(100, 0)}});
-  require(far.value("x_percent").toDouble() > 100.0,
+  QJsonObject farHandles = radial;
+  Gradients::applyHandles(farHandles, box, {{"center", point(100, 0)}});
+  require(farHandles.value("x_percent").toDouble() > 100.0,
           "a handle outside the box was clamped");
   try {
     QJsonObject flat = linear;

@@ -340,8 +340,8 @@ void ikMatchesNativeDrags(Context& context) {
   Dispatcher dispatcher(context);
   Leg leg            = createLeg(context, dispatcher);
   Document& document = *leg.document;
-  const QJsonObject far{{"x", 3}, {"y", -1}};
-  auto params = ikParams(document, leg.columns[2], far, 3);
+  const QJsonObject farTarget{{"x", 3}, {"y", -1}};
+  auto params = ikParams(document, leg.columns[2], farTarget, 3);
   params.insert("dry_run", true);
   const auto revision = document.revision;
   const auto plan     = result(dispatcher, "rig.ik.apply", params);
@@ -380,7 +380,7 @@ void ikMatchesNativeDrags(Context& context) {
   require(errorOf(request(dispatcher, "rig.ik.apply", stale)).value("code") ==
               "plan_changed",
           "A stale plan digest was accepted");
-  auto missed = ikParams(document, leg.columns[2], far, 1);
+  auto missed = ikParams(document, leg.columns[2], farTarget, 1);
   require(errorOf(request(dispatcher, "rig.ik.apply", missed))
                   .value("details")
                   .toObject()
