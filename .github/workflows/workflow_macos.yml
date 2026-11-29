@@ -548,8 +548,8 @@ jobs:
 
       - name: Qualify the deployed native MCP worker
         if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
-        # Provisional until the sharded step has been measured on this runner.
-        timeout-minutes: 30
+        # Measured: three shards ran about 400 of the 1,200 cases in 30 minutes.
+        timeout-minutes: 100
         env:
           QT_QPA_PLATFORM: cocoa
           GROUNDZERO_REQUIRE_VECTOR_GL: '1'
