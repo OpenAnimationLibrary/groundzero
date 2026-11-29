@@ -89,7 +89,8 @@ jobs:
     - name: Set up cache
       run: mkdir -p /home/runner/.ccache
 
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: ccache
       with:
         path: /home/runner/.ccache
         key: ${{ runner.os }}-native-asan-${{ github.sha }}
@@ -113,6 +114,15 @@ jobs:
         cmake ../sources -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc -DWITH_TRANSLATION=ON -DBUILD_UI_PORT_TESTS=ON -DBUILD_CELFX_TESTS=ON -DBUILD_CADMIUM_TESTS=ON -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON -DBUILD_STREAM_TESTS=ON -DBUILD_SCENEBENCH_TESTS=ON -DBUILD_FXRENDER_TESTS=ON -DBUILD_FFMPEG_TESTS=ON -DBUILD_PSD_TESTS=ON -DBUILD_EXR_TESTS=ON -DBUILD_SEEXPR_TESTS=ON -DBUILD_SEEXPR_PYTHON=OFF "-DCMAKE_CXX_FLAGS=-Werror=return-type $sanitizer" "-DCMAKE_C_FLAGS=$sanitizer" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address -DCMAKE_MODULE_LINKER_FLAGS=-fsanitize=address 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
         # -k 0: keep going, so one run reports every file that fails
         ninja -k 0 OpenToonz tconverter 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+
+    # Saved here, not by the combined cache action: that one saves only after a
+    # successful job, and a failing test would leave every run with a cold cache.
+    - name: Save the compiler cache
+      if: ${{ always() && steps.build.outcome != 'skipped' && steps.ccache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/.ccache
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
 
     - name: Report build errors
       if: ${{ failure() && steps.build.outcome == 'failure' }}
@@ -185,7 +195,8 @@ jobs:
     - name: Set up cache
       run: mkdir -p /home/runner/.ccache
 
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: ccache
       with:
         path: /home/runner/.ccache
         key: ${{ runner.os }}-tests-${{ github.sha }}
@@ -210,6 +221,15 @@ jobs:
         # test (pybind11 is fetched when the system one is too old)
         cmake ../sources -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DWITH_TRANSLATION=OFF -DBUILD_TESTS=ON -DWITH_PYTHON=ON -DCMAKE_CXX_FLAGS=-Werror=return-type 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
         ninja -k 0 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+
+    # Saved here, not by the combined cache action: that one saves only after a
+    # successful job, and a failing test would leave every run with a cold cache.
+    - name: Save the compiler cache
+      if: ${{ always() && steps.build.outcome != 'skipped' && steps.ccache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/.ccache
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
 
     - name: Report build errors
       if: failure()
@@ -327,14 +347,16 @@ jobs:
     - name: Set up caches
       run: mkdir -p /home/runner/.ccache-base /home/runner/.ccache-new
 
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: ccache_base
       with:
         path: /home/runner/.ccache-base
         key: ${{ runner.os }}-compat-base-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-compat-base-
 
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: ccache_new
       with:
         path: /home/runner/.ccache-new
         key: ${{ runner.os }}-compat-new-${{ github.sha }}
@@ -364,6 +386,7 @@ jobs:
         done
 
     - name: Build
+      id: build
       run: |
         set -o pipefail
         status=0
@@ -377,6 +400,22 @@ jobs:
           fi
         done
         exit $status
+
+    # Saved here, not by the combined cache action: that one saves only after a
+    # successful job, and a failing test would leave every run with a cold cache.
+    - name: Save the compiler cache of the edition tree
+      if: ${{ always() && steps.build.outcome != 'skipped' && steps.ccache_base.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/.ccache-base
+        key: ${{ steps.ccache_base.outputs.cache-primary-key }}
+
+    - name: Save the compiler cache of this branch
+      if: ${{ always() && steps.build.outcome != 'skipped' && steps.ccache_new.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/.ccache-new
+        key: ${{ steps.ccache_new.outputs.cache-primary-key }}
 
     # One annotation per tree with its distinct errors: an error in the base
     # tree only means that the tool uses an API that edition does not have
@@ -626,7 +665,8 @@ jobs:
     - name: Set up cache
       run: mkdir -p /home/runner/.ccache
 
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: ccache
       with:
         path: /home/runner/.ccache
         key: ${{ runner.os }}-qt6-${{ github.sha }}
@@ -642,6 +682,7 @@ jobs:
     # With the tests, which run below: the first step of running the
     # application with Qt 6
     - name: Build with Qt 6
+      id: build
       run: |
         export CCACHE_DIR=/home/runner/.ccache
         mkdir -p toonz/build
@@ -649,6 +690,15 @@ jobs:
         set -o pipefail
         cmake ../sources -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DOT_QT_MAJOR_VERSION=6 -DWITH_TRANSLATION=OFF -DBUILD_TESTS=ON 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
         ninja -k 0 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+
+    # Saved here, not by the combined cache action: that one saves only after a
+    # successful job, and a failing test would leave every run with a cold cache.
+    - name: Save the compiler cache
+      if: ${{ always() && steps.build.outcome != 'skipped' && steps.ccache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/.ccache
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
 
     - name: Report Qt 6 build errors
       if: failure()
