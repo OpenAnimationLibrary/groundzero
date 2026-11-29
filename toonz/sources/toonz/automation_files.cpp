@@ -431,6 +431,12 @@ qint64 modifiedMsOf(const LARGE_INTEGER& time) {
   return ticks / 10000 - 11644473600000LL;
 }
 
+// Whether a file or a directory holds the name.
+bool nameTaken(const QString& path) {
+  return GetFileAttributesW(nativeName(path).c_str()) !=
+         INVALID_FILE_ATTRIBUTES;
+}
+
 EntryInfo::Kind kindOf(DWORD flags) {
   if (flags & FILE_ATTRIBUTE_REPARSE_POINT) return EntryInfo::Kind::Link;
   return flags & FILE_ATTRIBUTE_DIRECTORY ? EntryInfo::Kind::Directory
@@ -438,6 +444,29 @@ EntryInfo::Kind kindOf(DWORD flags) {
 }
 
 }  // namespace
+
+unsigned long moveFileSettled(const QString& from, const QString& to,
+                              unsigned long flags) {
+  constexpr int Tries       = 6;
+  constexpr DWORD BetweenMs = 40;
+  const std::wstring source = nativeName(from);
+  const std::wstring target = nativeName(to);
+  DWORD error               = ERROR_SUCCESS;
+  for (int attempt = 0; attempt < Tries; ++attempt) {
+    if (MoveFileExW(source.c_str(), target.c_str(), flags))
+      return ERROR_SUCCESS;
+    error = GetLastError();
+    // A name that is taken refuses a move without replace the same way; it
+    // does not pass by waiting.
+    const bool passing =
+        error == ERROR_SHARING_VIOLATION ||
+        (error == ERROR_ACCESS_DENIED &&
+         ((flags & MOVEFILE_REPLACE_EXISTING) || !nameTaken(to)));
+    if (!passing) return error;
+    Sleep(BetweenMs);
+  }
+  return error;
+}
 
 OpenResult openApprovedFile(QFile& file, const QString& path) {
   const QFileInfo target(path);
@@ -482,10 +511,10 @@ PublishResult publishApproved(const QString& staged, const QString& path,
 #endif
   // Without MOVEFILE_REPLACE_EXISTING the move fails when the name exists,
   // and the file system decides that atomically.
-  if (MoveFileExW(nativeName(staged).c_str(), nativeName(path).c_str(), 0))
-    return PublishResult::Published;
-  const DWORD error = GetLastError();
-  return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS
+  const DWORD error = moveFileSettled(staged, path, 0);
+  if (error == ERROR_SUCCESS) return PublishResult::Published;
+  return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS ||
+                 (error == ERROR_ACCESS_DENIED && nameTaken(path))
              ? PublishResult::Exists
              : PublishResult::Failed;
 }
@@ -498,10 +527,13 @@ bool removeApprovedTree(const QString& directory) {
   bool removed = true;
   for (const EntryInfo& entry : entries) {
     const QString path = entry.absoluteFilePath();
-    if (entry.isDir())
+    if (entry.isDir()) {
       removed = removeApprovedTree(path) && removed;
-    else
-      removed = (QFile::remove(path) || QDir().rmdir(path)) && removed;
+      continue;
+    }
+    // DeleteFile refuses a file with the read-only attribute.
+    SetFileAttributesW(nativeName(path).c_str(), FILE_ATTRIBUTE_NORMAL);
+    removed = (QFile::remove(path) || QDir().rmdir(path)) && removed;
   }
   return QDir().rmdir(clean) && removed;
 }

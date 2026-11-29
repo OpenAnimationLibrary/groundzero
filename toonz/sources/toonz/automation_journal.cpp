@@ -131,9 +131,9 @@ void closeFile(int descriptor) {
 // new content and never neither.
 bool replaceFile(const QString& from, const QString& to) {
 #ifdef _WIN32
-  return MoveFileExW(reinterpret_cast<LPCWSTR>(from.utf16()),
-                     reinterpret_cast<LPCWSTR>(to.utf16()),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+  return moveFileSettled(from, to,
+                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ==
+         ERROR_SUCCESS;
 #else
   return ::rename(QFile::encodeName(from).constData(),
                   QFile::encodeName(to).constData()) == 0;

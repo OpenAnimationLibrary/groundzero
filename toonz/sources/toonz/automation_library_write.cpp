@@ -867,9 +867,7 @@ Plan acceptedPlan(Context& context, const QString& method,
 // replace, which kept the previous bytes as a link at `from`.
 bool renameOver(const QString& from, const QString& to) {
 #ifdef _WIN32
-  return MoveFileExW(reinterpret_cast<LPCWSTR>(from.utf16()),
-                     reinterpret_cast<LPCWSTR>(to.utf16()),
-                     MOVEFILE_REPLACE_EXISTING) != 0;
+  return moveFileSettled(from, to, MOVEFILE_REPLACE_EXISTING) == ERROR_SUCCESS;
 #else
   return std::rename(QFile::encodeName(from).constData(),
                      QFile::encodeName(to).constData()) == 0;
