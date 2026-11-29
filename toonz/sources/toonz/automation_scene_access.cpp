@@ -1564,6 +1564,9 @@ void requireAnalysisCapacity(Context& context) {
       ++retained;
       if (!it.value().value("terminal").toBool()) running.append(it.key());
     }
+    // The records are a hash: which running job is asked first, and so the
+    // active_job_id an analysis_busy error names, must not follow its order.
+    running.sort();
     for (const QString& job : running) {
       if (!active.isEmpty()) break;
       const QJsonObject record = hostJobRecord(context, job);
