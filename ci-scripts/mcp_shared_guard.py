@@ -49,6 +49,9 @@ TERMINAL = frozenset({"completed", "failed", "canceled", "deadline_exceeded"})
 REPORTED = 12
 SETTLE_NS = 50_000_000
 STAGING_PREFIXES = (".gz-stage-", ".groundzero-stage-", ".groundzero-staging-")
+# What macOS itself writes at the top of a volume, at a time of its choosing. A root that is a
+# mounted disk image gets these while a call runs; no tool wrote them.
+VOLUME_METADATA = frozenset({".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems"})
 
 _epochs: dict[str, int] = {}
 _epoch_lock = threading.Lock()
@@ -118,6 +121,8 @@ class RootIndex:
             except OSError:
                 continue
             for entry in entries:
+                if not relative and entry.name in VOLUME_METADATA:
+                    continue
                 name = os.path.join(relative, entry.name) if relative else entry.name
                 stamp = self._stamp(name, entry)
                 if stamp is None:

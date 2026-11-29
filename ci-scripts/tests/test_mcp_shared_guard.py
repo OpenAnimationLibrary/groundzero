@@ -121,6 +121,21 @@ class GuardTest(unittest.TestCase):
                 self.call(READ)
             self.assertEqual([root.hashed for root in self.guard.roots], hashed)
 
+    def test_what_macos_writes_at_the_top_of_a_volume_is_not_a_change(self) -> None:
+        def mount_bookkeeping() -> None:
+            (self.output / ".fseventsd").mkdir()
+            (self.output / ".fseventsd" / "fseventsd-uuid").write_text("id")
+
+        self.call(READ, mount_bookkeeping)
+
+    def test_the_same_names_below_the_top_of_a_root_are_a_change(self) -> None:
+        def stray() -> None:
+            (self.output / "shot").mkdir()
+            (self.output / "shot" / ".fseventsd").write_text("x")
+
+        with self.assertRaises(guard.SharedFileViolation):
+            self.call(READ, stray)
+
     def test_a_file_younger_than_the_settle_time_is_hashed_again(self) -> None:
         self.call(READ)
         hashed = self.guard.roots[0].hashed
