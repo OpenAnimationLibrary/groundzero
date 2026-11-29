@@ -52,10 +52,14 @@ void Iwa_TimeCodeFx::doCompute(TTile &tile, double frame,
   // frame places the time code at the same point
   TPoint point = convert(fac * m_position->getValue(frame) - tile.m_pos);
 #ifdef _WIN32
-  QFont font("Arial", size);
+  QFont font("Arial");
 #else
-  QFont font("Helvetica", size);
+  QFont font("Helvetica");
 #endif
+  // The size is in render pixels: a point size would follow the host's
+  // logical DPI, so one scene would render differently on each platform.
+  // A size under one pixel keeps the 12 the point-size form fell back to.
+  font.setPixelSize(size > 0 ? size : 12);
   font.setWeight(QFont::Normal);
   QFontMetrics fm(font);
   QString timeCodeStr = getTimeCodeStr(frame, ri);
