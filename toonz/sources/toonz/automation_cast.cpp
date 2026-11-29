@@ -12,6 +12,7 @@
 #include "toonz/txshlevel.h"
 #include "toonz/txshsimplelevel.h"
 
+#include <QDir>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QUuid>
@@ -126,7 +127,11 @@ private:
 
 TLevelSet& castOf(Document& document) { return *document.scene->getLevelSet(); }
 
-QString folderText(const TFilePath& folder) { return folder.getQString(); }
+// Cast folders are named with forward slashes on every platform; TFilePath
+// spells them with backslashes on Windows.
+QString folderText(const TFilePath& folder) {
+  return QDir::fromNativeSeparators(folder.getQString());
+}
 
 TFilePath folderPath(const QString& text) {
   return TFilePath(text.toStdWString());
