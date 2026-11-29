@@ -1223,9 +1223,8 @@ QJsonValue applyPreset(Context& context, Document& document,
 
 void appendInputs(TFx* fx, FxDag* graph, std::vector<TFx*>& pending) {
   if (fx == graph->getXsheetFx()) {
-    TFxSet* terminals = graph->getTerminalFxs();
-    for (int index = 0; index < terminals->getFxCount(); ++index)
-      pending.push_back(terminals->getFx(index));
+    for (TFx* terminal : graph->getTerminalFxs()->orderedFxs())
+      pending.push_back(terminal);
     return;
   }
   fx = parameterFx(fx);
