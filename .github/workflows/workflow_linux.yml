@@ -251,6 +251,10 @@ jobs:
           --output "$RUNNER_TEMP/mcp-media-tools" --report toonz/build/mcp-acceptance/media-tools.json \
           --github-env "$GITHUB_ENV"
 
+    - name: Install the acceptance test font
+      if: ${{ !cancelled() }}
+      run: python3 ci-scripts/install_test_font.py
+
     - name: Qualify native MCP worker milestones
       id: mcp_native
       if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}

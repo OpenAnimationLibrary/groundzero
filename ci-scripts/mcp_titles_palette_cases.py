@@ -25,6 +25,7 @@ from mcp_fx_authoring_cases import (
 )
 from mcp_recipe_cases import run_recipe_literally
 from mcp_scene_access_cases import _project, open_scene, project_id
+from mcp_text_cases import TEST_FONT
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -332,6 +333,11 @@ def _source_inputs(case: NativeAcceptance) -> dict[str, Any]:
     return {"document_id": document, "source_fx_id": artwork}
 
 
+def _title_inputs(case: NativeAcceptance) -> dict[str, Any]:
+    """The source, and the bundled test font for the title instead of the host's own."""
+    return {**_source_inputs(case), "font_family": TEST_FONT, "font_style": "Regular"}
+
+
 def _disk_inputs(case: NativeAcceptance) -> dict[str, Any]:
     """A disk on transparency as the subject, so the backdrop shows around it."""
     document, _artwork = _artwork_fixture(case)
@@ -508,7 +514,7 @@ def text_and_timecode_presets_copy_and_reopen(case: NativeAcceptance) -> None:
 @acceptance_case
 def title_card_recipe_is_editable(case: NativeAcceptance) -> None:
     """FXR-09 #1: the title card recipe runs as listed and stays an editable graph."""
-    run_recipe_literally(case, "title-card", _source_inputs)
+    run_recipe_literally(case, "title-card", _title_inputs)
 
 
 @acceptance_case

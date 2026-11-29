@@ -275,6 +275,10 @@ jobs:
       - name: Verify regression runner and test registration
         run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p "test_regression_*.py" -v
 
+      - name: Install the acceptance test font
+        if: ${{ !cancelled() }}
+        run: python3 ci-scripts/install_test_font.py
+
       - name: Test SeExpr native integration
         id: seexpr_tests
         if: ${{ !inputs.baseline_only && !cancelled() && steps.build.outcome == 'success' }}

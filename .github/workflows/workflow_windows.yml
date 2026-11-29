@@ -302,6 +302,10 @@ jobs:
       - name: Verify regression runner and test registration
         run: python ci-scripts/run_unittests.py -s ci-scripts/tests -p "test_regression_*.py" -v
 
+      - name: Install the acceptance test font
+        if: ${{ !cancelled() }}
+        run: python ci-scripts/install_test_font.py
+
       - name: Install SeExpr parser tools
         shell: pwsh
         run: ./ci-scripts/seexpr/install_parser_windows.ps1

@@ -13,18 +13,16 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 DRAWING = {"number": 1, "suffix": ""}
+TEST_FONT = "GroundZero Test Sans"
 
 
 def _font(case: NativeAcceptance) -> dict[str, Any]:
-    for family in ("Arial", "DejaVu Sans", "Liberation Sans"):
-        page = case.success("text.fonts", {"family_prefix": family, "offset": 0, "limit": 64})
-        for item in page["families"]:
-            if item["family"] != family:
-                continue
-            for style in ("Regular", "Book"):
-                if style in item["styles"]:
-                    return {"family": family, "style": style, "size_points": 32}
-    case.fail("Native text fixture needs installed Arial, DejaVu Sans or Liberation Sans")
+    """The bundled test font, so the glyphs are the same on every host."""
+    page = case.success("text.fonts", {"family_prefix": TEST_FONT, "offset": 0, "limit": 64})
+    for item in page["families"]:
+        if item["family"] == TEST_FONT and "Regular" in item["styles"]:
+            return {"family": TEST_FONT, "style": "Regular", "size_points": 32}
+    case.fail(f"Native text fixture needs {TEST_FONT}: run ci-scripts/install_test_font.py")
     raise AssertionError("unreachable")
 
 
