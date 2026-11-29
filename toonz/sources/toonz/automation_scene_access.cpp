@@ -241,10 +241,7 @@ void hashProject(Scan& scan, ProjectRow& row) {
 
 void detectProject(Scan& scan, const QString& folder,
                    const QVector<EntryInfo>& entries) {
-  const TFilePath native =
-      TProjectManager::instance()->projectFolderToProjectPath(
-          TFilePath(folder.toStdWString()));
-  const QString file = native.getQString();
+  const QString file = nativeProjectFile(folder);
   const QString name = QFileInfo(file).fileName();
   const auto found   = std::find_if(
       entries.begin(), entries.end(),

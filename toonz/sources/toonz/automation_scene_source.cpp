@@ -1,6 +1,9 @@
 #include "automation_scene_host.h"
 
+#include "toonz/tproject.h"
+
 #include <QCryptographicHash>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 
@@ -31,6 +34,13 @@ QString projectIdForFile(const QString& canonicalProjectFile) {
                                QCryptographicHash::Sha256)
           .toHex();
   return "project_" + QString::fromLatin1(digest.left(32));
+}
+
+QString nativeProjectFile(const QString& folder) {
+  return QDir::fromNativeSeparators(
+      TProjectManager::instance()
+          ->projectFolderToProjectPath(TFilePath(folder.toStdWString()))
+          .getQString());
 }
 
 bool SourcePin::operator==(const SourcePin& other) const {
