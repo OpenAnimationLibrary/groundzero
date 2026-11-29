@@ -71,8 +71,11 @@ def cmake_calls(text):
 
 
 def cmake_files():
+    """The source tree's CMake files; a build tree under toonz/build is generated."""
     toonz = ROOT / "toonz"
-    return sorted(list(toonz.rglob("CMakeLists.txt")) + list(toonz.rglob("*.cmake")))
+    build = toonz / "build"
+    found = list(toonz.rglob("CMakeLists.txt")) + list(toonz.rglob("*.cmake"))
+    return sorted(path for path in found if not path.is_relative_to(build))
 
 
 def registrations():
