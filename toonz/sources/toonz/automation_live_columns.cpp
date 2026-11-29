@@ -578,14 +578,17 @@ SheetOutcome deleteColumn(SceneState& state, const QJsonObject& params) {
 
 // ------------------------------------------------------------- duplicate
 
+// The levels in the order the column first exposes them: the list is capped,
+// and a set of pointers would keep an address-dependent part of it.
 QJsonArray sharedLevels(SceneState& state, TXsheet& sheet, int index) {
-  std::set<TXshLevel*> levels;
+  std::vector<TXshLevel*> levels;
+  std::set<TXshLevel*> seen;
   int first = 0, last = -1;
   TXshColumn* column = sheet.getColumn(index);
   if (!column->isEmpty()) column->getRange(first, last);
   for (int row = first; row <= last; ++row)
     if (TXshLevel* level = sheet.getCell(row, index).m_level.getPointer())
-      levels.insert(level);
+      if (seen.insert(level).second) levels.push_back(level);
   QJsonArray handles;
   for (TXshLevel* level : levels)
     if (handles.size() < MaxSharedLevels)
