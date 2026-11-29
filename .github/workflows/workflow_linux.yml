@@ -775,7 +775,7 @@ jobs:
         node-version: '22.23.5'
         package-manager-cache: false
 
-    - name: Audit and install MCP adapter dependencies
+    - name: Install MCP adapter dependencies
       id: mcp_dependencies
       if: ${{ !cancelled() && steps.node_runtime.outcome == 'success' }}
       working-directory: tools/mcp
@@ -785,8 +785,16 @@ jobs:
         if [[ ! -f pnpm-lock.yaml ]]; then
           corepack pnpm install --lockfile-only --ignore-scripts
         fi
-        corepack pnpm audit --audit-level=moderate
         corepack pnpm install --frozen-lockfile --ignore-scripts
+
+    # After the install, so a newly published advisory fails this step alone and
+    # the adapter checks, build and tests after it still run.
+    - name: Audit MCP adapter dependencies
+      if: ${{ !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
+      working-directory: tools/mcp
+      run: |
+        set -euo pipefail
+        corepack pnpm audit --audit-level=moderate
 
     - name: Retain MCP dependency lock
       if: always()
