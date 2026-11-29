@@ -22,9 +22,10 @@ permissions:
   contents: read
 
 # Reusable workflows inherit the caller's name, so include the platform.
-# Only superseded pull request builds may cancel an in-progress build.
+# Only superseded pull request builds may cancel an in-progress build. Outside pull requests
+# the group holds the commit, so a build of another commit neither waits for nor replaces it.
 concurrency:
-  group: ${{ github.workflow }}-macos-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-macos-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
