@@ -1,13 +1,11 @@
 # Whole-rig breakdown and ease
 
-Master plan E1, parity plan Q2. The Function Spreadsheet already had Set
-Breakdown Key and Ease Presets for the selected channels. These commands do
-the same for every animated channel of the selected columns, from the Xsheet
-and the Timeline, as one undo step.
+The Function Spreadsheet has Set Breakdown Key and Ease Presets for the selected
+channels. The rig commands do the same for every animated channel of the
+selected columns, from the Xsheet and the Timeline, as one undo step.
 
 Nothing is saved in the scene beyond the keyframes the commands create or
-change, so scenes stay readable by older builds. Nothing changes until a
-command is used.
+change, so scenes stay readable by older builds.
 
 ## Use
 
@@ -65,10 +63,10 @@ position.
 
 ## How it is built
 
-- The math is not duplicated: `KeyframeSetter::insertBreakdown` and
-  `KeyframeSetter::setSegmentEase` (toonzlib, `doubleparamcmd.h`) were moved
-  out of `FunctionSelection::insertBreakdowns` / `setSegmentEase`, which now
-  call them, so the Function Spreadsheet behaves as before.
+- The math is shared with the Function Spreadsheet:
+  `KeyframeSetter::insertBreakdown` and `KeyframeSetter::setSegmentEase`
+  (toonzlib, `doubleparamcmd.h`) are called by both these commands and
+  `FunctionSelection::insertBreakdowns` / `setSegmentEase`.
 - `toonz/rigeasecommand.h` has the single list of presets;
   `toonz/rigeasecommand.cpp` has the target search and the command handlers
   (`MenuItemHandler`s, one per preset). `mainwindow.cpp` defines the actions
@@ -80,13 +78,13 @@ position.
 
 ## Compatibility
 
-- No change to the scene format. The keys are ordinary keyframes.
-- Existing menu bar files saved by the user do not list the new commands (the
-  Customize Menu Bar popup can add them). The default template and the built-in
-  menu bars do.
-- Other rooms' own `menubar_template.xml` files are unchanged.
+- The scene format is the stock one. The keys are ordinary keyframes.
+- Menu bar files saved by the user before these commands existed do not list
+  them (the Customize Menu Bar popup can add them). The default template and the
+  built-in menu bars do. Of the rooms' own `menubar_template.xml` files, only
+  the Default room's lists them.
 
-## Not done
+## Limits
 
 - Only the current frame is used for the breakdown. There is no "breakdown on
   every selected row" and no viewer or toolbar button; a command bar can take
@@ -95,5 +93,3 @@ position.
   published channels of Master Controllers are not edited; only the stage
   object channels above are.
 - The Include Child Objects state is per session.
-- The labels of the new commands are not in the `.ts` files yet (translations
-  are plan item D5).

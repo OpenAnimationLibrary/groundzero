@@ -18,3 +18,12 @@ updates:
     groups:
       style-toolchain:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /tools/mcp
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      mcp-adapter:
+        patterns: ["*"]

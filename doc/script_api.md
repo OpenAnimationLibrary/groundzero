@@ -1,19 +1,20 @@
-# Script API depth
+# Scripting API additions
 
-Master plan item D4. The scripting API (JavaScript in the Script Console and
-"Run Script", Python in the Python Console when the build has `WITH_PYTHON`)
-gets more on images, levels, the xsheet, rendering and the scene that is open
-in the application. This page describes only what D4 added. The earlier API
-(`Image`, `Level`, `Scene`, `StageObject`, `Renderer`, `ImageBuilder`,
-`FilePath`, the vectorizers) works as before.
+GroundZero adds calls to the scripting API: JavaScript in the Script Console and
+"Run Script", and Python in the Python Console when the build has `WITH_PYTHON`.
+The additions cover images, levels, the xsheet, rendering, the scene checker and
+the scene that is open in the application. This page describes only the
+additions. The classes OpenToonz already has (`Image`, `Level`, `Scene`,
+`StageObject`, `Renderer`, `ImageBuilder`, `FilePath` and the vectorizers) keep
+their calls.
 
-Nothing here changes how scenes are saved or rendered, and no new data is
-written to scenes. Scripts that do not use the new calls behave as before.
+The additions do not change how scenes are saved or rendered, and they write no
+data of their own to scenes.
 
 ## Conventions
 
 - Rows, frames and columns of the scene are numbered from 0. The frame ids of
-  levels are the ones of the level (`1`, `"2a"`), as before.
+  levels are the ones of the level (`1`, `"2a"`).
 - A script `Scene` is not the scene open in the application, and its changes
   are not undoable. To work on the open scene, save it and open the file in a
   script (see "The scene open in the application").
@@ -38,7 +39,7 @@ Vector images raise an error: use `Level` or the vectorizers for them.
 | `img.fill(color)` | same | Fills the whole image; returns the image. |
 | `img.clone()` | same | A copy, with its own pixels. |
 | `img.dpi` (read and write) | same | The dpi of Raster and ToonzRaster images; must be > 0 when set. |
-| | `Image.create(w, h, type="Raster")` | A new transparent image (`"Raster"` or `"ToonzRaster"`). JavaScript has `ImageBuilder` for this. |
+| | `Image.create(w, h, type="Raster")` | A transparent image (`"Raster"` or `"ToonzRaster"`). JavaScript has `ImageBuilder` for this. |
 | | `Image()`, `Image(path)`, `img.load(path)`, `img.save(path)`, `img.type`, `img.width`, `img.height` | The Python `Image` class has the same meaning as the JavaScript one. |
 
 The pixel values are the ones of the raster: `getPixel` and `setPixel` do not
@@ -63,7 +64,7 @@ print(img.getPixel(10, 20))      # #ffff0000
 
 ## Level
 
-A level also has these, new in D4 (JavaScript and Python):
+A level has these calls (JavaScript and Python):
 
 | Call | |
 |---|---|
@@ -71,7 +72,7 @@ A level also has these, new in D4 (JavaScript and Python):
 | `level.removeFrame(fid)` | Removes the frame if the level has it (nothing happens if not); returns the level. The cells of the scenes that use the frame are not changed. |
 | `level.appendFrame(image)` | Adds the image after the last frame (frame number = last + 1, or 1 for an empty level); returns the new frame id as a string, as `getFrameIds()` gives them. |
 
-These existed in JavaScript and are now also in Python: `getFrame(fid)`,
+In JavaScript and Python, a level also has `getFrame(fid)`,
 `getFrameByIndex(index)` and `setFrame(fid, image)`. `getFrame` returns the
 image of the level itself, not a copy: after changing its pixels, call
 `setFrame(fid, image)` so that the level is marked as modified (and saved by
@@ -99,12 +100,9 @@ level.removeFrame(fid);
 | `scene.getColumns()` | An array (list in Python) of objects (dicts) with `index`, `id` (`Col1`...), `name`, `type` (`Level`, `Sound`, `SoundText`, `Zerary`, `Palette`, `Mesh` or `Empty`), `firstRow` and `lastRow` (the first and last cell; -1 and -1 if the column has no cells). |
 | `scene.renderFrame(frame)` | Renders the row `frame` with the output settings of the scene (camera, resolution, shrink...) and returns an `Image` (Raster, with the dpi of the camera). The frame must be in 0 to `frameCount - 1`. |
 
-`renderFrame` renders the scene as the `Renderer` class does. To choose columns or several frames in JavaScript, keep using
-`new Renderer()`: its `columns` and `frames` arrays and its `renderFrame()` and
-`renderScene()` methods work as before.
-
-D4 fixed the render completion of `Renderer`: its port did not override
-`onRenderFinished(bool)`, so a render could wait forever.
+`renderFrame` renders the scene as the `Renderer` class does. To choose columns
+or several frames in JavaScript, use `new Renderer()`: its `columns` and
+`frames` arrays and its `renderFrame()` and `renderScene()` methods.
 
 ```js
 var scene = new Scene('shots/sh010.tnz');
@@ -122,12 +120,11 @@ scene.renderFrame(0).save('/tmp/sh010_0001.png')
 
 ## Scene check and palettes
 
-Added with the scene checker (plan item T6, see `doc/scene_checker.md`), in
-JavaScript and Python:
+Calls of the scene checker (see `scene_checker.md`), in JavaScript and Python:
 
 | JavaScript | Python | |
 |---|---|---|
-| `scene.check()`, `scene.check({unusedStyles: true})` | `scene.check()`, `scene.check(unusedStyles=True)` | The issues of the scene, errors first: an array (list) of objects (dicts) with `severity` (`error`, `warning` or `info`), `kind` (`missingDrawing`, `missingFile`, `unsavedLevel`, `emptyColumn`, `unusedLevel`, `unusedStyle`, `duplicateStyle`, `levelDpi`, `frameRate` or `resolution`), `title` (the group of the Scene Check panel, such as `Missing Drawings`), `text`, `column`, `row` and `rowCount` (from 0; -1, -1 and 0 when the issue is not about cells), `level` and `subXsheet` (names, `""` for none) and `styleId` (-1 for none). `unusedStyles` also looks for unused styles, which loads every drawing. |
+| `scene.check()`, `scene.check({unusedStyles: true})` | `scene.check()`, `scene.check(unusedStyles=True)` | The issues of the scene, errors first: an array (list) of objects (dicts) with `severity` (`error`, `warning` or `info`), `kind` (`missingDrawing`, `missingFile`, `unsavedLevel`, `emptyColumn`, `unusedLevel`, `unusedStyle`, `duplicateStyle`, `levelDpi`, `frameRate` or `resolution`), `title` (the group of the Scene Check panel, such as `Missing Drawings`), `text`, `column`, `row` and `rowCount` (from 0; -1, -1 and 0 when the issue is not about cells), `level` and `subXsheet` (names, `""` for none) and `styleId` (-1 for none). `unusedStyles` also looks for unused styles, which loads every drawing. The older-build compatibility inventory of the Scene Check panel is not run. |
 | `level.palette` | same | The level's palette, read only: an object (dict) with `name` and `styles`, the styles of its pages in page order, each with `id`, `name`, `color` (`"#AARRGGBB"`, the main color), `page` (from 0) and `used` (a drawing of the level uses it; this loads the drawings). `null` (`None`) for a level without a palette. It is a copy: changing it changes nothing. |
 
 ```js
@@ -156,7 +153,7 @@ command line and not in the tests.
 
 | Call | |
 |---|---|
-| `currentSceneInfo()` | An object (dict) with `name`, `path` (absolute), `untitled`, `dirty`, `frameCount`, `columnCount`, `currentFrame` and `currentColumn`. Empty if there is no scene. It was already in Python; D4 added it to JavaScript. |
+| `currentSceneInfo()` | An object (dict) with `name`, `path` (absolute), `untitled`, `dirty`, `frameCount`, `columnCount`, `currentFrame` and `currentColumn`. Empty if there is no scene. |
 | `setCurrentFrame(frame)` | Makes the frame (row, from 0) current in the application. |
 | `setCurrentColumn(column)` | Makes the column (from 0) current. It must exist in the current xsheet. |
 
@@ -174,12 +171,11 @@ if (!info.untitled && !info.dirty) {
 
 ## Compatibility
 
-- New API only: no existing call changes behavior. The one fix is the render
-  completion of `Renderer` mentioned above.
-- `Image.dpi` was read only in JavaScript and is now writable.
-- Python: all of it needs `WITH_PYTHON`, as before. No dependency was added to
-  the default build.
-- Scenes and levels saved by scripts are the ones of the existing API.
+- The additions are new calls; the calls OpenToonz already has behave as in
+  stock OpenToonz.
+- Python needs `WITH_PYTHON`.
+- Scenes and levels saved by scripts are written by the same code as with the
+  stock API.
 
 ## Limitations
 
@@ -196,6 +192,7 @@ if (!info.untitled && !info.dirty) {
   application while they run.
 - Python `Image` has no `ImageBuilder`: use `Image.create`, `fill`, `setPixel`
   and `Level` frames.
-- Fx, node, Plastic and toolbar-script bindings are not part of D4.
+- There are no bindings for fxs, schematic nodes, Plastic skeletons or toolbar
+  scripts.
 - The tests that need rendering or the UI are not in `scriptengine_test`:
   they cover pixels, frames and columns, and the out-of-range errors.

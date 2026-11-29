@@ -1,14 +1,22 @@
 # Particle caches and OT artwork
 
-The Particle Cache FX brings recorded particle motion into the FX Schematic.
-Connect OT drawings or animated artwork to its `Artwork` inputs, then composite
-the result with ordinary effects. The companion bake command records OT's
-Particles and Tiled Particles effects into a reusable cache package.
+The Particle Cache FX (in the Render group of Add FX) brings recorded particle
+motion into the FX Schematic. Connect OT drawings or animated artwork to its
+`Artwork` inputs, then composite the result with ordinary effects. The
+companion bake command records OT's Particles and Tiled Particles effects into
+a reusable cache package.
 
-This integrates the complete Partio core library, including its readers,
-writers, attribute data model and spatial-query implementation. Partio does not
-simulate fluids, smoke, cloth or particles, and it does not render artwork.
-Native simulation and sprite rendering remain OT functionality.
+The feature is built on the complete Partio core library, including its
+readers, writers, attribute data model and spatial-query implementation. Partio
+does not simulate fluids, smoke, cloth or particles, and it does not render
+artwork. Native simulation and sprite rendering are OT functionality.
+
+The Particle Cache FX has no entry in the English label table
+(`stuff/config/current.txt`), so FX Settings show its controls by their
+parameter ids (`cacheFps`, `sceneFps`, `useBakedAppearance`,
+`useManifestMapping` and so on). This guide uses those ids where a control has
+no label. The options inside the controls ("Hold Samples", "Artwork Scale" and
+the like) have their own names.
 
 ## Import motion and draw the particles
 
@@ -16,19 +24,20 @@ For falling leaves prepared in another application:
 
 1. Export the motion in a Partio-supported format. Include a stable particle ID,
    position and, where available, size, rotation, velocity and age.
-2. Choose **File > Particle Caches > Import Particle Cache**. Select a cache file
-   or the `cache.otpc` manifest of an OT cache package. A numbered cache file can
-   identify its sibling sequence.
-3. Inspect the attribute list and use **Attribute Mapping** to match the source
-   names. Position is required. Optional attributes have defaults. Set units
+2. Choose **File > Particle Caches > Import Particle Cache...**. Select a cache
+   file or the `cache.otpc` manifest of an OT cache package. A numbered cache
+   file can identify its sibling sequence.
+3. Inspect the attribute list and use the **Attribute Mapping** tab of the import
+   dialog to match the source names. Position is required. Optional attributes have defaults. Set units
    and axes so the imported motion fits the drawing plane.
 4. Connect leaf drawings or an animated leaf level to `Artwork1`, `Artwork2`,
-   and further inputs of the new Particle Cache FX. Artwork is rendered through
+   and further inputs of the Particle Cache FX. Artwork is rendered through
    OT's existing FX inputs, including raster, Toonz Raster and vector sources.
-5. Set the cache and scene frame rates in FX Settings. `Cache FPS` equal to zero
-   uses the package's rate; a bare sequence starts with the library adapter's
-   default metadata. The import command initializes `Scene FPS` from the scene.
-   If the scene rate changes later, update this control explicitly.
+5. Set the cache and scene frame rates in FX Settings (`cacheFps` and
+   `sceneFps`). A `cacheFps` of zero uses the package's rate; a bare sequence
+   starts with the library adapter's default metadata. The import command
+   initializes `sceneFps` from the scene. If the scene rate changes afterwards,
+   update this control explicitly.
 6. Choose cache artwork indices, stable-ID random assignment, or the other
    available assignment modes. Choose a fixed drawing, the cached drawing frame,
    cycling by particle age, or cycling by scene frame.
@@ -40,16 +49,18 @@ duration follows the sequence's metadata frame rate; a static file uses ordinary
 zerary-FX exposure behavior. Timing controls can hold, loop, reverse or retime
 playback. Edit the column exposure when extending a loop or changing duration.
 
-The inspector can reopen or relink a selected cache, inspect attributes and
-change mappings with undo. Its mapping is saved on the FX and does not modify
-the input file. To enter attribute names directly in FX Settings, turn off
-**Use Manifest Mapping**. In that mode the inspector displays the active mapping
+The inspector (**File > Particle Caches > Particle Cache Inspector...**) can
+reopen or relink a selected cache, inspect attributes and change mappings with
+undo. Its mapping is saved on the FX and does not modify the input file. To
+enter attribute names directly in FX Settings, turn off `useManifestMapping`
+(on the Mapping page). In that mode the inspector displays the active mapping
 read-only and can relink the cache without changing animated mapping controls.
-Turn Use Manifest Mapping back on to edit mappings in the inspector.
+Turn `useManifestMapping` back on to edit mappings in the inspector.
 
 Stable IDs identify particles across frames. Particle row order is not an
-identity. Hold Samples is the default; Interpolate Stable IDs requires valid
-identities and handles births/deaths explicitly. Missing files and missing
+identity. The `interpolation` control offers **Hold Samples** (the default) and
+**Interpolate Stable IDs**, which requires valid identities and handles
+births/deaths explicitly. Missing files and missing
 attributes are different errors. Missing-frame behavior is selectable, so an
 intentional gap can hold or become transparent without hiding a corrupt file.
 
@@ -58,7 +69,7 @@ intentional gap can hold or become transparent without hiding a corrupt file.
 1. Build the effect with OT's **Particles** or **Tiled Particles** generator and
    connect artwork and control images as usual.
 2. Select that generator in the FX Schematic and choose **File > Particle Caches
-   > Bake Particle Effect**.
+   > Bake Particle Effect...**.
 3. Set the first and last frames, choose 8-bit or 16-bit artwork precision, and
    choose a new destination folder. Existing folders are never overwritten.
 4. Choose the capture area. **Camera framing** is the default: it captures the
@@ -133,17 +144,18 @@ can skip expired births and consume a different random sequence; comparing with
 sequential live playback avoids that legacy history difference. Upstream native
 particle controls are evaluated in private state as part of the capture too.
 
-To reuse the motion with different drawings, turn off **Use Baked Appearance**,
-connect replacement artwork and choose the appropriate size and artwork modes.
-For native scale values, **Artwork Scale** interprets the size as an artwork
-multiplier. This is a new appearance built from the recorded particle data;
-native prepared fragments and recorded trails are used only in baked-appearance
-mode. Generic trail and motion-blur controls apply to the replacement-artwork
+To reuse the motion with different drawings, turn off `useBakedAppearance`
+(Cache page), connect replacement artwork and choose the appropriate size and
+artwork modes. For native scale values, setting `sizeMode` to **Artwork Scale**
+interprets the size as an artwork multiplier. The appearance is built from the
+recorded particle data; native prepared fragments and recorded trails are used
+only in baked-appearance mode. Generic trail and motion-blur controls apply to the replacement-artwork
 path.
 
 ## Interchange and formats
 
-Select a Particle Cache FX and choose **Export Particle Cache** to export its
+Select a Particle Cache FX and choose **File > Particle Caches > Export Particle
+Cache...** to export its
 original particle data into a new directory. This does not bake downstream FX,
 timing controls or the entire OT scene into another application's renderer.
 Collect the OT project to share artwork and native effects.
@@ -197,13 +209,12 @@ per capture and draw count to one million. Oversized, malformed or unsupported
 inputs report errors. The shared particle-frame and sprite caches have bounded
 memory and reload changed files.
 
-## Implementation and validation
+## For developers
 
-CI also generates a portable example project with external motion and native
-Standard/Tiled Particles scenes, editable PNG artwork, cache packages and
-previews. See the [example guide](particlecache-examples/README.md) for the
-artifact and opening instructions. Generation checks exact native playback and
-save/reopen behavior after relocating the complete project.
+A portable example project with external motion and native Standard/Tiled
+Particles scenes, editable PNG artwork, cache packages and previews is built by
+the Linux Build workflow. See the [example guide](particlecache-examples/README.md)
+for the artifact and opening instructions.
 
 - `toonz/cmake/Partio.cmake` pins and builds the complete upstream core, with
   zlib required. Separate Partio applications and Python bindings are not needed
@@ -218,14 +229,6 @@ save/reopen behavior after relocating the complete project.
   renderer's request calculations to obtain the native generator's affine and
   viewport, including column-depth blur margins. Scene-resource discovery tracks
   cache assets separately from levels.
-
-CI regression targets cover core I/O, generic rendering, native capture/playback
-and project resources. Required checks include image comparisons for native
-effects; reordered IDs and births/deaths; tiled and out-of-order rendering;
-precision and alpha handling; format-direction and attribute-loss checks;
-failed/cancelled exports; save/reload and project relocation; and existing-scene
-compatibility. These are validation requirements, not a claim that all checks
-have passed. Consult the PR's current CI results and application-testing notes.
 
 Upstream: [Partio](https://github.com/wdas/partio),
 [license](https://github.com/wdas/partio/blob/main/LICENSE).

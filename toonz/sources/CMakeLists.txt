@@ -126,7 +126,7 @@ if(ENABLE_CRASH_REPORTER_TEST)
 endif()
 
 # Qt 5 is the supported default. Qt 6 only configures for now (the sources do
-# not build with it yet, see .github/workflows/workflow_linux_qt6.yml).
+# not build with it yet, see the qt6 job of .github/workflows/nightly.yml).
 set(OT_QT_MAJOR_VERSION 5 CACHE STRING "Qt major version to build against: 5, or 6 (experimental)")
 set_property(CACHE OT_QT_MAJOR_VERSION PROPERTY STRINGS 5 6)
 if(NOT OT_QT_MAJOR_VERSION STREQUAL "5" AND NOT OT_QT_MAJOR_VERSION STREQUAL "6")

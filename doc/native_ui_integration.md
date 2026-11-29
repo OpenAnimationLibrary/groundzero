@@ -3,20 +3,31 @@
 The `BUILD_UI_PORT_TESTS` build includes a bounded `--test-native-ui` mode in the
 actual application executable. It uses normal native startup, the command
 registry, room factories, Preferences controls and scene selection handlers.
-Builds and execution belong in CI, as required by the repository instructions.
+The Linux, macOS and Windows CI builds run it.
 
 `ci-scripts/run_native_ui_test.py` creates and removes the fixture. Its arguments
 are the built executable, the built `stuff` tree and `--output` followed by the
 CI result filename. Linux wraps this runner in `xvfb-run -a` and selects the
-`xcb` Qt platform; Windows supplies the build's executable and Qt runtime paths.
+`xcb` Qt platform; macOS selects the `cocoa` platform and passes
+`--macos-crash-debugger`; Windows supplies the build's executable and Qt runtime paths.
+
+CI passes `--require-function-workflow --require-offline-gl-workflow
+--require-vector-workflows --require-combined-workflows`, which make the Function
+Editor, offline OpenGL and converter, vector, and combined timing/export
+checkpoints mandatory. `--isolated-timing-lifecycle` runs the combined timing
+fixture alone (the macOS job runs it after the full suite), and the separate
+`--artist-benchmark` mode measures drawing, native rendering and resource-save
+workloads instead of running the checks below.
 
 The runner must create a fresh temporary directory using the platform temporary
 directory API, copy a clean installed `stuff` tree into its `portablestuff`
 subdirectory, and write `.groundzero-native-ui-test` containing exactly
 `groundzero-native-ui-test` followed by a newline. Run the application with that
 temporary directory as its working directory and `--test-native-ui` as its only
-argument. Apply a process timeout of 180 seconds and delete the temporary tree
-after the application exits. The runner aligns the child's temporary-directory
+argument. Apply a process timeout and delete the temporary tree after the
+application exits. The timeout is 180 seconds by default, 240 seconds with
+`--require-offline-gl-workflow`, 900 seconds with `--require-vector-workflows`
+(which CI passes) and 120 seconds for `--isolated-timing-lifecycle`. The runner aligns the child's temporary-directory
 variables with the created fixture's parent so Python and Qt use the same root
 on Windows. Linux requires a virtual display with working
 software OpenGL; this is an application test rather than an offscreen QWidget

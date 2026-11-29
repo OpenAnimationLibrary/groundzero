@@ -4,7 +4,7 @@
 // doc/compat_regression.md). It runs a deterministic workload and writes
 // everything it reads, saves and renders to an output folder, so that the
 // outputs of the edition build and of a newer build can be compared file by
-// file (the Compat job of .github/workflows/tests_linux.yml):
+// file (the compat job of .github/workflows/nightly.yml):
 //   - every .pli file of the repository (thirdparty excluded) is loaded with
 //     the level reader, saved again with the level writer into pli/<key>.pli,
 //     dumped as text into pli/<key>.txt (frames, strokes with their control

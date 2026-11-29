@@ -70,7 +70,7 @@ the command mutates the document. It preserves existing fill colors through an
 explicit source-to-destination stroke map. The command commits that candidate
 and its palette together.
 
-No new file-format field or stroke type is used. Converted drawings remain
+No file-format field or stroke type of its own is used. Converted drawings remain
 ordinary PLI strokes, groups, styles and filled regions that older applications
 can read. Drawings that do not invoke conversion retain their original data.
 
@@ -78,23 +78,3 @@ The contour follows normal offsets. Very rapid width changes and offsets that
 fold on tight curves can differ from the brush renderer's envelope. The native
 render regression checks the supported fixtures within a boundary-pixel
 tolerance; it does not claim an exact tessellation match for all curves.
-
-## Verification
-
-`contour_outline_test`, registered by `BUILD_CONTOUR_TESTS`, checks the existing
-analytic area, fitted bounds, cap/join, determinism and control-point contracts.
-It also exercises the real native image conversion: independent closed-loop
-cycles, retained hollow center and pre-existing fill, original centerline
-identity/geometry, alpha style isolation, stacking groups and safe refusal of
-animated styles.
-
-The `BUILD_UI_PORT_TESTS` application fixture invokes the registered command
-through `contourworkflowintegrationtest.cpp`. It renders native vectors with
-OpenGL before conversion, after conversion, after Undo and after Redo. It checks
-lower/upper intersecting strokes, an unaffected group, nested group ancestors,
-existing fill, scalar alpha and the ring hole. Broad image comparison allows
-only the declared contour-boundary tolerance; interior sample pixels use a
-separate two-channel-value tolerance.
-
-Build and test execution belongs to CI under `CLAUDE.md`; these new checks have
-been prepared but not run locally.

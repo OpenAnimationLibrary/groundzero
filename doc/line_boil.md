@@ -1,17 +1,14 @@
 # Line Boil
 
-Master plan B2 and parity plan D6, "animated pencil texture".
-
-A Texture style draws its texture along the lines of vector drawings, but the
-texture stayed in the same place on every frame. Hand-drawn pencil lines
-change from one drawing to the next; Harmony animates the pencil texture for
-that.
+Line Boil animates the pencil texture of vector lines. A Texture style draws
+its texture along the lines of vector drawings; hand-drawn pencil lines change
+from one drawing to the next, and the texture can change with them.
 
 Two settings of the Texture style, in the Style Editor's settings page:
 
 - **Line Boil** (0 to 1, 0 by default): how far the texture moves on each
   frame, as a fraction of the texture's size, along and across the lines. At
-  0 the texture stays put, as before.
+  0 the texture stays put.
 - **Boil Hold** (1 to 24 frames, 1 by default): how many frames the texture
   keeps its place, for lines animated on twos or threes.
 

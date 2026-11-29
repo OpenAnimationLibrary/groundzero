@@ -1,24 +1,24 @@
 # Compact scene files
 
-Master plan C3, parity plan P1. An optional way to save the scene file
-(`.tnz`) compressed. Nothing changes unless the preference is turned on.
+An optional way to save the scene file (`.tnz`) compressed. It is off unless the
+preference is turned on.
 
 ## Use
 
-**Preferences > Saving > Compress Scene Files** (off by default). When it is
+**Preferences > Saving > Compress Scene Files (smaller, loads faster; older
+versions can't open them)** (off by default). When it is
 on, every scene save (Save Scene, Save All, autosave, Save Scene As, Save a
 Copy, sub-xsheet export) writes the scene compressed. Turning it off writes
-plain XML again from the next save. OpenToonz opens both kinds, so a project
+plain XML again from the next save. GroundZero opens both kinds, so a project
 can mix them. The preference only affects the scene file; levels, palettes and
-the `.bak` backup copy are saved as before (the backup is a plain copy of
-the previous file, whatever its kind).
+the `.bak` backup copy are saved the same way either way (the backup is a plain
+copy of the previous file, whatever its kind).
 
 ## File format
 
-No new format is invented. The compression already existed in `TOStream`
-(`common/tstream/tstream.cpp`, used for compressed `.tpl` palettes) and is
-LZ4, which tnzbase already links; the master plan said zstd, but a second
-library for the same job was not worth it.
+The compression is the one `TOStream` already has
+(`common/tstream/tstream.cpp`, used for compressed `.tpl` palettes). It is LZ4,
+which tnzbase links.
 
 ```
 offset  size  content
@@ -37,18 +37,18 @@ other endianness are read too.
 
 ## Safety
 
-- The save is as before: the scene is written to `<name>.tnz.tmp` and then
-  replaces the scene. `TOStream` writes a compressed file only when it is
-  destroyed and cannot report a failure then, so after the write
-  `ToonzScene` checks that the temporary file starts with `TABc` and
-  otherwise deletes it and throws, leaving the previous scene untouched.
-- The reader was hardened for this use: a truncated header or payload, a
+- The scene is written to `<name>.tnz.tmp` and then replaces the scene file.
+  `TOStream` writes a compressed file only when it is destroyed and cannot
+  report a failure then, so after the write `ToonzScene` checks that the
+  temporary file starts with `TABc` and otherwise deletes it and throws,
+  leaving the previous scene untouched.
+- The reader rejects as corrupted files a truncated header or payload, a
   declared size that LZ4 could not reach, and a declared size smaller than the
-  data are rejected as corrupted files (the last one used to loop forever).
+  data.
 
 ## Lazy level loading
 
-Nothing to do here. `TXshSimpleLevel::load` only reads the frame list of a
+Compression does not change level loading. `TXshSimpleLevel::load` only reads the frame list of a
 level (`TLevelReader::loadInfo`) and registers empty frames; images are read
 on demand through the image cache when a frame is first drawn or rendered.
 Loading a scene is therefore dominated by parsing the XML and by the level
@@ -57,9 +57,13 @@ on slow storage.
 
 ## Compatibility
 
-A compressed scene cannot be opened by a build without this option, and
-neither by tools that read the XML directly. Plain scenes are unchanged,
-byte for byte. The preference is stored in the user profile only.
+The preference is GroundZero's; the file format is not. The scene reader of
+OpenToonz 1.8 (`TIStream`) already decompresses a file that starts with `TABc`,
+so the code path to read a compressed scene exists in stock OpenToonz too. That
+has not been tested with stock OpenToonz builds, and tools that read the XML
+directly cannot read a compressed scene, so save plain scenes to exchange them.
+Plain scenes are the usual XML. The preference is stored in the user profile
+only.
 
 ## Test
 

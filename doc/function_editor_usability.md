@@ -1,6 +1,6 @@
 # Function Editor workflow tools
 
-The channel browser now has a search field and a short row of controls. Search
+The channel browser has a search field and a short row of controls. Search
 matches objects, channel names and expression references. It filters the browser
 only: active graph curves, spreadsheet columns and selected keys stay visible.
 Clearing search restores the previous browser expansion.
@@ -43,7 +43,7 @@ by numeric value edits or imported presets. Bake them explicitly when numeric
 conversion is intended. Native and SeExpr formulas remain editable in the
 existing expression controls.
 
-**Interpolation** exposes the existing native interpolation modes and selected
+**Interpolation** exposes the native interpolation modes and selected
 handle link, unlink and reset operations. **Tools** contains:
 
 - **Channel Sets:** save currently active curves by name and restore their
@@ -73,20 +73,23 @@ handle link, unlink and reset operations. **Tools** contains:
   approximation; recapture after zooming to extend its range or increase detail.
   Restore retains the exact original keys and formulas, independently of the
   sampled display.
-- **Motion Presets:** browse saved numeric curves, inspect a thumbnail, mark
+- **Motion Presets...:** browse saved numeric curves, inspect a thumbnail, mark
   favorites, search by name, and preview duration/amplitude/value-offset adaptation before
   replacing the current channel. Existing preset files are never overwritten.
   **Import existing curve** accepts native `.curve` files and `.fcurve` presets.
   Native `.curve` files do not store their measure, so import explains that it
   uses the current channel's measure. Import adds a numeric preset to your
   library without changing the channel; Preview and Apply remain separate.
+  This is a different feature from the **Windows > Motion Presets** panel,
+  which applies saved animation to columns and pegbars (see
+  `animate_motion_presets.md`).
 - **Dependencies:** inspect actual resolved native/SeExpr bindings, formula
   errors and dependent channels. Double-click a channel to show it.
 
 Frame dragging can snap to a chosen whole-frame increment or nearby unselected
 keys or the scene's frame markers (including their configured offset). Alt
 bypasses those extra snaps during ordinary moves; native mouse dragging remains
-whole-frame. Alt retains the existing stretch shortcut for contiguous selections
+whole-frame. Alt keeps the stretch shortcut for contiguous selections
 of three or more keys. Use Shift+Alt for a constrained move with snapping bypassed.
 Use Edit Keys for precise fractional timing. Shift-drag constrains an axis.
 Left/Right nudge selected keys by the configured frame increment; Shift uses ten

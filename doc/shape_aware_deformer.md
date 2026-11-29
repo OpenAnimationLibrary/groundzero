@@ -1,15 +1,12 @@
 # Shape Aware Deformer
 
-Master plan C5, parity plan R11 and the "Shape-Aware deformer (H24)" row. A
-deformer in which pins, bones and a cage act together, each moving the art
-around it with smooth weights that follow the layout of all the handles.
-Harmony's Shape-Aware algorithm is proprietary and is not copied; this is a
-behavioural equivalent built on a published method, and it will not match
-Harmony's results.
+A deformer in which pins, bones and a cage act together, each moving the art
+around it with smooth weights that follow the layout of all the handles. It is
+built on a published method (bounded biharmonic weights), simplified, and it
+will not match the results of other products' Shape-Aware deformers.
 
-It is a new FX (Distort > Shape Aware Deformer) on a new `TDeformer`
-(`TShapeAwareDeformer`, `include/toonz/tshapeawaredeformer.h`). Nothing else
-changes.
+It is the FX Distort > Shape Aware Deformer, on a `TDeformer`
+(`TShapeAwareDeformer`, `include/toonz/tshapeawaredeformer.h`).
 
 ## Use
 
@@ -19,12 +16,13 @@ Put the FX on a column, connect the Source, then turn on handles:
   *Pin n* (where it is moved to), and optionally *Pin n Angle* and *Pin n
   Scale* about the rest position. A pin that is on but not moved holds the art
   still around it.
-- **Bones** (2): *Bone n On*, rest head and tail, and head and tail where
-  they are moved to. A bone carries the art near its rest segment as the rest
-  segment is carried onto the moved one (it turns about the head). *Stretch
-  Bones* also scales the art by the ratio of the lengths.
-- **Cage** (4 corners): *Cage On*, the rest corners and the moved corners.
-  The corners form a closed polygon whose edges move with the corners.
+- **Bones** (2): *Bone n On*, *Rest Bone Head n* and *Rest Bone Tail n*, and
+  *Bone Head n* and *Bone Tail n* where they are moved to. A bone carries the
+  art near its rest segment as the rest segment is carried onto the moved one
+  (it turns about the head). *Stretch Bones* also scales the art by the ratio
+  of the lengths.
+- **Cage** (4 corners): *Cage On*, *Rest Cage n* and *Cage n*. The corners form
+  a closed polygon whose edges move with the corners.
 - **Resolution** (16 to 128, 48 by default): cells along the longest side of
   the weight grid. **Margin**: how far the grid reaches beyond the handles (it
   always reaches at least a quarter of their extent).
@@ -33,7 +31,11 @@ With no handle on, or every handle on its rest geometry, the Source passes
 through unchanged. The viewer shows a gadget for every handle, the rest ones
 under the moved ones.
 
-## Algorithm
+**Deform Strokes** (in the Vector Art section at the top of the page) deforms
+the strokes of a Toonz Vector Source live instead of the rendered raster; see
+[Deformers and Vector Drawings](deformer_bake.md).
+
+## How it works
 
 The deformation is a linear blend of per-handle transforms,
 
@@ -82,9 +84,11 @@ the render affine (`deform = A D A^-1`), as for the Bone Deformer.
 
 ## Limits
 
-- Raster warp only: the rendered Source is resampled, vector strokes are not
-  deformed (Level > Adjust > Bake Deformers into Vector Level bakes the
-  deformation into the strokes once, see `doc/deformer_bake.md`).
+- Without Deform Strokes the rendered Source is resampled and vector strokes
+  are not deformed. Deform Strokes deforms the strokes live where
+  [Deformers and Vector Drawings](deformer_bake.md) says it applies, and
+  Level > Adjust > Bake Deformers into Vector Level bakes the deformation into
+  the strokes once.
 - The handle counts of the FX are fixed (4 pins, 2 bones, 4 cage corners).
   The class takes up to 64 handles and any number of cage corners (3 or more
   make a polygon; fewer count as pins).
@@ -101,39 +105,31 @@ the render affine (`deform = A D A^-1`), as for the Bone Deformer.
 - A pin moved far, relative to the size of its influence, folds the art
   around it: keep the move small against the Margin, or add pins.
 - Cost: one solve is about (handles) x (cells)^2 x (iterations) operations,
-  expected to be a fraction of a second for a dozen handles at Resolution 48
-  and seconds at 128 (not measured), paid when the rest geometry or the settings
-  change. Rendering costs a few
-  Newton steps per pixel, each linear in the number of handles.
+  paid when the rest geometry or the settings change. Higher Resolution costs
+  more. Rendering costs a few Newton steps per pixel, each linear in the number
+  of handles.
 - In the Deformer Stack FX a Shape-Aware layer has fewer handles (2 pins, 1
-  bone and a cage of 4 corners; see below).
+  bone and a cage of 4 corners; see "Deformer stack").
 
 ## Deformer stack
 
 `TShapeAwareDeformer` is a plain `TDeformer`, so it can be added as a layer
 of a `TDeformerStack` in code (`stack.addLayer(std::make_shared<...>(...),
-weightMap)`), and the unit test does this. A layer of the Deformer Stack FX
-can be of the Shape-Aware type: it has 2 pins, 1 bone and a cage of 4
-corners, with their own Resolution, Margin and Stretch, built by the same
-code as this FX (`deformerfx::ShapeAwareParams` in `stdfx/deformerparams.h`,
-which keeps the cache of the weights). See `doc/deformer_stack.md`.
+weightMap)`). A layer of the Deformer Stack FX can be of the Shape-Aware type:
+it has 2 pins, 1 bone and a cage of 4 corners, with their own Resolution,
+Margin and Stretch, built by the same code as this FX
+(`deformerfx::ShapeAwareParams` in `stdfx/deformerparams.h`, which keeps the
+cache of the weights). See [Deformer Stack FX](deformer_stack.md).
 
 ## Compatibility
 
-- A new FX (`shapeAwareDeformerFx`) and a new class in toonzlib. No existing
-  FX, class, file format or default changes.
-- Nothing is saved unless the FX is used. A scene that uses it stores the FX's
-  parameters like any other FX; older builds cannot open scenes that use it
-  (the FX is unknown to them). Scenes that do not use it save and render
-  exactly as before.
+A scene that uses the FX stores its parameters like any other FX; builds
+without the FX cannot open scenes that use it (the FX is unknown to them).
+Scenes that do not use it are not affected.
 
-## Tests
+## For developers
 
-`toonzlib/tests/deformer_test.cpp` (`testShapeAware`): the weights are
-non-negative, at most 1 and sum to 1 over and beyond the grid; the far plane
-is held by the anchor; handles dominate their own place; the weights depend on
-the rest geometry only and can be shared; the identity leaves points and a
-raster unchanged; a moved pin moves near points more than far ones, leaves
-the plane beyond the grid still, and `undeform` inverts `deform`; bone and cage
-translations and a bone turn; the placement; the bounds; and use as a stack
+Tests are in `toonzlib/tests/deformer_test.cpp` (`testShapeAware`): weight
+bounds and normalisation, the anchor, sharing of weights, identity, `undeform`
+inverting `deform`, bone and cage motion, placement, bounds and use as a stack
 layer.

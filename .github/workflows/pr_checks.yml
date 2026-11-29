@@ -11,19 +11,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Extended runtime matrices remain available through nightly/manual workflows.
-  # Keep all platform application and installed-package assertions in this run.
+  # A pull request runs the baseline of each platform: the build, the native UI lifecycle,
+  # packaging, the installed-package smoke, the static checks and the CI script tests. The
+  # extended steps (full native integration, neural host, artist workloads, SeExpr native
+  # integration, Cadmium) and the MCP acceptance suite run in nightly.yml and on manual runs.
   linux:
     name: Linux Build
     uses: ./.github/workflows/workflow_linux.yml # zizmor: ignore[self-repository]
+    with:
+      baseline_only: true
 
   macos:
     name: macOS Build
     uses: ./.github/workflows/workflow_macos.yml # zizmor: ignore[self-repository]
+    with:
+      baseline_only: true
 
   windows:
     name: Windows Build
     uses: ./.github/workflows/workflow_windows.yml # zizmor: ignore[self-repository]
+    with:
+      baseline_only: true
 
   required:
     name: Required checks
