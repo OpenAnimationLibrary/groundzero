@@ -17,6 +17,7 @@ from threading import Thread
 from typing import Any, BinaryIO, ClassVar
 
 import mcp_processes
+from mcp_platform_areas import skip_declared_refusal
 from mcp_shared_guard import SharedGuard
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
@@ -430,7 +431,12 @@ class Worker:
             self._check_declared(tool, response)
             if "result" in response:
                 check_revision_effect(tool, params, response["result"])
+        skip_declared_refusal(response, self._unavailable_areas)
         return response
+
+    def _unavailable_areas(self) -> list[str]:
+        """The areas this worker's build declares it lacks, from automation.capabilities."""
+        return _request(self, "automation.capabilities", {}).get("unavailable_areas", [])
 
     def send(self, method: str, params: dict[str, Any]) -> str:
         """Write one request without waiting for its answer; returns its identifier.
