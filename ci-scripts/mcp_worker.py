@@ -276,6 +276,13 @@ def joined_fx_catalog(
     return {**page, "effects": effects, "next_offset": None}
 
 
+def _await_exit(pids: list[int], seconds: float) -> None:
+    """Wait for processes to end: Windows cannot remove a folder a process still has open."""
+    deadline = time.monotonic() + seconds
+    while any(mcp_processes.alive(pid) for pid in pids) and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
 class Worker:
     """Own one native process and retain its stderr for CI failure diagnosis.
 
@@ -522,7 +529,9 @@ class Worker:
                 try:
                     tools = _described(probe)
                 finally:
+                    under = probe.descendants() if os.name == "nt" else []
                     probe.close()
+                    _await_exit(under, 10)
             Worker.declarations[self.executable] = {tool["name"]: tool for tool in tools}
         return Worker.declarations[self.executable]
 
