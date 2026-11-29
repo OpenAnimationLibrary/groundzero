@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from mcp_access import allow_writing, deny_writing
 from mcp_case import acceptance_case
 
 if TYPE_CHECKING:
@@ -92,13 +92,13 @@ def project_create_publishes_nothing_on_failure(case: NativeAcceptance) -> None:
     """A parent folder that refuses writes ends the creation before anything appears."""
     locked = case.workspace / "locked"
     locked.mkdir()
-    os.chmod(locked, 0o555)
+    deny_writing(locked)
     try:
         error = case.failure(
             "project.create", case.write_params(None, {"directory": str(locked / "Show")})
         )
     finally:
-        os.chmod(locked, 0o755)
+        allow_writing(locked)
     case.assertIs(error["details"].get("published"), False, error)
     case.assertEqual(list(locked.iterdir()), [])
 
