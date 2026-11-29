@@ -97,7 +97,7 @@ flags=(-arch arm64 -fPIC -w -Wno-implicit-function-declaration -Wno-int-conversi
 
 cd thirdparty/tiff-4.0.3
 CFLAGS="${flags[*]}" CXXFLAGS="${flags[*]}" ./configure --disable-lzma \
-  --build=aarch64-apple-darwin
+  --build=arm-apple-darwin
 make -j "$(sysctl -n hw.ncpu)"
 
 cd ../superlu/SuperLU_4.1
