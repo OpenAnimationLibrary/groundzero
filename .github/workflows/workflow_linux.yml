@@ -258,8 +258,8 @@ jobs:
     - name: Qualify native MCP worker milestones
       id: mcp_native
       if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
-      # Provisional until the sharded step has been measured on this runner.
-      timeout-minutes: 30
+      # Measured: the sharded cases ran in 22 minutes on this runner.
+      timeout-minutes: 45
       env:
         QT_QPA_PLATFORM: xcb
         LIBGL_ALWAYS_SOFTWARE: '1'
