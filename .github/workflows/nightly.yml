@@ -721,10 +721,10 @@ jobs:
           - {label: Linux interpreter, runner: ubuntu-22.04, backend: interpreter}
           - {label: Linux interpreter PyQt6, runner: ubuntu-22.04, backend: interpreter, qt_api: pyqt6}
           - {label: Windows interpreter, runner: windows-2025, backend: interpreter}
-          - {label: macOS interpreter, runner: macos-15-intel, backend: interpreter}
+          - {label: macOS interpreter, runner: macos-15, backend: interpreter}
           - {label: Linux LLVM 14, runner: ubuntu-22.04, backend: llvm14}
           - {label: Windows LLVM 14, runner: windows-2025, backend: llvm14}
-          - {label: macOS LLVM 14, runner: macos-15-intel, backend: llvm14}
+          - {label: macOS LLVM 14, runner: macos-15, backend: llvm14}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
