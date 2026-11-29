@@ -200,9 +200,8 @@ int FxDag::getFxTypeCount(TFx *fx) {
 //-------------------------------------------------------------------
 
 void FxDag::getFxs(std::vector<TFx *> &fxs) const {
-  std::set<TFx *> fxSet;
-  getInternalFxs()->getFxs(fxSet);
-  fxs.insert(fxs.end(), fxSet.begin(), fxSet.end());
+  const std::vector<TFx*> ordered = getInternalFxs()->orderedFxs();
+  fxs.insert(fxs.end(), ordered.begin(), ordered.end());
 }
 
 //-------------------------------------------------------------------

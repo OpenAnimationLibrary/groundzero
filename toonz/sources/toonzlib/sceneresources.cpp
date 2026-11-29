@@ -520,8 +520,14 @@ void gatherXsheetResources(TXsheet *xsheet, std::set<TXsheet *> &sheets,
   for (int column = 0; column < xsheet->getColumnCount(); ++column)
     if (TXshColumn *item = xsheet->getColumn(column))
       gatherFxResources(item->getFx(), effects, resources);
-  std::set<TXshLevel *> levels;
-  xsheet->getUsedLevels(levels);
+  // The effects are listed, and so their cache packages named, in the order
+  // of the sheets: by level name, not by address.
+  std::set<TXshLevel*> usedLevels;
+  xsheet->getUsedLevels(usedLevels);
+  std::vector<TXshLevel*> levels(usedLevels.begin(), usedLevels.end());
+  std::sort(levels.begin(), levels.end(), [](TXshLevel* a, TXshLevel* b) {
+    return a->getName() < b->getName();
+  });
   for (TXshLevel *level : levels)
     if (TXshChildLevel *child = level->getChildLevel())
       gatherXsheetResources(child->getXsheet(), sheets, effects, resources);

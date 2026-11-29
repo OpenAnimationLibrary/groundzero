@@ -110,6 +110,12 @@ QStringList fxIdsOfSet(const QString &text, const QString &tag) {
   return found;
 }
 
+QStringList fxIds(const std::vector<TFx*>& fxs) {
+  QStringList found;
+  for (TFx* fx : fxs) found << QString::fromStdWString(fx->getFxId());
+  return found;
+}
+
 QString idName(const QString &prefix, int number) {
   return QString("%1%2").arg(prefix).arg(number, 2, 10, QLatin1Char('0'));
 }
@@ -220,6 +226,20 @@ void effectSetsAreWrittenInAFixedOrder(const QString &dir) {
           "<terminal> is not written by column index, then effect id: " +
               terminal.join(' ').toStdString());
   std::cout << "  effect sets: written by column index, then effect id"
+            << std::endl;
+
+  // The lists that feed results and file names use the same order.
+  std::vector<TFx*> listed;
+  dag->getFxs(listed);
+  require(sameList(fxIds(listed), expectedInternal),
+          "FxDag::getFxs is not ordered by effect id");
+  require(
+      sameList(fxIds(dag->getInternalFxs()->orderedFxs()), expectedInternal),
+      "orderedFxs is not ordered by effect id");
+  require(
+      sameList(fxIds(dag->getTerminalFxs()->orderedFxs()), expectedTerminal),
+      "orderedFxs is not ordered by column index, then effect id");
+  std::cout << "  effect lists: ordered by column index, then effect id"
             << std::endl;
 }
 
