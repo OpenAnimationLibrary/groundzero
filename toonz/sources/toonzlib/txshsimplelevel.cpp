@@ -558,7 +558,7 @@ int TXshSimpleLevel::guessIndex(const TFrameId& fid) const {
 
   auto ft = m_frames.lower_bound(fid);
   if (ft == m_frames.end()) {
-    const TFrameId& maxFid = *m_frames.rbegin();
+    const TFrameId maxFid = *m_frames.rbegin();
     assert(fid > maxFid);
 
     // fid not in the table, but greater than the last one.
