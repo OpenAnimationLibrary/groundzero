@@ -46,6 +46,11 @@ QString programIn(const QString& name) {
 
 std::string shown(const QString& text) { return text.toStdString(); }
 
+// A path as the controller writes it into a command line on this platform
+QString native(const QString& path) {
+  return QString::fromStdWString(TFilePath(path.toStdString()).getWideString());
+}
+
 std::string shown(const QStringList& list) {
   return "[" + list.join(" | ").toStdString() + "]";
 }
@@ -109,11 +114,11 @@ void checkRenderBuiltByTheController() {
   QString line      = task->getCommandLine();
   const auto result = requireAccepted(line);
   requireProgram(result, true, line);
-  requireArguments(
-      result,
-      {cScene, "-o", cOutput, "-range", "1", "24", "-step", "1", "-shrink", "1",
-       "-multimedia", "0", "-nthreads", "all", "-maxtilesize", "none"},
-      line);
+  requireArguments(result,
+                   {native(cScene), "-o", native(cOutput), "-range", "1", "24",
+                    "-step", "1", "-shrink", "1", "-multimedia", "0",
+                    "-nthreads", "all", "-maxtilesize", "none"},
+                   line);
   requireArguments(result, task->getCommandLineArgumentsList(), line);
 
   // A single thread, a tile size and the submitting machine
@@ -140,7 +145,7 @@ void checkCleanupBuiltByTheController() {
   QString line      = task->getCommandLine();
   const auto result = requireAccepted(line);
   requireProgram(result, false, line);
-  require(result.arguments.first() == cScene &&
+  require(result.arguments.first() == native(cScene) &&
               result.arguments.contains("-overwriteAll") &&
               result.arguments.contains("-onlyvisible"),
           "cleanup arguments are " + shown(result.arguments));
@@ -149,7 +154,7 @@ void checkCleanupBuiltByTheController() {
   auto plain         = cleanupTask(Overwrite_Off, false);
   line               = plain->getCommandLine();
   const auto minimal = requireAccepted(line);
-  requireArguments(minimal, {cScene}, line);
+  requireArguments(minimal, {native(cScene)}, line);
   std::cout << "  a cleanup built by TFarmTask is accepted with its own "
                "arguments"
             << std::endl;
