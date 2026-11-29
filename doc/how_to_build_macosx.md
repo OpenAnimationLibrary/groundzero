@@ -37,16 +37,17 @@ Check the site for the current installation command.
 
 In a Terminal window, execute the following statement:
 ```sh
-brew install bison flex pkg-config cmake glew lz4 libjpeg libpng lzo boost libusb libmypaint jpeg-turbo opencv@4 qt@5 ninja ccache ffmpeg
+brew install bison pkg-config cmake glew lz4 libjpeg libpng lzo boost libusb libmypaint jpeg-turbo opencv@4 qt@5 ninja ccache ffmpeg
 ```
 
 `ninja` and `ccache` speed up the build and are optional; CI installs `ffmpeg` for the FFmpeg
 export tests (`BUILD_FFMPEG_TESTS`). Git LFS is not needed on macOS.
 
-The system Bison on macOS is version 2.3, which is too old. Put the Homebrew copies of Bison
-and Flex first on `PATH` in the shell where you run CMake:
+The system Bison on macOS is version 2.3, which is too old. Put the Homebrew copy of Bison
+first on `PATH` in the shell where you run CMake. Flex is the system one: the SeExpr parser
+generator requires Flex 2.6.4, which macOS ships, and Homebrew's Flex is newer.
 ```sh
-export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+export PATH="$(brew --prefix bison)/bin:$PATH"
 ```
 
 CMake needs Python 3.10 or later for SeExpr. CI passes `-DPython3_EXECUTABLE=<path to

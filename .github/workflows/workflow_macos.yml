@@ -113,8 +113,10 @@ jobs:
 
       - name: Select SeExpr parser tools
         run: |
+          # Bison comes from Homebrew (macOS ships 2.3). Flex is the system one: the parser
+          # generator requires Flex 2.6.4, which macOS ships, and Homebrew's is newer.
           brew --prefix bison | sed 's|$|/bin|' >> "$GITHUB_PATH"
-          brew --prefix flex | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          /usr/bin/flex --version | grep -q '2\.6\.4'
 
       - name: Set up cache
         run: |

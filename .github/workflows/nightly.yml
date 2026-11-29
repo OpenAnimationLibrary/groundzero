@@ -779,10 +779,11 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
+          # Bison comes from Homebrew (macOS ships 2.3). Flex is the system one: the parser
+          # generator requires Flex 2.6.4, which macOS ships, and Homebrew's is newer.
           brew list --versions bison >/dev/null || brew install bison
-          brew list --versions flex >/dev/null || brew install flex
           brew --prefix bison | sed 's|$|/bin|' >> "$GITHUB_PATH"
-          brew --prefix flex | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          /usr/bin/flex --version | grep -q '2\.6\.4'
       - name: Install Windows parser tools
         if: runner.os == 'Windows'
         shell: pwsh
