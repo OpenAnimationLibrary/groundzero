@@ -496,6 +496,21 @@ void checkLevelLimit(Context& context, const QString& root,
       "4097 levels are a scene_limit");
 }
 
+// A parser message's first line names the worker's private copy; behind a
+// long path the cause must still fit the bound.
+void checkNativeParserMessage() {
+  const QString cause = "unable to create a persistent 'STD_noSuchEffectFx'";
+  const QString copy  = "/" + QString("private-host-copy/").repeated(20);
+  const QString message =
+      nativeParserMessage("File: " + copy + "scene.tnz:1\n" + cause);
+  require(message == cause,
+          "The parser message kept the private path or lost its cause");
+  require(nativeParserMessage("File: " + copy + "scene.tnz:1").isEmpty(),
+          "A message that only names the file kept the private path");
+  require(nativeParserMessage(QString(300, 'x')).size() == 256,
+          "A parser message is not bounded");
+}
+
 }  // namespace
 
 void runAutomationSceneHostTests(Context& context) {
@@ -503,6 +518,7 @@ void runAutomationSceneHostTests(Context& context) {
   const QString root = context.resolvePath(
       "scene-host-test-" + QUuid::createUuid().toString(QUuid::WithoutBraces),
       true);
+  checkNativeParserMessage();
   checkPins(root);
   checkUnreadablePin(root);
   checkContentPins(root);

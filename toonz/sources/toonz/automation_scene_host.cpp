@@ -259,10 +259,11 @@ std::shared_ptr<TProject> loadProject(const HostLoadRequest& request) {
   try {
     project->load(TFilePath(request.projectFile.toStdWString()));
   } catch (const TException& error) {
-    throw Error("invalid_project", "The native project parser rejected it.",
-                {{"cause", "rejected"},
-                 {"native_message",
-                  QString::fromStdWString(error.getMessage()).left(256)}});
+    throw Error(
+        "invalid_project", "The native project parser rejected it.",
+        {{"cause", "rejected"},
+         {"native_message",
+          nativeParserMessage(QString::fromStdWString(error.getMessage()))}});
   } catch (...) {
     throw Error("invalid_project", "The native project parser rejected it.",
                 {{"cause", "rejected"}});
@@ -316,15 +317,16 @@ std::unique_ptr<ToonzScene> parseScene(ReadOnlyScene& source) {
   try {
     scene->loadTnzFile(TFilePath(source.sceneCopy.toStdWString()));
   } catch (const TException& error) {
-    throw Error("invalid_scene", "The native scene parser rejected the file.",
-                {{"cause", "rejected"},
-                 {"native_message",
-                  QString::fromStdWString(error.getMessage()).left(256)}});
-  } catch (const std::exception& error) {
     throw Error(
         "invalid_scene", "The native scene parser rejected the file.",
         {{"cause", "rejected"},
-         {"native_message", QString::fromUtf8(error.what()).left(256)}});
+         {"native_message",
+          nativeParserMessage(QString::fromStdWString(error.getMessage()))}});
+  } catch (const std::exception& error) {
+    throw Error("invalid_scene", "The native scene parser rejected the file.",
+                {{"cause", "rejected"},
+                 {"native_message",
+                  nativeParserMessage(QString::fromUtf8(error.what()))}});
   } catch (...) {
     throw Error("invalid_scene", "The native scene parser rejected the file.",
                 {{"cause", "rejected"}});
@@ -916,6 +918,15 @@ QJsonArray projectFolders(TProject& project) {
 }
 
 }  // namespace
+
+QString nativeParserMessage(const QString& message) {
+  QString text = message;
+  if (text.startsWith("File: ")) {
+    const int end = text.indexOf('\n');
+    text          = end < 0 ? QString() : text.mid(end + 1);
+  }
+  return text.left(256);
+}
 
 // A scene saved by a newer build may hold content this one would read as
 // something else, and a stamp that is no version says nothing about the
