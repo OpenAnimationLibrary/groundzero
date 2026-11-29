@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from mcp_readonly_fixture import VECTOR_DRAWING, Fixture
+from mcp_worker import SYSTEM_FOLDER
 
 SCHEMA = "schema"
 EITHER = "either"
@@ -223,7 +224,7 @@ def _projects(_f: Fixture) -> list[Call]:
     return [
         Call("roots", {}),
         Call("two levels", {"depth": 2, "limit": 1}),
-        Call("outside every root", {"folder": "/etc"}, "path_denied"),
+        Call("outside every root", {"folder": str(SYSTEM_FOLDER)}, "path_denied"),
         Call("stale listing", {"expected_listing_revision": "listing:stale"}, "revision_conflict"),
     ]
 
@@ -233,7 +234,7 @@ def _recovery(f: Fixture) -> list[Call]:
     missing = {"recovery_directory": str(f.case.inputs / "absent")}
     return [
         Call("folder without copies", listed),
-        Call("outside every root", {"recovery_directory": "/etc"}, "path_denied"),
+        Call("outside every root", {"recovery_directory": str(SYSTEM_FOLDER)}, "path_denied"),
         Call("missing folder", missing, "not_found"),
         Call("absent copy", {**listed, "copy": "20260101_000000_x"}, "not_found"),
         Call("not a recovery folder name", {**listed, "copy": "x"}, "invalid_params"),
@@ -246,7 +247,7 @@ def _media_cache(f: Fixture) -> list[Call]:
     return [
         Call("folder without generations", listed),
         Call("with a target", {**listed, "target_bytes": 0, "limit": 1}),
-        Call("outside every root", {"cache_directory": "/etc"}, "path_denied"),
+        Call("outside every root", {"cache_directory": str(SYSTEM_FOLDER)}, "path_denied"),
         Call("missing folder", {"cache_directory": str(f.case.inputs / "absent")}, "not_found"),
         Call("negative target", {**listed, "target_bytes": -1}, SCHEMA),
     ]
@@ -280,7 +281,7 @@ def _intake_preflight(f: Fixture) -> list[Call]:
     inputs = str(f.case.inputs)
     source = {"source_directory": inputs, "file_names": ["quadrants.png"]}
     absent = {"source_directory": inputs, "sequence_prefix": "absent", "sequence_extension": "png"}
-    outside = {"source_directory": "/etc", "file_names": ["hosts"]}
+    outside = {"source_directory": str(SYSTEM_FOLDER), "file_names": ["hosts"]}
     return [
         Call("one file", _doc(f, **source, name="Arm")),
         Call("no sequence member", _doc(f, **absent), "not_found"),
@@ -706,7 +707,7 @@ def _package(f: Fixture) -> list[Call]:
         Call("copy under an input root", {"path": str(f.input_package)}),
         Call("in an output root", {"path": "saved", "root": "renders"}),
         Call("root not granted", {"path": "saved", "root": "archive"}, "root_unavailable"),
-        Call("outside every root", {"path": "/etc"}, "path_denied"),
+        Call("outside every root", {"path": str(SYSTEM_FOLDER)}, "path_denied"),
     ]
 
 
@@ -719,7 +720,11 @@ def _save_preflight(f: Fixture) -> list[Call]:
         Call("without content", _pinned(f, f.bare, directory=planned)),
         Call("output root", _pinned(f, directory="planned", root="renders")),
         Call("stale", _stale(f, directory=planned), "stale_revision"),
-        Call("outside every root", _pinned(f, directory="/etc/planned"), "path_denied"),
+        Call(
+            "outside every root",
+            _pinned(f, directory=str(SYSTEM_FOLDER / "planned")),
+            "path_denied",
+        ),
         Call("root not granted", _pinned(f, directory="x", root="archive"), "root_unavailable"),
         Call(
             "reserved name",

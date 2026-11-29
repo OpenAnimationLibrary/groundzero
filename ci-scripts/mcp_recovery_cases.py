@@ -35,6 +35,7 @@ from mcp_import_cases import plan
 from mcp_import_job_cases import adopt, imported
 from mcp_scene_access_cases import kept_base_package, open_scene
 from mcp_studio_palette_cases import call, refuse, tree_digest
+from mcp_worker import SYSTEM_FOLDER
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -204,7 +205,13 @@ def recovery_list_pages_and_marks_the_session(case: NativeAcceptance) -> None:
     levels = _list(case, root, copy=PARTIAL, level_limit=1)["levels"]
     case.assertEqual((levels["total"], len(levels["rows"]), levels["next_offset"]), (2, 1, 1))
     case.assertEqual(levels["rows"][0]["kind"], "uncopied")
-    refuse(case, case.worker, "recovery.list", {"recovery_directory": "/etc"}, "path_denied")
+    refuse(
+        case,
+        case.worker,
+        "recovery.list",
+        {"recovery_directory": str(SYSTEM_FOLDER)},
+        "path_denied",
+    )
     absent = {"recovery_directory": str(root), "copy": "20250101_000000_Absent"}
     refuse(case, case.worker, "recovery.list", absent, "not_found")
     stray = {"recovery_directory": str(root), "copy": "notes"}
@@ -396,4 +403,10 @@ def media_cache_preview_target_gate_and_foreign_entries(case: NativeAcceptance) 
     case.assertEqual(_preview(case, root)["gate"], "held")
     _lock(root / ".manage.lock", _dead_pid())
     case.assertEqual(_preview(case, root)["gate"], "stale")
-    refuse(case, case.worker, "media_cache.preview", {"cache_directory": "/etc"}, "path_denied")
+    refuse(
+        case,
+        case.worker,
+        "media_cache.preview",
+        {"cache_directory": str(SYSTEM_FOLDER)},
+        "path_denied",
+    )

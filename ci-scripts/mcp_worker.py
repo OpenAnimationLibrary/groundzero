@@ -23,6 +23,12 @@ MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 SDK_CLIENT = "native-client.mjs"
 DESCRIBE_BATCH = 16
 FULL_GRANTS = "inspect,draft,file,job"
+# A folder of the system that holds a `hosts` file: outside every root a worker is given.
+SYSTEM_FOLDER = (
+    Path(os.environ["SystemRoot"]) / "System32" / "drivers" / "etc"
+    if os.name == "nt"
+    else Path("/etc")
+)
 FULL_AUTHORITY = ("--grants", FULL_GRANTS, "--domains", "all")
 KEEPS_REVISION = {"none", "reads", "opens_read_only"}
 FIXTURE_FOLDER = "mcp-fixtures"

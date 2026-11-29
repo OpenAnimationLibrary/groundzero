@@ -287,6 +287,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python ci-scripts/run_unittests.py -s ci-scripts/tests -p test_mcp_processes.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python ci-scripts/run_unittests.py -s ci-scripts/tests -p test_mcp_file_matrix.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py `
             --report mcp-media-staging-contracts.txt
           exit $LASTEXITCODE

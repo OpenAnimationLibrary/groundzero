@@ -15,7 +15,7 @@ import mcp_processes
 from mcp_audio_model import tone, wav_file
 from mcp_case import acceptance_case
 from mcp_studio_palette_cases import call, refuse, tree_digest
-from mcp_worker import Worker, joined_capabilities
+from mcp_worker import SYSTEM_FOLDER, Worker, joined_capabilities
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -738,7 +738,7 @@ def _oversized(case: NativeAcceptance) -> None:
 
 def _paths(case: NativeAcceptance) -> None:
     _refused_open(case, case.inputs / "absent.tnz", "not_found")
-    _refused_open(case, "/etc/hosts", "path_denied")
+    _refused_open(case, str(SYSTEM_FOLDER / "hosts"), "path_denied")
     _refused_open(case, str(case.inputs / "corpus" / ".." / "large.tnz"), "invalid_path")
     link = case.inputs / "link.tnz"
     link.symlink_to(case.inputs / "corpus" / "Solo" / "shot_b.tnz")

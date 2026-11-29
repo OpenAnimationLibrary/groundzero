@@ -117,6 +117,7 @@ jobs:
           set -euo pipefail
           python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_harness_reporting.py -v
           python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_mcp_processes.py -v
+          python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_mcp_file_matrix.py -v
           python3 ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py \
             --report mcp-media-staging-contracts.txt
 
