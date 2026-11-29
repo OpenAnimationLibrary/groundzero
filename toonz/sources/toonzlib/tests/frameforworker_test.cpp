@@ -6,6 +6,8 @@
 // an edit that overlaps the copying itself. The raster image the GUI thread
 // copies with TXshSimpleLevel::getFullsampledFrameCopy before it hands it to a
 // worker is a copy that later painting on the editor's raster does not reach.
+// The frame table the icon worker reads while the editor renumbers, inserts and
+// erases frames is never seen half built.
 
 #include "toonz/imagemanager.h"
 #include "toonz/toonzscene.h"
@@ -392,6 +394,97 @@ void testRasterCopyHoldsWhileTheEditorPaints(int levelType) {
   require(checksum(f.live) != expected, "setup: the editor did not paint");
 }
 
+constexpr int kTableDrawings = 100;
+constexpr int kTableSteps    = 600;
+constexpr int kLowBase       = 11;
+constexpr int kHighBase      = 201;
+constexpr int kExtraNumber   = 1000;
+
+std::vector<TFrameId> numbering(int base) {
+  std::vector<TFrameId> fids;
+  for (int index = 0; index < kTableDrawings; ++index)
+    fids.push_back(TFrameId(base + index));
+  return fids;
+}
+
+// What a reader of the frame table finds wrong with it, or nothing. The editor
+// holds the drawings numbered from kLowBase or from kHighBase and, for part of
+// each step, one more at kExtraNumber, so a table of any other size, or of two
+// numberings, is one that a reader saw while it was being changed.
+std::string inspectFrameTable(const TXshSimpleLevel* level) {
+  const std::vector<TFrameId> fids = level->getFids();
+  const int count                  = int(fids.size());
+  if (count != kTableDrawings && count != kTableDrawings + 1)
+    return "the worker read a table of " + std::to_string(count) + " frames";
+  const int first = fids[0].getNumber();
+  if (first != kLowBase && first != kHighBase)
+    return "the worker read a table that starts at " + std::to_string(first);
+  for (int index = 0; index < kTableDrawings; ++index)
+    if (fids[index].getNumber() != first + index)
+      return "the worker read a table that is not one numbering";
+  if (count > kTableDrawings &&
+      fids[kTableDrawings].getNumber() != kExtraNumber)
+    return "the worker read a table with a stray frame";
+
+  const int counted = level->getFrameCount();
+  if (counted != kTableDrawings && counted != kTableDrawings + 1)
+    return "the worker counted " + std::to_string(counted) + " frames";
+  const int last = level->index2fid(kTableDrawings - 1).getNumber();
+  if (last != kLowBase + kTableDrawings - 1 &&
+      last != kHighBase + kTableDrawings - 1)
+    return "the worker read a last drawing of " + std::to_string(last);
+  const TFrameId extra(kExtraNumber);
+  if (level->guessIndex(extra) < kTableDrawings)
+    return "the worker guessed an index inside the table";
+  const int status = level->getFrameStatus(extra);
+  if (status != TXshSimpleLevel::Normal && status != TXshSimpleLevel::Scanned)
+    return "the worker read a frame status that was never set";
+  return level->getImageId(extra).empty() ? "the worker got no image id" : "";
+}
+
+// The editor renumbers the level between two numberings, adds a drawing, marks
+// it and erases it again, on this thread, while a worker thread reads the
+// table.
+void testFrameTableUnderEdit() {
+  ToonzScene scene;
+  TProjectManager::instance()->initializeScene(&scene);
+  TXshLevel* created = scene.createNewLevel(PLI_XSHLEVEL, L"Table");
+  require(created && created->getSimpleLevel(), "setup: no vector level");
+  TXshSimpleLevel* level = created->getSimpleLevel();
+
+  const std::vector<TFrameId> low  = numbering(kLowBase);
+  const std::vector<TFrameId> high = numbering(kHighBase);
+  for (const TFrameId& fid : low) level->setFrame(fid, new TVectorImage);
+
+  std::atomic<bool> editing{true}, failed{false};
+  std::atomic<int> readings{0};
+  std::string failure;
+  std::thread worker([&]() {
+    while (editing) {
+      failure = inspectFrameTable(level);
+      if (!failure.empty()) {
+        failed = true;
+        return;
+      }
+      ++readings;
+    }
+  });
+
+  const TFrameId extra(kExtraNumber);
+  while (readings == 0 && !failed) QThread::msleep(1);
+  for (int step = 0; step < kTableSteps && !failed; ++step) {
+    level->renumber(step % 2 == 0 ? high : low);
+    level->setFrame(extra, new TVectorImage);
+    level->setFrameStatus(extra, TXshSimpleLevel::Scanned);
+    level->setFrameStatus(extra, TXshSimpleLevel::Normal);
+    level->eraseFrame(extra);
+  }
+  editing = false;
+  worker.join();
+  require(failure.empty(), failure);
+  require(readings > 0, "the worker did not read the table");
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -412,6 +505,7 @@ int main(int argc, char *argv[]) {
       testRasterCopyIsSeparate(levelType);
       testRasterCopyHoldsWhileTheEditorPaints(levelType);
     }
+    testFrameTableUnderEdit();
   } catch (const TException &e) {
     std::cerr << "frameforworker_test: " << ::to_string(e.getMessage())
               << std::endl;
