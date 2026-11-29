@@ -117,11 +117,15 @@ jobs:
 
     # Every test of ci-scripts/tests, on the Python the MCP scripts target; each failing test is
     # reported as an annotation by run_unittests.py. The pull request and the nightly run both
-    # reach this step through the Linux build.
+    # reach this step through the Linux build. A failure is recorded here and fails the job in
+    # "Fail if the CI script tests failed", so the build and the native checks still run.
     - name: Run the CI script tests
+      id: script_tests
       run: |
+        status=0
         uv run --no-project --python 3.13 python ci-scripts/run_unittests.py \
-          -s ci-scripts/tests -p 'test_*.py' -v
+          -s ci-scripts/tests -p 'test_*.py' -v || status=$?
+        echo "status=$status" >> "$GITHUB_OUTPUT"
 
     - name: Set up cache
       run: mkdir -p /home/runner/.ccache
@@ -1105,6 +1109,12 @@ jobs:
           workflow-actionlint.log
           workflow-zizmor.log
         if-no-files-found: ignore
+
+    - name: Fail if the CI script tests failed
+      if: ${{ always() && steps.script_tests.outputs.status != '' && steps.script_tests.outputs.status != '0' }}
+      run: |
+        echo "::error title=CI script tests::ci-scripts/tests failed; see the annotations of 'Run the CI script tests'"
+        exit 1
 
   InstalledApplication:
     needs: Ubuntu

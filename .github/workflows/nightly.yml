@@ -25,9 +25,11 @@ on:
 permissions:
   contents: read
 
+# One group per commit: a run started for a newer commit does not cancel an older one, whose slow
+# jobs still report. The platform builds queue in their own groups.
 concurrency:
-  group: nightly-${{ github.ref }}
-  cancel-in-progress: true
+  group: nightly-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   linux:
