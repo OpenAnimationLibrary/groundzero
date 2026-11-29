@@ -935,6 +935,9 @@ public:
         replaceApproved(beside, target, kept, expected);
     if (result != ReplaceResult::Replaced) {
       QFile::remove(beside);
+      if (result == ReplaceResult::Unsupported)
+        throw areaUnavailable("io_error", "in_place_replace",
+                              {{"stage", "publish"}, {"path", relative}});
       if (result == ReplaceResult::TargetChanged ||
           result == ReplaceResult::Missing)
         throw Error("revision_conflict",

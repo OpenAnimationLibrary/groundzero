@@ -59,8 +59,7 @@ RootPublication::~RootPublication() = default;
 std::unique_ptr<RootPublication> RootPublication::begin(
     Context&, const QString&, const RootTarget&, const QVector<StagedEntry>&,
     const QJsonObject&, const QString&) {
-  throw Error("root_unavailable",
-              "Output roots are not available on this platform yet.");
+  throw areaUnavailable("root_unavailable", "output_roots");
 }
 
 void RootPublication::copy() {}

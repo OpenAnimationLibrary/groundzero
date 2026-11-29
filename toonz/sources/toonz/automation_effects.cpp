@@ -2085,6 +2085,10 @@ QJsonObject capabilitiesResultSchema() {
        {"isolation",
         QJsonObject{{"type", "string"}, {"const", "private_process"}}},
        {"platform", runtimeFieldSchema("platform")},
+       {"unavailable_areas",
+        arraySchema(
+            enumSchema({"in_place_replace", "output_roots", "resource_store"}),
+            0, 3)},
        {"worker", runtimeFieldSchema("worker")},
        {"read_only_scenes", readOnlyScenesSchema()},
        {"journal",

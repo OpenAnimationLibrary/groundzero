@@ -441,9 +441,13 @@ QString commitPreset(Context& context, const QString& root,
            PublishResult::Published;
   } else if (written) {
     directory.mkpath(".groundzero-recovery");
-    done = replaceApproved(staged, directory.filePath(file.name),
-                           directory.filePath(recovery),
-                           file.revision) == ReplaceResult::Replaced;
+    const ReplaceResult replaced =
+        replaceApproved(staged, directory.filePath(file.name),
+                        directory.filePath(recovery), file.revision);
+    if (replaced == ReplaceResult::Unsupported)
+      throw areaUnavailable("io_error", "in_place_replace",
+                            {{"stage", "publish"}});
+    done = replaced == ReplaceResult::Replaced;
   }
   if (!done)
     refuse("io_error", "The preset file could not be replaced.",

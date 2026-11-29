@@ -710,8 +710,7 @@ QString rootPathProblem(const QString& relative, int creating) {
 #ifdef _WIN32
 
 int openRootDirectory(const QString&, const QString&) {
-  throw Error("root_unavailable",
-              "Output roots are not available on this platform yet.");
+  throw areaUnavailable("root_unavailable", "output_roots");
 }
 
 QString storedPathBelow(const QString& root, const QString& relative) {
