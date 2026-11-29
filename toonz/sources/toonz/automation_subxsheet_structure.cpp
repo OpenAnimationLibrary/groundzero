@@ -362,7 +362,7 @@ struct Collapse final {
   std::vector<int> indices;  // selected columns, ascending
   bool bringPegbars = false;
   std::vector<TStageObjectId> pegbars;  // copied into the child
-  std::set<TFx*> effects;               // internal effects that move
+  std::vector<TFx*> effects;            // internal effects that move
   ExpressionPlan expressions;
   std::vector<StructureBlock> blocks;
   QStringList reasons;  // render_equivalence
@@ -426,13 +426,14 @@ void planEffects(Document& document, Collapse& collapse) {
   for (int index : collapse.indices)
     if (TFx* fx = collapse.parent->getColumn(index)->getFx())
       columns.insert(fx);
-  std::set<TFx*> internal;
-  dag->getInternalFxs()->getFxs(internal);
   std::map<TFx*, int> memo;
-  for (TFx* fx : internal)
-    if (generated(fx, columns, memo)) collapse.effects.insert(fx);
-  std::set<TFx*> moving = collapse.effects;
-  moving.insert(columns.begin(), columns.end());
+  for (TFx* fx : dag->getInternalFxs()->orderedFxs())
+    if (generated(fx, columns, memo)) collapse.effects.push_back(fx);
+  // The blocks, the first of which is the error thrown, follow this order.
+  std::vector<TFx*> moving = collapse.effects;
+  moving.insert(moving.end(), columns.begin(), columns.end());
+  sortFxsInSceneOrder(moving);
+  const std::set<TFx*> movingSet(moving.begin(), moving.end());
   for (TFx* fx : collapse.effects) {
     const QJsonArray rows =
         expressionFxReferenceRows(document, *collapse.parent, fx);
@@ -453,7 +454,7 @@ void planEffects(Document& document, Collapse& collapse) {
                                  {{"fx_id", document.idForFx(fx)}}});
     for (int at = 0; at < fx->getOutputConnectionCount(); ++at) {
       TFx* owner = fx->getOutputConnection(at)->getOwnerFx();
-      if (owner && moving.count(owner)) continue;
+      if (owner && movingSet.count(owner)) continue;
       collapse.blocks.push_back(
           {"external_fx_consumer",
            "has_dependents",
@@ -836,10 +837,12 @@ QJsonObject commitCollapse(Context& context, Document& document,
         QJsonObject{{"from", document.idForObject(sources[at])},
                     {"to", document.idForObject(moved[sources[at]])}});
   }
-  for (auto it = child.effects.constBegin(); it != child.effects.constEnd();
-       ++it)
-    effects.append(QJsonObject{{"from", document.idForFx(it.key())},
-                               {"to", document.idForFx(it.value())}});
+  std::vector<TFx*> originals(child.effects.keyBegin(), child.effects.keyEnd());
+  sortFxsInSceneOrder(originals);
+  for (TFx* original : originals)
+    effects.append(
+        QJsonObject{{"from", document.idForFx(original)},
+                    {"to", document.idForFx(child.effects.value(original))}});
   const int expired = removeSelection(document, collapse);
   const int first   = collapse.indices.front();
   insertColumnAt(collapse.parent, first);
