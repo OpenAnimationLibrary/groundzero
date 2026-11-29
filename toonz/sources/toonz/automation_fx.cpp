@@ -1295,9 +1295,11 @@ void validateNode(TFx* fx, TXsheet* sheet) {
   validateAvailableEffect(fx);
 }
 
-void validateEdges(const std::set<TFx*>& members, FxDag* graph) {
+// `ordered` is in scene order: the first problem found is the error thrown.
+void validateEdges(const std::vector<TFx*>& ordered, FxDag* graph) {
+  const std::set<TFx*> members(ordered.begin(), ordered.end());
   std::set<TFx*> visited, active;
-  for (TFx* root : members) {
+  for (TFx* root : ordered) {
     std::vector<std::pair<TFx*, bool>> pending{{root, false}};
     while (!pending.empty()) {
       const auto entry = pending.back();
@@ -1934,12 +1936,15 @@ bool isAutomationFxTypeAvailable(const QString& type) {
 namespace {
 // I-2: a parameter ring links 2 to 64 effects of one type and version, all
 // in the scene graph; a ring that a hostile file built otherwise is refused.
-void validateLinkRings(const std::set<TFx*>& members) {
+void validateLinkRings(const std::vector<TFx*>& ordered) {
   std::set<TFx*> natives;
-  for (TFx* fx : members)
-    if (!dynamic_cast<TMacroFx*>(fx) && !dynamic_cast<TOutputFx*>(fx))
-      natives.insert(parameterFx(fx));
-  for (TFx* native : natives) {
+  std::vector<TFx*> nativeOrder;
+  for (TFx* fx : ordered) {
+    if (dynamic_cast<TMacroFx*>(fx) || dynamic_cast<TOutputFx*>(fx)) continue;
+    TFx* native = parameterFx(fx);
+    if (natives.insert(native).second) nativeOrder.push_back(native);
+  }
+  for (TFx* native : nativeOrder) {
     TFx* member = native->getLinkedFx();
     int size    = 1;
     for (; member && member != native; member = member->getLinkedFx()) {
@@ -1964,9 +1969,11 @@ void validateAutomationFxGraph(ToonzScene& scene) {
   TXsheet* sheet = scene.getXsheet();
   FxDag* graph   = sheet->getFxDag();
   validateAutomationMacros(scene, members);
-  for (TFx* fx : members) validateNode(fx, sheet);
-  validateLinkRings(members);
-  validateEdges(members, graph);
+  std::vector<TFx*> ordered(members.begin(), members.end());
+  sortFxsInSceneOrder(ordered);
+  for (TFx* fx : ordered) validateNode(fx, sheet);
+  validateLinkRings(ordered);
+  validateEdges(ordered, graph);
 }
 
 QJsonArray fxRecipeOperations() {
