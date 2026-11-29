@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-import ctypes
 import json
 import os
 import shutil
-import signal
 import stat
-import sys
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from mcp_processes import KILL
+from mcp_processes import alive as _alive
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -60,45 +59,10 @@ def _replace_encoder(case: NativeAcceptance, media: Path) -> None:
     shutil.copy2(fixture, encoder)
 
 
-def _windows_alive(pid: int) -> bool:
-    if sys.platform != "win32":
-        raise OSError("Windows process observation requires Windows")
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int32, ctypes.c_uint32]
-    kernel.OpenProcess.restype = ctypes.c_void_p
-    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-    kernel.WaitForSingleObject.restype = ctypes.c_uint32
-    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    kernel.CloseHandle.restype = ctypes.c_int32
-    handle = kernel.OpenProcess(0x100000, False, pid)
-    if not handle:
-        error = ctypes.get_last_error()
-        if error == 87:
-            return False
-        raise OSError(error, f"Cannot inspect the owned encoder process {pid}")
-    try:
-        status = kernel.WaitForSingleObject(handle, 0)
-        if status not in (0, 258):
-            raise OSError(f"Cannot inspect encoder process {pid}: wait result {status}")
-        return status == 258
-    finally:
-        kernel.CloseHandle(handle)
-
-
-def _alive(pid: int) -> bool:
-    if os.name == "nt":
-        return _windows_alive(pid)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 def _cleanup_fixture(pid: int) -> None:
     if _alive(pid):
         try:
-            os.kill(pid, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)
+            os.kill(pid, KILL)
         except ProcessLookupError:
             return
 

@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import os
 import shutil
-import signal
-import subprocess
 import time
 from typing import TYPE_CHECKING, Any
 
+import mcp_processes
 from mcp_case import acceptance_case
-from mcp_failure_cases import _descendants
 from mcp_scene_access_cases import corpus, kept_base_package, open_scene
 from mcp_studio_palette_cases import call
 from mcp_worker import Worker
@@ -239,14 +237,12 @@ def read_only_checks_run_in_the_host(case: NativeAcceptance) -> None:
 
 def _native_worker(case: NativeAcceptance) -> int:
     """The native worker process below the MCP client and adapter."""
-    below = _descendants(case.worker.process.pid)
-    listing = subprocess.run(
-        ["ps", "-A", "-o", "pid=,command="], capture_output=True, text=True, check=True
-    ).stdout
-    for line in listing.splitlines():
-        pid, command = line.strip().split(None, 1)
-        if int(pid) in below and "--automation-worker" in command and "--scene-host" not in command:
-            return int(pid)
+    rows = mcp_processes.table()
+    below = set(mcp_processes.tree(rows, case.worker.process.pid)) - {case.worker.process.pid}
+    for row in rows:
+        native = "--automation-worker" in row.command and "--scene-host" not in row.command
+        if row.pid in below and native:
+            return row.pid
     case.fail("The adapter's native worker was not found")
 
 
@@ -261,7 +257,7 @@ def analysis_job_after_worker_loss(case: NativeAcceptance) -> None:
     job = _submit(case, document, "unused_styles")["job_id"]
     time.sleep(0.2)
     _running(case, job)
-    os.kill(_native_worker(case), signal.SIGKILL)
+    os.kill(_native_worker(case), mcp_processes.KILL)
     deadline = time.monotonic() + 30
     status: dict[str, Any] = {}
     while time.monotonic() < deadline:

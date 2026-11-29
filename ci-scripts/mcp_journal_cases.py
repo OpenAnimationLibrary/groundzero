@@ -6,7 +6,6 @@ import hashlib
 import json
 import shutil
 import statistics
-import subprocess
 import threading
 import time
 import uuid
@@ -14,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import mcp_processes
 from mcp_case import acceptance_case
 from mcp_failure_cases import _fault_worker
 from mcp_file_publish_cases import staging_left
@@ -813,11 +813,11 @@ def synthetic_journal(
 
 
 def resident_bytes(pid: int) -> int:
-    """The resident memory of a process, from ps (KiB on macOS and Linux)."""
-    listing = subprocess.run(
-        ["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, check=True
-    )
-    return int(listing.stdout.strip()) * 1024
+    """The resident memory of a running process, from the process table."""
+    row = mcp_processes.find(pid)
+    if row is None:
+        raise AssertionError(f"process {pid} is not running; its memory cannot be read")
+    return row.resident_bytes
 
 
 def timed_start(case: NativeAcceptance, workspace: Path, name: str) -> tuple[float, int, Worker]:

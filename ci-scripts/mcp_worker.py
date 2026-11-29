@@ -16,6 +16,7 @@ from queue import Empty, Queue
 from threading import Thread
 from typing import Any, BinaryIO, ClassVar
 
+import mcp_processes
 from mcp_shared_guard import SharedGuard
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
@@ -481,19 +482,7 @@ class Worker:
 
     def descendants(self) -> list[int]:
         """The started process and every process under it, parents first."""
-        listing = subprocess.run(
-            ["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=False
-        ).stdout
-        children: dict[int, list[int]] = {}
-        for line in listing.splitlines():
-            fields = line.split()
-            if len(fields) == 2:
-                children.setdefault(int(fields[1]), []).append(int(fields[0]))
-        tree, index = [self.process.pid], 0
-        while index < len(tree):
-            tree.extend(children.get(tree[index], []))
-            index += 1
-        return tree
+        return mcp_processes.tree(mcp_processes.table(), self.process.pid)
 
     def _check_declared(self, tool: dict[str, Any], response: dict[str, Any]) -> None:
         method = tool["name"]
