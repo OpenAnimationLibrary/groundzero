@@ -359,6 +359,19 @@ class MacosBundleContracts(unittest.TestCase):
             bundling.deploy_bundle(self.app, (self.libraries,))
         self.assertEqual(self.main.read_bytes(), original)
 
+    def test_an_image_that_needs_no_rewrite_is_not_signed_again(self) -> None:
+        worker = self.image(self.app / "Contents" / "MacOS" / "neural-style" / "worker")
+        library = self.image(self.libraries / "libsignature.dylib")
+        self.image(self.main, dependencies=(str(library),))
+        bundling.deploy_bundle(self.app, (self.libraries,))
+        signed = {
+            Path(call.args[0][-1]).name
+            for call in self.native.call_args_list
+            if Path(call.args[0][0]).name == "codesign" and "--force" in call.args[0]
+        }
+        self.assertIn(self.main.name, signed)
+        self.assertNotIn(worker.name, signed)
+
     def test_signature_repair_preserves_mode_and_verification_keeps_app_unchanged(
         self,
     ) -> None:

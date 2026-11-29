@@ -362,8 +362,12 @@ class _Bundle:
             return self.dependencies.get(image.uuids)
         return None
 
-    def rewrite(self, owner: Path, links: dict[str, Path]) -> None:
-        """Replace loader references and remove non-bundle, non-system search paths."""
+    def rewrite(self, owner: Path, links: dict[str, Path]) -> bool:
+        """Replace loader references and remove non-bundle, non-system search paths.
+
+        Returns:
+            Whether the image was changed, and so needs a new signature.
+        """
         info = self.inspect(owner)
         arguments = ["/usr/bin/install_name_tool"]
         for reference, target in links.items():
@@ -383,9 +387,11 @@ class _Bundle:
         desired = "@executable_path/../Frameworks"
         if owner == self.main and desired not in info.rpaths:
             arguments.extend(["-add_rpath", desired])
-        if len(arguments) > 1:
-            owner.chmod(owner.stat().st_mode | 0o200)
-            command([*arguments, str(owner)])
+        if len(arguments) == 1:
+            return False
+        owner.chmod(owner.stat().st_mode | 0o200)
+        command([*arguments, str(owner)])
+        return True
 
     def runpath_changes(self, owner: Path, info: Image) -> list[str]:
         """Preserve Apple paths and make every remaining search directory portable."""
@@ -478,9 +484,11 @@ def deploy_bundle(application: Path, library_roots: tuple[Path, ...]) -> int:
             links = _bundle_links(bundle, owner)
             pending.extend(links.values())
             rewrites[owner] = links
+    # An image that needs no rewrite keeps its bytes: a component that records the checksums of
+    # its own files (neural-style) must still match them in the deployed bundle.
     for owner, links in rewrites.items():
-        bundle.rewrite(owner, links)
-        _native_signature(owner, sign=True)
+        if bundle.rewrite(owner, links):
+            _native_signature(owner, sign=True)
     return verify_bundle(bundle.application)
 
 
