@@ -1627,16 +1627,19 @@ if(BUILD_UI_PORT_TESTS)
             "${MCP_FIXTURE_DIRECTORY}")
     endforeach()
     add_dependencies(OpenToonz mcp_ffprobe_fixture)
-    if(NOT WIN32)
-        # A stand-in Rhubarb for the lip-sync analysis tests (contract
-        # w7-audio §5); tests copy it into a private tool directory as
-        # rhubarb.
-        add_executable(mcp_fake_rhubarb tests/mcp_fake_rhubarb.cpp)
-        target_compile_features(mcp_fake_rhubarb PRIVATE cxx_std_17)
+    # A stand-in Rhubarb for the lip-sync analysis tests (contract w7-audio
+    # §5); tests copy it into a private tool directory as rhubarb.
+    add_executable(mcp_fake_rhubarb tests/mcp_fake_rhubarb.cpp)
+    target_compile_features(mcp_fake_rhubarb PRIVATE cxx_std_17)
+    set_target_properties(mcp_fake_rhubarb PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${MCP_FIXTURE_DIRECTORY}")
+    foreach(configuration IN LISTS CMAKE_CONFIGURATION_TYPES)
+        string(TOUPPER "${configuration}" configuration_upper)
         set_target_properties(mcp_fake_rhubarb PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY "${MCP_FIXTURE_DIRECTORY}")
-        add_dependencies(OpenToonz mcp_fake_rhubarb)
-    endif()
+            "RUNTIME_OUTPUT_DIRECTORY_${configuration_upper}"
+            "${MCP_FIXTURE_DIRECTORY}")
+    endforeach()
+    add_dependencies(OpenToonz mcp_fake_rhubarb)
     target_sources(OpenToonz PRIVATE tests/automation_media_process_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_runtime_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_render_profile_test.cpp)

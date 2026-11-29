@@ -497,6 +497,8 @@ def lipsync_rejections_preserve_cells(case: NativeAcceptance) -> None:
 # Linux (no OS sandbox), so the success and failure cases skip themselves otherwise.
 
 FAKE_RHUBARB = "mcp_fake_rhubarb"
+# The program name the worker looks for in a tool directory (executableFile adds .exe on Windows).
+RHUBARB = "rhubarb.exe" if sys.platform == "win32" else "rhubarb"
 EXECUTABLE = 0o755
 READABLE = 0o644
 DEADLINE_MS = 10000
@@ -507,8 +509,8 @@ def _tools(case: NativeAcceptance, name: str = "rhubarb-tools", sphinx: bool = T
     fake = case.program_fixture(FAKE_RHUBARB)
     directory = case.directory / name
     (directory / "res").mkdir(parents=True)
-    shutil.copy2(fake, directory / "rhubarb")
-    (directory / "rhubarb").chmod(EXECUTABLE)
+    shutil.copy2(fake, directory / RHUBARB)
+    (directory / RHUBARB).chmod(EXECUTABLE)
     (directory / "res" / "words").write_bytes(b"words")
     (directory / "res" / "words").chmod(READABLE)
     if sphinx:
