@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 import tempfile
@@ -280,7 +281,9 @@ class FingerprintTest(unittest.TestCase):
         self.assertEqual(lanes.fingerprint(app), ())
         app.write_text("one")
         before = lanes.fingerprint(app)
+        written = app.stat()
         app.write_text("one")
+        os.utime(app, ns=(written.st_atime_ns, written.st_mtime_ns + 1_000_000_000))
         self.assertNotEqual(lanes.fingerprint(app), before)
 
 

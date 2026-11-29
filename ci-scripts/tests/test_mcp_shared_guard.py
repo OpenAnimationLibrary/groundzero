@@ -6,9 +6,11 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_shared_guard as guard
@@ -110,12 +112,20 @@ class GuardTest(unittest.TestCase):
         roots = [(root.kind, root.label) for root in self.guard.roots]
         self.assertEqual(roots, [("shared", "library"), ("output", "deliveries")])
 
-    def test_a_call_that_changes_nothing_hashes_nothing(self) -> None:
-        self.call(READ)
-        hashed = [root.hashed for root in self.guard.roots]
-        for _ in range(3):
+    def test_a_call_that_changes_nothing_hashes_nothing_once_the_files_have_settled(self) -> None:
+        later = time.time_ns() + 10 * guard.SETTLE_NS
+        with mock.patch.object(guard, "_clock_ns", lambda: later):
             self.call(READ)
-        self.assertEqual([root.hashed for root in self.guard.roots], hashed)
+            hashed = [root.hashed for root in self.guard.roots]
+            for _ in range(3):
+                self.call(READ)
+            self.assertEqual([root.hashed for root in self.guard.roots], hashed)
+
+    def test_a_file_younger_than_the_settle_time_is_hashed_again(self) -> None:
+        self.call(READ)
+        hashed = self.guard.roots[0].hashed
+        self.call(READ)
+        self.assertGreater(self.guard.roots[0].hashed, hashed)
 
     def test_an_undeclared_change_fails_naming_the_tool_the_root_and_the_file(self) -> None:
         with self.assertRaisesRegex(guard.SharedFileViolation, "tool.under.test") as raised:
@@ -185,7 +195,7 @@ class GuardTest(unittest.TestCase):
         self.call(READ)
         before = self.guard.roots[0].hashed
         self.call(READ, lambda: self.shared_file.write_text("first"))
-        self.assertEqual(self.guard.roots[0].hashed, before + 1)
+        self.assertGreater(self.guard.roots[0].hashed, before)
 
     def test_a_change_that_restores_size_and_time_is_still_seen(self) -> None:
         self.call(READ)
