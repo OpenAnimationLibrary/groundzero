@@ -372,6 +372,14 @@ class MacosBundleContracts(unittest.TestCase):
         self.assertIn(self.main.name, signed)
         self.assertNotIn(worker.name, signed)
 
+    def test_an_image_another_tool_left_with_a_broken_signature_is_signed(self) -> None:
+        deployed = self.image(self.frameworks / "QtCore")
+        record = _record(deployed)
+        record["signed"] = False
+        _write(deployed, record)
+        bundling.deploy_bundle(self.app, (self.libraries,))
+        self.assertTrue(_record(deployed)["signed"])
+
     def test_signature_repair_preserves_mode_and_verification_keeps_app_unchanged(
         self,
     ) -> None:

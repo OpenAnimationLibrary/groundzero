@@ -187,6 +187,14 @@ def _native_signature(path: Path, *, sign: bool = False) -> None:
             path.chmod(original_mode)
 
 
+def _signed(path: Path) -> bool:
+    try:
+        _native_signature(path)
+    except RuntimeError:
+        return False
+    return True
+
+
 class _Bundle:
     """Resolve one application without consulting ambient dynamic-loader variables."""
 
@@ -484,10 +492,11 @@ def deploy_bundle(application: Path, library_roots: tuple[Path, ...]) -> int:
             links = _bundle_links(bundle, owner)
             pending.extend(links.values())
             rewrites[owner] = links
-    # An image that needs no rewrite keeps its bytes: a component that records the checksums of
-    # its own files (neural-style) must still match them in the deployed bundle.
+    # An image that needs no rewrite and is validly signed keeps its bytes: a component that
+    # records the checksums of its own files (neural-style) must still match them in the deployed
+    # bundle. Qt deployment has already rewritten other images without signing them again.
     for owner, links in rewrites.items():
-        if bundle.rewrite(owner, links):
+        if bundle.rewrite(owner, links) or not _signed(owner):
             _native_signature(owner, sign=True)
     return verify_bundle(bundle.application)
 
