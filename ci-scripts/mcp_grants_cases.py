@@ -219,8 +219,8 @@ def authority_reports_the_launch(case: NativeAcceptance) -> None:
     full = case.success("automation.capabilities", {})["authority"]
     case.assertEqual(full["grants"], ["draft", "file", "inspect", "job"])
     case.assertIn("core", full["domains"])
-    case.assertEqual(full["workspace"], str(case.workspace.resolve()))
-    case.assertEqual(full["input_roots"], [str(case.inputs.resolve())])
+    case.assertEqual(full["workspace"], case.workspace.resolve().as_posix())
+    case.assertEqual(full["input_roots"], [case.inputs.resolve().as_posix()])
     case.assertEqual(full["digest"], _canonical(full))
     worker, _ = _session(case, ("job",))
     narrowed = worker.call("automation.capabilities", {})["result"]["authority"]

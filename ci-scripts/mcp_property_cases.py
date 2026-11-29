@@ -750,7 +750,7 @@ def package_paths_round_trip_through_save_and_open(case: NativeAcceptance) -> No
             target.parent.mkdir(parents=True)
             saved = case.mutate("scene.save_copy", document, directory=str(target))
             reported = saved["package_directory"]
-            case.assertEqual(_composed(reported), _composed(str(target)))
+            case.assertEqual(_composed(reported), _composed(target.as_posix()))
             case.assertTrue(os.path.samefile(reported, target), reported)
             case.assertTrue((target / "scene.tnz").is_file())
             reopened = case.mutate("scene.open", None, path=reported)

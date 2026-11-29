@@ -679,7 +679,7 @@ def recognizer_unavailable_reasons(case: NativeAcceptance) -> None:
     document, level = _voice_scene(case)
     capabilities = case.capabilities()
     case.assertIs(capabilities["lipsync_tools_configured"], True)
-    case.assertEqual(capabilities["authority"]["lipsync_tools"], str(tools))
+    case.assertEqual(capabilities["authority"]["lipsync_tools"], tools.as_posix())
     report = case.success("runtime.inspect", {"probes": ["lipsync"]})["lipsync"]
     case.assertEqual(report["version"], "1.13.0")
     case.assertEqual(report["recognizers"], {"pocketsphinx": True, "phonetic": True})

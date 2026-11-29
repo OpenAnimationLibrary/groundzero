@@ -133,7 +133,7 @@ def svg_export_publishes_verified_files(case: NativeAcceptance) -> None:
     started = case.mutate("conversion.svg_export", document, **params)
     record = _wait(case, started["job_id"])
     case.assertEqual(record["status"], "completed", record)
-    case.assertEqual(record["outputs"]["directory"], str(target))
+    case.assertEqual(record["outputs"]["directory"], target.as_posix())
     written = sorted(path.name for path in target.iterdir())
     case.assertEqual(len(written), 1, written)
     case.assertIn("<svg", (target / written[0]).read_text(encoding="utf-8"))
