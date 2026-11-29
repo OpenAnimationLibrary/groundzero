@@ -291,11 +291,11 @@ void refusals(const Fixture& f) {
 void budgetRefusal(const Fixture& f) {
   QJsonObject params = withBrush(strokeParams(f, 1), "fitting",
                                  QJsonObject{{"pixel_size", 0.05}});
-  QJsonArray far;
+  QJsonArray farSamples;
   for (int i = 0; i < 4; ++i)
-    far.append(QJsonObject{
+    farSamples.append(QJsonObject{
         {"x", i % 2 ? 30000 : -30000}, {"y", 0}, {"t_ms", i}, {"pressure", 1}});
-  params.insert("samples", far);
+  params.insert("samples", farSamples);
   rejects(f, "brush.stroke", params, "resource_limit", "point budget");
 }
 

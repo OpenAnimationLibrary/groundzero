@@ -223,16 +223,16 @@ void saveStaged(const PrivateDirectory& staging,
                          "stage", QString(), false);
 }
 
-bool near(const QJsonObject& reread, const QString& key, double value) {
+bool nearDefault(const QJsonObject& reread, const QString& key, double value) {
   return std::abs(reread.value(key).toDouble(NAN) - value) <= DefaultTolerance;
 }
 
 bool sameDefaults(const QJsonObject& reread, const Defaults& defaults) {
-  return near(reread, "frame_rate", defaults.frameRate) &&
+  return nearDefault(reread, "frame_rate", defaults.frameRate) &&
          reread.value("camera_width_px").toInt() == defaults.widthPx &&
          reread.value("camera_height_px").toInt() == defaults.heightPx &&
-         near(reread, "camera_width_in", defaults.widthIn) &&
-         near(reread, "camera_height_in", defaults.heightIn);
+         nearDefault(reread, "camera_width_in", defaults.widthIn) &&
+         nearDefault(reread, "camera_height_in", defaults.heightIn);
 }
 
 bool sameRules(const QJsonObject& reread, const Rules& rules) {

@@ -35,8 +35,8 @@ void require(bool value, const char* message) {
   if (!value) throw std::runtime_error(message);
 }
 
-void near(double actual, double expected, const char* message,
-          double tolerance = 1e-5) {
+void expectNear(double actual, double expected, const char* message,
+                double tolerance = 1e-5) {
   require(std::isfinite(actual) && std::abs(actual - expected) <= tolerance,
           message);
 }
@@ -250,12 +250,12 @@ void canonicalHookAndPivotPrecision(Context& context) {
           "A rejected precision request allocated a hook");
   const auto set = result(dispatcher, "hook.set",
                           at(document, hookParams(body, 1, precise, 1e-2)));
-  near(set.value("max_input_error_inch").toDouble(), 0, "Error not bounded",
-       1e-2);
+  expectNear(set.value("max_input_error_inch").toDouble(), 0,
+             "Error not bounded", 1e-2);
   const auto key = set.value("keys").toArray()[0].toObject();
-  near(key.value("a").toObject().value("x").toDouble() * Stage::inch,
-       hookA(document, body, 1), "Hook keys are not native canonical values",
-       1e-9);
+  expectNear(key.value("a").toObject().value("x").toDouble() * Stage::inch,
+             hookA(document, body, 1),
+             "Hook keys are not native canonical values", 1e-9);
   const auto revision = document.revision;
   result(dispatcher, "hook.set",
          at(document, hookParams(body, 1,
@@ -281,8 +281,8 @@ void canonicalHookAndPivotPrecision(Context& context) {
   pivot.insert("max_coordinate_error_inch", 1e-4);
   const auto moved =
       result(dispatcher, "object.pivot.set", at(document, pivot));
-  near(moved.value("center").toObject().value("x").toDouble(), 1.23457,
-       "Pivot center is not the native canonical value", 1e-12);
+  expectNear(moved.value("center").toObject().value("x").toDouble(), 1.23457,
+             "Pivot center is not the native canonical value", 1e-12);
   pivot.insert("center", moved.value("center"));
   pivot.insert("max_coordinate_error_inch", 0);
   const auto again = document.revision;
@@ -307,8 +307,10 @@ void rasterHookSpace(Context& context) {
                              ->getHookSet()
                              ->getHook(0)
                              ->getAPos(TFrameId(1));
-  near(native.x, 10, "Raster hooks are not pixels at the level DPI", 1e-9);
-  near(native.y, -6, "Raster hooks are not pixels at the level DPI", 1e-9);
+  expectNear(native.x, 10, "Raster hooks are not pixels at the level DPI",
+             1e-9);
+  expectNear(native.y, -6, "Raster hooks are not pixels at the level DPI",
+             1e-9);
   const auto inspected =
       result(dispatcher, "hook.inspect", at(document, {{"level_id", level}}));
   const auto space = inspected.value("native_space").toObject();
@@ -332,8 +334,9 @@ void rasterHookSpace(Context& context) {
           .toObject()
           .value("parent_attachment_local")
           .toObject();
-  near(sample.value("x").toDouble(), 0.1, "Raster attachment x differs");
-  near(sample.value("y").toDouble(), -0.06, "Raster attachment y differs");
+  expectNear(sample.value("x").toDouble(), 0.1, "Raster attachment x differs");
+  expectNear(sample.value("y").toDouble(), -0.06,
+             "Raster attachment y differs");
   context.removeDocument(document.id);
 }
 
@@ -378,10 +381,12 @@ void passHookAccumulation(Context& context) {
         samples[row].toObject().value("parent_attachment_local").toObject();
     const TPointD native =
         stage.getHandlePos(TStageObjectId::ColumnId(0), "H1", row);
-    near(attachment.value("x").toDouble(), native.x, "Pass x is not native");
-    near(attachment.value("y").toDouble(), native.y, "Pass y is not native");
-    near(native.x, expected[row][0], "Native pass x rule changed", 1e-5);
-    near(native.y, expected[row][1], "Native pass y rule changed", 1e-5);
+    expectNear(attachment.value("x").toDouble(), native.x,
+               "Pass x is not native");
+    expectNear(attachment.value("y").toDouble(), native.y,
+               "Pass y is not native");
+    expectNear(native.x, expected[row][0], "Native pass x rule changed", 1e-5);
+    expectNear(native.y, expected[row][1], "Native pass y rule changed", 1e-5);
   }
   context.removeDocument(document.id);
 }
@@ -420,8 +425,8 @@ void handleTargetsAndPivotReset(Context& context) {
           .value("pivot_reset")
           .toObject();
   require(reset.value("occurred").toBool(), "Pivot reset was not reported");
-  near(reset.value("previous_center").toObject().value("y").toDouble(), 0.2,
-       "The previous center was not reported");
+  expectNear(reset.value("previous_center").toObject().value("y").toDouble(),
+             0.2, "The previous center was not reported");
   TPointD center, offset;
   document.object(object)->getCenterAndOffset(center, offset);
   require(center == TPointD() && offset == TPointD(),
@@ -728,8 +733,8 @@ void renumberVerifiesHookMove(Context& context) {
                                                {"sharing", "all_exposures"}}));
   require(renumbered.value("hook_keys_renumbered").toInt() == 2,
           "Renumbered hook keys are not reported");
-  near(hookA(document, body, 1), 0.2 * Stage::inch,
-       "Renumbering did not move hook keys", 1e-3);
+  expectNear(hookA(document, body, 1), 0.2 * Stage::inch,
+             "Renumbering did not move hook keys", 1e-3);
   context.removeDocument(document.id);
 }
 
@@ -847,15 +852,15 @@ void duplicateIsIndependent(Context& context) {
           "The copy shares curves with its source");
   require(!copy->isGrouped() && source->isGrouped(),
           "Native copies are not grouped, unlike their sources");
-  near(copy->getPlacement(5).a13, source->getPlacement(5).a13,
-       "The copy is not placed like its source", 1e-9);
+  expectNear(copy->getPlacement(5).a13, source->getPlacement(5).a13,
+             "The copy is not placed like its source", 1e-9);
   source->getParam(TStageObject::T_X)->setValue(10, 5);
-  near(copy->getParam(TStageObject::T_X)->getValue(10), 2,
-       "Editing the source changed the copy");
+  expectNear(copy->getParam(TStageObject::T_X)->getValue(10), 2,
+             "Editing the source changed the copy");
   const double before = copy->getPlacement(10).a13;
   copy->getParam(TStageObject::T_X)->setValue(10, 3);
-  near(copy->getPlacement(10).a13 - before, Stage::inch,
-       "The copy's curve does not invalidate its placement");
+  expectNear(copy->getPlacement(10).a13 - before, Stage::inch,
+             "The copy's curve does not invalidate its placement");
   const QString column = columnObject(createColumn(
       dispatcher, document, createLevel(dispatcher, document, "Art", 1), {1}));
   rejected(dispatcher, document, "object.duplicate",
@@ -1161,12 +1166,12 @@ TAffine placementOf(Document& document, const QString& object, int frame) {
 
 void samePlacement(const TAffine& left, const TAffine& right,
                    const char* message) {
-  near(left.a11, right.a11, message, 1e-9);
-  near(left.a12, right.a12, message, 1e-9);
-  near(left.a21, right.a21, message, 1e-9);
-  near(left.a22, right.a22, message, 1e-9);
-  near(left.a13 / Stage::inch, right.a13 / Stage::inch, message, 1e-6);
-  near(left.a23 / Stage::inch, right.a23 / Stage::inch, message, 1e-6);
+  expectNear(left.a11, right.a11, message, 1e-9);
+  expectNear(left.a12, right.a12, message, 1e-9);
+  expectNear(left.a21, right.a21, message, 1e-9);
+  expectNear(left.a22, right.a22, message, 1e-9);
+  expectNear(left.a13 / Stage::inch, right.a13 / Stage::inch, message, 1e-6);
+  expectNear(left.a23 / Stage::inch, right.a23 / Stage::inch, message, 1e-6);
 }
 
 QJsonObject worldParams(const QString& child, const QString& parent) {
@@ -1546,9 +1551,10 @@ void bakeMeasuresDeviation(Context& context) {
               report.value("exact_at") == "sampled_frames_only" &&
               report.value("interpolation_lost").toArray().contains("constant"),
           "The bake report does not describe an inexact bake");
-  near(report.value("max_abs_deviation").toDouble(), deviation,
-       "The reported deviation is not the measured one", 1e-12);
-  near(deviation, 0.8, "The constant step baked linearly deviates by 0.8");
+  expectNear(report.value("max_abs_deviation").toDouble(), deviation,
+             "The reported deviation is not the measured one", 1e-12);
+  expectNear(deviation, 0.8,
+             "The constant step baked linearly deviates by 0.8");
   require(native->getOffsetLayerCount() == 1 &&
               native->getOffsetLayer(0)
                       .m_channels[TStageObject::T_X]
@@ -1676,8 +1682,8 @@ void trainRepeatsBaseKeys(Context& context) {
               curve.getKeyframeCount() == 2 && curve.getValue(0) == 0 &&
               curve.getValue(10) == 2,
           "The trained layer does not repeat the base keys from frame 0");
-  near(native->getParam(TStageObject::T_X, 5), 2,
-       "A layer at weight 0 changed the effective value");
+  expectNear(native->getParam(TStageObject::T_X, 5), 2,
+             "A layer at weight 0 changed the effective value");
   context.removeDocument(document.id);
 }
 

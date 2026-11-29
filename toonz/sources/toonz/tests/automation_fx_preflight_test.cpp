@@ -237,18 +237,18 @@ void columnPlacements(Context& context) {
 
 void sharedPlacements(Context& context) {
   auto& document = scene(context, 64, 48);
-  TFx* near      = create(context, document, "colorCardFx");
-  TFx* far       = create(context, document, "colorCardFx");
+  TFx* nearFx    = create(context, document, "colorCardFx");
+  TFx* farFx     = create(context, document, "colorCardFx");
   setChannel(object(document, TStageObjectId::ColumnId(0)),
              TStageObject::T_Scale, 4);
   TFx* over = create(context, document, "overFx");
-  over->getInputPort(0)->setFx(near);
-  over->getInputPort(1)->setFx(far);
+  over->getInputPort(0)->setFx(nearFx);
+  over->getInputPort(1)->setFx(farFx);
   AffineProbeFx::mode = AffineProbeFx::Mode::Scale;
   TFx* probe          = insertProbe(document, over);
   requireBound(document, probe, 0, true);
   FxDag* graph = document.scene->getXsheet()->getFxDag();
-  graph->addToXsheet(near);
+  graph->addToXsheet(nearFx);
   probe->getInputPort(0)->setFx(graph->getXsheetFx());
   requireBound(document, probe, 0, true);
   probe->getInputPort(0)->setFx(nullptr);

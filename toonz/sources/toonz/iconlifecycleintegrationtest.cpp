@@ -1265,17 +1265,21 @@ void subXsheetSizedIconCheck(IconGenerator *icons) {
   require(sub.child->getXsheet()->setCell(0, 0, TXshCell(sub.level, TFrameId(1))),
           "Cannot expose the native sized sub-xsheet icon drawing");
 
-  const TDimension small(60, 45), large(100, 75);
-  require(sizedSubXsheetIcon(icons, sub.child, small).size() == QSize(60, 45),
-          "The small icon of a sub-xsheet frame is not of the size asked");
+  const TDimension smallSize(60, 45), large(100, 75);
+  require(
+      sizedSubXsheetIcon(icons, sub.child, smallSize).size() == QSize(60, 45),
+      "The small icon of a sub-xsheet frame is not of the size asked");
   require(sizedSubXsheetIcon(icons, sub.child, large).size() == QSize(100, 75),
           "The large icon of a sub-xsheet frame got the icon of the size asked first");
-  require(sizedSubXsheetIcon(icons, sub.child, small).size() == QSize(60, 45),
-          "Asking for the large icon of a sub-xsheet frame replaced its small icon");
+  require(
+      sizedSubXsheetIcon(icons, sub.child, smallSize).size() == QSize(60, 45),
+      "Asking for the large icon of a sub-xsheet frame replaced its small "
+      "icon");
 
   icons->remove(sub.child, TFrameId(1));
-  require(icons->getSizedIcon(sub.child, TFrameId(1), "", small).isNull(),
-          "Removing a sub-xsheet frame's icon kept the icon of one of its sizes");
+  require(
+      icons->getSizedIcon(sub.child, TFrameId(1), "", smallSize).isNull(),
+      "Removing a sub-xsheet frame's icon kept the icon of one of its sizes");
   icons->remove(sub.child, TFrameId(1));
   waitUntil([&]() { return icons->lifecycleTestTasks().empty(); },
             "Native sized sub-xsheet icon tasks did not finish");
@@ -1459,7 +1463,8 @@ void invalidateSharedCopyCheck(IconGenerator *icons, const DrawingKind &kind) {
   require(level, "Cannot create the native invalidated icon level");
   level->setFrame(TFrameId(1), kind.drawing(level->getPalette()));
   makeBothIcons(icons, level);
-  const QImage strip = iconOf(icons, level, true), small = iconOf(icons, level, false);
+  const QImage strip     = iconOf(icons, level, true),
+               smallIcon = iconOf(icons, level, false);
 
   {
     InvalidateProbe probe(icons, level);
@@ -1472,15 +1477,17 @@ void invalidateSharedCopyCheck(IconGenerator *icons, const DrawingKind &kind) {
   }
   require(iconOf(icons, level, true) == strip,
           "The film strip icon drew the drawing edited after it was asked for again");
-  require(iconOf(icons, level, false) == small,
-          "The small icon drew the drawing edited after it was asked for again");
+  require(
+      iconOf(icons, level, false) == smallIcon,
+      "The small icon drew the drawing edited after it was asked for again");
 
   {
     InvalidateProbe probe(icons, level);
     probe.invalidate(false);
     probe.finish();
   }
-  require(iconOf(icons, level, true) != strip && iconOf(icons, level, false) != small,
+  require(iconOf(icons, level, true) != strip &&
+              iconOf(icons, level, false) != smallIcon,
           "Asking for the icons again did not show the edited drawing");
   icons->remove(level, TFrameId(1));
   std::cout << "icon-snapshot-native: " << kind.label

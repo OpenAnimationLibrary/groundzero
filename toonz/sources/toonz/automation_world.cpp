@@ -559,8 +559,8 @@ struct Frame final {
   double scale;
 };
 
-double unwrap(double angle, double near) {
-  return angle + 360.0 * std::round((near - angle) / 360.0);
+double unwrap(double angle, double reference) {
+  return angle + 360.0 * std::round((reference - angle) / 360.0);
 }
 
 // Solve the new local x, y, rotation and scale factors from a target local

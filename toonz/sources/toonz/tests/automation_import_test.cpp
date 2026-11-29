@@ -99,9 +99,10 @@ void levelLimitsAreNamed(Context&) {
   require(
       drawingProfileLimit(many, many->getPalette(), detail) == "drawing_limit",
       "4097 drawings pass the drawing limit");
-  TXshSimpleLevel* far = vectorLevel(scene, L"Far", 1, 70000);
-  require(drawingProfileLimit(far, far->getPalette(), detail) == "format",
-          "A vector drawing number past 65535 is a format limit");
+  TXshSimpleLevel* farLevel = vectorLevel(scene, L"Far", 1, 70000);
+  require(
+      drawingProfileLimit(farLevel, farLevel->getPalette(), detail) == "format",
+      "A vector drawing number past 65535 is a format limit");
   TXshSimpleLevel* wide =
       scene.createNewLevel(OVL_XSHLEVEL, L"Wide")->getSimpleLevel();
   wide->getProperties()->setImageRes(TDimension(9000, 1));

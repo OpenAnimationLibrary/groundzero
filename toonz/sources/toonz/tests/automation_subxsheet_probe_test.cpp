@@ -37,6 +37,10 @@
 #include <stdexcept>
 #include <string>
 
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
+
 namespace GroundzeroAutomation {
 namespace {
 
@@ -156,11 +160,19 @@ void probeScopeHasNoSideEffect(Context& context) {
 constexpr std::size_t PaintedBytes = 3 * 1024 * 1024;
 constexpr unsigned char Paint      = 0xa5;
 
-__attribute__((noinline)) std::uintptr_t stackTop() {
-  return reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
+#ifdef _MSC_VER
+#define PROBE_NOINLINE __declspec(noinline)
+#define PROBE_FRAME_ADDRESS() _AddressOfReturnAddress()
+#else
+#define PROBE_NOINLINE __attribute__((noinline))
+#define PROBE_FRAME_ADDRESS() __builtin_frame_address(0)
+#endif
+
+PROBE_NOINLINE std::uintptr_t stackTop() {
+  return reinterpret_cast<std::uintptr_t>(PROBE_FRAME_ADDRESS());
 }
 
-__attribute__((noinline)) void paintStack() {
+PROBE_NOINLINE void paintStack() {
   volatile unsigned char area[PaintedBytes];
   for (std::size_t index = 0; index < PaintedBytes; ++index)
     area[index] = Paint;
