@@ -251,7 +251,7 @@ QJsonObject fonts(const QJsonObject& params) {
     if (family.startsWith(prefix, Qt::CaseSensitive)) matching.append(family);
   require(offset <= matching.size(), "invalid_params",
           "Font offset exceeds the matching count.");
-  const int end = std::min(offset + limit, matching.size());
+  const int end = std::min(offset + limit, int(matching.size()));
   QJsonArray rows;
   for (int index = offset; index < end; ++index) {
     const auto& family = matching[index];
