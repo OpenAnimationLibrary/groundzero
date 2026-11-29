@@ -288,23 +288,34 @@ jobs:
         with:
           python-version: '3.12'
 
+      # The contract tests before the build do not stop it: each records its outcome
+      # (continue-on-error) and "Fail if a contract test failed" fails the job at the
+      # end, so one run shows every failure.
       - name: Verify bounded page-heap diagnostic contracts
+        id: page_heap_contracts
         if: ${{ !cancelled() }}
+        continue-on-error: true
         run: >-
           python ci-scripts/run_harness_tests.py --pattern test_native_ui_page_heap.py
           --report page-heap-contracts-output.txt
 
+      # Still stops the job when it fails, unlike the contract tests around it: the installer
+      # fails on purpose so that no application test starts while the install state is uncertain.
       - name: Ensure original Windows crash debugger is available
         timeout-minutes: 12
         shell: pwsh
         run: ./ci-scripts/install_windows_debugger.ps1
 
       - name: Verify original Windows process containment and crash capture
+        id: process_contracts
+        continue-on-error: true
         timeout-minutes: 5
         run: python ci-scripts/run_harness_tests.py --pattern test_windows_process.py --report native-process-contracts-output.txt
 
       # The staging step below keeps this report with the acceptance evidence.
       - name: Verify media staging contracts
+        id: media_contracts
+        continue-on-error: true
         shell: pwsh
         run: |
           python ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py `
@@ -312,6 +323,8 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Verify failure-only native binary retention
+        id: bundle_contracts
+        continue-on-error: true
         timeout-minutes: 3
         run: python ci-scripts/run_harness_tests.py --pattern test_native_windows_bundle.py --report native-windows-bundle-contracts-output.txt
 
@@ -472,9 +485,11 @@ jobs:
         shell: pwsh
         run: ./ci-scripts/debug_theme_test_windows.ps1 -BuildDirectory toonz/build -ThemeDirectory stuff/config/qss -TestOutput toonz/build/ui-preflight-tests-output.txt -QtDirectory $env:QT_PATH
 
-      # Build Opentoonz using MSBuild
+      # Build Opentoonz using MSBuild. A failed standalone UI target or preflight test
+      # does not stop it: the full build reports every compile error of the run.
       - name: Build Opentoonz
         id: native_build
+        if: ${{ !cancelled() && steps.seexpr_configure.outcome == 'success' }}
         run: |
           @echo on
           cd toonz\build || exit /b 1
@@ -517,6 +532,7 @@ jobs:
       # Create the package
       - name: Create Package
         id: package
+        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
         run: |
           @echo on
           cd toonz\build || exit /b 1
@@ -554,6 +570,7 @@ jobs:
         shell: cmd # zizmor: ignore[misfeature]
 
       - name: Verify packaged libmypaint dependency notices
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         shell: pwsh
         run: |
           $root = "toonz/build/Opentoonz/licenses/libmypaint-dependencies"
@@ -585,7 +602,7 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Install optional Cadmium worker
-        if: ${{ !inputs.baseline_only && needs.CadmiumRuntime.result == 'success' }}
+        if: ${{ !inputs.baseline_only && needs.CadmiumRuntime.result == 'success' && !cancelled() && steps.package.outcome == 'success' }}
         id: install_worker
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -593,6 +610,7 @@ jobs:
           path: toonz/build/Opentoonz
 
       - name: Qualify native neural host
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -611,7 +629,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Test particle cache integration
-        if: ${{ !inputs.baseline_only }}
+        if: ${{ !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
         id: particle_tests
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
@@ -676,8 +694,14 @@ jobs:
         run: |
           $evidence = Join-Path $env:RUNNER_TEMP "mcpa"
           New-Item -ItemType Directory -Force -ErrorAction Stop -Path $evidence | Out-Null
-          Copy-Item -LiteralPath "mcp-media-staging-contracts.txt" `
-            -Destination "$evidence/media-staging-contracts.txt" -ErrorAction Stop
+          # The contracts step may have failed before it wrote its report; it fails
+          # the job at the end, so this step must not fail on the missing file too
+          if (Test-Path -LiteralPath "mcp-media-staging-contracts.txt" -PathType Leaf) {
+            Copy-Item -LiteralPath "mcp-media-staging-contracts.txt" `
+              -Destination "$evidence/media-staging-contracts.txt" -ErrorAction Stop
+          } else {
+            Write-Output "::warning title=Media staging contracts::mcp-media-staging-contracts.txt was not written"
+          }
           $environment = Join-Path $env:RUNNER_TEMP "mcp-python"
           uv venv --python 3.13 "$environment"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -1073,6 +1097,28 @@ jobs:
           path: artifact
           if-no-files-found: error
           include-hidden-files: true
+
+      - name: Fail if a contract test failed
+        if: >-
+          ${{ !cancelled() && (steps.page_heap_contracts.outcome == 'failure' ||
+            steps.process_contracts.outcome == 'failure' || steps.media_contracts.outcome == 'failure' ||
+            steps.bundle_contracts.outcome == 'failure') }}
+        shell: bash
+        env:
+          PAGE_HEAP_CONTRACTS: ${{ steps.page_heap_contracts.outcome }}
+          PROCESS_CONTRACTS: ${{ steps.process_contracts.outcome }}
+          MEDIA_CONTRACTS: ${{ steps.media_contracts.outcome }}
+          BUNDLE_CONTRACTS: ${{ steps.bundle_contracts.outcome }}
+        run: |
+          for entry in "$PAGE_HEAP_CONTRACTS|the page-heap diagnostic contracts" \
+            "$PROCESS_CONTRACTS|the process containment and crash capture contracts" \
+            "$MEDIA_CONTRACTS|the media staging contracts" \
+            "$BUNDLE_CONTRACTS|the failure-only native binary retention contracts"; do
+            if [ "${entry%%|*}" = failure ]; then
+              echo "::error title=Contract test::${entry#*|} failed; see the annotations of its step"
+            fi
+          done
+          exit 1
 
   InstalledApplication:
     needs: Windows
