@@ -128,10 +128,12 @@ jobs:
         with:
           name: Groundzero-recorder-encoder
           path: recorder-encoder
+          overwrite: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Groundzero-recorder-test-decoder
           path: recorder-test-decoder
+          overwrite: true
 
       - name: Inject Groundzero recorder (Windows CI only)
         shell: pwsh
@@ -627,6 +629,7 @@ jobs:
           name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
           path: neural-evaluation/report
           if-no-files-found: warn
+          overwrite: true
 
       - name: Test particle cache integration
         if: ${{ !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
@@ -744,6 +747,7 @@ jobs:
           name: MCP-native-acceptance-windows-${{ github.sha }}
           path: ${{ runner.temp }}/mcpa
           if-no-files-found: ignore
+          overwrite: true
 
       - name: Test native UI features
         id: ui_tests
@@ -817,6 +821,7 @@ jobs:
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
+          overwrite: true
 
       # Capture the existing page-heap diagnostic under CDB because verifier
       # stops can bypass the application's crash reporter. Preserve the original
@@ -867,6 +872,7 @@ jobs:
             toonz/build/ui-tests-output.txt
             page-heap-contracts-output.txt
           if-no-files-found: ignore
+          overwrite: true
 
       - name: Report native application crash stack
         if: ${{ failure() && steps.ui_integration.outcome == 'failure' }}
@@ -921,6 +927,7 @@ jobs:
             toonz/build/function-workflow-debugger.txt
             toonz/build/vector-profile-debugger.txt
           if-no-files-found: ignore
+          overwrite: true
 
       - name: Report Cadmium adapter failures
         if: ${{ failure() && steps.cadmium_tests.outcome == 'failure' }}
@@ -997,6 +1004,7 @@ jobs:
             toonz/build/cast-workflow-metrics.json
             toonz/build/stdfx/fxrender-output
           if-no-files-found: ignore
+          overwrite: true
 
       - name: Verify models and exercise native painting pipelines
         if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.install_worker.outcome == 'success' }}
@@ -1071,6 +1079,7 @@ jobs:
           path: benchmark-input.tar.gz
           compression-level: 0
           if-no-files-found: error
+          overwrite: true
 
       # Create artifact from the build
       - name: Verify native UI renderer was removed from package
@@ -1097,6 +1106,7 @@ jobs:
           path: artifact
           if-no-files-found: error
           include-hidden-files: true
+          overwrite: true
 
       - name: Fail if a contract test failed
         if: >-

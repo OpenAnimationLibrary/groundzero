@@ -206,6 +206,7 @@ jobs:
           name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
           path: neural-evaluation/report
           if-no-files-found: warn
+          overwrite: true
 
       - name: Test native UI features
         id: ui_tests
@@ -542,6 +543,7 @@ jobs:
           name: MCP-native-acceptance-macos-${{ github.sha }}
           path: toonz/build/mcp-acceptance
           if-no-files-found: ignore
+          overwrite: true
 
       - name: Prepare optional benchmark bundle
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.benchmark_bundle }}
@@ -560,6 +562,7 @@ jobs:
           path: benchmark-input.tar.gz
           compression-level: 0
           if-no-files-found: error
+          overwrite: true
 
       - name: Create Artifact
         run: |

@@ -212,6 +212,7 @@ jobs:
           build.log
           errors.txt
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Test native MCP path authority
       if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
@@ -272,6 +273,7 @@ jobs:
         name: MCP-native-acceptance-${{ github.sha }}
         path: toonz/build/mcp-acceptance
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Create and verify an editable native animation shot
       id: mcp_shot
@@ -294,6 +296,7 @@ jobs:
         name: groundzero-mcp-first-shot-${{ github.sha }}
         path: toonz/build/mcp-shot
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Open and edit the MCP shot in the native application
       id: mcp_handoff
@@ -318,6 +321,7 @@ jobs:
         name: groundzero-mcp-gui-handoff-${{ github.sha }}
         path: toonz/build/mcp-handoff
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Retain reference style qualification and visual examples
       if: ${{ !inputs.baseline_only && always() }}
@@ -326,6 +330,7 @@ jobs:
         name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
         path: neural-evaluation/report
         if-no-files-found: warn
+        overwrite: true
 
     - name: Test particle cache integration
       if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
@@ -359,6 +364,7 @@ jobs:
         name: particle-cache-examples-${{ runner.os }}-${{ matrix.compiler }}
         path: toonz/build/particlecache-examples
         if-no-files-found: error
+        overwrite: true
 
     - name: Test cel effects
       if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
@@ -438,6 +444,7 @@ jobs:
           toonz/build/ui-integration-output*.txt
           toonz/build/ui-tests-output.txt
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Report native application integration failure
       if: ${{ failure() && steps.ui_integration.outcome == 'failure' }}
@@ -460,6 +467,7 @@ jobs:
         name: animation-workflow-linux
         path: toonz/build/ui-integration-output*.txt
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Report native UI failures
       if: ${{ failure() && steps.ui_tests.outcome == 'failure' }}
@@ -494,6 +502,7 @@ jobs:
           toonz/build/ui-integration-output*.txt
           toonz/build/function-workflow-debugger.txt
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Diagnose cel UI crash
       if: ${{ failure() && steps.cel_tests.outcome == 'failure' }}
@@ -581,6 +590,7 @@ jobs:
           toonz/build/seexpr-native-output-debugger.txt
           toonz/build/seexpr-native-tests-debugger.txt
         if-no-files-found: warn
+        overwrite: true
 
     - name: Measure SeExpr full-resolution rendering
       if: ${{ !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
@@ -602,6 +612,7 @@ jobs:
         name: SeExpr-performance-${{ github.sha }}
         path: toonz/build/seexpr-performance.txt
         if-no-files-found: warn
+        overwrite: true
 
     - name: Test reliability and performance invariants
       if: ${{ !cancelled() && steps.application_build.outcome == 'success' }}
@@ -630,6 +641,7 @@ jobs:
           toonz/build/image/ffmpeg-test-output
           toonz/build/image-cache-lsan
         if-no-files-found: ignore
+        overwrite: true
 
     # Keep successfully compiled objects even when a regression test fails.
     - name: Save compiler cache
@@ -709,6 +721,7 @@ jobs:
       with:
         name: Opentoonz-${{ runner.os }}-${{ matrix.compiler }}-${{ github.sha }}
         path: toonz/build/Opentoonz-${{ runner.os }}-${{ matrix.compiler }}-${{ github.sha }}.tar.gz
+        overwrite: true
 
     # Independent suites run after native packaging and also after unrelated
     # failures. Consolidation must not prevent their diagnostics from running.
@@ -782,6 +795,7 @@ jobs:
         name: MCP-dependency-lock-${{ github.sha }}
         path: tools/mcp/pnpm-lock.yaml
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Check MCP adapter sources
       if: ${{ !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
@@ -804,6 +818,7 @@ jobs:
         name: MCP-adapter-checks-${{ github.sha }}
         path: tools/mcp/checks
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Build MCP adapter
       id: mcp_adapter
@@ -846,6 +861,7 @@ jobs:
         name: groundzero-mcp-live-editor-${{ github.sha }}
         path: toonz/build/mcp-live
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Qualify MCP client against the native worker
       if: ${{ !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
@@ -870,6 +886,7 @@ jobs:
         name: MCP-runtime-checks-${{ github.sha }}
         path: tools/mcp/runtime-checks
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Author and render the animation through the MCP client
       id: mcp_client_shot
@@ -893,6 +910,7 @@ jobs:
         name: groundzero-mcp-client-shot-${{ github.sha }}
         path: toonz/build/mcp-client-shot
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Open and edit the MCP client package in the native application
       if: ${{ !cancelled() && steps.mcp_client_shot.outcome == 'success' }}
@@ -916,6 +934,7 @@ jobs:
         name: groundzero-mcp-client-handoff-${{ github.sha }}
         path: toonz/build/mcp-client-handoff
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Retain compiled MCP adapter and dependency resolution
       if: ${{ !cancelled() && steps.mcp_adapter.outcome == 'success' }}
@@ -929,6 +948,7 @@ jobs:
           tools/mcp/pnpm-lock.yaml
           tools/mcp/README.md
         if-no-files-found: error
+        overwrite: true
 
     - name: Install locked stylesheet and wiki tools
       id: style_toolchain
@@ -994,6 +1014,7 @@ jobs:
           qss-check.log
         if-no-files-found: error
         retention-days: 7
+        overwrite: true
 
     - name: Plugin Manager Qt 5 regressions
       id: plugin_qt5
@@ -1098,6 +1119,7 @@ jobs:
           workflow-actionlint.log
           workflow-zizmor.log
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Fail if the CI script tests failed
       if: ${{ always() && steps.script_tests.outputs.status != '' && steps.script_tests.outputs.status != '0' }}

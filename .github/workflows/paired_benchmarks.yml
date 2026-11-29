@@ -110,3 +110,4 @@ jobs:
             benchmark-results
             benchmark-provenance.json
           if-no-files-found: error
+          overwrite: true
