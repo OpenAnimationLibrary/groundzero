@@ -29,7 +29,9 @@ concurrency:
 
 jobs:
   macOS:
-    timeout-minutes: 180 # Stop job if it exceeds expected build time
+    # Stops a job that exceeds the expected build time. The nightly also runs the integration
+    # (45 minutes) and MCP qualification (100) steps, which a pull request does not.
+    timeout-minutes: ${{ inputs.baseline_only && 150 || 300 }}
     # Builds and tests the application for Apple silicon (arm64), the only macOS it supports.
     runs-on: macos-15
     steps:
