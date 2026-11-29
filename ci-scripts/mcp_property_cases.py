@@ -680,6 +680,14 @@ def _random_text(rng: random.Random, alphabet: str, longest: int) -> str:
     return "".join(rng.choice(alphabet) for _ in range(rng.randint(1, longest)))
 
 
+def _folder_name(rng: random.Random) -> str:
+    """An awkward folder name; on Windows, which drops a trailing dot or space, it has neither."""
+    name = _random_text(rng, SAFE_CHARACTERS, 24).strip()
+    if os.name == "nt":
+        name = name.rstrip(". ")
+    return name or "x"
+
+
 def _random_drawings(rng: random.Random, count: int, largest: int) -> list[dict[str, Any]]:
     drawings: dict[tuple[int, str], dict[str, Any]] = {}
     while len(drawings) < count:
@@ -745,7 +753,7 @@ def package_paths_round_trip_through_save_and_open(case: NativeAcceptance) -> No
     for seed, rng in _seeded(case, "paths"):
         with case.subTest(seed=seed):
             document, _level, _column = case.populated_scene()
-            parts = [_random_text(rng, SAFE_CHARACTERS, 24).strip() or "x" for _ in range(3)]
+            parts = [_folder_name(rng) for _ in range(3)]
             target = case.workspace.joinpath(f"{seed}", *parts)
             target.parent.mkdir(parents=True)
             saved = case.mutate("scene.save_copy", document, directory=str(target))
