@@ -954,8 +954,10 @@ jobs:
           set "QT_PLUGIN_PATH=%QT_PATH%\plugins"
           set "QT_QPA_PLATFORM_PLUGIN_PATH=%QT_PATH%\plugins\platforms"
           set "QT_QPA_PLATFORM=offscreen"
-          xcopy /E /I /Q toonz\sources\tnztools\tests\brushstroke\golden "%RUNNER_TEMP%\brushstroke-golden" || exit /b 0
-          toonz\build\RelWithDebInfo\brushstroke_test.exe "%RUNNER_TEMP%\brushstroke-golden" --update --case raster_tip
+          rem The gestures are read from beside the golden folder: copy both.
+          xcopy /E /I /Q toonz\sources\tnztools\tests\brushstroke\golden "%RUNNER_TEMP%\brushstroke\golden" || exit /b 0
+          xcopy /E /I /Q toonz\sources\tnztools\tests\brushstroke\gestures "%RUNNER_TEMP%\brushstroke\gestures" || exit /b 0
+          toonz\build\RelWithDebInfo\brushstroke_test.exe "%RUNNER_TEMP%\brushstroke\golden" --update --case raster_tip
           exit /b 0
 
       - name: Upload reliability diagnostics
@@ -964,7 +966,7 @@ jobs:
         with:
           name: windows-reliability-results
           path: |
-            ${{ runner.temp }}/brushstroke-golden/windows-x86_64-qt5
+            ${{ runner.temp }}/brushstroke/golden/windows-x86_64-qt5
             native-process-contracts-output.txt
             native-windows-bundle-contracts-output.txt
             toonz/build/reliability-tests.xml
