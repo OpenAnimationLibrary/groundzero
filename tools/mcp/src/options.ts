@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import { access, lstat, realpath } from "node:fs/promises";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep, win32 } from "node:path";
 import { parseArgs } from "node:util";
 import { liveToolsetState } from "#mcp/live-toolsets";
 import { installedMediaTools, locateApplication, processEnvironment } from "#mcp/locate";
@@ -65,6 +65,19 @@ export interface LiveOptions {
 
 export type AdapterOptions = DetachedOptions | LiveOptions;
 
+/** Whether `given` spells the entry the way `canonical`, its real path, does. On win32 the
+ * real path also rewrites the drive letter's case, the case of each name and the separators
+ * of a path that follows no link, so those are the same spelling there; a short (8.3) name
+ * or a linked folder still differs. */
+export function sameSpelling(
+  canonical: string,
+  given: string,
+  platform: string = process.platform,
+): boolean {
+  if (platform !== "win32") return canonical === given;
+  return win32.normalize(canonical).toLowerCase() === win32.normalize(given).toLowerCase();
+}
+
 async function directory(path: string): Promise<string> {
   if (!isAbsolute(path)) throw new Error(`Directory must be absolute: ${path}`);
   const info = await lstat(path);
@@ -72,7 +85,7 @@ async function directory(path: string): Promise<string> {
     throw new Error(`Directory must exist and must not be a symlink: ${path}`);
   }
   const canonical = await realpath(path);
-  if (canonical !== resolve(path)) {
+  if (!sameSpelling(canonical, resolve(path))) {
     throw new Error(`Use the canonical directory path: ${canonical}`);
   }
   return canonical;
