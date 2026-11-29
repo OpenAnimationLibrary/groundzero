@@ -664,9 +664,9 @@ jobs:
 
       - name: Qualify the packaged native MCP worker
         if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
-        # Measured elsewhere: Linux ran the cases in 22 minutes on 4 CPUs and the
-        # macOS Intel runner about a third of them in 30; this runner draws with
-        # software GL. The inner deadline stays one minute inside the step's.
+        # Measured elsewhere: Linux ran the cases in 22 minutes on 4 CPUs; this
+        # runner draws with software GL. The inner deadline stays one minute
+        # inside the step's.
         timeout-minutes: 100
         env:
           # Test labels and paths hold characters outside the console's code page.

@@ -8,9 +8,8 @@ name: Release
 # signed or notarized.
 #
 # Manual only: the archives are built for a release, not for every change. The macOS
-# application is built for Apple silicon, which workflow_macos.yml does not do (macos-15-intel),
-# and the Windows application is built without the test targets and without the CI-only
-# recorder.
+# application is built for Apple silicon without the test targets, and the Windows application
+# without the test targets and without the CI-only recorder.
 #
 # The release is created as a draft when it does not exist, with the changelog since the
 # previous published release. It stays a draft: publishing it is a decision of the person who
