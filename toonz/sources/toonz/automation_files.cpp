@@ -350,8 +350,34 @@ void firePathSwap(const QString& stage, const QString& path) {
   swap                 = {};
   const QFileInfo existing(taken.path);
   const bool present = existing.exists() || existing.isSymLink();
+#ifdef _WIN32
+  // The pinned folder is open without FILE_SHARE_DELETE, so Windows refuses
+  // to rename it or an ancestor of it: the pin keeps it in place. The hook
+  // leaves ".held" for the case to find and lets the call go on.
+  bool movedAside = false;
+  if (present && stage == "pinned") {
+    movedAside =
+        MoveFileExW(
+            reinterpret_cast<LPCWSTR>(
+                QDir::toNativeSeparators(taken.path).utf16()),
+            reinterpret_cast<LPCWSTR>(
+                QDir::toNativeSeparators(taken.path + ".swapped").utf16()),
+            0) != 0;
+    if (!movedAside) {
+      const DWORD error = GetLastError();
+      QFile held(taken.path + ".held");
+      if ((error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED) ||
+          !held.open(QIODevice::WriteOnly))
+        throw Error("internal_error", "The test path swap failed.");
+      return;
+    }
+  }
+#else
+  const bool movedAside = false;
+#endif
   QFile witness(taken.path + ".fired");
-  if ((present && !QFile::rename(taken.path, taken.path + ".swapped")) ||
+  if ((present && !movedAside &&
+       !QFile::rename(taken.path, taken.path + ".swapped")) ||
       !linkSwap(taken.target, taken.path) ||
       !witness.open(QIODevice::WriteOnly))
     throw Error("internal_error", "The test path swap failed.");

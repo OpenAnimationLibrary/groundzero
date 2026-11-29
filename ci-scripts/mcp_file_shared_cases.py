@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from mcp_case import acceptance_case
 from mcp_file_cases import Observation
 from mcp_file_matrix import attach_volume, release_pipe_later, windows_skip
+from mcp_file_trace import swap_state
 from mcp_library_cases import _build_library, _package_scene
 from mcp_studio_palette_cases import PALETTE_ID, palette_text, shared_worker
 from mcp_worker import Worker
@@ -278,7 +279,7 @@ def shared_listings_stay_in_the_folder_they_pinned(case: NativeAcceptance) -> No
     case.addCleanup(worker.close)
     params = {"root": "studio_palettes", "folder": f"{GLOBAL}/{folder.name}"}
     response = worker.call("studio_palette.list", params)
-    case.assertTrue(Path(str(folder) + ".fired").exists(), "the hook never swapped the folder")
+    case.assertTrue(swap_state(folder, pinned=True), "the hook never ran")
     case.assertNotIn("Decoy", str(response))
     if "error" in response:
         case.assertEqual(response["error"]["code"], "path_denied", response)

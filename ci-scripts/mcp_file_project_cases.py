@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from mcp_case import acceptance_case
 from mcp_file_cases import Observation
 from mcp_file_matrix import windows_skip
+from mcp_file_trace import swap_state
 from mcp_scene_access_cases import (
     _project,
     kept_base_package,
@@ -204,7 +205,7 @@ def project_list_stays_in_the_folder_it_pinned(case: NativeAcceptance) -> None:
         (path / f"{name}_otprj.xml").write_text(project_xml({}))
     worker = _hooked(case, folder, decoy, "pinned")
     response = worker.call("project.list", {"folder": str(folder)})
-    case.assertTrue(Path(str(folder) + ".fired").exists(), "the hook never swapped the folder")
+    case.assertTrue(swap_state(folder, pinned=True), "the hook never ran")
     case.assertNotIn("error", response, response)
     names = [row["name"] for row in response["result"]["projects"]]
     case.assertTrue(set(names) <= {f"Pinned{marker}"}, response)
@@ -228,7 +229,7 @@ def project_scenes_stays_in_the_folder_it_pinned(case: NativeAcceptance) -> None
     folder.mkdir()
     (folder / "real.tnz").write_text("scene")
     response = worker.call("project.scenes", {"project_id": identity, "folder": folder.name})
-    case.assertTrue(Path(str(folder) + ".fired").exists(), "the hook never swapped the folder")
+    case.assertTrue(swap_state(folder, pinned=True), "the hook never ran")
     case.assertNotIn("error", response, response)
     case.assertIn("real.tnz", str(response))
     case.assertNotIn("decoy", str(response))
