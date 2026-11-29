@@ -26,6 +26,27 @@ def _font(case: NativeAcceptance) -> dict[str, Any]:
     raise AssertionError("unreachable")
 
 
+def _marks_font(case: NativeAcceptance) -> dict[str, Any]:
+    """A font of the host that has combining marks and the zero width joiner.
+
+    The bundled font holds printable ASCII only, so a cluster with a mark in it falls back to
+    another face and is refused. Arial and Helvetica ship with macOS, Arial with Windows, and
+    DejaVu Sans or Liberation Sans come with the Linux runners' fonts.
+    """
+    for family in ("Arial", "Helvetica", "DejaVu Sans", "Liberation Sans"):
+        page = case.success("text.fonts", {"family_prefix": family, "offset": 0, "limit": 64})
+        for item in page["families"]:
+            if item["family"] != family:
+                continue
+            for style in ("Regular", "Book"):
+                if style in item["styles"]:
+                    return {"family": family, "style": style, "size_points": 32}
+    case.fail(
+        "The grapheme cases need an installed Arial, Helvetica, DejaVu Sans or Liberation Sans"
+    )
+    raise AssertionError("unreachable")
+
+
 def _fixture(case: NativeAcceptance) -> tuple[str, dict[str, Any]]:
     document = case.mutate(
         "scene.create",
@@ -315,8 +336,9 @@ def y_axis_multiline_grapheme_vertical(case: NativeAcceptance) -> None:
     turned = _span(down)
     case.assertAlmostEqual(turned[0], high, delta=0.05 * high)
     case.assertAlmostEqual(turned[1], wide, delta=0.05 * wide)
+    marked = {**target, "font": _marks_font(case)}
     for number, text in ((4, "e\u0301"), (5, "a\u200db"), (6, "A\tB")):
-        shaped = _write(case, document, _next_drawing(target, number), text=text)
+        shaped = _write(case, document, _next_drawing(marked, number), text=text)
         case.assertTrue(shaped["stroke_indices"], text)
     flag = _refused_any(case, document, _next_drawing(target, 7), "\U0001f1ef\U0001f1f5")
     case.assertIn(flag, {"missing_glyph", "font_fallback", "unsupported_outline"})
