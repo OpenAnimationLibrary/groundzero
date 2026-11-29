@@ -56,6 +56,7 @@ OWN_LIBRARIES = (
     "tnzstdfx",
     "tnztools",
     "toonzlib",
+    "toonzpreview",
     "toonzqt",
 )
 # Qt 5.15.19 is distributed here under the LGPL v3 (stuff/doc/LICENSE/LICENSE_qt.txt); Homebrew

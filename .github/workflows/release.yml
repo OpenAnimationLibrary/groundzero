@@ -63,6 +63,19 @@ jobs:
           persist-credentials: false
           lfs: false
 
+      - name: Clean Python symlinks
+        run: |
+          # Remove potentially conflicting Python symlinks
+          find "$(brew --prefix)/bin" -type l \( -name "python*" -o -name "pip*" -o -name "2to3*" -o -name "idle*" -o -name "pydoc*" \) \
+            -exec sh -c 'file -b "$1" | grep -q "symbolic link to .*Python.framework" && printf "Removing %s\n" "$1" && rm -- "$1"' sh {} \;
+          # Ensure Homebrew Python is properly linked
+          for py_version in python@3.11 python@3.12 python@3.13 python@3.14; do
+            if brew list --versions $py_version >/dev/null; then
+              brew unlink $py_version || true
+            fi
+          done
+          brew link --overwrite --force python@3.14 || true
+
       - name: Install libraries
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
