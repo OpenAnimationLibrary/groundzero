@@ -51,6 +51,14 @@ TFxP create(const std::string& type) {
   return TFxP(fx);
 }
 
+// A list holding one range. MSVC reads QJsonArray{QJsonArray{a, b}} as a copy
+// of the inner array, so the outer one is built by appending.
+QJsonArray oneRange(int first, int last) {
+  QJsonArray list;
+  list.append(QJsonArray{first, last});
+  return list;
+}
+
 void requireCode(const std::function<void()>& action, const QString& code,
                  const std::string& what) {
   try {
@@ -318,7 +326,7 @@ void styleIndexKind() {
       "The list is stored as the native comma list");
   requireCode([&] { indexes.check(QJsonArray{4096}); }, "OUT_OF_RANGE",
               "Style index 4096");
-  requireCode([&] { indexes.check(QJsonArray{QJsonArray{5, 3}}); },
+  requireCode([&] { indexes.check(oneRange(5, 3)); },
               "OUT_OF_RANGE", "A downward index range");
   requireCode([&] { indexes.check(QJsonArray()); }, "OUT_OF_RANGE",
               "An empty list");
@@ -327,7 +335,7 @@ void styleIndexKind() {
   auto* stored = static_cast<TStringParam*>(indexes.param);
   stored->setValue(L"all");
   require(
-      indexes.kind->value(indexes.param, 0) == QJsonArray{QJsonArray{0, 4095}},
+      indexes.kind->value(indexes.param, 0) == oneRange(0, 4095),
       "The native 'all' reads as every index");
   stored->setValue(L"2; 7 9-11");
   require(indexes.kind->value(indexes.param, 0) ==
