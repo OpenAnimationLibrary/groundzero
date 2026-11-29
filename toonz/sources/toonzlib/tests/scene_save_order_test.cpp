@@ -13,6 +13,7 @@
 #include "toonz/fxdag.h"
 #include "toonz/levelset.h"
 #include "toonz/preferences.h"
+#include "toonz/scenefx.h"
 #include "toonz/tcolumnfx.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
@@ -243,6 +244,71 @@ void effectSetsAreWrittenInAFixedOrder(const QString &dir) {
             << std::endl;
 }
 
+// The ids of the effects named invertNN in a built render tree, in the order
+// a walk of its input ports meets them.
+void collectInverts(TFx* fx, QStringList& ids) {
+  if (!fx) return;
+  const QString id = QString::fromStdWString(fx->getFxId());
+  if (id.startsWith("invert")) ids << id;
+  for (int port = 0; port < fx->getInputPortCount(); ++port)
+    collectInverts(fx->getInputPort(port)->getFx(), ids);
+}
+
+// A scene whose only terminals are four effects fed by one column, and the
+// order the renderer composites them in. The four tie in the renderer's sort
+// (same Z, stacking order and column).
+QStringList compositedTerminals(bool idsRiseWithAddress) {
+  ToonzScene scene;
+  TProjectManager::instance()->initializeScene(&scene);
+  TXsheet* xsh       = scene.getXsheet();
+  FxDag* dag         = xsh->getFxDag();
+  TXshLevel* drawing = scene.createNewLevel(PLI_XSHLEVEL, L"Drawing");
+  require(drawing, "cannot create a vector level");
+  TXshLevelColumn* column = new TXshLevelColumn();
+  xsh->insertColumn(0, column);
+  xsh->setCell(0, 0, TXshCell(drawing, TFrameId(1)));
+  dag->removeFromXsheet(column->getFx());
+
+  std::vector<TFx*> effects;
+  for (int i = 0; i < 4; ++i) effects.push_back(TFx::create("invertFx"));
+  for (TFx* effect : effects) require(effect, "invertFx is not registered");
+  if (idsRiseWithAddress)
+    std::sort(effects.begin(), effects.end(), std::less<TFx*>());
+  else
+    std::sort(effects.begin(), effects.end(), std::greater<TFx*>());
+  for (int i = 0; i < 4; ++i) {
+    effects[i]->setFxId(idName("invert", i).toStdWString());
+    require(effects[i]->getInputPortCount() > 0, "invertFx has no input");
+    effects[i]->getInputPort(0)->setFx(column->getFx());
+    dag->getInternalFxs()->addFx(effects[i]);
+    dag->addToXsheet(effects[i]);
+  }
+  xsh->updateFrameCount();
+
+  const TFxP built = buildSceneFx(&scene, 0.0, 1, false);
+  QStringList ids;
+  collectInverts(built.getPointer(), ids);
+  return ids;
+}
+
+// Effects that tie in the renderer's sort are composited in one order,
+// whichever of them sits lower in memory: a render must not depend on where
+// the effects were allocated.
+void tiedTerminalsAreCompositedInOneOrder() {
+  const QStringList rising  = compositedTerminals(true);
+  const QStringList falling = compositedTerminals(false);
+  require(rising.size() == 4,
+          "the render tree does not hold the four terminals: " +
+              rising.join(' ').toStdString());
+  require(sameList(rising, falling),
+          "tied terminals are composited by address: " +
+              rising.join(' ').toStdString() + " and " +
+              falling.join(' ').toStdString());
+  std::cout << "  tied terminals: composited in one order (" +
+                   rising.join(' ').toStdString() + ")"
+            << std::endl;
+}
+
 // W8-19: the ids a file older than 1.16 is given count up in the order of the
 // file. The file lists the effects by id (invert00, invert01, ...) and the
 // loader reads them in that order.
@@ -309,6 +375,7 @@ int main(int argc, char *argv[]) {
     effectSetsAreWrittenInAFixedOrder(storage.path());
     castFolderLevelsAreWrittenInLevelOrder(storage.path());
     oldFileEffectsAreNumberedInFileOrder(storage.path());
+    tiedTerminalsAreCompositedInOneOrder();
   } catch (const std::exception &error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     return 1;
