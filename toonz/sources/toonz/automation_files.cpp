@@ -62,8 +62,31 @@ PathSwap& pendingSwap() {
 }
 
 bool beneath(const QString& path, const QString& root) {
-  return path == root ||
-         path.startsWith(root.endsWith('/') ? root : root + '/');
+#ifdef _WIN32
+  // Windows names are compared without regard to case.
+  const Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+#else
+  const Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
+#endif
+  return path.compare(root, sensitivity) == 0 ||
+         path.startsWith(root.endsWith('/') ? root : root + '/', sensitivity);
+}
+
+// The swap replaces the path with a symbolic link; QFile::link makes a
+// shortcut file on Windows, which no path walk follows.
+bool linkSwap(const QString& target, const QString& path) {
+#ifdef _WIN32
+  const DWORD directory =
+      QFileInfo(target).isDir() ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
+  return CreateSymbolicLinkW(
+             reinterpret_cast<LPCWSTR>(
+                 QDir::toNativeSeparators(path).utf16()),
+             reinterpret_cast<LPCWSTR>(
+                 QDir::toNativeSeparators(target).utf16()),
+             directory | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != 0;
+#else
+  return QFile::link(target, path);
+#endif
 }
 #endif
 
@@ -308,7 +331,8 @@ ListResult readEntries(int directory, const QString& path,
 #ifdef BUILD_UI_PORT_TESTS
 void armPathSwap(const QString& path, const QString& target,
                  const QString& stage) {
-  pendingSwap() = {path, target, stage};
+  // The worker compares cleaned paths with '/' separators.
+  pendingSwap() = {QDir::cleanPath(path), QDir::cleanPath(target), stage};
 }
 
 void armPublishFaults(const QStringList& faults) {
@@ -328,7 +352,7 @@ void firePathSwap(const QString& stage, const QString& path) {
   const bool present = existing.exists() || existing.isSymLink();
   QFile witness(taken.path + ".fired");
   if ((present && !QFile::rename(taken.path, taken.path + ".swapped")) ||
-      !QFile::link(taken.target, taken.path) ||
+      !linkSwap(taken.target, taken.path) ||
       !witness.open(QIODevice::WriteOnly))
     throw Error("internal_error", "The test path swap failed.");
 }
