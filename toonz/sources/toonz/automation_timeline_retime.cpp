@@ -752,9 +752,10 @@ void Retime::planIkCover() {
 
 void Retime::planEffects() {
   std::vector<std::pair<TFx*, TFx*>> effects;
-  TFxSet* internal = m_sheet.getFxDag()->getInternalFxs();
-  for (int index = 0; index < internal->getFxCount(); ++index)
-    effects.push_back({internal->getFx(index), internal->getFx(index)});
+  // The tracks, the plan digest and the capped track list follow this order,
+  // so it must not be the address order of the set.
+  for (TFx* fx : m_sheet.getFxDag()->getInternalFxs()->orderedFxs())
+    effects.push_back({fx, fx});
   for (int index = 0; index < m_sheet.getColumnCount(); ++index) {
     TXshColumn* column         = m_sheet.getColumn(index);
     TXshZeraryFxColumn* zerary = column ? column->getZeraryFxColumn() : nullptr;
