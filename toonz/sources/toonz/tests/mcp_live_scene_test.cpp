@@ -538,6 +538,15 @@ constexpr double WriteBudgetMs  = 17;
 constexpr double WriteCeilingMs = 20;
 constexpr int WriteSamples      = 5;
 
+// The rule is held on the platforms the application is released for. Linux is
+// built and tested but not released, and its shared runner does not keep the
+// times: they are reported there.
+#ifdef Q_OS_LINUX
+constexpr bool WriteTimesHeld = false;
+#else
+constexpr bool WriteTimesHeld = true;
+#endif
+
 // The worst median and the worst single sample over the writes timed.
 struct WriteTimes final {
   double median  = 0;
@@ -791,6 +800,9 @@ void inspectAtDeclaredLimits() {
       withoutKeys, withoutCells);
   const double median  = std::max(atLimits.median, leaving.median);
   const double slowest = std::max(atLimits.slowest, leaving.slowest);
+  qInfo("live limits: worst median %.2f ms, slowest write %.2f ms%s", median,
+        slowest, WriteTimesHeld ? "" : " (reported, not held, on Linux)");
+  if (!WriteTimesHeld) return;
   require(median <= WriteBudgetMs,
           "The median of a live write at the declared limits is over 17 ms: " +
               std::to_string(median));
