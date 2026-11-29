@@ -1507,11 +1507,9 @@ if(BUILD_UI_PORT_TESTS)
             "DYLD_LIBRARY_PATH=$<TARGET_FILE_DIR:OpenToonz>"
             "$<TARGET_FILE:mcp_path_test>")
     elseif(WIN32)
-        set(mcp_path_runtime_path
-            "$<TARGET_FILE_DIR:OpenToonz>;$<TARGET_FILE_DIR:Qt${QT_VERSION_MAJOR}::Core>")
-        string(APPEND mcp_path_runtime_path ";$ENV{PATH}")
-        add_test(NAME mcp_path_authority COMMAND ${CMAKE_COMMAND} -E env
-            "PATH=${mcp_path_runtime_path}" "$<TARGET_FILE:mcp_path_test>")
+        # Run with the packaged application folder on PATH: the toonz DLLs
+        # need third-party DLLs that only the package gathers.
+        add_test(NAME mcp_path_authority COMMAND mcp_path_test)
     else()
         # The build-tree RPATH ($ORIGIN/../lib/opentoonz) fits bin/, not
         # mcp-tests/, so name the folder of the toonz libraries explicitly.

@@ -403,18 +403,6 @@ jobs:
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
 
-      - name: Test native MCP path authority
-        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
-        timeout-minutes: 2
-        shell: pwsh
-        run: |
-          $evidence = Join-Path $env:GITHUB_WORKSPACE "toonz/build/mcp-acceptance"
-          New-Item -ItemType Directory -Force -ErrorAction Stop -Path $evidence | Out-Null
-          ctest --test-dir toonz/build -C RelWithDebInfo --output-on-failure --no-tests=error `
-            --output-junit "$evidence/path-authority.xml" -R '^mcp_path_authority$' `
-            2>&1 | Tee-Object -FilePath "$evidence/path-authority.txt"
-          exit $LASTEXITCODE
-
       - name: Verify benchmark harness contracts
         if: ${{ !inputs.baseline_only }}
         run: python ci-scripts/run_unittests.py -s ci-scripts/tests -p test_paired_benchmark.py
@@ -491,6 +479,20 @@ jobs:
               throw "Packaged dependency notice is missing or empty: $relative"
             }
           }
+
+      - name: Test native MCP path authority
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          # The test executable finds the toonz and third-party DLLs in the package.
+          $env:PATH = "$env:GITHUB_WORKSPACE\toonz\build\Opentoonz;$env:QT_PATH\bin;$env:PATH"
+          $evidence = Join-Path $env:GITHUB_WORKSPACE "toonz/build/mcp-acceptance"
+          New-Item -ItemType Directory -Force -ErrorAction Stop -Path $evidence | Out-Null
+          ctest --test-dir toonz/build -C RelWithDebInfo --output-on-failure --no-tests=error `
+            --output-junit "$evidence/path-authority.xml" -R '^mcp_path_authority$' `
+            2>&1 | Tee-Object -FilePath "$evidence/path-authority.txt"
+          exit $LASTEXITCODE
 
       - name: Install optional Cadmium worker
         if: ${{ !inputs.baseline_only }}
