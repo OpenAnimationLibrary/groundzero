@@ -509,7 +509,6 @@ jobs:
       working-directory: toonz/build
       run: |
         if [ -f cel-tests-output.txt ] && grep -q 'celfx_colorkeep_ui.*SegFault' cel-tests-output.txt; then
-          sudo apt-get install -y gdb
           QT_QPA_PLATFORM=offscreen timeout 45s gdb --batch -ex run -ex 'thread apply all backtrace' \
             --args bin/celcolorkeep_ui_test ../../stuff/profiles/layouts/fxs/STD_celColorKeepFx.xml \
             2>&1 | tee -a cel-tests-output.txt
