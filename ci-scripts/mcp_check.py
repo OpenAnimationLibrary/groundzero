@@ -15,6 +15,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--title", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--timeout", type=int, default=180, help="seconds the whole command may take"
+    )
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -26,11 +29,15 @@ def main() -> int:
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=180,
+            timeout=args.timeout,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         message = f"{type(error).__name__}: {error}"
+        partial = getattr(error, "stdout", None)
+        if partial:
+            text = partial if isinstance(partial, str) else partial.decode("utf-8", "replace")
+            message = f"{text}\n{message}"
         args.output.write_text(message, encoding="utf-8")
         annotation(args.title, message)
         return 1

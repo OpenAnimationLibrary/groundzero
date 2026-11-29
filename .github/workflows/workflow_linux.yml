@@ -882,14 +882,16 @@ jobs:
     - name: Qualify MCP client against the native worker
       if: ${{ !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
       working-directory: tools/mcp
-      timeout-minutes: 5
+      # The fourteen tests took 175 s of the 180 the check had; one starts a
+      # worker per toolset. The check gets 360 s and the step 8 minutes.
+      timeout-minutes: 8
       env:
         GROUNDZERO_EXECUTABLE: ${{ github.workspace }}/toonz/build/bin/OpenToonz
         QT_QPA_PLATFORM: xcb
         LIBGL_ALWAYS_SOFTWARE: '1'
       run: |
         set -euo pipefail
-        python3 ../../ci-scripts/mcp_check.py --title "MCP native client" \
+        python3 ../../ci-scripts/mcp_check.py --title "MCP native client" --timeout 360 \
           --output runtime-checks/native-client.txt \
           xvfb-run -a -s '-screen 0 1280x1024x24' corepack pnpm test:native
 
