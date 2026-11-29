@@ -77,6 +77,50 @@ QString normalizedWorkerPath(const QString& path) {
   return normalized;
 }
 
+#ifdef _WIN32
+// The longest path, in UTF-16 units, the application opens: it does not opt
+// in to long paths, so the system's limit of MAX_PATH including the NUL holds.
+constexpr int MaxWindowsPathUnits = MAX_PATH - 1;
+
+// Why Windows cannot create or open an entry of this name, or null: the
+// characters it forbids, a trailing dot or space it strips, a device name it
+// reserves with or without an extension.
+const char* windowsNameProblem(const QString& name) {
+  static const QString forbidden = "<>:\"|?*";
+  for (const QChar unit : name)
+    if (unit.unicode() < 0x20 || forbidden.contains(unit)) return "character";
+  if (name.endsWith('.') || name.endsWith(' ')) return "trailing";
+  QString stem = name.left(name.indexOf('.'));
+  while (stem.endsWith(' ')) stem.chop(1);
+  static const QRegularExpression device(
+      QRegularExpression::anchoredPattern(
+          "CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|(COM|LPT)[1-9]"),
+      QRegularExpression::CaseInsensitiveOption);
+  return device.match(stem).hasMatch() ? "reserved" : nullptr;
+}
+
+// A refusal before any write for a path Windows cannot hold, so that no tool
+// fails half way with an I/O error: too long to open, or a name it cannot
+// create. The drive or share the path starts with is not a name.
+void requireWindowsPath(const QString& absolute) {
+  if (absolute.size() > MaxWindowsPathUnits)
+    throw Error("path_denied",
+                "The path is longer than Windows opens (259 characters).",
+                {{"reason", "length"}});
+  const QStringList parts = absolute.split('/', Qt::SkipEmptyParts);
+  int first               = 0;
+  if (absolute.mid(1, 1) == ":")
+    first = 1;
+  else if (absolute.startsWith("//"))
+    first = 2;
+  for (int index = first; index < parts.size(); ++index)
+    if (const char* problem = windowsNameProblem(parts.at(index)))
+      throw Error("path_denied",
+                  "A name in the path is one Windows cannot create.",
+                  {{"reason", QString::fromLatin1(problem)}});
+}
+#endif
+
 QString composed(const QString& text) {
   return text.normalized(QString::NormalizationForm_C);
 }
@@ -517,6 +561,9 @@ QString Context::resolvePath(const QString& path, bool write) const {
   if (!write) roots.append(m_inputRoots);
   if (!composedBeneathRoot(absolute, roots))
     throw Error("path_denied", "The path is outside the allowed roots.");
+#ifdef _WIN32
+  requireWindowsPath(absolute);
+#endif
   const QString stored = storedPath(absolute);
   refuseReserved(stored);
   if (!allowedPath(stored, roots))

@@ -118,6 +118,34 @@ void workspaceLinks(Context& context, const QString& foreign) {
 #endif
 }
 
+// What only Windows cannot hold: names and lengths refused before any write,
+// and a case variant of a stored name.
+void windowsNames(Context& context) {
+#ifdef _WIN32
+  const QString base = context.workspace();
+  const QStringList unusable{"CON",      "nul.txt", "Com1.png", "aux .x",
+                             "bad<name", "what?",   "pipe|",    "tab\tname",
+                             "ends.",    "ends "};
+  for (const QString& name : unusable)
+    require(rejection(context, base + "/" + name, true).code == "path_denied",
+            "A name Windows cannot create was admitted");
+  QString deep = base;
+  while (deep.size() < 260) deep += "/" + QString(30, 'd');
+  require(rejection(context, deep, true).code == "path_denied",
+          "A path longer than MAX_PATH was admitted");
+  QFile stored(base + "/Mixed.txt");
+  require(stored.open(QIODevice::WriteOnly), "Cannot create the case fixture");
+  stored.close();
+  require(
+      context.resolvePath(base + "/Mixed.txt", false) == base + "/Mixed.txt",
+      "The stored spelling of a name was refused");
+  require(rejection(context, base + "/MIXED.TXT", false).code == "path_denied",
+          "A case variant of a stored name was admitted");
+#else
+  Q_UNUSED(context);
+#endif
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -134,6 +162,7 @@ int main(int argc, char* argv[]) {
     unchangedAdmission(context, input);
     foreignObservation(context, foreign);
     workspaceLinks(context, foreign);
+    windowsNames(context);
     std::cout << "PASS: worker path authority boundaries\n";
     return 0;
   } catch (const std::exception& error) {
