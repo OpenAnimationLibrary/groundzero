@@ -106,11 +106,15 @@ void forEachEffect(ToonzScene& scene,
     if (TXshChildLevel* child = levels->getLevel(index)->getChildLevel())
       if (child->getXsheet()) sheets.push_back(child->getXsheet());
   for (TXsheet* sheet : sheets) {
-    std::set<TFx*> nodes;
-    sheet->getFxDag()->getInternalFxs()->getFxs(nodes);
+    std::set<TFx*> unique;
+    sheet->getFxDag()->getInternalFxs()->getFxs(unique);
     for (int index = 0; index < sheet->getColumnCount(); ++index)
       if (TXshColumn* column = sheet->getColumn(index))
-        if (column->getFx()) nodes.insert(column->getFx());
+        if (column->getFx()) unique.insert(column->getFx());
+    // The uses, the users listed per resource and the first failure follow
+    // this order, so it is the scene order, not the address order.
+    std::vector<TFx*> nodes(unique.begin(), unique.end());
+    sortFxsInSceneOrder(nodes);
     for (TFx* node : nodes) {
       if (!node) continue;
       if (auto* wrapper = dynamic_cast<TZeraryColumnFx*>(node)) {
