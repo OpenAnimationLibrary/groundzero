@@ -27,7 +27,7 @@ The editor's side (the bridge off and on) is `mcp_corpus_old_gui_cases.py`.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_corpus_cases import (
@@ -51,6 +51,32 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 PLI_VERSIONS = ["5.5", "6.4", "6.6", "71.0"]
 
 
+def _check_old_scene(
+    case: NativeAcceptance,
+    manifest: dict[str, Any],
+    identity: str | None,
+    name: str,
+    opened: dict[str, Any],
+) -> None:
+    document = opened["document_id"]
+    origin = manifest["scenes"][name]["origin"]
+    _inspect(case, name, opened, root=CORPUS_OLD)
+    _check_effects(case, name, document, CORPUS_OLD)
+    case.assertEqual(opened["source"]["scene_version"], origin["scene_version"], name)
+    reset = opened["source"]["legacy_png_premultiply_reset"]
+    case.assertEqual(len(reset), 1 if origin["premultiply_option"] else 0, (name, reset))
+    status = call(
+        case,
+        case.worker,
+        "scene.source_status",
+        {"document_id": document, "expected_revision": "0"},
+    )
+    case.assertFalse(status["changed"], status)
+    frames = _render_frames(case, document, case.directory / "worker" / name)
+    problems = compare_scene(manifest, name, frames, CORPUS_OLD, identity)
+    case.assertEqual(problems, [], name)
+
+
 @acceptance_case
 def old_corpus_scenes_open_read_only_render_and_match_their_baselines(
     case: NativeAcceptance,
@@ -64,28 +90,15 @@ def old_corpus_scenes_open_read_only_render_and_match_their_baselines(
     case.assertEqual(check(CORPUS_OLD), [], "the old-scene corpus does not match its manifest")
     manifest = load_manifest(MANIFEST)
     identity = worker_identity(case)
-    for name, scene in manifest["scenes"].items():
+    for name in manifest["scenes"]:
         with case.subTest(scene=name):
             installed = _install(case, name, CORPUS_OLD)
             opened = open_scene(case, case.worker, installed, project_id(case, case.worker, name))
-            document = opened["document_id"]
-            _inspect(case, name, opened, root=CORPUS_OLD)
-            _check_effects(case, name, document, CORPUS_OLD)
-            origin = scene["origin"]
-            case.assertEqual(opened["source"]["scene_version"], origin["scene_version"], name)
-            reset = opened["source"]["legacy_png_premultiply_reset"]
-            case.assertEqual(len(reset), 1 if origin["premultiply_option"] else 0, (name, reset))
-            status = call(
-                case,
-                case.worker,
-                "scene.source_status",
-                {"document_id": document, "expected_revision": "0"},
-            )
-            case.assertFalse(status["changed"], status)
-            frames = _render_frames(case, document, case.directory / "worker" / name)
-            problems = compare_scene(manifest, name, frames, CORPUS_OLD, identity)
-            case.assertEqual(problems, [], name)
-            discard(case, case.worker, document)
+            # A failed scene must not hold its document: the next scenes would meet the limit.
+            try:
+                _check_old_scene(case, manifest, identity, name, opened)
+            finally:
+                discard(case, case.worker, opened["document_id"])
     case.assertEqual(case.success("automation.list_documents", {})["documents"], [])
 
 
