@@ -24,6 +24,13 @@ endif()
 # This deliberately configures no Qt, graphics context or application library.
 # Core compiler/parser errors must surface before the full shipping builds.
 include("${OT_SOURCE_ROOT}/toonz/cmake/SeExpr.cmake")
+# The core's budget header reads the shared platform types, which name the
+# platform the way the application build does.
+if(APPLE)
+  target_compile_definitions(groundzero_seexpr_core PRIVATE MACOSX)
+elseif(UNIX)
+  target_compile_definitions(groundzero_seexpr_core PRIVATE LINUX)
+endif()
 
 add_library(seexpr_native_adapter STATIC
   "${OT_NATIVE_SOURCE}/common/expressions/tseexpr.cpp")

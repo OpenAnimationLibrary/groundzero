@@ -5,7 +5,14 @@
 // stand-in renderer). The exported document is checked for its structure:
 // the header, the layer counts and order, valid parent indices, the keys of
 // the column transform, the precomposition and image assets, the shapes
-// (region holes, strokes and outlines) and finite numbers only.
+// (region holes, strokes and outlines) and finite numbers only. testLosses()
+// builds one scene per loss code and checks the typed losses (code,
+// treatment, targets) of a full export and of a dry run: color_filter,
+// clipping_mask, z_depth, stacking_order, shear, other_level_type,
+// raster_render_failed, special_style_main_color, opacity_envelope_uniform,
+// nested_too_deep, fx_columns and fx. sound and plastic_or_mesh need a sound
+// file and a Plastic skeleton, which a scene built in memory has not: the
+// worker case export_losses_typed_and_required covers them.
 
 #include "toonz/lottieexporter.h"
 #include "toonz/lottiemath.h"
@@ -18,6 +25,8 @@
 #include "toonz/txshlevel.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshchildlevel.h"
+#include "toonz/txshcolumn.h"
+#include "toonz/txshzeraryfxcolumn.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/levelproperties.h"
 #include "toonz/tstageobject.h"
@@ -26,6 +35,10 @@
 #include "toonz/tcamera.h"
 #include "tvectorimage.h"
 #include "tstroke.h"
+#include "tstrokeopacity.h"
+#include "tfx.h"
+#include "tcolorstyles.h"
+#include "tsimplecolorstyles.h"
 #include "tpalette.h"
 #include "tdoubleparam.h"
 #include "tfilepath.h"
@@ -213,7 +226,7 @@ void testRegionHoles() {
   vi->fill(TPointD(25, 0), red);
   require(vi->getRegionCount() >= 1, "holes: regions computed");
 
-  QStringList notes;
+  std::vector<LottieExport::Note> notes;
   QJsonArray shapes = LottieExport::vectorShapes(
       vi.getPointer(), palette.getPointer(), TAffine(), &notes);
   QJsonArray regions = groupsNamed(shapes, "Region");
@@ -232,8 +245,9 @@ void testRegionHoles() {
               "Region",
           "holes: region under the strokes");
   require(LottieMath::allFinite(shapes), "holes: finite numbers");
-  require(notes.isEmpty(), "holes: solid styles only");
+  require(notes.empty(), "holes: solid styles only");
 }
+
 
 //------------------------------------------------------------------
 
@@ -525,6 +539,311 @@ void testScene() {
   scene.clear();
 }
 
+//------------------------------------------------------------------
+// Losses (EXP-N1)
+
+// The vector level L, drawing 1, exposed on rows 0-2 of column 0.
+struct LossBase {
+  TXshLevel *m_level  = nullptr;
+  TPalette *m_palette = nullptr;
+  int m_red           = 0;
+};
+
+void buildLossBase(ToonzScene &scene, LossBase &base) {
+  TXsheet *xsh   = scene.getXsheet();
+  base.m_palette = new TPalette();
+  TPalette::Page *page = base.m_palette->getPage(0);
+  base.m_red     = page->getStyleId(page->addStyle(TPixel32(255, 0, 0, 255)));
+  base.m_level   = scene.createNewLevel(PLI_XSHLEVEL, L"L");
+  require(base.m_level && base.m_level->getSimpleLevel(), "losses: level");
+  TXshSimpleLevel *sl = base.m_level->getSimpleLevel();
+  sl->setPalette(base.m_palette);
+  sl->setFrame(TFrameId(1), makeDrawing(base.m_palette, base.m_red, 20, false));
+  for (int r = 0; r < 3; ++r)
+    xsh->setCell(r, 0, TXshCell(base.m_level, TFrameId(1)));
+}
+
+bool failRaster(TXshSimpleLevel *, const TFrameId &,
+                LottieExport::RasterImage &) {
+  return false;
+}
+
+const LottieExport::Loss *findLoss(const LottieExport::Result &result,
+                                   const char *code) {
+  for (const LottieExport::Loss &loss : result.m_losses)
+    if (loss.m_code == code) return &loss;
+  return nullptr;
+}
+
+// A loss row of this code and treatment with exactly one target.
+const LottieExport::LossTarget &singleTarget(
+    const LottieExport::Result &result, const char *code, bool approximated,
+    const char *what) {
+  const std::string text = std::string(what) + ": loss " + code;
+  const LottieExport::Loss *loss = findLoss(result, code);
+  require(loss != nullptr, (text + " is missing").c_str());
+  require(loss->m_approximated == approximated,
+          (text + " has the other treatment").c_str());
+  require(loss->m_count >= 1 && loss->m_targets.size() == 1,
+          (text + " has " + std::to_string(loss->m_targets.size()) +
+           " targets and count " + std::to_string(loss->m_count))
+              .c_str());
+  return loss->m_targets.front();
+}
+
+// The losses of a dry run are those of the full export, but for
+// raster_render_failed, which only a render can tell.
+void requireSameLosses(const LottieExport::Result &full,
+                       const LottieExport::Result &dry, const char *what) {
+  for (const LottieExport::Loss &loss : full.m_losses) {
+    if (loss.m_code == "raster_render_failed") continue;
+    const LottieExport::Loss *other = findLoss(dry, loss.m_code.toLatin1().constData());
+    require(other != nullptr, what);
+    require(other->m_approximated == loss.m_approximated &&
+                other->m_count == loss.m_count &&
+                other->m_targets.size() == loss.m_targets.size(),
+            what);
+    for (size_t i = 0; i < loss.m_targets.size(); ++i)
+      require(other->m_targets[i].m_object == loss.m_targets[i].m_object &&
+                  other->m_targets[i].m_level == loss.m_targets[i].m_level,
+              what);
+  }
+  for (const LottieExport::Loss &loss : dry.m_losses)
+    require(loss.m_code != "raster_render_failed", what);
+  require(dry.m_contentLayers == full.m_contentLayers, what);
+  require(dry.m_imageCount == full.m_imageCount, what);
+  require(dry.m_imageFiles.empty(), what);
+}
+
+LottieExport::Result exportBoth(TXsheet *xsh, const char *what) {
+  LottieExport::Options options;
+  options.m_renderRaster      = renderRaster;
+  LottieExport::Result full   = LottieExport::exportXsheet(xsh, options);
+  options.m_dryRun            = true;
+  LottieExport::Result dry    = LottieExport::exportXsheet(xsh, options);
+  requireSameLosses(full, dry, what);
+  return full;
+}
+
+// A scene with the base level, a column change made by edit, and the typed
+// loss that results: its code, treatment and the stage object it names.
+template <typename Edit>
+void checkColumnLoss(const char *code, bool approximated, Edit edit,
+                     const TStageObjectId &target, const char *what) {
+  ToonzScene scene;
+  TProjectManager::instance()->initializeScene(&scene);
+  LossBase base;
+  buildLossBase(scene, base);
+  TXsheet *xsh = scene.getXsheet();
+  edit(scene, xsh, base);
+  LottieExport::Result result = exportBoth(xsh, what);
+  const LottieExport::LossTarget &found =
+      singleTarget(result, code, approximated, what);
+  require(found.m_object == target && found.m_level.empty(), what);
+  require(!result.m_skipped.isEmpty(), what);
+  scene.clear();
+  step(what);
+}
+
+void testLosses() {
+  const TStageObjectId column0 = TStageObjectId::ColumnId(0);
+  const TStageObjectId column1 = TStageObjectId::ColumnId(1);
+
+  const QStringList codes = LottieExport::lossCodes();
+  require(codes.size() == 14 &&
+              QSet<QString>(codes.begin(), codes.end()).size() == 14,
+          "losses: fourteen distinct codes");
+
+  checkColumnLoss(
+      "color_filter", false,
+      [](ToonzScene &, TXsheet *xsh, LossBase &) {
+        xsh->getColumn(0)->setColorFilterId(1);
+      },
+      column0, "losses: color_filter");
+
+  checkColumnLoss(
+      "clipping_mask", false,
+      [](ToonzScene &, TXsheet *xsh, LossBase &) {
+        xsh->getColumn(0)->setIsMask(true);
+      },
+      column0, "losses: clipping_mask");
+
+  checkColumnLoss(
+      "z_depth", false,
+      [](ToonzScene &, TXsheet *xsh, LossBase &) {
+        xsh->getStageObject(TStageObjectId::ColumnId(0))->getParam(TStageObject::T_Z)
+            ->setValue(0, 50.0);
+      },
+      column0, "losses: z_depth of a column");
+
+  // The camera's own depth names the camera
+  {
+    ToonzScene scene;
+    TProjectManager::instance()->initializeScene(&scene);
+    LossBase base;
+    buildLossBase(scene, base);
+    TXsheet *xsh = scene.getXsheet();
+    const TStageObjectId camera =
+        xsh->getStageObjectTree()->getCurrentCameraId();
+    xsh->getStageObject(camera)->getParam(TStageObject::T_Z)->setValue(0, 10.0);
+    LottieExport::Result result = exportBoth(xsh, "losses: camera z_depth");
+    const LottieExport::LossTarget &found =
+        singleTarget(result, "z_depth", false, "losses: camera z_depth");
+    require(found.m_object == camera, "losses: z_depth names the camera");
+    scene.clear();
+    step("losses: z_depth of the camera");
+  }
+
+  checkColumnLoss(
+      "stacking_order", false,
+      [](ToonzScene &, TXsheet *xsh, LossBase &) {
+        xsh->getStageObject(TStageObjectId::ColumnId(0))->getParam(TStageObject::T_SO)
+            ->setValue(0, 2.0);
+      },
+      column0, "losses: stacking_order");
+
+  checkColumnLoss(
+      "shear", true,
+      [](ToonzScene &, TXsheet *xsh, LossBase &) {
+        xsh->getStageObject(TStageObjectId::ColumnId(0))->getParam(TStageObject::T_ShearX)
+            ->setValue(0, 0.5);
+      },
+      column0, "losses: shear");
+
+  checkColumnLoss(
+      "fx_columns", false,
+      [](ToonzScene &, TXsheet *xsh, LossBase &) {
+        xsh->insertColumn(1, new TXshZeraryFxColumn(3));
+      },
+      column1, "losses: fx_columns");
+
+  checkColumnLoss(
+      "fx", false,
+      [](ToonzScene &, TXsheet *xsh, LossBase &) {
+        TFx *over = TFx::create("overFx");
+        require(over && over->getInputPortCount() > 0, "losses: overFx");
+        over->getInputPort(0)->setFx(xsh->getColumn(0)->getFx());
+      },
+      column0, "losses: fx");
+
+  // A level of another type names the level (a mesh level would not sit in a
+  // level column: setCell makes it a mesh column)
+  {
+    ToonzScene scene;
+    TProjectManager::instance()->initializeScene(&scene);
+    LossBase base;
+    buildLossBase(scene, base);
+    TXsheet *xsh            = scene.getXsheet();
+    TXshSimpleLevel *other = new TXshSimpleLevel(L"M");
+    other->setScene(&scene);
+    other->setType(TZI_XSHLEVEL);
+    xsh->setCell(0, 1, TXshCell(other, TFrameId(1)));
+    LottieExport::Result result = exportBoth(xsh, "losses: other level");
+    const LottieExport::LossTarget &found =
+        singleTarget(result, "other_level_type", false, "losses: other level");
+    require(found.m_level == L"M" && found.m_object == TStageObjectId(),
+            "losses: other_level_type names the level");
+    scene.clear();
+    step("losses: other_level_type");
+  }
+
+  // A raster drawing the renderer cannot make: raster_render_failed names
+  // the level in a full export; a dry run renders nothing and counts it
+  {
+    ToonzScene scene;
+    TProjectManager::instance()->initializeScene(&scene);
+    LossBase base;
+    buildLossBase(scene, base);
+    TXsheet *xsh            = scene.getXsheet();
+    TXshSimpleLevel *raster = new TXshSimpleLevel(L"R");
+    raster->setScene(&scene);
+    raster->setType(OVL_XSHLEVEL);
+    xsh->setCell(0, 1, TXshCell(raster, TFrameId(1)));
+    LottieExport::Options options;
+    options.m_renderRaster    = failRaster;
+    LottieExport::Result full = LottieExport::exportXsheet(xsh, options);
+    const LottieExport::LossTarget &found = singleTarget(
+        full, "raster_render_failed", false, "losses: raster_render_failed");
+    require(found.m_level == L"R", "losses: raster_render_failed level");
+    require(full.m_imageCount == 1, "losses: one raster drawing");
+    options.m_dryRun         = true;
+    LottieExport::Result dry = LottieExport::exportXsheet(xsh, options);
+    require(findLoss(dry, "raster_render_failed") == nullptr &&
+                dry.m_imageCount == 1,
+            "losses: a dry run renders nothing");
+    require(dry.m_contentLayers == full.m_contentLayers + 1,
+            "losses: a dry run keeps the raster layer");
+    require(dry.m_rasterBytes > 0 && full.m_rasterBytes == 0,
+            "losses: raster bytes are counted for a drawing that is sized");
+    scene.clear();
+    step("losses: raster_render_failed");
+  }
+
+  // A style that is not a solid color, and an opacity envelope, each on a
+  // second drawing of the level: both name the level
+  {
+    ToonzScene scene;
+    TProjectManager::instance()->initializeScene(&scene);
+    LossBase base;
+    buildLossBase(scene, base);
+    TXsheet *xsh = scene.getXsheet();
+    TPalette::Page *page = base.m_palette->getPage(0);
+    const int special    = page->getStyleId(page->addStyle(
+        new TCenterLineStrokeStyle(TPixel32(0, 0, 255, 255), 0, 1.0)));
+    TVectorImageP vi     = new TVectorImage();
+    vi->setPalette(base.m_palette);
+    TStroke *styled = arcStroke(20, false, special);
+    TStroke *faded  = arcStroke(10, false, base.m_red);
+    require(faded->setOpacityProfile(
+                StrokeOpacity::Profile{TPointD(0, 1), TPointD(1, 0.5)}),
+            "losses: opacity profile");
+    vi->addStroke(styled);
+    vi->addStroke(faded);
+    base.m_level->getSimpleLevel()->setFrame(TFrameId(2), vi);
+    xsh->setCell(3, 0, TXshCell(base.m_level, TFrameId(2)));
+    LottieExport::Result result = exportBoth(xsh, "losses: vector notes");
+    const LottieExport::LossTarget &style = singleTarget(
+        result, "special_style_main_color", true, "losses: special style");
+    const LottieExport::LossTarget &envelope = singleTarget(
+        result, "opacity_envelope_uniform", true, "losses: opacity envelope");
+    require(style.m_level == L"L" && envelope.m_level == L"L",
+            "losses: vector notes name the level");
+    scene.clear();
+    step("losses: special_style_main_color, opacity_envelope_uniform");
+  }
+
+  // Sub-xsheets nested past the limit of 32 name the column that holds them
+  {
+    ToonzScene scene;
+    TProjectManager::instance()->initializeScene(&scene);
+    LossBase base;
+    buildLossBase(scene, base);
+    TXsheet *xsh     = scene.getXsheet();
+    TXsheet *current = xsh;
+    int column       = 1;
+    std::vector<TXsheet *> chain;
+    for (int i = 0; i < 34; ++i) {
+      TXshLevel *child =
+          scene.createNewLevel(CHILD_XSHLEVEL, L"s" + std::to_wstring(i));
+      require(child && child->getChildLevel(), "losses: child level");
+      current->setCell(0, column, TXshCell(child, TFrameId(1)));
+      chain.push_back(current);
+      current = child->getChildLevel()->getXsheet();
+      column  = 0;
+    }
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it)
+      (*it)->updateFrameCount();
+    xsh->updateFrameCount();
+    LottieExport::Result result = exportBoth(xsh, "losses: nesting");
+    const LottieExport::LossTarget &found =
+        singleTarget(result, "nested_too_deep", false, "losses: nesting");
+    require(found.m_object == column1,
+            "losses: nested_too_deep names the column");
+    scene.clear();
+    step("losses: nested_too_deep");
+  }
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -546,6 +865,7 @@ int main(int argc, char *argv[]) {
     testRegionHoles();
     step("region holes");
     testScene();
+    testLosses();
   } catch (const TException &e) {
     std::cerr << "lottieexport_test failed: " << ::to_string(e.getMessage())
               << std::endl;

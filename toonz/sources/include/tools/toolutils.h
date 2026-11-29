@@ -106,7 +106,7 @@ void drawRectWhitArrow(const TPointD &pos, double r);
 
 //-----------------------------------------------------------------------------
 
-QRadialGradient getBrushPad(int size, double hardness);
+QRadialGradient DVAPI getBrushPad(int size, double hardness);
 
 //-----------------------------------------------------------------------------
 
@@ -317,9 +317,14 @@ class UndoPencil final : public TToolUndo {
   int m_strokeId;
   TStroke *m_stroke;
   std::vector<TFilledRegionInf> *m_fillInformation;
+  // The stroke as the tool placed it, with its group, and its place in the
+  // drawing: redo puts it back there. Null if the drawing was not found.
+  VIStroke* m_placedStroke;
+  int m_placedIndex;
 
   bool m_autogroup;
   bool m_autofill;
+  bool m_computeRegions;
 
 public:
   UndoPencil(TStroke *stroke, std::vector<TFilledRegionInf> *fillInformation,
@@ -327,6 +332,11 @@ public:
              bool m_createdFrame, bool m_createdLevel, bool autogroup = false,
              bool autofill = false);
   ~UndoPencil();
+  // Whether redo computes the regions of the drawing after putting the stroke
+  // back. The pieces of a stroke broken at its corners are redone one after
+  // the other; only the last computes, so that the regions come out of all the
+  // pieces at once, as they did when the stroke was drawn.
+  void setComputeRegionsOnRedo(bool on) { m_computeRegions = on; }
   void undo() const override;
   void redo() const override;
   int getSize() const override;
@@ -406,7 +416,7 @@ public:
 //
 // UndoControlPointEditor
 //
-class UndoControlPointEditor final : public TToolUndo {
+class DVAPI UndoControlPointEditor final : public TToolUndo {
   std::pair<int, VIStroke *> m_oldStroke;
   std::pair<int, VIStroke *> m_newStroke;
   std::vector<TFilledRegionInf> m_beforeFills, m_afterFills;
@@ -498,6 +508,13 @@ void DVAPI updateSaveBox(const TXshSimpleLevelP &sl, const TFrameId &fid,
 void DVAPI updateSaveBox();
 
 bool DVAPI isJustCreatedSpline(TImage *image);
+
+//! Auto Group of the vector tools: the \b count strokes added from \b index,
+//! which are next to each other, form a new group inside the group they are
+//! in. The entered group stays entered. With \b autoFill, the regions of
+//! \b shape get its style, in the new group only.
+void autoGroupStrokes(TVectorImage *image, int index, int count,
+                      const TStroke *shape, bool autoFill);
 
 TRectD DVAPI interpolateRect(const TRectD &rect1, const TRectD &rect2,
                              double t);

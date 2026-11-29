@@ -1,0 +1,2 @@
+frame1 raster kind=cm32 size=192x128 savebox=16,20,175,107 painted=14080 sha256=ea92e5db556751f44b80992a241ec4edebbd4bf1838247e2a0beddd5e1736640 changed=635
+undo steps=1 undone=1 restored=1 redone=1 repeated=1

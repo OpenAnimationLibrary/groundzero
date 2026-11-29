@@ -5,8 +5,20 @@
 #include "tconvert.h"
 #include "tunit.h"
 
+namespace {
+// The scene stream writes the degree sign of a unit name as the six characters
+// \u00b0, so the file holds ASCII only; loadData reads them back as the sign,
+// which is the name the unit extensions answer to.
+const std::string &degreeSign() {
+  static const std::string sign = QString::fromStdWString(L"\u00b0").toStdString();
+  return sign;
+}
+const char *const degreeEscape = "\\u00b0";
+}  // namespace
+
 TDoubleKeyframe::TDoubleKeyframe(double frame, double value)
     : m_type(Linear)
+    , m_prevType(None)
     , m_frame(frame)
     , m_value(value)
     , m_step(1)
@@ -38,6 +50,10 @@ void TDoubleKeyframe::saveData(TOStream &os) const {
   std::map<std::string, std::string> attr;
   if (!m_linkedHandles) attr["lnk"] = "no";
   if (m_step > 1) attr["step"]      = std::to_string(m_step);
+  // A similar-shape key has no unit in its body, which older editors read to
+  // the end tag; an attribute they skip keeps the unit its text was written in
+  if (m_type == SimilarShape && m_unitName != "")
+    attr["unit"] = m_unitName == degreeSign() ? degreeEscape : m_unitName;
   const bool seExpr = m_expressionText.compare(0, 8, "seexpr1:") == 0 &&
                       (m_type == Expression || m_type == SimilarShape);
   const std::string expression = seExpr ? m_expressionText.substr(8)
@@ -61,10 +77,7 @@ void TDoubleKeyframe::saveData(TOStream &os) const {
     break;
   }
   std::string unitName = m_unitName != "" ? m_unitName : "default";
-  // Dirty resolution. Because the degree sign is converted to unexpected
-  // string...
-  if (QString::fromStdWString(L"\u00b0").toStdString() == unitName)
-    unitName = "\\u00b0";
+  if (unitName == degreeSign()) unitName = degreeEscape;
   switch (m_type) {
   case Constant:
   case Exponential:
@@ -126,6 +139,8 @@ void TDoubleKeyframe::loadData(TIStream &is) {
   std::string lnkValue;
   if (is.getTagParam("lnk", lnkValue) && lnkValue == "no")
     m_linkedHandles = false;
+  std::string similarShapeUnit;
+  is.getTagParam("unit", similarShapeUnit);
   if (is.matchTag(tagName)) {
     if (tagName != "prev") throw TException(tagName + " : unexpected tag");
 
@@ -160,6 +175,7 @@ void TDoubleKeyframe::loadData(TIStream &is) {
     break;
   case SimilarShape:
     is >> m_frame >> m_value >> m_expressionText >> m_similarShapeOffset;
+    m_unitName = similarShapeUnit;
     break;
   case File:
     is >> m_frame >> m_fileParams.m_path >> m_fileParams.m_fieldIndex >>
@@ -170,6 +186,9 @@ void TDoubleKeyframe::loadData(TIStream &is) {
   }
   if (!is.matchEndTag()) throw TException(tagName + " : missing endtag");
   if (seExpr) m_expressionText = "seexpr1:" + m_expressionText;
-  if (m_unitName == "default") m_unitName = "";
+  if (m_unitName == "default")
+    m_unitName = "";
+  else if (m_unitName == degreeEscape)
+    m_unitName = degreeSign();
   m_isKeyframe                            = true;
 }

@@ -221,8 +221,10 @@ class TransfFunction {
     p2 = brig;
     p1 = p2 - cont;
 
-    for (i = 0; i <= p1; i++) TransfFun[pencil << 8 | i] = 0;
-    for (; i < p2; i++)
+    // A negative brightness puts the breakpoints past 255; the table of
+    // each pencil holds 256 entries, so the ramp stops at its end.
+    for (i = 0; i <= p1 && i < 256; i++) TransfFun[pencil << 8 | i] = 0;
+    for (; i < p2 && i < 256; i++)
       TransfFun[pencil << 8 | i] = std::min(max, max * (i - p1) / cont);
     for (; i < 256; i++) TransfFun[pencil << 8 | i] = max;
   }

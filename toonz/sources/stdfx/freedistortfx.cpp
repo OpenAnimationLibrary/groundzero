@@ -15,10 +15,25 @@
 
 #include "toonz/tdistort.h"
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 //==============================================================================
 
 namespace {
 inline bool myIsEmpty(const TRectD &r) { return r.x0 >= r.x1 || r.y0 >= r.y1; }
+
+// Rounds a rect outwards to whole pixels. An empty rect stays empty.
+inline TRectD alignedToPixels(const TRectD &r) {
+  if (myIsEmpty(r)) return TRectD();
+  return TRectD(std::floor(r.x0), std::floor(r.y0), std::ceil(r.x1),
+                std::ceil(r.y1));
+}
+
+// The footprint margin counts the input as at most this many times coarser
+// than the output
+const double c_maxFootprintStretch = 16.0;
 }  // namespace
 
 //==============================================================================
@@ -52,6 +67,8 @@ public:
   void getParamUIs(TParamUIConcept *&concepts, int &length) override;
 
 private:
+  int footprintMargin(double frame);
+
   bool m_isCastShadow;
   TRasterFxPort m_input;
 
@@ -392,6 +409,9 @@ void FreeDistortBaseFx::safeTransform(double frame, int port,
 
   transform(frame, port, rectOnOutput, infoOnOutput, rectOnInput, infoOnInput);
 
+  // The resampling reads the input beyond the area the output maps to
+  rectOnInput = rectOnInput.enlarge(footprintMargin(frame));
+
   m_input->getBBox(frame, inBBox, infoOnInput);
 
   // In case inBBox is infinite, such as with gradients, also intersect with the
@@ -410,6 +430,48 @@ void FreeDistortBaseFx::safeTransform(double frame, int port,
 
     rectOnInput *= source;
   }
+}
+
+// ------------------------------------------------------------------------
+
+//! How many pixels around the area that an output rect maps to the resampling
+//! reads. The filter box of an output pixel is taken from the inverse images
+//! of its center and of the next pixel's center, so on an axis that the
+//! distortion flips (the cast shadow's vertical axis) it lies about
+//! (stretch + 1) / 2 pixels below that pixel's image, outside the mapped area
+//! for the pixels on the rect's edge. The stretch is how many input pixels an
+//! output pixel covers at most: the ratio of the largest to the smallest of
+//! the edge ratios of the two quads.
+int FreeDistortBaseFx::footprintMargin(double frame) {
+  TPointD p00_a = m_p00_a->getValue(frame);
+  TPointD p10_a = m_p10_a->getValue(frame);
+  TPointD p01_a = m_p01_a->getValue(frame);
+  TPointD p11_a = m_p11_a->getValue(frame);
+
+  if (m_isCastShadow) {
+    std::swap(p00_a, p01_a);
+    std::swap(p10_a, p11_a);
+  }
+
+  TPointD p00_b = m_p00_b->getValue(frame);
+  TPointD p10_b = m_p10_b->getValue(frame);
+  TPointD p01_b = m_p01_b->getValue(frame);
+  TPointD p11_b = m_p11_b->getValue(frame);
+
+  const double ratios[] = {norm(p10_a - p00_a) / norm(p10_b - p00_b),
+                           norm(p01_a - p00_a) / norm(p01_b - p00_b),
+                           norm(p11_a - p10_a) / norm(p11_b - p10_b),
+                           norm(p11_a - p01_a) / norm(p11_b - p01_b)};
+  double largest  = 0;
+  double smallest = (std::numeric_limits<double>::max)();
+  for (double ratio : ratios) {
+    if (ratio > largest) largest = ratio;
+    if (ratio < smallest) smallest = ratio;
+  }
+
+  double stretch = largest / smallest;
+  if (!(stretch < c_maxFootprintStretch)) stretch = c_maxFootprintStretch;
+  return tceil(0.5 * stretch + 1.0);
 }
 
 // ------------------------------------------------------------------------
@@ -565,74 +627,81 @@ inline void filterPixel(PIX *bufin, int wrap, PIX *bufout, double blur,
 
 /*----------------------------------------------------------------------------*/
 
+// The blur radius of every row, from its distance to y0 and y1. A running sum
+// from the tile's first row would round differently on tiles that start at
+// other rows, and a radius on the edge of a whole number would then differ.
+std::vector<double> blurOfRows(int ly, double blur0, double blur1, double y0,
+                               double y1) {
+  std::vector<double> blurs(ly);
+  double den = y1 - y0;
+  for (int j = 0; j < ly; j++)
+    blurs[j] = blur0 + (blur1 - blur0) * (j - y0) / den;
+  return blurs;
+}
+
+//------------------------------------------------------------------------
+
+std::vector<double> transparencyOfRows(int ly, double transp0, double transp1,
+                                       double y0, double y1) {
+  std::vector<double> transps(ly);
+  double den = y1 - y0;
+  for (int j = 0; j < ly; j++)
+    transps[j] = 1 - transp0 + (transp0 - transp1) * (j - y0) / den;
+  return transps;
+}
+
+//------------------------------------------------------------------------
+
 template <typename PIX>
 void doBlur(TRasterPT<PIX> &r, double blur0, double blur1, double transp0,
             double transp1, double y0, double y1) {
-  int lx, ly, wrap;
-  int i, j, brad, blur_max;
-  PIX *bufin, *bufout, *pixin, *pixout, *row;
-  double cur_blur, actual_blur, blur_incr, cur_transp, actual_transp,
-      transp_incr;
+  int lx   = r->getLx();
+  int ly   = r->getLy();
+  int wrap = r->getWrap();
 
-  lx       = r->getLx();
-  ly       = r->getLy();
-  wrap     = r->getWrap();
-  blur_max = (int)std::max(blur0, blur1);
-  brad     = tceil(blur_max);
+  const std::vector<double> blurs = blurOfRows(ly, blur0, blur1, y0, y1);
+  const std::vector<double> transps =
+      transparencyOfRows(ly, transp0, transp1, y0, y1);
 
-  // assert(y0 <= brad && y1 >= r->getLy()-1 - 2 * brad + y0);
-
-  double den = y1 - y0;
-
-  blur_incr   = (blur1 - blur0) / den;
-  transp_incr = (transp0 - transp1) / den;
-
-  row = new PIX[std::max(lx, ly)];
+  PIX *row = new PIX[std::max(lx, ly)];
   r->lock();
-  bufin = r->pixels(0);
-  for (i = 0, cur_blur = blur0 + (blur1 - blur0) * (i - y0) / den,
-      actual_blur = std::max(cur_blur, 0.0);
-       i < ly; i++, bufin += wrap, cur_blur += blur_incr,
-      actual_blur = std::max(cur_blur, 0.0)) {
-    pixin = bufin;
-    for (j = 0; j < lx; j++, pixin++) {
+  PIX *bufin = r->pixels(0);
+  for (int i = 0; i < ly; i++, bufin += wrap) {
+    double cur_blur    = blurs[i];
+    double actual_blur = std::max(cur_blur, 0.0);
+    PIX *pixin         = bufin;
+    for (int j = 0; j < lx; j++, pixin++) {
       if (cur_blur > 1.0)
         filterPixel(pixin, 1, row + j, actual_blur, j, lx);
       else
         row[j] = *pixin;
     }
-    for (j = 0; j < lx; j++) bufin[j] = row[j];
+    for (int j = 0; j < lx; j++) bufin[j] = row[j];
   }
 
-  bufin  = r->pixels(0);
-  bufout = r->pixels(0);
-  for (i = 0; i < lx; i++, bufin++, bufout++) {
-    pixin  = bufin;
-    pixout = bufout;
+  bufin       = r->pixels(0);
+  PIX *bufout = r->pixels(0);
+  for (int i = 0; i < lx; i++, bufin++, bufout++) {
+    PIX *pixin  = bufin;
+    PIX *pixout = bufout;
 
-    for (j = 0, cur_blur = blur0 + (blur1 - blur0) * (j - y0) / den,
-        actual_blur = std::max(cur_blur, 0.0);
-         j < ly; j++, pixin += wrap, cur_blur += blur_incr,
-        actual_blur = std::max(cur_blur, 0.0)) {
-      if (cur_blur > 1.0)
-        filterPixel(pixin, wrap, row + j, actual_blur, j, ly);
+    for (int j = 0; j < ly; j++, pixin += wrap) {
+      if (blurs[j] > 1.0)
+        filterPixel(pixin, wrap, row + j, std::max(blurs[j], 0.0), j, ly);
       else
         row[j] = *pixin;
     }
 
     if (transp0 > 0 || transp1 > 0)
-      for (j            = 0,
-          cur_transp    = 1 - transp0 + (transp0 - transp1) * (j - y0) / den,
-          actual_transp = std::max(cur_transp, 0.0);
-           j < ly; j++, pixout += wrap, cur_transp += transp_incr,
-          actual_transp = std::max(cur_transp, 0.0)) {
-        pixout->r = troundp(row[j].r * actual_transp);
-        pixout->g = troundp(row[j].g * actual_transp);
-        pixout->b = troundp(row[j].b * actual_transp);
-        pixout->m = troundp(row[j].m * actual_transp);
+      for (int j = 0; j < ly; j++, pixout += wrap) {
+        double actual_transp = std::max(transps[j], 0.0);
+        pixout->r            = troundp(row[j].r * actual_transp);
+        pixout->g            = troundp(row[j].g * actual_transp);
+        pixout->b            = troundp(row[j].b * actual_transp);
+        pixout->m            = troundp(row[j].m * actual_transp);
       }
     else
-      for (j = 0; j < ly; j++, pixout += wrap) {
+      for (int j = 0; j < ly; j++, pixout += wrap) {
         pixout->r = row[j].r;
         pixout->g = row[j].g;
         pixout->b = row[j].b;
@@ -661,7 +730,7 @@ void FreeDistortBaseFx::doDryCompute(TRectD &rect, double frame,
 
   safeTransform(frame, 0, rect, info, rectOnInput, infoOnInput, inBBox);
 
-  rectOnInput *= inBBox;
+  rectOnInput = alignedToPixels(rectOnInput * inBBox);
 
   if (!myIsEmpty(rectOnInput))
     m_input->dryCompute(rectOnInput, frame, infoOnInput);
@@ -708,10 +777,16 @@ void FreeDistortBaseFx::doCompute(TTile &tile, double frame,
 
   safeTransform(frame, 0, tileRect, ri, inRect, riNew, inBBox);
 
-  // Intersect with the bbox
-  inRect *= inBBox;
+  // Intersect with the bbox, on whole pixels: every tile of a frame then
+  // renders the input on the same pixel grid
+  inRect = alignedToPixels(inRect * inBBox);
 
-  if (myIsEmpty(inRect)) return;
+  if (myIsEmpty(inRect)) {
+    // None of the input lands on this tile: it is transparent here. Returning
+    // with the tile as it came would leave whatever the raster held.
+    tileRas->clear();
+    return;
+  }
 
   double scale = ri.m_affine.a11;
 
@@ -804,7 +879,7 @@ int FreeDistortBaseFx::getMemoryRequirement(const TRectD &rect, double frame,
   TRenderSettings riNew;
   TRectD inBBox;
   safeTransform(frame, 0, rect, info, inRect, riNew, inBBox);
-  inRect *= inBBox;
+  inRect = alignedToPixels(inRect * inBBox);
 
   return TRasterFx::memorySize(inRect, riNew.m_bpp);
 }

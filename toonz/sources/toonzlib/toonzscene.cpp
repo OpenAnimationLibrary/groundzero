@@ -333,6 +333,7 @@ ToonzScene::ToonzScene()
     , m_contentHistory(0)
     , m_isUntitled(true)
     , m_standAlone(false)
+    , m_versionNumber(0, 0)
     , m_isLoading(false)
     , m_unrecognizedSceneTags()
     , m_loadedSceneGenerator() {
@@ -366,12 +367,16 @@ void ToonzScene::clear() {
   m_childStack->clear();
 
   m_scenePath                  = TFilePath();
+  m_versionNumber              = VersionNumber(0, 0);
   TSceneProperties *properties = m_properties;
   m_properties                 = new TSceneProperties();
   delete properties;
   m_levelSet->clear();
   m_poseLibrary->clear();
   m_unrecognizedSceneTags.clear();
+  m_opaqueSceneTags.clear();
+  m_skippedNestedTags.clear();
+  m_skippedNestedTagCount = 0;
   m_loadedSceneGenerator.clear();
 }
 
@@ -493,9 +498,17 @@ void ToonzScene::loadResources(bool withProgressDialog) {
 
 //-----------------------------------------------------------------------------
 
+VersionNumber ToonzScene::currentVersionNumber() { return l_currentVersion; }
+
+//-----------------------------------------------------------------------------
+
 void ToonzScene::loadTnzFile(const TFilePath &fp) {
   bool reading22 = false;
   m_unrecognizedSceneTags.clear();
+  m_opaqueSceneTags.clear();
+  m_skippedNestedTags.clear();
+  m_skippedNestedTagCount = 0;
+  size_t opaqueBytes      = 0;
   m_loadedSceneGenerator.clear();
   m_poseLibrary->clear();
   TIStream is(fp);
@@ -563,15 +576,23 @@ void ToonzScene::loadTnzFile(const TFilePath &fp) {
         } else if (tagName == "poses")
           m_poseLibrary->loadData(is);
         else {
-          // Treat unknown top-level scene entries as optional extension data.
-          // The parser already knows how to skip a complete nested tag. Record
-          // the tag so a later explicit save can protect the source file from
-          // silently losing data that this version cannot round-trip.
+          // An unknown top-level entry is optional extension data: keep it as
+          // it was read, for the next save to write back. One too big to keep
+          // is skipped and recorded, so a save can protect the source file
+          // from silently losing data this version cannot round-trip.
+          TIStream::VerbatimTag kept;
+          const bool countFits = m_opaqueSceneTags.size() < maxOpaqueSceneTags;
+          if (countFits && is.captureCurrentTag(tagName, kept,
+                                                maxOpaqueSceneBytes - opaqueBytes)) {
+            opaqueBytes += kept.content.size();
+            m_opaqueSceneTags.push_back(std::move(kept));
+            continue;
+          }
           if (std::find(m_unrecognizedSceneTags.begin(),
                         m_unrecognizedSceneTags.end(),
                         tagName) == m_unrecognizedSceneTags.end())
             m_unrecognizedSceneTags.push_back(tagName);
-          is.skipCurrentTag();
+          if (!countFits) is.skipCurrentTag();
           continue;
         }
 
@@ -581,6 +602,9 @@ void ToonzScene::loadTnzFile(const TFilePath &fp) {
         throw TException(rootTagName + " : missing end tag");
     } else
       throw TException("Bad file format");
+
+    m_skippedNestedTags     = is.skippedTags();
+    m_skippedNestedTagCount = is.skippedTagCount();
 
     setScenePath(fp);
 
@@ -801,9 +825,10 @@ void ToonzScene::save(TFilePath &fp, TXsheet *subxsh, bool saveSceneIcon) {
     restoreScene.m_committed = true;
     if (wasUntitled) deleteUntitledScene(oldScenePath.getParentDir());
     if (saveSceneIcon) clearUnrecognizedSceneData();
+    // update the last saved version: a sub-xsheet export does not save the
+    // open scene
+    setVersionNumber(l_currentVersion);
   }
-  // update the last saved version
-  setVersionNumber(l_currentVersion);
 }
 
 //-----------------------------------------------------------------------------
@@ -871,9 +896,12 @@ void ToonzScene::writeSceneFile(const TFilePath &fp, TXsheet *subxsh) {
   // tag is written only when the scene uses poses (a pose, or a base set
   // with Set Base, which would otherwise be lost on save), so scenes that do
   // not use them stay readable by versions that reject unknown top-level tags.
+  // The entries on the empty trailing columns, which are not saved, are left
+  // out, or they would drive a column added after a reload.
   if (!subxsh && !m_poseLibrary->isEmpty()) {
     os.openChild("poses");
-    m_poseLibrary->saveData(os);
+    m_poseLibrary->withoutColumnsFrom(xsh->getFirstFreeColumnIndex())
+        .saveData(os);
     os.closeChild();
   }
 
@@ -894,6 +922,12 @@ void ToonzScene::writeSceneFile(const TFilePath &fp, TXsheet *subxsh) {
     os.closeChild();
   }
 
+  // The scene data this version does not know belongs to the whole scene: a
+  // sub-xsheet export leaves it out.
+  if (!subxsh)
+    for (const TIStream::VerbatimTag &tag : m_opaqueSceneTags)
+      os.writeVerbatimTag(tag.name, tag.attributes, tag.content,
+                          tag.selfClosing);
   os.closeChild();
   bool status = os.checkStatus();
   if (!status) throw TException("Could not complete the temporary save");

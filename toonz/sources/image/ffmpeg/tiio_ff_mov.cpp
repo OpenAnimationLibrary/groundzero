@@ -110,7 +110,7 @@ void TLevelWriterFFMov::buildFfmpegArgs(QStringList &preIArgs,
   int crf          = 51 - (m_vidQuality * 51 / 100);
 
   preIArgs << "-framerate";
-  preIArgs << QString::number(m_frameRate);
+  preIArgs << Ffmpeg::frameRateArgument(m_frameRate);
 
   postIArgs << "-c:v";
   postIArgs << "prores_ks";

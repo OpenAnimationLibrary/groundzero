@@ -1,6 +1,7 @@
 
 
 #include "toonz/tcolumnfxset.h"
+#include "tmutationgeneration.h"
 
 // TnzLib includes
 #include "toonz/tcolumnfx.h"
@@ -12,6 +13,11 @@
 #include "tstream.h"
 #include "texception.h"
 
+#include <algorithm>
+#include <tuple>
+#include <utility>
+#include <vector>
+
 TFxSet::TFxSet()
 //: m_xsheetFx(0)
 {}
@@ -21,9 +27,14 @@ TFxSet::~TFxSet() {
   clear();
 }
 
+std::uint64_t TFxSet::membershipGeneration() const noexcept {
+  return m_membershipGeneration;
+}
+
 void TFxSet::addFx(TFx *fx) {
   std::set<TFx *>::iterator it = m_fxs.find(fx);
   if (it == m_fxs.end()) {
+    TMutation::advanceGeneration(m_membershipGeneration);
     fx->addRef();
     m_fxs.insert(fx);
     fx->setNewIdentifier();
@@ -34,18 +45,52 @@ void TFxSet::getFxs(std::set<TFx *> &fxs) {
   fxs.insert(m_fxs.begin(), m_fxs.end());
 }
 
+namespace {
+
+// The order the effects of a set are written in: column effects first, by
+// column index, then the others by effect id. The set itself is ordered by
+// address, which differs from one process to the next.
+struct SaveOrder {
+  bool m_notColumn;
+  int m_columnIndex;
+  std::wstring m_fxId;
+
+  explicit SaveOrder(TFx *fx) : m_notColumn(true), m_columnIndex(0) {
+    if (TColumnFx *columnFx = dynamic_cast<TColumnFx *>(fx)) {
+      m_notColumn   = false;
+      m_columnIndex = columnFx->getColumnIndex();
+    }
+    m_fxId = fx->getFxId();
+  }
+
+  bool operator<(const SaveOrder &other) const {
+    return std::tie(m_notColumn, m_columnIndex, m_fxId) <
+           std::tie(other.m_notColumn, other.m_columnIndex, other.m_fxId);
+  }
+};
+
+}  // namespace
+
 void TFxSet::saveData(TOStream &os, int occupiedColumnCount) {
-  std::set<TFx *>::iterator it;
-  for (it = m_fxs.begin(); it != m_fxs.end(); ++it) {
-    TRasterFx *rasterFx = dynamic_cast<TRasterFx *>(*it);
+  std::vector<std::pair<SaveOrder, TFx *>> ordered;
+  for (TFx *fx : m_fxs) {
+    TRasterFx *rasterFx = dynamic_cast<TRasterFx *>(fx);
     if (rasterFx) {
       TColumnFx *columnFx = dynamic_cast<TColumnFx *>(rasterFx);
       if (columnFx && (columnFx->getColumnIndex() == -1 ||
                        columnFx->getColumnIndex() >= occupiedColumnCount))
         continue;
     }
+    ordered.emplace_back(SaveOrder(fx), fx);
+  }
+  std::stable_sort(ordered.begin(), ordered.end(),
+                   [](const std::pair<SaveOrder, TFx *> &a,
+                      const std::pair<SaveOrder, TFx *> &b) {
+                     return a.first < b.first;
+                   });
+  for (const std::pair<SaveOrder, TFx *> &entry : ordered) {
     os.openChild("fxnode");
-    os << (*it);
+    os << entry.second;
     os.closeChild();
   }
 }
@@ -55,9 +100,13 @@ int TFxSet::getFxCount() const { return m_fxs.size(); }
 bool TFxSet::removeFx(TFx *fx) {
   std::set<TFx *>::iterator it = m_fxs.find(fx);
   if (it != m_fxs.end()) {
+    TMutation::advanceGeneration(m_membershipGeneration);
     TFx *fx = *it;
     fx->release();
     m_fxs.erase(fx);
+    m_loadedOrder.erase(
+        std::remove(m_loadedOrder.begin(), m_loadedOrder.end(), fx),
+        m_loadedOrder.end());
     return true;
   } else
     return false;
@@ -70,17 +119,8 @@ TFx *TFxSet::getFx(int index) const {
   return *it;
 }
 
-TFx *TFxSet::getFx(const std::string &id) const {
-  std::set<TFx *>::const_iterator it;
-  for (it = m_fxs.begin(); it != m_fxs.end(); ++it) {
-    //     TFx *fx = *it;
-    // if (fx->getId() == id)
-    //  return fx;
-  }
-  return 0;
-}
-
 void TFxSet::clear() {
+  if (!m_fxs.empty()) TMutation::advanceGeneration(m_membershipGeneration);
   std::set<TFx *>::iterator it;
   for (it = m_fxs.begin(); it != m_fxs.end(); ++it) {
     TFx *fx = *it;
@@ -88,6 +128,7 @@ void TFxSet::clear() {
   }
 
   m_fxs.clear();
+  m_loadedOrder.clear();
 }
 
 void TFxSet::loadData(TIStream &is) {
@@ -104,6 +145,7 @@ void TFxSet::loadData(TIStream &is) {
       //       released upon stream destruction if the below assignment fails
 
       if (TFx *fx = dynamic_cast<TFx *>(p)) {
+        if (!containsFx(fx)) m_loadedOrder.push_back(fx);
         addFx(fx);
       }
     } else {

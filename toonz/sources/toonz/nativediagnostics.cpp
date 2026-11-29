@@ -4,11 +4,14 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QVector>
 #include <algorithm>
 #include <cstdio>
 
@@ -16,13 +19,39 @@ namespace {
 QMutex handlerMutex;
 std::weak_ptr<NativeDiagnostic::Writer> handlerWriter;
 QtMessageHandler previousHandler = nullptr;
-QStringList handlerPrivatePaths;
 thread_local bool inDiagnosticHandler = false;
 
-QString redactPaths(QString text, const QStringList &paths) {
+// What a record may not carry of the person: the home folder and the login name.
+struct PrivateText {
+  QStringList paths;
+  // One pattern per login name, each matching the name as a whole word.
+  QVector<QRegularExpression> names;
+};
+PrivateText handlerPrivate;
+
+// The login names this session is known by: the environment's, and the home folder's name.
+PrivateText privateTextOf(const QStringList &paths, const QStringList &loginNames) {
+  PrivateText result;
+  result.paths = paths;
+  QStringList seen;
+  for (const QString &name : loginNames) {
+    // A name of fewer than three characters would hide too much of every line.
+    if (name.toUcs4().size() < 3 || seen.contains(name, Qt::CaseInsensitive)) continue;
+    seen.append(name);
+    // A word inside brackets is one of the redactor's own labels, such as [home].
+    result.names.append(QRegularExpression(
+        QStringLiteral("(?<![\\p{L}\\p{N}_\\[])") + QRegularExpression::escape(name) +
+            QStringLiteral("(?![\\p{L}\\p{N}_\\]])"),
+        QRegularExpression::CaseInsensitiveOption |
+            QRegularExpression::UseUnicodePropertiesOption));
+  }
+  return result;
+}
+
+QString redactPaths(QString text, const PrivateText &privateText) {
   // Preserve useful diagnostic text while avoiding the user's home prefix.
   // Arbitrary message contents are not treated as safe for public submission.
-  for (const QString &entry : paths) {
+  for (const QString &entry : privateText.paths) {
     const QString path = QDir::cleanPath(QDir::fromNativeSeparators(entry));
     // A root home directory (a service account or a container) is no private
     // prefix: replacing it would replace every separator of every path.
@@ -30,6 +59,7 @@ QString redactPaths(QString text, const QStringList &paths) {
     text.replace(path, "[local]", Qt::CaseInsensitive);
     text.replace(QDir::toNativeSeparators(path), "[local]", Qt::CaseInsensitive);
   }
+  for (const QRegularExpression &name : privateText.names) text.replace(name, "[user]");
   return text;
 }
 
@@ -56,19 +86,19 @@ void diagnosticMessageHandler(QtMsgType type, const QMessageLogContext &context,
   inDiagnosticHandler = true;
   std::shared_ptr<NativeDiagnostic::Writer> writer;
   QtMessageHandler previous;
-  QStringList paths;
+  PrivateText privateText;
   {
     QMutexLocker guard(&handlerMutex);
     writer = handlerWriter.lock();
     previous = previousHandler;
-    paths = handlerPrivatePaths;
+    privateText = handlerPrivate;
   }
   try {
     if (writer) {
       NativeDiagnostic::Record record;
       record.severity = qtSeverity(type);
       record.source = QStringLiteral("Qt");
-      record.text = redactPaths(message, paths);
+      record.text = redactPaths(message, privateText);
       writer->append(record);
     }
   } catch (...) {
@@ -110,6 +140,10 @@ void NativeDiagnostics::initialize(const QString &settingsFile,
       ? (localData.isEmpty() ? QString() : localData + "/diagnostics")
       : logDirectory;
   m_privatePaths = QStringList{QDir::homePath()};
+  m_loginNames = QStringList{qEnvironmentVariable("USER"), qEnvironmentVariable("USERNAME"),
+                             qEnvironmentVariable("LOGNAME"),
+                             QFileInfo(QDir::homePath()).fileName()};
+  const PrivateText privateText = privateTextOf(m_privatePaths, m_loginNames);
   m_historyLimit = std::max(100, std::min(10000,
       m_settings->value("Diagnostics/HistoryLimit", 1000).toInt()));
   m_minimumSeverity = std::max(0, std::min(3,
@@ -118,7 +152,7 @@ void NativeDiagnostics::initialize(const QString &settingsFile,
   auto *repository = TMessageRepository::instance();
   repository->setHistoryLimit(m_historyLimit);
   connect(repository, &TMessageRepository::recordAdded, this,
-          [this](quint64, const QDateTime &timestamp, int severity, const QString &text) {
+          [this, privateText](quint64, const QDateTime &timestamp, int severity, const QString &text) {
     if (!m_enabled || m_stopped) return;
     NativeDiagnostic::Record record;
     record.timestamp = timestamp;
@@ -126,17 +160,16 @@ void NativeDiagnostics::initialize(const QString &settingsFile,
         : severity == DVGui::WARNING ? NativeDiagnostic::Severity::Warning
                                     : NativeDiagnostic::Severity::Info;
     record.source = QStringLiteral("Application");
-    record.text = redactPaths(text, m_privatePaths);
+    record.text = redactPaths(text, privateText);
     m_writer->append(record);
   });
   const std::weak_ptr<NativeDiagnostic::Writer> writer = m_writer;
-  const QStringList privatePaths = m_privatePaths;
-  TLogger::instance()->setDiagnosticSink([writer, privatePaths](const TLogger::Message &message) {
+  TLogger::instance()->setDiagnosticSink([writer, privateText](const TLogger::Message &message) {
     if (const auto target = writer.lock()) {
       NativeDiagnostic::Record record;
       record.severity = NativeDiagnostic::Severity(int(message.getType()) - 1);
       record.source = QStringLiteral("Native");
-      record.text = redactPaths(QString::fromStdString(message.getText()), privatePaths);
+      record.text = redactPaths(QString::fromStdString(message.getText()), privateText);
       target->append(record);
     }
   });
@@ -188,14 +221,14 @@ void NativeDiagnostics::updateQtHandler(bool install) {
   QMutexLocker guard(&handlerMutex);
   if (install) {
     handlerWriter = m_writer;
-    handlerPrivatePaths = m_privatePaths;
+    handlerPrivate = privateTextOf(m_privatePaths, m_loginNames);
     previousHandler = qInstallMessageHandler(diagnosticMessageHandler);
   } else {
     // Do not overwrite a handler installed after ours by another subsystem.
     QtMessageHandler current = qInstallMessageHandler(previousHandler);
     if (current != diagnosticMessageHandler) qInstallMessageHandler(current);
     handlerWriter.reset();
-    handlerPrivatePaths.clear();
+    handlerPrivate = PrivateText();
   }
   m_handlerInstalled = install;
 }

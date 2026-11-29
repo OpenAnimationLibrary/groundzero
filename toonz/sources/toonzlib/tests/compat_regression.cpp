@@ -18,7 +18,11 @@
 //     dumped into scene_dump.txt; three of its frames are rendered through the
 //     FX tree of buildSceneFx() into scene.<row>.png when OpenGL is available;
 //   - with --load, a scene file written by the other build is loaded and
-//     dumped into scene_dump.txt, as the scene above.
+//     dumped into scene_dump.txt, as the scene above;
+//   - with --resave, a scene file is loaded without its resources, its first
+//     column is named and it is saved over itself, as a batch tool that never
+//     starts an editor saves it (ci-scripts/mcp_corpus_old_gui_cases.py holds
+//     the editor's save of the same scene to it).
 // manifest.txt lists what was done and what was skipped.
 //
 // The file must also compile, unchanged, against the edition tree: it uses
@@ -26,6 +30,7 @@
 //
 // Usage: compat_regression [--require-rendering] <repository root> <output folder>
 //        compat_regression --load <scene.tnz> <output folder>
+//        compat_regression --resave <scene.tnz>
 // Graphics CI uses --require-rendering: missing OpenGL or a failed scene
 // render is an error, not a serialization-only comparison.
 
@@ -417,7 +422,7 @@ std::string dumpCurve(const char *name, TDoubleParam *param) {
 }
 
 // Column fxs are named by their column: the parameters they hold differ
-// between the builds (the time remap of tier12 is saved only when it is used)
+// between the builds (the time remap is saved only when it is used)
 std::string fxName(TFx *fx) {
   if (!fx) return "none";
   if (TColumnFx *columnFx = dynamic_cast<TColumnFx *>(fx))
@@ -755,6 +760,30 @@ int runLoad(const QString &scenePath, const QString &outPath) {
   return error.empty() ? 0 : 1;
 }
 
+// Loads a scene, names its first column, and saves it where it is, as a batch
+// tool that never starts an editor would. The scene folder is the project of
+// the scene; the saved file is the one to compare with the editor's save of the
+// same scene.
+int runResave(const QString &scenePath) {
+  std::string error = guarded([&]() {
+    const TFilePath path = toPath(QFileInfo(scenePath).absoluteFilePath());
+    TProjectManager *manager = TProjectManager::instance();
+    auto project             = manager->loadSceneProject(path);
+    if (!project) throw std::runtime_error("the scene has no project");
+    manager->setCurrentProjectPath(project->getProjectPath());
+    ToonzScene scene;
+    scene.loadNoResources(path);
+    TStageObject *column = scene.getXsheet()->getStageObject(
+        TStageObjectId::ColumnId(0));
+    if (!column) throw std::runtime_error("the scene has no first column");
+    column->setName("OldSceneEdited");
+    scene.save(path, 0, false);
+  });
+  if (!error.empty())
+    std::cerr << "compat_regression: " << error << std::endl;
+  return error.empty() ? 0 : 1;
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -766,11 +795,13 @@ int main(int argc, char *argv[]) {
       args.size() > 1 && args[1] == "--require-rendering";
   if (requireRendering) args.removeAt(1);
   const bool load        = args.size() == 4 && args[1] == "--load";
-  if ((load && requireRendering) ||
-      (!load && (args.size() != 3 || args[1].startsWith("--")))) {
+  const bool resave      = args.size() == 3 && args[1] == "--resave";
+  if (((load || resave) && requireRendering) ||
+      (!load && !resave && (args.size() != 3 || args[1].startsWith("--")))) {
     std::cerr << "Usage: compat_regression [--require-rendering] "
                  "<repository root> <output folder>\n"
-                 "       compat_regression --load <scene.tnz> <output folder>"
+                 "       compat_regression --load <scene.tnz> <output folder>\n"
+                 "       compat_regression --resave <scene.tnz>"
               << std::endl;
     return 2;
   }
@@ -800,10 +831,13 @@ int main(int argc, char *argv[]) {
     initColorFx();
     setLibraryRoot(toPath(QDir(stuffPath).filePath("library")));
 
-    status = load ? runLoad(args[2], args[3])
-                  : runGenerate(QFileInfo(args[1]).absoluteFilePath(),
-                                QFileInfo(args[2]).absoluteFilePath(),
-                                requireRendering);
+    if (resave)
+      status = runResave(args[2]);
+    else
+      status = load ? runLoad(args[2], args[3])
+                    : runGenerate(QFileInfo(args[1]).absoluteFilePath(),
+                                  QFileInfo(args[2]).absoluteFilePath(),
+                                  requireRendering);
   });
   if (!error.empty()) {
     std::cerr << "compat_regression: " << error << std::endl;

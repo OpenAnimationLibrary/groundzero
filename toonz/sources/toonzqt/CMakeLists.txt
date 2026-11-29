@@ -332,6 +332,15 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME stageobjectspaste COMMAND stageobjectspaste_test)
     set_tests_properties(stageobjectspaste PROPERTIES TIMEOUT 60)
 
+    # FxsData is not exported from the library, so the test builds its source.
+    add_executable(fxsdata_test tests/fxsdata_test.cpp fxdata.cpp)
+    target_include_directories(fxsdata_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(fxsdata_test PRIVATE toonzqt toonzlib tnzbase
+        tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui
+        Qt${QT_VERSION_MAJOR}::Widgets)
+    add_test(NAME fxsdata COMMAND fxsdata_test)
+    set_tests_properties(fxsdata PROPERTIES TIMEOUT 60 LABELS regression)
+
     add_library(plugin_probe_fixture MODULE tests/plugin_probe_fixture.cpp)
     target_include_directories(plugin_probe_fixture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(plugin_probe_fixture PROPERTIES PREFIX "" SUFFIX ".plugin"
@@ -345,7 +354,8 @@ if(BUILD_RELIABILITY_TESTS)
         add_test(NAME plugin_probe_${mode}
             COMMAND plugin_probe_test $<TARGET_FILE:plugin_probe_fixture> ${mode})
         set_tests_properties(plugin_probe_${mode} PROPERTIES
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30
+            LABELS regression)
     endforeach()
 endif()
 

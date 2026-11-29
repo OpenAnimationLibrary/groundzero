@@ -21,6 +21,7 @@
 
 class TVectorImage;
 class TPropertyGroup;
+class TEnumProperty;
 
 namespace Tiio {
 
@@ -47,6 +48,9 @@ public:
   virtual void open(FILE *file) = 0;
 
   const TImageInfo &getImageInfo() const { return m_info; }
+
+  // Append the extensions of every registered raster and vector reader.
+  static void getSupportedFormats(QStringList& formats);
 
   virtual TPropertyGroup *getProperties() const { return 0; }
 
@@ -165,6 +169,12 @@ DVAPI Tiio::VectorReader *makeVectorReader(std::string ext);
 DVAPI Tiio::VectorWriter *makeVectorWriter(std::string ext);
 
 DVAPI TPropertyGroup *makeWriterProperties(std::string ext);
+
+//! Selects the one-bit choice (the TIFF writer's " 1(BW)") of a writer's
+//! "Bits Per Pixel" property, whichever place it holds. Returns false and
+//! leaves the property as it is when the property is null or the format has no
+//! one-bit choice (BMP, TGA and EXR have none).
+DVAPI bool selectBlackAndWhite(TEnumProperty *bitsPerPixel);
 
 //-------------------------------------------------------------------
 

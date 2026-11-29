@@ -87,7 +87,6 @@ CompatibilityStruct compatibility = {
 inline std::string rasterized(const std::string& id) {
   return id + "_rasterized";
 }
-inline std::string filled(const std::string& id) { return id + "_filled"; }
 
 //-----------------------------------------------------------------------------
 
@@ -137,6 +136,21 @@ bool isAreadOnlyLevel(const TFilePath& path) {
 
 //-----------------------------------------------------------------------------
 
+// A scene written before the stated DPI of an image-policy mesh level was
+// saved has no dpix/dpiy for such a level, so the level reopens with a stated
+// DPI of 0 although its meshes carry one. Once the meshes' header is readable
+// the level takes it, as a scene written now already states it.
+void adoptMeshDpiOfImagePolicyLevel(LevelProperties* properties, int type,
+                                    const TPointD& meshDpi) {
+  if (type != MESH_XSHLEVEL) return;
+  if (properties->getDpiPolicy() != LevelProperties::DP_ImageDpi) return;
+  if (properties->getDpi() != TPointD()) return;
+  if (meshDpi.x <= 0 || meshDpi.y <= 0) return;
+  properties->setDpi(meshDpi);
+}
+
+//-----------------------------------------------------------------------------
+
 void getIndexesRangefromFids(TXshSimpleLevel* level,
                              const std::set<TFrameId>& fids, int& fromIndex,
                              int& toIndex) {
@@ -161,8 +175,7 @@ void getIndexesRangefromFids(TXshSimpleLevel* level,
 //    TXshSimpleLevel implementation
 //******************************************************************************************
 
-bool TXshSimpleLevel::m_rasterizePli        = false;
-bool TXshSimpleLevel::m_fillFullColorRaster = false;
+bool TXshSimpleLevel::m_rasterizePli = false;
 
 //-----------------------------------------------------------------------------
 
@@ -325,10 +338,6 @@ void TXshSimpleLevel::touchFrame(const TFrameId& fid) {
     std::string id = rasterized(getImageId(fid));
     ImageManager::instance()->invalidate(id);
   }
-  if (getType() & FULLCOLOR_TYPE) {
-    std::string id = filled(getImageId(fid));
-    ImageManager::instance()->invalidate(id);
-  }
 }
 
 //-----------------------------------------------------------------------------
@@ -337,10 +346,6 @@ void TXshSimpleLevel::onPaletteChanged() {
   for (const auto& fid : m_frames) {
     if (getType() == PLI_XSHLEVEL) {
       std::string id = rasterized(getImageId(fid));
-      ImageManager::instance()->invalidate(id);
-    }
-    if (getType() & FULLCOLOR_TYPE) {
-      std::string id = filled(getImageId(fid));
       ImageManager::instance()->invalidate(id);
     }
 
@@ -625,7 +630,8 @@ TImageInfo* TXshSimpleLevel::getFrameInfo(const TFrameId& fid,
 
 //-----------------------------------------------------------------------------
 
-TImageP TXshSimpleLevel::getFrameIcon(const TFrameId& fid) const {
+TImageP TXshSimpleLevel::getFrameIcon(const TFrameId& fid,
+                                      bool rebuild) const {
   assert(m_type != UNKNOWN_XSHLEVEL);
 
   if (m_frames.count(fid) == 0) return TImageP();
@@ -635,8 +641,10 @@ TImageP TXshSimpleLevel::getFrameIcon(const TFrameId& fid) const {
   extData.m_icon = true;
 
   const std::string& imgId = getImageId(fid);
-  TImageP img              = ImageManager::instance()->getImage(
-      imgId, ImageManager::dontPutInCache, &extData);
+  const int imFlags        = rebuild ? ImageManager::dontPutInCache |
+                                           ImageManager::forceRebuild
+                                     : ImageManager::dontPutInCache;
+  TImageP img = ImageManager::instance()->getImage(imgId, imFlags, &extData);
 
   if (TToonzImageP timg = img) {
     if (m_palette) timg->setPalette(m_palette.getPointer());
@@ -697,6 +705,32 @@ TRasterImageP TXshSimpleLevel::getFrameToCleanup(const TFrameId& fid,
 
 //-----------------------------------------------------------------------------
 
+TImageP TXshSimpleLevel::getFrameForWorker(const TFrameId& fid,
+                                           UCHAR imFlags,
+                                           int subsampling) const {
+  TImageP img = getFrame(fid, imFlags, subsampling);
+  if (!img || !TImageCache::instance()->isCached(getImageId(fid))) return img;
+
+  // A mesh image has no lock for the editor to take, so the copy is made here,
+  // where the image is fetched, and what the reader does with it is its own.
+  if (TMeshImageP mesh = img) return TImageP(mesh->cloneImage());
+
+  TVectorImageP drawing = img;
+  if (!drawing) return img;
+
+  // The copy has the drawing's fill data but not its regions: finding them is
+  // most of the cost of a full clone, so it is done outside the lock.
+  TVectorImageP copy;
+  {
+    QMutexLocker lock(drawing->getMutex());
+    copy = drawing->cloneWithoutRegions();
+  }
+  copy->findRegions();
+  return copy;
+}
+
+//-----------------------------------------------------------------------------
+
 TImageP TXshSimpleLevel::getFullsampledFrame(const TFrameId& fid,
                                              UCHAR imFlags) const {
   assert(m_type != UNKNOWN_XSHLEVEL);
@@ -714,6 +748,15 @@ TImageP TXshSimpleLevel::getFullsampledFrame(const TFrameId& fid,
   }
 
   return img;
+}
+
+//-----------------------------------------------------------------------------
+
+TImageP TXshSimpleLevel::getFullsampledFrameCopy(const TFrameId& fid,
+                                                 UCHAR imFlags) const {
+  TImageP img = getFullsampledFrame(fid, imFlags);
+  if (!img || !TImageCache::instance()->isCached(getImageId(fid))) return img;
+  return TImageP(img->cloneImage());
 }
 
 //-----------------------------------------------------------------------------
@@ -850,9 +893,17 @@ void TXshSimpleLevel::setFrame(const TFrameId& fid, const TImageP& img) {
 
   const std::string& imageId = getImageId(fid);
 
-  if (!ImageManager::instance()->isBound(imageId)) {
-    const TFilePath& decodedPath = getScene()->decodeFilePath(path);
-    ImageManager::instance()->bind(imageId, new ImageLoader(decodedPath, fid));
+  // A loader bound before the level's path changed (setPath with keepFrames:
+  // a level made local or relinked) holds the old path, and would reload an
+  // image dropped from the cache from the file the level no longer reads. A
+  // level outside a scene keeps the loader it has
+  ImageManager* manager = ImageManager::instance();
+  const bool bound      = manager->isBound(imageId);
+  const auto* loader = dynamic_cast<ImageLoader*>(manager->getBuilder(imageId));
+  if (!bound || (loader && getScene())) {
+    const TFilePath decodedPath = getScene()->decodeFilePath(path);
+    if (!bound || loader->getPath() != decodedPath)
+      manager->bind(imageId, new ImageLoader(decodedPath, fid));
   }
 
   ImageManager::instance()->setImage(imageId, img);
@@ -862,15 +913,6 @@ void TXshSimpleLevel::setFrame(const TFrameId& fid, const TImageP& img) {
       const std::string& imageId2 = rasterized(imageId);
       if (!ImageManager::instance()->isBound(imageId2)) {
         ImageManager::instance()->bind(imageId2, new ImageRasterizer);
-      } else {
-        ImageManager::instance()->invalidate(imageId2);
-      }
-    }
-
-    if (m_type == OVL_XSHLEVEL || m_type == TZI_XSHLEVEL) {
-      const std::string& imageId2 = filled(imageId);
-      if (!ImageManager::instance()->isBound(imageId2)) {
-        ImageManager::instance()->bind(imageId2, new ImageFiller);
       } else {
         ImageManager::instance()->invalidate(imageId2);
       }
@@ -911,10 +953,6 @@ void TXshSimpleLevel::eraseFrame(const TFrameId& fid) {
     im->unbind(rasterized(getImageId(fid)));
   }
 
-  if (m_type == OVL_XSHLEVEL || m_type == TZI_XSHLEVEL) {
-    im->unbind(filled(getImageId(fid)));
-  }
-
   texture_utils::invalidateTexture(this, fid);
 }
 
@@ -935,10 +973,6 @@ void TXshSimpleLevel::clearFrames() {
 
     if (m_type == PLI_XSHLEVEL) {
       im->unbind(rasterized(getImageId(fid)));
-    }
-
-    if (m_type == OVL_XSHLEVEL || m_type == TZI_XSHLEVEL) {
-      im->unbind(filled(getImageId(fid)));
     }
 
     texture_utils::invalidateTexture(this, fid);
@@ -1364,6 +1398,8 @@ void TXshSimpleLevel::load() {
                              imageInfo->m_samplePerPixel);
       }
     }
+    adoptMeshDpiOfImagePolicyLevel(m_properties.get(), getType(),
+                                   m_properties->getImageDpi());
     setRenumberTable();
   }
 
@@ -1486,6 +1522,8 @@ void TXshSimpleLevel::load(const std::vector<TFrameId>& fIds) {
         m_properties->setImageRes(imageRes);
       }
     }
+    adoptMeshDpiOfImagePolicyLevel(m_properties.get(), getType(),
+                                   m_properties->getImageDpi());
     setRenumberTable();
   }
   if (TSystem::doesExistFileOrLevel(path)) setSourceExpectedOnDisk(true);
@@ -1500,6 +1538,16 @@ void TXshSimpleLevel::updateReadOnly() {
 
 //-----------------------------------------------------------------------------
 
+namespace {
+
+// A level attribute keeps every digit of the double: std::to_string cuts it to
+// six decimals, so a DPI such as 96.1234567 read back as 96.123457
+std::string exactDoubleText(double value) {
+  return QString::number(value, 'g', 17).toStdString();
+}
+
+}  // namespace
+
 void TXshSimpleLevel::saveData(TOStream& os) {
   os << m_name;
 
@@ -1507,11 +1555,22 @@ void TXshSimpleLevel::saveData(TOStream& os) {
   if (getProperties()->getDpiPolicy() == LevelProperties::DP_CustomDpi) {
     TPointD dpi = getProperties()->getDpi();
     if (dpi.x != 0 && dpi.y != 0) {
-      attr["dpix"] = std::to_string(dpi.x);
-      attr["dpiy"] = std::to_string(dpi.y);
+      attr["dpix"] = exactDoubleText(dpi.x);
+      attr["dpiy"] = exactDoubleText(dpi.y);
     }
   } else {
     attr["dpiType"] = "image";
+    // A mesh level has no image of its own to derive a DPI from, only the
+    // DPI its meshes state: keep the level's stated DPI beside the policy so
+    // the level reopens with it. The attributes are read as before: the
+    // image policy wins over them, as in every file that has both.
+    if (getType() == MESH_XSHLEVEL) {
+      TPointD dpi = getProperties()->getDpi();
+      if (dpi.x != 0 && dpi.y != 0) {
+        attr["dpix"] = exactDoubleText(dpi.x);
+        attr["dpiy"] = exactDoubleText(dpi.y);
+      }
+    }
   }
 
   if (getProperties()->getSubsampling() != 1) {
@@ -1531,7 +1590,7 @@ void TXshSimpleLevel::saveData(TOStream& os) {
   if (!areAlmostEqual(getProperties()->colorSpaceGamma(),
                       LevelOptions::DefaultColorSpaceGamma)) {
     attr["colorSpaceGamma"] =
-        std::to_string(getProperties()->colorSpaceGamma());
+        exactDoubleText(getProperties()->colorSpaceGamma());
   }
 
   if (m_type == TZI_XSHLEVEL) attr["type"] = "s";
@@ -2036,7 +2095,6 @@ void TXshSimpleLevel::rebindFrameSources() {
     for (int status : {Normal, Scanned, CleanupPreview}) {
       const std::string id = getImageId(fid, status);
       if (manager->isBound(rasterized(id))) manager->invalidate(rasterized(id));
-      if (manager->isBound(filled(id))) manager->invalidate(filled(id));
     }
     texture_utils::invalidateTexture(this, fid);
   }
@@ -2333,19 +2391,6 @@ void TXshSimpleLevel::renumber(const std::vector<TFrameId>& fids) {
     for (jt = table.begin(); jt != table.end(); ++jt, ++i) {
       const std::string& id = rasterized("^" + std::to_string(i));
       if (im->isBound(id)) im->rebind(id, rasterized(getImageId(jt->second)));
-    }
-  }
-
-  if (getType() & FULLCOLOR_TYPE) {
-    int i = 0;
-    for (jt = table.begin(); jt != table.end(); ++jt, ++i) {
-      const std::string& id = filled(getImageId(jt->first));
-      if (im->isBound(id)) im->rebind(id, filled("^" + std::to_string(i)));
-    }
-    i = 0;
-    for (jt = table.begin(); jt != table.end(); ++jt, ++i) {
-      const std::string& id = filled("^" + std::to_string(i));
-      if (im->isBound(id)) im->rebind(id, filled(getImageId(jt->second)));
     }
   }
 

@@ -37,6 +37,9 @@ public:
   FxsData *clone() const override;
 
   //! Set the FxsData. FxsData<-QList<TFxP>
+  //! \p xsh may be null when \p columnIndexes is empty; the copied effects
+  //! then keep their resource paths as they are. With columns selected and no
+  //! xsheet to copy them from the call warns and copies nothing.
   void setFxs(const QList<TFxP> &selectedFxs, const QList<Link> &selectedLinks,
               const QList<int> &columnIndexes, TXsheet *xsh);
 

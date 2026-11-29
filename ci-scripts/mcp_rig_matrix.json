@@ -1,0 +1,4570 @@
+{
+ "schema_version": 1,
+ "scope": {
+  "toolsets": [
+   "rigging",
+   "deformers",
+   "poses",
+   "subxsheets",
+   "expressions",
+   "annotations"
+  ],
+  "prefixes": [
+   "motion_path.",
+   "object.path.",
+   "animation."
+  ],
+  "names": [
+   "cells.retime",
+   "column.remap.set",
+   "timeline.retime"
+  ],
+  "planned": {},
+  "job_tools": [
+   "tracker.analyze"
+  ],
+  "outside": {
+   "live.": "Live editor variants of rig and animation tools: qualified by the live journeys (ci-scripts/mcp_live.py), not by detached acceptance cases; each carries its own native undo, which the detached tools do not"
+  },
+  "neutral": {
+   "pixels": {
+    "note.": "a sheet note is scene annotation: no render reads it",
+    "cell_mark.": "a cell mark decorates the sheet only: no render reads it",
+    "annotation_column.": "annotation text is held on the sheet only: no render reads it",
+    "pose.base.set": "edits the pose library's base only: no stage object changes until pose.apply",
+    "pose.capture": "adds a library entry only: no stage object changes until pose.apply",
+    "pose.update": "edits a library entry only: no stage object changes until pose.apply",
+    "pose.delete": "removes a library entry only: no stage object changes",
+    "subxsheet.rename": "a definition's name draws nothing",
+    "motion_path.rename": "a path's name draws nothing",
+    "motion_path.duplicate": "a copy is attached to no object, so nothing follows it until object.path.attach",
+    "object.ungroup": "a schematic group is never rendered; ungrouping moves and draws nothing"
+   }
+  }
+ },
+ "platforms": {
+  "macOS": {
+   "latest_run": "macOS-20261126-062610"
+  },
+  "Linux": {
+   "latest_run": null
+  },
+  "Windows": {
+   "latest_run": null
+  }
+ },
+ "runs": {
+  "macOS-20261121-175133": {
+   "platform": "macOS",
+   "recorded": "2026-11-21 17:51:33",
+   "reason": "W6 closing run: every acceptance case the matrix cites, in worker and SDK mode on macOS",
+   "identity": {
+    "build": "groundzero 1.8 digest f679d9d593bb3045673c4ae3c0bf59b054e137bd4a69b8c8dfe4085de31714d4",
+    "operating_system": "macos 27.2",
+    "cpu": "arm64 (built for arm64)",
+    "qt": "built 5.15.19, running 5.15.19",
+    "graphics_backend": "cocoa, probe {'elapsed_ms': 460, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}",
+    "fonts": "usable True",
+    "codec": "mp4 media tools configured False, encoder None, writer registered False"
+   },
+   "clients": {
+    "worker": {
+     "commit": "e45011ec11bd6baa49daa891381b073e18b8de64",
+     "binary_sha256": "7978a5cafbd76baa0ed90de54111ab9419e2a67fc29055dc711119f110c10f7b",
+     "passed": [
+      "test_a_batch_with_one_bad_target_is_refused_whole_by_every_tool_that_takes_a_list",
+      "test_a_clone_is_independent_of_its_source",
+      "test_a_failed_export_leaves_no_partial_directory",
+      "test_a_sixteen_deep_nest_renders_as_its_flat_equivalent",
+      "test_a_speed_segment_follows_its_bezier_whatever_its_handles",
+      "test_ambiguous_open_and_incompatible_fill_outcomes",
+      "test_analyze_known_translation_then_apply_selected",
+      "test_annotation_column_held_text",
+      "test_assistant_edits_refuse_before_changing",
+      "test_bake_new_drawings_equals_live_render",
+      "test_bake_refusals_before_change",
+      "test_bake_reports_range_and_loss",
+      "test_breakdown_by_value_and_retries",
+      "test_breakdown_splits_each_segment_and_keeps_the_rest",
+      "test_brush_raster_engines_paint_reopen_and_repeat",
+      "test_brush_stroke_range_draws_every_drawing_between",
+      "test_brush_stroke_refusals_change_nothing",
+      "test_brush_stroke_replays_publishes_and_reopens",
+      "test_cancel_keeps_partial_results_and_never_writes",
+      "test_canvas_resize_allocation_and_commit_fault",
+      "test_cell_marks_survive_reopen",
+      "test_cell_retiming_follows_the_native_functions",
+      "test_coincident_points_and_a_duplicate_retry_add_one_stroke",
+      "test_collapse_dry_run_then_commit_renders_equal",
+      "test_collapse_rewrites_inner_references_and_bakes_breaking_ones",
+      "test_color_model_refusals_change_nothing",
+      "test_color_model_survives_package_save_and_reopen",
+      "test_columns_insert_and_move_keep_their_identity",
+      "test_compound_artwork_edits_preserve_native_roundtrip",
+      "test_containment_cycles_and_in_use_deletes_are_refused",
+      "test_controls_publish_duplicate_rename_delete",
+      "test_copy_resampling_bounds_mapping",
+      "test_curve_data_path_denied_missing_malformed",
+      "test_cycle_requests_refusals_and_copies",
+      "test_cyclic_curves_sample_edit_and_reopen",
+      "test_deeper_sources_are_refused_by_name",
+      "test_delete_after_detach_restores_from_package",
+      "test_delete_refuses_expression_dependents",
+      "test_deleting_a_group_member_expires_the_old_indices",
+      "test_depth_ladder_edit_inside_after_fresh_reopen",
+      "test_drawing_analysis_polls_during_a_long_rebuild",
+      "test_drawing_analysis_retention_and_replay",
+      "test_drawing_merge_refusals_change_nothing",
+      "test_drawing_merge_rgba_composites_premultiplied",
+      "test_drawing_merge_vector_over_under_replace_keeps_identity",
+      "test_drawing_remove_states_what_happens_to_exposures",
+      "test_drawing_renumber_rejections_preserve_scene",
+      "test_drawings_respect_native_format_number_limits",
+      "test_duplicate_keys_copy_records_verbatim",
+      "test_explode_carries_the_instance_placement",
+      "test_explode_policies_handle_each_native_loss",
+      "test_export_reopen_elsewhere_remove_instance",
+      "test_exports_and_package_sources_refuse_before_changing",
+      "test_expression_cycles_are_refused_with_their_path",
+      "test_expression_keys_follow_their_reference_and_reopen",
+      "test_expression_refusals_are_typed",
+      "test_expression_segment_refused_then_baked",
+      "test_fade_over_painted_boundaries_reported_and_refused",
+      "test_file_curve_import_units_diagnostics",
+      "test_fill_targets_and_policies",
+      "test_fills_in_two_drawings_of_one_level_stay_apart",
+      "test_flat_group_copy_keeps_membership_and_paint",
+      "test_fx_key_edits_follow_the_independent_model",
+      "test_fx_key_writes_through_links_and_refusals",
+      "test_fx_policy_required_and_unbaked_rows_listed",
+      "test_fx_remap_and_offset_layer_targets_are_described",
+      "test_fx_rich_keys_per_channel",
+      "test_gap_closure_never_beyond_stated_tolerance",
+      "test_generate_targets_curves_policies",
+      "test_generation_from_a_reopened_package_keeps_fills",
+      "test_grouping_over_a_range_that_touches_a_group_is_refused",
+      "test_handles_of_another_sheet_and_unknown_paths_are_refused",
+      "test_hints_refuse_ambiguous_and_conflicting_records",
+      "test_hints_set_list_reopen_resolved",
+      "test_hold_loop_reverse_raw_unchanged_render_follows",
+      "test_ik_cover_breaking_edits_are_refused",
+      "test_inexact_cut_refused_then_baked_with_report",
+      "test_layer_bake_sampling_policy_and_deviation",
+      "test_locked_track_refuses_whole_call",
+      "test_lost_target_null_and_apply_refused",
+      "test_mesh_create_budget_and_wiring",
+      "test_mesh_create_refusals_before_change",
+      "test_motion_path_animation_render_and_reopen",
+      "test_motion_path_geometry_percentage_and_revision_rejections",
+      "test_motion_path_lifecycle_handles_and_receipts",
+      "test_motion_path_unused_geometry_and_name_roundtrip",
+      "test_move_keeps_pose_references",
+      "test_move_keys_keep_every_other_key_and_segment",
+      "test_native_decoder_failure_leaves_document_usable",
+      "test_native_raster_pixels_and_atomic_patch_rejection",
+      "test_nested_hole_fill_renders_as_the_batch_renderer",
+      "test_nested_refusals_leave_drawing_unchanged",
+      "test_nested_root_group_ungroup_reorder_roundtrip",
+      "test_nested_sheets_survive_save_and_reopen",
+      "test_notes_lifecycle_reopen",
+      "test_notes_stay_with_their_column",
+      "test_object_delete_preflight_and_refusals",
+      "test_object_hierarchy_rename_group_round_trip",
+      "test_object_subtree_duplicate_and_independent_removal",
+      "test_offset_layer_duplicate_is_independent",
+      "test_opacity_knots_are_bounded_from_both_sides",
+      "test_out_of_range_and_misordered_knots_are_refused_unchanged",
+      "test_overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+      "test_palette_page_capacity_preserves_native_roundtrip",
+      "test_palette_page_rejections_preserve_palette",
+      "test_palette_updates_preserve_other_animation_keys",
+      "test_palettes_respect_native_serialization_limits",
+      "test_percentage_keys_keep_and_follow",
+      "test_pin_clear_range_extends_previous",
+      "test_pins_then_ik_apply_foot_stays",
+      "test_plastic_channels_key_vertices_and_skeleton_ids",
+      "test_plastic_render_matches_the_batch_renderer",
+      "test_png_export_failure_never_publishes_or_replaces",
+      "test_policies_required_and_plan_changed",
+      "test_pose_apply_exact_before_after_and_retry_once",
+      "test_pose_entries_leave_with_dropped_columns",
+      "test_pose_lifecycle_unique_names_reopen",
+      "test_pose_references_block_removal_until_updated",
+      "test_preflight_lists_exclusions",
+      "test_profiles_survive_split_join_reverse_capped_closed",
+      "test_raster_edit_refusals_change_nothing",
+      "test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer",
+      "test_raster_patch_changes_only_its_rectangle",
+      "test_raster_patch_refuses_bad_payloads_before_writing",
+      "test_raster_payloads_are_tagged_and_state_their_precision",
+      "test_rebind_then_delete",
+      "test_refusals_before_the_job",
+      "test_regions_set_dense_and_inspect",
+      "test_replace_if_unchanged_lists_exposures_and_locks",
+      "test_resize_keeps_pixels_hooks_and_exposures_by_policy",
+      "test_retarget_propose_ambiguity_skipped_then_apply",
+      "test_retime_under_a_remap_needs_keep_curve",
+      "test_revision_matrix_animation",
+      "test_revision_matrix_drawing",
+      "test_revision_matrix_lifecycle",
+      "test_revision_matrix_rigging",
+      "test_revision_matrix_scene",
+      "test_rgba_drawing_data_survives_native_roundtrip",
+      "test_rgba_renumber_preserves_exposures_and_native_roundtrip",
+      "test_rich_animation_delete_keys_obeys_control_kinds",
+      "test_rich_animation_round_trips_and_renders",
+      "test_rig_additive_scale_renders_and_reopens",
+      "test_rig_handles_and_pivot_report_world_changes",
+      "test_rig_hook_attach_renders_and_reopens",
+      "test_rig_hook_lifecycle_and_drawing_edits",
+      "test_rig_layer_lifecycle_and_animation_keys",
+      "test_rig_parent_policy_and_refusals",
+      "test_rig_pass_hook_matches_render",
+      "test_rigidity_and_remesh_report_their_changes",
+      "test_role_change_hiding_or_topology_needs_plan",
+      "test_role_writes_with_underlay_overlay_consequences",
+      "test_shapes_are_editable_native_strokes",
+      "test_shift_moves_every_track_and_inverse_restores",
+      "test_skeleton_edit_rename_policies",
+      "test_skeleton_vertex_handles_hang_and_retarget",
+      "test_sparse_suffixed_held_refused_and_stale_digest",
+      "test_split_join_reverse_keep_fill_group_width_opacity",
+      "test_stale_note_id",
+      "test_stale_region_or_locked_drawing_refuses_batch",
+      "test_stale_source_publishes_nothing",
+      "test_studio_palette_load_refusals_change_nothing",
+      "test_studio_palette_merge_links_round_trip",
+      "test_svg_export_of_the_largest_drawing_and_a_taken_destination",
+      "test_text_outline_round_trip_and_edit",
+      "test_text_rejections_preserve_drawing",
+      "test_toonz_palette_lifecycle_preserves_native_roundtrip",
+      "test_toonz_raster_data_survives_native_roundtrip",
+      "test_toonz_renumber_preserves_exposures_and_native_roundtrip",
+      "test_two_instances_time_one_definition_and_edits_reach_both",
+      "test_unknown_style_rejects_the_whole_vector_batch",
+      "test_unreachable_and_zero_length_unconverged",
+      "test_vector_affine_preserves_paint_and_native_roundtrip",
+      "test_vector_drawing_data_survives_native_roundtrip",
+      "test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+      "test_vector_edits_validate_the_whole_batch",
+      "test_vector_fill_and_quadratic_geometry_validation",
+      "test_vector_group_noops_and_rejections",
+      "test_vector_groups_preserve_paint_and_roundtrip",
+      "test_vector_opacity_round_trip",
+      "test_vector_order_preserves_groups_and_stacking",
+      "test_vector_palette_lifecycle_preserves_native_roundtrip",
+      "test_vector_renumber_preserves_exposures_and_native_roundtrip",
+      "test_vector_selection_and_rejection_purity",
+      "test_vector_svg_export_states_its_verified_subset",
+      "test_vector_transform_rejections_and_noops_preserve_revision",
+      "test_vector_transform_scales_radii_explicitly",
+      "test_weights_grid_bounds_and_roundtrip",
+      "test_whole_curve_copy_preserves_independence_and_receipts",
+      "test_whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit",
+      "test_whole_curve_retime_preserves_samples_rendering_and_reopen",
+      "test_zero_negative_length_refused"
+     ],
+     "failed": [],
+     "skipped": {}
+    },
+    "sdk": {
+     "commit": "e45011ec11bd6baa49daa891381b073e18b8de64",
+     "binary_sha256": "7978a5cafbd76baa0ed90de54111ab9419e2a67fc29055dc711119f110c10f7b",
+     "passed": [
+      "test_a_batch_with_one_bad_target_is_refused_whole_by_every_tool_that_takes_a_list",
+      "test_a_clone_is_independent_of_its_source",
+      "test_a_sixteen_deep_nest_renders_as_its_flat_equivalent",
+      "test_a_speed_segment_follows_its_bezier_whatever_its_handles",
+      "test_ambiguous_open_and_incompatible_fill_outcomes",
+      "test_analyze_known_translation_then_apply_selected",
+      "test_annotation_column_held_text",
+      "test_assistant_edits_refuse_before_changing",
+      "test_bake_new_drawings_equals_live_render",
+      "test_bake_refusals_before_change",
+      "test_bake_reports_range_and_loss",
+      "test_breakdown_by_value_and_retries",
+      "test_breakdown_splits_each_segment_and_keeps_the_rest",
+      "test_brush_raster_engines_paint_reopen_and_repeat",
+      "test_brush_stroke_range_draws_every_drawing_between",
+      "test_brush_stroke_refusals_change_nothing",
+      "test_brush_stroke_replays_publishes_and_reopens",
+      "test_cancel_keeps_partial_results_and_never_writes",
+      "test_cell_marks_survive_reopen",
+      "test_cell_retiming_follows_the_native_functions",
+      "test_coincident_points_and_a_duplicate_retry_add_one_stroke",
+      "test_collapse_dry_run_then_commit_renders_equal",
+      "test_collapse_rewrites_inner_references_and_bakes_breaking_ones",
+      "test_color_model_refusals_change_nothing",
+      "test_color_model_survives_package_save_and_reopen",
+      "test_columns_insert_and_move_keep_their_identity",
+      "test_compound_artwork_edits_preserve_native_roundtrip",
+      "test_containment_cycles_and_in_use_deletes_are_refused",
+      "test_controls_publish_duplicate_rename_delete",
+      "test_copy_resampling_bounds_mapping",
+      "test_curve_data_path_denied_missing_malformed",
+      "test_cycle_requests_refusals_and_copies",
+      "test_cyclic_curves_sample_edit_and_reopen",
+      "test_deeper_sources_are_refused_by_name",
+      "test_delete_after_detach_restores_from_package",
+      "test_delete_refuses_expression_dependents",
+      "test_deleting_a_group_member_expires_the_old_indices",
+      "test_depth_ladder_edit_inside_after_fresh_reopen",
+      "test_drawing_analysis_polls_during_a_long_rebuild",
+      "test_drawing_analysis_retention_and_replay",
+      "test_drawing_merge_refusals_change_nothing",
+      "test_drawing_merge_rgba_composites_premultiplied",
+      "test_drawing_merge_vector_over_under_replace_keeps_identity",
+      "test_drawing_remove_states_what_happens_to_exposures",
+      "test_drawing_renumber_rejections_preserve_scene",
+      "test_drawings_respect_native_format_number_limits",
+      "test_duplicate_keys_copy_records_verbatim",
+      "test_explode_carries_the_instance_placement",
+      "test_explode_policies_handle_each_native_loss",
+      "test_export_reopen_elsewhere_remove_instance",
+      "test_exports_and_package_sources_refuse_before_changing",
+      "test_expression_cycles_are_refused_with_their_path",
+      "test_expression_keys_follow_their_reference_and_reopen",
+      "test_expression_refusals_are_typed",
+      "test_expression_segment_refused_then_baked",
+      "test_fade_over_painted_boundaries_reported_and_refused",
+      "test_file_curve_import_units_diagnostics",
+      "test_fill_targets_and_policies",
+      "test_fills_in_two_drawings_of_one_level_stay_apart",
+      "test_flat_group_copy_keeps_membership_and_paint",
+      "test_fx_key_edits_follow_the_independent_model",
+      "test_fx_key_writes_through_links_and_refusals",
+      "test_fx_policy_required_and_unbaked_rows_listed",
+      "test_fx_remap_and_offset_layer_targets_are_described",
+      "test_fx_rich_keys_per_channel",
+      "test_gap_closure_never_beyond_stated_tolerance",
+      "test_generate_targets_curves_policies",
+      "test_generation_from_a_reopened_package_keeps_fills",
+      "test_grouping_over_a_range_that_touches_a_group_is_refused",
+      "test_handles_of_another_sheet_and_unknown_paths_are_refused",
+      "test_hints_refuse_ambiguous_and_conflicting_records",
+      "test_hints_set_list_reopen_resolved",
+      "test_hold_loop_reverse_raw_unchanged_render_follows",
+      "test_ik_cover_breaking_edits_are_refused",
+      "test_inexact_cut_refused_then_baked_with_report",
+      "test_layer_bake_sampling_policy_and_deviation",
+      "test_locked_track_refuses_whole_call",
+      "test_lost_target_null_and_apply_refused",
+      "test_mesh_create_budget_and_wiring",
+      "test_mesh_create_refusals_before_change",
+      "test_motion_path_animation_render_and_reopen",
+      "test_motion_path_geometry_percentage_and_revision_rejections",
+      "test_motion_path_lifecycle_handles_and_receipts",
+      "test_motion_path_unused_geometry_and_name_roundtrip",
+      "test_move_keeps_pose_references",
+      "test_move_keys_keep_every_other_key_and_segment",
+      "test_native_decoder_failure_leaves_document_usable",
+      "test_native_raster_pixels_and_atomic_patch_rejection",
+      "test_nested_hole_fill_renders_as_the_batch_renderer",
+      "test_nested_refusals_leave_drawing_unchanged",
+      "test_nested_root_group_ungroup_reorder_roundtrip",
+      "test_nested_sheets_survive_save_and_reopen",
+      "test_notes_lifecycle_reopen",
+      "test_notes_stay_with_their_column",
+      "test_object_delete_preflight_and_refusals",
+      "test_object_hierarchy_rename_group_round_trip",
+      "test_object_subtree_duplicate_and_independent_removal",
+      "test_offset_layer_duplicate_is_independent",
+      "test_opacity_knots_are_bounded_from_both_sides",
+      "test_out_of_range_and_misordered_knots_are_refused_unchanged",
+      "test_overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+      "test_palette_page_capacity_preserves_native_roundtrip",
+      "test_palette_page_rejections_preserve_palette",
+      "test_palette_updates_preserve_other_animation_keys",
+      "test_palettes_respect_native_serialization_limits",
+      "test_percentage_keys_keep_and_follow",
+      "test_pin_clear_range_extends_previous",
+      "test_pins_then_ik_apply_foot_stays",
+      "test_plastic_channels_key_vertices_and_skeleton_ids",
+      "test_plastic_render_matches_the_batch_renderer",
+      "test_policies_required_and_plan_changed",
+      "test_pose_apply_exact_before_after_and_retry_once",
+      "test_pose_entries_leave_with_dropped_columns",
+      "test_pose_lifecycle_unique_names_reopen",
+      "test_pose_references_block_removal_until_updated",
+      "test_preflight_lists_exclusions",
+      "test_profiles_survive_split_join_reverse_capped_closed",
+      "test_raster_edit_refusals_change_nothing",
+      "test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer",
+      "test_raster_patch_changes_only_its_rectangle",
+      "test_raster_patch_refuses_bad_payloads_before_writing",
+      "test_raster_payloads_are_tagged_and_state_their_precision",
+      "test_rebind_then_delete",
+      "test_refusals_before_the_job",
+      "test_regions_set_dense_and_inspect",
+      "test_replace_if_unchanged_lists_exposures_and_locks",
+      "test_resize_keeps_pixels_hooks_and_exposures_by_policy",
+      "test_retarget_propose_ambiguity_skipped_then_apply",
+      "test_retime_under_a_remap_needs_keep_curve",
+      "test_revision_matrix_animation",
+      "test_revision_matrix_drawing",
+      "test_revision_matrix_lifecycle",
+      "test_revision_matrix_rigging",
+      "test_revision_matrix_scene",
+      "test_rgba_drawing_data_survives_native_roundtrip",
+      "test_rgba_renumber_preserves_exposures_and_native_roundtrip",
+      "test_rich_animation_delete_keys_obeys_control_kinds",
+      "test_rich_animation_round_trips_and_renders",
+      "test_rig_additive_scale_renders_and_reopens",
+      "test_rig_handles_and_pivot_report_world_changes",
+      "test_rig_hook_attach_renders_and_reopens",
+      "test_rig_hook_lifecycle_and_drawing_edits",
+      "test_rig_layer_lifecycle_and_animation_keys",
+      "test_rig_parent_policy_and_refusals",
+      "test_rig_pass_hook_matches_render",
+      "test_rigidity_and_remesh_report_their_changes",
+      "test_role_change_hiding_or_topology_needs_plan",
+      "test_role_writes_with_underlay_overlay_consequences",
+      "test_shapes_are_editable_native_strokes",
+      "test_shift_moves_every_track_and_inverse_restores",
+      "test_skeleton_edit_rename_policies",
+      "test_skeleton_vertex_handles_hang_and_retarget",
+      "test_sparse_suffixed_held_refused_and_stale_digest",
+      "test_split_join_reverse_keep_fill_group_width_opacity",
+      "test_stale_note_id",
+      "test_stale_region_or_locked_drawing_refuses_batch",
+      "test_stale_source_publishes_nothing",
+      "test_studio_palette_load_refusals_change_nothing",
+      "test_studio_palette_merge_links_round_trip",
+      "test_svg_export_of_the_largest_drawing_and_a_taken_destination",
+      "test_text_outline_round_trip_and_edit",
+      "test_text_rejections_preserve_drawing",
+      "test_toonz_palette_lifecycle_preserves_native_roundtrip",
+      "test_toonz_raster_data_survives_native_roundtrip",
+      "test_toonz_renumber_preserves_exposures_and_native_roundtrip",
+      "test_two_instances_time_one_definition_and_edits_reach_both",
+      "test_unknown_style_rejects_the_whole_vector_batch",
+      "test_unreachable_and_zero_length_unconverged",
+      "test_vector_affine_preserves_paint_and_native_roundtrip",
+      "test_vector_drawing_data_survives_native_roundtrip",
+      "test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+      "test_vector_edits_validate_the_whole_batch",
+      "test_vector_fill_and_quadratic_geometry_validation",
+      "test_vector_group_noops_and_rejections",
+      "test_vector_groups_preserve_paint_and_roundtrip",
+      "test_vector_opacity_round_trip",
+      "test_vector_order_preserves_groups_and_stacking",
+      "test_vector_palette_lifecycle_preserves_native_roundtrip",
+      "test_vector_renumber_preserves_exposures_and_native_roundtrip",
+      "test_vector_selection_and_rejection_purity",
+      "test_vector_svg_export_states_its_verified_subset",
+      "test_vector_transform_rejections_and_noops_preserve_revision",
+      "test_vector_transform_scales_radii_explicitly",
+      "test_weights_grid_bounds_and_roundtrip",
+      "test_whole_curve_copy_preserves_independence_and_receipts",
+      "test_whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit",
+      "test_whole_curve_retime_preserves_samples_rendering_and_reopen",
+      "test_zero_negative_length_refused"
+     ],
+     "failed": [],
+     "skipped": {
+      "test_a_failed_export_leaves_no_partial_directory": "worker-only: needs --test-write-fault, which the adapter never passes",
+      "test_canvas_resize_allocation_and_commit_fault": "worker-only: needs --test-write-fault, which the adapter never passes",
+      "test_png_export_failure_never_publishes_or_replaces": "worker-only: needs --test-write-fault, which the adapter never passes"
+     }
+    }
+   }
+  },
+  "macOS-20261126-062610": {
+   "platform": "macOS",
+   "recorded": "2026-11-26 06:26:10",
+   "reason": "W7 close phase B3: the 104 acceptance cases the rig matrix cites in worker and SDK mode on the close build, with the rig journey of the same build",
+   "identity": {
+    "build": "groundzero 1.8 digest 09f8f26a0fdea85b9f97097821bba2adfe5d064b54dfedbc591c22a74d821a70",
+    "operating_system": "macos 27.2",
+    "cpu": "arm64 (built for arm64)",
+    "qt": "built 5.15.19, running 5.15.19",
+    "graphics_backend": "cocoa, probe {'elapsed_ms': 496, 'endings': [], 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}",
+    "fonts": "usable True",
+    "codec": "mp4 media tools configured False, encoder None, writer registered False"
+   },
+   "clients": {
+    "worker": {
+     "commit": "5ec3ddb9c681a5f26d16aaf17da4e6638e276bec",
+     "binary_sha256": "f312b961533ca0f3b2a69ebfbbd146088cd66fa1ecc9c85695ea66d72a74b45d",
+     "passed": [
+      "test_a_batch_with_one_bad_target_is_refused_whole_by_every_tool_that_takes_a_list",
+      "test_a_clone_is_independent_of_its_source",
+      "test_a_failed_export_leaves_no_partial_directory",
+      "test_a_sixteen_deep_nest_renders_as_its_flat_equivalent",
+      "test_a_speed_segment_follows_its_bezier_whatever_its_handles",
+      "test_ambiguous_open_and_incompatible_fill_outcomes",
+      "test_analyze_known_translation_then_apply_selected",
+      "test_annotation_column_held_text",
+      "test_assistant_edits_refuse_before_changing",
+      "test_audio_aiff24_round_trips_every_sample",
+      "test_audio_clip_edits_reject_before_mutation",
+      "test_audio_clip_inverse_by_operations_restores_the_start",
+      "test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate",
+      "test_audio_gain_curve_round_trip",
+      "test_audio_gain_empty_column_keys_refuse_save",
+      "test_audio_gain_inverse_restores_mix",
+      "test_audio_level_remove_sound_source",
+      "test_audio_mixdown_matches_independent_model",
+      "test_audio_mixdown_rejections_and_receipts",
+      "test_audio_waveform_refusals",
+      "test_audio_waveform_stale_revision",
+      "test_bake_new_drawings_equals_live_render",
+      "test_bake_refusals_before_change",
+      "test_bake_reports_range_and_loss",
+      "test_breakdown_by_value_and_retries",
+      "test_breakdown_splits_each_segment_and_keeps_the_rest",
+      "test_brush_raster_engines_paint_reopen_and_repeat",
+      "test_brush_stroke_range_draws_every_drawing_between",
+      "test_brush_stroke_refusals_change_nothing",
+      "test_brush_stroke_replays_publishes_and_reopens",
+      "test_cancel_keeps_partial_results_and_never_writes",
+      "test_canvas_resize_allocation_and_commit_fault",
+      "test_cast_organization_round_trip",
+      "test_cast_previous_restores_with_the_inverse_call",
+      "test_cast_refusals_change_nothing",
+      "test_cast_sound_levels_stay_in_audio",
+      "test_cell_marks_survive_reopen",
+      "test_cell_retiming_follows_the_native_functions",
+      "test_changed_and_foreign_packages_are_refused",
+      "test_coincident_points_and_a_duplicate_retry_add_one_stroke",
+      "test_collapse_dry_run_then_commit_renders_equal",
+      "test_collapse_rewrites_inner_references_and_bakes_breaking_ones",
+      "test_collection_policy_required",
+      "test_color_model_refusals_change_nothing",
+      "test_color_model_survives_package_save_and_reopen",
+      "test_columns_insert_and_move_keep_their_identity",
+      "test_compound_artwork_edits_preserve_native_roundtrip",
+      "test_containment_cycles_and_in_use_deletes_are_refused",
+      "test_controls_publish_duplicate_rename_delete",
+      "test_copy_resampling_bounds_mapping",
+      "test_corpus_scenes_import_save_reopen_and_render_the_same",
+      "test_curve_data_path_denied_missing_malformed",
+      "test_cycle_requests_refusals_and_copies",
+      "test_cyclic_curves_sample_edit_and_reopen",
+      "test_decode_import_takes_only_a_completed_job",
+      "test_deeper_sources_are_refused_by_name",
+      "test_delete_after_detach_restores_from_package",
+      "test_delete_refuses_expression_dependents",
+      "test_deleting_a_group_member_expires_the_old_indices",
+      "test_depth_ladder_edit_inside_after_fresh_reopen",
+      "test_different_palettes_not_identical",
+      "test_drawing_analysis_polls_during_a_long_rebuild",
+      "test_drawing_analysis_retention_and_replay",
+      "test_drawing_merge_refusals_change_nothing",
+      "test_drawing_merge_rgba_composites_premultiplied",
+      "test_drawing_merge_vector_over_under_replace_keeps_identity",
+      "test_drawing_remove_states_what_happens_to_exposures",
+      "test_drawing_renumber_rejections_preserve_scene",
+      "test_drawings_respect_native_format_number_limits",
+      "test_duplicate_keys_copy_records_verbatim",
+      "test_duplicates_are_candidates_only",
+      "test_explode_carries_the_instance_placement",
+      "test_explode_policies_handle_each_native_loss",
+      "test_export_keeps_a_fractional_frame_rate",
+      "test_export_publishes_only_through_delivery",
+      "test_export_refuses_what_it_cannot_plan",
+      "test_export_reopen_elsewhere_remove_instance",
+      "test_export_reports_unrenderable_raster",
+      "test_exports_and_package_sources_refuse_before_changing",
+      "test_expression_cycles_are_refused_with_their_path",
+      "test_expression_keys_follow_their_reference_and_reopen",
+      "test_expression_refusals_are_typed",
+      "test_expression_segment_refused_then_baked",
+      "test_fade_over_painted_boundaries_reported_and_refused",
+      "test_file_curve_import_units_diagnostics",
+      "test_fill_targets_and_policies",
+      "test_fills_in_two_drawings_of_one_level_stay_apart",
+      "test_flat_group_copy_keeps_membership_and_paint",
+      "test_fx_key_edits_follow_the_independent_model",
+      "test_fx_key_writes_through_links_and_refusals",
+      "test_fx_policy_required_and_unbaked_rows_listed",
+      "test_fx_remap_and_offset_layer_targets_are_described",
+      "test_fx_rich_keys_per_channel",
+      "test_gap_closure_never_beyond_stated_tolerance",
+      "test_generate_targets_curves_policies",
+      "test_generation_from_a_reopened_package_keeps_fills",
+      "test_grouping_over_a_range_that_touches_a_group_is_refused",
+      "test_handles_of_another_sheet_and_unknown_paths_are_refused",
+      "test_hints_refuse_ambiguous_and_conflicting_records",
+      "test_hints_set_list_reopen_resolved",
+      "test_hold_loop_reverse_raw_unchanged_render_follows",
+      "test_ik_cover_breaking_edits_are_refused",
+      "test_inexact_cut_refused_then_baked_with_report",
+      "test_layer_bake_sampling_policy_and_deviation",
+      "test_library_crash_staging_is_removed_by_the_root_writer",
+      "test_library_insert_via_import",
+      "test_library_item_revised_before_open_conflicts",
+      "test_library_pose_set_load_refuses_changed_and_damaged_files",
+      "test_library_publish_refuses_a_template_that_does_not_reopen",
+      "test_library_rename_and_delete_keep_recovery_and_claimed_folders",
+      "test_library_writes_hold_the_file_boundary",
+      "test_library_writes_refuse_stale_plans_grants_and_known_consumers",
+      "test_lipsync_analysis_is_unchanged_by_applies_and_a_discarded_sound",
+      "test_lipsync_dat_import_inspect_and_apply",
+      "test_locked_track_refuses_whole_call",
+      "test_lost_target_null_and_apply_refused",
+      "test_make_local_keeps_origin_and_switches_ownership",
+      "test_make_local_refuses_changed_source",
+      "test_mesh_create_budget_and_wiring",
+      "test_mesh_create_refusals_before_change",
+      "test_motion_path_animation_render_and_reopen",
+      "test_motion_path_geometry_percentage_and_revision_rejections",
+      "test_motion_path_lifecycle_handles_and_receipts",
+      "test_motion_path_unused_geometry_and_name_roundtrip",
+      "test_move_keeps_pose_references",
+      "test_move_keys_keep_every_other_key_and_segment",
+      "test_movie_audio_uses_snapshot_revision",
+      "test_native_decoder_failure_leaves_document_usable",
+      "test_native_raster_pixels_and_atomic_patch_rejection",
+      "test_nested_hole_fill_renders_as_the_batch_renderer",
+      "test_nested_refusals_leave_drawing_unchanged",
+      "test_nested_root_group_ungroup_reorder_roundtrip",
+      "test_nested_sheets_survive_save_and_reopen",
+      "test_notes_lifecycle_reopen",
+      "test_notes_stay_with_their_column",
+      "test_object_delete_preflight_and_refusals",
+      "test_object_hierarchy_rename_group_round_trip",
+      "test_object_subtree_duplicate_and_independent_removal",
+      "test_offset_layer_duplicate_is_independent",
+      "test_opacity_knots_are_bounded_from_both_sides",
+      "test_out_of_range_and_misordered_knots_are_refused_unchanged",
+      "test_overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+      "test_palette_page_capacity_preserves_native_roundtrip",
+      "test_palette_page_rejections_preserve_palette",
+      "test_palette_updates_preserve_other_animation_keys",
+      "test_palettes_respect_native_serialization_limits",
+      "test_percentage_keys_keep_and_follow",
+      "test_pin_clear_range_extends_previous",
+      "test_pins_then_ik_apply_foot_stays",
+      "test_plastic_channels_key_vertices_and_skeleton_ids",
+      "test_plastic_render_matches_the_batch_renderer",
+      "test_png_export_failure_never_publishes_or_replaces",
+      "test_policies_required_and_plan_changed",
+      "test_pose_apply_exact_before_after_and_retry_once",
+      "test_pose_entries_leave_with_dropped_columns",
+      "test_pose_lifecycle_unique_names_reopen",
+      "test_pose_references_block_removal_until_updated",
+      "test_preflight_lists_exclusions",
+      "test_preflight_reports_every_failing_check",
+      "test_profiles_survive_split_join_reverse_capped_closed",
+      "test_raster_edit_refusals_change_nothing",
+      "test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer",
+      "test_raster_patch_changes_only_its_rectangle",
+      "test_raster_patch_refuses_bad_payloads_before_writing",
+      "test_raster_payloads_are_tagged_and_state_their_precision",
+      "test_rebind_then_delete",
+      "test_recovery_list_states",
+      "test_refusals_before_the_job",
+      "test_regions_set_dense_and_inspect",
+      "test_relink_probe_cancel_leaves_nothing",
+      "test_relink_probe_failure_is_typed",
+      "test_relink_probe_then_relink",
+      "test_relink_refuses_changed_copy_and_document",
+      "test_relink_refuses_locked_column",
+      "test_relink_uses_private_copy_after_source_change",
+      "test_removal_digest_rechecked",
+      "test_replace_if_unchanged_lists_exposures_and_locks",
+      "test_resize_keeps_pixels_hooks_and_exposures_by_policy",
+      "test_retarget_propose_ambiguity_skipped_then_apply",
+      "test_retime_under_a_remap_needs_keep_curve",
+      "test_revision_matrix_animation",
+      "test_revision_matrix_drawing",
+      "test_revision_matrix_lifecycle",
+      "test_revision_matrix_production",
+      "test_revision_matrix_rigging",
+      "test_revision_matrix_scene",
+      "test_rgba_drawing_data_survives_native_roundtrip",
+      "test_rgba_renumber_preserves_exposures_and_native_roundtrip",
+      "test_rich_animation_delete_keys_obeys_control_kinds",
+      "test_rich_animation_round_trips_and_renders",
+      "test_rig_additive_scale_renders_and_reopens",
+      "test_rig_handles_and_pivot_report_world_changes",
+      "test_rig_hook_attach_renders_and_reopens",
+      "test_rig_hook_lifecycle_and_drawing_edits",
+      "test_rig_layer_lifecycle_and_animation_keys",
+      "test_rig_parent_policy_and_refusals",
+      "test_rig_pass_hook_matches_render",
+      "test_rigidity_and_remesh_report_their_changes",
+      "test_role_change_hiding_or_topology_needs_plan",
+      "test_role_writes_with_underlay_overlay_consequences",
+      "test_shapes_are_editable_native_strokes",
+      "test_shift_moves_every_track_and_inverse_restores",
+      "test_skeleton_edit_rename_policies",
+      "test_skeleton_vertex_handles_hang_and_retarget",
+      "test_source_changed_during_import_adopts_nothing",
+      "test_sparse_suffixed_held_refused_and_stale_digest",
+      "test_split_join_reverse_keep_fill_group_width_opacity",
+      "test_stale_consolidation_plan",
+      "test_stale_note_id",
+      "test_stale_region_or_locked_drawing_refuses_batch",
+      "test_stale_source_publishes_nothing",
+      "test_storyboard_move_annotation_policy_is_required_and_followed",
+      "test_storyboard_move_child_sheet_instance_moves_as_cells",
+      "test_storyboard_move_permutes_every_track_and_inverts",
+      "test_storyboard_rejections_preserve_panels",
+      "test_storyboard_text_round_trips_and_receipts",
+      "test_studio_palette_load_refusals_change_nothing",
+      "test_studio_palette_merge_links_round_trip",
+      "test_svg_export_of_the_largest_drawing_and_a_taken_destination",
+      "test_text_outline_round_trip_and_edit",
+      "test_text_rejections_preserve_drawing",
+      "test_toonz_palette_lifecycle_preserves_native_roundtrip",
+      "test_toonz_raster_data_survives_native_roundtrip",
+      "test_toonz_renumber_preserves_exposures_and_native_roundtrip",
+      "test_two_instances_time_one_definition_and_edits_reach_both",
+      "test_unknown_style_rejects_the_whole_vector_batch",
+      "test_unreachable_and_zero_length_unconverged",
+      "test_vector_affine_preserves_paint_and_native_roundtrip",
+      "test_vector_drawing_data_survives_native_roundtrip",
+      "test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+      "test_vector_edits_validate_the_whole_batch",
+      "test_vector_fill_and_quadratic_geometry_validation",
+      "test_vector_group_noops_and_rejections",
+      "test_vector_groups_preserve_paint_and_roundtrip",
+      "test_vector_opacity_round_trip",
+      "test_vector_order_preserves_groups_and_stacking",
+      "test_vector_palette_lifecycle_preserves_native_roundtrip",
+      "test_vector_renumber_preserves_exposures_and_native_roundtrip",
+      "test_vector_selection_and_rejection_purity",
+      "test_vector_svg_export_states_its_verified_subset",
+      "test_vector_transform_rejections_and_noops_preserve_revision",
+      "test_vector_transform_scales_radii_explicitly",
+      "test_weights_grid_bounds_and_roundtrip",
+      "test_whole_curve_copy_preserves_independence_and_receipts",
+      "test_whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit",
+      "test_whole_curve_retime_preserves_samples_rendering_and_reopen",
+      "test_zero_negative_length_refused"
+     ],
+     "failed": [],
+     "skipped": {
+      "test_analysis_job_with_fake_rhubarb": "this worker does not contain its helpers (a direct worker on macOS or Linux, or no OS sandbox on this platform); run in SDK mode",
+      "test_cancel_reports_after_exit": "this worker does not contain its helpers (a direct worker on macOS or Linux, or no OS sandbox on this platform); run in SDK mode",
+      "test_decode_cancel_and_busy_lane": "this worker does not contain its helpers (direct worker on macOS and Linux, or no OS sandbox on this platform: mode profile); run in SDK mode",
+      "test_decode_import_refuses_a_changed_file": "this worker does not contain its helpers (direct worker on macOS and Linux, or no OS sandbox on this platform: mode profile); run in SDK mode",
+      "test_second_analysis_is_audio_busy": "this worker does not contain its helpers (a direct worker on macOS or Linux, or no OS sandbox on this platform); run in SDK mode"
+     }
+    },
+    "sdk": {
+     "commit": "5ec3ddb9c681a5f26d16aaf17da4e6638e276bec",
+     "binary_sha256": "f312b961533ca0f3b2a69ebfbbd146088cd66fa1ecc9c85695ea66d72a74b45d",
+     "passed": [
+      "test_a_batch_with_one_bad_target_is_refused_whole_by_every_tool_that_takes_a_list",
+      "test_a_clone_is_independent_of_its_source",
+      "test_a_sixteen_deep_nest_renders_as_its_flat_equivalent",
+      "test_a_speed_segment_follows_its_bezier_whatever_its_handles",
+      "test_ambiguous_open_and_incompatible_fill_outcomes",
+      "test_analysis_job_with_fake_rhubarb",
+      "test_analyze_known_translation_then_apply_selected",
+      "test_annotation_column_held_text",
+      "test_assistant_edits_refuse_before_changing",
+      "test_audio_aiff24_round_trips_every_sample",
+      "test_audio_clip_edits_reject_before_mutation",
+      "test_audio_clip_inverse_by_operations_restores_the_start",
+      "test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate",
+      "test_audio_gain_curve_round_trip",
+      "test_audio_gain_empty_column_keys_refuse_save",
+      "test_audio_gain_inverse_restores_mix",
+      "test_audio_level_remove_sound_source",
+      "test_audio_mixdown_matches_independent_model",
+      "test_audio_mixdown_rejections_and_receipts",
+      "test_audio_waveform_refusals",
+      "test_audio_waveform_stale_revision",
+      "test_bake_new_drawings_equals_live_render",
+      "test_bake_refusals_before_change",
+      "test_bake_reports_range_and_loss",
+      "test_breakdown_by_value_and_retries",
+      "test_breakdown_splits_each_segment_and_keeps_the_rest",
+      "test_brush_raster_engines_paint_reopen_and_repeat",
+      "test_brush_stroke_range_draws_every_drawing_between",
+      "test_brush_stroke_refusals_change_nothing",
+      "test_brush_stroke_replays_publishes_and_reopens",
+      "test_cancel_keeps_partial_results_and_never_writes",
+      "test_cancel_reports_after_exit",
+      "test_cast_organization_round_trip",
+      "test_cast_previous_restores_with_the_inverse_call",
+      "test_cast_refusals_change_nothing",
+      "test_cast_sound_levels_stay_in_audio",
+      "test_cell_marks_survive_reopen",
+      "test_cell_retiming_follows_the_native_functions",
+      "test_changed_and_foreign_packages_are_refused",
+      "test_coincident_points_and_a_duplicate_retry_add_one_stroke",
+      "test_collapse_dry_run_then_commit_renders_equal",
+      "test_collapse_rewrites_inner_references_and_bakes_breaking_ones",
+      "test_collection_policy_required",
+      "test_color_model_refusals_change_nothing",
+      "test_color_model_survives_package_save_and_reopen",
+      "test_columns_insert_and_move_keep_their_identity",
+      "test_compound_artwork_edits_preserve_native_roundtrip",
+      "test_containment_cycles_and_in_use_deletes_are_refused",
+      "test_controls_publish_duplicate_rename_delete",
+      "test_copy_resampling_bounds_mapping",
+      "test_corpus_scenes_import_save_reopen_and_render_the_same",
+      "test_curve_data_path_denied_missing_malformed",
+      "test_cycle_requests_refusals_and_copies",
+      "test_cyclic_curves_sample_edit_and_reopen",
+      "test_decode_cancel_and_busy_lane",
+      "test_decode_import_refuses_a_changed_file",
+      "test_decode_import_takes_only_a_completed_job",
+      "test_deeper_sources_are_refused_by_name",
+      "test_delete_after_detach_restores_from_package",
+      "test_delete_refuses_expression_dependents",
+      "test_deleting_a_group_member_expires_the_old_indices",
+      "test_depth_ladder_edit_inside_after_fresh_reopen",
+      "test_different_palettes_not_identical",
+      "test_drawing_analysis_polls_during_a_long_rebuild",
+      "test_drawing_analysis_retention_and_replay",
+      "test_drawing_merge_refusals_change_nothing",
+      "test_drawing_merge_rgba_composites_premultiplied",
+      "test_drawing_merge_vector_over_under_replace_keeps_identity",
+      "test_drawing_remove_states_what_happens_to_exposures",
+      "test_drawing_renumber_rejections_preserve_scene",
+      "test_drawings_respect_native_format_number_limits",
+      "test_duplicate_keys_copy_records_verbatim",
+      "test_duplicates_are_candidates_only",
+      "test_explode_carries_the_instance_placement",
+      "test_explode_policies_handle_each_native_loss",
+      "test_export_keeps_a_fractional_frame_rate",
+      "test_export_publishes_only_through_delivery",
+      "test_export_refuses_what_it_cannot_plan",
+      "test_export_reopen_elsewhere_remove_instance",
+      "test_exports_and_package_sources_refuse_before_changing",
+      "test_expression_cycles_are_refused_with_their_path",
+      "test_expression_keys_follow_their_reference_and_reopen",
+      "test_expression_refusals_are_typed",
+      "test_expression_segment_refused_then_baked",
+      "test_fade_over_painted_boundaries_reported_and_refused",
+      "test_file_curve_import_units_diagnostics",
+      "test_fill_targets_and_policies",
+      "test_fills_in_two_drawings_of_one_level_stay_apart",
+      "test_flat_group_copy_keeps_membership_and_paint",
+      "test_fx_key_edits_follow_the_independent_model",
+      "test_fx_key_writes_through_links_and_refusals",
+      "test_fx_policy_required_and_unbaked_rows_listed",
+      "test_fx_remap_and_offset_layer_targets_are_described",
+      "test_fx_rich_keys_per_channel",
+      "test_gap_closure_never_beyond_stated_tolerance",
+      "test_generate_targets_curves_policies",
+      "test_generation_from_a_reopened_package_keeps_fills",
+      "test_grouping_over_a_range_that_touches_a_group_is_refused",
+      "test_handles_of_another_sheet_and_unknown_paths_are_refused",
+      "test_hints_refuse_ambiguous_and_conflicting_records",
+      "test_hints_set_list_reopen_resolved",
+      "test_hold_loop_reverse_raw_unchanged_render_follows",
+      "test_ik_cover_breaking_edits_are_refused",
+      "test_inexact_cut_refused_then_baked_with_report",
+      "test_layer_bake_sampling_policy_and_deviation",
+      "test_library_insert_via_import",
+      "test_library_item_revised_before_open_conflicts",
+      "test_library_pose_set_load_refuses_changed_and_damaged_files",
+      "test_library_rename_and_delete_keep_recovery_and_claimed_folders",
+      "test_library_writes_hold_the_file_boundary",
+      "test_library_writes_refuse_stale_plans_grants_and_known_consumers",
+      "test_lipsync_analysis_is_unchanged_by_applies_and_a_discarded_sound",
+      "test_lipsync_dat_import_inspect_and_apply",
+      "test_locked_track_refuses_whole_call",
+      "test_lost_target_null_and_apply_refused",
+      "test_make_local_keeps_origin_and_switches_ownership",
+      "test_make_local_refuses_changed_source",
+      "test_mesh_create_budget_and_wiring",
+      "test_mesh_create_refusals_before_change",
+      "test_motion_path_animation_render_and_reopen",
+      "test_motion_path_geometry_percentage_and_revision_rejections",
+      "test_motion_path_lifecycle_handles_and_receipts",
+      "test_motion_path_unused_geometry_and_name_roundtrip",
+      "test_move_keeps_pose_references",
+      "test_move_keys_keep_every_other_key_and_segment",
+      "test_movie_audio_uses_snapshot_revision",
+      "test_native_decoder_failure_leaves_document_usable",
+      "test_native_raster_pixels_and_atomic_patch_rejection",
+      "test_nested_hole_fill_renders_as_the_batch_renderer",
+      "test_nested_refusals_leave_drawing_unchanged",
+      "test_nested_root_group_ungroup_reorder_roundtrip",
+      "test_nested_sheets_survive_save_and_reopen",
+      "test_notes_lifecycle_reopen",
+      "test_notes_stay_with_their_column",
+      "test_object_delete_preflight_and_refusals",
+      "test_object_hierarchy_rename_group_round_trip",
+      "test_object_subtree_duplicate_and_independent_removal",
+      "test_offset_layer_duplicate_is_independent",
+      "test_opacity_knots_are_bounded_from_both_sides",
+      "test_out_of_range_and_misordered_knots_are_refused_unchanged",
+      "test_overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+      "test_palette_page_capacity_preserves_native_roundtrip",
+      "test_palette_page_rejections_preserve_palette",
+      "test_palette_updates_preserve_other_animation_keys",
+      "test_palettes_respect_native_serialization_limits",
+      "test_percentage_keys_keep_and_follow",
+      "test_pin_clear_range_extends_previous",
+      "test_pins_then_ik_apply_foot_stays",
+      "test_plastic_channels_key_vertices_and_skeleton_ids",
+      "test_plastic_render_matches_the_batch_renderer",
+      "test_policies_required_and_plan_changed",
+      "test_pose_apply_exact_before_after_and_retry_once",
+      "test_pose_entries_leave_with_dropped_columns",
+      "test_pose_lifecycle_unique_names_reopen",
+      "test_pose_references_block_removal_until_updated",
+      "test_preflight_lists_exclusions",
+      "test_preflight_reports_every_failing_check",
+      "test_profiles_survive_split_join_reverse_capped_closed",
+      "test_raster_edit_refusals_change_nothing",
+      "test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer",
+      "test_raster_patch_changes_only_its_rectangle",
+      "test_raster_patch_refuses_bad_payloads_before_writing",
+      "test_raster_payloads_are_tagged_and_state_their_precision",
+      "test_rebind_then_delete",
+      "test_recovery_list_states",
+      "test_refusals_before_the_job",
+      "test_regions_set_dense_and_inspect",
+      "test_relink_probe_cancel_leaves_nothing",
+      "test_relink_probe_failure_is_typed",
+      "test_relink_probe_then_relink",
+      "test_relink_refuses_changed_copy_and_document",
+      "test_relink_refuses_locked_column",
+      "test_relink_uses_private_copy_after_source_change",
+      "test_removal_digest_rechecked",
+      "test_replace_if_unchanged_lists_exposures_and_locks",
+      "test_resize_keeps_pixels_hooks_and_exposures_by_policy",
+      "test_retarget_propose_ambiguity_skipped_then_apply",
+      "test_retime_under_a_remap_needs_keep_curve",
+      "test_revision_matrix_animation",
+      "test_revision_matrix_drawing",
+      "test_revision_matrix_lifecycle",
+      "test_revision_matrix_production",
+      "test_revision_matrix_rigging",
+      "test_revision_matrix_scene",
+      "test_rgba_drawing_data_survives_native_roundtrip",
+      "test_rgba_renumber_preserves_exposures_and_native_roundtrip",
+      "test_rich_animation_delete_keys_obeys_control_kinds",
+      "test_rich_animation_round_trips_and_renders",
+      "test_rig_additive_scale_renders_and_reopens",
+      "test_rig_handles_and_pivot_report_world_changes",
+      "test_rig_hook_attach_renders_and_reopens",
+      "test_rig_hook_lifecycle_and_drawing_edits",
+      "test_rig_layer_lifecycle_and_animation_keys",
+      "test_rig_parent_policy_and_refusals",
+      "test_rig_pass_hook_matches_render",
+      "test_rigidity_and_remesh_report_their_changes",
+      "test_role_change_hiding_or_topology_needs_plan",
+      "test_role_writes_with_underlay_overlay_consequences",
+      "test_second_analysis_is_audio_busy",
+      "test_shapes_are_editable_native_strokes",
+      "test_shift_moves_every_track_and_inverse_restores",
+      "test_skeleton_edit_rename_policies",
+      "test_skeleton_vertex_handles_hang_and_retarget",
+      "test_sparse_suffixed_held_refused_and_stale_digest",
+      "test_split_join_reverse_keep_fill_group_width_opacity",
+      "test_stale_consolidation_plan",
+      "test_stale_note_id",
+      "test_stale_region_or_locked_drawing_refuses_batch",
+      "test_stale_source_publishes_nothing",
+      "test_storyboard_move_annotation_policy_is_required_and_followed",
+      "test_storyboard_move_child_sheet_instance_moves_as_cells",
+      "test_storyboard_move_permutes_every_track_and_inverts",
+      "test_storyboard_rejections_preserve_panels",
+      "test_storyboard_text_round_trips_and_receipts",
+      "test_studio_palette_load_refusals_change_nothing",
+      "test_studio_palette_merge_links_round_trip",
+      "test_svg_export_of_the_largest_drawing_and_a_taken_destination",
+      "test_text_outline_round_trip_and_edit",
+      "test_text_rejections_preserve_drawing",
+      "test_toonz_palette_lifecycle_preserves_native_roundtrip",
+      "test_toonz_raster_data_survives_native_roundtrip",
+      "test_toonz_renumber_preserves_exposures_and_native_roundtrip",
+      "test_two_instances_time_one_definition_and_edits_reach_both",
+      "test_unknown_style_rejects_the_whole_vector_batch",
+      "test_unreachable_and_zero_length_unconverged",
+      "test_vector_affine_preserves_paint_and_native_roundtrip",
+      "test_vector_drawing_data_survives_native_roundtrip",
+      "test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+      "test_vector_edits_validate_the_whole_batch",
+      "test_vector_fill_and_quadratic_geometry_validation",
+      "test_vector_group_noops_and_rejections",
+      "test_vector_groups_preserve_paint_and_roundtrip",
+      "test_vector_opacity_round_trip",
+      "test_vector_order_preserves_groups_and_stacking",
+      "test_vector_palette_lifecycle_preserves_native_roundtrip",
+      "test_vector_renumber_preserves_exposures_and_native_roundtrip",
+      "test_vector_selection_and_rejection_purity",
+      "test_vector_svg_export_states_its_verified_subset",
+      "test_vector_transform_rejections_and_noops_preserve_revision",
+      "test_vector_transform_scales_radii_explicitly",
+      "test_weights_grid_bounds_and_roundtrip",
+      "test_whole_curve_copy_preserves_independence_and_receipts",
+      "test_whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit",
+      "test_whole_curve_retime_preserves_samples_rendering_and_reopen",
+      "test_zero_negative_length_refused"
+     ],
+     "failed": [],
+     "skipped": {
+      "test_a_failed_export_leaves_no_partial_directory": "worker-only: needs --test-write-fault, which the adapter never passes",
+      "test_canvas_resize_allocation_and_commit_fault": "worker-only: needs --test-write-fault, which the adapter never passes",
+      "test_export_reports_unrenderable_raster": "worker-only: needs the --test-child-fault test hook, which the adapter never passes",
+      "test_library_crash_staging_is_removed_by_the_root_writer": "worker-only: needs --test-write-fault, which the adapter never passes",
+      "test_library_publish_refuses_a_template_that_does_not_reopen": "worker-only: needs --test-write-fault, which the adapter never passes",
+      "test_png_export_failure_never_publishes_or_replaces": "worker-only: needs --test-write-fault, which the adapter never passes",
+      "test_source_changed_during_import_adopts_nothing": "worker-only: needs --test-write-fault, which the adapter never passes"
+     }
+    }
+   },
+   "journeys": {
+    "rig": {
+     "status": "passed",
+     "executable_sha256": "51e6fc341a8cafe8a9e06589332dc9bc63b49acd27b9cd90648f1f5e4e9b5eb1",
+     "modes": {
+      "worker": "passed",
+      "sdk": "passed",
+      "live": "passed"
+     }
+    }
+   }
+  }
+ },
+ "capabilities": {
+  "rig_undo": {
+   "state": "absent",
+   "why": "No rig, animation or timing tool declares undo in its effect row, has an undo or redo name or describes itself as undoable or reversible: the detached worker keeps no history (D-W6R-1); the live variants carry their own undo and are outside this matrix"
+  },
+  "ik_solver_tool": {
+   "state": "absent",
+   "why": "rig.ik.apply is the only inverse-kinematics tool: a separate solver would return a pose no native tool computes or checks (RA-9)"
+  },
+  "pose_file_exchange": {
+   "state": "absent",
+   "why": "No pose.import or pose.export tool exists: pose files are the W7 exchange item (RA-10, W7:15)"
+  },
+  "cross_mechanism_rig_mapping": {
+   "state": "absent",
+   "why": "retarget.propose and retarget.apply pair and copy the seven stage-object channels between two rigs of pegbars and columns, as the editor's Rig Mapping does; no tool maps a rig onto another mechanism (a Plastic skeleton, an IK chain or a deformer), so a further retarget tool or a retarget input that names a mechanism fails until its row is proven (RA-14, DRW-21 F2)"
+  },
+  "proportion_compensation": {
+   "state": "absent",
+   "why": "retarget.apply copies each value as an offset, a ratio (scales) or as it is and never reads a limb length, so a motion is not rescaled to the target rig's proportions; a retarget tool or input that names proportions fails until its row is proven (RA-14, DRW-21 F2)"
+  }
+ },
+ "rows": {
+  "animation.channels": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "animation.copy_curve": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_whole_curve_copy_preserves_independence_and_receipts",
+     "ci-scripts/mcp_acceptance.py::test_whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "animation.delete_keys": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_whole_curve_retime_preserves_samples_rendering_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_whole_curve_retime_preserves_samples_rendering_and_reopen"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_a_speed_segment_follows_its_bezier_whatever_its_handles",
+     "ci-scripts/mcp_acceptance.py::test_rich_animation_delete_keys_obeys_control_kinds"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "animation.duplicate_keys": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_duplicate_keys_copy_records_verbatim",
+     "ci-scripts/mcp_acceptance.py::test_cyclic_curves_sample_edit_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_duplicate_keys_copy_records_verbatim",
+     "ci-scripts/mcp_acceptance.py::test_fx_key_edits_follow_the_independent_model"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "animation.insert_breakdown": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_breakdown_splits_each_segment_and_keeps_the_rest",
+     "ci-scripts/mcp_acceptance.py::test_cyclic_curves_sample_edit_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_breakdown_splits_each_segment_and_keeps_the_rest",
+     "ci-scripts/mcp_acceptance.py::test_breakdown_by_value_and_retries"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "animation.keys": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "animation.move_keys": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_move_keys_keep_every_other_key_and_segment",
+     "ci-scripts/mcp_acceptance.py::test_cyclic_curves_sample_edit_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_move_keys_keep_every_other_key_and_segment",
+     "ci-scripts/mcp_acceptance.py::test_fx_key_edits_follow_the_independent_model"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "animation.retime_curve": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_inexact_cut_refused_then_baked_with_report",
+     "ci-scripts/mcp_acceptance.py::test_whole_curve_retime_preserves_samples_rendering_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_whole_curve_retime_preserves_samples_rendering_and_reopen"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_expression_segment_refused_then_baked",
+     "ci-scripts/mcp_acceptance.py::test_whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "animation.sample": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "animation.set_cycle": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cyclic_curves_sample_edit_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cycle_requests_refusals_and_copies",
+     "ci-scripts/mcp_acceptance.py::test_fx_key_writes_through_links_and_refusals"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "animation.set_keys": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_expression_keys_follow_their_reference_and_reopen",
+     "ci-scripts/mcp_acceptance.py::test_breakdown_splits_each_segment_and_keeps_the_rest"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_fx_rich_keys_per_channel",
+     "ci-scripts/mcp_acceptance.py::test_rich_animation_round_trips_and_renders"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_expression_cycles_are_refused_with_their_path",
+     "ci-scripts/mcp_acceptance.py::test_expression_refusals_are_typed"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "annotation_column.set_text": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_annotation_column_held_text"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "annotation text is held on the sheet only: no render reads it"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_annotation_column_held_text"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "cell_mark.define": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cell_marks_survive_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a cell mark decorates the sheet only: no render reads it"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cell_marks_survive_reopen"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "cell_mark.list": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "cell_mark.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cell_marks_survive_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a cell mark decorates the sheet only: no render reads it"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cell_marks_survive_reopen"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "cells.retime": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cell_retiming_follows_the_native_functions"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_retime_under_a_remap_needs_keep_curve",
+     "ci-scripts/mcp_acceptance.py::test_a_batch_with_one_bad_target_is_refused_whole_by_every_tool_that_takes_a_list"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "column.remap.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_hold_loop_reverse_raw_unchanged_render_follows"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_hold_loop_reverse_raw_unchanged_render_follows"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_retime_under_a_remap_needs_keep_curve",
+     "ci-scripts/mcp_acceptance.py::test_fx_remap_and_offset_layer_targets_are_described"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "control.publish": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "control.unpublish": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "control.update": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "curve_data.import": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_file_curve_import_units_diagnostics"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "curve data changes no pixel until a file key reads it; animation.set_keys carries that effect"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_curve_data_path_denied_missing_malformed"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "curve_data.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "curve_data.remove": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_file_curve_import_units_diagnostics"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "curve data changes no pixel until a file key reads it; animation.set_keys carries that effect"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_file_curve_import_units_diagnostics"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "deformer.bake": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_weights_grid_bounds_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_bake_new_drawings_equals_live_render"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_bake_new_drawings_equals_live_render"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_bake_refusals_before_change",
+     "ci-scripts/mcp_acceptance.py::test_fx_policy_required_and_unbaked_rows_listed"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "deformer.chain.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "deformer.weights.get": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "deformer.weights.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_weights_grid_bounds_and_roundtrip"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_weights_grid_bounds_and_roundtrip"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "expression.bake": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_bake_reports_range_and_loss"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "expression.dependencies": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "expression.rebind": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rebind_then_delete",
+     "ci-scripts/mcp_acceptance.py::test_delete_refuses_expression_dependents"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "expression.validate": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "hook.delete": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_hook_lifecycle_and_drawing_edits"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "hook.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "hook.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_hook_attach_renders_and_reopens"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_pass_hook_matches_render",
+     "ci-scripts/mcp_acceptance.py::test_rig_handles_and_pivot_report_world_changes"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_parent_policy_and_refusals",
+     "ci-scripts/mcp_acceptance.py::test_rig_hook_lifecycle_and_drawing_edits"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "motion_path.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_unused_geometry_and_name_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_percentage_keys_keep_and_follow"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_animation_render_and_reopen"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_unused_geometry_and_name_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_motion_path_geometry_percentage_and_revision_rejections"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "motion_path.delete": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_delete_after_detach_restores_from_package"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_delete_after_detach_restores_from_package",
+     "ci-scripts/mcp_acceptance.py::test_motion_path_lifecycle_handles_and_receipts"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "motion_path.duplicate": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a copy is attached to no object, so nothing follows it until object.path.attach"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_lifecycle_handles_and_receipts"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "motion_path.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "motion_path.list": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "motion_path.rename": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a path's name draws nothing"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_lifecycle_handles_and_receipts"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "motion_path.update": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_percentage_keys_keep_and_follow",
+     "ci-scripts/mcp_acceptance.py::test_motion_path_animation_render_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_animation_render_and_reopen"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_percentage_keys_keep_and_follow",
+     "ci-scripts/mcp_acceptance.py::test_motion_path_lifecycle_handles_and_receipts"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "note.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_notes_lifecycle_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a sheet note is scene annotation: no render reads it"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_notes_stay_with_their_column",
+     "ci-scripts/mcp_acceptance.py::test_notes_lifecycle_reopen"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "note.delete": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a sheet note is scene annotation: no render reads it"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_stale_note_id"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "note.list": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "note.update": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_notes_lifecycle_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a sheet note is scene annotation: no render reads it"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_notes_lifecycle_reopen",
+     "ci-scripts/mcp_acceptance.py::test_stale_note_id"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.delete": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_subtree_duplicate_and_independent_removal"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_subtree_duplicate_and_independent_removal"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rebind_then_delete",
+     "ci-scripts/mcp_acceptance.py::test_delete_refuses_expression_dependents"
+    ]
+   },
+   "world_changes": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_delete_preflight_and_refusals"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.duplicate": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_subtree_duplicate_and_independent_removal",
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_subtree_duplicate_and_independent_removal",
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_subtree_duplicate_and_independent_removal",
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.group": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.group.rename": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.groups": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "object.handles.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_hook_attach_renders_and_reopens"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_handles_and_pivot_report_world_changes",
+     "ci-scripts/mcp_acceptance.py::test_rig_hook_attach_renders_and_reopens"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_hook_lifecycle_and_drawing_edits",
+     "ci-scripts/mcp_acceptance.py::test_rig_handles_and_pivot_report_world_changes"
+    ]
+   },
+   "world_changes": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_handles_and_pivot_report_world_changes",
+     "ci-scripts/mcp_acceptance.py::test_rig_hook_attach_renders_and_reopens"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.path.attach": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_percentage_keys_keep_and_follow",
+     "ci-scripts/mcp_acceptance.py::test_delete_after_detach_restores_from_package"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_animation_render_and_reopen"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_geometry_percentage_and_revision_rejections",
+     "ci-scripts/mcp_acceptance.py::test_percentage_keys_keep_and_follow"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.path.detach": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_delete_after_detach_restores_from_package",
+     "ci-scripts/mcp_acceptance.py::test_motion_path_animation_render_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_motion_path_animation_render_and_reopen"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_animation"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_delete_after_detach_restores_from_package",
+     "ci-scripts/mcp_acceptance.py::test_motion_path_lifecycle_handles_and_receipts"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.pivot.set": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_handles_and_pivot_report_world_changes"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_handles_and_pivot_report_world_changes"
+    ]
+   },
+   "world_changes": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_handles_and_pivot_report_world_changes"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.rename": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_object_delete_preflight_and_refusals",
+     "ci-scripts/mcp_acceptance.py::test_object_hierarchy_rename_group_round_trip"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "object.ungroup": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a schematic group is never rendered; ungrouping moves and draws nothing"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "offset_layer.bake": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_layer_bake_sampling_policy_and_deviation"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_layer_bake_sampling_policy_and_deviation"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_layer_bake_sampling_policy_and_deviation"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "offset_layer.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_columns_insert_and_move_keep_their_identity",
+     "ci-scripts/mcp_acceptance.py::test_rig_additive_scale_renders_and_reopens"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_offset_layer_duplicate_is_independent",
+     "ci-scripts/mcp_acceptance.py::test_rig_additive_scale_renders_and_reopens"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_layer_lifecycle_and_animation_keys",
+     "ci-scripts/mcp_acceptance.py::test_fx_remap_and_offset_layer_targets_are_described"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "offset_layer.delete": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_layer_lifecycle_and_animation_keys",
+     "ci-scripts/mcp_acceptance.py::test_controls_publish_duplicate_rename_delete"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "offset_layer.duplicate": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_offset_layer_duplicate_is_independent"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_offset_layer_duplicate_is_independent"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "offset_layer.train": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_layer_bake_sampling_policy_and_deviation"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_layer_bake_sampling_policy_and_deviation"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_layer_bake_sampling_policy_and_deviation"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "offset_layer.update": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_additive_scale_renders_and_reopens",
+     "ci-scripts/mcp_acceptance.py::test_layer_bake_sampling_policy_and_deviation"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_additive_scale_renders_and_reopens",
+     "ci-scripts/mcp_acceptance.py::test_layer_bake_sampling_policy_and_deviation"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rig_layer_lifecycle_and_animation_keys",
+     "ci-scripts/mcp_acceptance.py::test_rig_additive_scale_renders_and_reopens"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.deformation.detach": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_vertex_handles_hang_and_retarget"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.mesh.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_mesh_create_budget_and_wiring"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_plastic_render_matches_the_batch_renderer"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_mesh_create_refusals_before_change",
+     "ci-scripts/mcp_acceptance.py::test_mesh_create_budget_and_wiring"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.mesh.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "plastic.mesh.remesh": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.rigidity.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rigidity_and_remesh_report_their_changes"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rigidity_and_remesh_report_their_changes"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.skeleton.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_edit_rename_policies"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_plastic_render_matches_the_batch_renderer"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.skeleton.delete": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_vertex_handles_hang_and_retarget",
+     "ci-scripts/mcp_acceptance.py::test_plastic_channels_key_vertices_and_skeleton_ids"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.skeleton.edit": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_edit_rename_policies"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_edit_rename_policies"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.skeleton.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "pose.apply": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pose_apply_exact_before_after_and_retry_once",
+     "ci-scripts/mcp_acceptance.py::test_pose_references_block_removal_until_updated"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "pose.base.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_move_keeps_pose_references",
+     "ci-scripts/mcp_acceptance.py::test_pose_entries_leave_with_dropped_columns"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "edits the pose library's base only: no stage object changes until pose.apply"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pose_apply_exact_before_after_and_retry_once",
+     "ci-scripts/mcp_acceptance.py::test_move_keeps_pose_references"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "pose.capture": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_move_keeps_pose_references",
+     "ci-scripts/mcp_acceptance.py::test_pose_entries_leave_with_dropped_columns"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "adds a library entry only: no stage object changes until pose.apply"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pose_apply_exact_before_after_and_retry_once",
+     "ci-scripts/mcp_acceptance.py::test_move_keeps_pose_references"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "pose.delete": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pose_lifecycle_unique_names_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "removes a library entry only: no stage object changes"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pose_lifecycle_unique_names_reopen"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "pose.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "pose.update": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pose_lifecycle_unique_names_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "edits a library entry only: no stage object changes until pose.apply"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pose_references_block_removal_until_updated",
+     "ci-scripts/mcp_acceptance.py::test_pose_lifecycle_unique_names_reopen"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "retarget.apply": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_retarget_propose_ambiguity_skipped_then_apply"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "retarget.propose": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "rig.dependents": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "rig.evaluate": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "rig.ik.apply": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pins_then_ik_apply_foot_stays"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pins_then_ik_apply_foot_stays"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_unreachable_and_zero_length_unconverged",
+     "ci-scripts/mcp_acceptance.py::test_pins_then_ik_apply_foot_stays"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "rig.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "rig.pin.clear": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pin_clear_range_extends_previous"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pin_clear_range_extends_previous"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "rig.pin.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_ik_cover_breaking_edits_are_refused",
+     "ci-scripts/mcp_acceptance.py::test_pins_then_ik_apply_foot_stays"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_pin_clear_range_extends_previous",
+     "ci-scripts/mcp_acceptance.py::test_pins_then_ik_apply_foot_stays"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_unreachable_and_zero_length_unconverged",
+     "ci-scripts/mcp_acceptance.py::test_pin_clear_range_extends_previous"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "rig.skeleton.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "subxsheet.clone": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_a_clone_is_independent_of_its_source"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "subxsheet.collapse": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_collapse_dry_run_then_commit_renders_equal"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_collapse_rewrites_inner_references_and_bakes_breaking_ones",
+     "ci-scripts/mcp_acceptance.py::test_policies_required_and_plan_changed"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "subxsheet.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_nested_sheets_survive_save_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_a_sixteen_deep_nest_renders_as_its_flat_equivalent"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_handles_of_another_sheet_and_unknown_paths_are_refused",
+     "ci-scripts/mcp_acceptance.py::test_a_clone_is_independent_of_its_source"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "subxsheet.delete": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_containment_cycles_and_in_use_deletes_are_refused"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "subxsheet.explode": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_explode_carries_the_instance_placement",
+     "ci-scripts/mcp_acceptance.py::test_explode_policies_handle_each_native_loss"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "subxsheet.export_package": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_reopen_elsewhere_remove_instance"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_reopen_elsewhere_remove_instance"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_lifecycle"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_a_failed_export_leaves_no_partial_directory",
+     "ci-scripts/mcp_acceptance.py::test_exports_and_package_sources_refuse_before_changing"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "subxsheet.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "subxsheet.instance.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_nested_sheets_survive_save_and_reopen"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_two_instances_time_one_definition_and_edits_reach_both",
+     "ci-scripts/mcp_acceptance.py::test_nested_sheets_survive_save_and_reopen"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "subxsheet.rename": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a definition's name draws nothing"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_containment_cycles_and_in_use_deletes_are_refused"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "timeline.retime": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_shift_moves_every_track_and_inverse_restores"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_shift_moves_every_track_and_inverse_restores"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_locked_track_refuses_whole_call",
+     "ci-scripts/mcp_acceptance.py::test_zero_negative_length_refused",
+     "ci-scripts/mcp_acceptance.py::test_preflight_lists_exclusions"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "tracker.analyze": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "the job writes nothing to the scene; its proposals live in the job result"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "the job writes nothing that renders; vector frames it reads are checked against known positions (test_vector_frames_rasterized_in_the_worker_track)"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cancel_keeps_partial_results_and_never_writes"
+    ]
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_refusals_before_the_job",
+     "ci-scripts/mcp_acceptance.py::test_sparse_suffixed_held_refused_and_stale_digest"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "tracker.apply": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_analyze_known_translation_then_apply_selected"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_w6_journey.py::run_mode"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_lost_target_null_and_apply_refused",
+     "ci-scripts/mcp_acceptance.py::test_sparse_suffixed_held_refused_and_stale_digest"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "tracker.regions.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_regions_set_dense_and_inspect"
+    ]
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "tracker regions are tracking data on hooks; nothing renders them"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_regions_set_dense_and_inspect"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  }
+ }
+}

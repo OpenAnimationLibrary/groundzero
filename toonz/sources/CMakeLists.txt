@@ -243,7 +243,6 @@ elseif(BUILD_ENV_APPLE)
 
     add_definitions(
         -DMACOSX
-        -Di386
         -D__MACOS__
       )
     if(PLATFORM EQUAL 64)
@@ -1020,49 +1019,85 @@ if(BUILD_SEEXPR_PYTHON)
     add_subdirectory(seexprpython)
 endif()
 if(BUILD_RELIABILITY_TESTS)
+    # A test with the LABELS regression property is run by the build workflows
+    # through ci-scripts/run_regression_tests.py, on every platform where it is
+    # registered. Give a new test that label in its set_tests_properties, or
+    # list it with a reason in ci-scripts/regression_exempt.txt.
     # Declare consumers outside tnzcore's directory so they do not inherit
     # its DLL export definitions on Windows.
+    if(BUILD_ENV_APPLE)
+        add_executable(macoschannelorder_test tnzcore/tests/macoschannelorder_test.cpp)
+        add_test(NAME macoschannelorder COMMAND macoschannelorder_test)
+    endif()
     add_executable(rasterallocation_test tnzcore/tests/rasterallocation_test.cpp)
     target_link_libraries(rasterallocation_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME rasterallocation COMMAND rasterallocation_test)
+    set_tests_properties(rasterallocation PROPERTIES LABELS regression)
     add_executable(rasterrelease_test tnzcore/tests/rasterrelease_test.cpp)
     target_link_libraries(rasterrelease_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME rasterrelease COMMAND rasterrelease_test)
+    set_tests_properties(rasterrelease PROPERTIES LABELS regression)
+    add_executable(tenvunicodepath_test tnzcore/tests/tenvunicodepath_test.cpp)
+    target_link_libraries(tenvunicodepath_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME tenvunicodepath COMMAND tenvunicodepath_test)
+    set_tests_properties(tenvunicodepath PROPERTIES LABELS regression)
+    add_executable(stuffsync_test tnzcore/tests/stuffsync_test.cpp)
+    target_link_libraries(stuffsync_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME stuffsync COMMAND stuffsync_test)
+    set_tests_properties(stuffsync PROPERTIES LABELS regression)
     add_executable(ropmin_test tnzcore/tests/ropmin_test.cpp)
     target_link_libraries(ropmin_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME ropmin COMMAND ropmin_test)
+    set_tests_properties(ropmin PROPERTIES LABELS regression)
     add_executable(spectrum_test tnzcore/tests/spectrum_test.cpp)
     target_link_libraries(spectrum_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME spectrum COMMAND spectrum_test)
+    set_tests_properties(spectrum PROPERTIES LABELS regression)
     add_executable(angularsubdivision_test tnzcore/tests/angularsubdivision_test.cpp)
     target_include_directories(angularsubdivision_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/common/tvrender)
     target_link_libraries(angularsubdivision_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME angularsubdivision COMMAND angularsubdivision_test)
+    set_tests_properties(angularsubdivision PROPERTIES LABELS regression)
     add_executable(erodilate_test tnzcore/tests/erodilate_test.cpp)
     target_link_libraries(erodilate_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME erodilate COMMAND erodilate_test)
+    set_tests_properties(erodilate PROPERTIES LABELS regression)
+    add_executable(drawutil_test tnzcore/tests/drawutil_test.cpp)
+    target_link_libraries(drawutil_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME drawutil COMMAND drawutil_test)
     add_executable(swap24_test sound/tests/swap24_test.cpp sound/tsioutils.cpp)
     target_link_libraries(swap24_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME swap24 COMMAND swap24_test)
+    set_tests_properties(swap24 PROPERTIES LABELS regression)
     add_executable(byteswap_test sound/tests/byteswap_test.cpp)
     target_link_libraries(byteswap_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME byteswap COMMAND byteswap_test)
+    set_tests_properties(byteswap PROPERTIES LABELS regression)
     add_executable(soundsample_conversion_test sound/tests/soundsample_conversion_test.cpp)
     target_link_libraries(soundsample_conversion_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME soundsample_conversion COMMAND soundsample_conversion_test)
+    set_tests_properties(soundsample_conversion PROPERTIES LABELS regression)
     add_executable(aiff_reader_test sound/tests/aiff_reader_test.cpp
         sound/aiff/tsio_aiff.cpp sound/tsioutils.cpp)
     target_include_directories(aiff_reader_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sound)
     target_link_libraries(aiff_reader_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME aiff_reader COMMAND aiff_reader_test)
+    set_tests_properties(aiff_reader PROPERTIES LABELS regression)
     add_executable(wav_reader_test sound/tests/wav_reader_test.cpp
         sound/wav/tsio_wav.cpp sound/tsioutils.cpp)
     target_include_directories(wav_reader_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sound)
     target_link_libraries(wav_reader_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME wav_reader COMMAND wav_reader_test)
+    set_tests_properties(wav_reader PROPERTIES LABELS regression)
+    # A root folder named on the command line is registered under the root
+    # variable, so an explicit -TOONZROOT is respected
+    add_executable(tenv_argpath_test common/tapptools/tests/tenv_argpath_test.cpp)
+    target_link_libraries(tenv_argpath_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME tenv_argpath COMMAND tenv_argpath_test)
+    set_tests_properties(tenv_argpath PROPERTIES TIMEOUT 60 LABELS regression)
     add_executable(timagecache_test common/tcache/tests/timagecache_test.cpp)
     target_include_directories(timagecache_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/common/tsystem)
@@ -1073,18 +1108,74 @@ if(BUILD_RELIABILITY_TESTS)
         target_link_options(timagecache_test PRIVATE -fsanitize=leak)
     endif()
     add_test(NAME timagecache COMMAND timagecache_test)
-    set_tests_properties(timagecache PROPERTIES TIMEOUT 120)
+    set_tests_properties(timagecache PROPERTIES TIMEOUT 120 LABELS regression)
     add_executable(executor_submission_test common/tcore/tests/executor_submission_test.cpp)
     target_link_libraries(executor_submission_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME executor_submission COMMAND executor_submission_test)
-    set_tests_properties(executor_submission PROPERTIES TIMEOUT 60)
+    set_tests_properties(executor_submission PROPERTIES TIMEOUT 60 LABELS regression)
     # Damaged palette files and texture styles read without a scene. The
     # texture style is in toonzlib.
     add_executable(malformed_palette_test toonzlib/tests/malformed_palette_test.cpp)
     target_link_libraries(malformed_palette_test PRIVATE
         toonzlib image tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_dependencies(malformed_palette_test lzocompress lzodecompress)
+    if(BUILD_ENV_APPLE)
+        # A TZL palette is compressed by helpers found beside the running
+        # executable. macOS test binaries live outside the application bundle.
+        add_custom_command(TARGET malformed_palette_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:lzocompress> $<TARGET_FILE:lzodecompress>
+                $<TARGET_FILE_DIR:malformed_palette_test>
+            VERBATIM)
+    endif()
     add_test(NAME malformed_palette COMMAND malformed_palette_test)
-    set_tests_properties(malformed_palette PROPERTIES TIMEOUT 120)
+    set_tests_properties(malformed_palette PROPERTIES TIMEOUT 120 LABELS regression)
+    # A vector drawing keeps its stroke order and group tree through a PLI
+    # save and load, also after a merge into an entered group
+    add_executable(groupstrokeorder_test image/tests/groupstrokeorder_test.cpp)
+    target_link_libraries(groupstrokeorder_test PRIVATE image tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME groupstrokeorder COMMAND groupstrokeorder_test)
+    set_tests_properties(groupstrokeorder PROPERTIES TIMEOUT 60 LABELS regression)
+    # The native vector drawing operations (TVectorImage, TRegion) that the
+    # tools and the worker rely on
+    add_executable(vectorimage_test common/tvectorimage/tests/vectorimage_test.cpp)
+    target_link_libraries(vectorimage_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME vectorimage COMMAND vectorimage_test)
+    set_tests_properties(vectorimage PROPERTIES TIMEOUT 60 LABELS regression)
+    # removeStroke hands the stroke to its caller and frees the rest of its
+    # slot; the leak sanitizer, linked into this executable alone on Linux,
+    # finds a slot left behind
+    add_executable(vectorimage_removestroke_test common/tvectorimage/tests/removestroke_test.cpp)
+    target_link_libraries(vectorimage_removestroke_test PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+        target_link_options(vectorimage_removestroke_test PRIVATE -fsanitize=leak)
+    endif()
+    add_test(NAME vectorimage_removestroke COMMAND vectorimage_removestroke_test)
+    set_tests_properties(vectorimage_removestroke PROPERTIES TIMEOUT 60 LABELS regression)
+    # A scanned black-and-white image is written with the one-bit choice of the
+    # writer's "Bits Per Pixel" property, where the format has one
+    add_executable(bitsperpixel_test image/tests/bitsperpixel_test.cpp)
+    target_link_libraries(bitsperpixel_test PRIVATE image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME bitsperpixel COMMAND bitsperpixel_test)
+    set_tests_properties(bitsperpixel PROPERTIES TIMEOUT 60 LABELS regression)
+    # A palette BMP opens with the colours of its palette, not as a greymap
+    # of the red channel
+    add_executable(bmppalette_test image/tests/bmppalette_test.cpp)
+    target_link_libraries(bmppalette_test PRIVATE image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME bmppalette COMMAND bmppalette_test)
+    set_tests_properties(bmppalette PROPERTIES TIMEOUT 60 LABELS regression)
+    # A style parameter stays inside its declared range, by default and
+    # through a PLI save
+    add_executable(pli_style_range_test image/tests/pli_style_range_test.cpp)
+    target_link_libraries(pli_style_range_test PRIVATE image colorfx tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME pli_style_range COMMAND pli_style_range_test)
+    set_tests_properties(pli_style_range PROPERTIES TIMEOUT 60 LABELS regression)
+    # A PLI of a format version the reader does not read, older or newer, fails
+    # with an error that names the version
+    add_executable(pli_version_test image/tests/pli_version_test.cpp)
+    target_link_libraries(pli_version_test PRIVATE image tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME pli_version COMMAND pli_version_test)
+    set_tests_properties(pli_version PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 if(BUILD_TGL_BATCH_TESTS)
     add_subdirectory(common/tgl/tests tglbatchtests)
@@ -1094,19 +1185,31 @@ if(BUILD_RELIABILITY_TESTS)
     add_executable(trenderer_startup_test common/tfx/tests/trenderer_startup_test.cpp)
     target_link_libraries(trenderer_startup_test PRIVATE tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME trenderer_startup COMMAND trenderer_startup_test)
-    set_tests_properties(trenderer_startup PROPERTIES TIMEOUT 60)
+    set_tests_properties(trenderer_startup PROPERTIES TIMEOUT 60 LABELS regression)
     add_executable(rasterfx_bbox_test common/tfx/tests/rasterfx_bbox_test.cpp)
     target_link_libraries(rasterfx_bbox_test PRIVATE tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME rasterfx_bbox COMMAND rasterfx_bbox_test)
-    set_tests_properties(rasterfx_bbox PROPERTIES TIMEOUT 60)
+    set_tests_properties(rasterfx_bbox PROPERTIES TIMEOUT 60 LABELS regression)
     # Frame-to-parameter inversion of speed-in/speed-out curve segments
     add_executable(cubicbezier_test common/tparam/tests/cubicbezier_test.cpp)
     target_link_libraries(cubicbezier_test PRIVATE tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME cubicbezier COMMAND cubicbezier_test)
-    set_tests_properties(cubicbezier PROPERTIES TIMEOUT 60)
+    set_tests_properties(cubicbezier PROPERTIES TIMEOUT 60 LABELS regression)
+    # A cloned spectrum parameter holds its source's flags
+    add_executable(spectrumparamclone_test common/tparam/tests/spectrumparamclone_test.cpp)
+    target_link_libraries(spectrumparamclone_test PRIVATE tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME spectrumparamclone COMMAND spectrumparamclone_test)
+    set_tests_properties(spectrumparamclone PROPERTIES TIMEOUT 60 LABELS regression)
+    # External-program effects start a program only when allowed, and only an
+    # installed declaration's program
+    add_executable(externalprogramgate_test tnzbase/tests/externalprogramgate_test.cpp)
+    target_link_libraries(externalprogramgate_test PRIVATE tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME externalprogramgate COMMAND externalprogramgate_test)
+    set_tests_properties(externalprogramgate PROPERTIES TIMEOUT 60 LABELS regression)
     add_executable(renderoutputbudget_test common/tfx/tests/renderoutputbudget_test.cpp)
     target_include_directories(renderoutputbudget_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common/tfx)
     add_test(NAME renderoutputbudget COMMAND renderoutputbudget_test)
+    set_tests_properties(renderoutputbudget PROPERTIES LABELS regression)
 endif()
 add_subdirectory(tnzext)
 add_subdirectory(toonzlib)
@@ -1120,7 +1223,15 @@ if(BUILD_RELIABILITY_TESTS)
         target_link_libraries(malformed_scene_test PRIVATE Psapi)
     endif()
     add_test(NAME malformed_scene COMMAND malformed_scene_test)
-    set_tests_properties(malformed_scene PROPERTIES TIMEOUT 300)
+    set_tests_properties(malformed_scene PROPERTIES TIMEOUT 300 LABELS regression)
+
+    # Unknown top-level scene data is kept and written back by a save; tags a
+    # loader skips below the top level are recorded
+    add_executable(opaque_scene_data_test toonzlib/tests/opaque_scene_data_test.cpp)
+    target_link_libraries(opaque_scene_data_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME opaque_scene_data COMMAND opaque_scene_data_test)
+    set_tests_properties(opaque_scene_data PROPERTIES TIMEOUT 60 LABELS regression)
 
     # A sub-xsheet saved without an <output> entry loads with a default output
     # node and builds its FX tree instead of crashing
@@ -1128,7 +1239,22 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(subxsheet_output_test PRIVATE
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME subxsheet_output COMMAND subxsheet_output_test)
-    set_tests_properties(subxsheet_output PROPERTIES TIMEOUT 60)
+    set_tests_properties(subxsheet_output PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Two saves of one scene write its effects in the same order, whatever
+    # their addresses
+    add_executable(scene_save_order_test toonzlib/tests/scene_save_order_test.cpp)
+    target_link_libraries(scene_save_order_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME scene_save_order COMMAND scene_save_order_test)
+    set_tests_properties(scene_save_order PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A scene save leaves out what it drops with the empty trailing columns
+    add_executable(scene_save_content_test toonzlib/tests/scene_save_content_test.cpp)
+    target_link_libraries(scene_save_content_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME scene_save_content COMMAND scene_save_content_test)
+    set_tests_properties(scene_save_content PROPERTIES TIMEOUT 60 LABELS regression)
 
     # Loading a level reports what it cannot load through the level and an
     # installed handler instead of opening a dialog. The timeout ends a run
@@ -1137,7 +1263,22 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(level_load_report_test PRIVATE
         toonzlib image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME level_load_report COMMAND level_load_report_test)
-    set_tests_properties(level_load_report PROPERTIES TIMEOUT 30)
+    set_tests_properties(level_load_report PROPERTIES TIMEOUT 30 LABELS regression)
+
+    # A level moved with setPath(path, true) reloads its frames from the new
+    # path
+    add_executable(levelpathrebind_test toonzlib/tests/levelpathrebind_test.cpp)
+    target_link_libraries(levelpathrebind_test PRIVATE
+        toonzlib image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME levelpathrebind COMMAND levelpathrebind_test)
+    set_tests_properties(levelpathrebind PROPERTIES TIMEOUT 30 LABELS regression)
+
+    # A generator column computes in float when its effect does
+    add_executable(zerarycolumnfloat_test toonzlib/tests/zerarycolumnfloat_test.cpp)
+    target_link_libraries(zerarycolumnfloat_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME zerarycolumnfloat COMMAND zerarycolumnfloat_test)
+    set_tests_properties(zerarycolumnfloat PROPERTIES TIMEOUT 60 LABELS regression)
 
     # A scene's cleanup palette and output format properties are held once
     # and freed with their owner
@@ -1145,9 +1286,39 @@ if(BUILD_RELIABILITY_TESTS)
     target_link_libraries(settingsownership_test PRIVATE
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME settingsownership COMMAND settingsownership_test)
-    set_tests_properties(settingsownership PROPERTIES TIMEOUT 60)
+    set_tests_properties(settingsownership PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 add_subdirectory(toonzfarm/tfarm)
+if(BUILD_RELIABILITY_TESTS)
+    # A render farm server runs only tcomposer and tcleanup from its install
+    # folder, with the arguments the controller builds, and refuses any other
+    # command line
+    add_executable(farmcommand_test toonzfarm/tests/farmcommand_test.cpp)
+    target_link_libraries(farmcommand_test PRIVATE tfarm tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME farmcommand COMMAND farmcommand_test)
+    set_tests_properties(farmcommand PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Farm peers answer only a peer that proves it knows the farm secret:
+    # proofs, the secret file, refusal of peers that do not (wrong, replayed
+    # or no proof, the previous protocol, malformed frames), a server that
+    # does not know the secret, and a render through the real proxies
+    add_executable(farmauth_test toonzfarm/tests/farmauth_test.cpp)
+    target_include_directories(farmauth_test PRIVATE toonzfarm/include)
+    target_link_libraries(farmauth_test PRIVATE tfarm tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui
+        Qt${QT_VERSION_MAJOR}::Network)
+    add_test(NAME farmauth COMMAND farmauth_test)
+    set_tests_properties(farmauth PROPERTIES TIMEOUT 120 LABELS regression)
+
+    # The Windows controller's bounded connection test gives the attempt's own
+    # answer within its time
+    add_executable(farmprobe_test toonzfarm/tests/farmprobe_test.cpp)
+    target_include_directories(farmprobe_test PRIVATE toonzfarm/include)
+    target_link_libraries(farmprobe_test PRIVATE Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME farmprobe COMMAND farmprobe_test)
+    set_tests_properties(farmprobe PROPERTIES TIMEOUT 60 LABELS regression)
+endif()
 add_subdirectory(glb)
 add_subdirectory(stdfx)
 add_subdirectory(sound)
@@ -1163,7 +1334,7 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
         Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
     add_test(NAME rasterpaste COMMAND rasterpaste_test)
-    set_tests_properties(rasterpaste PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+    set_tests_properties(rasterpaste PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
     # Bring to Front and the other order commands keep nested vector groups
     # whole
     add_executable(groupreorder_test tnztools/tests/groupreorder_test.cpp)
@@ -1171,13 +1342,110 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
         Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
     add_test(NAME groupreorder COMMAND groupreorder_test)
-    set_tests_properties(groupreorder PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+    set_tests_properties(groupreorder PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
     # Runs the input modifiers' sub-track copy as compiled into tnztools
     add_executable(inputmodifier_test tnztools/tests/inputmodifier_test.cpp)
     target_link_libraries(inputmodifier_test PRIVATE tnztools tnzcore
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME inputmodifier COMMAND inputmodifier_test)
-    set_tests_properties(inputmodifier PROPERTIES TIMEOUT 60)
+    set_tests_properties(inputmodifier PROPERTIES TIMEOUT 60 LABELS regression)
+    # The raster Erasers keep the engine and options of the press until the
+    # release and ignore events that arrive without a press
+    add_executable(erasergesture_test tnztools/tests/erasergesture_test.cpp)
+    target_link_libraries(erasergesture_test PRIVATE tnztools toonzlib tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME erasergesture COMMAND erasergesture_test)
+    set_tests_properties(erasergesture PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Replays recorded pointer gestures through the brush and eraser tools the
+    # editor registers and compares the drawings with golden data. Record the
+    # golden data of a platform with:
+    #   brushstroke_test <sources>/tnztools/tests/brushstroke/golden --update
+    add_executable(brushstroke_test
+        tnztools/tests/brushstroke/main.cpp
+        tnztools/tests/brushstroke/harness.cpp
+        tnztools/tests/brushstroke/golden.cpp
+        tnztools/tests/brushstroke/cases_vector.cpp
+        tnztools/tests/brushstroke/cases_raster.cpp
+        tnztools/tests/brushstroke/cases_eraser.cpp)
+    target_link_libraries(brushstroke_test PRIVATE tnztools toonzqt toonzlib tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME brushstroke COMMAND brushstroke_test
+        ${CMAKE_CURRENT_SOURCE_DIR}/tnztools/tests/brushstroke/golden)
+    set_tests_properties(brushstroke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120 LABELS regression)
+    # Reads, applies and rewrites the brush preset files through the Brush
+    # tools. Record the expected files with:
+    #   brushpreset_test <sources>/tnztools/tests/brushpreset --update
+    add_executable(brushpreset_test
+        tnztools/tests/brushpreset/main.cpp
+        tnztools/tests/brushstroke/harness.cpp)
+    target_link_libraries(brushpreset_test PRIVATE tnztools toonzqt toonzlib tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME brushpreset COMMAND brushpreset_test
+        ${CMAKE_CURRENT_SOURCE_DIR}/tnztools/tests/brushpreset)
+    set_tests_properties(brushpreset PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Text and Time Code place their content the same on any tile
+    add_executable(textplacement_test stdfx/tests/textplacement_test.cpp)
+    target_link_libraries(textplacement_test PRIVATE tnzstdfx tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME textplacement COMMAND textplacement_test)
+    set_tests_properties(textplacement PROPERTIES TIMEOUT 60 LABELS regression)
+    # Group and Ungroup inside an entered group of a vector drawing act at
+    # that group's level and keep it entered
+    add_executable(enteredgroup_test tnztools/tests/enteredgroup_test.cpp)
+    target_link_libraries(enteredgroup_test PRIVATE tnztools toonzqt toonzlib image tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME enteredgroup COMMAND enteredgroup_test)
+    set_tests_properties(enteredgroup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Undo and redo of the Type and Geometric tools on a vector drawing remove
+    # and restore exactly the strokes the tool added; those of the Control
+    # Point Editor and Tape tool free the strokes they take out
+    add_executable(enteredgroupundo_test tnztools/tests/enteredgroupundo_test.cpp)
+    target_link_libraries(enteredgroupundo_test PRIVATE tnztools toonzqt toonzlib tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME enteredgroupundo COMMAND enteredgroupundo_test)
+    set_tests_properties(enteredgroupundo PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Create Colour Art copies each Line Art stroke on itself and keeps the
+    # drawing's regions and the paint on them
+    add_executable(colourart_test tnztools/tests/colourart_test.cpp)
+    target_link_libraries(colourart_test PRIVATE tnztools toonzqt toonzlib tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME colourart COMMAND colourart_test)
+    set_tests_properties(colourart PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Spin Gradient gives the same pixels on any tiling of a frame
+    add_executable(spingradient_test stdfx/tests/spingradient_test.cpp)
+    target_link_libraries(spingradient_test PRIVATE tnzstdfx tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME spingradient COMMAND spingradient_test)
+    set_tests_properties(spingradient PROPERTIES TIMEOUT 120 LABELS regression)
+    # Spiral gives the same pixels on any tiling of a frame
+    add_executable(spiral_test stdfx/tests/spiral_test.cpp)
+    target_link_libraries(spiral_test PRIVATE tnzstdfx tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME spiral COMMAND spiral_test)
+    set_tests_properties(spiral PROPERTIES TIMEOUT 120 LABELS regression)
+    # Cast Shadow gives the same pixels on any tiling of a frame
+    add_executable(castshadow_test stdfx/tests/castshadow_test.cpp)
+    target_link_libraries(castshadow_test PRIVATE tnzstdfx toonzlib tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME castshadow COMMAND castshadow_test)
+    set_tests_properties(castshadow PROPERTIES TIMEOUT 120 LABELS regression)
+    # Free Distort and Cast Shadow give a transparent tile where no input lands
+    add_executable(freedistortempty_test stdfx/tests/freedistortempty_test.cpp)
+    target_link_libraries(freedistortempty_test PRIVATE tnzstdfx toonzlib tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME freedistortempty COMMAND freedistortempty_test)
+    set_tests_properties(freedistortempty PROPERTIES TIMEOUT 120 LABELS regression)
+    # Tile in Camera Box mode tiles from the camera box on any tiling of a frame
+    add_executable(tilecamerabox_test stdfx/tests/tilecamerabox_test.cpp)
+    target_link_libraries(tilecamerabox_test PRIVATE tnzstdfx tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME tilecamerabox COMMAND tilecamerabox_test)
+    set_tests_properties(tilecamerabox PROPERTIES TIMEOUT 120 LABELS regression)
 endif()
 
 add_subdirectory(${SDKROOT}/lzo/driver lzodriver)

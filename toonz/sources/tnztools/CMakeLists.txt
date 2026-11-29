@@ -24,6 +24,7 @@ set(HEADERS
     ${MOC_HEADERS}
     autofill.h
     typetooltext.h
+    typetoolvector.h
     bluredbrush.h
     hookselection.h
     mypainttoonzbrush.h
@@ -51,6 +52,13 @@ set(HEADERS
     ../include/tools/vectoralignmentpreview.h
     ../include/tools/fluidwidth.h
     ../include/tools/brushpaintmode.h
+    ../include/tools/brushpresetdata.h
+    ../include/tools/vectorbrushbuilder.h
+    ../include/tools/toonzrasterbrushbuilder.h
+    ../include/tools/fullcolorbrushbuilder.h
+    ../include/tools/vectoreraserbuilder.h
+    ../include/tools/toonzrastereraserbuilder.h
+    ../include/tools/fullcoloreraserbuilder.h
     ../include/tools/widthprofile.h
     ../include/tools/gradienthandles.h
     ../include/tools/uniquestyle.h
@@ -127,6 +135,7 @@ set(SOURCES
     trackertool.cpp
     typetool.cpp
     typetooltext.cpp
+    typetoolvector.cpp
     tooloptionscontrols.cpp
     tooloptions.cpp
     vectorerasertool.cpp
@@ -145,6 +154,13 @@ set(SOURCES
     shifttracetool.cpp
     toonzrasterbrushtool.cpp
     toonzvectorbrushtool.cpp
+    brushpresetdata.cpp
+    vectorbrushbuilder.cpp
+    toonzrasterbrushbuilder.cpp
+    fullcolorbrushbuilder.cpp
+    vectoreraserbuilder.cpp
+    toonzrastereraserbuilder.cpp
+    fullcoloreraserbuilder.cpp
     tooltimer.cpp
     inputstate.cpp
     track.cpp

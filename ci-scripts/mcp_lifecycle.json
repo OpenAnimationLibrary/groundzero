@@ -1,0 +1,2678 @@
+{
+ "schema_version": 1,
+ "operations": [
+  "inspect",
+  "create",
+  "modify",
+  "duplicate",
+  "reorder",
+  "remove",
+  "persist",
+  "recover"
+ ],
+ "definitions": {
+  "inspect": "read it back",
+  "create": "make a new one",
+  "modify": "change one in place",
+  "duplicate": "make an independent copy",
+  "reorder": "change its position among its peers",
+  "remove": "delete it",
+  "persist": "it is written to a saved package",
+  "recover": "it returns after a loss: reopen the package, or undo"
+ },
+ "families": [
+  {
+   "id": "document",
+   "name": "Draft scene document",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "scene.summary",
+      "automation.list_documents",
+      "scene.validate",
+      "scene.dependencies",
+      "scene.import_plan"
+     ]
+    },
+    "create": {
+     "tools": [
+      "scene.create",
+      "scene.open",
+      "scene.open_read_only",
+      "scene.import_editable",
+      "live.document.open"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "scene.settings",
+      "scene.output.set",
+      "scene.guides.set",
+      "live.scene.output.set",
+      "live.scene.settings"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "scene.save_copy",
+      "scene.open"
+     ],
+     "evidence": "mcp_w2_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "documents are unordered; the worker lists them by handle"
+    },
+    "remove": {
+     "tools": [
+      "scene.discard"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_w2_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "a draft scene has no undo history; recover by reopening a saved package or by editing back"
+    }
+   }
+  },
+  {
+   "id": "package",
+   "name": "Saved scene package",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "scene.package_info",
+      "scene.save_preflight"
+     ]
+    },
+    "create": {
+     "tools": [
+      "scene.save_copy"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a package is immutable once published; save a new one"
+    },
+    "duplicate": {
+     "tools": [
+      "scene.save_copy"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "a package has no order"
+    },
+    "remove": {
+     "tools": [
+      "package.remove"
+     ],
+     "evidence": "mcp_cleanup_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_acceptance.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_w2_cases.py"
+    }
+   }
+  },
+  {
+   "id": "project",
+   "name": "Project",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "project.inspect",
+      "project.list",
+      "project.scenes"
+     ]
+    },
+    "create": {
+     "tools": [
+      "project.create"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "no tool changes an existing project's folders or scene defaults; project.create and project.duplicate write a project once"
+    },
+    "duplicate": {
+     "tools": [
+      "project.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "projects have no order"
+    },
+    "remove": {
+     "disposition": "restricted",
+     "reason": "projects are user folders; no tool deletes one"
+    },
+    "persist": {
+     "tools": [
+      "project.create"
+     ],
+     "evidence": "mcp_project_write_cases.py"
+    },
+    "recover": {
+     "disposition": "unsupported",
+     "reason": "a project folder is not recovered; a scene's recovery copies are the recovery_copy family"
+    }
+   }
+  },
+  {
+   "id": "level",
+   "name": "Level",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "level.inspect",
+      "scene.summary",
+      "intake.provenance"
+     ]
+    },
+    "create": {
+     "tools": [
+      "level.create",
+      "level.import",
+      "intake.import",
+      "live.intake.import",
+      "conversion.publish"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "level.settings.set",
+      "level.rename",
+      "live.level.settings.set",
+      "level.canvas.resize",
+      "intake.refresh"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "level.duplicate"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "cast.levels.update"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "level.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_acceptance.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_acceptance.py"
+    }
+   }
+  },
+  {
+   "id": "drawing",
+   "name": "Drawing",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "drawing.inspect",
+      "level.inspect",
+      "vector.inspect",
+      "raster.read_pixels",
+      "vector.regions"
+     ]
+    },
+    "create": {
+     "tools": [
+      "drawing.create",
+      "raster.import_png",
+      "vector.text.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "vector.edit",
+      "vector.fill",
+      "vector.transform",
+      "vector.opacity.set",
+      "vector.opacity.profile.set",
+      "brush.stroke",
+      "brush.erase",
+      "brush.stroke.range",
+      "brush.stroke.raster",
+      "brush.erase.raster",
+      "raster.patch",
+      "drawing.renumber",
+      "vector.gap_tolerance.set",
+      "drawing.merge",
+      "raster.fill",
+      "raster.area.clear",
+      "raster.area.copy",
+      "live.brush.stroke",
+      "live.raster.patch",
+      "live.vector.fill"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "drawing.clone"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "drawing.renumber"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "drawing.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_drawing_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_drawing_cases.py"
+    }
+   }
+  },
+  {
+   "id": "cast_entry",
+   "name": "Cast entry (a level or sound source in the cast)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "cast.organization",
+      "cast.list",
+      "cast.usage",
+      "scene.dependencies"
+     ]
+    },
+    "create": {
+     "tools": [
+      "level.create",
+      "level.import",
+      "audio.import",
+      "intake.import"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "cast.levels.update",
+      "cast.level.relink",
+      "cast.level.make_local"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "level.duplicate"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "cast.levels.update"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "level.remove",
+      "cast.consolidate"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_acceptance.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_acceptance.py"
+    }
+   }
+  },
+  {
+   "id": "column",
+   "name": "Level column",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "scene.summary",
+      "scene.inventory"
+     ]
+    },
+    "create": {
+     "tools": [
+      "column.create",
+      "live.column.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "column.update",
+      "live.column.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "column.duplicate",
+      "live.column.duplicate"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "column.move",
+      "live.column.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "column.delete",
+      "live.column.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_property_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_property_cases.py"
+    }
+   }
+  },
+  {
+   "id": "cell_range",
+   "name": "Cell range (exposures)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "column.cells"
+     ]
+    },
+    "create": {
+     "tools": [
+      "column.expose",
+      "lipsync.apply",
+      "cells.set",
+      "live.cells.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "column.expose",
+      "drawing.renumber",
+      "cells.set",
+      "cells.replace",
+      "live.cells.replace"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "cells.copy"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "cells.insert",
+      "cells.retime",
+      "live.cells.insert",
+      "live.cells.retime",
+      "timeline.retime"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "cells.clear",
+      "cells.remove",
+      "live.cells.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_w2_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_w2_cases.py"
+    }
+   }
+  },
+  {
+   "id": "stage_object",
+   "name": "Stage object (peg)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "rig.inspect",
+      "rig.evaluate",
+      "scene.summary",
+      "scene.inventory",
+      "rig.dependents",
+      "object.groups",
+      "rig.skeleton.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "object.create",
+      "live.object.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "object.parent",
+      "object.handles.set",
+      "object.pivot.set",
+      "object.rename",
+      "object.group",
+      "object.group.rename",
+      "object.ungroup",
+      "live.object.group",
+      "live.object.handles.set",
+      "live.object.parent",
+      "live.object.pivot.set",
+      "live.object.rename",
+      "rig.pin.set",
+      "rig.pin.clear",
+      "rig.ik.apply"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "object.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "stage objects are ordered only by their parent links (object.parent)"
+    },
+    "remove": {
+     "tools": [
+      "object.delete",
+      "live.object.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    }
+   }
+  },
+  {
+   "id": "camera",
+   "name": "Camera",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "camera.inspect",
+      "scene.summary",
+      "camera.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "camera.create",
+      "live.camera.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "camera.update",
+      "scene.settings",
+      "camera.select",
+      "live.camera.select",
+      "live.camera.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "camera.duplicate",
+      "live.camera.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "cameras are numbered in creation order and camera.remove keeps the numbers packed; no native command reorders them"
+    },
+    "remove": {
+     "tools": [
+      "camera.remove",
+      "live.camera.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_w2_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_w2_cases.py"
+    }
+   }
+  },
+  {
+   "id": "curve",
+   "name": "Animation curve (keys)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "animation.channels",
+      "animation.keys",
+      "animation.sample"
+     ]
+    },
+    "create": {
+     "tools": [
+      "animation.set_keys",
+      "animation.insert_breakdown",
+      "live.animation.insert_breakdown",
+      "live.animation.set_keys"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "animation.set_keys",
+      "animation.retime_curve",
+      "animation.move_keys",
+      "animation.set_cycle",
+      "live.animation.move_keys",
+      "live.animation.set_cycle",
+      "pose.apply"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "animation.copy_curve",
+      "animation.duplicate_keys",
+      "live.animation.duplicate_keys",
+      "retarget.apply"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "keys are ordered by their frame; animation.move_keys shifts keys but refuses a move that would change their order, and animation.retime_curve moves a whole curve"
+    },
+    "remove": {
+     "tools": [
+      "animation.delete_keys",
+      "live.animation.delete_keys"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_property_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_property_cases.py"
+    }
+   }
+  },
+  {
+   "id": "fx_node",
+   "name": "FX node (effect, generator column, macro)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "fx.graph",
+      "fx.catalog",
+      "fx.parameter.get",
+      "fx.recipe.list",
+      "fx.graph.delta"
+     ]
+    },
+    "create": {
+     "tools": [
+      "fx.create",
+      "fx.macro.create",
+      "live.fx.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "fx.parameter.set",
+      "fx.parameter.set_key",
+      "fx.rename",
+      "fx.enabled.set",
+      "fx.connect",
+      "fx.disconnect",
+      "fx.terminal.set",
+      "fx.output.select",
+      "live.fx.parameter.set",
+      "live.fx.parameter.set_key",
+      "live.fx.connect",
+      "live.fx.disconnect",
+      "live.fx.terminal.set",
+      "live.fx.output.select",
+      "live.fx.link.remove",
+      "fx.layout.set",
+      "fx.link.add",
+      "fx.link.remove",
+      "fx.port_group.set",
+      "particles.cache.replace"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "fx.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "the effect graph is a graph; terminal order follows fx.terminal.set"
+    },
+    "remove": {
+     "tools": [
+      "fx.delete",
+      "fx.macro.expand",
+      "live.fx.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_fx_authoring_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_fx_authoring_cases.py"
+    }
+   }
+  },
+  {
+   "id": "seexpr_program",
+   "name": "SeExpr program (the document of a SeExpr generator or colour effect, with its controls)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "fx.seexpr.inspect",
+      "fx.seexpr.validate"
+     ]
+    },
+    "create": {
+     "tools": [
+      "fx.create"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "modify": {
+     "tools": [
+      "fx.seexpr.apply"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "duplicate": {
+     "tools": [
+      "fx.duplicate"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "reorder": {
+     "tools": [
+      "fx.seexpr.apply"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "remove": {
+     "tools": [
+      "fx.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    }
+   }
+  },
+  {
+   "id": "fx_schematic_group",
+   "name": "FX schematic group",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "fx.graph",
+      "fx.graph.delta"
+     ]
+    },
+    "create": {
+     "tools": [
+      "fx.group.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "fx.group.rename"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a group is a label on its members; the editor has no group copy"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "nesting follows creation order; a new group is always the outermost"
+    },
+    "remove": {
+     "tools": [
+      "fx.group.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_fx_group_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_fx_group_cases.py"
+    }
+   }
+  },
+  {
+   "id": "fx_preset",
+   "name": "FX preset package",
+   "cells": {
+    "inspect": {
+     "disposition": "unsupported",
+     "reason": "a preset is read only by fx.preset.apply"
+    },
+    "create": {
+     "tools": [
+      "fx.preset.save"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a published preset is immutable"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a preset is published once; save another"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "presets have no order"
+    },
+    "remove": {
+     "disposition": "restricted",
+     "reason": "published presets are files; no tool deletes them"
+    },
+    "persist": {
+     "tools": [
+      "fx.preset.save"
+     ],
+     "evidence": "mcp_fx_authoring_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "fx.preset.apply"
+     ],
+     "evidence": "mcp_fx_authoring_cases.py"
+    }
+   }
+  },
+  {
+   "id": "palette_style",
+   "name": "Palette style",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "palette.inspect",
+      "palette.pages",
+      "studio_palette.inspect",
+      "palette.links",
+      "palette.color_model.inspect",
+      "palette.style_types"
+     ]
+    },
+    "create": {
+     "tools": [
+      "palette.create_style",
+      "palette.texture_style.create",
+      "palette.clone_style",
+      "brush.preset.apply",
+      "vector.region.isolate_style"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "palette.update_style",
+      "palette.rename_style",
+      "palette.studio.load",
+      "palette.link.set",
+      "palette.link.update",
+      "palette.reference_colors.apply",
+      "palette.color_model.set",
+      "palette.color_model.repick",
+      "palette.color_model.remove",
+      "palette.style.set_params",
+      "palette.style.replace_type",
+      "palette.gradient.set",
+      "live.palette.update_style"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "palette.clone_style",
+      "vector.region.isolate_style"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "palette.style.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "palette.style.remap"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_palette_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_palette_cases.py"
+    }
+   }
+  },
+  {
+   "id": "palette_page",
+   "name": "Palette page",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "palette.pages",
+      "palette.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "palette.page.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "palette.page.rename"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a page; palette.clone_style copies one style at a time"
+    },
+    "reorder": {
+     "tools": [
+      "palette.page.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "palette.page.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_palette_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_palette_cases.py"
+    }
+   }
+  },
+  {
+   "id": "sound_column",
+   "name": "Sound column",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "audio.inspect",
+      "audio.waveform"
+     ]
+    },
+    "create": {
+     "tools": [
+      "audio.column.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "audio.column.set_volume",
+      "audio.gain.set"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a sound column"
+    },
+    "reorder": {
+     "tools": [
+      "column.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "column.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_audio_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_audio_cases.py"
+    }
+   }
+  },
+  {
+   "id": "sound_clip",
+   "name": "Sound clip",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "audio.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "audio.clip.place"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "audio.clip.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "audio.clip.place"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "audio.clip.update"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "audio.clip.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_audio_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_audio_cases.py"
+    }
+   }
+  },
+  {
+   "id": "storyboard_panel",
+   "name": "Storyboard panel",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "storyboard.panels"
+     ]
+    },
+    "create": {
+     "tools": [
+      "storyboard.panel.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "storyboard.panel.update"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a panel"
+    },
+    "reorder": {
+     "tools": [
+      "storyboard.move_plan",
+      "storyboard.move_range"
+     ],
+     "evidence": "mcp_storyboard_move_cases.py"
+    },
+    "remove": {
+     "tools": [
+      "storyboard.panel.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_storyboard_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_storyboard_cases.py"
+    }
+   }
+  },
+  {
+   "id": "motion_path",
+   "name": "Motion path",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "motion_path.list",
+      "motion_path.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "motion_path.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "motion_path.update",
+      "motion_path.rename",
+      "object.path.attach",
+      "object.path.detach"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "motion_path.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "paths have no order"
+    },
+    "remove": {
+     "tools": [
+      "motion_path.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_motion_path_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_motion_path_cases.py"
+    }
+   }
+  },
+  {
+   "id": "hook",
+   "name": "Level hook",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "hook.inspect",
+      "rig.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "hook.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "hook.set",
+      "tracker.apply"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a hook to another drawing"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "hooks have no order"
+    },
+    "remove": {
+     "tools": [
+      "hook.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    }
+   }
+  },
+  {
+   "id": "offset_layer",
+   "name": "Offset layer",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "rig.inspect",
+      "animation.channels"
+     ]
+    },
+    "create": {
+     "tools": [
+      "offset_layer.create",
+      "offset_layer.train"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "offset_layer.update",
+      "offset_layer.bake"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "offset_layer.duplicate"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "offset_layer.update"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "offset_layer.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    }
+   }
+  },
+  {
+   "id": "vector_stroke",
+   "name": "Vector stroke",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "vector.inspect",
+      "vector.select",
+      "vector.opacity.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "vector.edit",
+      "vector.shape.add"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "vector.edit",
+      "vector.transform",
+      "vector.fill",
+      "vector.opacity.set",
+      "vector.opacity.profile.set",
+      "vector.stroke.edit",
+      "vector.role.set",
+      "live.vector.fill"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "vector.strokes.copy"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "vector.order.move",
+      "vector.role.set",
+      "live.vector.order.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "vector.edit"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_group_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_group_cases.py"
+    }
+   }
+  },
+  {
+   "id": "vector_group",
+   "name": "Vector stroke group",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "vector.structure"
+     ]
+    },
+    "create": {
+     "tools": [
+      "vector.group.create",
+      "live.vector.group.create"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a group is ungrouped and grouped again"
+    },
+    "duplicate": {
+     "tools": [
+      "vector.strokes.copy"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "vector.order.move",
+      "live.vector.order.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "vector.group.remove",
+      "live.vector.group.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_group_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_group_cases.py"
+    }
+   }
+  },
+  {
+   "id": "lipsync_analysis",
+   "name": "Lip-sync analysis",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "lipsync.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "lipsync.import"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "an analysis is immutable"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "import the timing file again"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "cues are ordered by time"
+    },
+    "remove": {
+     "disposition": "unsupported",
+     "reason": "an analysis lives until its worker ends"
+    },
+    "persist": {
+     "disposition": "unsupported",
+     "reason": "an analysis is not saved; lipsync.apply saves its cells with the scene"
+    },
+    "recover": {
+     "disposition": "unsupported",
+     "reason": "import the timing file again"
+    }
+   }
+  },
+  {
+   "id": "shared_library_item",
+   "name": "Studio palette and Library item",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "shared.roots",
+      "studio_palette.list",
+      "studio_palette.inspect",
+      "studio_palette.find",
+      "library.list",
+      "library.inspect",
+      "library.thumbnail",
+      "shared.consumers",
+      "studio_palette.preview",
+      "library.preview"
+     ]
+    },
+    "create": {
+     "tools": [
+      "studio_palette.publish",
+      "studio_palette.import",
+      "studio_palette.folder.create",
+      "library.publish",
+      "library.pose_set.publish"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "studio_palette.update",
+      "studio_palette.reference_colors.apply",
+      "studio_palette.move",
+      "library.rename"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "library.insert"
+     ],
+     "evidence": "mcp_library_write_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "shared items have no order"
+    },
+    "remove": {
+     "tools": [
+      "studio_palette.delete",
+      "studio_palette.folder.delete",
+      "library.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "studio_palette.publish",
+      "library.publish",
+      "library.pose_set.publish"
+     ],
+     "evidence": [
+      "mcp_studio_write_cases.py",
+      "mcp_library_write_cases.py"
+     ]
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "shared writes keep the previous bytes under the root's .groundzero-recovery folder, restored by a person; operation.status reports what an interrupted write changed"
+    }
+   }
+  },
+  {
+   "id": "render_job",
+   "name": "Render, check, analysis or conversion job",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "job.status",
+      "job.list",
+      "job.result",
+      "artifact.read",
+      "render.preflight",
+      "render.capabilities",
+      "export.preflight"
+     ]
+    },
+    "create": {
+     "tools": [
+      "render.preview",
+      "render.submit",
+      "scene.check.submit",
+      "drawing.analysis.submit",
+      "tracker.analyze",
+      "assistance.neural.preview",
+      "review.compare.submit",
+      "conversion.vectorize",
+      "conversion.rasterize",
+      "cleanup.preview",
+      "cleanup.submit",
+      "conversion.to_toonz_raster",
+      "conversion.svg_import",
+      "conversion.svg_export",
+      "cast.duplicates.submit",
+      "cast.relink.probe",
+      "export.submit",
+      "particles.bake.submit",
+      "particles.cache.export",
+      "audio.decode",
+      "lipsync.analyze"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a job record is immutable"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "submit the request again"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "jobs are listed newest first"
+    },
+    "remove": {
+     "tools": [
+      "job.cancel",
+      "job.discard"
+     ]
+    },
+    "persist": {
+     "disposition": "planned",
+     "outcome": "render.job_persistence"
+    },
+    "recover": {
+     "disposition": "planned",
+     "outcome": "render.job_persistence"
+    }
+   }
+  },
+  {
+   "id": "published_file",
+   "name": "Published file (PNG, SVG, WAV, preset)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "artifact.read",
+      "delivery.preflight"
+     ]
+    },
+    "create": {
+     "tools": [
+      "raster.export_png",
+      "audio.mixdown",
+      "fx.preset.save",
+      "vector.export_svg",
+      "delivery.publish"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "publication never replaces a file"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "publish again to a new name"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "files have no order"
+    },
+    "remove": {
+     "disposition": "restricted",
+     "reason": "published files are removed by the operator, not by a tool"
+    },
+    "persist": {
+     "tools": [
+      "raster.export_png",
+      "audio.mixdown",
+      "fx.preset.save",
+      "vector.export_svg",
+      "delivery.publish"
+     ],
+     "evidence": [
+      "mcp_acceptance.py",
+      "mcp_audio_cases.py",
+      "mcp_fx_authoring_cases.py",
+      "mcp_intake_cases.py",
+      "mcp_delivery_cases.py",
+      "mcp_export_cases.py",
+      "mcp_particle_cache_cases.py"
+     ]
+    },
+    "recover": {
+     "disposition": "unsupported",
+     "reason": "a published file is not tracked after publication"
+    }
+   }
+  },
+  {
+   "id": "meta_object",
+   "name": "Assistant or replicator object of a META drawing",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "assistants.inspect",
+      "assistants.types",
+      "assistants.preview"
+     ]
+    },
+    "create": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_meta_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_meta_cases.py"
+    }
+   }
+  },
+  {
+   "id": "brush_preset",
+   "name": "Brush preset",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "brush.preset.list",
+      "brush.preset.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "brush.preset.create",
+      "brush.preset.import"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "brush.preset.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "brush.preset.create"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "the editor keeps presets sorted by name"
+    },
+    "remove": {
+     "tools": [
+      "brush.preset.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "brush.preset.create"
+     ],
+     "evidence": "mcp_brush_preset_cases.py"
+    },
+    "recover": {
+     "disposition": "restricted",
+     "reason": "each write keeps the replaced file in .groundzero-recovery; no tool restores it"
+    }
+   }
+  },
+  {
+   "id": "brush_resource",
+   "name": "Brush resource",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "brush.resource.list",
+      "brush.resource.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "brush.resource.import",
+      "brush.tip.import_abr"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a library resource is replaced by importing it under another name"
+    },
+    "duplicate": {
+     "tools": [
+      "brush.resource.import"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "resources have no order"
+    },
+    "remove": {
+     "disposition": "restricted",
+     "reason": "resources are files of the library; no tool deletes them"
+    },
+    "persist": {
+     "tools": [
+      "brush.resource.import"
+     ],
+     "evidence": "mcp_brush_preset_cases.py"
+    },
+    "recover": {
+     "disposition": "unsupported",
+     "reason": "an import never replaces, so nothing is recovered"
+    }
+   }
+  },
+  {
+   "id": "palette_style_key",
+   "name": "Palette style key",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "palette.inspect",
+      "palette.style.sample"
+     ]
+    },
+    "create": {
+     "tools": [
+      "palette.keys.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "palette.keys.set",
+      "palette.keys.retime"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "palette.keys.copy"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "palette.keys.retime"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "palette.keys.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_style_key_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_style_key_cases.py"
+    }
+   }
+  },
+  {
+   "id": "subxsheet",
+   "name": "Sub-xsheet definition",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "subxsheet.inspect",
+      "scene.inventory"
+     ]
+    },
+    "create": {
+     "tools": [
+      "subxsheet.create",
+      "library.insert"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "subxsheet.instance.set",
+      "subxsheet.rename",
+      "subxsheet.collapse",
+      "subxsheet.explode"
+     ],
+     "evidence": "mcp_subxsheet_cases.py"
+    },
+    "duplicate": {
+     "tools": [
+      "subxsheet.clone"
+     ],
+     "evidence": "mcp_subxsheet_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "definitions live in the cast, which has no order; instance columns move with column.move"
+    },
+    "remove": {
+     "tools": [
+      "subxsheet.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy",
+      "subxsheet.export_package"
+     ],
+     "evidence": "mcp_subxsheet_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "control",
+   "name": "Published control (a port on a stage object)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "rig.inspect",
+      "rig.dependents"
+     ]
+    },
+    "create": {
+     "tools": [
+      "control.publish"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "control.update",
+      "offset_layer.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "object.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "controls keep the order they were published in; control.update keeps a control's place and no tool moves one"
+    },
+    "remove": {
+     "tools": [
+      "control.unpublish",
+      "offset_layer.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    }
+   }
+  },
+  {
+   "id": "pose",
+   "name": "Pose (scene pose library entry)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "pose.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "pose.capture",
+      "library.pose_set.load"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "pose.update",
+      "pose.base.set"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a pose; pose.capture stores the pose at another frame and pose.update sets entries"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "poses are listed in the order they were captured and are found by their unique names"
+    },
+    "remove": {
+     "tools": [
+      "pose.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_pose_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_pose_cases.py"
+    }
+   }
+  },
+  {
+   "id": "remap",
+   "name": "Column time remap",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "animation.channels",
+      "animation.keys",
+      "animation.sample",
+      "column.cells"
+     ]
+    },
+    "create": {
+     "tools": [
+      "column.remap.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "column.remap.set",
+      "timeline.retime"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a remap belongs to one column; column.duplicate copies it with the column"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "a column has one remap; its keys are ordered by row"
+    },
+    "remove": {
+     "tools": [
+      "column.remap.set"
+     ],
+     "evidence": "mcp_remap_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_remap_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; column.remap.set returns previous, its inverse, and a saved package reopens (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "expression",
+   "name": "Expression curve (expression and similar-shape keys)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "animation.keys",
+      "expression.dependencies",
+      "expression.validate"
+     ]
+    },
+    "create": {
+     "tools": [
+      "animation.set_keys"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "modify": {
+     "tools": [
+      "animation.set_keys",
+      "expression.rebind"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "animation.copy_curve refuses non-keyframe segments (scene-structure 5.2); write the same text to another channel with animation.set_keys"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "an expression segment is ordered by its key frame like any key; animation.move_keys refuses curves with expression keys"
+    },
+    "remove": {
+     "tools": [
+      "animation.set_keys",
+      "expression.bake"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    }
+   }
+  },
+  {
+   "id": "curve_data",
+   "name": "File curve data (curve_data assets and the file keys that read them)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "curve_data.inspect",
+      "animation.keys"
+     ]
+    },
+    "create": {
+     "tools": [
+      "curve_data.import"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "curve data is immutable (contract w6-structure 4.2): import the changed source as new curve data and point the file keys at it with animation.set_keys"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "importing the same source again under another name yields the same canonical copy; a document needs no second handle for identical data"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "curve data has no order a tool or the renderer reads; curve_data.inspect lists it in import order"
+    },
+    "remove": {
+     "tools": [
+      "curve_data.remove"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    }
+   }
+  },
+  {
+   "id": "resource",
+   "name": "Effect resource (LUT, EXR file or sequence, particle cache or reference image in the document's store)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "resource.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "resource.import"
+     ],
+     "evidence": "mcp_resource_cases.py"
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a resource is immutable and content-addressed (contract w8-resources): import the changed file as a new resource and point the effect at it"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "the same bytes and kind are one resource per document; a second name for them is refused as name_conflict"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "resources have no order a tool or the renderer reads; resource.list lists them in import order"
+    },
+    "remove": {
+     "tools": [
+      "resource.remove"
+     ],
+     "evidence": "mcp_resource_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_resource_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_resource_cases.py"
+    }
+   }
+  },
+  {
+   "id": "note",
+   "name": "Sticky note",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "note.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "note.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "note.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "note.create"
+     ],
+     "evidence": "mcp_annotation_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "a sheet's notes are an unordered list; a note's place is its anchor, changed by note.update"
+    },
+    "remove": {
+     "tools": [
+      "note.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_annotation_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "annotation_column",
+   "name": "Annotation column",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "column.cells"
+     ]
+    },
+    "create": {
+     "tools": [
+      "column.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "annotation_column.set_text"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "column.duplicate copies level columns only; create the column and set its text"
+    },
+    "reorder": {
+     "tools": [
+      "column.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "column.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_annotation_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "cell_mark",
+   "name": "Cell mark",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "cell_mark.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "cell_mark.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "cell_mark.set",
+      "cell_mark.define"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a mark belongs to its row; set it on other rows with cell_mark.set"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "marks are keyed by row and do not move with cells"
+    },
+    "remove": {
+     "tools": [
+      "cell_mark.set"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_annotation_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "deformer",
+   "name": "Deformer chain and weight painting",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "deformer.chain.inspect",
+      "deformer.weights.get",
+      "fx.graph",
+      "fx.parameter.get"
+     ]
+    },
+    "create": {
+     "tools": [
+      "fx.create",
+      "deformer.weights.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "fx.parameter.set",
+      "fx.parameter.set_key",
+      "fx.enabled.set",
+      "deformer.weights.set",
+      "deformer.bake"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "fx.duplicate"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "fx.connect"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "fx.delete",
+      "deformer.weights.set"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_deformer_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_deformer_cases.py"
+    }
+   }
+  },
+  {
+   "id": "inbetween",
+   "name": "Vector inbetween drawing and its saved morph hints",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "inbetween.review",
+      "drawing.inspect",
+      "inbetween.hints.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "inbetween.generate"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "inbetween.generate",
+      "inbetween.hints.set"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "drawing.clone"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "an inbetween is an ordinary drawing of its level; its place is its drawing id, given explicitly as a target"
+    },
+    "remove": {
+     "tools": [
+      "drawing.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_inbetween_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_inbetween_cases.py"
+    }
+   }
+  },
+  {
+   "id": "tracker_region",
+   "name": "Tracker region (on a level hook)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "hook.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a region belongs to one hook; no tool copies it to another"
+    },
+    "reorder": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_tracker_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "plastic_mesh",
+   "name": "Plastic mesh, rigidity and skeleton",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "plastic.mesh.inspect",
+      "plastic.skeleton.inspect",
+      "scene.summary"
+     ]
+    },
+    "create": {
+     "tools": [
+      "plastic.mesh.create",
+      "plastic.skeleton.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "plastic.mesh.remesh",
+      "plastic.rigidity.set",
+      "plastic.skeleton.edit"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a mesh is made again from its texture column with plastic.mesh.create; mesh levels are not copied"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "mesh drawings are ordered by their drawing numbers and follow the texture's cells"
+    },
+    "remove": {
+     "tools": [
+      "plastic.skeleton.delete",
+      "plastic.deformation.detach"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_plastic_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_plastic_cases.py"
+    }
+   }
+  },
+  {
+   "id": "cast_folder",
+   "name": "Cast folder",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "cast.organization"
+     ]
+    },
+    "create": {
+     "tools": [
+      "cast.folder.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "cast.folder.rename"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a folder; cast.folder.create makes an empty one"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "folders keep the native creation order, and the native level set has no call that moves a folder to another parent"
+    },
+    "remove": {
+     "tools": [
+      "cast.folder.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_cast_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_cast_cases.py"
+    }
+   }
+  },
+  {
+   "id": "cast_collection",
+   "name": "Cast collection",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "cast.organization"
+     ]
+    },
+    "create": {
+     "tools": [
+      "cast.collection.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "cast.collection.update"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a collection; cast.collection.create with the same levels makes one"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "collections keep the order they were created in"
+    },
+    "remove": {
+     "tools": [
+      "cast.collection.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_cast_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_cast_cases.py"
+    }
+   }
+  },
+  {
+   "id": "recovery_copy",
+   "name": "Editor recovery copy (a folder of the editor's recovery mode)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "recovery.list",
+      "live.recovery.status"
+     ]
+    },
+    "create": {
+     "tools": [
+      "live.recovery.retry"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a recovery copy is written once by the editor and never changed"
+    },
+    "duplicate": {
+     "tools": [
+      "scene.import_editable"
+     ],
+     "evidence": [
+      "mcp_recovery_cases.py",
+      "mcp_live.py"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "copies are listed newest first by their folder name"
+    },
+    "remove": {
+     "disposition": "restricted",
+     "reason": "the editor removes recovery copies after 14 days and the person discards them in the editor; the worker deletes nothing in a recovery folder (D-RX7-3)"
+    },
+    "persist": {
+     "disposition": "unsupported",
+     "reason": "a recovery copy is the editor's own persistence of an open scene; scene.save_copy saves the imported draft as a package"
+    },
+    "recover": {
+     "tools": [
+      "recovery.list",
+      "scene.open_read_only",
+      "scene.import_plan",
+      "scene.import_editable"
+     ],
+     "evidence": [
+      "mcp_recovery_cases.py",
+      "mcp_live.py"
+     ]
+    }
+   }
+  }
+ ],
+ "outside": {
+  "toolsets.enable": "session configuration; it changes which tools are advertised, not a scene resource",
+  "toolsets.disable": "session configuration; it changes which tools are advertised, not a scene resource",
+  "live.history.redo": "steps the editor's own undo history forward over a step the live service added; it acts on that history, not on one resource family (proven by tests/mcp_live_history_test.cpp and the live journey)",
+  "live.history.undo": "steps the editor's own undo history back over a step the live service added; it acts on that history, not on one resource family (proven by tests/mcp_live_history_test.cpp and the live journey)",
+  "live.session.set": "changes the editor's view state (frame, selection, current objects, the Reference panel's view), which no scene resource holds and no fingerprint covers",
+  "live.document.save": "saves the editor's open scene inside a granted folder, not a draft's package; proven in the editor by tests/mcp_live_document_test.cpp, which no case file in ci-scripts can name"
+ }
+}

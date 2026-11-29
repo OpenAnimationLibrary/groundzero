@@ -126,10 +126,16 @@ void TParamContainer::link(const TParamContainer *src) {
   }
 }
 
+// Copying between containers of different layouts (the parameters of a SeExpr
+// effect follow its program) would run past the shorter one, so it throws
+// before anything is copied.
 void TParamContainer::copy(const TParamContainer *src) {
-  assert(getParamCount() == src->getParamCount());
+  if (getParamCount() != src->getParamCount())
+    throw TException("TParamContainer::copy: different parameter counts");
+  for (int i = 0; i < getParamCount(); i++)
+    if (getParamName(i) != src->getParamName(i))
+      throw TException("TParamContainer::copy: different parameter names");
   for (int i = 0; i < getParamCount(); i++) {
-    assert(getParamName(i) == src->getParamName(i));
     assert(m_imp->m_vars[i]->getName() == getParamName(i));
     getParam(i)->copy(src->getParam(i));
   }

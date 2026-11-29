@@ -366,7 +366,13 @@ void BatchServersViewer::onProcessWith(int index) {
     return;
   }
 
-  BatchesController::instance()->setController(getTFarmController());
+  try {
+    BatchesController::instance()->setController(getTFarmController());
+  } catch (TException &e) {
+    DVGui::warning(QString::fromStdString(::to_string(e.getMessage())));
+    m_processWith->setCurrentIndex(0);
+    return;
+  }
 
   m_serverList->update();
 

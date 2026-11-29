@@ -1,5 +1,6 @@
 #include <memory>
 #include <array>
+#include <cmath>
 
 #include "toonz/tdistort.h"
 #include "traster.h"
@@ -242,6 +243,26 @@ void resampleClosestPixel(const TRasterCM32P &rasIn, TRasterCM32P &rasOut,
 
 //=================================================================================
 
+// The value of an integer channel for an average. The conversion drops the
+// fraction, and an average that lands on a whole number is a hair below it in
+// about half the cases: the position that a pixel is sampled at has noise in
+// its last digits, and it differs with the tile the pixel is computed in, so
+// cutting a frame into other tiles would drop some of those averages to the
+// whole number below. The noise is far smaller than the margin added here.
+const double c_averageNoise = 1e-9;
+
+template <typename CHANNEL_TYPE>
+inline double toChannel(double average) {
+  return std::floor(average + c_averageNoise);
+}
+
+template <>
+inline double toChannel<float>(double average) {
+  return average;
+}
+
+//---------------------------------------------------------------------------------
+
 template <typename PIXEL, typename CHANNEL_TYPE>
 PIXEL filterPixel(double a, double b, PIXEL *lineSrc, int lineLength,
                   int lineWrap) {
@@ -296,7 +317,8 @@ PIXEL filterPixel(double a, double b, PIXEL *lineSrc, int lineLength,
   sumb = sumb / length;
   summ = summ / length;
 
-  return PIXEL(sumr, sumg, sumb, summ);
+  return PIXEL(toChannel<CHANNEL_TYPE>(sumr), toChannel<CHANNEL_TYPE>(sumg),
+               toChannel<CHANNEL_TYPE>(sumb), toChannel<CHANNEL_TYPE>(summ));
 }
 
 //---------------------------------------------------------------------------------
@@ -467,6 +489,34 @@ void distort(TRasterP &outRas, const TRasterP &inRas,
 
 //================================================================================================
 //
+// The bilinear inverse
+//
+//================================================================================================
+
+namespace {
+
+//! The convex coordinate u of the point \b p whose other coordinate is \b v,
+//! for the bilinear map A + B u + C v + D u v: u solves
+//! (B + D v) u = p - A - C v. The quadratic in v that the inverse solves is zero
+//! also where B + D v is the null vector (for example when D is parallel to B):
+//! that root is no preimage and leaves u undefined, so it is refused - it would
+//! otherwise come out as an infinite or NaN coordinate and spoil every bound
+//! drawn from the inverses.
+bool convexU(const TPointD &p, double v, const TPointD &A, const TPointD &B,
+             const TPointD &C, const TPointD &D, double &u) {
+  const TPointD edge(B.x + D.x * v, B.y + D.y * v);
+  const double scale = fabs(B.x) + fabs(B.y) + fabs(D.x) + fabs(D.y);
+  if (!(std::max(fabs(edge.x), fabs(edge.y)) > 1e-9 * scale)) return false;
+
+  u = fabs(edge.x) > 0.01 ? (p.x - A.x - C.x * v) / edge.x
+                          : (p.y - A.y - C.y * v) / edge.y;
+  return true;
+}
+
+}  // namespace
+
+//================================================================================================
+//
 // BilinearDistorterBase
 //
 //================================================================================================
@@ -489,7 +539,7 @@ BilinearDistorterBase::BilinearDistorterBase(
 
 //--------------------------------------------------------------------------------
 
-inline TPointD BilinearDistorterBase::map(const TPointD &p) const {
+TPointD BilinearDistorterBase::map(const TPointD &p) const {
   double t = (p.x - m_p00s.x) / (m_p10s.x - m_p00s.x);
   double s = (p.y - m_p00s.y) / (m_p01s.y - m_p00s.y);
 
@@ -514,29 +564,21 @@ int BilinearDistorterBase::invMap(const TPointD &p, TPointD *results) const {
     double v1        = k * (-b + sqrtDelta);
     double v2        = k * (-b - sqrtDelta);
 
-    double u1, u2;
-    double den = m_B.x + m_D.x * v1;
-    if (fabs(den) > 0.01)
-      u1 = (p.x - m_A.x - m_C.x * v1) / den;
-    else
-      u1 = (p.y - m_A.y - m_C.y * v1) / (m_B.y + m_D.y * v1);
-
-    den = m_B.x + m_D.x * v2;
-    if (fabs(den) > 0.01)
-      u2 = (p.x - m_A.x - m_C.x * v2) / den;
-    else
-      u2 = (p.y - m_A.y - m_C.y * v2) / (m_B.y + m_D.y * v2);
-
     TPointD difP10_P00 = m_p10s - m_p00s;
     TPointD difP01_P00 = m_p01s - m_p00s;
 
-    results[0] = m_p00s + u1 * difP10_P00 + v1 * difP01_P00;
-    results[1] = m_p00s + u2 * difP10_P00 + v2 * difP01_P00;
-    return 2;
+    int count = 0;
+    for (double v : {v1, v2}) {
+      double u;
+      if (convexU(p, v, m_A, m_B, m_C, m_D, u))
+        results[count++] = m_p00s + u * difP10_P00 + v * difP01_P00;
+    }
+    return count;
   } else {
     // The equation reduces to first order.
     double v = -c / b;
-    double u = (p.x - m_A.x - m_C.x * v) / (m_B.x + m_D.x * v);
+    double u;
+    if (!convexU(p, v, m_A, m_B, m_C, m_D, u)) return 0;
 
     results[0] = m_p00s + u * (m_p10s - m_p00s) + v * (m_p01s - m_p00s);
     return 1;
@@ -598,7 +640,7 @@ TPointD BilinearDistorter::map(const TPointD &p) const {
 
 //--------------------------------------------------------------------------------
 
-inline int BilinearDistorter::invMap(const TPointD &p, TPointD *results) const {
+int BilinearDistorter::invMap(const TPointD &p, TPointD *results) const {
   int returnCount = m_refToDest.invMap(p, results);
   for (int i = 0; i < returnCount; ++i)
     results[i] = m_refToSource.map(results[i]);
@@ -629,26 +671,18 @@ int BilinearDistorter::Base::invMap(const TPointD &p, TPointD *results) const {
     double v1        = k * (-b + sqrtDelta);
     double v2        = k * (-b - sqrtDelta);
 
-    double u1, u2;
-    double den = m_B.x + m_D.x * v1;
-    if (fabs(den) > 0.01)
-      u1 = (p.x - m_A.x - m_C.x * v1) / den;
-    else
-      u1 = (p.y - m_A.y - m_C.y * v1) / (m_B.y + m_D.y * v1);
-
-    den = m_B.x + m_D.x * v2;
-    if (fabs(den) > 0.01)
-      u2 = (p.x - m_A.x - m_C.x * v2) / den;
-    else
-      u2 = (p.y - m_A.y - m_C.y * v2) / (m_B.y + m_D.y * v2);
-
-    results[0] = TPointD(u1, v1);
-    results[1] = TPointD(u2, v2);
-    return 2;
+    int count = 0;
+    for (double v : {v1, v2}) {
+      double u;
+      if (convexU(p, v, m_A, m_B, m_C, m_D, u))
+        results[count++] = TPointD(u, v);
+    }
+    return count;
   } else {
     // The equation reduces to first order.
     double v = -c / b;
-    double u = (p.x - m_A.x - m_C.x * v) / (m_B.x + m_D.x * v);
+    double u;
+    if (!convexU(p, v, m_A, m_B, m_C, m_D, u)) return 0;
 
     results[0] = TPointD(u, v);
     return 1;

@@ -74,6 +74,8 @@ public:
    */
   void setFid(const TFrameId &fid) override;
 
+  const TFilePath &getPath() const { return m_path; }
+
 protected:
   bool getInfo(TImageInfo &info, int imFlags, void *extData) override;
   TImageP build(int imFlags, void *extData) override;
@@ -106,20 +108,6 @@ public:
 
   //Imagemaneget::getImage
   bool isImageCompatible(int imFlags, void *extData) override;
-
-protected:
-  bool getInfo(TImageInfo &info, int imFlags, void *extData) override;
-  TImageP build(int imFlags, void *extData) override;
-};
-
-//-----------------------------------------------------------------------------
-
-class ImageFiller final : public ImageBuilder {
-public:
-  ImageFiller() {}
-  ~ImageFiller() {}
-
-  bool isImageCompatible(int imFlags, void *extData) override { return true; }
 
 protected:
   bool getInfo(TImageInfo &info, int imFlags, void *extData) override;

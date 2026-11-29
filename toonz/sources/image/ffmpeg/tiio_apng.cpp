@@ -103,7 +103,7 @@ void TLevelWriterAPng::buildFfmpegArgs(QStringList &preIArgs,
   if (outLy % 2 != 0) outLy++;
 
   preIArgs << "-framerate";
-  preIArgs << QString::number(m_frameRate);
+  preIArgs << Ffmpeg::frameRateArgument(m_frameRate);
   postIArgs << "-plays";
   postIArgs << (m_looping ? "0" : "1");
   postIArgs << "-f";

@@ -390,16 +390,17 @@ void deleteColumnsWithoutUndo(std::set<int> *indices,
 
 //-----------------------------------------------------------------------------
 
-void resetColumns(
+// Puts the stored columns and their links back without notifying, so a caller
+// that still has state to restore notifies once afterwards.
+bool restoreColumnObjects(
     const QMimeData *mimeData, std::set<int> *indices,
     const QMap<TFxPort *, TFx *> &columnFxLinks,
     const QMap<TStageObjectId, TStageObjectId> &columnObjParents,
     const QMap<TStageObjectId, QList<TStageObjectId>> &columnObjChildren) {
   const StageObjectsData *data =
       dynamic_cast<const StageObjectsData *>(mimeData);
-  if (!data) return;
-  TApp *app    = TApp::instance();
-  TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
+  if (!data) return false;
+  TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
   std::list<int> restoredSplineIds;
   data->restoreObjects(*indices, restoredSplineIds, xsh, 0);
   QMap<TFxPort *, TFx *>::const_iterator it;
@@ -428,9 +429,23 @@ void resetColumns(
       }
     }
   }
+  return true;
+}
 
+void notifyColumnsRestored() {
+  TApp *app = TApp::instance();
   app->getCurrentXsheet()->notifyXsheetChanged();
   app->getCurrentObject()->notifyObjectIdSwitched();
+}
+
+void resetColumns(
+    const QMimeData *mimeData, std::set<int> *indices,
+    const QMap<TFxPort *, TFx *> &columnFxLinks,
+    const QMap<TStageObjectId, TStageObjectId> &columnObjParents,
+    const QMap<TStageObjectId, QList<TStageObjectId>> &columnObjChildren) {
+  if (restoreColumnObjects(mimeData, indices, columnFxLinks, columnObjParents,
+                           columnObjChildren))
+    notifyColumnsRestored();
 }
 
 //-----------------------------------------------------------------------------
@@ -577,6 +592,9 @@ class DeleteColumnsUndo final : public TUndo {
   QMap<TFxPort *, TFx *> m_columnFxLinks;
   QMap<TStageObjectId, QList<TStageObjectId>> m_columnObjChildren;
   QMap<TStageObjectId, TStageObjectId> m_columnObjParents;
+  // What StageObjectsData does not restore of a column's object: its groups,
+  // open group, node state and position, and lock.
+  QMap<TStageObjectId, TStageObject::SchematicState> m_columnObjStates;
 
   mutable std::unique_ptr<StageObjectsData> m_data;
   bool m_onlyColumns;
@@ -670,6 +688,16 @@ public:
 
       // Mi salvo il parent
       m_columnObjParents[id] = pegbar->getParent();
+      m_columnObjStates[id]  = pegbar->getSchematicState();
+    }
+  }
+
+  void restoreSchematicStates(TXsheet *xsh) const {
+    for (auto it = m_columnObjStates.begin(); it != m_columnObjStates.end();
+         ++it) {
+      TStageObject *object =
+          xsh->getStageObjectTree()->getStageObject(it.key(), false);
+      if (object) object->setSchematicState(it.value());
     }
   }
 
@@ -688,8 +716,12 @@ public:
 
   void undo() const override {
     std::set<int> indices = m_indices;
-    resetColumns(m_data.get(), &indices, m_columnFxLinks, m_columnObjParents,
-                 m_columnObjChildren);
+    if (restoreColumnObjects(m_data.get(), &indices, m_columnFxLinks,
+                             m_columnObjParents, m_columnObjChildren)) {
+      TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+      restoreSchematicStates(xsh);
+      notifyColumnsRestored();
+    }
 
     restoreExternalReferences(TApp::instance()->getCurrentXsheet()->getXsheet());
 
@@ -784,6 +816,7 @@ protected:
 
 class InsertEmptyColumnsUndo final : public ColumnCommandUndo {
   std::vector<std::pair<int, int>> m_columnBlocks;
+  mutable int m_columnCountBefore = 0;
 
 public:
   InsertEmptyColumnsUndo(const std::vector<int> &indices, bool insertAfter) {
@@ -843,9 +876,10 @@ void InsertEmptyColumnsUndo::redo() const {
   TApp *app    = TApp::instance();
   TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
 
-  // If this is the very first column, add one now since there is always
-  // 1 visible on the screen but its not actually there yet.
-  if (!xsh->getColumnCount()) xsh->insertColumn(0);
+  // On a sheet with no columns the viewer still draws one empty placeholder;
+  // only the requested blocks are inserted. Inserting past the last column
+  // also creates the empty columns in between, which undo removes again.
+  m_columnCountBefore = xsh->getColumnCount();
 
   std::vector<std::pair<int, int>>::const_reverse_iterator bt,
       bEnd = m_columnBlocks.rend();
@@ -867,6 +901,8 @@ void InsertEmptyColumnsUndo::undo() const {
       bEnd = m_columnBlocks.end();
   for (bt = m_columnBlocks.begin(); bt != bEnd; ++bt)
     for (int n = 0; n != bt->second; ++n) xsh->removeColumn(bt->first);
+  while (xsh->getColumnCount() > m_columnCountBefore)
+    xsh->removeColumn(xsh->getColumnCount() - 1);
 
   app->getCurrentScene()->setDirtyFlag(true);
   app->getCurrentXsheet()->notifyXsheetChanged();

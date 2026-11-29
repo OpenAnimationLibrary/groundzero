@@ -79,8 +79,8 @@ const double Stage::inch        = 53.33333;
 const double Stage::standardDpi = 120;
 
 namespace {
-void updateOnionSkinSize(const PlayerSet &players) {
-  assert(Player::m_onionSkinFrontSize == 0 && Player::m_onionSkinBackSize == 0);
+OnionSkinExtent findOnionSkinExtent(const PlayerSet &players,
+                                    bool shiftAndTrace) {
   int i;
   int maxOnionSkinFrontValue = 0, maxOnionSkinBackValue = 0,
       firstFrontOnionSkin = 0, firstBackOnionSkin = 0, lastBackVisibleSkin = 0;
@@ -109,11 +109,14 @@ void updateOnionSkinSize(const PlayerSet &players) {
         player.m_isVisibleinOSM)
       lastBackVisibleSkin = player.m_onionSkinDistance;
   }
-  Player::m_onionSkinFrontSize  = maxOnionSkinFrontValue;
-  Player::m_onionSkinBackSize   = maxOnionSkinBackValue;
-  Player::m_firstFrontOnionSkin = firstFrontOnionSkin;
-  Player::m_firstBackOnionSkin  = firstBackOnionSkin;
-  Player::m_lastBackVisibleSkin = lastBackVisibleSkin;
+  OnionSkinExtent extent;
+  extent.m_frontSize       = maxOnionSkinFrontValue;
+  extent.m_backSize        = maxOnionSkinBackValue;
+  extent.m_firstFront      = firstFrontOnionSkin;
+  extent.m_firstBack       = firstBackOnionSkin;
+  extent.m_lastBackVisible = lastBackVisibleSkin;
+  extent.m_shiftAndTrace   = shiftAndTrace;
+  return extent;
 }
 
 //-----------------------------------------------------------------------------
@@ -396,11 +399,10 @@ void StageBuilder::addCell(PlayerSet &players, ToonzScene *scene, TXsheet *xsh,
   double columnNoScaleZ = pegbar->getGlobalNoScaleZ();
 
   TXshCell cell = xsh->getCell(row, col);
-  // The time remap of a level column retimes what is shown, as in the render
-  // (master plan B7). The current column is always shown as it is in the
-  // xsheet, so that what is drawn is what is seen. The columns of a
-  // sub-xsheet are not edited from its column: they stay remapped when that
-  // column is current.
+  // The time remap of a level column retimes what is shown, as in the render.
+  // The current column is always shown as it is in the xsheet, so that what is
+  // drawn is what is seen. The columns of a sub-xsheet are not edited from its
+  // column: they stay remapped when that column is current.
   if (TXshLevelColumn *levelColumn = column->getLevelColumn()) {
     bool isCurrentColumn = subSheetColIndex < 0 && col == m_currentColumnIndex;
     if (!isCurrentColumn && levelColumn->isTimeRemapActive())
@@ -465,7 +467,8 @@ void StageBuilder::addCell(PlayerSet &players, ToonzScene *scene, TXsheet *xsh,
       TPointD cameraDpi =//use cameraDpi for rasterized vector image
           xsh->getStageObjectTree()->getCurrentCamera()->getDpi();
         player.m_dpiAff =
-          sl ? ((sl->getType() == PLI_XSHLEVEL && sl->m_rasterizePli)
+          sl ? ((sl->getType() == PLI_XSHLEVEL && sl->m_rasterizePli &&
+                 !ImageIsolation::current())
                     ? TScale(Stage::inch / cameraDpi.x,
                              Stage::inch / cameraDpi.y)
                     : getDpiAffine(sl, cell.m_frameId))
@@ -1060,16 +1063,11 @@ void Stage::visit(Visitor &visitor, const VisitArgs &args) {
     sb.m_lineupPlayer = args.m_lineupPlayer;
   }
 #endif
-  Player::m_onionSkinFrontSize     = 0;
-  Player::m_onionSkinBackSize      = 0;
-  Player::m_firstFrontOnionSkin    = 0;
-  Player::m_firstBackOnionSkin     = 0;
-  Player::m_lastBackVisibleSkin    = 0;
-  Player::m_isShiftAndTraceEnabled = osm->isShiftTraceEnabled();
   sb.addFrame(sb.m_players, scene, xsh, row, 0, args.m_onlyVisible,
               args.m_checkPreviewVisibility);
-  
-  updateOnionSkinSize(sb.m_players);
+
+  visitor.m_onionSkin =
+      findOnionSkinExtent(sb.m_players, osm->isShiftTraceEnabled());
 
   sb.visit(sb.m_players, visitor, isPlaying);
 }
@@ -1104,14 +1102,9 @@ void Stage::visit(Visitor &visitor, TXshSimpleLevel *level, const TFrameId &fid,
   sb.m_isGuidedDrawingEnabled      = isGuidedDrawingEnabled;
   sb.m_guidedFrontStroke           = guidedFrontStroke;
   sb.m_guidedBackStroke            = guidedBackStroke;
-  Player::m_onionSkinFrontSize     = 0;
-  Player::m_onionSkinBackSize      = 0;
-  Player::m_firstFrontOnionSkin    = 0;
-  Player::m_firstBackOnionSkin     = 0;
-  Player::m_lastBackVisibleSkin    = 0;
-  Player::m_isShiftAndTraceEnabled = osm.isShiftTraceEnabled();
   sb.addSimpleLevelFrame(sb.m_players, level, fid);
-  updateOnionSkinSize(sb.m_players);
+  visitor.m_onionSkin =
+      findOnionSkinExtent(sb.m_players, osm.isShiftTraceEnabled());
   sb.visit(sb.m_players, visitor, isPlaying);
 }
 

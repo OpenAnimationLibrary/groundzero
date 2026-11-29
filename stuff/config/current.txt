@@ -2208,6 +2208,55 @@
   <item>"STD_particlesFx.depth_far_scale"	"Far Size"	</item>
   <item>"STD_particlesFx.depth_far_opacity"	"Far Opacity"	</item>
 
+  <item>"STD_particleCacheFx"	"Particle Cache"	</item>
+  <item>"STD_particleCacheFx.cacheFile"	"Cache File"	</item>
+  <item>"STD_particleCacheFx.useBakedAppearance"	"Use Baked Appearance"	</item>
+  <item>"STD_particleCacheFx.sceneFps"	"Scene FPS"	</item>
+  <item>"STD_particleCacheFx.cacheFps"	"Cache FPS"	</item>
+  <item>"STD_particleCacheFx.startFrame"	"Start Frame"	</item>
+  <item>"STD_particleCacheFx.timeOffset"	"Time Offset"	</item>
+  <item>"STD_particleCacheFx.speed"	"Speed"	</item>
+  <item>"STD_particleCacheFx.endBehavior"	"End Behavior"	</item>
+  <item>"STD_particleCacheFx.missingFrame"	"Missing Frame"	</item>
+  <item>"STD_particleCacheFx.interpolation"	"Interpolation"	</item>
+  <item>"STD_particleCacheFx.artworkAssignment"	"Artwork Assignment"	</item>
+  <item>"STD_particleCacheFx.seed"	"Random Seed"	</item>
+  <item>"STD_particleCacheFx.artworkAnimation"	"Artwork Animation"	</item>
+  <item>"STD_particleCacheFx.artworkStart"	"Artwork Start"	</item>
+  <item>"STD_particleCacheFx.artworkLength"	"Artwork Length"	</item>
+  <item>"STD_particleCacheFx.artworkSpeed"	"Artwork Speed"	</item>
+  <item>"STD_particleCacheFx.sizeMode"	"Size Mode"	</item>
+  <item>"STD_particleCacheFx.drawOrder"	"Draw Order"	</item>
+  <item>"STD_particleCacheFx.linearTint"	"Linear Tint"	</item>
+  <item>"STD_particleCacheFx.positionX"	"Position X"	</item>
+  <item>"STD_particleCacheFx.positionY"	"Position Y"	</item>
+  <item>"STD_particleCacheFx.scale"	"Scale"	</item>
+  <item>"STD_particleCacheFx.rotation"	"Rotation"	</item>
+  <item>"STD_particleCacheFx.opacity"	"Opacity"	</item>
+  <item>"STD_particleCacheFx.trailSamples"	"Trail Samples"	</item>
+  <item>"STD_particleCacheFx.trailStep"	"Trail Step"	</item>
+  <item>"STD_particleCacheFx.trailFade"	"Trail Fade"	</item>
+  <item>"STD_particleCacheFx.motionBlurSamples"	"Motion Blur Samples"	</item>
+  <item>"STD_particleCacheFx.shutter"	"Shutter"	</item>
+  <item>"STD_particleCacheFx.useManifestMapping"	"Use Manifest Mapping"	</item>
+  <item>"STD_particleCacheFx.positionAttribute"	"Position Attribute"	</item>
+  <item>"STD_particleCacheFx.velocityAttribute"	"Velocity Attribute"	</item>
+  <item>"STD_particleCacheFx.idAttribute"	"ID Attribute"	</item>
+  <item>"STD_particleCacheFx.sizeAttribute"	"Size Attribute"	</item>
+  <item>"STD_particleCacheFx.colorAttribute"	"Color Attribute"	</item>
+  <item>"STD_particleCacheFx.opacityAttribute"	"Opacity Attribute"	</item>
+  <item>"STD_particleCacheFx.rotationAttribute"	"Rotation Attribute"	</item>
+  <item>"STD_particleCacheFx.ageAttribute"	"Age Attribute"	</item>
+  <item>"STD_particleCacheFx.lifetimeAttribute"	"Lifetime Attribute"	</item>
+  <item>"STD_particleCacheFx.sourceAttribute"	"Source Attribute"	</item>
+  <item>"STD_particleCacheFx.drawingAttribute"	"Drawing Attribute"	</item>
+  <item>"STD_particleCacheFx.axes"	"Axes"	</item>
+  <item>"STD_particleCacheFx.flipY"	"Flip Y"	</item>
+  <item>"STD_particleCacheFx.units"	"Units"	</item>
+  <item>"STD_particleCacheFx.defaultSize"	"Default Size"	</item>
+  <item>"STD_particleCacheFx.sizeIsDiameter"	"Size Is Diameter"	</item>
+  <item>"STD_particleCacheFx.rotationInRadians"	"Rotation in Radians"	</item>
+
   
  <!------------------------------ Function Editor ------------------------------------------->
  

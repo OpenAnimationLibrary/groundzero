@@ -4,6 +4,7 @@
 #include "timageinfo.h"
 #include "trop.h"
 #include "tpixelutils.h"
+#include "tpixelrounding.h"
 
 #include <QFileInfo>
 #include <QSaveFile>
@@ -323,12 +324,13 @@ void encodePsdChannels(const TRaster32P &ras32, const TRaster64P &ras64,
   for (int y = 0; y < ly; ++y) {
     // Toonz rasters are bottom-up, PSD rows are top-down
     const int rasY = ly - 1 - y;
-    // PSD pixels are not premultiplied
+    // PSD pixels are not premultiplied; the division rounds, as the PNG
+    // writer's does
     if (ras32) {
       const TPixel32 *pix = ras32->pixels(rasY);
       for (int x = 0; x < lx; ++x) {
         TPixel32 p = pix[x];
-        if (p.m != 0) depremult(p);
+        if (p.m != 0) depremultRounded(p);
         rowData[0][x] = p.r;
         rowData[1][x] = p.g;
         rowData[2][x] = p.b;
@@ -338,7 +340,7 @@ void encodePsdChannels(const TRaster32P &ras32, const TRaster64P &ras64,
       const TPixel64 *pix = ras64->pixels(rasY);
       for (int x = 0; x < lx; ++x) {
         TPixel64 p = pix[x];
-        if (p.m != 0) depremult(p);
+        if (p.m != 0) depremultRounded(p);
         const unsigned int values[PsdChannelCount] = {p.r, p.g, p.b, p.m};
         for (int c = 0; c < PsdChannelCount; ++c) {
           rowData[c][2 * x]     = (unsigned char)(values[c] >> 8);

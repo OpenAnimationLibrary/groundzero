@@ -14,6 +14,7 @@
 #include "lz4frame.h"
 #endif
 
+#include <algorithm>
 #include <sstream>
 #include <memory>
 #include <limits>
@@ -549,6 +550,26 @@ void TOStream::openChild(std::string tagName,
 
 //---------------------------------------------------------------
 
+void TOStream::writeVerbatimTag(
+    const std::string &name,
+    const std::map<std::string, std::string> &attributes,
+    const std::string &content, bool selfClosing) {
+  assert(name != "");
+  std::ostream &os = *(m_imp->m_os);
+  if (m_imp->m_justStarted == false) cr();
+  os << "<" << name;
+  for (const auto &attribute : attributes)
+    os << " " << attribute.first << "=\"" << escape(attribute.second) << "\"";
+  if (selfClosing)
+    os << "/>";
+  else
+    os << ">" << content << "</" << name << ">";
+  cr();
+  m_imp->m_justStarted = true;
+}
+
+//---------------------------------------------------------------
+
 void TOStream::closeChild() {
   assert(!m_imp->m_tagStack.empty());
   std::string tagName = m_imp->m_tagStack.back();
@@ -643,10 +664,16 @@ public:
   PersistTable m_table;
 
   StreamTag m_currentTag;
+  // The name of the tag matchTag() matched last: it clears the name of the
+  // current tag, and a skipped tag is recorded by name.
+  std::string m_matchedName;
 
   TFilePath m_filepath;
 
   VersionNumber m_versionNumber;
+
+  std::vector<std::string> m_skipped;
+  size_t m_skippedTotal = 0;
 
   Imp()
       : m_is(0)
@@ -664,7 +691,12 @@ public:
   bool matchIdent(std::string &ident);
   bool matchValue(std::string &value);
 
-  void skipCurrentTag();
+  // Skips the current tag. With a `capture` it also appends the text between
+  // the begin and the end tag, and returns false once that text passes `limit`
+  // bytes (the capture is cleared and the rest is only skipped).
+  bool skipCurrentTag(std::string *capture, size_t limit);
+  std::string currentTagPath() const;
+  void recordSkippedTag(const std::string &path);
 
   // Called before a begin tag is entered
   void checkTagDepth() const {
@@ -820,8 +852,47 @@ bool TIStream::Imp::matchTag() {
 
 //---------------------------------------------------------------
 
-void TIStream::Imp::skipCurrentTag() {
-  if (m_currentTag.m_type == StreamTag::BeginEndTag) return;
+std::string TIStream::Imp::currentTagPath() const {
+  std::string path;
+  for (const std::string &name : m_tagStack) path += name + "/";
+  // A tag written <name/> was never pushed.
+  if (m_currentTag.m_type == StreamTag::BeginEndTag)
+    path += m_matchedName;
+  else if (!path.empty())
+    path.pop_back();
+  return path;
+}
+
+//---------------------------------------------------------------
+
+void TIStream::Imp::recordSkippedTag(const std::string &path) {
+  ++m_skippedTotal;
+  if (m_skipped.size() < TIStream::maxSkippedTags &&
+      std::find(m_skipped.begin(), m_skipped.end(), path) == m_skipped.end())
+    m_skipped.push_back(path);
+}
+
+//---------------------------------------------------------------
+
+bool TIStream::Imp::skipCurrentTag(std::string *capture, size_t limit) {
+  bool kept = true;
+  // Keeps one character of the content when a capture is wanted and it fits.
+  const auto keep = [capture, limit, &kept](int c) {
+    if (!capture || !kept) return;
+    if (capture->size() >= limit) {
+      kept = false;
+      capture->clear();
+    } else {
+      capture->push_back(char(c));
+    }
+  };
+  // Reads one character and keeps it.
+  const auto next = [this, &keep]() {
+    const int c = getNextChar();
+    if (c >= 0) keep(c);
+    return c;
+  };
+  if (m_currentTag.m_type == StreamTag::BeginEndTag) return true;
   std::istream &is = *m_is;
   int level        = 1;
   int c;
@@ -829,39 +900,46 @@ void TIStream::Imp::skipCurrentTag() {
     if (is.eof()) break;  // unexpected eof
     c = is.peek();
     if (c != '<') {
-      getNextChar();
+      next();
       continue;
     }
 
     // tag found
+    getNextChar();
     c = getNextChar();
     if (c < 0) break;
 
-    c = getNextChar();
-    if (c < 0) break;
-
-    if (c == '/') {
-      // end tag
+    if (c == '/' && level == 1) {
+      // the end tag of the skipped tag: it is not content, so it is read
+      // without being kept and never counts against the limit
       do c = getNextChar();
       while (c >= 0 && c != '>');
       if (c < 0) break;  // unexpected eof
-      if (--level <= 0) {
-        // m_currentTag.m_type = StreamTag::EndTag;
-        m_tagStack.pop_back();
-        m_currentTag = StreamTag();
-        break;
-      }
+      m_tagStack.pop_back();
+      m_currentTag = StreamTag();
+      break;
+    }
+    keep('<');
+    keep(c);
+
+    if (c == '/') {
+      // end tag of a tag inside the skipped one
+      do c = next();
+      while (c >= 0 && c != '>');
+      if (c < 0) break;  // unexpected eof
+      --level;
     } else {
       // tag
       int oldC;
       do {
         oldC = c;
-        c    = getNextChar();
+        c    = next();
       } while (c >= 0 && c != '>');
       if (c < 0) break;  // unexpected eof
       if (oldC != '/') level++;
     }
   }
+  return kept;
 }
 
 //---------------------------------------------------------------
@@ -1243,6 +1321,7 @@ bool TIStream::matchTag(std::string &tagName) {
   if (m_imp->m_currentTag.m_type != StreamTag::BeginEndTag)
     m_imp->checkTagDepth();
   tagName                    = m_imp->m_currentTag.m_name;
+  m_imp->m_matchedName       = tagName;
   m_imp->m_currentTag.m_name = "";
   if (m_imp->m_currentTag.m_type != StreamTag::BeginEndTag)
     m_imp->m_tagStack.push_back(tagName);
@@ -1297,6 +1376,7 @@ bool TIStream::openChild(std::string &tagName) {
   if (m_imp->m_currentTag.m_type != StreamTag::BeginTag) return false;
   m_imp->checkTagDepth();
   tagName                    = m_imp->m_currentTag.m_name;
+  m_imp->m_matchedName       = tagName;
   m_imp->m_currentTag.m_name = "";
   m_imp->m_tagStack.push_back(tagName);
   return true;
@@ -1345,7 +1425,38 @@ void TIStream::setVersion(const VersionNumber &version) {
 
 //---------------------------------------------------------------
 
-void TIStream::skipCurrentTag() { m_imp->skipCurrentTag(); }
+void TIStream::skipCurrentTag() {
+  m_imp->recordSkippedTag(m_imp->currentTagPath());
+  m_imp->skipCurrentTag(nullptr, 0);
+}
+
+//---------------------------------------------------------------
+
+const std::vector<std::string> &TIStream::skippedTags() const {
+  return m_imp->m_skipped;
+}
+
+size_t TIStream::skippedTagCount() const { return m_imp->m_skippedTotal; }
+
+void TIStream::noteSkippedTag() {
+  m_imp->recordSkippedTag(m_imp->currentTagPath());
+}
+
+//---------------------------------------------------------------
+
+bool TIStream::captureCurrentTag(const std::string &name, VerbatimTag &tag,
+                                 size_t limit) {
+  tag             = VerbatimTag();
+  tag.name        = name;
+  tag.attributes  = m_imp->m_currentTag.m_attributes;
+  tag.selfClosing = m_imp->m_currentTag.m_type == StreamTag::BeginEndTag;
+  m_imp->m_matchedName = name;
+  const std::string path = m_imp->currentTagPath();
+  if (m_imp->skipCurrentTag(&tag.content, limit)) return true;
+  m_imp->recordSkippedTag(path);
+  tag = VerbatimTag();
+  return false;
+}
 
 //---------------------------------------------------------------
 

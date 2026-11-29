@@ -1,8 +1,9 @@
-
-
 #include "ttcpip.h"
 #include "tconvert.h"
-#include <csignal> // for sig_atomic_t
+#include "tfarmauth.h"
+#include "tfarmwire.h"
+
+#include <csignal>  // for sig_atomic_t
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -20,211 +21,231 @@
 #include "tthreadmessage.h"
 #include "tthread.h"
 
-#ifndef _WIN32
-#define SOCKET_ERROR -1
-#endif
+#include <QHash>
+#include <QHostAddress>
+#include <QMutex>
+#include <QMutexLocker>
 
-#include <string>
-
-#define MAXHOSTNAME 1024
+#include <atomic>
 
 int establish(unsigned short portnum, int &sock);
 int get_connection(int s);
 void fireman(int);
-void do_something(int);
 
-// Global shutdown flag set by signal handler or shutdown command
-volatile sig_atomic_t shutdownRequested = 0;
+// Set by SIGUSR1
+static volatile sig_atomic_t signalShutdownRequested = 0;
 
-//#define TRACE
+//---------------------------------------------------------------------
+
+namespace {
+
+// What a connection's reply is bound to: the nonces of its handshake
+struct Session {
+  QByteArray serverNonce;
+  QByteArray clientNonce;
+};
+
+int lastSocketError() {
+#ifdef _WIN32
+  return WSAGetLastError();
+#else
+  return errno;
+#endif
+}
+
+}  // namespace
 
 //---------------------------------------------------------------------
 
 class TTcpIpServerImp {
 public:
-  TTcpIpServerImp(int port) : m_port(port), m_s(-1), m_server(0) {}
+  TTcpIpServerImp(int port) : m_s(-1), m_port(port), m_server(0) {}
 
-  int readData(int sock, QString &data);
+  // Handles one connection to the end and closes it
+  void serve(int sock);
   void onReceive(int sock, const QString &data);
+  void sendReply(int sock, const QString &reply);
+
+  bool shutdownRequested() const {
+    return m_shutdownRequested || signalShutdownRequested;
+  }
+  void requestShutdown();
+
+  // Takes one of the TFarmWire::cMaxConnections places, false when none is
+  // free; every taken place is given back with leave()
+  bool admit();
+  void leave() { --m_connections; }
 
   int m_s;  // socket id
   int m_port;
   TTcpIpServer *m_server;  // back pointer
 
+  QByteArray m_configuredSecret;  // from setSecret()
+  QByteArray m_secret;            // the one in use, fixed when run() starts
+
   TThread::Mutex m_mutex;
+
+  // Tells the server's onPeerRefused who was refused and why
+  void refuse(int sock, const QString &reason);
+
+private:
+  bool acceptRequest(int sock, Session &session, QString &data);
+  void wakeAcceptLoop();
+
+  std::atomic<bool> m_shutdownRequested{false};
+  std::atomic<int> m_connections{0};
+
+  QMutex m_sessionMutex;
+  QHash<int, Session> m_sessions;
 };
-
-//---------------------------------------------------------------------
-
-int TTcpIpServerImp::readData(int sock, QString &data) {
-  int cnt = 0;
-  char buff[1025];
-  memset(buff, 0, sizeof(buff));
-
-#ifdef _WIN32
-  if ((cnt = recv(sock, buff, sizeof(buff) - 1, 0)) < 0) {
-    int err = WSAGetLastError();
-    // GESTIRE L'ERRORE SPECIFICO
-    return -1;
-  }
-#else
-  if ((cnt = read(sock, buff, sizeof(buff) - 1)) < 0) {
-    printf("socket read failure %d\n", errno);
-    perror("network server");
-    close(sock);
-    return -1;
-  }
-#endif
-
-  if (cnt == 0) return 0;
-
-#ifdef TRACE
-  std::cout << buff << std::endl << std::endl;
-#endif
-
-  std::string aa(buff);
-  int x1 = aa.find("#$#THS01.00");
-  x1 += sizeof("#$#THS01.00") - 1;
-  int x2 = aa.find("#$#THE");
-
-  std::string ssize;
-  for (int i = x1; i < x2; ++i) ssize.push_back(buff[i]);
-
-  int dataSize = std::stoi(ssize);
-
-  unsigned long size = dataSize;
-  data               = QString(buff + x2 + sizeof("#$#THE") - 1);
-  size -= data.size();
-
-  while (size > 0) {
-    memset(buff, 0, sizeof(buff));
-
-#ifdef _WIN32
-    if ((cnt = recv(sock, buff, sizeof(buff) - 1, 0)) < 0) {
-      int err = WSAGetLastError();
-      // GESTIRE L'ERRORE SPECIFICO
-      return -1;
-    }
-#else
-    if ((cnt = read(sock, buff, sizeof(buff) - 1)) < 0) {
-      printf("socket read failure %d\n", errno);
-      perror("network server");
-      close(sock);
-      return -1;
-    }
-#endif
-    else if (cnt == 0) {
-      break;  // break out of loop
-    } else if (cnt < (int)sizeof(buff)) {
-      buff[cnt] = '\0';
-      data += QString(buff);
-      // break;  // break out of loop
-    } else {
-      data += QString(buff);
-    }
-
-#ifdef TRACE
-    std::cout << buff << std::endl << std::endl;
-#endif
-
-    size -= cnt;
-  }
-
-#ifdef TRACE
-  std::cout << "read " << toString((int)data.length()) << " on " << dataSize << std::endl
-       << std::endl;
-#endif
-
-  if (data.size() < dataSize) return -1;
-
-#ifdef TRACE
-  std::cout << data.toStdString() << std::endl;
-#endif
-
-  return 0;
-}
-
-#if 0
-int TTcpIpServerImp::readData(int sock, std::string &data)
-{
-  int cnt = 0;
-  char buff[1024];
-
-  do
-  {
-    memset (buff,0,sizeof(buff));
-
-#ifdef _WIN32
-    if (( cnt = recv(sock, buff, sizeof(buff), 0)) < 0 )
-    {
-      int err = WSAGetLastError();
-      // GESTIRE L'ERRORE SPECIFICO
-      return -1;
-    }
-#else
-    if (( cnt = read (sock, buff, sizeof(buff))) < 0 )
-    {
-      printf("socket read failure %d\n", errno);
-      perror("network server");
-      close(sock);
-      return -1;
-    }
-#endif
-    else
-    if (cnt == 0)
-      break;  // break out of loop
-
-    data += std::string(buff);
-  }
-  while (cnt != 0);  // do loop condition
-
-  return 0;
-}
-#endif
-
-//#define PRIMA
-
-#ifdef PRIMA
-int TTcpIpServerImp::readData(int sock, std::string &data) {
-  int cnt = 0;
-  char buff[1024];
-
-  do {
-    memset(buff, 0, sizeof(buff));
-
-#ifdef _WIN32
-    if ((cnt = recv(sock, buff, sizeof(buff), 0)) < 0) {
-      int err = WSAGetLastError();
-      // GESTIRE L'ERRORE SPECIFICO
-      return -1;
-    }
-#else
-    if ((cnt = read(sock, buff, sizeof(buff))) < 0) {
-      printf("socket read failure %d\n", errno);
-      perror("network server");
-      close(sock);
-      return -1;
-    }
-#endif
-    else if (cnt == 0) {
-      break;  // break out of loop
-    } else if (cnt < sizeof(buff)) {
-      data += std::string(buff);
-      // break;  // break out of loop
-    } else {
-      data += std::string(buff);
-    }
-  } while (cnt != 0);  // do loop condition
-
-  return 0;
-}
-#endif
 
 //---------------------------------------------------------------------
 
 void TTcpIpServerImp::onReceive(int sock, const QString &data) {
   QMutexLocker sl(&m_mutex);
   m_server->onReceive(sock, data);
+}
+
+//---------------------------------------------------------------------
+
+void TTcpIpServerImp::sendReply(int sock, const QString &reply) {
+  Session session;
+  {
+    QMutexLocker locker(&m_sessionMutex);
+    const auto it = m_sessions.constFind(sock);
+    if (it == m_sessions.constEnd()) return;
+    session = it.value();
+  }
+
+  const QByteArray body = reply.toUtf8();
+  QByteArray payload    = TFarmAuth::proof(
+      m_secret, TFarmAuth::Role::Reply, session.serverNonce,
+      session.clientNonce, body);
+  payload += body;
+  TFarmWire::sendFrame(sock, payload);
+}
+
+//---------------------------------------------------------------------
+
+void TTcpIpServerImp::refuse(int sock, const QString &reason) {
+  QString peer = "a peer";
+  sockaddr_in address;
+#ifdef _WIN32
+  int length = sizeof(address);
+#else
+  socklen_t length = sizeof(address);
+#endif
+  if (getpeername(sock, reinterpret_cast<sockaddr *>(&address), &length) == 0)
+    peer = QHostAddress(quint32(ntohl(address.sin_addr.s_addr))).toString();
+  m_server->onPeerRefused("Refused " + peer + ": " + reason);
+}
+
+//---------------------------------------------------------------------
+
+// The server speaks first with a nonce; the peer answers with its own nonce,
+// the proof of its request and the request. A peer that goes away without a
+// request only tested the connection.
+bool TTcpIpServerImp::acceptRequest(int sock, Session &session,
+                                    QString &data) {
+  session.serverNonce = TFarmAuth::newNonce();
+  if (!TFarmWire::sendFrame(sock, session.serverNonce)) return false;
+
+  QByteArray request;
+  const TFarmWire::ReadStatus status =
+      TFarmWire::readFrame(sock, TFarmWire::cMaxRequestSize, request);
+  if (status == TFarmWire::ReadStatus::Closed ||
+      status == TFarmWire::ReadStatus::Failed)
+    return false;
+  if (status != TFarmWire::ReadStatus::Ok) {
+    refuse(sock, TFarmWire::describe(status));
+    return false;
+  }
+
+  const int headLength = TFarmAuth::cNonceLength + TFarmAuth::cProofLength;
+  if (request.size() < headLength) {
+    refuse(sock, "the request is too short to carry a proof");
+    return false;
+  }
+
+  session.clientNonce        = request.left(TFarmAuth::cNonceLength);
+  const QByteArray given     = request.mid(TFarmAuth::cNonceLength,
+                                           TFarmAuth::cProofLength);
+  const QByteArray body      = request.mid(headLength);
+  const QByteArray expected  = TFarmAuth::proof(
+      m_secret, TFarmAuth::Role::Request, session.serverNonce,
+      session.clientNonce, body);
+  if (!TFarmAuth::isNonce(session.clientNonce) ||
+      !TFarmAuth::sameProof(given, expected)) {
+    refuse(sock, "the request does not carry a valid proof of the farm secret");
+    return false;
+  }
+
+  data = QString::fromUtf8(body);
+  return true;
+}
+
+//---------------------------------------------------------------------
+
+void TTcpIpServerImp::serve(int sock) {
+  TFarmWire::prepareSocket(sock);
+  TFarmWire::setTimeouts(sock, TFarmWire::cHandshakeTimeoutMs,
+                         TFarmWire::cHandshakeTimeoutMs);
+
+  Session session;
+  QString data;
+  if (acceptRequest(sock, session, data)) {
+    {
+      QMutexLocker locker(&m_sessionMutex);
+      m_sessions.insert(sock, session);
+    }
+
+    try {
+      if (data == QString("shutdown")) {
+        sendReply(sock, QString());
+        requestShutdown();
+      } else
+        onReceive(sock, data);
+    } catch (...) {
+      // the connection is closed without a reply
+    }
+
+    QMutexLocker locker(&m_sessionMutex);
+    m_sessions.remove(sock);
+  }
+
+  TFarmWire::closeSocket(sock);
+}
+
+//---------------------------------------------------------------------
+
+bool TTcpIpServerImp::admit() {
+  int served = m_connections.load();
+  while (served < TFarmWire::cMaxConnections)
+    if (m_connections.compare_exchange_weak(served, served + 1)) return true;
+  return false;
+}
+
+//---------------------------------------------------------------------
+
+void TTcpIpServerImp::requestShutdown() {
+  m_shutdownRequested = true;
+  wakeAcceptLoop();
+}
+
+//---------------------------------------------------------------------
+
+// The accept loop only looks at the shutdown flag when a connection arrives
+void TTcpIpServerImp::wakeAcceptLoop() {
+  const int sock = socket(AF_INET, SOCK_STREAM, 0);
+  if (sock < 0) return;
+
+  sockaddr_in address;
+  memset(&address, 0, sizeof(address));
+  address.sin_family      = AF_INET;
+  address.sin_port        = htons(static_cast<unsigned short>(m_port));
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  ::connect(sock, reinterpret_cast<sockaddr *>(&address), sizeof(address));
+  TFarmWire::closeSocket(sock);
 }
 
 //---------------------------------------------------------------------
@@ -244,13 +265,9 @@ TTcpIpServer::TTcpIpServer(int port) : m_imp(new TTcpIpServerImp(port)) {
 //---------------------------------------------------------------------
 
 TTcpIpServer::~TTcpIpServer() {
-  if (m_imp->m_s != -1)
+  if (m_imp->m_s != -1) TFarmWire::closeSocket(m_imp->m_s);
 #ifdef _WIN32
-    closesocket(m_imp->m_s);
   WSACleanup();
-#else
-    std::cout << "closing socket" << std::endl;
-  close(m_imp->m_s);
 #endif
 }
 
@@ -260,130 +277,96 @@ int TTcpIpServer::getPort() const { return m_imp->m_port; }
 
 //---------------------------------------------------------------------
 
-static void shutdown_cb(int) { shutdownRequested = 1; }
+void TTcpIpServer::setSecret(const QByteArray &secret) {
+  m_imp->m_configuredSecret = secret;
+}
 
 //---------------------------------------------------------------------
 
+#ifndef _WIN32
+static void shutdown_cb(int) { signalShutdownRequested = 1; }
+#endif
+
+//---------------------------------------------------------------------
+
+// Serves the connection that holds one place of the server's connections,
+// taken by the accept loop, and gives it back when the connection is done
 class DataReader final : public TThread::Runnable {
 public:
   DataReader(int clientSocket, std::shared_ptr<TTcpIpServerImp> serverImp)
       : m_clientSocket(clientSocket), m_serverImp(std::move(serverImp)) {}
 
-  void run() override;
-
-  int m_clientSocket;
-  std::shared_ptr<TTcpIpServerImp> m_serverImp;
-};
-
-void DataReader::run() {
-  QString data;
-  int ret = m_serverImp->readData(m_clientSocket, data);
-  if (ret != -1) {
-    if (data == QString("shutdown"))
-      shutdownRequested = 1;
-    else
-      m_serverImp->onReceive(m_clientSocket, data);
-#ifdef _WIN32
-    closesocket(m_clientSocket);
-#else
-    close(m_clientSocket);
-#endif
+  void run() override {
+    struct Place {
+      TTcpIpServerImp &server;
+      ~Place() { server.leave(); }
+    } place{*m_serverImp};
+    m_serverImp->serve(m_clientSocket);
   }
-}
-
-//---------------------------------------------------------------------
-
-class DataReceiver final : public TThread::Runnable {
-public:
-  DataReceiver(int clientSocket, const QString &data,
-               std::shared_ptr<TTcpIpServerImp> serverImp)
-      : m_clientSocket(clientSocket)
-      , m_data(data)
-      , m_serverImp(std::move(serverImp)) {}
-
-  void run() override;
 
   int m_clientSocket;
-  QString m_data;
   std::shared_ptr<TTcpIpServerImp> m_serverImp;
 };
-
-//---------------------------------------------------------------------
-
-void DataReceiver::run() {
-  m_serverImp->onReceive(m_clientSocket, m_data);
-#ifdef _WIN32
-  closesocket(m_clientSocket);
-#else
-  close(m_clientSocket);
-#endif
-}
 
 //---------------------------------------------------------------------
 
 void TTcpIpServer::run() {
+  m_imp->m_secret = m_imp->m_configuredSecret.isEmpty()
+                        ? TFarmAuth::processSecret()
+                        : m_imp->m_configuredSecret;
+  if (!TFarmAuth::checkSecret(m_imp->m_secret).isEmpty()) {
+    m_exitCode = cNoSecretExitCode;
+    return;
+  }
+
   try {
+    int err = establish(m_imp->m_port, m_imp->m_s);
+    if (err || m_imp->m_s == -1) {
+      m_exitCode = err;
+      return;
+    }
+
+#ifndef _WIN32
+    //      signal(SIGCHLD, fireman);           /* this eliminates zombies */
+
+    struct sigaction sact;
+    sact.sa_handler = shutdown_cb;
+    sigemptyset(&sact.sa_mask);
+    sact.sa_flags = 0;
+    sigaction(SIGUSR1, &sact, 0);
+#endif
+
+    while (!m_imp->shutdownRequested()) /* loop for connections */
+    {
+      const int t = get_connection(m_imp->m_s); /* get a connection */
+      if (t < 0) {
 #ifdef _WIN32
-    int err = establish(m_imp->m_port, m_imp->m_s);
-    if (!err && m_imp->m_s != -1) {
-      int t;  // client socket
-      while (!shutdownRequested) /* loop for connections */
-      {
-        if ((t = get_connection(m_imp->m_s)) < 0) /* get a connection */
-        {
-          m_exitCode = WSAGetLastError();
-          // GESTIRE LA CONDIZIONE DI ERRORE
-          return;
-        }
-        QString data;
-        int ret = m_imp->readData(t, data);
-        if (ret != -1 && data != "") {
-          if (data == QString("shutdown")) {
-            // DebugBreak();
-            shutdownRequested = 1;
-          } else {
-            // creo un nuovo thread per la gestione dei dati ricevuti
-            TThread::Executor executor;
-            executor.addTask(new DataReceiver(t, data, m_imp));
-          }
-        } else {
-          ::shutdown(t, 1);
-        }
+        m_exitCode = lastSocketError();
+        return;
+#else
+        if (errno == EINTR) /* EINTR might happen on accept(), */
+          continue;         /* try again */
+        perror("accept");   /* bad */
+        m_exitCode = errno;
+        return;
+#endif
       }
-    } else {
-      m_exitCode = err;
-      return;
-    }
-#else  // !_WIN32
-    int err = establish(m_imp->m_port, m_imp->m_s);
-    if (!err && m_imp->m_s != -1) {
-      //      signal(SIGCHLD, fireman);           /* this eliminates zombies */
 
-      struct sigaction sact;
-      sact.sa_handler = shutdown_cb;
-      sigemptyset(&sact.sa_mask);
-      sact.sa_flags = 0;
-      sigaction(SIGUSR1, &sact, 0);
-
-      int t;
-      while (!shutdownRequested) /* loop for connections */
-      {
-        if ((t = get_connection(m_imp->m_s)) < 0) /* get a connection */
-        {
-          if (errno == EINTR) /* EINTR might happen on accept(), */
-            continue;         /* try again */
-          perror("accept");   /* bad */
-          m_exitCode = errno;
-          return;
-        }
-        TThread::Executor executor;
-        executor.addTask(new DataReader(t, m_imp));
+      if (m_imp->shutdownRequested()) {
+        TFarmWire::closeSocket(t);
+        break;
       }
-    } else {
-      m_exitCode = err;
-      return;
+
+      if (!m_imp->admit()) {
+        m_imp->refuse(t,
+                      "the server is serving the most connections it allows");
+        TFarmWire::closeSocket(t);
+        continue;
+      }
+
+      TThread::Executor executor;
+      executor.addTask(new DataReader(t, m_imp));
     }
-#endif  // _WIN32
   } catch (...) {
     m_exitCode = 2000;
     return;
@@ -398,71 +381,37 @@ int TTcpIpServer::getExitCode() const { return m_exitCode; }
 //---------------------------------------------------------------------
 
 void TTcpIpServer::sendReply(int socket, const QString &reply) {
-  std::string replyUtf8 = reply.toStdString();
-
-  QString header("#$#THS01.00");
-  header += QString::number((int)replyUtf8.size());
-  header += QString("#$#THE");
-
-  std::string packet = header.toStdString() + replyUtf8;
-  //  string packet = reply;;
-
-  int nLeft = packet.size();
-  int idx   = 0;
-  while (nLeft > 0) {
-#ifdef _WIN32
-    int ret = send(socket, packet.c_str() + idx, nLeft, 0);
-#else
-    int ret = write(socket, packet.c_str() + idx, nLeft);
-#endif
-    if (ret == SOCKET_ERROR) {
-      // Error
-    }
-    nLeft -= ret;
-    idx += ret;
-  }
-
-  ::shutdown(socket, 1);
+  m_imp->sendReply(socket, reply);
 }
 
 //---------------------------------------------------------------------
 //---------------------------------------------------------------------
 
 int establish(unsigned short portnum, int &sock) {
-  char myname[MAXHOSTNAME + 1];
   struct sockaddr_in sa;
-  struct hostent *hp;
-
   memset(&sa, 0, sizeof(struct sockaddr_in)); /* clear our address */
-  gethostname(myname, MAXHOSTNAME);           /* who are we? */
-  hp = gethostbyname(myname);                 /* get our address info */
-  if (hp == NULL)                             /* we don't exist !? */
-    return (-1);
+  sa.sin_family      = AF_INET;
+  sa.sin_port        = htons(portnum); /* this is our port number */
+  sa.sin_addr.s_addr = htonl(INADDR_ANY);
 
-  sa.sin_family = hp->h_addrtype; /* this is our host address */
-  sa.sin_port   = htons(portnum); /* this is our port number */
   if ((sock = socket(AF_INET, SOCK_STREAM, 0)) < 0) /* create socket */
-  {
-#ifdef _WIN32
-    int err = WSAGetLastError();
-    return err;
-#else
-    return errno;
+    return lastSocketError();
+
+#ifndef _WIN32
+  // A restarted server may bind while its old connections are closing
+  int on = 1;
+  setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
 #endif
+
+  if (::bind(sock, (struct sockaddr *)&sa, sizeof(struct sockaddr_in)) < 0 ||
+      listen(sock, 16) < 0) { /* max # of queued connects */
+    const int err = lastSocketError();
+    TFarmWire::closeSocket(sock);
+    sock = -1;
+    return err;
   }
 
-  if (::bind(sock, (struct sockaddr *)&sa, sizeof(struct sockaddr_in)) < 0) {
-#ifdef _WIN32
-    int err = WSAGetLastError();
-    closesocket(sock);
-    return err;
-#else
-    close(sock);
-    return errno;
-#endif
-  }
-
-  return listen(sock, 3); /* max # of queued connects */
+  return 0;
 }
 
 //-----------------------------------------------------------------------

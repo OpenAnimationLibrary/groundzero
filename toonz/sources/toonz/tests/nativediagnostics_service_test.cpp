@@ -40,6 +40,7 @@ QByteArray read(const QString &path) {
   return file.readAll();
 }
 void run() {
+  qputenv("USER", "gzq-login-sentinel");
   QTemporaryDir temporary;
   require(temporary.isValid(), "temporary preferences available");
   const QString settings = temporary.path() + "/preferences.ini";
@@ -68,6 +69,11 @@ void run() {
     TMessageViewer messages(nullptr), another(nullptr);
     messages.show(); another.show();
     QCoreApplication::processEvents();
+    const quint64 beforeSecret = service.status().written;
+    qWarning("secret-check token=abc123secretvalue mail gzq.sentinel@example.org %s",
+             "/Users/gzq-sentinel-home/x.tnz");
+    qWarning("login-check GZQ-Login-Sentinel signed in, [gzq-login-sentinel] label");
+    wait([&] { return service.status().written >= beforeSecret + 2; });
     const quint64 before = service.status().written;
     require(TMsgCore::instance()->send(DVGui::INFORMATION, "application-once"),
             "normal native message transport remains active");
@@ -92,6 +98,15 @@ void run() {
       require(text.count(QByteArray("] ") + marker + '\n') == 1,
               "each origin writes once independent of viewer count");
     }
+    for (const char *sentinel : {"abc123secretvalue", "gzq.sentinel", "gzq-sentinel-home"})
+      require(!savedText.contains(sentinel),
+              "a secret or private place in a Qt message reached the saved log");
+    require(savedText.contains("secret-check token=[secret] mail [email] [home]/x.tnz"),
+            "a Qt message is saved with its secrets replaced by their kind");
+    require(!savedText.contains("GZQ-Login-Sentinel"),
+            "the login name reached the saved log as a word outside any path");
+    require(savedText.contains("login-check [user] signed in, [gzq-login-sentinel] label"),
+            "the login name is replaced as a word and a bracketed label is left alone");
     const int afterDisable = handled;
     qWarning("off-warning");
     require(handled == afterDisable + 1, "disable restores the previous handler");

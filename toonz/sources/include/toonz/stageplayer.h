@@ -40,6 +40,24 @@ namespace Stage {
 DVVAR extern const double inch;
 
 //*****************************************************************************************
+//    Stage::OnionSkinExtent  declaration
+//*****************************************************************************************
+
+//! What the visit of a frame found of its onion skins: how far they reach, which
+//! of them are the nearest, and whether they are Shift and Trace ghosts. The
+//! visitor of the visit keeps it (see Stage::Visitor::m_onionSkin), so that
+//! visits on other threads, such as the ones of the icon worker, do not change
+//! it.
+struct OnionSkinExtent {
+  double m_frontSize       = 0;  //!< Distance of the farthest front onion skin
+  double m_backSize        = 0;  //!< Distance of the farthest back onion skin
+  double m_firstFront      = 0;  //!< Distance of the nearest front onion skin
+  double m_firstBack       = 0;  //!< Distance of the nearest back onion skin
+  double m_lastBackVisible = 0;  //!< Distance of the farthest visible back one
+  bool m_shiftAndTrace     = false;  //!< Whether Shift and Trace is enabled
+};
+
+//*****************************************************************************************
 //    Stag::Player  declaration
 //*****************************************************************************************
 
@@ -107,14 +125,6 @@ public:
 
   UCHAR m_opacity;   //!< Opacity the image should be rendered with.
   int m_bingoOrder;  //!< Probably obsolete. Ignore it.
-
-  static double m_onionSkinFrontSize;
-  static double m_onionSkinBackSize;
-  static double m_firstFrontOnionSkin;
-  static double m_firstBackOnionSkin;
-  static double m_lastBackVisibleSkin;
-
-  static bool m_isShiftAndTraceEnabled;
 
   TPixel32 m_filterColor;
 

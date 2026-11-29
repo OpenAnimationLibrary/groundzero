@@ -2202,9 +2202,6 @@ void SceneViewer::drawScene() {
   bool editInPlace       = editInPlaceToggle.getStatus() &&
                      !app->getCurrentFrame()->isEditingLevel();
 
-  bool fillFullColorRaster = TXshSimpleLevel::m_fillFullColorRaster;
-  TXshSimpleLevel::m_fillFullColorRaster = false;
-
   // Guided Drawing Check
   int useGuidedDrawing  = Preferences::instance()->getGuidedDrawingType();
   TTool *tool           = app->getCurrentTool()->getTool();
@@ -2399,8 +2396,6 @@ void SceneViewer::drawScene() {
       }
     }
     painter.flushRasterImages();
-
-    TXshSimpleLevel::m_fillFullColorRaster = fillFullColorRaster;
 
     assert(glGetError() == 0);
     if (m_viewMode != LEVEL_VIEWMODE) {

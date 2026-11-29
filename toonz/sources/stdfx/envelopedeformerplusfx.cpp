@@ -34,8 +34,8 @@
 // are mapped onto each other, and an affine change of the points is still
 // reproduced exactly.
 //
-// The warp is made on the rendered Source raster, so vector art is resampled
-// rather than deformed as strokes. To deform the strokes of a vector level
+// Unless Deform Strokes is on, the warp is made on the rendered Source raster,
+// so vector art is resampled rather than deformed as strokes. To deform the strokes of a vector level
 // instead, use Level > Adjust > Bake Envelope into Vector Level, which applies
 // the warp of the current frame to the control points of the strokes.
 //

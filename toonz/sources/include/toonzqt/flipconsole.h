@@ -259,6 +259,7 @@ public:
                                                // instead of emitting drawFrame
                                                // signal
               bool enableBlanks = false);
+  ~FlipConsole();
   void enableBlanks(bool state);
 
   void setFrameRange(

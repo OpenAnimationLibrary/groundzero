@@ -48,6 +48,14 @@ class TGuideline;
 
 typedef TSmartPointerT<TGuideline> TGuidelineP;
 typedef std::vector<TGuidelineP> TGuidelineList;
+
+//! A drawing of assistants or replicators (a TMetaImage) and where it lies
+//! in the coordinates of the tracks of a tool.
+struct TAssistantSource {
+  TImageP image;
+  TAffine imageToTrack;
+};
+typedef std::vector<TAssistantSource> TAssistantSourceList;
 typedef std::map<TStringId, TAssistantPoint> TAssistantPointMap;
 typedef std::vector<const TAssistantPoint*> TAssistantPointOrder;
 
@@ -404,6 +412,15 @@ public:
     bool markEnabled,
     bool drawGuidelines,
     TImage *skipImage );
+
+  //! The same search in drawings given by the caller, in place of the
+  //! visible columns of the scene a tool works in. Draws nothing.
+  static bool scanAssistants(
+    const TAssistantSourceList &sources,
+    const TPointD *positions,
+    int positionsCount,
+    TGuidelineList *outGuidelines,
+    bool enabledOnly );
 };
 
 

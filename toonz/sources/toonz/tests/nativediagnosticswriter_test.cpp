@@ -4,6 +4,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
 #include <QTemporaryDir>
 #include <iostream>
 #include <stdexcept>
@@ -31,7 +35,68 @@ Record message(const QString &text, Severity severity = Severity::Info) {
   result.severity = severity;
   return result;
 }
-void run() {
+void requireCase(bool condition, const QString &name, const char *message) {
+  if (!condition) throw std::runtime_error((name + ": " + message).toStdString());
+}
+
+// The sentinels both redactors are held to. The adapter's redact.test.ts reads
+// the same file, so the editor's rules and the adapter's cannot drift apart
+// unnoticed: a rule one of them loses fails its own suite.
+void sharedSentinelsHold(const QString &fixture) {
+  QFile file(fixture);
+  require(file.open(QIODevice::ReadOnly), "open the shared redaction sentinels");
+  QJsonParseError parse;
+  const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parse);
+  require(parse.error == QJsonParseError::NoError && document.isObject(),
+          "the shared redaction sentinels are JSON");
+  const QJsonObject root = document.object();
+  const QJsonArray rules = root.value("rules").toArray();
+  QSet<QString> listed, covered;
+  for (const QJsonValue &rule : rules) listed.insert(rule.toString());
+  require(rules.size() >= 12 && listed.size() == rules.size(),
+          "the shared sentinels list their rules once each");
+  for (const QJsonValue &value : root.value("cases").toArray()) {
+    const QJsonObject planted = value.toObject();
+    const QString name = planted.value("name").toString();
+    const QString text = redactSecrets(planted.value("input").toString());
+    requireCase(listed.contains(planted.value("rule").toString()), name,
+                "names a rule the fixture does not list");
+    covered.insert(planted.value("rule").toString());
+    for (const QJsonValue &gone : planted.value("absent").toArray())
+      requireCase(!text.contains(gone.toString()), name,
+                  "a shared sentinel reached the output");
+    for (const QJsonValue &kept : planted.value("present").toArray())
+      requireCase(text.contains(kept.toString()), name,
+                  "text that must remain is gone");
+  }
+  require(covered == listed, "a rule of the shared sentinels has no case");
+  const QJsonArray plain = root.value("unchanged").toArray();
+  require(!plain.isEmpty(), "the shared sentinels hold texts that are no secret");
+  for (const QJsonValue &value : plain)
+    requireCase(redactSecrets(value.toString()) == value.toString(), value.toString(),
+                "text that is no secret was changed");
+}
+
+// A 64-digit hexadecimal run is kept when its writer named it a digest, sha256 or checksum and
+// hidden otherwise, as in the adapter's redact.test.ts.
+void digestsNamedAsDigestsStay() {
+  const QString run = QString(32, 'a') + QString(32, 'b');
+  for (const QString &kept : {QString("{\"plan_digest\":\"%1\"}").arg(run),
+                              QString("manifest_sha256=%1").arg(run),
+                              QString("checksum: %1").arg(run)})
+    requireCase(redactSecrets(kept) == kept, kept, "a named digest was changed");
+  requireCase(redactSecrets(QString("digest %1").arg(run)) == "digest [secret]", "digest word",
+              "a run after the word digest without a separator was kept");
+  requireCase(redactSecrets(QString("nonce: %1").arg(run)) == "nonce: [secret]", "nonce",
+              "a run after another name was kept");
+  const QString both = QString("digest: %1 and token %1").arg(run);
+  requireCase(redactSecrets(both) == QString("digest: %1 and token [secret]").arg(run), "both",
+              "only the named digest stays");
+}
+
+void run(const QString &sentinelsFile) {
+  sharedSentinelsHold(sentinelsFile);
+  digestsNamedAsDigestsStay();
   QTemporaryDir temporary;
   require(temporary.isValid(), "temporary directory available");
   const QString directory = temporary.path() + QString::fromUtf8("/diagnostics-\xe7\xbb\x98\xe5\x9b\xbe");
@@ -155,6 +220,42 @@ void run() {
   require(failing.status().state == State::Ready, "sink can reopen after runtime failure");
   failing.shutdown();
 
+  // Secrets and private places never reach the file, whatever was logged.
+  {
+    const QString redactingDirectory = temporary.path() + "/redaction";
+    Writer redacting;
+    redacting.enable(redactingDirectory); idle(redacting);
+    const QStringList planted = {
+        "GROUNDZERO_TOKEN=abc123secretvalue",
+        "live token " + QString("ab12cd34").repeated(8),
+        "farm secret: gzq-farm-secret-sentinel-4f9c2e71",
+        "key sk-ant-api03-GZQsentinelKEY0123456789abcd",
+        "aws AKIAIOSFODNN7EXAMPLE",
+        "mail gzq.sentinel@example.org",
+        "Authorization: Bearer abcdefghijklmnop",
+        "see https://ann:hunter2@example.org/x",
+        "{\"api_key\":\"abc123XYZ\"}",
+        "opened /Users/gzq-sentinel-home/a.tnz and C:\\Users\\Bob Smith\\a.tnz",
+        "blob " + QString("aB3").repeated(12),
+    };
+    for (const QString &line : planted) redacting.append(message(line));
+    redacting.append(message("an ordinary line about frame 12 of shot 3"));
+    idle(redacting);
+    const QByteArray saved = read(redactingDirectory + "/diagnostics.log");
+    for (const char *sentinel :
+         {"abc123secretvalue", "ab12cd34ab12cd34", "gzq-farm-secret-sentinel", "GZQsentinelKEY",
+          "AKIAIOSFODNN7EXAMPLE", "gzq.sentinel", "abcdefghijklmnop", "hunter2", "abc123XYZ",
+          "gzq-sentinel-home", "Bob Smith", "aB3aB3aB3"})
+      require(!saved.contains(sentinel), "a planted secret or private place reached the log");
+    require(saved.contains("an ordinary line about frame 12 of shot 3"),
+            "text that is no secret is kept");
+    require(saved.contains("[secret]") && saved.contains("[email]") && saved.contains("[home]"),
+            "redacted values are replaced by their kind");
+    require(redacting.status().written == quint64(planted.size() + 1),
+            "redaction keeps every record");
+    redacting.shutdown();
+  }
+
   Writer flooded(limits);
   flooded.enable(temporary.path() + "/flood"); idle(flooded);
   std::vector<std::thread> threads;
@@ -186,6 +287,9 @@ void run() {
 }  // namespace
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
-  try { run(); std::cout << "native diagnostic writer passed\n"; return 0; }
+  try {
+    require(app.arguments().size() > 1, "pass the shared redaction sentinels file");
+    run(app.arguments().at(1));
+    std::cout << "native diagnostic writer passed\n"; return 0; }
   catch (const std::exception &error) { std::cerr << error.what() << '\n'; return 1; }
 }

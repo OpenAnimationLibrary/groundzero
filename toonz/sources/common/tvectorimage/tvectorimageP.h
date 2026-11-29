@@ -63,12 +63,19 @@ class VIStroke {
 public:
   TStroke *m_s;
   bool m_isPoint;
+  // Lies exactly on another stroke of its group, so it stays out of the
+  // regions' intersection graph (see Imp::markDuplicateStrokes).
+  bool m_isDuplicate;
   bool m_isNewForFill;
   std::list<TEdge *> m_edgeList;
   TGroupId m_groupId;
 
   VIStroke(TStroke *s, const TGroupId &StrokeId)
-      : m_s(s), m_isPoint(false), m_isNewForFill(true), m_groupId(StrokeId){};
+      : m_s(s)
+      , m_isPoint(false)
+      , m_isDuplicate(false)
+      , m_isNewForFill(true)
+      , m_groupId(StrokeId){};
 
   VIStroke(const VIStroke &s, bool sameId = true);
 
@@ -150,6 +157,9 @@ public:
   int fill(const TPointD &p, int styleId);
   bool selectFill(const TRectD &selectArea, TStroke *s, int styleId,
                   bool onlyUnfilled, bool fillAreas, bool fillLines);
+  bool regionInCurrentGroup(const TRegion &region) const;
+  bool fillRegionsInLasso(const TRegion &lasso, TRegion *region, int styleId,
+                          bool onlyUnfilled);
 
   void addStrokeRegionRef(UINT strokeIndex, TRegion *region);
 
@@ -195,7 +205,12 @@ public:
   void reindexGroups(Imp &img);
   void addRegion(TRegion *region);
   void regroupGhosts(std::vector<int> &changedStrokes);
+  // Gives the runs of ungrouped strokes the ghost groups the loader would give
+  // them, one to each run, and recomputes what the strokes that changed make
+  void regroupGhostsAndNotify();
   bool inCurrentGroup(int strokeIndex) const;
+  int lastIndexInEnteredGroup() const;
+  int enteredGroupInsertIndex(int lastIndex, int atIndex) const;
   bool canMoveStrokes(int strokeIndex, int count, int moveBefore) const;
 #ifdef _DEBUG
   void checkIntersections();
@@ -214,6 +229,7 @@ private:
   void findRegions(const TRectD &rect);
   int computeIntersections();
   void findIntersections();
+  void markDuplicateStrokes();
 
   int computeEndpointsIntersections();
   // Imp(const TVectorImage::Imp &);

@@ -1,5 +1,6 @@
 
 #include <iostream>
+#include <memory>
 
 #include <tsystem.h>
 #include <tconvert.h>
@@ -68,15 +69,35 @@ namespace {
       }
     }
 
-    ~TLevelWriterTzm() {
+    // Writes the level once; a failure is reported to the caller as a
+    // TImageException and leaves nothing for the destructor to write.
+    void finalize() override {
+      if (!m_stream) return;
+      std::unique_ptr<Tofstream> stream(m_stream);
+      m_stream = nullptr;
       try {
         m_data["creator"].setString( m_creator.toStdString() );
-        m_data.toStream(*m_stream, true);
-        delete m_stream;
+        m_data.toStream(*stream, true);
+        stream->flush();
+        if (!*stream) throw TException("write to stream failed");
+        stream->close();
+        if (stream->fail()) throw TException("closing the stream failed");
       } catch (const std::exception &e) {
         throw TImageException(m_path, e.what());
       } catch (const TException &e) {
         throw TImageException(m_path, to_string(e.getMessage()));
+      }
+    }
+
+    // A writer destroyed without finalize() still writes, as callers that
+    // never call it expect; a failure there is reported on stderr, since a
+    // destructor must not throw.
+    ~TLevelWriterTzm() {
+      try {
+        finalize();
+      } catch (const TException &e) {
+        std::cerr << to_string(m_path.getWideString()) << ": "
+                  << to_string(e.getMessage()) << std::endl;
       }
     }
   };

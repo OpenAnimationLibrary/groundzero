@@ -38,6 +38,7 @@
 
 #include "tfont.h"
 #include "typetooltext.h"
+#include "typetoolvector.h"
 #include "toonzqt/qtcompat.h"
 
 // For Qt translation support
@@ -71,6 +72,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <set>
 #include <utility>
 
 //#include "tw/message.h"
@@ -112,80 +114,6 @@ void paintChar(const TVectorImageP &image, int styleId) {
 
   UINT regNum = image->getRegionCount();
   for (j = 0; j < regNum; j++) paintRegion(image->getRegion(j), styleId, true);
-}
-
-void paintOutlineRegion(TRegion *region, const QList<QPainterPath> &paths,
-                        int styleId) {
-  TPointD point;
-  bool filled = false;
-  if (region->getInternalPoint(point)) {
-    for (const QPainterPath &path : paths) {
-      if (path.contains(QPointF(point.x, point.y))) {
-        filled = true;
-        break;
-      }
-    }
-  }
-  region->setStyle(filled ? styleId : 0);
-  for (UINT i = 0; i < region->getSubregionCount(); ++i)
-    paintOutlineRegion(region->getSubregion(i), paths, styleId);
-}
-
-TVectorImageP vectorizeOutlineLayout(const OutlineLayout &layout, double scale,
-                                     int styleId) {
-  TVectorImageP image = new TVectorImage;
-  QList<QPainterPath> paths;
-  const QTransform transform(scale, 0, 0, -scale, 0, 0);
-  for (const QPainterPath &outline : layout.paths) {
-    const QPainterPath path = transform.map(outline);
-    paths.append(path);
-    std::vector<TThickPoint> points;
-    auto finishContour = [&]() {
-      if (points.size() >= 3) {
-        if (points.back() != points.front()) {
-          points.push_back((points.back() + points.front()) * 0.5);
-          points.push_back(points.front());
-        }
-        TStroke *stroke = new TStroke(points);
-        stroke->setSelfLoop(true);
-        stroke->setStyle(styleId);
-        image->addStroke(stroke);
-      }
-      points.clear();
-    };
-    for (int i = 0; i < path.elementCount(); ++i) {
-      const QPainterPath::Element element = path.elementAt(i);
-      const TThickPoint point(element.x, element.y, 0);
-      if (element.type == QPainterPath::MoveToElement) {
-        finishContour();
-        points.push_back(point);
-      } else if (element.type == QPainterPath::LineToElement &&
-                 !points.empty()) {
-        points.push_back((points.back() + point) * 0.5);
-        points.push_back(point);
-      } else if (element.type == QPainterPath::CurveToElement &&
-                 !points.empty() && i + 2 < path.elementCount()) {
-        const QPainterPath::Element control = path.elementAt(++i);
-        const QPainterPath::Element end     = path.elementAt(++i);
-        std::vector<TThickQuadratic *> quadratics;
-        computeQuadraticsFromCubic(
-            points.back(), point, TThickPoint(control.x, control.y, 0),
-            TThickPoint(end.x, end.y, 0), 0.09, quadratics);
-        for (TThickQuadratic *quadratic : quadratics) {
-          points.push_back(quadratic->getP1());
-          points.push_back(quadratic->getP2());
-          delete quadratic;
-        }
-      }
-    }
-    finishContour();
-  }
-  if (image->getStrokeCount() > 1) image->group(0, image->getStrokeCount());
-  image->enableRegionComputing(true, true);
-  image->findRegions();
-  for (UINT i = 0; i < image->getRegionCount(); ++i)
-    paintOutlineRegion(image->getRegion(i), paths, styleId);
-  return image;
 }
 
 //---------------------------------------------------------
@@ -386,10 +314,11 @@ const double cBorderSize = 15;
 //---------------------------------------------------------
 
 class UndoTypeTool final : public ToolUtils::TToolUndo {
-  std::vector<TStroke *> m_strokes;
   std::vector<TFilledRegionInf> *m_fillInformationBefore,
       *m_fillInformationAfter;
-  TVectorImageP m_image;
+  // The strokes the text added, with their groups, and where they went
+  TVectorImageP m_strokes;
+  std::vector<int> m_indices;
 
 public:
   UndoTypeTool(std::vector<TFilledRegionInf> *fillInformationBefore,
@@ -403,13 +332,12 @@ public:
   ~UndoTypeTool() {
     delete m_fillInformationBefore;
     delete m_fillInformationAfter;
-    clearPointerContainer(m_strokes);
   }
 
-  void addStroke(TStroke *stroke) {
-    TStroke *s = new TStroke(*stroke);
-    s->setId(stroke->getId());
-    m_strokes.push_back(s);
+  // indices are the strokes of image the text added, in increasing order
+  void setStrokes(const TVectorImageP& image, const std::vector<int>& indices) {
+    m_strokes = image->splitImage(indices, false);
+    m_indices = indices;
   }
 
   void undo() const override {
@@ -420,8 +348,8 @@ public:
     if (!image) return;
     QMutexLocker lock(image->getMutex());
     UINT i;
-    for (i = 0; i < m_strokes.size(); i++) {
-      VIStroke *stroke = image->getStrokeById(m_strokes[i]->getId());
+    for (i = 0; m_strokes && i < m_strokes->getStrokeCount(); i++) {
+      VIStroke* stroke = image->getStrokeById(m_strokes->getStroke(i)->getId());
       if (!stroke) return;
       image->deleteStroke(stroke);
     }
@@ -450,11 +378,7 @@ public:
 
     QMutexLocker lock(image->getMutex());
     UINT i;
-    for (i = 0; i < m_strokes.size(); i++) {
-      TStroke *stroke = new TStroke(*m_strokes[i]);
-      stroke->setId(m_strokes[i]->getId());
-      image->addStroke(stroke);
-    }
+    if (m_strokes) image->insertImage(m_strokes, m_indices);
 
     if (image->isComputedRegionAlmostOnce()) image->findRegions();
 
@@ -476,9 +400,9 @@ public:
       return sizeof(*this) +
              m_fillInformationBefore->capacity() * sizeof(TFilledRegionInf) +
              m_fillInformationAfter->capacity() * sizeof(TFilledRegionInf) +
-             +m_strokes.capacity() * sizeof(TStroke) + 500;
+             +m_indices.capacity() * sizeof(TStroke) + 500;
     else
-      return sizeof(*this) + m_strokes.capacity() * sizeof(TStroke) + 500;
+      return sizeof(*this) + m_indices.capacity() * sizeof(TStroke) + 500;
   }
 
   QString getToolName() override { return QString("Type Tool"); }
@@ -2153,7 +2077,11 @@ glPushMatrix();
 
 void TypeTool::addTextToVectorImage(const TVectorImageP &currentImage,
                                     std::vector<const TVectorImage *> &images) {
-  UINT oldSize = currentImage->getStrokeCount();
+  // Inside an entered group the text goes after the group's last stroke, not
+  // at the end: the strokes it adds are the ones that were not there before
+  std::set<int> oldIds;
+  for (UINT j = 0; j < currentImage->getStrokeCount(); j++)
+    oldIds.insert(currentImage->getStroke(j)->getId());
 
   std::vector<TFilledRegionInf> *fillInformationBefore =
       new std::vector<TFilledRegionInf>;
@@ -2167,16 +2095,16 @@ void TypeTool::addTextToVectorImage(const TVectorImageP &currentImage,
   ImageUtils::getFillingInformationOverlappingArea(
       currentImage, *fillInformationAfter, m_textBox);
 
-  UINT newSize = currentImage->getStrokeCount();
+  std::vector<int> added;
+  for (UINT j = 0; j < currentImage->getStrokeCount(); j++)
+    if (!oldIds.count(currentImage->getStroke(j)->getId())) added.push_back(j);
 
   TXshSimpleLevel *level =
       TTool::getApplication()->getCurrentLevel()->getSimpleLevel();
   UndoTypeTool *undo =
       new UndoTypeTool(fillInformationBefore, fillInformationAfter, level,
                        getCurrentFid(), m_isFrameCreated, m_isLevelCreated);
-
-  for (UINT j = oldSize; j < newSize; j++)
-    undo->addStroke(currentImage->getStroke(j));
+  undo->setStrokes(currentImage, added);
   TUndoManager::manager()->add(undo);
   if (m_undo) {
     delete m_undo;

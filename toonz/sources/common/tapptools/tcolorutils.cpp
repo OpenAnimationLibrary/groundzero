@@ -945,7 +945,8 @@ void TColorUtils::buildPalette(std::set<TPixel32> &palette,
   int count       = maxColorCount;
   raster->lock();
   for (y = 1; y < ly - 1 && count > 0; y++) {
-    TPixel *pix = raster->pixels(y);
+    // The pixel at x, so that its eight neighbours are inside the raster
+    TPixel *pix = raster->pixels(y) + 1;
     for (x = 1; x < lx - 1 && count > 0; x++, pix++) {
       TPixel color = *pix;
       if (areNear(color, *(pix - 1)) && areNear(color, *(pix + 1)) &&

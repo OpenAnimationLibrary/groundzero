@@ -1,0 +1,663 @@
+#include "automation_resources.h"
+
+#include "automation.h"
+#include "automation_dispatch.h"
+#include "automation_files.h"
+#include "automation_ownership.h"
+#include "automation_resource_store.h"
+
+#include "tfxutil.h"
+#include "tnotanimatableparam.h"
+#include "tparamcontainer.h"
+#include "trasterfx.h"
+#include "trenderer.h"
+#include "toonz/fxdag.h"
+#include "toonz/particlecache.h"
+#include "toonz/tcolumnfxset.h"
+#include "toonz/toonzscene.h"
+#include "toonz/txsheet.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QUuid>
+#include <QtEndian>
+
+#include <cstring>
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+namespace GroundzeroAutomation {
+namespace {
+
+void require(bool value, const char* message) {
+  if (!value) throw std::runtime_error(message);
+}
+
+QString writeFile(const QString& path, const QByteArray& bytes) {
+  QDir().mkpath(QFileInfo(path).path());
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+          "Cannot write a resource fixture");
+  return path;
+}
+
+QByteArray readFile(const QString& path) {
+  QFile file(path);
+  require(file.open(QIODevice::ReadOnly), "Cannot read a resource file");
+  return file.readAll();
+}
+
+// A 3D .cube LUT of two points a side: identity, or a grade that swaps red
+// and blue.
+QByteArray cube(bool swap) {
+  QByteArray text = "LUT_3D_SIZE 2\n";
+  for (int blue = 0; blue < 2; ++blue)
+    for (int green = 0; green < 2; ++green)
+      for (int red = 0; red < 2; ++red)
+        text += QByteArray::number(swap ? blue : red) + ' ' +
+                QByteArray::number(green) + ' ' +
+                QByteArray::number(swap ? red : blue) + '\n';
+  return text;
+}
+
+QByteArray littleInts(std::initializer_list<qint32> values) {
+  QByteArray result;
+  for (qint32 value : values) {
+    const qint32 little = qToLittleEndian(value);
+    result += QByteArray(reinterpret_cast<const char*>(&little), 4);
+  }
+  return result;
+}
+
+QByteArray littleFloat(float value) {
+  qint32 bits = 0;
+  std::memcpy(&bits, &value, 4);
+  return littleInts({bits});
+}
+
+QByteArray attribute(const char* name, const char* type,
+                     const QByteArray& value) {
+  return QByteArray(name) + '\0' + QByteArray(type) + '\0' +
+         littleInts({qint32(value.size())}) + value;
+}
+
+// A flat scanline EXR of FLOAT channels B, G, R, every pixel the same.
+QByteArray flatExr(int width, int height, float red, float green, float blue) {
+  QByteArray channels;
+  for (const char* name : {"B", "G", "R"})
+    channels += QByteArray(name) + '\0' + littleInts({2}) +
+                QByteArray(4, '\0') + littleInts({1, 1});
+  channels += '\0';
+  const QByteArray box = littleInts({0, 0, width - 1, height - 1});
+  const QByteArray header =
+      littleInts({20000630, 2}) + attribute("channels", "chlist", channels) +
+      attribute("compression", "compression", QByteArray(1, '\0')) +
+      attribute("dataWindow", "box2i", box) +
+      attribute("displayWindow", "box2i", box) +
+      attribute("lineOrder", "lineOrder", QByteArray(1, '\0')) +
+      attribute("pixelAspectRatio", "float", littleFloat(1)) +
+      attribute("screenWindowCenter", "v2f", littleFloat(0) + littleFloat(0)) +
+      attribute("screenWindowWidth", "float", littleFloat(1)) +
+      QByteArray(1, '\0');
+  QByteArray line;
+  for (float value : {blue, green, red})
+    for (int x = 0; x < width; ++x) line += littleFloat(value);
+  QByteArray blocks, table;
+  qint64 offset = header.size() + 8 * height;
+  for (int y = 0; y < height; ++y) {
+    const QByteArray block = littleInts({y, qint32(line.size())}) + line;
+    const quint64 little   = qToLittleEndian(quint64(offset));
+    table += QByteArray(reinterpret_cast<const char*>(&little), 8);
+    offset += block.size();
+    blocks += block;
+  }
+  return header + table + blocks;
+}
+
+bool refusedWith(const std::function<void()>& call, const QString& code,
+                 const QString& reason) {
+  try {
+    call();
+  } catch (const Error& error) {
+    return error.code == code &&
+           (reason.isEmpty() || error.details.value("reason") == reason);
+  }
+  return false;
+}
+
+#ifndef _WIN32
+// The strict open: links, aliases and ".." are refused, the entry kind is
+// checked, and a stored spelling opens.
+void checkUnaliasedEntry(const QString& root) {
+  const QString folder = QDir(root).filePath("unaliased/real");
+  const QString file   = writeFile(folder + "/grade.cube", cube(false));
+  const QString link   = QDir(root).filePath("unaliased/link");
+  require(QFile::link(folder, link), "Cannot link a fixture folder");
+  require(QFile::link(file, folder + "/alias.cube"), "Cannot link a fixture");
+  const QStringList roots{root};
+  const auto open = [&roots](const QString& given, const QString& approved,
+                             bool directory) {
+    ::close(openUnaliasedEntry(given, approved, roots, directory, nullptr));
+  };
+  open(file, file, false);
+  open(folder, folder, true);
+  const QString linked = link + "/grade.cube";
+  require(
+      refusedWith([&] { open(linked, linked, false); }, "path_denied", "link"),
+      "A linked folder was walked");
+  const QString alias = folder + "/alias.cube";
+  require(
+      refusedWith([&] { open(alias, alias, false); }, "path_denied", "link"),
+      "A linked file was opened");
+  require(
+      refusedWith([&] { open(folder + "/../real/grade.cube", file, false); },
+                  "path_denied", "parent_reference"),
+      "A parent reference was accepted");
+  require(refusedWith([&] { open(folder + "//grade.cube", file, false); },
+                      "path_denied", "alias"),
+          "A respelled path was accepted");
+  require(refusedWith([&] { open(folder, folder, false); }, "invalid_asset",
+                      "not_regular"),
+          "A folder opened as a file");
+  require(refusedWith([&] { open(file, file, true); }, "invalid_asset",
+                      "not_directory"),
+          "A file opened as a folder");
+  const QString missing = folder + "/none.cube";
+  require(refusedWith([&] { open(missing, missing, false); }, "not_found",
+                      QString()),
+          "A missing entry was not reported");
+}
+#endif
+
+QByteArray computeTile(const TFxP& fx) {
+  TRenderer renderer(1);
+  const auto id = TRenderer::buildRenderId();
+  renderer.install(id);
+  renderer.declareRenderStart(id);
+  renderer.declareFrameStart(0);
+  TRenderSettings settings;
+  settings.m_bpp = 64;
+  TTile tile;
+  TRasterFxP(fx)->allocateAndCompute(tile, TPointD(-2, -2), TDimension(4, 4),
+                                     TRaster64P(1, 1), 0, settings);
+  const TRasterP raster = tile.getRaster();
+  require(raster && raster->getLx() == 4 && raster->getLy() == 4,
+          "A probe render returned no tile");
+  raster->lock();
+  const QByteArray bytes(reinterpret_cast<const char*>(raster->getRawData()),
+                         raster->getRowSize() * raster->getLy());
+  raster->unlock();
+  return bytes;
+}
+
+void setPath(const TFxP& fx, const char* parameter, const QString& path) {
+  auto* param =
+      dynamic_cast<TStringParam*>(fx->getParams()->getParam(parameter));
+  require(param, "An effect lacks its file parameter");
+  param->setValue(path.toStdWString());
+}
+
+QString paramValue(const TFxP& fx, const char* parameter) {
+  return QString::fromStdWString(
+      dynamic_cast<TStringParam*>(fx->getParams()->getParam(parameter))
+          ->getValue());
+}
+
+QByteArray lutRender(const QString& path) {
+  const TFxP card = TFxUtil::makeColorCard(TPixel32(200, 100, 50));
+  const TFxP lut  = TFx::create("STD_lut3DBakeFx");
+  require(lut && lut->connect("Source", card.getPointer()),
+          "Cannot build the LUT probe graph");
+  setPath(lut, "lutFile", path);
+  return computeTile(lut);
+}
+
+QByteArray exrRender(const QString& path) {
+  const TFxP aov = TFx::create("STD_openExrAovFx");
+  require(aov, "Cannot create the EXR AOV effect");
+  setPath(aov, "exrFile", path);
+  return computeTile(aov);
+}
+
+QByteArray particleFrames(const QString& path) {
+  ParticleCache::Sequence sequence;
+  QString error;
+  require(ParticleCache::openSequence(path, sequence, error),
+          "Cannot open the probe particle cache");
+  QByteArray read;
+  for (const auto& frame : sequence.frames) {
+    const auto snapshot =
+        ParticleCache::loadFrame(frame.second, sequence.mapping, error);
+    require(bool(snapshot), "Cannot read a probe particle frame");
+    for (const ParticleCache::Particle& particle : snapshot->particles)
+      read += QByteArray::number(qlonglong(particle.id)) + ':' +
+              QByteArray::number(particle.position[0]) + ',' +
+              QByteArray::number(particle.position[1]) + ';';
+  }
+  return read;
+}
+
+void writeCache(const QString& folder) {
+  QJsonArray frames;
+  for (int frame = 1; frame <= 2; ++frame) {
+    const QString name = QString("frames/%1.pda").arg(frame, 6, 10, QChar('0'));
+    writeFile(QDir(folder).filePath(name),
+              "ATTRIBUTES\nposition id\nTYPES\nV I\nNUMBER_OF_PARTICLES: 2\n"
+              "BEGIN DATA\n" +
+                  QByteArray::number(frame) + " 0 0 7\n" +
+                  QByteArray::number(frame + 1) + " 1 0 9\n");
+    frames.append(QJsonObject{{"frame", frame}, {"file", name}});
+  }
+  const QJsonObject manifest{{"format", "opentoonz-particle-cache"},
+                             {"version", 1},
+                             {"fps", 24},
+                             {"firstFrame", 1},
+                             {"lastFrame", 2},
+                             {"frames", frames}};
+  writeFile(QDir(folder).filePath("cache.otpc"),
+            QJsonDocument(manifest).toJson());
+}
+
+QJsonObject succeeded(const QJsonObject& response) {
+  if (!response.contains("result"))
+    throw std::runtime_error("A resource call failed: " +
+                             QJsonDocument(response).toJson().toStdString());
+  return response.value("result").toObject();
+}
+
+QJsonObject call(Dispatcher& dispatcher, Document* document,
+                 const QString& method, QJsonObject params) {
+  static int sequence = 0;
+  if (document) {
+    params.insert("document_id", document->id);
+    params.insert("expected_revision", document->revisionText());
+  }
+  params.insert("operation_id", "resource-test-" + QString::number(++sequence));
+  return dispatcher.dispatch(
+      {{"id", "resource"}, {"method", method}, {"params", params}});
+}
+
+QJsonObject importResource(Dispatcher& dispatcher, Document& document,
+                           const QString& kind, const QString& path,
+                           const QString& name) {
+  return succeeded(call(dispatcher, &document, "resource.import",
+                        {{"kind", kind}, {"path", path}, {"name", name}}))
+      .value("resource")
+      .toObject();
+}
+
+// Probe P-RS-2: each native effect renders from its store copy (absolute,
+// read-only, content-addressed) what it renders from the original file.
+void storeCopiesRenderAsOriginals(Context& context, Dispatcher& dispatcher,
+                                  Document& document) {
+  const QString root  = QDir(context.workspace()).filePath("rs2");
+  const QString store = QDir(context.workspace()).filePath(ResourceStoreName);
+  const QString lut   = writeFile(root + "/swap.cube", cube(true));
+  const QJsonObject lutRow =
+      importResource(dispatcher, document, "lut", lut, "Swap");
+  const QString lutCopy =
+      store + '/' + lutRow.value("sha256").toString() + ".cube";
+  const QByteArray graded = lutRender(lut);
+  require(graded == lutRender(lutCopy), "P-RS-2: the LUT copy renders apart");
+  require(graded != lutRender(QString()), "P-RS-2: the LUT changed nothing");
+  const QString exr =
+      writeFile(root + "/plate.exr", flatExr(4, 4, 0.25f, 0.5f, 2.0f));
+  const QJsonObject exrRow =
+      importResource(dispatcher, document, "exr_sequence", exr, "Plate");
+  const QString exrCopy =
+      store + '/' + exrRow.value("sha256").toString() + ".exr";
+  const QByteArray plate = exrRender(exr);
+  require(plate.count('\0') < plate.size(), "P-RS-2: the EXR rendered empty");
+  require(plate == exrRender(exrCopy), "P-RS-2: the EXR copy renders apart");
+  const QString cache = root + "/rain";
+  writeCache(cache);
+  const QJsonObject cacheRow =
+      importResource(dispatcher, document, "particle_cache", cache, "Rain");
+  const QString cacheCopy = store + '/' + cacheRow.value("sha256").toString();
+  require(!particleFrames(cache).isEmpty() &&
+              particleFrames(cache) == particleFrames(cacheCopy),
+          "P-RS-2: the particle cache copy reads apart");
+  std::cerr << "automation-resources-test: P-RS-2 LUT, EXR and particle "
+               "cache store copies read as their originals\n";
+}
+
+TFxP addEffect(Document& document, const char* type, const char* parameter,
+               const QString& path) {
+  const TFxP fx = TFx::create(type);
+  require(fx, "Cannot create a resource effect");
+  setPath(fx, parameter, path);
+  document.scene->getXsheet()->getFxDag()->getInternalFxs()->addFx(
+      fx.getPointer());
+  return fx;
+}
+
+void requireInUse(Dispatcher& dispatcher, Document& document,
+                  const QJsonObject& row) {
+  const QJsonObject listed = succeeded(dispatcher.dispatch(
+      {{"id", "resource"},
+       {"method", "resource.list"},
+       {"params", QJsonObject{{"document_id", document.id},
+                              {"resource_id", row.value("resource_id")}}}}));
+  const QJsonArray users   = listed.value("resources")
+                                 .toArray()
+                                 .at(0)
+                                 .toObject()
+                                 .value("users")
+                                 .toArray();
+  require(users.size() == 1 &&
+              users.at(0).toObject().value("parameter") == "lutFile",
+          "resource.list does not name the effect using the resource");
+  const QJsonObject removal = call(dispatcher, &document, "resource.remove",
+                                   {{"resource_id", row.value("resource_id")}});
+  require(removal.value("error").toObject().value("code") == "in_use",
+          "resource.remove removed a resource in use");
+}
+
+// The package path while a scene is written and its rebase at reopen.
+void packagePathsRebase(Context& context, Document& document, const TFxP& fx,
+                        const QString& copy, const QString& entry) {
+  {
+    const AutomationResourcePaths paths(context, *document.scene);
+    require(paramValue(fx, "lutFile") == "$scenefolder/resources/" + entry,
+            "A saved scene does not name the package copy");
+  }
+  require(paramValue(fx, "lutFile") == copy,
+          "The document kept the package path after the save");
+  const QJsonObject manifest{
+      {"resources", automationResourceManifest(document, true)}};
+  setPath(fx, "lutFile", "$scenefolder/resources/" + entry);
+  reopenAutomationResources(context, *document.scene, manifest, QString());
+  require(paramValue(fx, "lutFile") == copy,
+          "A reopen did not rebase the effect onto the store copy");
+  setPath(fx, "lutFile", QDir(context.workspace()).filePath("users/x.cube"));
+  require(refusedWith(
+              [&] {
+                reopenAutomationResources(context, *document.scene, manifest,
+                                          QString());
+              },
+              "invalid_package", QString()),
+          "A reopen trusted a path the package does not hold");
+  setPath(fx, "lutFile", copy);
+}
+
+// Users, in_use, package paths, and the check before every render.
+void usersPathsAndVerification(Context& context, Dispatcher& dispatcher,
+                               Document& document) {
+  const QString store = QDir(context.workspace()).filePath(ResourceStoreName);
+  const QString lut   = writeFile(
+      QDir(context.workspace()).filePath("users/grade.cube"), cube(false));
+  const QJsonObject row =
+      importResource(dispatcher, document, "lut", lut, "Grade");
+  const QString entry = row.value("sha256").toString() + ".cube";
+  const QString copy  = store + '/' + entry;
+  const TFxP fx       = addEffect(document, "STD_lut3DBakeFx", "lutFile", copy);
+  requireInUse(dispatcher, document, row);
+  packagePathsRebase(context, document, fx, copy, entry);
+  verifyAutomationResources(document);
+#ifndef _WIN32
+  require(::chmod(QFile::encodeName(copy).constData(), 0644) == 0,
+          "Cannot unlock the store copy");
+  QByteArray changed = readFile(copy);
+  changed.replace("0 0 0", "0 0 1");
+  writeFile(copy, changed);
+  require(refusedWith([&] { verifyAutomationResources(document); },
+                      "fx_preflight_failed", "dependency_changed"),
+          "A changed store copy passed the render check");
+#endif
+  document.scene->getXsheet()->getFxDag()->getInternalFxs()->removeFx(
+      fx.getPointer());
+}
+
+#ifndef _WIN32
+// ---------------------------------------------------------------------------
+// Retirement (W7CL-66): the sweep keeps what a holds file or a job manifest
+// lists, ignores dead workers, and names what it retires.
+
+QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+
+QString entryNamed(int number) {
+  return QString::fromLatin1(
+             QCryptographicHash::hash(QByteArray::number(number),
+                                      QCryptographicHash::Sha256)
+                 .toHex()) +
+         ".cube";
+}
+
+// A private workspace with a store, the way a worker's looks.
+struct SweepFixture final {
+  QString workspace;
+  QString store;
+  QString instance = uuid();
+  QString runtime  = "runtime_" + uuid();
+
+  explicit SweepFixture(const Context& context)
+      : workspace(QDir(context.workspace()).filePath("retirement-" + uuid())) {
+    store = QDir(workspace).filePath(ResourceStoreName);
+    require(QDir().mkpath(store), "Cannot make the retirement store");
+  }
+
+  QString entry(int number) const {
+    const QString name = entryNamed(number);
+    writeFile(QDir(store).filePath(name), "entry");
+    return name;
+  }
+
+  StoreSweep sweep(const QSet<QString>& held) const {
+    StoreSweep plan;
+    plan.workspace  = workspace;
+    plan.store      = store;
+    plan.self       = {instance, runtime, held};
+    plan.lockWaitMs = 50;
+    return plan;
+  }
+
+  QStringList retiredFolders() const {
+    QStringList names;
+    for (const QString& name : QDir(store).entryList(
+             QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden))
+      if (isRetiredName(name)) names.append(name);
+    return names;
+  }
+
+  bool has(const QString& name) const {
+    return QFileInfo::exists(QDir(store).filePath(name));
+  }
+};
+
+// A runtime folder of a worker that is alive (its claim held until `claim`
+// is released) or dead (its claim left unheld).
+QString makeRuntime(const SweepFixture& fixture, OwnershipClaim& claim,
+                    bool alive) {
+  const QString runtime = "runtime_" + uuid();
+  const QString folder  = QDir(fixture.workspace).filePath(runtime);
+  require(QDir().mkpath(folder) && claim.acquire(folder),
+          "Cannot claim a worker runtime folder");
+  if (!alive) claim.release();
+  return runtime;
+}
+
+void writeHolds(const SweepFixture& fixture, const QString& runtime,
+                const QSet<QString>& entries) {
+  require(writeWorkerHolds(fixture.store, {uuid(), runtime, entries}),
+          "Cannot write a holds file");
+}
+
+void writeManifest(const SweepFixture& fixture, const QString& job,
+                   const QString& entry, const QString& location) {
+  const QJsonObject manifest{
+      {"resources",
+       QJsonArray{QJsonObject{{"entry", entry}, {"location", location}}}}};
+  writeFile(QDir(fixture.workspace)
+                .filePath("renders/" + job + "/snapshot/manifest.json"),
+            QJsonDocument(manifest).toJson());
+}
+
+void retirementNames() {
+  const QString entry = entryNamed(1);
+  require(isStoreEntryName(entry) && isStoreEntryName(entry.left(64)),
+          "A store entry name was not recognized");
+  require(!isStoreEntryName(".lock") && !isStoreEntryName(".holds") &&
+              !isStoreEntryName(entry + ".x.y") && !isStoreEntryName("notes"),
+          "A name outside the store was taken for an entry");
+  const QString retired = retiredName(entry);
+  require(isRetiredName(retired) && retired != retiredName(entry) &&
+              !isRetiredName(entry) && !isRetiredName(".retired-" + entry),
+          "A retired name does not follow its pattern");
+  QString owner;
+  const QString runtime = "runtime_" + uuid();
+  require(isStoreStagingName(storeStagingName(runtime), &owner) &&
+              owner == runtime &&
+              !isStoreStagingName(storeStagingName(QString())) &&
+              !isStoreStagingName(entry),
+          "A staging name does not name its owner");
+}
+
+void retirementReadsEveryHolder(Context& context) {
+  const SweepFixture fixture(context);
+  OwnershipClaim liveClaim(true), deadClaim(true), goneJobClaim(true);
+  const QString live = makeRuntime(fixture, liveClaim, true);
+  const QString dead = makeRuntime(fixture, deadClaim, false);
+  const QString own = fixture.entry(1), heldByLive = fixture.entry(2),
+                heldByDead = fixture.entry(3), heldByJob = fixture.entry(4),
+                packaged = fixture.entry(5), heldByGoneJob = fixture.entry(6),
+                orphan = fixture.entry(7);
+  writeHolds(fixture, live, {heldByLive});
+  writeHolds(fixture, dead, {heldByDead});
+  writeManifest(fixture, "job_live", heldByJob, "store");
+  writeManifest(fixture, "job_package", packaged, "package");
+  writeManifest(fixture, "job_gone", heldByGoneJob, "store");
+  const QString goneFolder =
+      QDir(fixture.workspace).filePath("renders/job_gone");
+  require(goneJobClaim.acquire(goneFolder), "Cannot claim a job folder");
+  goneJobClaim.release();
+  writeFile(QDir(fixture.store).filePath("notes.txt"), "foreign");
+  StoreSweep sweep = fixture.sweep({own});
+  QStringList planned;
+  sweep.beforeRemoval = [&] {
+    planned = fixture.retiredFolders();
+    return true;
+  };
+  const StoreSweepResult result = sweepResourceStore(sweep);
+  require(result.incomplete.isEmpty() && result.wroteHolds,
+          "The sweep did not run");
+  QStringList retired = result.retired;
+  retired.sort();
+  QStringList expected{heldByDead, packaged, heldByGoneJob, orphan};
+  expected.sort();
+  require(retired == expected,
+          "The plan retired other entries than the unheld ones");
+  require(
+      planned.size() == 4 && !fixture.has(orphan) && !fixture.has(heldByDead),
+      "A retired entry kept its name or left no retired folder");
+  for (const QString& name : {own, heldByLive, heldByJob, QString("notes.txt")})
+    require(fixture.has(name), "The plan retired an entry something holds");
+  sweep.beforeRemoval           = nullptr;
+  const StoreSweepResult second = sweepResourceStore(sweep);
+  require(second.incomplete.isEmpty() && second.retired.isEmpty() &&
+              fixture.retiredFolders().isEmpty(),
+          "A second sweep left retired folders or retired more");
+  require(fixture.has(own) && fixture.has(heldByLive) && fixture.has(heldByJob),
+          "The removal touched a held entry");
+  require(QDir(fixture.store + "/" + StoreHoldsName)
+                  .entryList(QDir::Files)
+                  .size() == 2,
+          "The holds of a dead worker were kept");
+}
+
+void retirementRemovesDeadStaging(Context& context) {
+  const SweepFixture fixture(context);
+  OwnershipClaim liveClaim(true), deadClaim(true);
+  const QString live    = makeRuntime(fixture, liveClaim, true);
+  const QString dead    = makeRuntime(fixture, deadClaim, false);
+  const QString gone    = "runtime_" + uuid();
+  const QString mine    = storeStagingName(fixture.runtime);
+  const QString names[] = {storeStagingName(live), storeStagingName(dead),
+                           storeStagingName(gone), mine,
+                           storeStagingName(QString())};
+  for (const QString& name : names)
+    require(QDir().mkpath(QDir(fixture.store).filePath(name)),
+            "Cannot make a staging folder");
+  const QString leftover = ".retired-" + entryNamed(9) + '-' + uuid();
+  require(QDir().mkpath(QDir(fixture.store).filePath(leftover)),
+          "Cannot make a retired folder");
+  const StoreSweepResult result = sweepResourceStore(fixture.sweep({}));
+  require(result.incomplete.isEmpty(), "The staging sweep did not run");
+  require(fixture.has(names[0]) && !fixture.has(names[1]) &&
+              !fixture.has(names[2]) && fixture.has(names[3]) &&
+              fixture.has(names[4]),
+          "Staging folders were removed by liveness of their owner wrongly");
+  require(!fixture.has(leftover), "A retired folder of a crash was kept");
+}
+
+void retirementFailsClosed(Context& context) {
+  const SweepFixture fixture(context);
+  const QString entry = fixture.entry(11);
+  const QString holds = QDir(fixture.store).filePath(StoreHoldsName);
+  const QString other = QDir(holds).filePath(uuid());
+  writeFile(other, "{ not a holds file");
+  StoreSweepResult result = sweepResourceStore(fixture.sweep({}));
+  require(result.incomplete == "holds_unreadable" && result.retired.isEmpty() &&
+              fixture.has(entry),
+          "A holds file that cannot be read did not stop the sweep");
+  QFile::remove(other);
+  writeManifest(fixture, "job_damaged", entry, "store");
+  writeFile(QDir(fixture.workspace)
+                .filePath("renders/job_damaged/snapshot/"
+                          "manifest.json"),
+            "{ not a manifest");
+  result = sweepResourceStore(fixture.sweep({}));
+  require(result.incomplete == "manifest_unreadable" &&
+              result.retired.isEmpty() && fixture.has(entry),
+          "A manifest that cannot be read did not stop the sweep");
+  const StoreLock lock(fixture.store);
+  require(lock.held(), "Cannot take the store lock");
+  result = sweepResourceStore(fixture.sweep({}));
+  require(result.incomplete == "store_busy" && fixture.has(entry),
+          "A sweep ran while another held the store lock");
+}
+
+void retirementPlan(Context& context) {
+  retirementNames();
+  retirementReadsEveryHolder(context);
+  retirementRemovesDeadStaging(context);
+  retirementFailsClosed(context);
+  std::cerr << "automation-resources-test: retirement plan holds, ignores dead "
+               "workers and fails closed\n";
+}
+#endif
+
+}  // namespace
+
+void runAutomationResourceTests(Context& context) {
+#ifndef _WIN32
+  checkUnaliasedEntry(context.workspace());
+#endif
+  Dispatcher dispatcher(context);
+  const QJsonObject created =
+      succeeded(call(dispatcher, nullptr, "scene.create",
+                     {{"name", "Resources"},
+                      {"width_px", 32},
+                      {"height_px", 32},
+                      {"frame_rate", 24}}));
+  Document& document =
+      context.document(created.value("document_id").toString());
+  storeCopiesRenderAsOriginals(context, dispatcher, document);
+  usersPathsAndVerification(context, dispatcher, document);
+  context.removeDocument(document.id);
+#ifndef _WIN32
+  retirementPlan(context);
+#endif
+  std::cerr << "automation-resources-test: PASS\n";
+}
+
+}  // namespace GroundzeroAutomation

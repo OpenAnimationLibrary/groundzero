@@ -1022,6 +1022,12 @@ TPanelFactory::~TPanelFactory() { tableInstance().remove(m_panelType); }
 
 //-----------------------------------------------------------------------------
 
+bool TPanelFactory::hasFactory(const QString& panelType) {
+  return tableInstance().contains(panelType);
+}
+
+//-----------------------------------------------------------------------------
+
 TPanel *TPanelFactory::createPanel(QWidget *parent, const QString &panelType) {
   auto it = tableInstance().find(panelType);
   if (it != tableInstance().end()) {

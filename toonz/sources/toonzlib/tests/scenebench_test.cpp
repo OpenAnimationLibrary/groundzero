@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Benchmark of scene save and load (master plan E6, profiling step; see
-// doc/scene_io_profile.md). It builds a large synthetic scene in memory (level
-// columns with many cells, keyframed pegbars and column objects, one FX node
-// per column), then times, each phase --repeat times (3 by default):
+// Benchmark of scene save and load (see doc/scene_io_profile.md). It builds a
+// large synthetic scene in memory (level columns with many cells, keyframed
+// pegbars and column objects, one FX node per column), then times, each phase
+// --repeat times (3 by default):
 //   - the scene file written plain and compressed (ToonzScene::saveCopy, the
 //     writer of every scene save, with the Compress Scene Files preference
 //     off and on);

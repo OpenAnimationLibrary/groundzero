@@ -12,6 +12,7 @@
 #include "posespane.h"
 #include "scenecheckpane.h"
 #include "storyboardtiming.h"
+#include "storyboardtimingcore.h"
 #include "tapp.h"
 #include "viewerpane.h"
 #include "tdoublekeyframe.h"
@@ -392,9 +393,13 @@ void exerciseDirectoryRefresh(ToonzScene *scene, const QString &folder) {
   }
 }
 void exercisePoses(ToonzScene *scene, const QString &folder) {
+  // The scene has no columns, and a save leaves out the pose entries on the
+  // columns it drops. These entries name the camera, which every scene keeps,
+  // so the library persistence below stays what the case measures.
+  const TStageObjectId owner = TStageObjectId::CameraId(0);
   PoseLibrary first;
-  first.setBase({{TStageObjectId::ColumnId(0), "x", 3.0}});
-  first.addPose({"Turn", {{TStageObjectId::ColumnId(0), "x", 2.0}}});
+  first.setBase({{owner, "x", 3.0}});
+  first.addPose({"Turn", {{owner, "x", 2.0}}});
   const TFilePath file(QDir(folder).filePath("poses.tposes"));
   writePoses(file, first);
   require(LibraryCmd::loadPoseSet(file), "native pose import failed");
@@ -405,8 +410,8 @@ void exercisePoses(ToonzScene *scene, const QString &folder) {
   require(TUndoManager::manager()->redo(), "pose import redo missing");
 
   PoseLibrary replacement;
-  replacement.setBase({{TStageObjectId::ColumnId(0), "x", 99.0}});
-  replacement.addPose({"Turn", {{TStageObjectId::ColumnId(0), "x", 8.0}}});
+  replacement.setBase({{owner, "x", 99.0}});
+  replacement.addPose({"Turn", {{owner, "x", 8.0}}});
   writePoses(file, replacement);
   const int history = TUndoManager::manager()->getHistoryCount();
   dialogs({QObject::tr("Cancel")}, [&]() { require(!LibraryCmd::loadPoseSet(file), "cancelled pose import succeeded"); }, "pose import Cancel");
@@ -441,6 +446,7 @@ void exercisePoses(ToonzScene *scene, const QString &folder) {
   loaded.setProject(scene->getProject());
   loaded.load(sceneFile);
   require(loaded.getPoseLibrary()->getPoseCount() == 1, "pose library did not persist");
+  require(!loaded.getPoseLibrary()->getBase().empty(), "pose base did not persist");
   requireNear(loaded.getPoseLibrary()->getBase().front().m_value, 3.0, "base did not persist");
 
   // Exercise the pane's authoring controls independently of Library import.
@@ -1385,6 +1391,104 @@ void exerciseNativeTimingBoundaries(ToonzScene *scene) {
   curve->clearKeyframes();
 }
 
+// AUD-N5: the TApp-free core plans, prepares, applies and reverts a storyboard
+// move without the editor's history, dirty flag or notifications, and reports
+// the same blockers the editor shows.
+void exerciseStoryboardTimingCore(ToonzScene *scene) {
+  auto *sheet = scene->getXsheet();
+  require(sheet->getFrameCount() >= 6, "storyboard core fixture needs six rows");
+  auto *camera = sheet->getStageObject(TStageObjectId::CameraId(0));
+  auto *curve = camera->getParam(TStageObject::T_Y);
+  for (int frame : {0, 2, 4, 6}) {
+    TDoubleKeyframe key(frame, frame * 5.0);
+    key.m_type = TDoubleKeyframe::Linear;
+    curve->setKeyframe(key);
+  }
+  const TDoubleParamP original = new TDoubleParam(*curve);
+  const int columns = sheet->getColumnCount();
+  std::vector<std::vector<TXshCell>> cellsBefore(columns, std::vector<TXshCell>(7));
+  for (int c = 0; c < columns; ++c)
+    for (int row = 0; row < 7; ++row) cellsBefore[c][row] = sheet->getCell(row, c);
+  auto sameCell = [](const TXshCell &a, const TXshCell &b) {
+    return a.m_level.getPointer() == b.m_level.getPointer() && a.m_frameId == b.m_frameId;
+  };
+
+  require(StoryboardTiming::planMove(sheet, 3, 1, 5, false).blockers.size() == 1 &&
+              !StoryboardTiming::planMove(sheet, 3, 1, 5, false).valid,
+          "inverted storyboard range was not refused as invalid");
+  require(StoryboardTiming::planMove(sheet, 1, 2, 3, false).inPlace,
+          "storyboard core did not recognise an in-place request");
+
+  auto plan = StoryboardTiming::planMove(sheet, 1, 2, 5, false);
+  const std::vector<int> expectedSource{3, 4, 1, 2};
+  require(plan.ready() && plan.start == 1 && plan.source == expectedSource,
+          "storyboard core permutation wrong");
+  const StoryboardTiming::CurveEntry *entry = nullptr;
+  for (const auto &candidate : plan.curves)
+    if (candidate.curve == curve) entry = &candidate;
+  require(entry && entry->owner == StoryboardTiming::CurveOwner::StageObject &&
+              entry->stageObject == camera && !entry->baked,
+          "storyboard core lost the camera curve or its owner");
+
+  const int history = TUndoManager::manager()->getHistoryCount();
+  TApp::instance()->getCurrentScene()->setDirtyFlag(false);
+  auto transaction = StoryboardTiming::prepareMove(sheet, plan);
+  transaction->apply(true);
+  require(TUndoManager::manager()->getHistoryCount() == history &&
+              !TApp::instance()->getCurrentScene()->getDirtyFlag(),
+          "storyboard core touched the editor's history or dirty flag");
+  for (int row = 1; row <= 4; ++row) {
+    const int source = plan.source[row - plan.start];
+    for (int c = 0; c < columns; ++c)
+      require(sameCell(sheet->getCell(row, c), cellsBefore[c][source]),
+              "storyboard core cell permutation wrong");
+    requireNear(curve->getValue(row), original->getValue(source),
+                "storyboard core curve value wrong at a moved row");
+  }
+  for (int row : {0, 5, 6}) {
+    requireNear(curve->getValue(row), original->getValue(row),
+                "storyboard core changed a curve value outside the window");
+    for (int c = 0; c < columns; ++c)
+      require(sameCell(sheet->getCell(row, c), cellsBefore[c][row]),
+              "storyboard core moved a cell outside the window");
+  }
+  transaction->apply(false);
+  require(curve->getKeyframeCount() == original->getKeyframeCount(),
+          "storyboard core revert changed the key count");
+  for (int i = 0; i < original->getKeyframeCount(); ++i)
+    require(sameKey(curve->getKeyframe(i), original->getKeyframe(i)),
+            "storyboard core revert changed a key");
+  for (int c = 0; c < columns; ++c)
+    for (int row = 0; row < 7; ++row)
+      require(sameCell(sheet->getCell(row, c), cellsBefore[c][row]),
+              "storyboard core revert changed a cell");
+
+  if (columns > 0) {
+    sheet->getColumn(0)->lock(true);
+    const auto locked = StoryboardTiming::planMove(sheet, 1, 2, 5, false);
+    sheet->getColumn(0)->lock(false);
+    require(!locked.ready() && locked.blockers.front().kind == "locked_column" &&
+                locked.blockers.front().column == 0,
+            "storyboard core did not block a locked column");
+  }
+
+  auto driven = curve->getKeyframe(0);
+  driven.m_type = TDoubleKeyframe::Expression;
+  driven.m_expressionText = "10";
+  curve->setKeyframe(0, driven);
+  const auto exact = StoryboardTiming::planMove(sheet, 1, 2, 5, false);
+  const auto baked = StoryboardTiming::planMove(sheet, 1, 2, 5, true);
+  bool listed = false;
+  for (const auto &candidate : baked.curves)
+    if (candidate.curve == curve)
+      listed = candidate.baked && candidate.reasons.contains("expression");
+  require(!exact.ready() && exact.blockers.front().kind == "bake_required" &&
+              baked.ready() && listed,
+          "storyboard core did not require the bake opt-in for an expression");
+  curve->copy(original.getPointer());
+  curve->clearKeyframes();
+}
+
 void exerciseCompatibility(ToonzScene *scene) {
   auto *child = new TXshChildLevel;
   child->setName(L"CompatibilityChild");
@@ -1619,6 +1723,8 @@ bool runAnimationWorkflowIntegrationTest(QMainWindow *window, QString *error) {
     exerciseTiming(scene, window, temporary.path());
     checkpoint("timing boundaries");
     exerciseNativeTimingBoundaries(scene);
+    checkpoint("storyboard timing core");
+    exerciseStoryboardTimingCore(scene);
     checkpoint("export files");
     exerciseExports(scene, temporary.path());
     checkpoint("compatibility and nested timing");

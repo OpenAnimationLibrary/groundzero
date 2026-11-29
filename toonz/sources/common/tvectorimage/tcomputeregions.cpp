@@ -5,7 +5,6 @@
 #include "tcurves.h"
 #include "tcommon.h"
 #include "tregion.h"
-//#include "tregionutil.h"
 #include "tstopwatch.h"
 
 #include "tstroke.h"
@@ -20,6 +19,7 @@
 #include "tcurveutil.h"
 
 #include <algorithm>
+#include <set>
 #include <unordered_map>
 
 #if !defined(TNZ_LITTLE_ENDIAN)
@@ -104,8 +104,6 @@ public:
   void pushBack(T *elem);
   void insert(T *before, T *elem);
   T *erase(T *element);
-  T *getElemAt(int pos);
-  int getPosOf(T *elem);
   inline int size() { return m_size; }
   inline bool empty() { return size() == 0; }
 };
@@ -264,27 +262,6 @@ T *VIList<T>::erase(T *element) {
   m_size--;
   delete element;
   return ret;
-}
-
-template <class T>
-T *VIList<T>::getElemAt(int pos) {
-  assert(pos < m_size);
-  T *p            = m_begin;
-  while (pos--) p = p->next();
-  return p;
-}
-
-template <class T>
-int VIList<T>::getPosOf(T *elem) {
-  int count = 0;
-  T *p      = m_begin;
-
-  while (p && p != elem) {
-    count++;
-    p = p->next();
-  }
-  assert(p == elem);
-  return count;
 }
 
 //-------------------------------------------------------------
@@ -627,12 +604,26 @@ UINT TVectorImage::Imp::getFillData(std::unique_ptr<IntersectionBranch[]> &v) {
   branchesBefore[0] = 0;
   UINT count = 0, size = 0;
 
+  // Where each intersection is in the list of intersections, and each branch
+  // in the list of its intersection: the list is a chain of pointers, whose
+  // position of an element is found by walking it.
+  struct BranchPlace {
+    const Intersection *m_intersection;
+    UINT m_position;
+  };
+  std::unordered_map<const Intersection *, UINT> intersectionPosition;
+  std::unordered_map<const IntersectedStroke *, BranchPlace> branchPlace;
+
   p1 = m_intersectionData->m_intList.first();
 
   for (; p1; p1 = p1->next(), currInt++) {
     UINT strokeListSize = p1->m_strokeList.size();
     size += strokeListSize;
     branchesBefore[currInt + 1] = branchesBefore[currInt] + strokeListSize;
+    intersectionPosition[p1]    = currInt;
+    UINT position            = 0;
+    for (p2 = p1->m_strokeList.first(); p2; p2 = p2->next())
+      branchPlace[p2] = BranchPlace{p1, position++};
   }
 
   v.reset(new IntersectionBranch[size]);
@@ -651,10 +642,19 @@ UINT TVectorImage::Imp::getFillData(std::unique_ptr<IntersectionBranch[]> &v) {
       if (!p2->m_nextIntersection)
         b.m_nextBranch = count;
       else {
-        UINT distInt =
-            m_intersectionData->m_intList.getPosOf(p2->m_nextIntersection);
+        // As VIList::getPosOf: an element that is not in the list is at the
+        // size of the list.
+        const auto intersection =
+            intersectionPosition.find(p2->m_nextIntersection);
+        UINT distInt = intersection != intersectionPosition.end()
+                           ? intersection->second
+                           : UINT(m_intersectionData->m_intList.size());
+        const auto branch = branchPlace.find(p2->m_nextStroke);
         UINT distBranch =
-            p2->m_nextIntersection->m_strokeList.getPosOf(p2->m_nextStroke);
+            branch != branchPlace.end() &&
+                    branch->second.m_intersection == p2->m_nextIntersection
+                ? branch->second.m_position
+                : UINT(p2->m_nextIntersection->m_strokeList.size());
 
         if ((distInt < currInt) ||
             (distInt == currInt && distBranch < currBranch)) {
@@ -767,7 +767,11 @@ for (UINT ii=0; ii<branchCount; ii++)
   IntersectedStroke *currBranch;
 
   UINT size = v[branchCount - 1].m_currInter + 1;
-  vector<UINT> branchesBefore(size);
+  // The branch made for each branch of v, and the intersection it is in: the
+  // branches that point back to an earlier one find it here, not by walking
+  // the lists.
+  std::vector<IntersectedStroke *> branchAt(branchCount, nullptr);
+  std::vector<Intersection *> intersectionOf(branchCount, nullptr);
 
   UINT i = 0;
   for (; i < branchCount; i++) {
@@ -779,14 +783,14 @@ for (UINT ii=0; ii<branchCount; ii++)
         break;
       }
 
-      branchesBefore[v[i].m_currInter] = i;
-
       currInt = new Intersection();
       intList.pushBack(currInt);
     }
 
     currBranch = new IntersectedStroke();
     currInt->m_strokeList.pushBack(currBranch);
+    branchAt[i]       = currBranch;
+    intersectionOf[i] = currInt;
 
     currBranch->m_edge.m_styleId = b.m_style;
     // assert(b.m_style<100);
@@ -807,14 +811,8 @@ for (UINT ii=0; ii<branchCount; ii++)
            currBranch->m_edge.m_w1 <= 1 + 1e-8);
 
     if (b.m_nextBranch < i) {
-      Intersection *p1;
-      IntersectedStroke *p2;
-      p1 = intList.getElemAt(v[b.m_nextBranch].m_currInter);
-
-      assert(b.m_nextBranch - branchesBefore[v[b.m_nextBranch].m_currInter] >=
-             0);
-      p2 = p1->m_strokeList.getElemAt(
-          b.m_nextBranch - branchesBefore[v[b.m_nextBranch].m_currInter]);
+      Intersection *p1      = intersectionOf[b.m_nextBranch];
+      IntersectedStroke *p2 = branchAt[b.m_nextBranch];
 
       currBranch->m_nextIntersection = p1;
       currBranch->m_nextStroke       = p2;
@@ -2175,6 +2173,20 @@ inline double truncate(double x) {
 
 //-----------------------------------------------------------------------------
 
+// Whether the strokes that meet in an intersection belong to the group. Strokes
+// of different groups never bound a region together, so their branches must
+// not share a node, not even at a point they both pass exactly.
+static bool isIntersectionOfGroup(Intersection *in, const vector<VIStroke *> &s,
+                                  const TGroupId &group) {
+  for (IntersectedStroke *is = in->m_strokeList.first(); is; is = is->next()) {
+    const int index = is->m_edge.m_index;
+    if (index >= 0 && index < (int)s.size()) return s[index]->m_groupId == group;
+  }
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
 void addIntersection(IntersectionData &intData, const vector<VIStroke *> &s,
                      int ii, int jj, DoublePair intersection, int strokeSize,
                      bool isVectorized) {
@@ -2203,13 +2215,13 @@ void addIntersection(IntersectionData &intData, const vector<VIStroke *> &s,
   point = s[ii]->m_s->getPoint(intersection.first);
 
   for (p = intData.m_intList.first(); p; p = p->next())
-    if (p->m_intersection == point ||
-        (isVectorized &&
-         areAlmostEqual(
-             p->m_intersection, point,
-             1e-2)))  // devono essere rigorosamente uguali, altrimenti
-    // il calcolo dell'ordine dei rami con le tangenti sballa
-    {
+    if ((p->m_intersection == point ||
+         (isVectorized &&
+          areAlmostEqual(
+              p->m_intersection, point,
+              1e-2))) &&  // devono essere rigorosamente uguali, altrimenti
+        // il calcolo dell'ordine dei rami con le tangenti sballa
+        isIntersectionOfGroup(p, s, s[ii]->m_groupId)) {
       addBranches(intData, *p, s, ii, jj, intersection, strokeSize);
       return;
     }
@@ -2219,6 +2231,88 @@ void addIntersection(IntersectionData &intData, const vector<VIStroke *> &s,
   if (!makeIntersection(intData, s, ii, jj, intersection, strokeSize,
                         *intData.m_intList.last()))
     intData.m_intList.erase(intData.m_intList.last());
+}
+
+//-----------------------------------------------------------------------------
+
+// Points and duplicates take no part in the intersection graph.
+static inline bool isLeftOut(const VIStroke *stroke) {
+  return stroke->m_isPoint || stroke->m_isDuplicate;
+}
+
+//-----------------------------------------------------------------------------
+
+namespace {
+
+// Strokes of one group with the same control points, thickness apart, are
+// equal; the others are ordered by group, closure, count and position.
+struct StrokeShapeLess {
+  bool operator()(const VIStroke *a, const VIStroke *b) const {
+    if (a->m_groupId.m_id != b->m_groupId.m_id)
+      return a->m_groupId.m_id < b->m_groupId.m_id;
+    const TStroke &first = *a->m_s, &second = *b->m_s;
+    if (first.isSelfLoop() != second.isSelfLoop()) return second.isSelfLoop();
+    const int count = first.getControlPointCount();
+    if (count != second.getControlPointCount())
+      return count < second.getControlPointCount();
+    for (int i = 0; i < count; i++) {
+      const TThickPoint p = first.getControlPoint(i);
+      const TThickPoint q = second.getControlPoint(i);
+      if (p.x != q.x) return p.x < q.x;
+      if (p.y != q.y) return p.y < q.y;
+    }
+    return false;
+  }
+};
+
+}  // namespace
+
+// A stroke that lies exactly on another stroke of its group, as the Colour Art
+// copy of a Line Art stroke does, bounds no region of its own. Left in the
+// intersection graph, the two loops share every node, the search for faces
+// finds no valid one, and the region of both is lost (BUGS.md M34). One stroke
+// of such a set stays in the graph, the others stay out of it. The one that
+// stays is, in this order: one that has intersections, so the regions keep the
+// strokes they were found on and the paint on them, also after a reload; one
+// that was already in the graph; one that is new or changed; one that was left
+// out. The lowest index decides within a kind. A stroke comes back when the
+// ones it lay on go.
+void TVectorImage::Imp::markDuplicateStrokes() {
+  enum Standing { Intersecting, InGraph, Changed, LeftOut };
+  std::vector<bool> intersecting(m_strokes.size(), false);
+  const VIList<Intersection> &intersections = m_intersectionData->m_intList;
+  for (Intersection *node = intersections.first(); node; node = node->next()) {
+    IntersectedStroke *branch = node->m_strokeList.first();
+    for (; branch; branch = branch->next()) {
+      const int index = branch->m_edge.m_index;
+      if (index >= 0 && index < (int)m_strokes.size())
+        intersecting[index] = true;
+    }
+  }
+  const auto standing = [&](size_t index) {
+    const VIStroke *stroke = m_strokes[index];
+    if (stroke->m_isDuplicate) return LeftOut;
+    if (stroke->m_isNewForFill) return Changed;
+    return intersecting[index] ? Intersecting : InGraph;
+  };
+
+  std::set<const VIStroke *, StrokeShapeLess> shapes;
+  std::vector<bool> duplicate(m_strokes.size(), false);
+  for (Standing rank : {Intersecting, InGraph, Changed, LeftOut})
+    for (size_t i = 0; i < m_strokes.size(); i++)
+      if (!m_strokes[i]->m_isPoint && standing(i) == rank)
+        duplicate[i] = !shapes.insert(m_strokes[i]).second;
+
+  for (size_t i = 0; i < m_strokes.size(); i++) {
+    VIStroke *stroke = m_strokes[i];
+    if (stroke->m_isPoint) continue;
+    if (duplicate[i]) {
+      if (!stroke->m_isDuplicate) eraseIntersection((int)i);
+      stroke->m_isNewForFill = false;
+    } else if (stroke->m_isDuplicate)
+      stroke->m_isNewForFill = true;
+    stroke->m_isDuplicate = duplicate[i];
+  }
 }
 
 //-----------------------------------------------------------------------------
@@ -2241,7 +2335,7 @@ void TVectorImage::Imp::findIntersections() {
   // prima cerco le intersezioni tra nuove strokes e vecchi autoclose
   for (i = 0; i < strokeSize; i++) {
     TStroke *s1 = strokeArray[i]->m_s;
-    if (!strokeArray[i]->m_isNewForFill || strokeArray[i]->m_isPoint) continue;
+    if (!strokeArray[i]->m_isNewForFill || isLeftOut(strokeArray[i])) continue;
 
     TRectD bBox   = s1->getBBox();
     double thick2 = s1->getThickPoint(0).thick *
@@ -2272,14 +2366,14 @@ void TVectorImage::Imp::findIntersections() {
 
   for (i = 0; i < strokeSize; i++) {
     TStroke *s1 = strokeArray[i]->m_s;
-    if (strokeArray[i]->m_isPoint) continue;
+    if (isLeftOut(strokeArray[i])) continue;
     for (j = i; j < strokeSize /*&& (strokeArray[i]->getBBox().x1>=
                                   strokeArray[j]->getBBox().x0)*/
          ;
          j++) {
       TStroke *s2 = strokeArray[j]->m_s;
 
-      if (strokeArray[j]->m_isPoint ||
+      if (isLeftOut(strokeArray[j]) ||
           !(strokeArray[i]->m_isNewForFill || strokeArray[j]->m_isNewForFill))
         continue;
       if (strokeArray[i]->m_groupId != strokeArray[j]->m_groupId) continue;
@@ -2317,12 +2411,12 @@ void TVectorImage::Imp::findIntersections() {
 
   for (i = 0; i < strokeSize; i++) {
     TStroke *s1 = strokeArray[i]->m_s;
-    if (strokeArray[i]->m_isPoint) continue;
+    if (isLeftOut(strokeArray[i])) continue;
     for (j = i; j < strokeSize; j++) {
       if (strokeArray[i]->m_groupId != strokeArray[j]->m_groupId) continue;
 
       TStroke *s2 = strokeArray[j]->m_s;
-      if (strokeArray[j]->m_isPoint) continue;
+      if (isLeftOut(strokeArray[j])) continue;
       if (!(strokeArray[i]->m_isNewForFill || strokeArray[j]->m_isNewForFill))
         continue;
 
@@ -2376,7 +2470,7 @@ void TVectorImage::Imp::findIntersections() {
     }
     for (j = 0; j < strokeSize; ++j)  // intersezione segmento-curva
     {
-      if (strokeArray[j]->m_isPoint) continue;
+      if (isLeftOut(strokeArray[j])) continue;
       if (strokeArray[i]->m_groupId != strokeArray[j]->m_groupId) continue;
 
       TStroke *s2 = strokeArray[j]->m_s;
@@ -2413,7 +2507,9 @@ void TVectorImage::Imp::initRegionsData() {
 int TVectorImage::Imp::computeIntersections() {
   Intersection *p1;
   IntersectionData &intData = *m_intersectionData;
-  int strokeSize            = (int)m_strokes.size();
+
+  markDuplicateStrokes();
+  int strokeSize = (int)m_strokes.size();
 
   findIntersections();
 
@@ -3246,6 +3342,10 @@ void TVectorImage::Imp::insertStrokeAt(VIStroke *vs, int strokeIndex,
   computeRegions();
   transferColors(oldEdgeList, m_strokes[strokeIndex]->m_edgeList, true, false,
                  true);
+  // The edges the stroke came with were set aside from the recomputation,
+  // which frees the edges it replaces, so they are freed here
+  for (TEdge *edge : oldEdgeList)
+    if (edge->m_toBeDeleted) delete edge;
 
   /*
 #ifdef _DEBUG

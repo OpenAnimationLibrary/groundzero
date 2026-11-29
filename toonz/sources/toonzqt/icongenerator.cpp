@@ -39,6 +39,10 @@
 #include "toonz/preferences.h"
 #include "toonz/sceneresources.h"
 #include "toonz/stage2.h"
+#include "toonz/stage.h"
+#include "toonz/stagevisitor.h"
+#include "toonz/stageplayer.h"
+#include "toonz/imagemanager.h"
 #include "trop.h"
 
 // TnzQt includes
@@ -341,78 +345,6 @@ TRaster32P convertToIcon(TVectorImageP vimage, int frame,
 
 //-------------------------------------------------------------------------
 
-TRaster32P convertToIcon(TToonzImageP timage, int frame,
-                         const TDimension &iconSize,
-                         const IconGenerator::Settings &settings) {
-  if (!timage) return TRaster32P();
-
-  TPalette *plt = timage->getPalette();
-  if (!plt) return TRaster32P();
-
-  plt->setFrame(frame);
-
-  TRasterCM32P rasCM32 = timage->getRaster();
-  if (!rasCM32.getPointer()) return TRaster32P();
-
-  int lx     = rasCM32->getSize().lx;
-  int ly     = rasCM32->getSize().ly;
-  int iconLx = iconSize.lx, iconLy = iconSize.ly;
-  if (std::max(double(lx) / iconSize.lx, double(ly) / iconSize.ly) ==
-      double(ly) / iconSize.ly)
-    iconLx = tround((double(lx) * iconSize.ly) / ly);
-  else
-    iconLy = tround((double(ly) * iconSize.lx) / lx);
-
-  TDimension iconSize2 = TDimension(iconLx, iconLy);
-
-  TRaster32P icon(iconSize2);
-  icon->clear();
-  icon->fill(settings.m_blackBgCheck ? TPixel::Black : TPixel::White);
-
-  TDimension dim = rasCM32->getSize();
-  if (dim != iconSize2) {
-    TRasterCM32P auxCM32(icon->getSize());
-    auxCM32->clear();
-    TRop::makeIcon(auxCM32, rasCM32);
-    rasCM32 = auxCM32;
-  }
-
-  if (settings.m_transparencyCheck || settings.m_inksOnly ||
-      settings.m_inkIndex != -1 || settings.m_paintIndex != -1) {
-    TRop::CmappedQuickputSettings s;
-    s.m_globalColorScale  = TPixel32::Black;
-    s.m_inksOnly          = settings.m_inksOnly;
-    s.m_transparencyCheck = settings.m_transparencyCheck;
-    s.m_blackBgCheck      = settings.m_blackBgCheck;
-    s.m_inkIndex          = settings.m_inkIndex;
-    s.m_paintIndex        = settings.m_paintIndex;
-    Preferences::instance()->getTranspCheckData(
-        s.m_transpCheckBg, s.m_transpCheckInk, s.m_transpCheckPaint);
-    s.m_inkCheckEnabled   = settings.m_inkCheckEnabled;
-    s.m_ink1CheckEnabled  = settings.m_ink1CheckEnabled;
-    s.m_paintCheckEnabled = settings.m_paintCheckEnabled;
-    s.m_inkCheckColor     = Preferences::instance()->getInkCheckColor();
-    s.m_ink1CheckColor    = Preferences::instance()->getInk1CheckColor();
-    s.m_paintCheckColor   = Preferences::instance()->getPaintCheckColor();
-
-    TRop::quickPut(icon, rasCM32, timage->getPalette(), TAffine(), s);
-  } else
-    TRop::quickPut(icon, rasCM32, timage->getPalette(), TAffine());
-
-  assert(iconSize2.lx <= iconSize.lx && iconSize2.ly <= iconSize.ly);
-  TRaster32P outIcon(iconSize);
-  outIcon->clear();
-  int dx = (outIcon->getLx() - icon->getLx()) / 2;
-  int dy = (outIcon->getLy() - icon->getLy()) / 2;
-  assert(dx >= 0 && dy >= 0);
-  TRect box = outIcon->getBounds().enlarge(-dx, -dy);
-  TRop::copy(outIcon->extract(box), icon);
-
-  return outIcon;
-}
-
-//-------------------------------------------------------------------------
-
 TRaster32P convertToIcon(TRasterImageP rimage, const TDimension &iconSize) {
   if (!rimage) return TRaster32P();
   TRasterP ras = rimage->getRaster();
@@ -475,21 +407,57 @@ TRaster32P convertToIcon(TMeshImageP mi, int frame, const TDimension &iconSize,
 
 //-------------------------------------------------------------------------
 
-TRaster32P convertToIcon(TImageP image, int frame, const TDimension &iconSize,
-                         const IconGenerator::Settings &settings) {
-  TRasterImageP ri(image);
-  if (ri) return convertToIcon(ri, iconSize);
+// What the icon of a scene frame reads of the drawings the editor changes: a
+// scene is rendered by the icon worker as a whole, and its vector and mesh
+// drawings, which are changed in place, are copied on the GUI thread, as the
+// editor holds them when the icon is requested. The worker reads these copies,
+// and builds from their files the drawings that are not in the cache.
+class DrawingRecorder final : public Stage::Visitor {
+public:
+  std::vector<std::pair<TXshSimpleLevel *, TFrameId>> m_drawings;
 
-  TToonzImageP ti(image);
-  if (ti) return convertToIcon(ti, frame, iconSize, settings);
+  explicit DrawingRecorder(const ImagePainter::VisualSettings &settings)
+      : Stage::Visitor(settings) {}
 
-  TVectorImageP vi(image);
-  if (vi) return convertToIcon(vi, frame, iconSize, settings);
+  void onImage(const Stage::Player &player) override {
+    if (player.m_sl) m_drawings.emplace_back(player.m_sl, player.m_fid);
+  }
+  void onRasterImage(TRasterImage *, const Stage::Player &) override {}
+  void enableMask() override {}
+  void disableMask() override {}
+  void beginMask() override {}
+  void endMask() override {}
+};
 
-  TMeshImageP mi(image);
-  if (mi) return convertToIcon(mi, frame, iconSize, settings);
+std::map<std::string, TImageP> copyFrameDrawings(ToonzScene *scene,
+                                                 TXsheet *xsheet, int row) {
+  std::map<std::string, TImageP> copies;
+  if (!scene || !xsheet) return copies;
 
-  return TRaster32P();
+  ImagePainter::VisualSettings settings;
+  settings.m_forSceneIcon = true;
+  DrawingRecorder recorder(settings);
+  Stage::visit(recorder, scene, xsheet, row);
+
+  for (const auto &drawing : recorder.m_drawings) {
+    TXshSimpleLevel *level = drawing.first;
+    const std::string id   = level->getImageId(drawing.second);
+    if (copies.count(id) || !TImageCache::instance()->isCached(id)) continue;
+
+    TImageP image = level->getFrameIcon(drawing.second);
+    if (TVectorImageP vector = image)
+      copies[id] = TImageP(vector->cloneWithoutRegions().getPointer());
+    else if (TMeshImageP mesh = image)
+      copies[id] = TImageP(new TMeshImage(*mesh));
+  }
+  return copies;
+}
+
+// The copies of vector drawings have their fill data and not their regions:
+// the worker finds them.
+void findRegionsOfCopies(const std::map<std::string, TImageP> &copies) {
+  for (const auto &copy : copies)
+    if (TVectorImageP vector = copy.second) vector->findRegions();
 }
 
 }  // namespace
@@ -602,21 +570,42 @@ public:
 //    VectorImageIconRenderer class
 //--------------------------------------
 
+// The icon worker never draws an image the editor can change: the person edits
+// the drawing on the GUI thread while the icon renders, and the drawing's
+// strokes are neither locked nor immutable. A drawing in the image cache is the
+// editor's, so the renderer takes its own copy of it when it is built, on the
+// GUI thread. A drawing that is not in the cache is built from its file by the
+// worker, apart from the cache, so that it too is the renderer's alone.
 class VectorImageIconRenderer final : public IconRenderer {
-  TVectorImageP m_vimage;
+  TVectorImageP m_vimage;  // The drawing it draws, if it has a copy of it yet
   TXshSimpleLevelP m_sl;
   TFrameId m_fid;
+  int m_frame = 0;
   IconGenerator::Settings m_settings;
 
 public:
+  // The copy of the drawing of a frame that is in the image cache, or none
+  static TVectorImageP copyCachedDrawing(TXshSimpleLevel *sl,
+                                         const TFrameId &fid);
+
+  // \p copy is the drawing of the frame as copyCachedDrawing returns it, which
+  // renderers of the same frame may share: the worker runs one at a time
+  VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
+                          TXshSimpleLevelP sl, const TFrameId &fid,
+                          const IconGenerator::Settings &settings,
+                          TVectorImageP copy)
+      : IconRenderer(id, iconSize)
+      , m_vimage(copy)
+      , m_sl(sl)
+      , m_fid(fid)
+      , m_frame(copy ? sl->guessIndex(fid) : 0)
+      , m_settings(settings) {}
+
   VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
                           TXshSimpleLevelP sl, const TFrameId &fid,
                           const IconGenerator::Settings &settings)
-      : IconRenderer(id, iconSize)
-      , m_vimage()
-      , m_sl(sl)
-      , m_fid(fid)
-      , m_settings(settings) {}
+      : VectorImageIconRenderer(id, iconSize, sl, fid, settings,
+                                copyCachedDrawing(sl.getPointer(), fid)) {}
 
   VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
                           TVectorImageP vimage,
@@ -633,21 +622,34 @@ public:
 
 //-----------------------------------------------------------------------------
 
+// The copy has the drawing's fill data but not its regions: finding them is
+// most of the cost of a full clone, so the worker finds them on the copy.
+TVectorImageP VectorImageIconRenderer::copyCachedDrawing(
+    TXshSimpleLevel *sl, const TFrameId &fid) {
+  if (!sl->isFid(fid)) return TVectorImageP();
+  if (!TImageCache::instance()->isCached(sl->getImageId(fid)))
+    return TVectorImageP();
+  TVectorImageP drawing = sl->getFrameIcon(fid);
+  if (!drawing) return TVectorImageP();
+  return drawing->cloneWithoutRegions();
+}
+
+//-----------------------------------------------------------------------------
+
 TRaster32P VectorImageIconRenderer::generateRaster(
     const TDimension &iconSize) const {
-  TVectorImageP vimage;
+  TVectorImageP vimage = m_vimage;
 
-  int frame = 0;
-  if (!m_vimage) {
+  int frame = m_frame;
+  if (!vimage) {
     assert(m_sl);
     if (!m_sl->isFid(m_fid)) return TRaster32P();
-    TImageP image = m_sl->getFrameIcon(m_fid);
+    TImageP image = m_sl->getFrameIcon(m_fid, true);
     if (!image) return TRaster32P();
     vimage = (TVectorImageP)image;
     if (!vimage) return TRaster32P();
     frame = m_sl->guessIndex(m_fid);
-  } else
-    vimage = m_vimage;
+  }
   assert(vimage);
 
   TRaster32P ras(convertToIcon(vimage, frame, iconSize, m_settings));
@@ -659,11 +661,14 @@ TRaster32P VectorImageIconRenderer::generateRaster(
 
 void VectorImageIconRenderer::runIcon() {
   try {
+    if (m_vimage) m_vimage->findRegions();
     TRaster32P ras(generateRaster(getIconSize()));
 
     if (ras) setIcon(ras);
   } catch (...) {
   }
+  // The copy of a large drawing is not kept until the request is retired.
+  m_vimage = TVectorImageP();
 }
 
 //=============================================================================
@@ -861,12 +866,6 @@ void ToonzImageIconRenderer::runIcon() {
 
   if (!m_sl->getPalette()) return;
 
-  TPaletteP plt = m_sl->getPalette()->clone();
-  if (!plt) return;
-
-  int frame = m_sl->guessIndex(m_fid);
-  plt->setFrame(frame);
-
   setIcon_TnzImg(rasCM32);
 }
 
@@ -876,21 +875,38 @@ void ToonzImageIconRenderer::runIcon() {
 //    MeshImageIconRenderer class
 //--------------------------------------
 
+// As the vector renderer: the worker draws a copy that the editor cannot
+// change, made on the GUI thread when the drawing is in the image cache, or
+// built from the file by the worker apart from the cache when it is not.
 class MeshImageIconRenderer final : public IconRenderer {
-  TMeshImageP m_image;
+  TMeshImageP m_image;  // The mesh image it draws, if it has a copy of it yet
   TXshSimpleLevelP m_sl;
   TFrameId m_fid;
+  int m_frame = 0;
   IconGenerator::Settings m_settings;
 
 public:
+  // The copy of the mesh image of a frame that is in the image cache, or none
+  static TMeshImageP copyCachedMesh(TXshSimpleLevel *sl, const TFrameId &fid);
+
+  // \p copy is the mesh image of the frame as copyCachedMesh returns it, which
+  // renderers of the same frame may share: the worker runs one at a time
+  MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
+                        TXshSimpleLevelP sl, const TFrameId &fid,
+                        const IconGenerator::Settings &settings,
+                        TMeshImageP copy)
+      : IconRenderer(id, iconSize)
+      , m_image(copy)
+      , m_sl(sl)
+      , m_fid(fid)
+      , m_frame(copy ? sl->guessIndex(fid) : 0)
+      , m_settings(settings) {}
+
   MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
                         TXshSimpleLevelP sl, const TFrameId &fid,
                         const IconGenerator::Settings &settings)
-      : IconRenderer(id, iconSize)
-      , m_image()
-      , m_sl(sl)
-      , m_fid(fid)
-      , m_settings(settings) {}
+      : MeshImageIconRenderer(id, iconSize, sl, fid, settings,
+                              copyCachedMesh(sl.getPointer(), fid)) {}
 
   MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
                         TMeshImageP image,
@@ -907,24 +923,35 @@ public:
 
 //-----------------------------------------------------------------------------
 
+TMeshImageP MeshImageIconRenderer::copyCachedMesh(TXshSimpleLevel *sl,
+                                                  const TFrameId &fid) {
+  if (!sl->isFid(fid)) return TMeshImageP();
+  if (!TImageCache::instance()->isCached(sl->getImageId(fid)))
+    return TMeshImageP();
+  TMeshImageP mesh = sl->getFrameIcon(fid);
+  if (!mesh) return TMeshImageP();
+  return TMeshImageP(new TMeshImage(*mesh));
+}
+
+//-----------------------------------------------------------------------------
+
 TRaster32P MeshImageIconRenderer::generateRaster(
     const TDimension &iconSize) const {
-  TMeshImageP mi;
+  TMeshImageP mi = m_image;
 
-  int frame = 0;
-  if (!m_image) {
+  int frame = m_frame;
+  if (!mi) {
     assert(m_sl);
     if (!m_sl->isFid(m_fid)) return TRaster32P();
 
-    TImageP image = m_sl->getFrameIcon(m_fid);
+    TImageP image = m_sl->getFrameIcon(m_fid, true);
     if (!image) return TRaster32P();
 
     mi = (TMeshImageP)image;
     if (!mi) return TRaster32P();
 
     frame = m_sl->guessIndex(m_fid);
-  } else
-    mi = m_image;
+  }
 
   assert(mi);
 
@@ -940,6 +967,7 @@ void MeshImageIconRenderer::runIcon() {
     if (ras) setIcon(ras);
   } catch (...) {
   }
+  m_image = TMeshImageP();
 }
 
 //=============================================================================
@@ -951,14 +979,18 @@ void MeshImageIconRenderer::runIcon() {
 class XsheetIconRenderer final : public IconRenderer {
   TXsheet *m_xsheet;
   int m_row;
+  std::map<std::string, TImageP> m_copies;  // Its own copies of the drawings
 
 public:
   XsheetIconRenderer(const std::string &id, const TDimension &iconSize,
                      TXsheet *xsheet, int row = 0)
-      : IconRenderer(id, iconSize), m_xsheet(xsheet), m_row(row) {
+      : IconRenderer(id, iconSize)
+      , m_xsheet(xsheet)
+      , m_row(std::max(row, 0)) {
     if (m_xsheet) {
       assert(m_xsheet->getRefCount() > 0);
       m_xsheet->addRef();
+      m_copies = copyFrameDrawings(m_xsheet->getScene(), m_xsheet, m_row);
     }
   }
 
@@ -1007,17 +1039,13 @@ TRaster32P XsheetIconRenderer::generateRaster(
   bgColor.m        = 255;
   ras->fill(bgColor);
 
-  TImageCache::instance()->setEnabled(false);
-  // temporarily disable "Visualize Vector As Raster" option to prevent crash.
-  // (see the issue #2862)
-  bool rasterizePli               = TXshSimpleLevel::m_rasterizePli;
-  TXshSimpleLevel::m_rasterizePli = false;
+  // The render caches nothing and does not rasterize the vector levels as the
+  // viewer may (see the issue #2862), for this thread only
+  findRegionsOfCopies(m_copies);
+  ImageIsolation isolation(m_copies);
 
   // All checks are disabled
   scene->renderFrame(ras, m_row, m_xsheet, false);
-
-  TXshSimpleLevel::m_rasterizePli = rasterizePli;
-  TImageCache::instance()->setEnabled(true);
 
   return ras;
 }
@@ -1026,6 +1054,7 @@ TRaster32P XsheetIconRenderer::generateRaster(
 
 void XsheetIconRenderer::runIcon() {
   TRaster32P ras = generateRaster(getIconSize());
+  m_copies.clear();
   if (ras) setIcon(ras);
 }
 
@@ -1402,10 +1431,14 @@ void FileIconRenderer::runIcon() {
 
 class SceneIconRenderer final : public IconRenderer {
   ToonzScene *m_toonzScene;
+  std::map<std::string, TImageP> m_copies;  // Its own copies of the drawings
 
 public:
   SceneIconRenderer(const TDimension &iconSize, ToonzScene *scene)
-      : IconRenderer(getId(), iconSize), m_toonzScene(scene) {}
+      : IconRenderer(getId(), iconSize)
+      , m_toonzScene(scene)
+      , m_copies(copyFrameDrawings(scene, scene ? scene->getXsheet() : nullptr,
+                                   0)) {}
 
   static std::string getId() { return "currentScene"; }
   ToonzScene *sourceScene() const override { return m_toonzScene; }
@@ -1423,6 +1456,8 @@ TRaster32P SceneIconRenderer::generateIcon(const TDimension &iconSize) const {
   bgColor.m        = 255;
   ras->fill(bgColor);
 
+  findRegionsOfCopies(m_copies);
+  ImageIsolation isolation(m_copies);
   m_toonzScene->renderFrame(ras, 0, 0, false);
 
   return ras;
@@ -1430,7 +1465,10 @@ TRaster32P SceneIconRenderer::generateIcon(const TDimension &iconSize) const {
 
 //-----------------------------------------------------------------------------
 
-void SceneIconRenderer::runIcon() { setIcon(generateIcon(getIconSize())); }
+void SceneIconRenderer::runIcon() {
+  setIcon(generateIcon(getIconSize()));
+  m_copies.clear();
+}
 
 //=============================================================================
 
@@ -1595,7 +1633,8 @@ QPixmap IconGenerator::getIcon(TXshLevel *xl, const TFrameId &fid,
     // The icon must be calculated - add an IconRenderer task.
     // storeIcon(id, QPixmap());   //It was automatically added by the former
     // access
-    addTask(id, new XsheetIconRenderer(id, iconSize, cl->getXsheet()));
+    addTask(id, new XsheetIconRenderer(id, iconSize, cl->getXsheet(),
+                                        fid.getNumber() - 1));
   }
 
   if (TXshSimpleLevel *sl = xl->getSimpleLevel()) {
@@ -1655,21 +1694,26 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
   if (!xl) return QPixmap();
 
   if (TXshChildLevel *cl = xl->getChildLevel()) {
-    std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
+    // One icon for each size, kept by the frame so that it is removed with it
+    const std::string baseId =
+        XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
+    TDimension iconSize = TDimension(80, 60);
+    if (dim != TDimension(0, 0)) {
+      iconSize = dim;
+    }
+    const std::string id = responsiveIconKey(baseId, iconSize, 0);
+    retainResponsiveIcon(baseId, id);
+
     QPixmap pix;
     if (::getIcon(id, pix)) return pix;
 
     // if (onDemand) return pix;
 
-    TDimension iconSize = TDimension(80, 60);
-    if (dim != TDimension(0, 0)) {
-      iconSize = dim;
-    }
-
     // The icon must be calculated - add an IconRenderer task.
     // storeIcon(id, QPixmap());   //It was automatically added by the former
     // access
-    addTask(id, new XsheetIconRenderer(id, iconSize, cl->getXsheet()));
+    addTask(id, new XsheetIconRenderer(id, iconSize, cl->getXsheet(),
+                                        fid.getNumber() - 1));
   }
 
   if (TXshSimpleLevel *sl = xl->getSimpleLevel()) {
@@ -1763,6 +1807,10 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
 
     int type = sl->getType();
 
+    // The film strip and the small icon of a drawing draw one copy of it
+    TVectorImageP vectorCopy;
+    TMeshImageP meshCopy;
+
     switch (type) {
     case OVL_XSHLEVEL:
     case TZI_XSHLEVEL:
@@ -1770,8 +1818,9 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
       break;
     case PLI_XSHLEVEL:
       removeIcon(id);
+      vectorCopy = VectorImageIconRenderer::copyCachedDrawing(sl, fid);
       addTask(id, new VectorImageIconRenderer(id, getIconSize(), sl, fid,
-                                              m_settings));
+                                              m_settings, vectorCopy));
       break;
     case TZP_XSHLEVEL:
       if (sl->getFrameStatus(fid) == TXshSimpleLevel::Scanned)
@@ -1781,8 +1830,9 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
                                                m_settings));
       break;
     case MESH_XSHLEVEL:
+      meshCopy = MeshImageIconRenderer::copyCachedMesh(sl, fid);
       addTask(id, new MeshImageIconRenderer(id, getIconSize(), sl, fid,
-                                            m_settings));
+                                            m_settings, meshCopy));
       break;
     default:
       addTask(id, new NoImageIconRenderer(id, getIconSize()));
@@ -1808,7 +1858,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
       break;
     case PLI_XSHLEVEL:
       addTask(id, new VectorImageIconRenderer(id, TDimension(80, 60), sl, fid,
-                                              m_settings));
+                                              m_settings, vectorCopy));
       break;
     case TZP_XSHLEVEL:
       if (sl->getFrameStatus(fid) == TXshSimpleLevel::Scanned)
@@ -1820,7 +1870,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
       break;
     case MESH_XSHLEVEL:
       addTask(id, new MeshImageIconRenderer(id, TDimension(80, 60), sl, fid,
-                                            m_settings));
+                                            m_settings, meshCopy));
       break;
     default:
       addTask(id, new NoImageIconRenderer(id, TDimension(80, 60)));
@@ -1833,8 +1883,9 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
 
     std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
     removeIcon(id);
+    removeResponsiveSizedIcons(id);
 
-    getIcon(xl, fid);
+    getIcon(xl, fid, false);
   }
 }
 
@@ -1851,8 +1902,11 @@ void IconGenerator::remove(TXshLevel *xl, const TFrameId &fid,
     if (!onlyFilmStrip) removeIcon(id + "_small");
   } else {
     TXshChildLevel *cl = xl->getChildLevel();
-    if (cl && !onlyFilmStrip)
-      removeIcon(XsheetIconRenderer::getId(cl, fid.getNumber() - 1));
+    if (cl && !onlyFilmStrip) {
+      const std::string id = XsheetIconRenderer::getId(cl, fid.getNumber() - 1);
+      removeIcon(id);
+      removeResponsiveSizedIcons(id);
+    }
   }
 }
 

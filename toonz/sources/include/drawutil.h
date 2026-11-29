@@ -68,6 +68,24 @@ DVAPI void region2polyline(std::vector<T3DPointD> &pnts, const TRegion *region,
 DVAPI TStroke *makeEllipticStroke(double thick, TPointD center, double radiusX,
                                   double radiusY);
 
+/**
+ *  The closed stroke the Geometric tool's Rectangle draws on a vector image:
+ *  17 control points from the corner (x1, y1), counterclockwise with y up,
+ *  each corner flanked by points 0.01 away so it stays sharp. `rect` must be
+ *  normalized (x0 <= x1, y0 <= y1).
+ */
+DVAPI TStroke* makeRectangularStroke(double thick, const TRectD& rect);
+
+/**
+ *  The closed stroke the Geometric tool's Polygon draws on a vector image:
+ *  4 * edgeCount + 1 control points, the first corner at the angle
+ *  (3 pi + 2 pi / edgeCount) / 2, counterclockwise with y up, each edge
+ *  straight between points 0.01 from its corners. `edgeCount` must be at
+ *  least 1.
+ */
+DVAPI TStroke* makePolygonalStroke(double thick, TPointD center, double radius,
+                                   int edgeCount);
+
 #endif  // DRAWUTIL_H
 //-----------------------------------------------------------------------------
 //  End Of File

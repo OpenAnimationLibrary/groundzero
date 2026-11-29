@@ -5,6 +5,7 @@
 #include "tools/cursors.h"
 #include "tools/tool.h"
 #include "tools/toolhandle.h"
+#include "tools/toonzrastereraserbuilder.h"
 
 #include "bluredbrush.h"
 
@@ -185,8 +186,14 @@ public:
     RasterStrokeGenerator m_rasterTrack(ras, ERASE, m_colorType, 0, m_points[0],
                                         m_selective, m_colorSelected, false,
                                         !m_isPencil);
-    m_rasterTrack.setPointsSequence(m_points);
-    m_rasterTrack.generateStroke(m_isPencil);
+    // The tool drew the stroke one piece per pointer position and never the
+    // half segment after the last of them. Drawing the whole sequence at once
+    // adds that half segment and joins the pieces differently.
+    m_rasterTrack.generateLastPieceOfStroke(m_isPencil);
+    for (size_t i = 2; i < m_points.size(); i += 2) {
+      m_rasterTrack.add(m_points[i]);
+      m_rasterTrack.generateLastPieceOfStroke(m_isPencil);
+    }
     image->setSavebox(image->getSavebox() +
                       m_rasterTrack.getBBox(m_rasterTrack.getPointsSequence()));
     ToolUtils::updateSaveBox();
@@ -479,32 +486,28 @@ bool eraseSegmentFrame(const TToonzImageP &image, double progress,
   return stroke && eraseSegmentsAlongStroke(image, *stroke, options);
 }
 
-void eraseStroke(const TToonzImageP &ti, TStroke *stroke,
+ToonzRasterEraser::Target eraseTarget(const std::wstring& colorType) {
+  if (colorType == LINES) return ToonzRasterEraser::Lines;
+  if (colorType == AREAS) return ToonzRasterEraser::Areas;
+  return ToonzRasterEraser::LinesAndAreas;
+}
+
+void eraseStroke(const TToonzImageP& ti, TStroke* stroke,
                  std::wstring eraseType, std::wstring colorType, bool invert,
                  bool selective, bool pencil, int styleId,
-                 const TXshSimpleLevelP &level, const TFrameId &frameId) {
-  assert(stroke);
-  TPoint pos;
+                 const TXshSimpleLevelP& level, const TFrameId& frameId) {
   TRasterCM32P ras = ti->getRaster();
-  TRaster32P image =
-      convertStrokeToImage(stroke, ras->getBounds(), pos, pencil);
-  if (!image) return;
+  ToonzRasterEraser::Area erased;
+  if (!ToonzRasterEraser::makeArea(ti, stroke, invert, pencil, erased)) return;
 
-  TRect rasterErasedArea = image->getBounds() + pos;
-  TRect area;
-  if (!invert)
-    area = rasterErasedArea.enlarge(2);
-  else
-    area = ras->getBounds();
+  TRect area            = erased.saved;
   TTileSetCM32 *tileSet = new TTileSetCM32(ras->getSize());
   tileSet->add(ras, area);
   TUndoManager::manager()->add(new RectRasterUndo(
       tileSet, convert(area), *stroke, selective ? styleId : -1, eraseType,
       colorType, level.getPointer(), selective, invert, pencil, frameId));
-  bool eraseInk   = colorType == LINES || colorType == ALL;
-  bool erasePaint = colorType == AREAS || colorType == ALL;
-  ToonzImageUtils::eraseImage(ti, image, pos, invert, eraseInk, erasePaint,
-                              selective, styleId);
+  ToonzRasterEraser::eraseArea(ti, erased, invert, eraseTarget(colorType),
+                               selective, styleId);
 }
 
 //-----------------------------------------------------------------------------
@@ -750,25 +753,18 @@ private:
 
   TStroke *m_firstStroke;
 
-  TTileSaverCM32 *m_tileSaver;
-  TTileSetCM32 *m_tileSet;
-
-  RasterStrokeGenerator *m_normalEraser;
+  // The Normal mode erase in progress: engine and saved tiles.
+  ToonzRasterEraser::Gesture m_gesture;
+  ToonzRasterEraser::Settings eraseSettings() const;
 
   TRectD m_selectingRect, m_firstRect;
-
-  ColorType m_colorTypeEraser;
 
   TPointD m_mousePos, m_brushPos, m_firstPos;
 
   std::vector<TPointD> m_polyline;
 
   // Blurred eraser management
-  TRasterCM32P m_backupRas;
-  TRaster32P m_workRas;
   QRadialGradient m_brushPad;
-  std::vector<TThickPoint> m_points;
-  BluredBrush *m_bluredBrush;
 
   double m_pointSize, m_distance2, m_cleanerSize, m_thick;
 
@@ -805,9 +801,6 @@ EraserTool::EraserTool(std::string name)
     , m_eraseOnlySavebox("Savebox", false)
     , m_currCell(-1, -1)
     , m_firstSceneRow(-1)
-    , m_tileSaver(nullptr)
-    , m_bluredBrush(nullptr)
-    , m_normalEraser(nullptr)
     , m_firstStroke(nullptr)
     , m_pointSize(-1)
     , m_thick(0.5)
@@ -894,6 +887,20 @@ TPointD EraserTool::getCenteredCursorPos(const TPointD &originalCursorPos) {
   if (yEven) centeredCursorPos.y -= 0.5;
 
   return centeredCursorPos;
+}
+
+//-----------------------------------------------------------------------------
+
+ToonzRasterEraser::Settings EraserTool::eraseSettings() const {
+  ToonzRasterEraser::Settings settings;
+  settings.size      = m_toolSize.getValue();
+  settings.hardness  = m_hardness.getValue();
+  settings.pencil    = m_pencil.getValue();
+  settings.target    = eraseTarget(m_colorType.getValue());
+  settings.selective = m_currentStyle.getValue();
+  settings.styleId   = TTool::getApplication()->getCurrentLevelStyleIndex();
+  settings.brushPad  = m_brushPad;
+  return settings;
 }
 
 //-----------------------------------------------------------------------------
@@ -1160,55 +1167,10 @@ void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
     if (m_eraseType.getValue() == NORMALERASE) {
       TRasterCM32P raster = ti->getRaster();
       TPointD fixedPos    = fixMousePos(pos);
-      TThickPoint intPos;
-      /*-- When Areas type is selected, always use the same erasing method as
-       * Pencil --*/
-      if (m_pencil.getValue() || m_colorType.getValue() == AREAS)
-        intPos = TThickPoint(fixedPos + convert(raster->getCenter()),
-                             m_toolSize.getValue());
-      else
-        intPos = TThickPoint(fixedPos + convert(raster->getCenter()),
-                             m_toolSize.getValue() - 1);
-      int currentStyle = 0;
-      if (m_currentStyle.getValue())
-        currentStyle = TTool::getApplication()->getCurrentLevelStyleIndex();
-      m_tileSet   = new TTileSetCM32(raster->getSize());
-      m_tileSaver = new TTileSaverCM32(raster, m_tileSet);
       TPointD halfThick(m_toolSize.getValue() * 0.5,
                         m_toolSize.getValue() * 0.5);
       invalidateRect = TRectD(fixedPos - halfThick, fixedPos + halfThick);
-      if (m_hardness.getValue() == 100 || m_pencil.getValue() ||
-          m_colorType.getValue() == AREAS) {
-        if (m_colorType.getValue() == LINES) {
-          m_colorTypeEraser = INK;
-        }
-        if (m_colorType.getValue() == AREAS) m_colorTypeEraser = PAINT;
-        if (m_colorType.getValue() == ALL) m_colorTypeEraser = INKNPAINT;
-        m_normalEraser = new RasterStrokeGenerator(
-            raster, ERASE, m_colorTypeEraser, 0, intPos,
-            m_currentStyle.getValue(), currentStyle, false,
-            !(m_pencil.getValue() || m_colorType.getValue() == AREAS));
-        m_tileSaver->save(m_normalEraser->getLastRect());
-        m_normalEraser->generateLastPieceOfStroke(
-            m_pencil.getValue() || m_colorType.getValue() == AREAS);
-      } else {
-        m_points.clear();
-        m_backupRas = raster->clone();
-        m_workRas   = TRaster32P(raster->getSize());
-        m_workRas->clear();
-        TPointD center = raster->getCenterD();
-        TThickPoint point(fixedPos + center, m_toolSize.getValue());
-        m_points.push_back(point);
-        m_bluredBrush = new BluredBrush(m_workRas, m_toolSize.getValue(),
-                                        m_brushPad, false);
-
-        TRect bbox = m_bluredBrush->getBoundFromPoints(m_points);
-        m_tileSaver->save(bbox);
-        m_bluredBrush->addPoint(point, 1);
-        m_bluredBrush->eraseDrawing(raster, m_backupRas, bbox,
-                                    m_currentStyle.getValue(), currentStyle,
-                                    m_colorType.getValue());
-      }
+      m_gesture.start(raster, fixedPos, eraseSettings());
       /*--- Store the current Fid ---*/
       m_workingFrameId = getFrameId();
     }
@@ -1280,78 +1242,7 @@ void EraserTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
     }
     if (m_eraseType.getValue() == NORMALERASE) {
       TPointD fixedPos = fixMousePos(pos);
-      if (m_normalEraser &&
-          (m_hardness.getValue() == 100 || m_pencil.getValue() ||
-           m_colorType.getValue() == AREAS)) {
-        TPointD pp(fixedPos.x, fixedPos.y);
-        TThickPoint intPos;
-        if (m_pencil.getValue() || m_colorType.getValue() == AREAS)
-          intPos = TThickPoint(pp + convert(ti->getRaster()->getCenter()),
-                               m_toolSize.getValue());
-        else
-          intPos = TThickPoint(pp + convert(ti->getRaster()->getCenter()),
-                               m_toolSize.getValue() - 1);
-
-        m_normalEraser->add(intPos);
-        if (ti) {
-          m_tileSaver->save(m_normalEraser->getLastRect());
-          m_normalEraser->generateLastPieceOfStroke(
-              m_pencil.getValue() || m_colorType.getValue() == AREAS);
-          std::vector<TThickPoint> brushPoints =
-              m_normalEraser->getPointsSequence();
-          int m = (int)brushPoints.size();
-          std::vector<TThickPoint> points;
-          if (m == 3) {
-            points.push_back(brushPoints[0]);
-            points.push_back(brushPoints[1]);
-          } else {
-            points.push_back(brushPoints[m - 4]);
-            points.push_back(brushPoints[m - 3]);
-            points.push_back(brushPoints[m - 2]);
-          }
-          invalidateRect = ToolUtils::getBounds(points, m_toolSize.getValue());
-        }
-      } else {
-        assert(m_workRas.getPointer() && m_backupRas.getPointer());
-
-        TThickPoint old = m_points.back();
-        if (norm2(fixedPos - old) < 4) return;
-
-        int thickness = m_toolSize.getValue();
-        TThickPoint point(fixedPos + rasCenter, thickness);
-        TThickPoint mid((old + point) * 0.5, (point.thick + old.thick) * 0.5);
-        m_points.push_back(mid);
-        m_points.push_back(point);
-
-        int currentStyle = 0;
-        if (m_currentStyle.getValue())
-          currentStyle = TTool::getApplication()->getCurrentLevelStyleIndex();
-
-        TRect bbox;
-        int m = (int)m_points.size();
-        if (m == 3) {
-          // Just started. Need to draw a segment
-          TThickPoint pa = m_points.front();
-          std::vector<TThickPoint> points;
-          points.push_back(pa);
-          points.push_back(mid);
-          invalidateRect = ToolUtils::getBounds(points, thickness);
-          bbox           = m_bluredBrush->getBoundFromPoints(points);
-          m_bluredBrush->addArc(pa, (mid + pa) * 0.5, mid, 1, 1);
-        } else {
-          std::vector<TThickPoint> points;
-          points.push_back(m_points[m - 4]);
-          points.push_back(old);
-          points.push_back(mid);
-          invalidateRect = ToolUtils::getBounds(points, thickness);
-          bbox           = m_bluredBrush->getBoundFromPoints(points);
-          m_bluredBrush->addArc(m_points[m - 4], old, mid, 1, 1);
-        }
-        m_tileSaver->save(bbox);
-        m_bluredBrush->eraseDrawing(ti->getRaster(), m_backupRas, bbox,
-                                    m_currentStyle.getValue(), currentStyle,
-                                    m_colorType.getValue());
-      }
+      if (!m_gesture.drag(ti->getRaster(), fixedPos, invalidateRect)) return;
       invalidate(invalidateRect.enlarge(2) - rasCenter);
     }
     if (m_eraseType.getValue() == FREEHANDERASE ||
@@ -1481,7 +1372,6 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
     if (m_eraseType.getValue() == NORMALERASE) {
       TPointD fixedPos          = fixMousePos(pos);
       TTool::Application *app   = TTool::getApplication();
-      int currentStyle          = app->getCurrentLevelStyleIndex();
       TXshLevel *level          = app->getCurrentLevel()->getLevel();
       TXshSimpleLevelP simLevel = level->getSimpleLevel();
 
@@ -1490,50 +1380,32 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
       TFrameId frameId =
           m_workingFrameId.isEmptyFrame() ? getCurrentFid() : m_workingFrameId;
 
-      if (m_normalEraser &&
-          (m_hardness.getValue() == 100 || m_pencil.getValue() ||
-           m_colorType.getValue() == AREAS)) {
+      // The engine and the options are those the press took.
+      const ToonzRasterEraser::Settings settings = m_gesture.settings();
+      if (m_gesture.hardActive()) {
+        ColorType colorType;
+        bool selective;
+        const std::vector<TThickPoint> points =
+            m_gesture.finishHard(colorType, selective);
         TUndoManager::manager()->add(new RasterEraserUndo(
-            m_tileSet, m_normalEraser->getPointsSequence(), m_colorTypeEraser,
-            0, m_normalEraser->isSelective(), currentStyle,
-            simLevel.getPointer(), frameId,
-            (m_pencil.getValue() || m_colorType.getValue() == AREAS)));
+            m_gesture.tiles(), points, colorType, 0, selective,
+            settings.styleId, simLevel.getPointer(), frameId,
+            settings.pencil || settings.target == ToonzRasterEraser::Areas));
         app->getCurrentTool()->getTool()->notifyImageChanged(frameId);
         app->getCurrentXsheet()->notifyXsheetChanged();
-        delete m_normalEraser;
-        m_normalEraser = nullptr;
-      } else {
-        if (m_points.size() != 1) {
-          TPointD rasCenter = ti->getRaster()->getCenterD();
-          TThickPoint point(fixedPos + rasCenter, m_toolSize.getValue());
-          m_points.push_back(point);
-          int m = m_points.size();
-          std::vector<TThickPoint> points;
-          points.push_back(m_points[m - 3]);
-          points.push_back(m_points[m - 2]);
-          points.push_back(m_points[m - 1]);
-          TRect bbox = m_bluredBrush->getBoundFromPoints(points);
-          m_tileSaver->save(bbox);
-          m_bluredBrush->addArc(points[0], points[1], points[2], 1, 1);
-          m_bluredBrush->eraseDrawing(ti->getRaster(), m_backupRas, bbox,
-                                      m_currentStyle.getValue(), currentStyle,
-                                      m_colorType.getValue());
-          TRectD invalidateRect =
-              ToolUtils::getBounds(points, m_toolSize.getValue());
-          invalidate(invalidateRect.enlarge(2) - rasCenter);
-        }
+      } else if (m_gesture.softActive()) {
+        TRectD invalidateRect;
+        if (m_gesture.releaseSoft(ti->getRaster(), fixedPos, invalidateRect))
+          invalidate(invalidateRect.enlarge(2) - ti->getRaster()->getCenterD());
 
-        m_backupRas = TRasterCM32P();
-        m_workRas   = TRaster32P();
-        delete m_bluredBrush;
-        m_bluredBrush = nullptr;
+        const std::vector<TThickPoint> points = m_gesture.finishSoft();
         TUndoManager::manager()->add(new RasterBluredEraserUndo(
-            m_tileSet, m_points, currentStyle, m_currentStyle.getValue(),
-            simLevel.getPointer(), frameId, m_toolSize.getValue(),
-            m_hardness.getValue() * 0.01, m_colorType.getValue()));
+            m_gesture.tiles(), points, settings.styleId, settings.selective,
+            simLevel.getPointer(), frameId, settings.size,
+            settings.hardness * 0.01,
+            ToonzRasterEraser::modeName(settings.target)));
       }
-      delete m_tileSaver;
-      m_tileSaver = nullptr;
+      m_gesture.closeTiles();
       /*-- Signal the processed frame --*/
       notifyImageChanged(frameId);
       /*-- Reset working frame --*/
@@ -2089,41 +1961,32 @@ void EraserTool::storeUndoAndRefresh() {
     delete m_firstStroke;
     m_firstStroke = nullptr;
   }
-  if (m_normalEraser) {
-    TUndoManager::manager()->add(new RasterEraserUndo(
-        m_tileSet, m_normalEraser->getPointsSequence(), m_colorTypeEraser, 0,
-        m_normalEraser->isSelective(),
-        TTool::getApplication()->getCurrentLevelStyleIndex(),
-        TTool::getApplication()
-            ->getCurrentLevel()
-            ->getLevel()
-            ->getSimpleLevel(),
-        m_workingFrameId.isEmptyFrame() ? getCurrentFid() : m_workingFrameId,
-        (m_pencil.getValue() || m_colorType.getValue() == AREAS)));
-    delete m_normalEraser;
-    m_normalEraser = nullptr;
+  if (m_gesture.hardActive() || m_gesture.softActive()) {
+    const ToonzRasterEraser::Settings settings = m_gesture.settings();
+    TXshSimpleLevel *level = TTool::getApplication()
+                                 ->getCurrentLevel()
+                                 ->getLevel()
+                                 ->getSimpleLevel();
+    const TFrameId frameId =
+        m_workingFrameId.isEmptyFrame() ? getCurrentFid() : m_workingFrameId;
+    if (m_gesture.hardActive()) {
+      ColorType colorType;
+      bool selective;
+      const std::vector<TThickPoint> points =
+          m_gesture.finishHard(colorType, selective);
+      TUndoManager::manager()->add(new RasterEraserUndo(
+          m_gesture.tiles(), points, colorType, 0, selective, settings.styleId,
+          level, frameId,
+          settings.pencil || settings.target == ToonzRasterEraser::Areas));
+    } else {
+      const std::vector<TThickPoint> points = m_gesture.finishSoft();
+      TUndoManager::manager()->add(new RasterBluredEraserUndo(
+          m_gesture.tiles(), points, settings.styleId, settings.selective,
+          level, frameId, settings.size, settings.hardness * 0.01,
+          ToonzRasterEraser::modeName(settings.target)));
+    }
   }
-  if (m_bluredBrush) {
-    m_backupRas = TRasterCM32P();
-    m_workRas   = TRaster32P();
-    delete m_bluredBrush;
-    m_bluredBrush = nullptr;
-    TUndoManager::manager()->add(new RasterBluredEraserUndo(
-        m_tileSet, m_points,
-        TTool::getApplication()->getCurrentLevelStyleIndex(),
-        m_currentStyle.getValue(),
-        TTool::getApplication()
-            ->getCurrentLevel()
-            ->getLevel()
-            ->getSimpleLevel(),
-        m_workingFrameId.isEmptyFrame() ? getCurrentFid() : m_workingFrameId,
-        m_toolSize.getValue(), m_hardness.getValue() * 0.01,
-        m_colorType.getValue()));
-  }
-  if (m_tileSaver) {
-    delete m_tileSaver;
-    m_tileSaver = nullptr;
-  }
+  if (m_gesture.savingTiles()) m_gesture.closeTiles();
 
   TRectD invalidateRect;
   if (m_firstRect != TRectD()) {

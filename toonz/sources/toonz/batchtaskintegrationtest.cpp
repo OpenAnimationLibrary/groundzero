@@ -631,52 +631,6 @@ void exerciseRetiredOutcomes(const QString& root) {
   checkpoint("batch retired outcomes cannot modify replacement tasks passed");
 }
 
-std::shared_ptr<std::atomic<bool>> queueProgress(BatchesController* controller,
-                                                 const QString& id,
-                                                 bool success) {
-  auto delivered = std::make_shared<std::atomic<bool>>(false);
-  std::thread producer([controller, id, success, delivered] {
-    controller->postTaskProgress(id, success);
-    QMetaObject::invokeMethod(
-        controller, [delivered] { *delivered = true; }, Qt::QueuedConnection);
-  });
-  producer.join();
-  return delivered;
-}
-
-void exerciseQueuedProgressIdentity(const QString& root) {
-  Fixture fixture(root);
-  auto* controller = fixture.controller;
-  auto* task       = fixture.task("batch-progress-id");
-  auto delivered   = queueProgress(controller, task->m_id, true);
-  fixture.task("batch-progress-unrelated");
-  controller->removeTask("batch-progress-unrelated");
-  require(task->m_successfullSteps == 0,
-          "batch progress mutated a task off the application thread");
-  require(pumpUntil([&] { return delivered->load(); }) &&
-              task->m_successfullSteps == 1,
-          "unrelated idle membership changes discarded valid queued progress");
-
-  delivered = queueProgress(controller, task->m_id, false);
-  controller->removeTask("batch-progress-id");
-  task = fixture.task("batch-progress-id");
-  require(pumpUntil([&] { return delivered->load(); }),
-          "batch progress callback did not reach its delivery boundary");
-  requireFreshTask(task);
-
-  delivered = queueProgress(controller, task->m_id, true);
-  controller->removeAllTasks();
-  task = fixture.task("batch-progress-id");
-  require(
-      pumpUntil([&] { return delivered->load(); }),
-      "batch progress callback did not reach its replacement-list boundary");
-  requireFreshTask(task);
-  controller->removeAllTasks();
-  require(fixture.observed->tasksDestroyed == 4,
-          "queued progress retained a removed task incarnation");
-  checkpoint("batch queued progress preserves per-task identity passed");
-}
-
 void exerciseOwnershipRoots(const QString& root) {
   Fixture fixture(root);
   auto* controller = fixture.controller;
@@ -1163,7 +1117,6 @@ void exerciseBatchTaskLifetime(const QString& testRoot) {
   exerciseWorkerException(testRoot);
   exerciseClearAndLoad(testRoot);
   exerciseRetiredOutcomes(testRoot);
-  exerciseQueuedProgressIdentity(testRoot);
   exerciseOwnershipRoots(testRoot);
   exerciseLoadAliasesAndDuplicates(testRoot);
   exerciseInvalidSerializedOwnership(testRoot);

@@ -536,6 +536,8 @@ void resolveSceneFxResources(TFx *fx, const ToonzScene *scene) {
     const TFilePath actual = decodedFxPath(scene, coded);
     resource->setResolvedResourcePath(actual);
   }
+  if (auto *file = dynamic_cast<SceneFxFile *>(fx))
+    file->setResolvedFilePath(decodedFxPath(scene, file->filePath()));
   if (auto *macro = dynamic_cast<TMacroFx *>(fx))
     for (const TFxP &inner : macro->getFxs())
       resolveSceneFxResources(inner.getPointer(), scene);

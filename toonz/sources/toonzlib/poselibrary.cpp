@@ -129,6 +129,15 @@ void PoseLibrary::swapColumns(int i, int j) {
 }
 
 //-----------------------------------------------------------------------------
+
+PoseLibrary PoseLibrary::withoutColumnsFrom(int firstColumn) const {
+  PoseLibrary kept(*this);
+  remapAllColumns(kept.m_base, kept.m_poses,
+                  [firstColumn](int c) { return c < firstColumn ? c : -1; });
+  return kept;
+}
+
+//-----------------------------------------------------------------------------
 /*! Writes the library as:
     <base> id channel value ... </base>
     <pose> <name> "name" </name> <entries> id channel offset ... </entries>

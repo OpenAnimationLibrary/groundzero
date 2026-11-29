@@ -83,6 +83,15 @@ FxsData::FxsData() : m_connected(false) {}
 void FxsData::setFxs(const QList<TFxP> &selectedFxs,
                      const QList<Link> &selectedLinks,
                      const QList<int> &columnIndexes, TXsheet *xsh) {
+  if (!xsh && !columnIndexes.isEmpty()) {
+    qWarning(
+        "FxsData::setFxs: %d column(s) selected without an xsheet to copy "
+        "them from; nothing was copied",
+        int(columnIndexes.size()));
+    return;
+  }
+  ToonzScene *scene = xsh ? xsh->getScene() : nullptr;
+
   // fx->clonedFx
   QMap<TFx *, TFx *> clonedFxs;
   for (int i = 0; i < selectedFxs.size(); i++) {
@@ -91,7 +100,7 @@ void FxsData::setFxs(const QList<TFxP> &selectedFxs,
     TZeraryColumnFx *zerayFx = dynamic_cast<TZeraryColumnFx *>(fx);
     if (zerayFx) fx          = zerayFx->getZeraryFx();
     TFx *clonedFx            = fx->clone(false);
-    makeSceneFxResourcesAbsolute(clonedFx, xsh->getScene());
+    makeSceneFxResourcesAbsolute(clonedFx, scene);
     TPointD pos;
     if (zerayFx)
       pos = zerayFx->getAttributes()->getDagNodePos();
@@ -111,9 +120,12 @@ void FxsData::setFxs(const QList<TFxP> &selectedFxs,
 
   QList<int>::const_iterator it;
   for (it = columnIndexes.begin(); it != columnIndexes.end(); it++) {
-    TXshColumn *col    = xsh->getColumn(*it);
+    TXshColumn *col = xsh->getColumn(*it);
+    // An index with no column behind it (an empty slot, or past the last
+    // column) has nothing to copy.
+    if (!col) continue;
     TXshColumn *newCol = col->clone();
-    makeSceneFxResourcesAbsolute(newCol->getFx(), xsh->getScene());
+    makeSceneFxResourcesAbsolute(newCol->getFx(), scene);
     newCol->getFx()->getAttributes()->setDagNodePos(
         col->getFx()->getAttributes()->getDagNodePos());
     m_columns.append(newCol);

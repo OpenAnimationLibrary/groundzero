@@ -7,6 +7,7 @@
 #include <QObject>
 
 class StrokeSelection;
+class TVectorImage;
 class QMenu;
 
 #undef DVAPI
@@ -38,6 +39,12 @@ public:
 
   void setSelection(StrokeSelection *sel) { m_sel = sel; }
   UCHAR getGroupingOptions();
+
+  //! Raises the selected strokes of \b vimg that lie apart to the next
+  //! selected one, until they are one run, and keeps them selected: what Group
+  //! does before it groups them. Returns false, with the drawing and the
+  //! selection as they were, when a raise would cut a group in two.
+  static bool gatherSelection(TVectorImage *vimg, StrokeSelection *selection);
 
   void addMenuItems(QMenu *menu);
 

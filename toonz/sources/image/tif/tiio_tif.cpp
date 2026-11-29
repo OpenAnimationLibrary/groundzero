@@ -698,12 +698,9 @@ Tiio::TifWriterProperties::TifWriterProperties()
 
   m_bitsPerPixel.addValue(L"24(RGB)");
   m_bitsPerPixel.addValue(L"48(RGB)");
-  m_bitsPerPixel.addValue(
-      L" 1(BW)");  // WATCH OUT! If you reorder this remember to look for
-  m_bitsPerPixel.addValue(L" 8(GREYTONES)");  // TRasterImage::isScanBW() usage
-                                              // that bpp choice index
-  // m_bitsPerPixel.addValue(L"16(GREYTONES)");                  // is HARDCODED
-  // nearby...                   -.-'
+  m_bitsPerPixel.addValue(L" 1(BW)");  // Tiio::selectBlackAndWhite finds it
+  m_bitsPerPixel.addValue(L" 8(GREYTONES)");
+  // m_bitsPerPixel.addValue(L"16(GREYTONES)");
   m_bitsPerPixel.addValue(L"32(RGBM)");
   m_bitsPerPixel.addValue(L"64(RGBM)");
 
@@ -926,6 +923,12 @@ void TifWriter::open(FILE *file, const TImageInfo &info) {
       TIFFSetField(m_tiff, TIFFTAG_COMPRESSION, COMPRESSION_DEFLATE);
     else
       assert(false);
+  }
+  // The fourth sample is the raster's alpha, which the writer stores
+  // premultiplied, as the raster holds it; say so for other readers.
+  if (m_bpp == 32 || m_bpp == 64) {
+    const uint16 alphaSample = EXTRASAMPLE_ASSOCALPHA;
+    TIFFSetField(m_tiff, TIFFTAG_EXTRASAMPLES, 1, &alphaSample);
   }
   TIFFSetField(m_tiff, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
   TIFFSetField(

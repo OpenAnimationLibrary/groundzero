@@ -99,6 +99,7 @@ class VectorizationSwatchTask final : public TThread::Runnable {
   std::unique_ptr<VectorizerConfiguration> m_config;
 
   TPaletteP m_substitutePalette;
+  TPaletteP m_palette;  //!< The worker's copy of the palette to vectorize with
 
 public:
   VectorizationSwatchTask(int row, int col,

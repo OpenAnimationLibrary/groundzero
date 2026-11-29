@@ -2,6 +2,7 @@
 #include <tvariant.h>
 
 #include <sstream>
+#include <stdexcept>
 #include <iostream>
 #include <cstdio>
 
@@ -384,9 +385,14 @@ TVariant::fromStream(std::istream &stream, int *currentRow, int *currentCol) {
       if (!isdouble(peek())) return false;
       std::string str; str.reserve(20);
       while(isdouble(peek()) || isalpha(peek())) str.push_back((char)get());
+      // A number that cannot be read whole is an error: loading another value
+      // in its place would change the data, and a save would keep the change.
       double d = 0.0;
-      try { d = std::stod(str); }
-      catch (const std::exception &e) { warning("wrong number: " + str); }
+      size_t used = 0;
+      try { d = std::stod(str, &used); }
+      catch (const std::out_of_range &) { error("number out of range: " + str); }
+      catch (const std::invalid_argument &) { used = 0; }
+      if (used != str.size()) error("wrong number: " + str);
       data.setDouble(d);
       return true;
     }

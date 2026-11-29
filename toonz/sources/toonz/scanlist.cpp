@@ -102,7 +102,7 @@ void ScanListFrame::setRasterImage(const TRasterImageP &ras, bool isBW) const {
     int ps                                 = ras->getRaster()->getPixelSize();
     const std::vector<std::wstring> &range = prop->getRange();
     if (isBW)
-      prop->setValue(range[2]);
+      Tiio::selectBlackAndWhite(prop);
     else {
       for (int i = 0; i < (int)range.size(); i++) {
         int bpp = std::stoi(::to_string(range[i]).substr(0, 2));

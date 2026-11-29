@@ -69,6 +69,9 @@ public:
   QImage image() const { return m_image; }
 
   ReferenceViewState getViewState() const;
+  // Shows the current image with the given view, without a signal: a state
+  // that is not auto fit sets the zoom (clamped) and pan; one that is refits.
+  void applyViewState(const ReferenceViewState &state);
 
   void setOpacity(double opacity);
   void fitToView();
@@ -91,6 +94,7 @@ protected:
 
 private:
   void applyFit();
+  void adoptViewState(const ReferenceViewState &state);
 };
 
 //=============================================================================
@@ -130,6 +134,16 @@ public:
   ReferencePanel(QWidget *parent = 0);
 
   bool loadImage(const QString &path);
+
+  // The image shown, if any: its file name and its PSD layer (0 is the
+  // flattened image), and the view of it the panel remembers.
+  bool hasImage() const { return m_current >= 0 && m_view->hasImage(); }
+  QString currentFileName() const;
+  int currentLayerId() const;
+  ReferenceViewState viewState() const { return m_view->getViewState(); }
+  // Sets the view of the shown image, as the panel's own controls would, and
+  // remembers it with the image. False when no image is shown.
+  bool setViewState(const ReferenceViewState &state);
 
 protected:
   void dragEnterEvent(QDragEnterEvent *) override;

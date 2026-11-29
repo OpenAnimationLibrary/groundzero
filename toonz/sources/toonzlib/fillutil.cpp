@@ -594,7 +594,10 @@ void FullColorAreaFiller::rectFill(const TRect &rect,
   TRaster32P workRas = m_ras->extract(r);
   TRaster32P copy    = workRas->clone();
 
-  TPixel32 color = params.m_palette->getStyle(params.m_styleId)->getMainColor();
+  // The raster holds premultiplied pixels, so the style's straight colour is
+  // premultiplied before it is put behind them.
+  TPixel32 color = premultiply(
+      params.m_palette->getStyle(params.m_styleId)->getMainColor());
 
   // Fillo tutto il quadaratino con color
   int x, y;

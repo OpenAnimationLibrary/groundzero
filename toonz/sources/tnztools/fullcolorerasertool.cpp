@@ -6,6 +6,7 @@
 #include "tools/toolcommandids.h"
 #include "tools/toolutils.h"
 #include "tools/toolhandle.h"
+#include "tools/fullcoloreraserbuilder.h"
 
 #include "historytypes.h"
 
@@ -71,59 +72,6 @@ int computeThickness(int pressure, const TIntPairProperty &property) {
 
 //----------------------------------------------------------------------------------
 
-void eraseImage(const TRasterImageP &ri, const TRaster32P &image,
-                const TPoint &pos, bool invert) {
-  TRect rasBounds   = ri->getRaster()->getBounds();
-  TRect imageBounds = image->getBounds() + pos;
-
-  if (invert) {
-    TRect rect(imageBounds.x0, rasBounds.y0, rasBounds.x1, imageBounds.y0 - 1);
-    TRasterImageUtils::eraseRect(
-        ri, TRasterImageUtils::convertRasterToWorld(rect, ri));
-
-    rect =
-        TRect(imageBounds.x1 + 1, imageBounds.y0, rasBounds.x1, rasBounds.y1);
-    TRasterImageUtils::eraseRect(
-        ri, TRasterImageUtils::convertRasterToWorld(rect, ri));
-
-    rect =
-        TRect(rasBounds.x0, imageBounds.y1 + 1, imageBounds.x1, rasBounds.y1);
-    TRasterImageUtils::eraseRect(
-        ri, TRasterImageUtils::convertRasterToWorld(rect, ri));
-
-    rect =
-        TRect(rasBounds.x0, rasBounds.y0, imageBounds.x0 - 1, imageBounds.y1);
-    TRasterImageUtils::eraseRect(
-        ri, TRasterImageUtils::convertRasterToWorld(rect, ri));
-  }
-
-  TRaster32P workRas;
-  if (TRasterGR8P ras = ri->getRaster()) {
-    workRas = TRaster32P(imageBounds.getSize());
-    TRop::convert(workRas, ras->extract(imageBounds));
-  } else
-    workRas = ri->getRaster()->extract(imageBounds);
-
-  int y;
-  for (y = 0; y < workRas->getLy(); y++) {
-    TPixel32 *outPix    = workRas->pixels(y);
-    TPixel32 *outEndPix = outPix + workRas->getLx();
-    TPixel32 *inPix     = image->pixels(y);
-    for (; outPix != outEndPix; outPix++, inPix++) {
-      if (outPix->m == 0) continue;
-      TPixel32 pix = depremultiply(*outPix);
-      pix.m =
-          invert ? pix.m * (inPix->m) / 255 : pix.m * (255 - inPix->m) / 255;
-      *outPix = premultiply(pix);
-    }
-  }
-
-  if (TRasterGR8P ras = ri->getRaster()) {
-    TRop::addBackground(workRas, TPixel32::White);
-    TRop::over(ras, workRas, pos);
-  }
-}
-
 //----------------------------------------------------------------------------------
 
 class RectFullColorUndo final : public TFullColorRasterUndo {
@@ -159,7 +107,7 @@ public:
           convertStrokeToImage(m_stroke, ri->getRaster()->getBounds(), pos);
       if (!image) return;
 
-      eraseImage(ri, image, pos, m_invert);
+      FullColorEraser::eraseMask(ri, image, pos, m_invert);
     }
 
     TTool::getApplication()->getCurrentXsheet()->notifyXsheetChanged();
@@ -247,23 +195,14 @@ public:
 
 //----------------------------------------------------------------------------------
 
-void eraseStroke(const TRasterImageP &ri, TStroke *stroke,
+void eraseStroke(const TRasterImageP& ri, TStroke* stroke,
                  std::wstring eraseType, bool invert,
-                 const TXshSimpleLevelP &level, const TFrameId &frameId) {
-  assert(stroke);
-  TPoint pos;
+                 const TXshSimpleLevelP& level, const TFrameId& frameId) {
   TRasterP ras = ri->getRaster();
+  FullColorEraser::Area erased;
+  if (!FullColorEraser::makeArea(ri, stroke, invert, erased)) return;
 
-  TRaster32P image = convertStrokeToImage(stroke, ras->getBounds(), pos);
-  if (!image) return;
-
-  TRect rasterErasedArea = image->getBounds() + pos;
-  TRect area;
-  if (!invert)
-    area = rasterErasedArea.enlarge(2);
-  else
-    area = ras->getBounds();
-
+  TRect area                 = erased.saved;
   TTileSetFullColor *tileSet = new TTileSetFullColor(ras->getSize());
   tileSet->add(ras, area);
 
@@ -271,7 +210,7 @@ void eraseStroke(const TRasterImageP &ri, TStroke *stroke,
       new RectFullColorUndo(tileSet, convert(area), *stroke, eraseType,
                             level.getPointer(), invert, frameId));
 
-  eraseImage(ri, image, pos, invert);
+  FullColorEraser::eraseMask(ri, erased.mask, erased.position, invert);
 }
 
 class MultiArcPrimitive {
@@ -639,16 +578,18 @@ private:
 
   TFrameId m_firstFrameId, m_veryFirstFrameId;
 
-  TRaster32P m_workRaster;
-  TRasterP m_backUpRas;
+  // The Normal mode erase in progress: engine and saved tiles.
+  FullColorEraser::Gesture m_gesture;
+  FullColorEraser::Settings eraseSettings() const {
+    FullColorEraser::Settings settings;
+    settings.size     = m_size.getValue();
+    settings.hardness = m_hardness.getValue();
+    settings.opacity  = m_opacity.getValue();
+    settings.brushPad = m_brushPad;
+    return settings;
+  }
 
   QRadialGradient m_brushPad;
-
-  std::vector<TThickPoint> m_points;
-  BluredBrush *m_brush;
-
-  TTileSetFullColor *m_tileSet;
-  TTileSaverFullColor *m_tileSaver;
 
   StrokeGenerator m_track;
   std::vector<TPointD> m_polyline;
@@ -678,9 +619,6 @@ FullColorEraserTool::FullColorEraserTool(std::string name)
     , m_invertOption("Invert", false)
     , m_multi("Frame Range", false)
     , m_currCell(-1, -1)
-    , m_brush(0)
-    , m_tileSet(0)
-    , m_tileSaver(0)
     , m_thick(0.5)
     , m_firstTime(true)
     , m_selecting(false)
@@ -772,29 +710,10 @@ void FullColorEraserTool::leftButtonDown(const TPointD &pos,
   TRectD invalidateRect;
   TRasterP ras = ri->getRaster();
   if (m_eraseType.getValue() == NORMALERASE) {
-    TDimension dim = ras->getSize();
-    double opacity = m_opacity.getValue() * 0.01;
-    m_workRaster   = TRaster32P(dim);
-    m_workRaster->clear();
-    m_backUpRas = ras->clone();
-
-    int maxThick      = m_size.getValue();
-    TPointD rasCenter = ras->getCenterD();
-    TThickPoint point(pos + rasCenter, maxThick);  //???
+    int maxThick = m_size.getValue();
     TPointD halfThick(maxThick * 0.5, maxThick * 0.5);
     invalidateRect = TRectD(pos - halfThick, pos + halfThick);
-
-    m_points.clear();
-    m_points.push_back(point);
-
-    m_tileSet   = new TTileSetFullColor(ras->getSize());
-    m_tileSaver = new TTileSaverFullColor(ras, m_tileSet);
-    m_brush =
-        new BluredBrush(m_workRaster, m_size.getValue(), m_brushPad, false);
-    TRect bbox = m_brush->getBoundFromPoints(m_points);
-    m_tileSaver->save(bbox);
-    m_brush->addPoint(point, 1);
-    m_brush->eraseDrawing(ras, m_backUpRas, bbox, opacity);
+    m_gesture.start(ras, pos, eraseSettings());
   } else if (m_eraseType.getValue() == RECTERASE) {
     if (m_multi.getValue() && m_firstRect.isEmpty()) {
       invalidateRect = m_selectingRect;
@@ -849,46 +768,9 @@ void FullColorEraserTool::leftButtonDrag(const TPointD &pos,
   TRasterImageP ri = (TRasterImageP)getImage(true);
   if (!ri) return;
   if (m_eraseType.getValue() == NORMALERASE) {
-    double thickness  = m_size.getValue();
     TPointD rasCenter = ri->getRaster()->getCenterD();
-    TThickPoint point(pos + rasCenter, thickness);
-
-    TThickPoint old = m_points.back();
-    if (norm2(point - old) < 4) return;
-
-    TThickPoint mid((old + point) * 0.5, (point.thick + old.thick) * 0.5);
-    m_points.push_back(mid);
-    m_points.push_back(point);
-
-    int m          = m_points.size();
-    double opacity = m_opacity.getValue() * 0.01;
-
-    TThickPoint pa = m_points.front();
-    std::vector<TThickPoint> points;
-    points.push_back(pa);
-    points.push_back(mid);
-    TRect bbox;
     TRectD invalidateRect;
-    if (m == 3) {
-      TThickPoint pa = m_points.front();
-      std::vector<TThickPoint> points;
-      points.push_back(pa);
-      points.push_back(mid);
-      invalidateRect = ToolUtils::getBounds(points, thickness);
-      bbox           = m_brush->getBoundFromPoints(points);
-      m_tileSaver->save(bbox);
-      m_brush->addArc(pa, (mid + pa) * 0.5, mid, 1, 1);
-    } else {
-      std::vector<TThickPoint> points;
-      points.push_back(m_points[m - 4]);
-      points.push_back(old);
-      points.push_back(mid);
-      invalidateRect = ToolUtils::getBounds(points, thickness);
-      bbox           = m_brush->getBoundFromPoints(points);
-      m_tileSaver->save(bbox);
-      m_brush->addArc(m_points[m - 4], old, mid, 1, 1);
-    }
-    m_brush->eraseDrawing(ri->getRaster(), m_backUpRas, bbox, opacity);
+    if (!m_gesture.drag(ri->getRaster(), pos, invalidateRect)) return;
     invalidate(invalidateRect.enlarge(2) - rasCenter);
   }
   if (m_eraseType.getValue() == RECTERASE) {
@@ -920,43 +802,25 @@ void FullColorEraserTool::leftButtonUp(const TPointD &pos,
   TRasterImageP ri        = (TRasterImageP)getImage(true);
   if (!ri) return;
   if (m_eraseType.getValue() == NORMALERASE) {
-    if (m_points.size() != 1) {
-      TPointD rasCenter = ri->getRaster()->getCenterD();
-      TThickPoint point(pos + rasCenter, m_size.getValue());
-      m_points.push_back(point);
-      int m = m_points.size();
-      std::vector<TThickPoint> points;
-      points.push_back(m_points[m - 3]);
-      points.push_back(m_points[m - 2]);
-      points.push_back(m_points[m - 1]);
-      TRect bbox = m_brush->getBoundFromPoints(points);
-      m_tileSaver->save(bbox);
-      m_brush->addArc(points[0], points[1], points[2], 1, 1);
-      double opacity = m_opacity.getValue() * 0.01;
-      m_brush->eraseDrawing(ri->getRaster(), m_backUpRas, bbox, opacity);
-      TRectD invalidateRect = ToolUtils::getBounds(points, m_size.getValue());
-      invalidate(invalidateRect.enlarge(2) - rasCenter);
+    // A release without its press (the Type was switched to Normal in
+    // mid-drag) has nothing to finish.
+    if (m_gesture.active()) {
+      TRectD invalidateRect;
+      if (m_gesture.release(ri->getRaster(), pos, invalidateRect))
+        invalidate(invalidateRect.enlarge(2) - ri->getRaster()->getCenterD());
+
+      // The options of the press, not those the pointer is released with.
+      const FullColorEraser::Settings pressed = m_gesture.settings();
+      const std::vector<TThickPoint> points   = m_gesture.finish();
+      TTool::Application *app = TTool::getApplication();
+      TXshLevel *level = app->getCurrentLevel()->getLevel();
+      TXshSimpleLevelP simLevel = level->getSimpleLevel();
+      TFrameId frameId = getCurrentFid();
+      TUndoManager::manager()->add(new FullColorEraserUndo(
+          m_gesture.tiles(), points, simLevel.getPointer(), frameId,
+          pressed.size, pressed.hardness * 0.01, pressed.opacity * 0.01));
+      notifyImageChanged();
     }
-
-    if (m_brush) {
-      delete m_brush;
-      m_brush = 0;
-    }
-
-    m_workRaster->unlock();
-    double opacity = m_opacity.getValue() * 0.01;
-    m_workRaster   = TRaster32P();
-    m_backUpRas    = TRaster32P();
-
-    delete m_tileSaver;
-    TTool::Application *app   = TTool::getApplication();
-    TXshLevel *level          = app->getCurrentLevel()->getLevel();
-    TXshSimpleLevelP simLevel = level->getSimpleLevel();
-    TFrameId frameId          = getCurrentFid();
-    TUndoManager::manager()->add(new FullColorEraserUndo(
-        m_tileSet, m_points, simLevel.getPointer(), frameId, m_size.getValue(),
-        m_hardness.getValue() * 0.01, opacity));
-    notifyImageChanged();
   } else if (m_eraseType.getValue() == RECTERASE) {
     if (m_selectingRect.x0 > m_selectingRect.x1)
       std::swap(m_selectingRect.x1, m_selectingRect.x0);

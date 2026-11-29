@@ -35,6 +35,7 @@
 #include "toonz/tstageobjecttree.h"
 #include "toonz/tstageobjectkeyframe.h"
 #include "toonz/stageobjectutil.h"
+#include "toonz/sheetframeshift.h"
 #include "toonz/toonzfolders.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/childstack.h"
@@ -125,12 +126,20 @@ namespace XshCmd {
 class InsertSceneFrameUndo : public TUndo {
 protected:
   int m_frame;
+  // The tracks beyond cells, column and camera keys and tags, as they were
+  // before the command: notes, cell marks, pinned ranges, the keys of the
+  // other stage objects and of the effects, time remap keys.
+  std::unique_ptr<SheetFrameShift> m_tracks;
 
 public:
-  InsertSceneFrameUndo(int frame) : m_frame(frame) {}
+  InsertSceneFrameUndo(int frame)
+      : m_frame(frame)
+      , m_tracks(new SheetFrameShift(
+            TApp::instance()->getCurrentXsheet()->getXsheet())) {}
 
   void undo() const override {
     doRemoveSceneFrame(m_frame);
+    m_tracks->restore();
 
     TApp::instance()->getCurrentScene()->setDirtyFlag(true);
     TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
@@ -138,6 +147,7 @@ public:
 
   void redo() const override {
     doInsertSceneFrame(m_frame);
+    m_tracks->insertFrame(m_frame);
 
     TApp::instance()->getCurrentScene()->setDirtyFlag(true);
     TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
@@ -279,13 +289,20 @@ public:
     }
   }
 
-  void redo() const override { InsertSceneFrameUndo::undo(); }
+  void redo() const override {
+    doRemoveSceneFrame(m_frame);
+    m_tracks->removeFrame(m_frame);
+
+    TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+    TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+  }
 
   void undo() const override {
     TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
 
     // Insert an empty frame, need space for our stored stuff
     doInsertSceneFrame(m_frame);
+    m_tracks->restore();
 
     // Insert cells
     int cellsCount = m_cells.size();

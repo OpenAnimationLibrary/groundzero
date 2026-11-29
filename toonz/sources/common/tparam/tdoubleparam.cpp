@@ -21,6 +21,7 @@
 #include <cmath>
 #include <exception>
 #include <set>
+#include <vector>
 
 #include "tdoubleparam.h"
 
@@ -324,38 +325,94 @@ inline double getExpressionValue(const TActualDoubleKeyframe &k0,
   if (calculator) {
     calculator->setUnit(
         (const_cast<TActualDoubleKeyframe &>(k0)).updateUnit(measure));
-    return calculator->compute(t, frame + 1, rframe + 1);
-  } else if (measure)
-    return measure->getDefaultValue();
-  else
-    return 0;
+    try {
+      return calculator->compute(t, frame + 1, rframe + 1);
+    } catch (const TException &) {
+      // A reference that reaches the expression again (ParamCalculatorNode):
+      // the same fallback as for an expression that does not parse
+    }
+  }
+  return measure ? measure->getDefaultValue() : 0;
 }
 
 //---------------------------------------------------------
 
-inline double getFileValue(const TActualDoubleKeyframe &key, double frame,
-                           double defaultValue) {
+// The grammar of the owning sheet decodes the key's path.
+inline double getFileValue(const TActualDoubleKeyframe& key, double frame,
+                           double defaultValue,
+                           const TSyntax::Grammar* grammar) {
   if (checkedEvaluation) {
     std::string error;
     double value = defaultValue;
-    if (!key.m_fileData.getValueChecked(frame, defaultValue, value, error))
+    if (!key.m_fileData.getValueChecked(frame, defaultValue, value, error,
+                                        grammar))
       recordEvaluationFailure(error);
     return value;
   }
-  return key.m_fileData.getValue(frame, defaultValue);
+  return key.m_fileData.getValue(frame, defaultValue, grammar);
 }
 
 //---------------------------------------------------------
 
-inline double getSimilarShapeValue(const TActualDoubleKeyframe &k0,
+namespace {
+
+// A similar-shape key scales the text's value at a frame by the text's values
+// at the two ends of its segment, its anchors. A text that reads its own curve
+// (cycle()) at a frame of that segment asks for the key's value, which needs
+// the anchors again: the evaluation never ended and overflowed the stack. The
+// keys whose anchors this thread is computing are listed here, a curve with
+// the frame of its key, so that a read of such a key meets its default value.
+struct AnchorsInProgress {
+  const void *curve;
+  double keyFrame;
+};
+
+std::vector<AnchorsInProgress> &anchorsInProgress() {
+  thread_local std::vector<AnchorsInProgress> active;
+  return active;
+}
+
+bool computingAnchors(const void *curve, double keyFrame) {
+  for (const AnchorsInProgress &anchors : anchorsInProgress())
+    if (anchors.curve == curve && anchors.keyFrame == keyFrame) return true;
+  return false;
+}
+
+class AnchorScope {
+public:
+  AnchorScope(const void *curve, double keyFrame) {
+    anchorsInProgress().push_back({curve, keyFrame});
+  }
+  ~AnchorScope() { anchorsInProgress().pop_back(); }
+  AnchorScope(const AnchorScope &)            = delete;
+  AnchorScope &operator=(const AnchorScope &) = delete;
+};
+
+}  // namespace
+
+inline double getSimilarShapeValue(const void *curve,
+                                   const TActualDoubleKeyframe &k0,
                                    const TActualDoubleKeyframe &k1,
                                    double frame, const TMeasure *measure) {
+  if (computingAnchors(curve, k0.m_frame))
+    return measure ? measure->getDefaultValue() : 0;
   double offset = k0.m_similarShapeOffset;
-  double rv0    = getExpressionValue(k0, k1, k0.m_frame + offset, measure);
-  double rv1    = getExpressionValue(k0, k1, k1.m_frame + offset, measure);
-  double rv     = getExpressionValue(k0, k1, frame + offset, measure);
-  double v0     = k0.m_value;
-  double v1     = k1.m_value;
+  double rv0 = 0, rv1 = 0;
+  {
+    AnchorScope scope(curve, k0.m_frame);
+    rv0 = getExpressionValue(k0, k1, k0.m_frame + offset, measure);
+    rv1 = getExpressionValue(k0, k1, k1.m_frame + offset, measure);
+  }
+  // At an end of the segment the text's value is the anchor itself: a text
+  // that reads its own curve (cycle()) would read it again outside the scope
+  // above and miss the key's value there.
+  double rv = rv0;
+  if (frame == k1.m_frame)
+    rv = rv1;
+  else if (frame != k0.m_frame)
+    rv = getExpressionValue(k0, k1, frame + offset, measure);
+  double v0 = k0.m_value;
+  double v1 = k1.m_value;
   if (rv1 != rv0)
     return v0 + (v1 - v0) * (rv - rv0) / (rv1 - rv0);
   else if (measure)
@@ -455,11 +512,11 @@ double TDoubleParam::Imp::getValue(int segmentIndex, double frame) {
     convertUnit = true;
     break;
   case TDoubleKeyframe::File:
-    value       = getFileValue(k0, frame, m_defaultValue);
+    value       = getFileValue(k0, frame, m_defaultValue, m_grammar);
     convertUnit = true;
     break;
   case TDoubleKeyframe::SimilarShape:
-    value = getSimilarShapeValue(k0, k1, frame, m_measure);
+    value = getSimilarShapeValue(this, k0, k1, frame, m_measure);
     break;
   default:
     break;
@@ -784,11 +841,12 @@ double TDoubleParam::getValue(double frame, bool leftmost) const {
       convertUnit = true;
       break;
     case TDoubleKeyframe::File:
-      value       = getFileValue(*a, frame, m_imp->m_defaultValue);
+      value = getFileValue(*a, frame, m_imp->m_defaultValue, m_imp->m_grammar);
       convertUnit = true;
       break;
     case TDoubleKeyframe::SimilarShape:
-      value = getSimilarShapeValue(*a, *b, frame, m_imp->m_measure);
+      value = getSimilarShapeValue(m_imp.get(), *a, *b, frame,
+                                   m_imp->m_measure);
       // convertUnit = true;
       break;
 
@@ -981,7 +1039,8 @@ void TDoubleParam::setKeyframe(const TDoubleKeyframe &k) {
   }
   it->m_isKeyframe = true;
 
-  if (it->m_type == TDoubleKeyframe::Expression)
+  if (it->m_type == TDoubleKeyframe::Expression ||
+      it->m_type == TDoubleKeyframe::SimilarShape)
     it->m_expression.setText(it->m_expressionText);
 
   if (it->m_type == TDoubleKeyframe::File)

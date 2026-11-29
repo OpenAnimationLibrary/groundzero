@@ -5,6 +5,7 @@
 #include "tiio_jpg.h"
 #include "tproperty.h"
 
+#include <cwchar>
 #include <map>
 
 //--------------------
@@ -157,6 +158,19 @@ TPropertyGroup *Tiio::makeWriterProperties(std::string ext) {
   return prop->clone();
 }
 
+bool Tiio::selectBlackAndWhite(TEnumProperty *bitsPerPixel) {
+  if (!bitsPerPixel) return false;
+  for (const std::wstring &choice : bitsPerPixel->getRange()) {
+    wchar_t *end        = nullptr;
+    const long bitCount = std::wcstol(choice.c_str(), &end, 10);
+    if (end != choice.c_str() && bitCount == 1) {
+      bitsPerPixel->setValue(choice);
+      return true;
+    }
+  }
+  return false;
+}
+
 void Tiio::defineReaderMaker(const char *ext, Tiio::ReaderMaker *fn) {
   TiioTable::instance()->add(ext, fn);
 }
@@ -239,6 +253,13 @@ int Tiio::Writer::m_bwThreshold = 128;
 Tiio::Writer::Writer() : m_properties(0) {}
 
 Tiio::Writer::~Writer() {}
+
+void Tiio::Reader::getSupportedFormats(QStringList& formats) {
+  for (const auto& entry : TiioTable::instance()->m_readers)
+    formats.push_back(QString::fromStdString(entry.first));
+  for (const auto& entry : TiioTable::instance()->m_vectorReaders)
+    formats.push_back(QString::fromStdString(entry.first));
+}
 
 void Tiio::Writer::getSupportedFormats(QStringList &formats,
                                        bool onlyRenderFormats) {

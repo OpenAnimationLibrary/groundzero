@@ -5,6 +5,19 @@
 #include <QPainterPath>
 #include <QString>
 
+#include <functional>
+
+// The functions are exported from tnztools for the automation sources.
+#if defined(_WIN32) && defined(TNZTOOLS_EXPORTS)
+#define TYPETOOLTEXT_API __declspec(dllexport)
+#elif defined(_WIN32)
+#define TYPETOOLTEXT_API __declspec(dllimport)
+#else
+#define TYPETOOLTEXT_API
+#endif
+
+class QTextDocument;
+
 namespace TypeToolText {
 
 constexpr int cTextHistoryLimit = 20;
@@ -24,11 +37,11 @@ struct TypeToolTextEntry final {
   TypeToolFontSettings font;
 };
 
-QString textFormatName(TypeToolTextFormat format);
-TypeToolTextFormat textFormatFromName(const QString &name);
-QString normalizedText(QString text);
-bool sameTextEntry(const TypeToolTextEntry &first,
-                   const TypeToolTextEntry &second);
+TYPETOOLTEXT_API QString textFormatName(TypeToolTextFormat format);
+TYPETOOLTEXT_API TypeToolTextFormat textFormatFromName(const QString &name);
+TYPETOOLTEXT_API QString normalizedText(QString text);
+TYPETOOLTEXT_API bool sameTextEntry(const TypeToolTextEntry &first,
+                                    const TypeToolTextEntry &second);
 
 // Baseline-relative outlines in Qt coordinates (positive Y points down).
 // The preview and both drawing targets consume these same paths.
@@ -39,15 +52,23 @@ struct OutlineLayout final {
   bool supported = true;
 };
 
-OutlineLayout buildOutlineLayout(const TypeToolTextEntry &entry,
-                                 bool vertical = false);
-QImage rasterizeOutlineLayout(const OutlineLayout &layout, QRect &bounds);
-bool saveTextSource(const QString &fileName, const QString &source,
-                    QString &error);
-QByteArray serializeHistory(const QList<TypeToolTextEntry> &entries);
-bool deserializeHistory(const QByteArray &bytes,
-                        QList<TypeToolTextEntry> &entries, QString &error);
-QList<TypeToolTextEntry> mergeHistory(const QList<TypeToolTextEntry> &loaded,
-                                      const QList<TypeToolTextEntry> &current);
+TYPETOOLTEXT_API OutlineLayout
+buildOutlineLayout(const TypeToolTextEntry &entry, bool vertical = false);
+using LayoutInspection = std::function<void(const QTextDocument &)>;
+TYPETOOLTEXT_API OutlineLayout
+buildOutlineLayout(const TypeToolTextEntry &entry, bool vertical,
+                   const LayoutInspection &inspection);
+TYPETOOLTEXT_API QImage rasterizeOutlineLayout(const OutlineLayout &layout,
+                                               QRect &bounds);
+TYPETOOLTEXT_API bool saveTextSource(const QString &fileName,
+                                     const QString &source, QString &error);
+TYPETOOLTEXT_API QByteArray
+serializeHistory(const QList<TypeToolTextEntry> &entries);
+TYPETOOLTEXT_API bool deserializeHistory(const QByteArray &bytes,
+                                         QList<TypeToolTextEntry> &entries,
+                                         QString &error);
+TYPETOOLTEXT_API QList<TypeToolTextEntry> mergeHistory(
+    const QList<TypeToolTextEntry> &loaded,
+    const QList<TypeToolTextEntry> &current);
 
 }  // namespace TypeToolText

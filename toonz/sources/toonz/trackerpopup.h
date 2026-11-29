@@ -6,10 +6,15 @@
 #include <QWidget>
 #include <QThread>
 
+#include <map>
+#include <memory>
+#include <vector>
+
 #include "tlevel.h"
 
 #include "toonzqt/dvdialog.h"
 
+#include "toonz/hook.h"
 #include "toonz/txshsimplelevel.h"
 
 // per il tracker
@@ -47,7 +52,6 @@ class TrackerPopup final : public DVGui::Dialog {
 
   DVGui::DoubleField *m_threshold;
   DVGui::DoubleField *m_sensitivity;
-  DVGui::CheckBox *m_activeBackground;
   DVGui::CheckBox *m_variationWindow;
   /*DVGui::LineEdit*    m_frameStart;
   DVGui::LineEdit*    m_frameEnd;*/
@@ -61,11 +65,15 @@ public:
   bool apply();
 
 private:
-  DVGui::ProgressDialog *m_progress;
-  MyThread *m_myThread;
-  Tracker *m_tracker;
-  int m_progressBarIndex;
-  bool m_stoppedProcess;
+  // Ends the run in progress: its thread, tracker and progress dialog.
+  void endRun();
+
+  DVGui::ProgressDialog *m_progress = nullptr;
+  MyThread *m_myThread              = nullptr;
+  Tracker *m_tracker                = nullptr;
+  int m_progressBarIndex            = 0;
+  bool m_stoppedProcess             = false;
+
 public slots:
   //! Se la vettorializzazione e' andata a buon fine chiude il popup.
   void onTrack();
@@ -82,13 +90,12 @@ public slots:
 class Tracker {
   float m_threshold;
   float m_sensitivity;
-  int m_activeBackground;
   int m_manageOcclusion;
   int m_variationWindow;
   int m_indexFrameStart;
   int m_framesNumber;
-  short m_trackerCount;
-  int *m_numstart;
+  short m_trackerCount = 0;
+  std::unique_ptr<int[]> m_numstart;
   // TLevel::Iterator m_currentFrameIt;
   int m_currentFrame;
   int m_num;
@@ -98,24 +105,48 @@ class Tracker {
   int m_trackerRegionIndex;
   TPointD m_rasterOrigin;
 
-  CObjectTracker *m_pObjectTracker[30];
+  CObjectTracker *m_pObjectTracker[30] = {};
 
   TRaster32P m_raster_prev;
   TRaster32P m_raster;
-  TRaster32P *m_raster_template;
+  TRaster32P *m_raster_template = nullptr;
   TrackerObjectsSet *m_trackerObjectsSet;
   DummyProcessor *m_processor;
 
   TLevelP m_level;
   TAffine m_affine;
 
+  // The tracking thread only matches: it leaves its results here, and the
+  // application thread rasterizes the frames (vector frames need an offscreen
+  // GL context) and writes the hooks.
+  struct PendingKey {
+    int objectId;
+    int hookIndex;
+    TFrameId fid;
+    TPointD pos;
+  };
+  std::vector<PendingKey> m_pendingKeys;
+  std::map<int, int> m_hooksPerObject;  // object id -> its hook count
+  TFrameId m_currentFid;
+  TXshLevelP m_xshLevel;
+  HookSet m_hooksBefore;
+  bool m_keysWritten = false;
+
 public:
-  Tracker(double threshold, double sensitivity, int activeBackground,
-          int manageOcclusion, int variationWindow, int frameStart,
-          int framesNumber);
+  Tracker(double threshold, double sensitivity, int manageOcclusion,
+          int variationWindow, int frameStart, int framesNumber);
   ~Tracker();
-  // ritorna true se è tutto ok
+  // Application thread: rasterizes the next frame to track. Returns false
+  // (see getLastError()) if the frame cannot be loaded.
+  bool loadNextFrame();
+  // Tracking thread: matches the frame loadNextFrame() prepared.
   bool trackCurrentFrame();
+  // Application thread: writes the keys the last frame produced into the
+  // level's hooks.
+  void applyTrackedKeys();
+  // Application thread: ends the run. One undo takes back every key written
+  // since the run began, and the scene is marked as changed.
+  void finish();
   int getFramesNumber() { return m_framesNumber; }
   int getStartFrameIndex() { return m_indexFrameStart; }
   QString getLastError() { return getErrorMessage(m_lastErrorCode); }
@@ -136,12 +167,6 @@ class MyThread final : public QThread {
 public:
   MyThread(Tracker *tracker);
   void run() override;
-  // Ritorna 0 se non c'è stato alcun errore nell'esecuzione del thread
-  // altrimenti ritorna il codice di errore del tracker
-  int getLastError() { return m_trackerError; };
-
-private:
-  int m_trackerError;
 };
 
 #endif  // TRACKERPOPUP_H

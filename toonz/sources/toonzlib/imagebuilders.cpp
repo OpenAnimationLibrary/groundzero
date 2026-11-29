@@ -23,7 +23,6 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/levelproperties.h"
 #include "toonz/txshsimplelevel.h"
-#include "toonz/fill.h"
 #include "toonz/dpiscale.h"
 #include "toonz/stage.h"
 #include "toonz/tcamera.h"
@@ -405,61 +404,6 @@ TImageP ImageRasterizer::build(int imFlags, void *extData) {
   // Error case: return a dummy image (is it really required?)
 
   TRaster32P ras(10,10);
-  ras->fill(TPixel32(127, 0, 127, 127));
-
-  return TRasterImageP(ras);
-}
-
-//***************************************************************************************
-//    ImageFiller  implementation
-//***************************************************************************************
-
-bool ImageFiller::getInfo(TImageInfo &info, int imFlags, void *extData) {
-  assert(false);  // None should get these... in case, TODO
-  return false;
-}
-
-//-------------------------------------------------------------------------
-
-TImageP ImageFiller::build(int imFlags, void *extData) {
-  assert(imFlags == ImageManager::none);
-
-  // Fetch image
-  assert(extData);
-
-  ImageLoader::BuildExtData *data = (ImageLoader::BuildExtData *)extData;
-  assert(data->m_subs == 0);
-
-  const std::string &srcImgId = data->m_sl->getImageId(data->m_fid);
-
-  TImageP img = ImageManager::instance()->getImage(srcImgId, imFlags, extData);
-  if (img) {
-    TRasterImageP ri = img;
-    if (ri) {
-      TRaster32P ras = ri->getRaster();
-      if (ras) {
-        TRaster32P newRas = ras->clone();
-        FullColorAreaFiller filler(newRas);
-
-        TPaletteP palette = new TPalette();
-        int styleId       = palette->getPage(0)->addStyle(TPixel32::White);
-
-        FillParameters params;
-        params.m_palette      = palette.getPointer();
-        params.m_styleId      = styleId;
-        params.m_minFillDepth = 0;
-        params.m_maxFillDepth = 15;
-        filler.rectFill(newRas->getBounds(), params, false);
-
-        TRasterImageP ri = TRasterImageP(newRas);
-        return ri;
-      }
-    }
-  }
-
-  // Error case: return a dummy image (is it really required?)
-
-  TRaster32P ras(10, 10);
   ras->fill(TPixel32(127, 0, 127, 127));
 
   return TRasterImageP(ras);

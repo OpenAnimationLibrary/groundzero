@@ -1306,11 +1306,11 @@ QString PreferencesPopup::getUIString(PreferencesItemId id) {
        tr("Replace Toonz Level after SaveLevelAs command")},
       {backupEnabled, tr("Backup Scene and Animation Levels when Saving")},
       {backupKeepCount, tr("# of backups to keep:")},
-      {compressSceneFiles, tr("Compress Scene Files (smaller, loads faster; "
-                              "older versions can't open them)")},
+      {compressSceneFiles, tr("Compress Scene Files (smaller, loads faster)")},
       {sceneNumberingEnabled, tr("Add Info water mark in Rendered Frames")},
       {checkSceneBeforeRendering,
        tr("Check the Scene before Rendering and Ask when It Has Errors")},
+      {runExternalEffectPrograms, tr("Run External Effect Programs")},
       {watchFileSystemEnabled,
        tr("Watch File System and Update File Browser Automatically")},
       {fileBrowserFolderDoubleClick,
@@ -2247,8 +2247,9 @@ QWidget* PreferencesPopup::createCodecPage() {
   setupLayout(lay);
 
   putLabel(tr("OpenToonz can use FFmpeg for additional file formats.\n") +
-               tr("FFmpeg is not bundled with OpenToonz.\n") +
-               tr("Please provide the path where FFmpeg is located on your "
+               tr("The macOS package includes FFmpeg, and uses it unless you "
+                  "set another one here.\n") +
+               tr("Other builds need the path where FFmpeg is located on your "
                   "computer."),
            lay);
   insertUI(ffmpegPath, lay);
@@ -2657,6 +2658,15 @@ QWidget* PreferencesPopup::createPreviewPage() {
                    this),
         renderLay->rowCount(), 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
     insertUI(fastRenderPath, renderLay);
+    renderLay->addWidget(
+        new QLabel(tr("External effects run the program of a declaration "
+                      "installed in plugins/externFxs next to the\n"
+                      "application; a scene cannot choose the program. Batch "
+                      "renders started here pass\n"
+                      "-allowexternalprograms to tcomposer when this is on."),
+                   this),
+        renderLay->rowCount(), 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
+    insertUI(runExternalEffectPrograms, renderLay);
   }
 
   lay->setRowStretch(lay->rowCount(), 1);

@@ -1,0 +1,416 @@
+[
+ {
+  "type": "STD_noiseFx",
+  "status": "excluded",
+  "reason": "The random generator is recreated per tile with a fixed or frame seed, so the worker's small tiles show seams.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_saltpepperNoiseFx",
+  "status": "excluded",
+  "reason": "The random generator is recreated per tile with a fixed or frame seed, so the worker's small tiles show seams.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_dissolveFx",
+  "status": "excluded",
+  "reason": "The random generator is recreated per tile with a fixed or frame seed, so the worker's small tiles show seams.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_iwa_CorridorGradientFx",
+  "status": "excluded",
+  "reason": "Crossed or degenerate quads give NaN and an out-of-bounds spectrum read, and no per-parameter bound prevents it.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_radialBlurFx",
+  "status": "excluded",
+  "reason": "The bounding box reaches tround(inf) on any infinite input, and the cost is O(distance x angle) per pixel.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_rotationalBlurFx",
+  "status": "excluded",
+  "reason": "The bounding box reaches tround(inf) on any infinite input, and the cost is O(distance x angle) per pixel.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_freeDistortFx",
+  "status": "excluded",
+  "reason": "A degenerate source quad gives an infinite input scale.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_iwa_GlareFx",
+  "status": "excluded",
+  "reason": "Gigabyte-scale FFT buffers, an unbounded allocation retry, QPainter use and an empty default render.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_mosaicFx",
+  "status": "excluded",
+  "reason": "gridAlign has undefined behaviour on infinite input.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_iwa_BarrelDistortFx",
+  "status": "deferred",
+  "reason": "Allocates the whole input bounding box or needs timing probes before it can be bounded.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_raylitFx",
+  "status": "deferred",
+  "reason": "Allocates the whole input bounding box or needs timing probes before it can be bounded.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_colorRaylitFx",
+  "status": "deferred",
+  "reason": "Allocates the whole input bounding box or needs timing probes before it can be bounded.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_inoFogFx",
+  "status": "deferred",
+  "reason": "Allocates the whole input bounding box or needs timing probes before it can be bounded.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_motionBlurFx",
+  "status": "deferred",
+  "reason": "Allocates the whole input bounding box or needs timing probes before it can be bounded.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_blendTzFx",
+  "status": "excluded",
+  "reason": "Unseeded or shared global rand(), a double-to-int overflow and tceil(inf) in the bounding box path.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_artContourFx",
+  "status": "excluded",
+  "reason": "Unseeded or shared global rand(), a double-to-int overflow and tceil(inf) in the bounding box path.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_textureFx",
+  "status": "excluded",
+  "reason": "Not a pass-through on a source that is not a Toonz raster level.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_externalPaletteFx",
+  "status": "excluded",
+  "reason": "Needs a palette column.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_iwa_TiledParticlesFx",
+  "status": "excluded",
+  "reason": "The simulation depends on the viewport.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_toneCurveFx",
+  "status": "excluded",
+  "reason": "Needs a tone-curve parameter kind the profile does not have.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_premultiplyFx",
+  "status": "excluded",
+  "reason": "Premultiplies twice, and overflows 8 bits when a colour channel exceeds alpha.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_unmultiplyFx",
+  "status": "excluded",
+  "reason": "Premultiplies twice, and overflows 8 bits when a colour channel exceeds alpha.",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_inoLevelAutoFx",
+  "status": "excluded",
+  "reason": "Per-tile statistics or seeding: the pixels depend on the tile that renders them.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_inoMotionWindFx",
+  "status": "excluded",
+  "reason": "Per-tile statistics or seeding: the pixels depend on the tile that renders them.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_inohlsNoiseFx",
+  "status": "excluded",
+  "reason": "Per-tile statistics or seeding: the pixels depend on the tile that renders them.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_inohsvNoiseFx",
+  "status": "excluded",
+  "reason": "Per-tile statistics or seeding: the pixels depend on the tile that renders them.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_MotionFlowFx",
+  "status": "excluded",
+  "reason": "Per-tile statistics or seeding: the pixels depend on the tile that renders them.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_inoLineBlurFx",
+  "status": "excluded",
+  "reason": "No margin for the area the effect reads from its source.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_despeckleFx",
+  "status": "excluded",
+  "reason": "No margin for the area the effect reads from its source.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_FlowBlurFx",
+  "status": "excluded",
+  "reason": "No margin for the area the effect reads from its source.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_TangentFlowFx",
+  "status": "excluded",
+  "reason": "No margin for the area the effect reads from its source.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_naru_LazyBrushFx",
+  "status": "excluded",
+  "reason": "No margin for the area the effect reads from its source.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_FloorBumpFx",
+  "status": "excluded",
+  "reason": "Places its content from the tile centre, so the pixels depend on the tile.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_PerspectiveDistortFx",
+  "status": "excluded",
+  "reason": "Places its content from the tile centre, so the pixels depend on the tile.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_BokehFx",
+  "status": "excluded",
+  "reason": "The FFT size comes from the tile, and wall-clock thread timeouts decide the result.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_BokehRefFx",
+  "status": "excluded",
+  "reason": "The FFT size comes from the tile, and wall-clock thread timeouts decide the result.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_BokehAdvancedFx",
+  "status": "excluded",
+  "reason": "The FFT size comes from the tile, and wall-clock thread timeouts decide the result.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_SoapBubbleFx",
+  "status": "excluded",
+  "reason": "Uses the global rand().",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_FlowPaintBrushFx",
+  "status": "excluded",
+  "reason": "Needs OpenGL.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_linearGradientFx",
+  "status": "excluded",
+  "reason": "A legacy duplicate of STD_iwa_LinearGradientFx.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_inoRadialBlurFx",
+  "status": "deferred",
+  "reason": "Waits for the two-tiling probe P-W8-10.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_inoSpinBlurFx",
+  "status": "deferred",
+  "reason": "Waits for the two-tiling probe P-W8-10.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_GradientWarpFx",
+  "status": "deferred",
+  "reason": "Waits for the two-tiling probe P-W8-10.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_PNPerspectiveFx",
+  "status": "deferred",
+  "reason": "Waits for the two-tiling probe P-W8-10.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_SmootherFx",
+  "status": "deferred",
+  "reason": "Waits for the two-tiling probe P-W8-10.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_MotionBlurCompFx",
+  "status": "deferred",
+  "reason": "Reads xsheet trajectories, so its margin is unbounded.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_roughStrokeFx",
+  "status": "deferred",
+  "reason": "Reads the level's vector image, rebuilt per tile; waits for the vector work.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "STD_iwa_TileFx",
+  "status": "deferred",
+  "reason": "The camera box is placed from the tile centre, so the pixels depend on the tile that renders them (BUGS E17); admitted when the native fix and probe P-W8-3 pass.",
+  "source": "AM-W7PR-2; procedural probe section S3b"
+ },
+ {
+  "type": "STD_spiralFx",
+  "status": "excluded",
+  "reason": "The pixels change with the tiling of a frame (one pixel differs by 8 code values between one tile and 1-pixel tiles).",
+  "source": "AM-W7TT-1; BUGS W7T-1"
+ },
+ {
+  "type": "STD_lightShadingFx",
+  "status": "later",
+  "reason": "Admitted later: waits for the two-tiling probe P-W8-1 (running-sum blur).",
+  "source": "AM-W7FL-1; filters probe"
+ },
+ {
+  "type": "STD_neuralStyleFx",
+  "status": "deferred",
+  "reason": "Deferred by the owner: runs a neural network on a model file.",
+  "source": "owner decision"
+ },
+ {
+  "type": "STD_glbModelFx",
+  "status": "dropped",
+  "reason": "Dropped by the owner: 3D (GLB models, transforms, lights, image planes) is out of scope.",
+  "source": "owner decision, 2026-11-21"
+ },
+ {
+  "type": "STD_imagePlaneFx",
+  "status": "dropped",
+  "reason": "Dropped by the owner: 3D (GLB models, transforms, lights, image planes) is out of scope.",
+  "source": "owner decision, 2026-11-21"
+ },
+ {
+  "type": "STD_seexprAttributeFx",
+  "status": "dropped",
+  "reason": "Dropped by the owner: 3D (GLB models, transforms, lights, image planes) is out of scope.",
+  "source": "owner decision, 2026-11-21"
+ },
+ {
+  "type": "STD_seexprSurfaceFx",
+  "status": "dropped",
+  "reason": "Dropped by the owner: 3D (GLB models, transforms, lights, image planes) is out of scope.",
+  "source": "owner decision, 2026-11-21"
+ },
+ {
+  "type": "STD_threePointLightFx",
+  "status": "dropped",
+  "reason": "Dropped by the owner: 3D (GLB models, transforms, lights, image planes) is out of scope.",
+  "source": "owner decision, 2026-11-21"
+ },
+ {
+  "type": "STD_transform3DFx",
+  "status": "dropped",
+  "reason": "Dropped by the owner: 3D (GLB models, transforms, lights, image planes) is out of scope.",
+  "source": "owner decision, 2026-11-21"
+ },
+ {
+  "type": "externalProgramFx",
+  "status": "excluded",
+  "reason": "Runs an external program; external-program, plugin and SHADER_* effects are a separate contract (FXR-21).",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "affineFx",
+  "status": "internal",
+  "reason": "Hidden declaration the scene builder or the renderer makes; agents never create it.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "naAffineFx",
+  "status": "internal",
+  "reason": "Hidden declaration the scene builder or the renderer makes; agents never create it.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "columnColorEffectFx",
+  "status": "internal",
+  "reason": "Hidden declaration the scene builder or the renderer makes; agents never create it.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "columnColorFilterFx",
+  "status": "internal",
+  "reason": "Hidden declaration the scene builder or the renderer makes; agents never create it.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "columnDepthFx",
+  "status": "internal",
+  "reason": "Hidden declaration the scene builder or the renderer makes; agents never create it.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "timeShuffleFx",
+  "status": "internal",
+  "reason": "Hidden declaration the scene builder or the renderer makes; agents never create it.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "trFx",
+  "status": "internal",
+  "reason": "Hidden declaration the scene builder or the renderer makes; agents never create it.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "plasticDeformerFx",
+  "status": "internal",
+  "reason": "Hidden declaration the scene builder or the renderer makes; agents never create it.",
+  "source": "w8-fx-families section 6"
+ },
+ {
+  "type": "macroFx",
+  "status": "internal",
+  "reason": "The macro node made by fx.macro.create; a macro is never created by type.",
+  "source": "scene content class table"
+ },
+ {
+  "type": "STD_externalProgramFx",
+  "status": "excluded",
+  "reason": "Runs an external program; external-program, plugin and SHADER_* effects are a separate contract (FXR-21).",
+  "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_autoPatchFx",
+  "status": "later",
+  "reason": "Admitted later: no input was shown to change its output. It composites Top over Bottom and patches the seam where Top's outline crosses Bottom's paint, but the Toonz raster inputs tried (one drawing on both ports, with and without a gap in its outline; an outlined square over a painted one in the same style) rendered the same with the patch on and off.",
+  "source": "W7 close phase B2; filters probe"
+ }
+]

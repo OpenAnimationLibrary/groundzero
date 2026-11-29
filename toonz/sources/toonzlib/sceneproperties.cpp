@@ -238,6 +238,24 @@ void TSceneProperties::setCastCollections(const QList<CastCollection> &collectio
   m_castCollections = normalized;
 }
 
+namespace {
+
+// Writes values at full precision while alive: guides are stage units, ratios
+// are fractions and frame rates may be 24000/1001, which six significant
+// digits change on reload.
+class FullPrecision {
+public:
+  explicit FullPrecision(TOStream& os)
+      : m_os(os), m_previous(os.setFullPrecision(true)) {}
+  ~FullPrecision() { m_os.setFullPrecision(m_previous); }
+
+private:
+  TOStream& m_os;
+  bool m_previous;
+};
+
+}  // namespace
+
 void TSceneProperties::saveData(TOStream &os) const {
   if (!m_castCollections.empty()) {
     os.openChild("castCollections");
@@ -252,11 +270,13 @@ void TSceneProperties::saveData(TOStream &os) const {
     os.closeChild();
   }
   if (!m_hGuides.empty()) {
+    FullPrecision precision(os);
     os.openChild("hGuides");
     for (int i = 0; i < (int)m_hGuides.size(); i++) os << m_hGuides[i];
     os.closeChild();
   }
   if (!m_vGuides.empty()) {
+    FullPrecision precision(os);
     os.openChild("vGuides");
     for (int i = 0; i < (int)m_vGuides.size(); i++) os << m_vGuides[i];
     os.closeChild();
@@ -293,7 +313,10 @@ void TSceneProperties::saveData(TOStream &os) const {
     os.child("step") << step;
     os.child("shrink") << rs.m_shrinkX;
     os.child("applyShrinkToViewer") << (rs.m_applyShrinkToViewer ? 1 : 0);
-    os.child("fps") << out.getFrameRate();
+    {
+      FullPrecision precision(os);
+      os.child("fps") << out.getFrameRate();
+    }
     os.child("path") << outPath;
     os.child("bpp") << rs.m_bpp;
     if (rs.m_linearColorSpace) {
@@ -312,6 +335,7 @@ void TSceneProperties::saveData(TOStream &os) const {
     os.child("subcameraPrev") << (out.isSubcameraPreview() ? 1 : 0);
     // Only when used: OpenToonz builds without it reject the tag
     if (out.getAspectMode() != TOutputProperties::NoAspectExport) {
+      FullPrecision precision(os);
       const TPixel32 color = out.getAspectColor();
       os.child("aspectExport")
           << out.getAspectMode() << out.getAspectRatio() << (int)color.r
@@ -439,7 +463,10 @@ void TSceneProperties::saveData(TOStream &os) const {
   os.child("bgColor") << m_bgColor;
   os.child("markers") << m_markerDistance << m_markerOffset;
   os.child("subsampling") << m_fullcolorSubsampling << m_tlvSubsampling;
-  os.child("fieldguide") << m_fieldGuideSize << m_fieldGuideAspectRatio;
+  {
+    FullPrecision precision(os);
+    os.child("fieldguide") << m_fieldGuideSize << m_fieldGuideAspectRatio;
+  }
   if (m_columnColorFilterOnRender) os.child("columnColorFilterOnRender") << 1;
   if (m_multiplaneDepth != MultiplaneDepth::Settings()) {
     const MultiplaneDepth::Settings &d = m_multiplaneDepth;
@@ -893,6 +920,8 @@ void TSceneProperties::loadData(TIStream &is, bool isLoadingProject) {
       while (!is.eos()) {
         TPixel32 color;
         is >> color;
+        if (i >= m_notesColor.size())
+          throw TException("a scene lists more than seven note colors");
         m_notesColor.replace(i, color);
         i++;
       }
@@ -949,6 +978,8 @@ void TSceneProperties::loadData(TIStream &is, bool isLoadingProject) {
         TPixel32 color;
         std::string name;
         is >> name >> color;
+        if (i >= m_cellMarks.size())
+          throw TException("a scene lists more than twelve cell marks");
         m_cellMarks.replace(i, {QString::fromStdString(name), color});
         i++;
       }
@@ -958,6 +989,8 @@ void TSceneProperties::loadData(TIStream &is, bool isLoadingProject) {
         TPixel32 color;
         std::string name;
         is >> name >> color;
+        if (i >= m_colorFilters.size())
+          throw TException("a scene lists more than eleven color filters");
         m_colorFilters.replace(i, {QString::fromStdString(name), color});
         i++;
       }
@@ -1002,12 +1035,29 @@ void TSceneProperties::cloneCamerasFrom(TStageObjectTree *stageObjects) {
 
 //-----------------------------------------------------------------------------
 
+// The saved cameras carry no ids, and cloneCamerasFrom skips a camera the
+// tree no longer has, so a scene whose middle camera was deleted saves its
+// first and third cameras as two. The i-th saved camera therefore belongs to
+// the i-th camera the tree holds, not to CameraId(i), which would make a
+// camera the scene does not have (E23). A saved camera beyond those the tree
+// holds (a scene of the old format, whose cameras are only in the properties
+// list) gets a new object after the highest id held, which is CameraId(i)
+// when no id is missing.
 void TSceneProperties::cloneCamerasTo(TStageObjectTree *stageObjects) const {
   TDimension maxCameraRes(0, 0);
 
+  std::vector<int> held;
+  for (int i = 0; i < stageObjects->getStageObjectCount(); i++) {
+    const TStageObjectId id = stageObjects->getStageObject(i)->getId();
+    if (id.isCamera()) held.push_back(id.getIndex());
+  }
+  std::sort(held.begin(), held.end());
+  int nextIndex = held.empty() ? 0 : held.back() + 1;
+
   for (int i = 0; i < (int)m_cameras.size(); i++) {
+    const int index = i < (int)held.size() ? held[i] : nextIndex++;
     TStageObject *cameraPegbar =
-        stageObjects->getStageObject(TStageObjectId::CameraId(i));
+        stageObjects->getStageObject(TStageObjectId::CameraId(index));
     TCamera *camera = m_cameras[i];
 
     TDimension cameraRes = camera->getRes();

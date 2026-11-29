@@ -5,6 +5,7 @@
 
 // TnzBase includes
 #include "tdoubleparam.h"
+#include "texception.h"
 #include "tparamcontainer.h"
 #include "tparamset.h"
 #include "texpression.h"
@@ -39,7 +40,9 @@
 
 #include "toonz/txsheetexpr.h"
 
+#include <algorithm>
 #include <memory>
+#include <vector>
 
 using namespace TSyntax;
 
@@ -48,6 +51,31 @@ using namespace TSyntax;
 //******************************************************************************
 
 namespace {
+
+//===================================================================
+
+// The curves this thread is reading through a reference, innermost last. An
+// expression that reaches itself through its references (peg1.rot = peg2.rot +
+// 1 with peg2.rot = peg1.rot + 1) would otherwise recurse until the stack is
+// gone, and a stack overflow is no C++ exception for the checked evaluation
+// to report. cycle() reads the owner's own earlier frames without a reference,
+// so it does not meet this list.
+thread_local std::vector<const TDoubleParam *> activeReferences;
+
+class ActiveReference {
+public:
+  // Throws a TException when the curve is already being read: the
+  // expression depends on itself
+  explicit ActiveReference(const TDoubleParam *param) {
+    if (std::find(activeReferences.begin(), activeReferences.end(), param) !=
+        activeReferences.end())
+      throw TException("Expression refers to itself");
+    activeReferences.push_back(param);
+  }
+  ~ActiveReference() { activeReferences.pop_back(); }
+  ActiveReference(const ActiveReference &)            = delete;
+  ActiveReference &operator=(const ActiveReference &) = delete;
+};
 
 //===================================================================
 
@@ -166,6 +194,7 @@ public:
 
   double compute(double vars[3]) const override {
     double frame = m_frame->compute(vars) - 1;
+    const ActiveReference active(m_param.getPointer());
     double value = m_param->getValue(frame);
     if (m_offsets && !m_offsets->m_layers.empty())
       value += m_offsets->getOffset(m_channel, frame);
@@ -269,7 +298,9 @@ public:
       , m_frame(std::move(frame)) {}
 
   double compute(double vars[3]) const override {
-    double f = m_frame->compute(vars);
+    // The frame of an expression counts from 1, the rows of the sheet from 0,
+    // as in the channel references (ParamCalculatorNode)
+    double f = m_frame->compute(vars) - 1;
     int i    = tfloor(f);
     f        = f - (double)i;
     TXshCell cell;
@@ -548,6 +579,25 @@ public:
     }
     return 0;
   }
+  // The curve the tokens name: a double parameter, or a double leaf of a
+  // parameter set (a color, a point). Null for anything else: a reference
+  // only completes where it names a curve, as every pattern that completes
+  // pushes exactly one node.
+  TDoubleParam *getChannel(const std::vector<Token> &tokens) const {
+    if (tokens.size() < 5) return nullptr;
+    TFx *fx = getFx(tokens[2]);
+    if (!fx) return nullptr;
+    TParam *param       = getParam(fx, tokens[4]);
+    TParamSet *paramSet = dynamic_cast<TParamSet *>(param);
+    if (!paramSet) return dynamic_cast<TDoubleParam *>(param);
+    if (tokens.size() < 7 || tokens[5].getText() != ".") return nullptr;
+    return dynamic_cast<TDoubleParam *>(getLeafParam(fx, paramSet, tokens[6]));
+  }
+  bool namesParamSet(const std::vector<Token> &previousTokens) const {
+    TFx *fx = getFx(previousTokens[2]);
+    return fx &&
+           dynamic_cast<TParamSet *>(getParam(fx, previousTokens[4])) != nullptr;
+  }
   std::string getFirstKeyword() const override { return "fx"; }
   bool expressionExpected(
       const std::vector<Token> &previousTokens) const override {
@@ -562,26 +612,31 @@ public:
     else if (i == 1)
       return s == ".";
     else if (i & 1) {
-      if (previousTokens[i - 2].getText() == "(")
-        return s == ")";
-      else
-        return s == "." || s == "(";
+      if (previousTokens[i - 2].getText() == "(") return s == ")";
+      // fx . id . parameter: a curve takes its frame, a set names a leaf
+      if (i == 3) return s == ".";
+      if (i == 5) return s == (namesParamSet(previousTokens) ? "." : "(");
+      // fx . id . set . leaf (
+      return i == 7 && s == "(";
     } else if (i == 2) {
       // nome fx
       return getFx(token) != 0;
     } else if (i == 4) {
       TFx *fx = getFx(previousTokens[2]);
       if (!fx) return false;
+      // A parameter that is neither a curve nor a set of curves has no value
+      // to read
       TParam *param = getParam(fx, token);
-      return !!param;
+      return dynamic_cast<TDoubleParam *>(param) != nullptr ||
+             dynamic_cast<TParamSet *>(param) != nullptr;
     } else if (i == 6) {
       TFx *fx = getFx(previousTokens[2]);
       if (!fx) return false;
-      TParam *param       = getParam(fx, previousTokens[4]);
-      TParamSet *paramSet = dynamic_cast<TParamSet *>(param);
+      TParamSet *paramSet =
+          dynamic_cast<TParamSet *>(getParam(fx, previousTokens[4]));
       if (!paramSet) return false;
-      TParam *leafParam = getLeafParam(fx, paramSet, token);
-      return !!param;
+      return dynamic_cast<TDoubleParam *>(getLeafParam(fx, paramSet, token)) !=
+             nullptr;
     } else
       return false;
   }
@@ -592,7 +647,8 @@ public:
   bool isComplete(const std::vector<Token> &previousTokens,
                   const Token &token) const override {
     int n = (int)previousTokens.size();
-    return n >= 2 && (n & 1) == 1 && previousTokens[n - 2].getText() != "(";
+    return n >= 2 && (n & 1) == 1 && previousTokens[n - 2].getText() != "(" &&
+           getChannel(previousTokens) != nullptr;
   }
   TSyntax::TokenType getTokenType(const std::vector<Token> &previousTokens,
                                   const Token &token) const override {
@@ -608,22 +664,7 @@ public:
             ? popNode(stack)
             : new VariableNode(calc, CalculatorNode::FRAME));
 
-    TFx *fx = getFx(tokens[2]);
-    if (!fx || tokenSize < 4) return;
-
-    TParamP param = getParam(fx, tokens[4]);
-    if (!param.getPointer()) return;
-
-    TDoubleParamP channel;
-    TParamSet *paramSet = dynamic_cast<TParamSet *>(param.getPointer());
-
-    if (paramSet && tokenSize > 6)
-      channel =
-          dynamic_cast<TDoubleParam *>(getLeafParam(fx, paramSet, tokens[6]));
-    else
-      channel = param;
-
-    if (channel.getPointer())
+    if (TDoubleParam *channel = getChannel(tokens))
       stack.push_back(
           new ParamCalculatorNode(calc, channel, std::move(frameNode)));
   }
@@ -808,6 +849,10 @@ TSyntax::Grammar *createXsheetGrammar(TXsheet *xsh) {
     return xsh && xsh->getScene()
                ? xsh->getScene()->getProperties()->getOutputProperties()->getFrameRate()
                : 24.0;
+  });
+  grammar->setFilePathDecoder([xsh](const TFilePath& path) {
+    return xsh && xsh->getScene() ? xsh->getScene()->decodeFilePath(path)
+                                  : path;
   });
   grammar->addPattern(new XsheetReferencePattern(xsh));
   grammar->addPattern(new FxReferencePattern(xsh));

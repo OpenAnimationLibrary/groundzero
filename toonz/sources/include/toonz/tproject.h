@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "tfilepath.h"
+#include "tstream.h"
 
 class ToonzScene;
 class TSceneProperties;
@@ -89,6 +90,9 @@ public:
   void load(const TFilePath &projectPath);
 
   static bool isAProjectPath(const TFilePath &fp);
+
+  //! The version every project file saved by this build is stamped with.
+  static VersionNumber currentVersionNumber();
 
 private:
   // not implemented

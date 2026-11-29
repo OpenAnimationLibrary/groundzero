@@ -87,6 +87,10 @@ public:
 
   //! Return a clone of image
   TVectorImageP clone() const;
+  //! Like clone(), but leaves the regions to be built by the next
+  //! findRegions(): the copy takes time linear in the strokes, where clone()
+  //! of an image that has regions builds them again before it returns.
+  TVectorImageP cloneWithoutRegions() const;
 
   //! Clone an editor snapshot while retaining the entered nested group.
   //! Unlike clone(), this preserves editing context without changing source.
@@ -131,12 +135,17 @@ public:
   int getStrokeIndex(TStroke *stroke) const;
 
   //! Group strokes in the \b fromIndex - \b toIndex range
-  /*! Only adjacent strokes can be grouped*/
-  void group(int fromIndex, int count);
+  /*! Only adjacent strokes can be grouped. The new group is a child of the
+     group at depth \b parentDepth that holds the range, 0 being the drawing
+     itself. With \b parentDepth > 0 the range must be whole children of that
+     group, and no stroke is moved.*/
+  void group(int fromIndex, int count, int parentDepth = 0);
 
   //! Ungroup all the strokes in the group of index \b index.
-  /*! Return the number of ungroped stroke.*/
-  int ungroup(int index);
+  /*! The group removed is the one at depth \b parentDepth + 1 starting at
+     \b index; its children move up one level. Return the number of ungroped
+     stroke.*/
+  int ungroup(int index, int parentDepth = 0);
 
   bool isStrokeGrouped(UINT index) const { return getGroupDepth(index) > 0; }
   //! Return a value grater of zero if stroke of index \b index is contained in
@@ -276,8 +285,6 @@ get the stroke nearest at point
   bool selectFill(const TRectD &selectArea, TStroke *s, int styleId,
                   bool onlyUnfilled, bool fillAreas, bool fillLines);
 
-  //! Fill all regions contained in the \b stroke area with \b styleIndex
-  void areaFill(TStroke *stroke, int styleIndex, bool onlyUnfilled);
   //! Fill the stroke which contains \b p with \b newStyleId; it returns the
   //! style of stroke before filling or -1 if not filled.
   int fillStrokes(const TPointD &p, int newStyleId);

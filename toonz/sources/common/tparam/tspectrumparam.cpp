@@ -37,7 +37,16 @@ public:
       , m_notificationEnabled(true)
       , m_isMatteEnabled(true) {}
 
-  TSpectrumParamImp(const TSpectrumParamImp &s) { copy(s); }
+  // A clone keeps the source's flags; it belongs to no spectrum yet and has no
+  // observers
+  TSpectrumParamImp(const TSpectrumParamImp &s)
+      : m_sp(nullptr)
+      , m_keys()
+      , m_draggingEnabled(s.m_draggingEnabled)
+      , m_notificationEnabled(s.m_notificationEnabled)
+      , m_isMatteEnabled(s.m_isMatteEnabled) {
+    copy(s);
+  }
 
   void copy(const TSpectrumParamImp &src) {
     m_keys.clear();

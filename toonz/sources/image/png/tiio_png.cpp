@@ -4,6 +4,7 @@
 #define _CRT_SECURE_NO_DEPRECATE 1
 #endif
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -19,6 +20,7 @@
 
 #include "tpixel.h"
 #include "tpixelutils.h"
+#include "tpixelrounding.h"
 
 //------------------------------------------------------------
 
@@ -541,7 +543,7 @@ private:
 #error "unknown channel order"
 #endif
         }
-        premult(*pix);
+        premultRounded(*pix);
       } else {
         if (m_bit_depth == 16) {
 #if defined(TNZ_MACHINE_CHANNEL_ORDER_MRGB) ||                                 \
@@ -606,13 +608,15 @@ private:
 //=========================================================
 
 Tiio::PngWriterProperties::PngWriterProperties()
-    : m_matte("Alpha Channel", true) {
+    : m_matte("Alpha Channel", true), m_sixteenBit("16 Bit Channels", false) {
   bind(m_matte);
+  bind(m_sixteenBit);
   // Colormap intentionally unbound to prevent XML serialization
 }
 
 void Tiio::PngWriterProperties::updateTranslation() {
   m_matte.setQStringName(tr("Alpha Channel"));
+  m_sixteenBit.setQStringName(tr("16 Bit Channels"));
 }
 
 //=========================================================
@@ -791,7 +795,7 @@ public:
       }
 
       TPixel32 depix = *pix;
-      if (m_matte && depix.m != 0) depremult(depix);
+      if (m_matte && depix.m != 0) depremultRounded(depix);
 
       if (m_matte) {
 #if defined(TNZ_MACHINE_CHANNEL_ORDER_MRGB)
@@ -862,7 +866,7 @@ public:
       }
 
       TPixel64 depix = *pix;
-      if (m_matte && depix.m != 0) depremult(depix);
+      if (m_matte && depix.m != 0) depremultRounded(depix);
 
       if (m_matte) {
 #if defined(TNZ_MACHINE_CHANNEL_ORDER_MRGB) ||                                 \

@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <set>
+#include <cstdint>
 
 // TnzCore includes
 #include "traster.h"
@@ -136,7 +137,7 @@ public:
   public:
     int m_fromFrame;
     int m_toFrame;
-    int m_frameRate;
+    double m_frameRate;  //!< A fractional rate (23.976, 29.97) is kept whole
     bool m_isPreview;
 
     SoundProperties();
@@ -180,6 +181,9 @@ public:
 
   //! Returns a unique identifier associated with the xsheet instance.
   unsigned long id() const;
+
+  //! Changes on column ownership/reindexing and replacement of the native tree/DAG.
+  std::uint64_t columnGeneration() const noexcept;
 
   /*! Returns max frame number used in xsheet.
           \sa getMaxFrame()

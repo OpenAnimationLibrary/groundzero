@@ -1061,16 +1061,42 @@ int ToolUtils::UndoModifyListStroke::getSize() const {
 
 //=============================================================================================
 
+void ToolUtils::autoGroupStrokes(TVectorImage *image, int index, int count,
+                                 const TStroke *shape, bool autoFill) {
+  if (index < 0) return;
+  // The strokes are in the entered group, or in the drawing: the new group goes
+  // inside that one. group() can move strokes in the drawing, so the stroke is
+  // found again by its id.
+  const int strokeId = image->getStroke(index)->getId();
+  image->group(index, count, image->getGroupDepth(index));
+  if (!autoFill) return;
+  // to avoid filling other strokes, I enter into the new stroke group
+  if (!image->enterGroup(image->getStrokeIndexById(strokeId))) return;
+  image->selectFill(shape->getBBox().enlarge(1, 1), 0, shape->getStyle(), false,
+                    true, false);
+  image->exitGroup();
+}
+
+//=============================================================================================
+
 ToolUtils::UndoPencil::UndoPencil(
-    TStroke *stroke, std::vector<TFilledRegionInf> *fillInformation,
-    TXshSimpleLevel *level, const TFrameId &frameId, bool createdFrame,
+    TStroke* stroke, std::vector<TFilledRegionInf>* fillInformation,
+    TXshSimpleLevel* level, const TFrameId& frameId, bool createdFrame,
     bool createdLevel, bool autogroup, bool autofill)
     : TToolUndo(level, frameId, createdFrame, createdLevel, 0)
     , m_strokeId(stroke->getId())
     , m_fillInformation(fillInformation)
+    , m_placedStroke(nullptr)
+    , m_placedIndex(-1)
     , m_autogroup(autogroup)
-    , m_autofill(autofill) {
-  m_stroke = new TStroke(*stroke);
+    , m_autofill(autofill)
+    , m_computeRegions(true) {
+  m_stroke            = new TStroke(*stroke);
+  TVectorImageP image = level ? level->getFrame(frameId, false) : TImageP();
+  const int index     = image ? image->getStrokeIndexById(m_strokeId) : -1;
+  if (index < 0) return;
+  m_placedStroke = cloneVIStroke(image->getVIStroke(index));
+  m_placedIndex  = index;
 }
 
 //-----------------------------------------------------------------------------
@@ -1078,6 +1104,7 @@ ToolUtils::UndoPencil::UndoPencil(
 ToolUtils::UndoPencil::~UndoPencil() {
   delete m_fillInformation;
   delete m_stroke;
+  if (m_placedStroke) deleteVIStroke(m_placedStroke);
 }
 
 //-----------------------------------------------------------------------------
@@ -1140,26 +1167,28 @@ void ToolUtils::UndoPencil::redo() const {
   if (!image) return;
 
   QMutexLocker sl(image->getMutex());
-  TStroke *stroke = new TStroke(*m_stroke);
-  stroke->setId(m_strokeId);
-  image->addStroke(stroke);
-  if (image->isComputedRegionAlmostOnce()) image->findRegions();
-
-  if (m_autogroup && stroke->isSelfLoop()) {
-    int index = image->getStrokeCount() - 1;
-    image->group(index, 1);
-    if (m_autofill) {
-      // to avoid filling other strokes, I enter into the new stroke group
-      int currentGroup = image->exitGroup();
-      image->enterGroup(index);
-      image->selectFill(stroke->getBBox().enlarge(1, 1), 0, stroke->getStyle(),
-                        false, true, false);
-      if (currentGroup != -1)
-        image->enterGroup(currentGroup);
-      else
-        image->exitGroup();
-    }
+  TStroke* stroke;
+  int index;
+  if (m_placedStroke && m_placedIndex <= (int)image->getStrokeCount()) {
+    index = m_placedIndex;
+    image->insertStrokeAt(cloneVIStroke(m_placedStroke), index,
+                          m_computeRegions);
+    stroke = image->getStroke(index);
+  } else {
+    stroke = new TStroke(*m_stroke);
+    stroke->setId(m_strokeId);
+    image->addStroke(stroke);
+    index = image->getStrokeCount() - 1;
   }
+  // The pieces of a broken stroke are redone one after the other. Computing
+  // the regions after each piece gave a region box that differs (by rounding
+  // at the touching ends) from the one the first drawing got by computing them
+  // once after all the pieces: only the last piece computes them.
+  if (m_computeRegions && image->isComputedRegionAlmostOnce())
+    image->findRegions();
+
+  if (m_autogroup && stroke->isSelfLoop())
+    autoGroupStrokes(image.getPointer(), index, 1, stroke, m_autofill);
   app->getCurrentXsheet()->notifyXsheetChanged();
   notifyImageChanged();
 }
@@ -1405,7 +1434,7 @@ void ToolUtils::UndoControlPointEditor::undo() const {
   if (!image) return;
   QMutexLocker lock(image->getMutex());
 
-  if (!m_isStrokeDelete) image->removeStroke(m_newStroke.first, false);
+  if (!m_isStrokeDelete) delete image->removeStroke(m_newStroke.first, false);
 
   UINT i      = 0;
   VIStroke *s = cloneVIStroke(m_oldStroke.second);
@@ -1438,7 +1467,7 @@ void ToolUtils::UndoControlPointEditor::redo() const {
   if (!image) return;
   QMutexLocker lock(image->getMutex());
 
-  image->removeStroke(m_oldStroke.first, false);
+  delete image->removeStroke(m_oldStroke.first, false);
 
   if (!m_isStrokeDelete) {
     VIStroke *s = cloneVIStroke(m_newStroke.second);
@@ -1460,7 +1489,8 @@ void ToolUtils::UndoControlPointEditor::restoreBefore() const {
   TVectorImageP image = m_level->getFrame(m_frameId, false);
   if (!image || !m_oldStroke.second) return;
   QMutexLocker lock(image->getMutex());
-  if (!m_isStrokeDelete) image->removeStroke(m_oldStroke.first, false);
+  if (!m_isStrokeDelete)
+    delete image->removeStroke(m_oldStroke.first, false);
   image->insertStrokeAt(cloneVIStroke(m_oldStroke.second), m_oldStroke.first);
   image->findRegions();
   ImageUtils::assignFillingInformation(*image, m_beforeFills);

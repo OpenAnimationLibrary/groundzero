@@ -23,6 +23,8 @@ endif()
 
 add_executable(typetooltext_test typetooltext_test.cpp ../typetooltext.cpp)
 target_include_directories(typetooltext_test PRIVATE ..)
+# The test compiles the tnztools source itself, so it defines what it exports.
+target_compile_definitions(typetooltext_test PRIVATE TNZTOOLS_EXPORTS)
 target_link_libraries(typetooltext_test PRIVATE ${TEST_QT_LIBS})
 add_test(NAME typetooltext COMMAND typetooltext_test)
 set_tests_properties(typetooltext PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -101,5 +103,6 @@ if(TARGET tnzcore)
     target_include_directories(rastertext_test PRIVATE ../../include)
     target_link_libraries(rastertext_test PRIVATE tnzcore ${TEST_QT_LIBS})
     add_test(NAME rastertext COMMAND rastertext_test)
-    set_tests_properties(rastertext PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set_tests_properties(rastertext PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                                               TIMEOUT 300 LABELS regression)
 endif()

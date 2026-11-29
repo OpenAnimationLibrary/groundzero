@@ -1,0 +1,440 @@
+{
+ "schema_version": 1,
+ "journeys": {
+  "J01": {
+   "title": "Inspect an unfamiliar production",
+   "applies": "yes",
+   "why": "the read-only open and the scene read tools are released; the case opens a production read only, renders it and shows its sources unchanged",
+   "outcomes": [
+    "scene.open_existing_read_only",
+    "scene.read_only_source_status"
+   ],
+   "carriers": [
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_read_only_journey_renders_and_preserves_sources"
+    }
+   ]
+  },
+  "J02": {
+   "title": "Create an editable shot from a brief",
+   "applies": "yes",
+   "why": "mcp_shot.py authors, saves, reopens and renders a 120-frame shot; the case adds the native-pixel reopen through the MCP client",
+   "outcomes": [
+    "scene.author_editable_shot"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_shot.py",
+     "modes": [
+      "worker"
+     ],
+     "steps": []
+    },
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_save_reopen_and_native_preview_pixels"
+    }
+   ]
+  },
+  "J03": {
+   "title": "Build and revise an animatic",
+   "applies": "yes",
+   "why": "storyboard panels, sound clips and a reviewed move of one section are released (storyboard and audio toolsets); the W7 journey runs them in both client modes",
+   "outcomes": [
+    "storyboard.panels",
+    "storyboard.reorder_and_retime",
+    "audio.place_clips"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w7_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "dialogue: four kinds of file, clips, gain, mix, waveform",
+      "storyboard panels and a reviewed move of one section"
+     ]
+    }
+   ]
+  },
+  "J04": {
+   "title": "Complete a hand-drawn vector loop",
+   "applies": "yes",
+   "why": "vector drawing and inbetweens are released; the drawing journey draws and fills the character, the case generates inbetweens with their policies",
+   "outcomes": [
+    "vector.inbetween_and_morph",
+    "vector.edit_strokes"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_drawing_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "draw outlines, fill the body around a hole, add text"
+     ]
+    },
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_generate_targets_curves_policies"
+    }
+   ]
+  },
+  "J05": {
+   "title": "Clean and paint scanned artwork",
+   "applies": "yes",
+   "why": "scan cleanup and the conversion tools are released; the drawing journey vectorizes a scan, the cases clean scans up and keep the originals",
+   "outcomes": [
+    "raster.scan_cleanup"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_drawing_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "vectorize one scan"
+     ]
+    },
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_cleanup_submit_stages_a_toonz_raster_level"
+    },
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_cleanup_leaves_input_sources_and_published_deliveries_unchanged"
+    }
+   ]
+  },
+  "J06": {
+   "title": "Animate a reusable cutout character",
+   "applies": "yes",
+   "why": "rigs, poses, retargeting and the Library are released; the W6 journey builds, duplicates and poses the rig, the W7 journey inserts a Library template",
+   "outcomes": [
+    "rig.cutout_character_journey",
+    "rig.pose_libraries",
+    "rig.retargeting"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w6_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "draw the cutout character",
+      "rig it with published controls and duplicate it",
+      "pose at four keys and retarget onto the duplicate"
+     ]
+    },
+    {
+     "kind": "journey",
+     "script": "mcp_w7_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "Library: template, revision, insertion, pose set"
+     ]
+    }
+   ]
+  },
+  "J07": {
+   "title": "Animate a Plastic deformation",
+   "applies": "yes",
+   "why": "Plastic meshes, rigidity, skeletons and the Deformer Stack are released; the W6 journey meshes the cape and bakes the arm",
+   "outcomes": [
+    "rig.skeleton_and_mesh_deformation",
+    "rig.deformer_chains_and_bake"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w6_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "deform the arm and bake it",
+      "give the cape a Plastic mesh and skeleton"
+     ]
+    }
+   ]
+  },
+  "J08": {
+   "title": "Revise dialogue and lip sync",
+   "applies": "yes",
+   "why": "audio and lip-sync tools are released; lip sync needs a recognizer the archive does not carry, so the journey runs with the test-built fake recognizer that the close passes with --fake-rhubarb, and a real Rhubarb stays an optional install",
+   "outcomes": [
+    "audio.mixdown",
+    "lipsync.import_and_apply",
+    "lipsync.run_analysis"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w7_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "dialogue: four kinds of file, clips, gain, mix, waveform",
+      "lip-sync by Rhubarb and by a timing file"
+     ]
+    }
+   ]
+  },
+  "J09": {
+   "title": "Design a compositing look",
+   "applies": "yes",
+   "why": "the admitted effect types, recipes and grading are released; the effects journey builds a look from recipes and grades it",
+   "outcomes": [
+    "fx.build_graph",
+    "fx.finishing_recipes",
+    "fx.color_luts_and_aov"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w7_fx_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "a look from recipes",
+      "grade: LUT, colour match, raw AOV"
+     ]
+    }
+   ]
+  },
+  "J10": {
+   "title": "Produce a procedural weather or particle scene",
+   "applies": "yes",
+   "why": "particles with their cache and SeExpr procedures are released; the effects journey bakes, reopens and renders them twice with identical pixels",
+   "outcomes": [
+    "fx.particles",
+    "fx.seexpr_procedures"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w7_fx_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "particles: classes, bake, cache, stale refusal",
+      "a SeExpr procedure",
+      "render twice, save, reopen, render"
+     ]
+    }
+   ]
+  },
+  "J11": {
+   "title": "Compose a 3D-assisted shot",
+   "applies": "no",
+   "why": "3D is not released: the owner dropped it on 2026-11-21, the outcome is unsupported with that reason, GLB and glTF are unsupported formats, and the six 3D effect types are listed with their reason in ci-scripts/mcp_fx_exclusions.json; the effects journey shows the refusal as documented",
+   "outcomes": [
+    "fx.three_dimensional"
+   ],
+   "carriers": []
+  },
+  "J12": {
+   "title": "Recolor without breaking shared artwork",
+   "applies": "yes",
+   "why": "palettes, studio palette links and style animation are released; the drawing journey links a studio palette and animates a style, the case updates, switches and detaches links",
+   "outcomes": [
+    "library.studio_palette_lifecycle",
+    "palette.style_keys"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_drawing_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "create the scene and link the studio palette",
+      "animate the eye style"
+     ]
+    },
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_studio_palette_links_update_switch_and_detach"
+    }
+   ]
+  },
+  "J13": {
+   "title": "Retime with exact animation semantics",
+   "applies": "yes",
+   "why": "timeline retiming, remaps and curve retiming are released; the W6 journey remaps a column to a loop and compares sampled channel values after reopening, the cases shift and retime curves",
+   "outcomes": [
+    "timeline.retime",
+    "timeline.time_remap"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w6_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "remap one instance column to a loop",
+      "reopen in a new worker and compare"
+     ]
+    },
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_shift_moves_every_track_and_inverse_restores"
+    },
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_whole_curve_retime_preserves_samples_rendering_and_reopen"
+    }
+   ]
+  },
+  "J14": {
+   "title": "Publish and reuse a template",
+   "applies": "yes",
+   "why": "publishing a template or a revision and inserting it are released; the W7 journey publishes, revises and inserts one",
+   "outcomes": [
+    "library.template_lifecycle",
+    "library.publish_and_insert"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w7_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "Library: template, revision, insertion, pose set"
+     ]
+    }
+   ]
+  },
+  "J15": {
+   "title": "Repair and relocate an inherited scene",
+   "applies": "yes",
+   "why": "the cast, relink and collection tools are released; the W7 journey relinks, collects a scene into an output root, moves it and compares what a new worker opens",
+   "outcomes": [
+    "cast.organize_and_relink",
+    "scene.collection_preflight",
+    "scene.save_package"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_w7_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "cast: organization, references, relink, duplicates, removal",
+      "collection: save, move, reopen in a new worker, compare"
+     ]
+    }
+   ]
+  },
+  "J16": {
+   "title": "Compare human and agent revisions",
+   "applies": "yes",
+   "why": "live editing is released as an optional capability; its journey (mcp_live.py) runs the native cases inside the editor window of a test build, which the installed binary does not contain, so no case drives the installed editor and the journey stays unverified on the installed build",
+   "outcomes": [
+    "session.attach_live_editor",
+    "session.live_undo_redo"
+   ],
+   "carriers": [
+    {
+     "kind": "live"
+    }
+   ]
+  },
+  "J17": {
+   "title": "Deliver a multi-format shot package",
+   "applies": "yes",
+   "why": "PNG sequence, MP4 with sound, Lottie and delivery are released; both journeys need ffmpeg and ffprobe granted at launch (--media-tools)",
+   "outcomes": [
+    "export.lottie",
+    "render.mp4_movie",
+    "audio.movie_mix"
+   ],
+   "carriers": [
+    {
+     "kind": "journey",
+     "script": "mcp_shot.py",
+     "modes": [
+      "worker"
+     ],
+     "steps": []
+    },
+    {
+     "kind": "journey",
+     "script": "mcp_w7_journey.py",
+     "modes": [
+      "worker",
+      "sdk"
+     ],
+     "steps": [
+      "movie with sound from the offline mix",
+      "Lottie with its losses accepted"
+     ]
+    }
+   ]
+  },
+  "J18": {
+   "title": "Finish a shot with recovery after a crash",
+   "applies": "partly",
+   "why": "a crash of the worker or the adapter during a save or a render, a replay by operation identifier after a restart and the recovery windows of the journal are released; no multi-shot plan, job cap or resumed job exists (render.job_persistence and production.external_generation are planned as optional), so the journey is one shot's recovery on the installed archive",
+   "outcomes": [
+    "session.durable_receipts",
+    "render.job_persistence",
+    "production.external_generation"
+   ],
+   "carriers": [
+    {
+     "kind": "faults",
+     "cases": [
+      "kill_before_admit",
+      "kill_while_staging",
+      "kill_after_staging",
+      "kill_after_intent",
+      "kill_after_rename",
+      "kill_after_outcome",
+      "torn_journal_tail",
+      "worker_killed_mid_render"
+     ]
+    },
+    {
+     "kind": "case",
+     "id": "ci-scripts/mcp_acceptance.py::test_receipts_survive_restart"
+    }
+   ]
+  }
+ }
+}

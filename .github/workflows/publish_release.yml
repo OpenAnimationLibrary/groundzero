@@ -68,14 +68,23 @@ jobs:
           base="OpenToonz-groundzero-${TAG#build-}"
           for d in dl/*/*/; do
             name=$(basename "$d")
+            # Each build run also uploads logs and reports (Linux-native-build-*,
+            # ReferenceStyle-Windows-*, ...): only the package names the build
+            # workflows give are release assets.
             case "$name" in
-              *recorder*) echo "skip helper artifact $name"; continue ;;
-              *Windows*)  (cd "$d" && zip -qr9 "$GITHUB_WORKSPACE/out/${base}-Windows-x64.zip" .) ;;
-              *Linux*)    f=$(find "$d" -maxdepth 1 -name '*.tar.gz' | head -1)
-                          cp "$f" "out/${base}-Linux-x86_64.tar.gz" ;;
-              *macOS*)    f=$(find "$d" -maxdepth 1 -name '*.dmg' | head -1)
-                          cp "$f" "out/${base}-macOS-x86_64.dmg" ;;
-              *)          echo "::warning::unrecognised artifact $name" ;;
+              Groundzero-PR-*-Windows-*|Groundzero-Branch-build-Windows-*)
+                (cd "$d" && zip -qr9 "$GITHUB_WORKSPACE/out/${base}-Windows-x64.zip" .) ;;
+              Opentoonz-Linux-*)
+                f=$(find "$d" -maxdepth 1 -name '*.tar.gz' | head -1)
+                cp "$f" "out/${base}-Linux-x86_64.tar.gz" ;;
+              Opentoonz-macOS-*)
+                f=$(find "$d" -maxdepth 1 -name '*.dmg' | head -1)
+                cp "$f" "out/${base}-macOS-x86_64.dmg" ;;
+              # The GroundZero archives of a Release Archive run (workflow_release.yml)
+              # keep their own names and the .sha256 file beside each.
+              groundzero-release-macos-arm64-*|groundzero-release-win-x64-*)
+                find "$d" -maxdepth 1 -name 'GroundZero-*.zip*' -exec cp {} out/ \; ;;
+              *) echo "skip $name: not a release package" ;;
             esac
           done
           (cd out && sha256sum ./* > "${base}-SHA256SUMS.txt")

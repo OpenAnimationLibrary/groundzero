@@ -61,10 +61,6 @@ public:
   quint64 taskGeneration() const;
 #endif
 
-  // Legacy farm messages have no run token. Deliver their values on this
-  // object's thread.
-  void postTaskProgress(const QString& id, bool successful);
-
   int getTaskCount() const;
   QString getTaskId(int index) const;
   TFarmTask *getTask(int index) const;
@@ -123,7 +119,6 @@ private:
   TFilePath m_filepath;
   std::map<QString, TFarmTask *> m_tasks;
   std::set<Observer *> m_observers;
-  int m_localControllerPortNumber;
   TFarmController *m_controller;
   std::map<QString, QString> m_farmIdsTable;
   std::set<TaskTreeModel *> m_tasksTrees;

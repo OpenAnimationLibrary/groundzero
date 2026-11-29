@@ -84,6 +84,11 @@ public:
   void removeColumn(int index);
   void swapColumns(int i, int j);
 
+  //! Returns a copy without the entries on the columns from \a firstColumn
+  //! on: the columns a scene save drops (the empty ones after the last used
+  //! one) with their stage objects.
+  PoseLibrary withoutColumnsFrom(int firstColumn) const;
+
   void saveData(TOStream &os) const;
   void loadData(TIStream &is);
 

@@ -156,32 +156,31 @@ int TVectorImage::addStroke(TStroke *stroke, bool discardPoints, bool underAll) 
   }
 
   if (m_imp->m_insideGroup != TGroupId()) {
-    int i;
-    for (i = m_imp->m_strokes.size() - 1; i >= 0; i--)
-      if (m_imp->m_insideGroup.isParentOf(m_imp->m_strokes[i]->m_groupId)) {
-        if (underAll) {
-          int j = 0;
-          for (j = i - 1; j >= 0 && m_imp->m_insideGroup.isParentOf(
-                                        m_imp->m_strokes[j]->m_groupId);
-               j--);
-          m_imp->insertStrokeAt(
-              new VIStroke(stroke, m_imp->m_strokes[j + 1]->m_groupId), j + 1);
-          return j + 1;
-        } else {
-          m_imp->insertStrokeAt(
-              new VIStroke(stroke, m_imp->m_strokes[i]->m_groupId), i + 1);
-          return i + 1;
-        }
-      }
+    const int last = m_imp->lastIndexInEnteredGroup();
+    if (last >= 0) {
+      const int index =
+          m_imp->enteredGroupInsertIndex(last, underAll ? 0 : last + 1);
+      m_imp->insertStrokeAt(new VIStroke(stroke, m_imp->m_insideGroup), index);
+      return index;
+    }
   }
 
+  // The stroke joins the ungrouped run it lands next to: the first stroke's
+  // when it goes under all, the last stroke's otherwise. Taking the last
+  // stroke's group for a stroke under all gave it a group of its own whenever
+  // the drawing ended in a group, so a Colour Art copy lying on a stroke was
+  // not of that stroke's group and made a region of its own, which a reload
+  // then merged with the stroke's (BUGS.md M34).
+  const VIStroke *neighbour =
+      m_imp->m_strokes.empty()
+          ? nullptr
+          : (underAll ? m_imp->m_strokes.front() : m_imp->m_strokes.back());
   TGroupId gid;
-  if (m_imp->m_strokes.empty() ||
-      m_imp->m_strokes.back()->m_groupId.isGrouped() != 0)
+  if (!neighbour || neighbour->m_groupId.isGrouped() != 0)
     gid = TGroupId(this, true);
   else
-    gid = m_imp->m_strokes.back()->m_groupId;
-  
+    gid = neighbour->m_groupId;
+
   if (underAll) {
     m_imp->insertStrokeAt(new VIStroke(stroke, gid), 0);
     m_imp->m_areValidRegions = false;
@@ -204,19 +203,18 @@ int TVectorImage::addStrokeBelow(TStroke *stroke, const QSet<int> &aboveStyles,
   }
 
   if (m_imp->m_insideGroup != TGroupId()) {
-    int i;
-    for (i = m_imp->m_strokes.size() - 1; i >= 0; i--)
-      if (m_imp->m_insideGroup.isParentOf(m_imp->m_strokes[i]->m_groupId)) {
-        int j = 0;
-        for (j = i - 1;
-             j >= 0 &&
-             m_imp->m_insideGroup.isParentOf(m_imp->m_strokes[j]->m_groupId) &&
-             aboveStyles.contains(m_imp->m_strokes[j]->m_s->getStyle());
-             j--);
-        m_imp->insertStrokeAt(
-            new VIStroke(stroke, m_imp->m_strokes[j + 1]->m_groupId), j + 1);
-        return j + 1;
-      }
+    const int last = m_imp->lastIndexInEnteredGroup();
+    if (last >= 0) {
+      int j = 0;
+      for (j = last - 1;
+           j >= 0 &&
+           m_imp->m_insideGroup.isParentOf(m_imp->m_strokes[j]->m_groupId) &&
+           aboveStyles.contains(m_imp->m_strokes[j]->m_s->getStyle());
+           j--);
+      const int index = m_imp->enteredGroupInsertIndex(last, j + 1);
+      m_imp->insertStrokeAt(new VIStroke(stroke, m_imp->m_insideGroup), index);
+      return index;
+    }
   }
 
   TGroupId gid;
@@ -239,6 +237,15 @@ int TVectorImage::addStrokeBelow(TStroke *stroke, const QSet<int> &aboveStyles,
 //-----------------------------------------------------------------------------
 
 void TVectorImage::moveStrokes(int fromIndex, int count, int moveBefore) {
+  // A move that canMoveStrokes refuses cuts a group in two, and regroupGhosts
+  // never gets past the second half of a group id it has already seen; one
+  // that names strokes or a place the drawing does not have reads past its
+  // strokes. The callers check first; a move they did not check changes
+  // nothing.
+  if (!m_imp->canMoveStrokes(fromIndex, count, moveBefore)) return;
+  // The strokes go before themselves or before the stroke that follows them:
+  // they stay where they are, and Imp::moveStrokes asserts they move.
+  if (moveBefore == fromIndex || moveBefore == fromIndex + count) return;
 #ifdef _DEBUG
   m_imp->checkGroups();
 #endif
@@ -275,6 +282,14 @@ void TVectorImage::Imp::moveStrokes(int fromIndex, int count, int moveBefore,
 void TVectorImage::insertStrokeAt(VIStroke *vs, int strokeIndex,
                                   bool recomputeRegions) {
   m_imp->insertStrokeAt(vs, strokeIndex, recomputeRegions);
+
+  // A stroke put back, as an undo does, with the group it had: the only stroke
+  // of a group, put back between the runs of ungrouped strokes that its removal
+  // joined, leaves both runs with one ghost group around it, where the loader
+  // gives each its own, so the strokes of the runs make regions together that
+  // the group keeps apart. Imp's own callers put a stroke back in the same
+  // place with the group it kept, so they do not regroup.
+  m_imp->regroupGhostsAndNotify();
 }
 
 /*
@@ -332,7 +347,16 @@ static void deleteSubRegionWithStroke(TRegion *region, TStroke *s) {
 //-----------------------------------------------------------------------------
 
 TStroke *TVectorImage::removeStroke(int index, bool doComputeRegions) {
-  return m_imp->removeStroke(index, doComputeRegions);
+  TStroke *removed = m_imp->removeStroke(index, doComputeRegions);
+
+  // The only stroke of a group removed between two runs of ungrouped strokes
+  // leaves the runs side by side with a ghost group each, where the loader
+  // would give them one: the strokes of two groups make no region together, so
+  // the drawing differs from its saved copy until it is loaded again. Imp's
+  // own callers remove a stroke only to put one back in the same place with the
+  // group they kept, so they do not regroup.
+  m_imp->regroupGhostsAndNotify();
+  return removed;
 }
 
 TStroke *TVectorImage::Imp::removeStroke(int index, bool doComputeRegions) {
@@ -350,7 +374,12 @@ TStroke *TVectorImage::Imp::removeStroke(int index, bool doComputeRegions) {
     if (doComputeRegions) computeRegions();
   }
 
-  return stroke->m_s;
+  // The caller owns the stroke now. What is left of its slot, the VIStroke
+  // and the edges it owns, goes with it; the VIStroke would delete the stroke.
+  TStroke *removed = stroke->m_s;
+  stroke->m_s      = nullptr;
+  delete stroke;
+  return removed;
 }
 
 //-----------------------------------------------------------------------------
@@ -358,6 +387,14 @@ TStroke *TVectorImage::Imp::removeStroke(int index, bool doComputeRegions) {
 void TVectorImage::removeStrokes(const std::vector<int> &toBeRemoved,
                                  bool deleteThem, bool recomputeRegions) {
   m_imp->removeStrokes(toBeRemoved, deleteThem, recomputeRegions);
+
+  // The strokes of a group removed between two runs of ungrouped strokes leave
+  // the runs side by side with a ghost group each, where the loader would give
+  // them one: the strokes of two groups make no region together, so the
+  // drawing differs from its saved copy until it is loaded again. Imp's own
+  // callers remove strokes only to put one back in the same place with the
+  // group they kept, so they do not regroup.
+  m_imp->regroupGhostsAndNotify();
 }
 
 //-----------------------------------------------------------------------------
@@ -366,12 +403,16 @@ void TVectorImage::Imp::removeStrokes(const std::vector<int> &toBeRemoved,
                                       bool deleteThem, bool recomputeRegions) {
   QMutexLocker sl(m_mutex);
 
+  std::vector<VIStroke *> keptStrokes;
   for (int i = toBeRemoved.size() - 1; i >= 0; i--) {
     assert(i == 0 || toBeRemoved[i - 1] < toBeRemoved[i]);
     UINT index = toBeRemoved[i];
 
     eraseIntersection(index);
-    if (deleteThem) delete m_strokes[index];
+    if (deleteThem)
+      delete m_strokes[index];
+    else
+      keptStrokes.push_back(m_strokes[index]);
     m_strokes.erase(m_strokes.begin() + index);
   }
 
@@ -382,6 +423,13 @@ void TVectorImage::Imp::removeStrokes(const std::vector<int> &toBeRemoved,
       computeRegions();
     else
       m_areValidRegions = false;
+  }
+
+  // The caller keeps the TStrokes. What is left of their slots, the VIStrokes
+  // and the edges they own, goes now; a VIStroke would delete its stroke.
+  for (VIStroke *slot : keptStrokes) {
+    slot->m_s = nullptr;
+    delete slot;
   }
 }
 
@@ -837,6 +885,41 @@ bool TVectorImage::selectFill(const TRectD &selArea, TStroke *s, int newStyleId,
 
 //-----------------------------------------------------------------------------
 
+// A region of purely autoclose edges belongs to no stroke, so no group
+// excludes it.
+bool TVectorImage::Imp::regionInCurrentGroup(const TRegion &region) const {
+  if (m_insideGroup == TGroupId()) return true;
+  for (UINT i = 0; i < region.getEdgeCount(); i++) {
+    const int index = region.getEdge(i)->m_index;
+    if (index >= 0)
+      return m_insideGroup.isParentOf(m_strokes[index]->m_groupId);
+  }
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
+// Fills `region` and, as the rectangle fill does, every region nested in it
+// that the lasso holds: a ring, its hole and the island in the hole are
+// regions of their own.
+bool TVectorImage::Imp::fillRegionsInLasso(const TRegion &lasso,
+                                           TRegion *region, int newStyleId,
+                                           bool onlyUnfilled) {
+  bool hitSome = false;
+  if (regionInCurrentGroup(*region) &&
+      (!onlyUnfilled || region->getStyle() == 0) &&
+      lasso.contains(*region, true)) {
+    region->setStyle(newStyleId);
+    hitSome = true;
+  }
+  for (UINT i = 0; i < region->getSubregionCount(); i++)
+    hitSome |= fillRegionsInLasso(lasso, region->getSubregion(i), newStyleId,
+                                  onlyUnfilled);
+  return hitSome;
+}
+
+//-----------------------------------------------------------------------------
+
 bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
                                    int newStyleId, bool onlyUnfilled,
                                    bool fillAreas, bool fillLines) {
@@ -849,25 +932,18 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
     for (UINT j = 0; j < aux.getRegionCount(); j++) {
       TRegion *r0 = aux.getRegion(j);
       if (fillAreas)
-        for (UINT i = 0; i < m_regions.size(); i++) {
-          TRegion *r1 = m_regions[i];
-
-          if (m_insideGroup != TGroupId() &&
-              !m_insideGroup.isParentOf(
-                  m_strokes[r1->getEdge(0)->m_index]->m_groupId))
-            continue;
-
-          if ((!onlyUnfilled || r1->getStyle() == 0) && r0->contains(*r1)) {
-            r1->setStyle(newStyleId);
-            hitSome = true;
-          }
-        }
+        for (UINT i = 0; i < m_regions.size(); i++)
+          hitSome |= fillRegionsInLasso(*r0, m_regions[i], newStyleId,
+                                        onlyUnfilled);
       if (fillLines)
         for (UINT i = 0; i < m_strokes.size(); i++) {
           if (!inCurrentGroup(i)) continue;
 
+          // A lasso that cuts a stroke does not hold it, whatever it holds of
+          // its middle.
           TStroke *s1 = m_strokes[i]->m_s;
-          if ((!onlyUnfilled || s1->getStyle() == 0) && r0->contains(*s1)) {
+          if ((!onlyUnfilled || s1->getStyle() == 0) &&
+              r0->contains(*s1, true)) {
             s1->setStyle(newStyleId);
             hitSome = true;
           }
@@ -890,8 +966,7 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
       if (m_insideGroup != TGroupId() && index >= 0 &&
           !m_insideGroup.isParentOf(m_strokes[index]->m_groupId))
         continue;
-      if (!onlyUnfilled || m_regions[i]->getStyle() == 0)
-        hitSome |= m_regions[i]->selectFill(selArea, newStyleId);
+      hitSome |= m_regions[i]->selectFill(selArea, newStyleId, onlyUnfilled);
     }
 #else
 
@@ -902,8 +977,7 @@ bool TVectorImage::Imp::selectFill(const TRectD &selArea, TStroke *s,
         !m_insideGroup.isParentOf(
             m_strokes[m_regions[i]->getEdge(0)->m_index]->m_groupId))
       continue;
-    if (!onlyUnfilled || m_regions[i]->getStyle() == 0)
-      hitSome |= m_regions[i]->selectFill(selArea, newStyleId);
+    hitSome |= m_regions[i]->selectFill(selArea, newStyleId, onlyUnfilled);
   }
 #endif
 
@@ -1211,6 +1285,24 @@ TVectorImageP TVectorImage::clone() const {
 
 //-----------------------------------------------------------------------------
 
+TVectorImageP TVectorImage::cloneWithoutRegions() const {
+  TVectorImage *out = new TVectorImage;
+  out->m_imp->m_autocloseTolerance = m_imp->m_autocloseTolerance;
+  out->m_imp->m_maxGroupId         = m_imp->m_maxGroupId;
+  out->m_imp->m_maxGhostGroupId    = m_imp->m_maxGhostGroupId;
+  for (int i = 0; i < (int)m_imp->m_strokes.size(); i++) {
+    out->m_imp->m_strokes.push_back(new VIStroke(*(m_imp->m_strokes[i])));
+    out->m_imp->m_strokes.back()->m_s->setId(m_imp->m_strokes[i]->m_s->getId());
+  }
+  m_imp->cloneRegions(*out->m_imp, false);
+  out->setPalette(getPalette());
+  out->m_imp->m_computedAlmostOnce = m_imp->m_computedAlmostOnce;
+  out->m_imp->m_justLoaded         = m_imp->m_justLoaded;
+  return TVectorImageP(out);
+}
+
+//-----------------------------------------------------------------------------
+
 TVectorImageP TVectorImage::cloneWithGroupContext() const {
   QMutexLocker lock(m_imp->m_mutex);
   TVectorImageP copy = clone();
@@ -1271,6 +1363,7 @@ TVectorImageP mergeAndClear(TVectorImageP v1, TVectorImageP v2 )
 
 VIStroke::VIStroke(const VIStroke &s, bool sameId)
     : m_isPoint(s.m_isPoint)
+    , m_isDuplicate(s.m_isDuplicate)
     , m_isNewForFill(s.m_isNewForFill)
     , m_groupId(s.m_groupId) {
   m_s                                     = new TStroke(*s.m_s);
@@ -1494,8 +1587,12 @@ img->m_imp->m_strokes[i]->m_groupId==idNew;
       else  // if we are inside a group, the images must become part of that
             // group
       {
+        // An ungrouped stroke takes the whole id chain of the entered group:
+        // TGroupId(parent, id) would keep only the parent's innermost id
         tarStroke->m_groupId =
-            TGroupId(m_imp->m_insideGroup, tarStroke->m_groupId);
+            tarStroke->m_groupId.isGrouped() != 0
+                ? TGroupId(m_imp->m_insideGroup, tarStroke->m_groupId)
+                : m_imp->m_insideGroup;
         m_imp->insertStrokeAt(tarStroke, index);
       }
 
@@ -1504,6 +1601,11 @@ img->m_imp->m_strokes[i]->m_groupId==idNew;
   }
 
   notifyChangedStrokes(changedStrokeArray, std::vector<TStroke *>(), false);
+
+  // The entered group's own strokes must form one run, or the drawing changes
+  // order when it is saved and loaded: order them as the loader does, as
+  // group() does
+  if (m_imp->m_insideGroup != TGroupId()) m_imp->rearrangeMultiGroup();
 }
 //-------------------------------------------------------------------
 
@@ -1530,7 +1632,7 @@ void TVectorImage::eraseStyleIds(const std::vector<int> styleIds) {
     int i;
     for (i = strokeCount - 1; i >= 0; i--) {
       TStroke *stroke = getStroke(i);
-      if (stroke && stroke->getStyle() == styleId) removeStroke(i);
+      if (stroke && stroke->getStyle() == styleId) deleteStroke(i);
     }
     int regionCount = getRegionCount();
     for (i = 0; i < regionCount; i++) {
@@ -1572,6 +1674,10 @@ void TVectorImage::insertImage(const TVectorImageP &img,
 
   notifyChangedStrokes(changedStrokeArray, std::vector<TStroke *>(), false);
   // m_imp->computeRegions();
+
+  // The strokes go back with the groups they had, as an undo of a deletion
+  // puts them: see insertStrokeAt for the ghost groups of the runs around them.
+  m_imp->regroupGhostsAndNotify();
 }
 
 //-----------------------------------------------------------------------------
@@ -1941,7 +2047,9 @@ strokeIndex = up-1;
                                it_e = vs->m_edgeList.end();
   for (; it != it_e; ++it) origEdgeList.push_back(new TEdge(**it, false));
 
-  removeStroke(strokeIndex, false);
+  // removeStroke frees the VIStroke and hands its TStroke back; the pieces
+  // are measured against that stroke, and it goes when the split is done.
+  std::unique_ptr<TStroke> original(removeStroke(strokeIndex, false));
 
   std::vector<std::list<TEdge *>> edgeList(sortedWRanges.size());
   strokeIndex--;
@@ -1975,13 +2083,13 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
         wMin = 0.0;
       else
         wMin =
-            recomputeW1(wMin, *(vs->m_s), *(subV->m_s), sortedWRanges[i].first);
+            recomputeW1(wMin, *original, *(subV->m_s), sortedWRanges[i].first);
 
       if (wMax > sortedWRanges[i].second)
         wMax = 1.0;
       else
         wMax =
-            recomputeW1(wMax, *(vs->m_s), *(subV->m_s), sortedWRanges[i].first);
+            recomputeW1(wMax, *original, *(subV->m_s), sortedWRanges[i].first);
 
       if (e->m_w0 < e->m_w1)
         e->m_w0 = wMin, e->m_w1 = wMax;
@@ -2002,17 +2110,17 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
   if (toBeJoined)  // la stroke e' un loop, quindi i due choncketti iniziali e
                    // finali vanno joinati
   {
-    VIStroke *s0           = m_strokes[strokeIndex];
-    VIStroke *s1           = m_strokes[strokeIndex - wSize + 1];
     std::list<TEdge *> &l0 = edgeList.back();
     std::list<TEdge *> &l1 = edgeList.front();
 
     // assert(s0->m_edgeList.empty());
     // assert(s1->m_edgeList.empty());
-    removeStroke(strokeIndex - wSize + 1, false);
+    // The first and the last piece leave the drawing for the joined stroke;
+    // removeStroke hands each one's TStroke back.
+    std::unique_ptr<TStroke> s1(removeStroke(strokeIndex - wSize + 1, false));
 
     strokeIndex--;
-    removeStroke(strokeIndex, false);
+    std::unique_ptr<TStroke> s0(removeStroke(strokeIndex, false));
 
     VIStroke *s = new VIStroke(prepared.joined.release(), groupId);
     insertStrokeAt(s, strokeIndex);
@@ -2021,16 +2129,16 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
     for (; it != it_e; ++it) {
       (*it)->m_s     = s->m_s;
       (*it)->m_index = strokeIndex;
-      (*it)->m_w0    = recomputeW2((*it)->m_w0, *(s0->m_s), *(s->m_s), 0);
-      (*it)->m_w1    = recomputeW2((*it)->m_w1, *(s0->m_s), *(s->m_s), 0);
+      (*it)->m_w0    = recomputeW2((*it)->m_w0, *s0, *(s->m_s), 0);
+      (*it)->m_w1    = recomputeW2((*it)->m_w1, *s0, *(s->m_s), 0);
     }
     it            = l1.begin();
-    double length = s0->m_s->getLength();
+    double length = s0->getLength();
     while (it != l1.end()) {
       (*it)->m_s     = s->m_s;
       (*it)->m_index = strokeIndex;
-      (*it)->m_w0    = recomputeW2((*it)->m_w0, *(s1->m_s), *(s->m_s), length);
-      (*it)->m_w1    = recomputeW2((*it)->m_w1, *(s1->m_s), *(s->m_s), length);
+      (*it)->m_w0    = recomputeW2((*it)->m_w0, *s1, *(s->m_s), length);
+      (*it)->m_w1    = recomputeW2((*it)->m_w1, *s1, *(s->m_s), length);
       l0.push_back(*it);
       it = l1.erase(it);
     }
@@ -2040,9 +2148,6 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
     std::vector<DoublePair> appSortedWRanges;
 
     wSize--;
-
-    delete s0;
-    delete s1;
   }
 
   // checkIntersections();
@@ -2062,8 +2167,6 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
   }
 
   for (i = 0; i < wSize; i++) clearPointerContainer(edgeList[i]);
-
-  delete vs;
 }
 
 //-----------------------------------------------------------------------------
@@ -2578,25 +2681,6 @@ TThread::Mutex *TVectorImage::getMutex() const { return m_imp->m_mutex; }
 
 //-------------------------------------------------------------------
 
-void TVectorImage::areaFill(TStroke *stroke, int index, bool m_onlyUnfilled) {
-  TVectorImage v;
-  v.addStroke(stroke);
-  v.findRegions();
-
-  for (UINT i = 0; i < v.getRegionCount(); i++)
-    for (UINT j = 0; j < getRegionCount(); j++) {
-      if (m_imp->m_insideGroup != TGroupId() &&
-          !m_imp->m_insideGroup.isParentOf(
-              m_imp->m_strokes[getRegion(j)->getEdge(0)->m_index]->m_groupId))
-        continue;
-
-      if (v.getRegion(i)->contains(*getRegion(j)))
-        getRegion(j)->setStyle(index);
-    }
-
-  v.removeStroke(0);
-}
-
 VIStroke *cloneVIStroke(VIStroke *vs) { return new VIStroke(*vs); }
 
 void deleteVIStroke(VIStroke *vs) {
@@ -2623,7 +2707,45 @@ int TVectorImage::getCommonGroupDepth(int index0, int index1) const {
 
 //-------------------------------------------------------------------
 
-int TVectorImage::ungroup(int fromIndex) {
+namespace {
+
+// Removes the group at depth parentDepth + 1 that starts at fromIndex: its id
+// is taken out of its strokes' chains, so its children become children of its
+// parent, and out of the entered group's chain when that group is the removed
+// one or inside it. Strokes stay where they are. Returns the changed strokes.
+std::vector<int> removeInnerGroup(TVectorImage& vi, int fromIndex,
+                                  int parentDepth) {
+  std::vector<VIStroke*>& strokes = vi.m_imp->m_strokes;
+  TGroupId& entered               = vi.m_imp->m_insideGroup;
+  const int depth                 = parentDepth + 1;
+  const TGroupId removed          = strokes[fromIndex]->m_groupId;
+  std::vector<int> changedStrokes;
+  for (int i = fromIndex;
+       i < (int)strokes.size() &&
+       removed.getCommonParentDepth(strokes[i]->m_groupId) >= depth;
+       i++) {
+    std::vector<int>& id = strokes[i]->m_groupId.m_id;
+    id.erase(id.end() - depth);
+    changedStrokes.push_back(i);
+  }
+  if (entered.getCommonParentDepth(removed) >= depth)
+    entered.m_id.erase(entered.m_id.end() - depth);
+  return changedStrokes;
+}
+
+}  // namespace
+
+int TVectorImage::ungroup(int fromIndex, int parentDepth) {
+  assert(parentDepth >= 0 && parentDepth < getGroupDepth(fromIndex));
+  parentDepth =
+      std::max(0, std::min(parentDepth, getGroupDepth(fromIndex) - 1));
+  if (parentDepth > 0) {
+    std::vector<int> changedStrokes =
+        removeInnerGroup(*this, fromIndex, parentDepth);
+    notifyChangedStrokes(changedStrokes, std::vector<TStroke*>(), false);
+    return changedStrokes.size();
+  }
+
   m_imp->m_insideGroup = TGroupId();
 
   assert(m_imp->m_strokes[fromIndex]->m_groupId.isGrouped() != 0);
@@ -2709,12 +2831,58 @@ int TVectorImage::exitGroup() {
 
 //-------------------------------------------------------------------
 
-void TVectorImage::group(int fromIndex, int count) {
+namespace {
+
+// Depth of the deepest group holding every stroke of the range
+int rangeGroupDepth(const TVectorImage& vi, int fromIndex, int count) {
+  int depth = count > 0 ? vi.getGroupDepth(fromIndex) : 0;
+  for (int i = 1; i < count; i++)
+    depth = std::min(depth, vi.getCommonGroupDepth(fromIndex, fromIndex + i));
+  return depth;
+}
+
+// Puts the new group id just inside the group at depth parentDepth, in the
+// chains of the range and in the entered group's chain when that group is in
+// the range. Strokes stay where they are. Returns the changed strokes.
+std::vector<int> insertInnerGroup(TVectorImage& vi, int fromIndex, int count,
+                                  int parentDepth, int newId) {
+  std::vector<VIStroke*>& strokes = vi.m_imp->m_strokes;
+  TGroupId& entered               = vi.m_imp->m_insideGroup;
+  std::vector<int> changedStrokes;
+  bool enteredInRange = false;
+  for (int i = fromIndex; i < fromIndex + count; i++) {
+    std::vector<int>& id = strokes[i]->m_groupId.m_id;
+    enteredInRange =
+        enteredInRange || (entered.getDepth() > parentDepth &&
+                           entered.isParentOf(strokes[i]->m_groupId));
+    id.insert(id.end() - parentDepth, newId);
+    changedStrokes.push_back(i);
+  }
+  if (enteredInRange)
+    entered.m_id.insert(entered.m_id.end() - parentDepth, newId);
+  return changedStrokes;
+}
+
+}  // namespace
+
+void TVectorImage::group(int fromIndex, int count, int parentDepth) {
   int i;
   assert(count >= 0);
+  if (parentDepth != 0) {
+    const int rangeDepth = rangeGroupDepth(*this, fromIndex, count);
+    assert(parentDepth > 0 && parentDepth <= rangeDepth);
+    parentDepth = std::max(0, std::min(parentDepth, rangeDepth));
+  }
   std::vector<int> changedStroke;
 
   TGroupId parent = TGroupId(this, false);
+
+  if (parentDepth > 0) {
+    changedStroke =
+        insertInnerGroup(*this, fromIndex, count, parentDepth, parent.m_id[0]);
+    notifyChangedStrokes(changedStroke, std::vector<TStroke*>(), false);
+    return;
+  }
 
   for (i = 0; i < count; i++) {
     m_imp->m_strokes[fromIndex + i]->m_groupId =
@@ -2979,6 +3147,14 @@ bool TVectorImage::canMoveStrokes(int strokeIndex, int count,
 
 bool TVectorImage::Imp::canMoveStrokes(int strokeIndex, int count,
                                        int moveBefore) const {
+  // The strokes to move must exist, and they go before a stroke or to the end
+  // of the drawing, not into the middle of themselves.
+  const int size = (int)m_strokes.size();
+  if (strokeIndex < 0 || count < 1 || count > size - strokeIndex) return false;
+  if (moveBefore < 0 || moveBefore > size) return false;
+  if (moveBefore > strokeIndex && moveBefore < strokeIndex + count)
+    return false;
+
   if (m_maxGroupId <= 1)  // non ci sono gruppi!
     return true;
 
@@ -3052,50 +3228,42 @@ bool TVectorImage::Imp::canMoveStrokes(int strokeIndex, int count,
 
 //-----------------------------------------------------------------
 
+void TVectorImage::Imp::regroupGhostsAndNotify() {
+  std::vector<int> changedStrokes;
+  regroupGhosts(changedStrokes);
+  if (!changedStrokes.empty())
+    notifyChangedStrokes(changedStrokes, std::vector<TStroke *>(), false);
+}
+
+//-----------------------------------------------------------------
+
 void TVectorImage::Imp::regroupGhosts(std::vector<int> &changedStrokes) {
-  TGroupId currGroupId;
-  std::set<TGroupId> groupMap;
-  std::set<TGroupId>::iterator it;
+  const auto isGhost = [](const TGroupId &id) {
+    return !!id && id.isGrouped(true) != 0;
+  };
+  std::set<TGroupId> ghostsSeen;
   UINT i = 0;
 
   while (i < m_strokes.size()) {
-    assert(m_strokes[i]->m_groupId != currGroupId);
-    assert(i == 0 ||
-           m_strokes[i - 1]->m_groupId.isGrouped() !=
-               m_strokes[i]->m_groupId.isGrouped() != 0 ||
-           (m_strokes[i]->m_groupId.isGrouped() != 0 &&
-            m_strokes[i - 1]->m_groupId != m_strokes[i]->m_groupId));
+    const TGroupId first = m_strokes[i]->m_groupId;
 
-    currGroupId = m_strokes[i]->m_groupId;
-    it          = groupMap.find(currGroupId);
-    if (it != groupMap.end())  // esisteva gia un gruppo con questo id!
-    {
-      if (currGroupId.isGrouped() != 0)
-        assert(!"errore: due gruppi con lo stesso id!");
-      else  // gruppo ghost; gli do un nuovo id
-      {
-        TGroupId newGroup(m_vi, true);
+    // A group of strokes is not the ghosts' to change. Its strokes are one run
+    // when the drawing keeps the rule of its groups, but the public calls can
+    // leave a group in two runs, with ghost strokes or the strokes of another
+    // group between them: each run is passed over as it comes.
+    if (!isGhost(first)) {
+      while (i < m_strokes.size() && m_strokes[i]->m_groupId == first) i++;
+      continue;
+    }
 
-        while (i < m_strokes.size() &&
-               m_strokes[i]->m_groupId.isGrouped(true) != 0) {
-          m_strokes[i]->m_groupId = newGroup;
-          changedStrokes.push_back(i);
-          i++;
-        }
-      }
-    } else {
-      groupMap.insert(currGroupId);
-      while (i < m_strokes.size() &&
-             ((currGroupId.isGrouped(false) != 0 &&
-               m_strokes[i]->m_groupId == currGroupId) ||
-              (currGroupId.isGrouped(true) != 0 &&
-               m_strokes[i]->m_groupId.isGrouped(true) != 0))) {
-        if (m_strokes[i]->m_groupId != currGroupId) {
-          m_strokes[i]->m_groupId = currGroupId;
-          changedStrokes.push_back(i);
-        }
-        i++;
-      }
+    // A run of ghost strokes is one ghost group, and a ghost group an earlier
+    // run has is not this run's: it gets a new one.
+    const TGroupId run =
+        ghostsSeen.insert(first).second ? first : TGroupId(m_vi, true);
+    for (; i < m_strokes.size() && isGhost(m_strokes[i]->m_groupId); i++) {
+      if (m_strokes[i]->m_groupId == run) continue;
+      m_strokes[i]->m_groupId = run;
+      changedStrokes.push_back(i);
     }
   }
 }
@@ -3122,6 +3290,54 @@ bool TVectorImage::inCurrentGroup(int strokeIndex) const {
 bool TVectorImage::Imp::inCurrentGroup(int strokeIndex) const {
   return m_insideGroup == TGroupId() ||
          m_insideGroup.isParentOf(m_strokes[strokeIndex]->m_groupId);
+}
+
+//----------------------------------------------------------------------------------
+
+// The last stroke of the entered group or of its subgroups, -1 if it has none
+int TVectorImage::Imp::lastIndexInEnteredGroup() const {
+  int last = (int)m_strokes.size() - 1;
+  while (last >= 0 && !m_insideGroup.isParentOf(m_strokes[last]->m_groupId))
+    last--;
+  return last;
+}
+
+//----------------------------------------------------------------------------------
+
+// Where a new stroke of the entered group's own id goes, as near to atIndex as
+// the group's structure allows: the group's own strokes form one run, and a
+// subgroup is never split, or the drawing changes order when it is saved and
+// loaded (see rearrangeMultiGroup). lastIndex is lastIndexInEnteredGroup().
+int TVectorImage::Imp::enteredGroupInsertIndex(int lastIndex,
+                                               int atIndex) const {
+  if (atIndex > lastIndex &&
+      m_strokes[lastIndex]->m_groupId == m_insideGroup)
+    return lastIndex + 1;
+
+  int first = lastIndex, firstOwn = -1, lastOwn = -1;
+  for (int i = lastIndex;
+       i >= 0 && m_insideGroup.isParentOf(m_strokes[i]->m_groupId); i--) {
+    first = i;
+    if (m_strokes[i]->m_groupId != m_insideGroup) continue;
+    if (lastOwn < 0) lastOwn = i;
+    firstOwn = i;
+  }
+
+  int index = std::max(first, std::min(atIndex, lastIndex + 1));
+  if (firstOwn >= 0)
+    return std::max(firstOwn, std::min(index, lastOwn + 1));
+
+  // The group holds only subgroups: stay between two of them, below the one
+  // that index falls into
+  const size_t depth = m_insideGroup.getDepth();
+  while (index > first && index <= lastIndex) {
+    const std::vector<int> &before = m_strokes[index - 1]->m_groupId.m_id;
+    const std::vector<int> &after  = m_strokes[index]->m_groupId.m_id;
+    if (before[before.size() - depth - 1] != after[after.size() - depth - 1])
+      break;
+    index--;
+  }
+  return index;
 }
 
 //--------------------------------------------------------------------------------------------------

@@ -9,6 +9,7 @@
 #include <QColor>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
 #include <QTemporaryDir>
@@ -319,12 +320,43 @@ int worker(const QStringList& arguments, const QByteArray& executable) {
   return writeWorker(arguments, executable);
 }
 
+#ifndef _WIN32
+// The executable under `name`, in a folder made for it. The program started
+// through the path loads the libraries it was built with from that folder
+// (@executable_path on macOS, taken from the file the path leads to), and
+// /bin/sh, which starts it, drops the DYLD_LIBRARY_PATH that finds them for
+// this test. On macOS the folder holds a copy of the executable and links to
+// the libraries beside it and in DYLD_LIBRARY_PATH; elsewhere a link to it.
+QString placedProgram(const QString& executable, const QString& directory,
+                      const QString& name) {
+  const QDir fixture(QDir(directory).filePath("external program"));
+  require(QDir().mkpath(fixture.path()),
+          "Cannot create the external program fixture");
+  const QString placed = fixture.filePath(name);
+#ifdef __APPLE__
+  QStringList folders = QString::fromLocal8Bit(qgetenv("DYLD_LIBRARY_PATH"))
+                            .split(':', Qt::SkipEmptyParts);
+  folders.prepend(QFileInfo(executable).absolutePath());
+  for (const QString& folder : folders)
+    for (const QFileInfo& library :
+         QDir(folder).entryInfoList({"*.dylib"}, QDir::Files))
+      QFile::link(library.absoluteFilePath(),
+                  fixture.filePath(library.fileName()));
+  require(QFile::copy(executable, placed),
+          "Cannot create the external executable path fixture");
+#else
+  require(QFile::link(executable, placed),
+          "Cannot create the external executable path fixture");
+#endif
+  return placed;
+}
+#endif
+
 void executableIdentity(const QString& executable, const QString& directory) {
   QString selectedExecutable = executable;
 #ifndef _WIN32
-  selectedExecutable = QDir(directory).filePath("external effect's $tool");
-  require(QFile::link(executable, selectedExecutable),
-          "Cannot create the external executable path fixture");
+  selectedExecutable =
+      placedProgram(executable, directory, "external effect's $tool");
 #endif
   const QString resultPath =
       QDir(directory).filePath("executable identity.txt");
@@ -404,6 +436,8 @@ int main(int argc, char** argv) {
     TThread::init();
     initImageIo();
     TRenderer::initialize();
+    // These cases test the launch itself; externalprogramgate tests the gate.
+    TExternalProgramPolicy::setAllowed(true);
     const QString executable = QCoreApplication::applicationFilePath();
     QTemporaryDir directory;
     require(directory.isValid(), "Cannot create external-effect fixture");
@@ -431,7 +465,12 @@ int main(int argc, char** argv) {
                   "output image");
 #endif
     executableIdentity(executable, directory.path());
+#ifdef _WIN32
     publicRendering(executable);
+#else
+    publicRendering(placedProgram(executable, directory.path(),
+                                  QFileInfo(executable).fileName()));
+#endif
     std::cout << "External effect process and output validation: PASS\n";
     return 0;
   } catch (const TException& error) {

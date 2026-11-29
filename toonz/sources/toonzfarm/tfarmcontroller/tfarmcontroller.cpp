@@ -1,7 +1,10 @@
 
 
+#include "tfarmauth.h"
+#include "tfarmcommand.h"
 #include "tfarmcontroller.h"
 #include "tfarmexecutor.h"
+#include "tfarmprobe.h"
 #include "tfarmserver.h"
 #include "tsystem.h"
 #include "tconvert.h"
@@ -471,68 +474,22 @@ static bool doTestConnection(const QString &hostName, const QString &addr,
 }
 
 //------------------------------------------------------------------------------
-#ifdef _WIN32
-class ConnectionTest final : public TThread::Runnable {
-public:
-  ConnectionTest(const FarmServerProxy *server, HANDLE hEvent)
-      : m_server(server), m_hEvent(hEvent) {}
 
-  void run() override;
-
-  const FarmServerProxy *m_server;
-  HANDLE m_hEvent;
-};
-
-void ConnectionTest::run() {
-  bool res = doTestConnection(m_server->m_hostName, m_server->m_addr,
-                              m_server->m_port);
-
-  SetEvent(m_hEvent);
-}
-
-#endif
-
-//------------------------------------------------------------------------------
-
+// On Windows the attempt runs on a thread of its own and the caller waits for
+// its answer at most `timeout` milliseconds; elsewhere it blocks as the system
+// does.
 bool FarmServerProxy::testConnection(int timeout) {
 #ifdef _WIN32
-
-  HANDLE hEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
-  if (!hEvent) {
-    // se fallisce la creazione dell'evento ci provo comunque
-    // senza timeout
-    return doTestConnection(m_hostName, m_addr, m_port);
-  }
-
-  TThread::Executor executor;
-  executor.addTask(new ConnectionTest(this, hEvent));
-
-  DWORD rr = WaitForSingleObject(hEvent, timeout);
-  CloseHandle(hEvent);
-
-  if (rr == WAIT_TIMEOUT)
-    return false;
-  else
-    return true;
-
+  const QString hostName = m_hostName;
+  const QString addr     = m_addr;
+  const int port         = m_port;
+  return TFarmProbe::answersWithin(
+      std::chrono::milliseconds(timeout), [hostName, addr, port] {
+        return doTestConnection(hostName, addr, port);
+      });
 #else
   return doTestConnection(m_hostName, m_addr, m_port);
 #endif
-
-  TTcpIpClient client;
-
-  int sock;
-  int ret = client.connect(m_hostName, m_addr, m_port, sock);
-  if (ret == OK) {
-#ifdef _WIN32
-    closesocket(sock);
-#else
-    close(sock);
-#endif
-
-    return true;
-  }
-  return false;
 }
 
 //==============================================================================
@@ -593,6 +550,11 @@ public:
   // TFarmExecutor interface implementation
 
   QString execute(const vector<QString> &argv) override;
+
+  // A peer that does not prove it knows the farm secret is not answered
+  void onPeerRefused(const QString &reason) override {
+    m_userLog->warning(reason + "\n\n");
+  }
 
   // TFarmController interface methods implementation
 
@@ -1701,17 +1663,42 @@ void FarmController::queryTaskShortInfo(const QString &id, QString &parentId,
 
 //------------------------------------------------------------------------------
 
+// The text of a refusal, safe for the log: what a peer sent is not trusted
+static QString printable(QString text) {
+  for (QChar &c : text)
+    if (c.unicode() < 0x20 || c.unicode() == 0x7f) c = '?';
+  return text.left(200);
+}
+
+//------------------------------------------------------------------------------
+
+// A server is the one at its address and port. The name a peer gives is a
+// label: a peer that names another server's name or address alone is not that
+// server, so it neither takes its place nor detaches it. What a peer sends is
+// checked before the controller connects to it, and a refusal is logged.
 void FarmController::attachServer(const QString &name, const QString &addr,
                                   int port) {
+  const QString reason = TFarmCommand::checkServer(name, addr, port);
+  if (!reason.isEmpty()) {
+    m_userLog->error("Server refused: " + printable(reason) + "\n\n");
+    return;
+  }
+
   FarmServerProxy *server                      = 0;
   map<QString, FarmServerProxy *>::iterator it = m_servers.begin();
   for (; it != m_servers.end(); ++it) {
     FarmServerProxy *s = it->second;
 
-    if (STRICMP(s->getHostName(), name) == 0 ||
-        STRICMP(s->getIpAddress(), addr) == 0) {
+    if (TFarmCommand::sameServer(s->getIpAddress(), s->getPort(), addr, port)) {
       server = s;
       break;
+    }
+    if (STRICMP(s->getIpAddress(), addr) == 0) {
+      m_userLog->error("Server refused: " + printable(addr) +
+                       " is registered on port " +
+                       QString::number(s->getPort()) + ", not " +
+                       QString::number(port) + "\n\n");
+      return;
     }
   }
 
@@ -1727,11 +1714,16 @@ void FarmController::attachServer(const QString &name, const QString &addr,
 
 void FarmController::detachServer(const QString &name, const QString &addr,
                                   int port) {
+  const QString reason = TFarmCommand::checkServer(name, addr, port);
+  if (!reason.isEmpty()) {
+    m_userLog->error("Server refused: " + printable(reason) + "\n\n");
+    return;
+  }
+
   map<QString, FarmServerProxy *>::iterator it = m_servers.begin();
   for (; it != m_servers.end(); ++it) {
     FarmServerProxy *s = it->second;
-    if (STRICMP(s->getHostName(), name) == 0 ||
-        STRICMP(s->getIpAddress(), addr) == 0) {
+    if (TFarmCommand::sameServer(s->getIpAddress(), s->getPort(), addr, port)) {
       s->m_attached = false;
       break;
     }
@@ -1853,24 +1845,20 @@ void FarmController::taskCompleted(const QString &taskId, int exitCode) {
   if (itTask != m_tasks.end()) {
     CtrlFarmTask *task = itTask->second;
 
-    if (task->getCommandLine().contains("runcasm")) {
-      if (task->m_failedSteps == 0 && task->m_successfullSteps > 0)
-        task->m_status = Completed;
-      else
-        task->m_status = Aborted;
-    } else {
-      switch (exitCode) {
-      case 0:
-        task->m_status = Completed;
-        if (isAScript(task)) task->m_successfullSteps = task->m_stepCount;
-        break;
-      case RENDER_LICENSE_NOT_FOUND:
-        task->m_status = Waiting;
-        break;
-      default:
-        if (task->m_status != Suspended) task->m_status = Aborted;
-        break;
-      }
+    // The program's exit code decides, for every task: a server runs only
+    // tcomposer and tcleanup (FARM-1), so no command line judges its own
+    // outcome by a name it carries.
+    switch (exitCode) {
+    case 0:
+      task->m_status = Completed;
+      if (isAScript(task)) task->m_successfullSteps = task->m_stepCount;
+      break;
+    case RENDER_LICENSE_NOT_FOUND:
+      task->m_status = Waiting;
+      break;
+    default:
+      if (task->m_status != Suspended) task->m_status = Aborted;
+      break;
     }
 
     task->m_completionDate = QDateTime::currentDateTime();
@@ -2280,6 +2268,21 @@ void ControllerService::onStart(int argc, char *argv[]) {
     // exit the program
     setStatus(TService::Stopped, NO_ERROR, 0);
   }
+
+  // Only peers that know the farm secret are answered, so without it the
+  // controller does not start
+  QByteArray secret;
+  QString secretError =
+      TFarmAuth::loadSecret(TFarmAuth::secretFilePath(globalRoot), secret);
+  if (!secretError.isEmpty()) {
+    secretError = "Unable to start the Controller\n" + secretError + "\n";
+    m_userLog->error(secretError);
+    addToMessageLog(secretError);
+
+    // exit the program
+    setStatus(TService::Stopped, NO_ERROR, 0);
+  }
+  TFarmAuth::setProcessSecret(secret);
 
   int port = 8000;
   QString hostName, addr;

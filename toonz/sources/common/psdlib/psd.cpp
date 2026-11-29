@@ -8,6 +8,7 @@
 #include "trasterimage.h"
 #include "trop.h"
 #include "tpixelutils.h"
+#include "tpixelrounding.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -53,7 +54,26 @@ struct ChannelDeleter {
   }
 };
 
+// Whether the end of the file cuts off the `needed` bytes that follow the file
+// position. A size that cannot be read is not a cut.
+bool endOfFileCuts(FILE *file, psdByte needed) {
+  const psdByte here = ftell(file);
+  if (here < 0 || fseek(file, 0, SEEK_END) != 0) return false;
+  const psdByte end = ftell(file);
+  fseek(file, here, SEEK_SET);
+  return end >= 0 && end - here < needed;
+}
+
 }  // namespace
+
+// The `needed` bytes that follow the file position are in the file: a file cut
+// short in one of the sections of the header area would otherwise list as a
+// picture with no layers.
+void TPSDReader::requireBytes(psdByte needed, const char *section) {
+  if (endOfFileCuts(m_file, needed))
+    throw TImageException(
+        m_path, std::string("The PSD file is cut short in its ") + section);
+}
 
 TPSDReader::TPSDReader(const TFilePath &path)
     : m_shrinkX(1), m_shrinkY(1), m_region(TRect()) {
@@ -180,13 +200,19 @@ bool TPSDReader::doHeaderInfo() {
 // Read Color Mode Data Block
 bool TPSDReader::doColorModeData() {
   m_headerInfo.colormodepos = ftell(m_file);
-  skipBlock(m_file);  // skip "color mode data"
+  requireBytes(4, "color mode data");
+  const psdByte length = read4Bytes(m_file);
+  requireBytes(length, "color mode data");
+  // a negative length (a damaged file) would seek backwards
+  if (length > 0) fseek(m_file, length, SEEK_CUR);
   return true;
 }
 // Read Image Resources Block
 bool TPSDReader::doImageResources() {
   // skipBlock(m_file); //skip "image resources"
+  requireBytes(4, "image resources");
   long len = read4Bytes(m_file);  // lunghezza del blocco Image resources
+  requireBytes(len, "image resources");
   while (len > 0) {
     char type[4], name[0x100];
     int id, namelen;
@@ -223,8 +249,10 @@ bool TPSDReader::doLayerAndMaskInfo() {
   psdByte layerlen;
 
   m_headerInfo.layersCount = 0;
-  m_headerInfo.lmilen      = read4Bytes(m_file);
-  m_headerInfo.lmistart    = ftell(m_file);
+  requireBytes(4, "layer and mask information");
+  m_headerInfo.lmilen   = read4Bytes(m_file);
+  m_headerInfo.lmistart = ftell(m_file);
+  requireBytes(m_headerInfo.lmilen, "layer and mask information");
   if (m_headerInfo.lmilen) {
     // process layer info section
     layerlen                     = read4Bytes(m_file);
@@ -470,6 +498,32 @@ void TPSDReader::doImage(TRasterP &rasP, int layerId) {
   fseek(m_file, imageDataEnd, SEEK_SET);
 }
 
+namespace {
+
+// The file holds straight colour, the editor's rasters are premultiplied. The
+// 32-bit premult() rounds to nearest, like premultRounded() for 64-bit, so
+// the PSD writer's rounded division is undone exactly.
+void premultiplyLoaded(const TRasterP &part) {
+  if (!part) return;
+  part->lock();
+  if (TRaster32P ras32 = part) {
+    for (int y = 0; y < ras32->getLy(); ++y) {
+      TPixel32 *pix = ras32->pixels(y);
+      for (int x = 0; x < ras32->getLx(); ++x)
+        if (pix[x].m != 255) premult(pix[x]);
+    }
+  } else if (TRaster64P ras64 = part) {
+    for (int y = 0; y < ras64->getLy(); ++y) {
+      TPixel64 *pix = ras64->pixels(y);
+      for (int x = 0; x < ras64->getLx(); ++x)
+        if (pix[x].m != 65535) premultRounded(pix[x]);
+    }
+  }
+  part->unlock();
+}
+
+}  // namespace
+
 void TPSDReader::load(TRasterImageP &img, int layerId) {
   QMutexLocker sl(&m_mutex);
   img = TRasterImageP();
@@ -528,12 +582,18 @@ void TPSDReader::load(TRasterImageP &img, int layerId) {
       img = TRasterImageP(ras);
     } else if (TRaster32P ras = rasP) {
       TPixel32 bgColor(0, 0, 0, 0);
-      if (savebox != TRect())
+      if (savebox != TRect()) {
+        TRect loaded(savebox);
+        premultiplyLoaded(ras->extract(loaded));
         ras->fillOutside(savebox, bgColor);
-      else
+      } else
         ras->fill(bgColor);
       img = TRasterImageP(ras);
     } else if ((TRaster64P)rasP) {
+      if (!savebox.isEmpty()) {
+        TRect loaded(savebox);
+        premultiplyLoaded(rasP->extract(loaded));
+      }
       TRaster32P raux(rasP->getLx(), rasP->getLy());
       TRop::convert(raux, rasP);
       TPixel32 bgColor(0, 0, 0, 0);
@@ -546,11 +606,12 @@ void TPSDReader::load(TRasterImageP &img, int layerId) {
     img->setSavebox(savebox);
   } catch (...) {
     // A damaged file throws from doImage(): close it, or every attempt to
-    // show the frame leaks a file handle
+    // show the frame leaks a file handle, and say why it did not load
     if (m_file) {
       fclose(m_file);
       m_file = 0;
     }
+    throw;
   }
 }
 

@@ -279,8 +279,10 @@ TFrameId Level::getFid(const QJSValue &arg, QString &err) {
   return TFrameId();
 }
 
+// Scripts run on their own thread while the editor can change the level's
+// drawings: a vector drawing the editor has is given to the script as a copy
 TImageP Level::getImg(const TFrameId &fid) {
-  return m_sl ? m_sl->getFrame(fid, false) : TImageP();
+  return m_sl ? m_sl->getFrameForWorker(fid, ImageManager::none, 0) : TImageP();
 }
 
 QJSValue Level::getFrame(const QJSValue &fidArg) {
@@ -294,7 +296,7 @@ QJSValue Level::getFrame(const QJSValue &fidArg) {
     return throwError(err);
   }
 
-  TImageP content = m_sl->getFrame(fid, false);
+  TImageP content = getImg(fid);
   if (content) {
     Image *img = new Image(content.getPointer());
     return create(img);
@@ -321,7 +323,7 @@ QJSValue Level::getFrameByIndex(const QJSValue &indexArg) {
   }
 
   TFrameId fid    = m_sl->index2fid(index);
-  TImageP content = m_sl->getFrame(fid, false);
+  TImageP content = getImg(fid);
 
   if (content) {
     Image *img = new Image(content.getPointer());

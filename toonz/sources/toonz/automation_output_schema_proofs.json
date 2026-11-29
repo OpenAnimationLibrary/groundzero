@@ -1,0 +1,6553 @@
+{
+  "animation.channels": {
+    "handler": "inspectAnimationChannels",
+    "read": [
+      "cycle",
+      "cycle_supported",
+      "edit_via",
+      "kind",
+      "target"
+    ]
+  },
+  "animation.copy_curve": {
+    "handler": "copyAnimationCurve",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "curve_data_id",
+      "definition_level_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "field",
+      "field_number",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "instance_columns",
+      "kind",
+      "level_id",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "shared",
+      "sheet_path",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "unit",
+      "x",
+      "y"
+    ]
+  },
+  "animation.delete_keys": {
+    "handler": "deleteKeys",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "curve_data_id",
+      "definition_level_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "field",
+      "field_number",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "instance_columns",
+      "kind",
+      "level_id",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "shared",
+      "sheet_path",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "animation.duplicate_keys": {
+    "handler": "duplicateKeys",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "created_frames",
+      "curve_data_id",
+      "definition_level_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "field",
+      "field_number",
+      "frame",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "instance_columns",
+      "kind",
+      "level_id",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "shared",
+      "sheet_path",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "animation.insert_breakdown": {
+    "handler": "insertBreakdown",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "curve_data_id",
+      "definition_level_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "field",
+      "field_number",
+      "frame",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "inserted_frame",
+      "inserted_value",
+      "instance_columns",
+      "kind",
+      "level_id",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "shared",
+      "sheet_path",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "animation.keys": {
+    "handler": "inspectKeys",
+    "read": [
+      "curve_data_id",
+      "field",
+      "field_number"
+    ]
+  },
+  "animation.move_keys": {
+    "handler": "moveKeys",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "curve_data_id",
+      "definition_level_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "field",
+      "field_number",
+      "frame",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "instance_columns",
+      "kind",
+      "level_id",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "moved_frames",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "shared",
+      "sheet_path",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "animation.retime_curve": {
+    "handler": "retimeAnimationCurve",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "curve_data_id",
+      "definition_level_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "field",
+      "field_number",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "instance_columns",
+      "kind",
+      "level_id",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "shared",
+      "sheet_path",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "animation.sample": {
+    "handler": "sampleAnimation",
+    "read": []
+  },
+  "animation.set_cycle": {
+    "handler": "setCycle",
+    "read": [
+      "column_id",
+      "curve_data_id",
+      "definition_level_id",
+      "field",
+      "field_number",
+      "frame",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "animation.set_keys": {
+    "handler": "setKeys",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "curve_data_id",
+      "definition_level_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "field",
+      "field_number",
+      "frame",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "instance_columns",
+      "kind",
+      "level_id",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "shared",
+      "sheet_path",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "annotation_column.set_text": {
+    "handler": "setText",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "artifact.read": {
+    "handler": "artifactRead",
+    "read": []
+  },
+  "assistance.inspect": {
+    "handler": null,
+    "read": []
+  },
+  "assistance.neural.preview": {
+    "handler": "submitNeural",
+    "read": [
+      "code",
+      "message",
+      "phase"
+    ]
+  },
+  "assistants.edit": {
+    "handler": "editObjects",
+    "read": [
+      "chain_multiplier",
+      "changed",
+      "content_digest",
+      "editable",
+      "enabled",
+      "family",
+      "index",
+      "multiplier",
+      "name",
+      "object_digest",
+      "objects",
+      "points",
+      "preserved_fields",
+      "properties",
+      "type",
+      "value",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.inspect": {
+    "handler": "inspectObjects",
+    "read": [
+      "chain_multiplier",
+      "content_digest",
+      "coordinate_space",
+      "editable",
+      "enabled",
+      "exposures",
+      "family",
+      "index",
+      "multiplier",
+      "name",
+      "object_count",
+      "object_digest",
+      "objects",
+      "points",
+      "preserved_fields",
+      "properties",
+      "sharing",
+      "type",
+      "value",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.preview": {
+    "handler": "previewObjects",
+    "read": [
+      "content_digest",
+      "copies",
+      "guides",
+      "magnetism",
+      "nearest",
+      "object_index",
+      "points",
+      "points_total",
+      "replicator_path",
+      "sample",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.types": {
+    "handler": "listTypes",
+    "read": [
+      "creatable",
+      "default",
+      "default_x",
+      "default_y",
+      "family",
+      "items",
+      "maximum",
+      "minimum",
+      "multiplier_limit",
+      "name",
+      "points",
+      "profile",
+      "properties",
+      "refusal",
+      "type",
+      "types"
+    ]
+  },
+  "audio.clip.place": {
+    "handler": "placeClip",
+    "read": []
+  },
+  "audio.clip.remove": {
+    "handler": "removeClip",
+    "read": []
+  },
+  "audio.clip.update": {
+    "handler": "updateClip",
+    "read": []
+  },
+  "audio.column.create": {
+    "handler": "createColumn",
+    "read": []
+  },
+  "audio.column.set_volume": {
+    "handler": "setVolume",
+    "read": []
+  },
+  "audio.decode": {
+    "handler": "automationDecodeAudio",
+    "read": [
+      "document_id"
+    ]
+  },
+  "audio.gain.set": {
+    "handler": "setAutomationGain",
+    "read": []
+  },
+  "audio.import": {
+    "handler": "importAudio",
+    "read": [
+      "codec",
+      "conversion",
+      "decoder_sha256",
+      "kind",
+      "lossy",
+      "lossy_source"
+    ]
+  },
+  "audio.inspect": {
+    "handler": "inspectAudio",
+    "read": [
+      "codec",
+      "container",
+      "conversion",
+      "decoder_sha256",
+      "kind",
+      "lossy",
+      "lossy_source",
+      "source_sha256"
+    ]
+  },
+  "audio.mixdown": {
+    "handler": "mixdown",
+    "read": [
+      "column_id"
+    ]
+  },
+  "audio.waveform": {
+    "handler": "automationWaveform",
+    "read": [
+      "max_permille",
+      "min_permille"
+    ]
+  },
+  "brush.erase": {
+    "handler": "brushErase",
+    "read": [
+      "changed_pixels",
+      "changed_rect",
+      "content_digest",
+      "drawing_id",
+      "engine",
+      "engine_version",
+      "height",
+      "inputs_digest",
+      "level_id",
+      "mode",
+      "number",
+      "output_digest",
+      "raster",
+      "sharing",
+      "stroke_count_after",
+      "strokes_removed",
+      "strokes_split",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "y"
+    ]
+  },
+  "brush.erase.raster": {
+    "handler": "brushErase",
+    "read": [
+      "changed_pixels",
+      "changed_rect",
+      "content_digest",
+      "drawing_id",
+      "engine",
+      "engine_version",
+      "height",
+      "inputs_digest",
+      "level_id",
+      "mode",
+      "number",
+      "output_digest",
+      "raster",
+      "sharing",
+      "stroke_count_after",
+      "strokes_removed",
+      "strokes_split",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "y"
+    ]
+  },
+  "brush.preset.apply": {
+    "handler": "applyPreset",
+    "read": [
+      "action",
+      "brush",
+      "defaults",
+      "level_id",
+      "style_id"
+    ]
+  },
+  "brush.preset.create": {
+    "handler": "createPreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.preset.delete": {
+    "handler": "deletePreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.preset.import": {
+    "handler": "importPresets",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.preset.inspect": {
+    "handler": "inspectPreset",
+    "read": [
+      "brush_id",
+      "engine",
+      "file_revision",
+      "index",
+      "info_version",
+      "kind",
+      "name",
+      "occurrence",
+      "parameters",
+      "parse",
+      "path",
+      "present",
+      "record_digest",
+      "resources",
+      "status",
+      "style",
+      "tag",
+      "value"
+    ]
+  },
+  "brush.preset.list": {
+    "handler": "listPresets",
+    "read": [
+      "cause",
+      "engine",
+      "file_revision",
+      "files",
+      "name",
+      "next_offset",
+      "occurrence",
+      "parse",
+      "path",
+      "preset_count",
+      "presets",
+      "record_digest",
+      "root"
+    ]
+  },
+  "brush.preset.update": {
+    "handler": "updatePreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.resource.import": {
+    "handler": "importResource",
+    "read": [
+      "file_revision",
+      "kind",
+      "path",
+      "root",
+      "summary"
+    ]
+  },
+  "brush.resource.inspect": {
+    "handler": "inspectResource",
+    "read": [
+      "engine",
+      "file_revision",
+      "kind",
+      "name",
+      "occurrence",
+      "path",
+      "root",
+      "summary",
+      "used_by",
+      "used_by_complete"
+    ]
+  },
+  "brush.resource.list": {
+    "handler": "listResources",
+    "read": [
+      "kind",
+      "next_offset",
+      "path",
+      "resources",
+      "root",
+      "size",
+      "total"
+    ]
+  },
+  "brush.stroke": {
+    "handler": "brushStroke",
+    "read": [
+      "assistance",
+      "bbox",
+      "camera_dpi",
+      "changed_pixels",
+      "changed_rect",
+      "closed",
+      "content_digest",
+      "control_point_count",
+      "determinism",
+      "drawing_id",
+      "dry_run",
+      "engine",
+      "engine_version",
+      "fingerprint",
+      "fit_error",
+      "generated_point_count",
+      "height",
+      "index",
+      "inputs_digest",
+      "kind",
+      "level_id",
+      "max_quantization_error",
+      "mode",
+      "multiplier",
+      "number",
+      "output_digest",
+      "pixel_size",
+      "raster",
+      "regions_filled",
+      "sharing",
+      "stroke_count_after",
+      "strokes_added",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "brush.stroke.range": {
+    "handler": "brushStrokeRange",
+    "read": [
+      "content_digest",
+      "drawing_id",
+      "drawings",
+      "inputs_digest",
+      "level_id",
+      "number",
+      "sharing",
+      "strokes_added",
+      "suffix",
+      "t",
+      "warnings"
+    ]
+  },
+  "brush.stroke.raster": {
+    "handler": "brushStroke",
+    "read": [
+      "assistance",
+      "bbox",
+      "camera_dpi",
+      "changed_pixels",
+      "changed_rect",
+      "closed",
+      "content_digest",
+      "control_point_count",
+      "determinism",
+      "drawing_id",
+      "dry_run",
+      "engine",
+      "engine_version",
+      "fingerprint",
+      "fit_error",
+      "generated_point_count",
+      "height",
+      "index",
+      "inputs_digest",
+      "kind",
+      "level_id",
+      "max_quantization_error",
+      "mode",
+      "multiplier",
+      "number",
+      "output_digest",
+      "pixel_size",
+      "raster",
+      "regions_filled",
+      "sharing",
+      "stroke_count_after",
+      "strokes_added",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "brush.tip.import_abr": {
+    "handler": "importAbr",
+    "read": [
+      "abr_version",
+      "computed_brushes_skipped",
+      "height",
+      "imported",
+      "path",
+      "root",
+      "samples_skipped",
+      "spacing",
+      "warnings",
+      "width"
+    ]
+  },
+  "camera.create": {
+    "handler": "createCamera",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "camera.duplicate": {
+    "handler": "duplicateCamera",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "camera.inspect": {
+    "handler": "inspectCamera",
+    "read": []
+  },
+  "camera.list": {
+    "handler": "listCameras",
+    "read": []
+  },
+  "camera.remove": {
+    "handler": "removeCamera",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "new_parent_id",
+      "object_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "camera.select": {
+    "handler": "selectCamera",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "camera.update": {
+    "handler": "updateCamera",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "cast.collection.create": {
+    "handler": "createCollection",
+    "read": [
+      "changed",
+      "collection",
+      "collection_id",
+      "consumers",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.collection.delete": {
+    "handler": "deleteCollection",
+    "read": [
+      "changed",
+      "collection_id",
+      "consumers",
+      "deleted_collection_id",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.collection.update": {
+    "handler": "updateCollection",
+    "read": [
+      "changed",
+      "collection",
+      "collection_id",
+      "consumers",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.consolidate": {
+    "handler": "consolidate",
+    "read": [
+      "cells_rewritten",
+      "changed",
+      "collection_id",
+      "collections",
+      "collections_remapped",
+      "columns",
+      "consumers",
+      "dormant_members",
+      "duplicates",
+      "effects",
+      "folder_id",
+      "inventory_complete",
+      "level_id",
+      "level_ids",
+      "levels_removed",
+      "name",
+      "native_cast_id",
+      "other_open_documents",
+      "previous",
+      "removed_level_ids",
+      "scope",
+      "shared_files_written",
+      "survivor_tags",
+      "tags",
+      "tags_after",
+      "unopened_or_external"
+    ]
+  },
+  "cast.consolidation.plan": {
+    "handler": "consolidationPlan",
+    "read": [
+      "admissible",
+      "blockers",
+      "cells_rewritten",
+      "collections_remapped",
+      "columns",
+      "consumers",
+      "detail",
+      "effects",
+      "inventory_complete",
+      "level_id",
+      "levels_removed",
+      "other_open_documents",
+      "plan_digest",
+      "reason",
+      "scope",
+      "shared_files_written",
+      "source_revision",
+      "tags_after",
+      "unopened_or_external"
+    ]
+  },
+  "cast.duplicates.submit": {
+    "handler": "submitDuplicates",
+    "read": [
+      "document_id",
+      "duplicates",
+      "groups",
+      "levels_done",
+      "levels_total",
+      "requested",
+      "requested_ms"
+    ]
+  },
+  "cast.folder.create": {
+    "handler": "createFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder",
+      "folder_id",
+      "inventory_complete",
+      "kind",
+      "level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.folder.remove": {
+    "handler": "removeFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder_id",
+      "folders",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "moved_level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "removed_folders",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.folder.rename": {
+    "handler": "renameFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder",
+      "folder_id",
+      "inventory_complete",
+      "kind",
+      "level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.level.make_local": {
+    "handler": "executeCastLocal",
+    "read": [
+      "bytes",
+      "changed",
+      "consumers",
+      "copied",
+      "document_id",
+      "inventory_complete",
+      "level_id",
+      "name",
+      "operation_id",
+      "other_open_documents",
+      "previous_storage",
+      "revision",
+      "scope",
+      "sha256",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.level.relink": {
+    "handler": "executeCastRelink",
+    "read": [
+      "changed",
+      "consumers",
+      "document_id",
+      "drawings_added",
+      "drawings_dropped",
+      "drawings_replaced",
+      "inventory_complete",
+      "level_id",
+      "name",
+      "number",
+      "operation_id",
+      "other_open_documents",
+      "previous_sources",
+      "recorded",
+      "revision",
+      "scope",
+      "sha256",
+      "shared_files_written",
+      "source_directory",
+      "sources",
+      "sources_total",
+      "storage",
+      "suffix",
+      "unopened_or_external"
+    ]
+  },
+  "cast.levels.update": {
+    "handler": "updateLevels",
+    "read": [
+      "changed",
+      "collection_ids",
+      "consumers",
+      "cover",
+      "folder_id",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "name",
+      "native_cast_id",
+      "number",
+      "other_open_documents",
+      "previous",
+      "role",
+      "scope",
+      "shared_files_written",
+      "suffix",
+      "tags",
+      "unopened_or_external"
+    ]
+  },
+  "cast.list": {
+    "handler": null,
+    "read": []
+  },
+  "cast.organization": {
+    "handler": "organization",
+    "read": [
+      "collection_id",
+      "collection_ids",
+      "collections",
+      "complete",
+      "cover",
+      "dormant_members",
+      "folder_id",
+      "folders",
+      "kind",
+      "level_id",
+      "level_ids",
+      "levels",
+      "name",
+      "native_cast_id",
+      "native_path",
+      "number",
+      "parent_id",
+      "reasons",
+      "role",
+      "suffix",
+      "tags"
+    ]
+  },
+  "cast.relink.probe": {
+    "handler": "executeCastRelink",
+    "read": [
+      "document_id",
+      "requested",
+      "requested_ms"
+    ]
+  },
+  "cast.removal.plan": {
+    "handler": "removalPlan",
+    "read": [
+      "blocked",
+      "blockers",
+      "cells_scanned",
+      "collection_memberships",
+      "column_id",
+      "complete",
+      "consumers",
+      "cycle",
+      "first_frame",
+      "inventory",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "other_open_documents",
+      "plan_digest",
+      "reason",
+      "reasons",
+      "removable",
+      "removable_level_ids",
+      "removal_digest",
+      "scope",
+      "shared_files_written",
+      "source_revision",
+      "unopened_or_external"
+    ]
+  },
+  "cast.usage": {
+    "handler": null,
+    "read": []
+  },
+  "cell_mark.define": {
+    "handler": "defineMark",
+    "read": []
+  },
+  "cell_mark.list": {
+    "handler": "listMarks",
+    "read": [
+      "marks",
+      "row"
+    ]
+  },
+  "cell_mark.set": {
+    "handler": "setMarks",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "cells.clear": {
+    "handler": "clearCells",
+    "read": [
+      "cell_range_after",
+      "cell_range_before",
+      "cells_changed",
+      "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
+      "first_frame",
+      "instance_columns",
+      "last_frame",
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "cells.copy": {
+    "handler": "copyCells",
+    "read": [
+      "cell_range_after",
+      "cell_range_before",
+      "cells_changed",
+      "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
+      "first_frame",
+      "instance_columns",
+      "last_frame",
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "cells.insert": {
+    "handler": "insertCells",
+    "read": [
+      "cell_range_after",
+      "cell_range_before",
+      "cells_changed",
+      "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
+      "first_frame",
+      "instance_columns",
+      "last_frame",
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "cells.remove": {
+    "handler": "removeCells",
+    "read": [
+      "cell_range_after",
+      "cell_range_before",
+      "cells_changed",
+      "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
+      "first_frame",
+      "instance_columns",
+      "last_frame",
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "cells.replace": {
+    "handler": "replaceCells",
+    "read": [
+      "cell_range_after",
+      "cell_range_before",
+      "cells_changed",
+      "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
+      "first_frame",
+      "instance_columns",
+      "last_frame",
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "cells.retime": {
+    "handler": "retimeCells",
+    "read": [
+      "cell_range_after",
+      "cell_range_before",
+      "cells_changed",
+      "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
+      "first_frame",
+      "instance_columns",
+      "last_frame",
+      "length",
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path",
+      "start_row"
+    ]
+  },
+  "cells.set": {
+    "handler": "setCells",
+    "read": [
+      "cell_range_after",
+      "cell_range_before",
+      "cells_changed",
+      "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
+      "first_frame",
+      "instance_columns",
+      "last_frame",
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "cleanup.preview": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "cleanup.submit": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "color.match.analyze": {
+    "handler": "analyzeColorMatch",
+    "read": [
+      "deviation",
+      "height",
+      "mean",
+      "width"
+    ]
+  },
+  "column.cells": {
+    "handler": "inspectCells",
+    "read": [
+      "end_row",
+      "start_row",
+      "text"
+    ]
+  },
+  "column.create": {
+    "handler": "createColumn",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "column.delete": {
+    "handler": "deleteColumn",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "object_id",
+      "parent_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "column.duplicate": {
+    "handler": "duplicateColumn",
+    "read": [
+      "fx_id",
+      "level_id",
+      "source_fx_id"
+    ]
+  },
+  "column.expose": {
+    "handler": "exposeColumn",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "column.kinds": {
+    "handler": "columnKinds",
+    "read": [
+      "available",
+      "cell_tools",
+      "creatable",
+      "create_tool",
+      "create_toolset",
+      "delete_tool",
+      "duplicable",
+      "kind",
+      "movable",
+      "native_type",
+      "reason"
+    ]
+  },
+  "column.move": {
+    "handler": "moveColumns",
+    "read": [
+      "column_id",
+      "level_id",
+      "position_after",
+      "position_before"
+    ]
+  },
+  "column.remap.set": {
+    "handler": "setColumnRemap",
+    "read": [
+      "cycle",
+      "definition_level_id",
+      "document_id",
+      "instance_columns",
+      "interpolation",
+      "keys",
+      "length",
+      "level_id",
+      "operation_id",
+      "revision",
+      "row",
+      "scope",
+      "shared",
+      "sheet_path",
+      "source_row",
+      "start_row"
+    ]
+  },
+  "column.update": {
+    "handler": "updateColumn",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "control.publish": {
+    "handler": "publishControl",
+    "read": [
+      "channel",
+      "control",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit"
+    ]
+  },
+  "control.unpublish": {
+    "handler": "unpublishControl",
+    "read": [
+      "control_id",
+      "object_id",
+      "removed_name"
+    ]
+  },
+  "control.update": {
+    "handler": "updateControl",
+    "read": [
+      "channel",
+      "control",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit"
+    ]
+  },
+  "conversion.capabilities": {
+    "handler": "capabilities",
+    "read": [
+      "available",
+      "cleanup_fixed",
+      "contained",
+      "deadline_ms_max",
+      "default",
+      "editor_range",
+      "field_guides",
+      "gl_required",
+      "graphics",
+      "helper",
+      "holes",
+      "kind",
+      "known_losses",
+      "limits",
+      "maximum",
+      "memory_bytes",
+      "minimum",
+      "mode",
+      "modes",
+      "name",
+      "native_default",
+      "native_mapping",
+      "omitted_native_features",
+      "output_format",
+      "palette_behavior",
+      "parameters",
+      "precision",
+      "rasterize_background",
+      "rgba8",
+      "scan_formats",
+      "see",
+      "sha256",
+      "slice",
+      "source_formats",
+      "tool",
+      "toonz_raster",
+      "transparent_qualified",
+      "unavailable_reason",
+      "unit",
+      "usable",
+      "vector"
+    ]
+  },
+  "conversion.publish": {
+    "handler": "publish",
+    "read": [
+      "atomic",
+      "cells",
+      "changed",
+      "columns",
+      "document_id",
+      "drawings",
+      "exposures_retargeted",
+      "files",
+      "format",
+      "job_id",
+      "level",
+      "level_id",
+      "name",
+      "number",
+      "omitted_drawings",
+      "operation_id",
+      "publication_manifest",
+      "revision",
+      "sha256",
+      "size_bytes",
+      "source_level_changed_since_snapshot",
+      "suffix",
+      "verified"
+    ]
+  },
+  "conversion.rasterize": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "conversion.svg_export": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "conversion.svg_import": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "conversion.to_toonz_raster": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "conversion.vectorize": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "curve_data.import": {
+    "handler": "importCurveData",
+    "read": [
+      "canonical_sha256",
+      "channel",
+      "column_id",
+      "copy",
+      "curve_data_id",
+      "field_ranges",
+      "fields",
+      "frame",
+      "imported_at_revision",
+      "level_id",
+      "maximum",
+      "minimum",
+      "name",
+      "object_id",
+      "provenance",
+      "rows",
+      "sheet_path",
+      "source_bytes",
+      "source_path",
+      "source_root",
+      "source_sha256",
+      "users"
+    ]
+  },
+  "curve_data.inspect": {
+    "handler": "inspectCurveData",
+    "read": [
+      "canonical_sha256",
+      "channel",
+      "column_id",
+      "copy",
+      "curve_data_id",
+      "datasets",
+      "field_ranges",
+      "fields",
+      "frame",
+      "imported_at_revision",
+      "level_id",
+      "maximum",
+      "minimum",
+      "name",
+      "object_id",
+      "provenance",
+      "revision",
+      "rows",
+      "sheet_path",
+      "source_bytes",
+      "source_path",
+      "source_root",
+      "source_sha256",
+      "users"
+    ]
+  },
+  "curve_data.remove": {
+    "handler": "removeCurveData",
+    "read": []
+  },
+  "deformer.bake": {
+    "handler": "bakeDeformers",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "content_digest",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "group_id",
+      "group_ids",
+      "hooks_kept",
+      "inverted_cells",
+      "kind",
+      "length",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "other_exposures",
+      "output",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "row",
+      "row_used",
+      "source",
+      "start_row",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "deformer.chain.inspect": {
+    "handler": "inspectDeformerChain",
+    "read": []
+  },
+  "deformer.weights.get": {
+    "handler": "getDeformerWeights",
+    "read": []
+  },
+  "deformer.weights.set": {
+    "handler": "setDeformerWeights",
+    "read": [
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "delivery.preflight": {
+    "handler": "preflight",
+    "read": [
+      "detail",
+      "job_id",
+      "kind",
+      "name",
+      "profile",
+      "state"
+    ]
+  },
+  "delivery.publish": {
+    "handler": "publish",
+    "read": []
+  },
+  "drawing.analysis.submit": {
+    "handler": "submitDrawingAnalysis",
+    "read": [
+      "adopted_documents",
+      "count",
+      "levels",
+      "losses_applied",
+      "package_bytes",
+      "package_id",
+      "plan_digest",
+      "source_copy"
+    ]
+  },
+  "drawing.clone": {
+    "handler": "cloneDrawing",
+    "read": []
+  },
+  "drawing.create": {
+    "handler": "createDrawing",
+    "read": []
+  },
+  "drawing.inspect": {
+    "handler": "inspectDrawing",
+    "read": []
+  },
+  "drawing.merge": {
+    "handler": "mergeDrawings",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "changed",
+      "content_digest",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "drawing_id",
+      "dry_run",
+      "exposures_unchanged",
+      "format",
+      "geometry_indices_invalidated",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "level_id",
+      "lost",
+      "number",
+      "painted_lost",
+      "plan",
+      "plan_digest",
+      "region",
+      "region_id",
+      "regions",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "scope",
+      "sharing",
+      "sources_merged",
+      "stroke_count",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "suffix",
+      "topology_digest",
+      "truncated",
+      "undo_available",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "drawing.remove": {
+    "handler": "removeDrawing",
+    "read": [
+      "column_id",
+      "column_index",
+      "first_frame",
+      "last_frame",
+      "locked",
+      "sheet_level_id"
+    ]
+  },
+  "drawing.renumber": {
+    "handler": "renumberDrawing",
+    "read": []
+  },
+  "export.preflight": {
+    "handler": "preflight",
+    "read": [
+      "bytes",
+      "camera",
+      "checks",
+      "code",
+      "column_id",
+      "composition",
+      "count",
+      "detail",
+      "end_frame",
+      "estimate",
+      "files",
+      "first_failure",
+      "flattened_alternative",
+      "format",
+      "frame_rate",
+      "frames",
+      "height",
+      "images",
+      "layers",
+      "losses",
+      "name",
+      "object_id",
+      "options",
+      "plan_digest",
+      "possible_losses",
+      "profiles",
+      "ready",
+      "reason",
+      "representation",
+      "representations",
+      "source_revision",
+      "start_frame",
+      "state",
+      "targets",
+      "tool",
+      "total_targets",
+      "treatment",
+      "width"
+    ]
+  },
+  "export.submit": {
+    "handler": "submit",
+    "read": [
+      "bytes",
+      "content_layers",
+      "editable_layers",
+      "end_frame",
+      "export",
+      "files",
+      "format",
+      "frame_rate",
+      "height",
+      "losses_applied",
+      "plan_digest",
+      "requested",
+      "requested_ms",
+      "start_frame",
+      "width"
+    ]
+  },
+  "expression.bake": {
+    "handler": "expressionBake",
+    "read": [
+      "bake_report",
+      "channel",
+      "column_id",
+      "definition_level_id",
+      "end_row",
+      "exact_at",
+      "frame",
+      "instance_columns",
+      "interpolation_lost",
+      "keys_created",
+      "kind",
+      "level_id",
+      "live_link_lost",
+      "max_abs_deviation",
+      "object_id",
+      "sampled_frames",
+      "sampled_range",
+      "segments_removed",
+      "shared",
+      "sheet_path",
+      "start_row",
+      "text"
+    ]
+  },
+  "expression.dependencies": {
+    "handler": "dependencies",
+    "read": [
+      "frame",
+      "from",
+      "to"
+    ]
+  },
+  "expression.rebind": {
+    "handler": "expressionRebind",
+    "read": [
+      "after",
+      "before",
+      "channel",
+      "column_id",
+      "definition_level_id",
+      "frame",
+      "instance_columns",
+      "level_id",
+      "object_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "expression.validate": {
+    "handler": "validate",
+    "read": [
+      "end_frame",
+      "first_failing_frame",
+      "frame",
+      "maximum",
+      "minimum",
+      "start_frame"
+    ]
+  },
+  "fx.catalog": {
+    "handler": "effectCatalog",
+    "read": [
+      "admitted",
+      "editable",
+      "id",
+      "kind",
+      "label",
+      "max_ports",
+      "maximum",
+      "min_ports",
+      "minimum",
+      "native",
+      "plugin_id",
+      "position",
+      "prefix",
+      "slider",
+      "source"
+    ]
+  },
+  "fx.connect": {
+    "handler": null,
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "editable",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.create": {
+    "handler": "createEffect",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "editable",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.delete": {
+    "handler": "deleteEffect",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.disconnect": {
+    "handler": null,
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "editable",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.duplicate": {
+    "handler": "duplicateEffect",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "editable",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.enabled.set": {
+    "handler": "enableEffect",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "editable",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.graph": {
+    "handler": null,
+    "read": [
+      "current_output_fx_id",
+      "delta_window",
+      "document_id",
+      "editable",
+      "effects",
+      "fx_ids",
+      "group_id",
+      "kind",
+      "limit",
+      "limits",
+      "linked_groups",
+      "max_ports",
+      "member_count",
+      "min_ports",
+      "name",
+      "next_offset",
+      "node_count",
+      "nodes",
+      "offset",
+      "oldest_from_revision",
+      "page_bytes",
+      "parameters",
+      "parent_group_id",
+      "position",
+      "prefix",
+      "retained_bytes",
+      "retained_steps",
+      "revision",
+      "total_effects",
+      "via",
+      "x",
+      "xsheet_fx_id",
+      "y"
+    ]
+  },
+  "fx.graph.delta": {
+    "handler": null,
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "changes",
+      "column_id",
+      "document_id",
+      "enabled",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "group_id",
+      "group_ids",
+      "kind",
+      "level_id",
+      "limit",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "next_offset",
+      "offset",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "sheet_path",
+      "steps_covered",
+      "terminal",
+      "total_changes",
+      "type",
+      "window",
+      "x",
+      "y"
+    ]
+  },
+  "fx.group.create": {
+    "handler": "createGroup",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "changed",
+      "document_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "generator_wrapper",
+      "graph_delta",
+      "group",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name_after",
+      "name_before",
+      "operation_id",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.group.remove": {
+    "handler": "removeGroup",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "changed",
+      "document_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "former_member_count",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "operation_id",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.group.rename": {
+    "handler": "renameGroup",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "changed",
+      "document_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "operation_id",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.layout.set": {
+    "handler": "setLayout",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "changed_count",
+      "document_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "operation_id",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "positions",
+      "revision",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.link.add": {
+    "handler": "addLink",
+    "read": [
+      "affected_fx_ids",
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "changed",
+      "document_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_ids",
+      "kind",
+      "linked_group",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "operation_id",
+      "overwritten_parameters",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "revision",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.link.remove": {
+    "handler": "removeLink",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "changed",
+      "document_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_before",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "operation_id",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "remaining_group",
+      "revision",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.macro.create": {
+    "handler": "createMacro",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "editable",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.macro.expand": {
+    "handler": "expandMacro",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.output.select": {
+    "handler": "selectOutput",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.parameter.get": {
+    "handler": "getParameters",
+    "read": [
+      "admitted",
+      "id",
+      "label",
+      "maximum",
+      "minimum",
+      "native",
+      "slider",
+      "source",
+      "value"
+    ]
+  },
+  "fx.parameter.set": {
+    "handler": null,
+    "read": [
+      "admitted",
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "id",
+      "kind",
+      "label",
+      "linked_group_id",
+      "macro",
+      "maximum",
+      "member_count_after",
+      "member_count_before",
+      "minimum",
+      "name",
+      "name_after",
+      "name_before",
+      "native",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "slider",
+      "source",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.parameter.set_key": {
+    "handler": null,
+    "read": [
+      "admitted",
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "id",
+      "kind",
+      "label",
+      "linked_group_id",
+      "macro",
+      "maximum",
+      "member_count_after",
+      "member_count_before",
+      "minimum",
+      "name",
+      "name_after",
+      "name_before",
+      "native",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "slider",
+      "source",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "type",
+      "x",
+      "y"
+    ]
+  },
+  "fx.port_group.set": {
+    "handler": "setPortGroup",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "changed",
+      "document_id",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name_after",
+      "name_before",
+      "operation_id",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "ports",
+      "ports_added",
+      "ports_removed",
+      "position",
+      "revision",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.preset.apply": {
+    "handler": "applyPreset",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.preset.save": {
+    "handler": "savePreset",
+    "read": []
+  },
+  "fx.recipe.list": {
+    "handler": "listAutomationFxRecipes",
+    "read": []
+  },
+  "fx.rename": {
+    "handler": "renameEffect",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "editable",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.seexpr.apply": {
+    "handler": "applySeExpr",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "document_sha256",
+      "editable",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "fx.seexpr.inspect": {
+    "handler": "inspectSeExpr",
+    "read": [
+      "admitted",
+      "backend",
+      "controls",
+      "diagnostics",
+      "document_sha256",
+      "document_text",
+      "evaluable",
+      "field",
+      "fx_id",
+      "message",
+      "registry_sha256"
+    ]
+  },
+  "fx.seexpr.validate": {
+    "handler": "validateSeExpr",
+    "read": [
+      "diagnostics",
+      "draft_sha256",
+      "field",
+      "message",
+      "samples",
+      "valid"
+    ]
+  },
+  "fx.terminal.set": {
+    "handler": "setTerminal",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "editable",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "hook.delete": {
+    "handler": "deleteHook",
+    "read": []
+  },
+  "hook.inspect": {
+    "handler": "inspectHooks",
+    "read": [
+      "height_inch",
+      "tracker_object_id",
+      "width_inch"
+    ]
+  },
+  "hook.set": {
+    "handler": "setHook",
+    "read": []
+  },
+  "inbetween.generate": {
+    "handler": "generateInbetween",
+    "read": [
+      "column_id",
+      "content_digest",
+      "control_point_count",
+      "coordinate",
+      "created",
+      "drawing_id",
+      "exposures",
+      "first",
+      "generated",
+      "hooks_kept",
+      "last",
+      "level_id",
+      "max_quantization_error",
+      "nested_sheet_cells",
+      "number",
+      "opacity_quantized",
+      "pair_count",
+      "previous_content_digest",
+      "review_digest",
+      "rows",
+      "s",
+      "sharing",
+      "stroke_count",
+      "suffix",
+      "t",
+      "thickness",
+      "unmatched"
+    ]
+  },
+  "inbetween.hints.list": {
+    "handler": "listHints",
+    "read": [
+      "bytes",
+      "decoded",
+      "document_id",
+      "first",
+      "first_drawing_id",
+      "first_index",
+      "first_rect",
+      "kind",
+      "last",
+      "last_drawing_id",
+      "last_index",
+      "last_rect",
+      "level_id",
+      "members_resolved",
+      "number",
+      "record_index",
+      "records",
+      "reversed",
+      "revision",
+      "status",
+      "suffix",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "inbetween.hints.set": {
+    "handler": "setHints",
+    "read": [
+      "bytes",
+      "first",
+      "first_drawing_id",
+      "first_index",
+      "first_rect",
+      "kind",
+      "last",
+      "last_drawing_id",
+      "last_index",
+      "last_rect",
+      "level_id",
+      "level_record_count",
+      "members_resolved",
+      "number",
+      "record_index",
+      "records",
+      "reversed",
+      "status",
+      "suffix",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "inbetween.review": {
+    "handler": "reviewInbetween",
+    "read": [
+      "closure_differs",
+      "document_id",
+      "fade_blocked_by_painted_boundaries",
+      "fill_rule",
+      "fills_transferable",
+      "first",
+      "first_drawing_id",
+      "first_index",
+      "first_native_id",
+      "hold_keeps_both_sides",
+      "last",
+      "last_drawing_id",
+      "last_index",
+      "last_native_id",
+      "level_id",
+      "number",
+      "pairs",
+      "review_digest",
+      "revision",
+      "source",
+      "source_digests",
+      "stacking",
+      "stroke_counts",
+      "style_differs",
+      "suffix",
+      "unmatched_first",
+      "unmatched_last",
+      "unmatched_policy",
+      "zone_hint_matches"
+    ]
+  },
+  "intake.import": {
+    "handler": "importIntake",
+    "read": [
+      "alpha",
+      "bit_depth",
+      "bytes",
+      "camstand_visible",
+      "color_metadata",
+      "column_id",
+      "container",
+      "conversion",
+      "copied_files",
+      "copy_name",
+      "decoder",
+      "document_id",
+      "dpi_policy",
+      "dpi_x",
+      "dpi_y",
+      "drawing_id",
+      "drawings",
+      "entries",
+      "exposure",
+      "format",
+      "frame_rate",
+      "frame_selected",
+      "frames_in_source",
+      "gap_rows",
+      "handling",
+      "height",
+      "job",
+      "kind",
+      "length",
+      "level",
+      "level_id",
+      "name",
+      "number",
+      "on_gap",
+      "opacity",
+      "operation_id",
+      "outcome",
+      "palette_mapping",
+      "pixel_format",
+      "preview_visible",
+      "revision",
+      "scene_frame_rate",
+      "sha256",
+      "source_directory",
+      "source_format",
+      "source_name",
+      "source_rate",
+      "start_frame",
+      "storage",
+      "stored_as",
+      "suffix",
+      "transparent_entries",
+      "width"
+    ]
+  },
+  "intake.preflight": {
+    "handler": "preflight",
+    "read": [
+      "blocker_total",
+      "blockers",
+      "code",
+      "destination",
+      "document_id",
+      "execution",
+      "files",
+      "frame_rate",
+      "generation",
+      "id",
+      "importable",
+      "include_images",
+      "inline_limits",
+      "left",
+      "link_available",
+      "manifest_sha256",
+      "next_offset",
+      "offset",
+      "opacity",
+      "plan_digest",
+      "revision",
+      "selection",
+      "sequence",
+      "snapshot",
+      "source_directory",
+      "source_kind",
+      "summary",
+      "top",
+      "visible"
+    ]
+  },
+  "intake.provenance": {
+    "handler": "provenance",
+    "read": [
+      "alpha",
+      "at_revision",
+      "bit_depth",
+      "bytes",
+      "color_metadata",
+      "container",
+      "conversion",
+      "counts",
+      "decoder",
+      "drawing_id",
+      "entries",
+      "frame_selected",
+      "frames_in_source",
+      "from",
+      "generation",
+      "height",
+      "include_images",
+      "kind",
+      "manifest_sha256",
+      "method",
+      "missing",
+      "modified",
+      "modified_ms",
+      "name",
+      "number",
+      "palette_mapping",
+      "pixel_format",
+      "sha256",
+      "source_directory",
+      "source_format",
+      "source_status",
+      "stored_as",
+      "suffix",
+      "transparent_entries",
+      "unchanged",
+      "unreachable",
+      "width"
+    ]
+  },
+  "intake.refresh": {
+    "handler": "executeIntakeRefresh",
+    "read": [
+      "bytes",
+      "document_id",
+      "drawing_id",
+      "drawings",
+      "format",
+      "kept",
+      "level_id",
+      "name",
+      "number",
+      "operation_id",
+      "outcome",
+      "previous_sha256",
+      "reason",
+      "revision",
+      "sha256",
+      "suffix"
+    ]
+  },
+  "job.cancel": {
+    "handler": null,
+    "read": [
+      "adopted_documents",
+      "bytes",
+      "column_id",
+      "content_layers",
+      "count",
+      "downsample_scale",
+      "drawings",
+      "duplicates",
+      "editable_layers",
+      "end_frame",
+      "end_row",
+      "files",
+      "format",
+      "frame_cost",
+      "frame_rate",
+      "frame_size",
+      "frames_done",
+      "frames_total",
+      "groups",
+      "height",
+      "kind",
+      "last_row",
+      "level_id",
+      "levels",
+      "levels_done",
+      "levels_total",
+      "losses_applied",
+      "lost",
+      "package_bytes",
+      "package_id",
+      "plan_digest",
+      "proposals",
+      "regions",
+      "source",
+      "source_copy",
+      "source_digest",
+      "start_frame",
+      "start_row",
+      "tracked",
+      "tracked_size",
+      "warning",
+      "width"
+    ]
+  },
+  "job.discard": {
+    "handler": "discardJob",
+    "read": [
+      "final_status",
+      "job_id",
+      "kind"
+    ]
+  },
+  "job.list": {
+    "handler": "listJobs",
+    "read": [
+      "adopted_documents",
+      "count",
+      "drawings",
+      "kind",
+      "levels",
+      "losses_applied",
+      "package_bytes",
+      "package_id",
+      "plan_digest",
+      "source_copy"
+    ]
+  },
+  "job.result": {
+    "handler": "result",
+    "read": [
+      "added",
+      "admitted",
+      "adopted_documents",
+      "affine",
+      "alpha",
+      "analysis_id",
+      "angle_degrees",
+      "antialias_applied",
+      "artifacts",
+      "autocenter",
+      "background",
+      "bits_per_sample",
+      "blockers",
+      "bytes",
+      "candidates_only",
+      "channels",
+      "code",
+      "codec",
+      "color",
+      "column_id",
+      "compatible_with_group_first",
+      "complete",
+      "composition",
+      "container",
+      "content_digest",
+      "content_layers",
+      "content_sha256",
+      "control_points",
+      "count",
+      "covered",
+      "cue_count",
+      "decoded",
+      "decoder",
+      "detail",
+      "dialog_sha256",
+      "differences",
+      "digest",
+      "digest_stable",
+      "discarded",
+      "downmixed",
+      "downsample_scale",
+      "dpi",
+      "drawing",
+      "drawing_id",
+      "drawings",
+      "duplicates",
+      "duration_seconds",
+      "editable_layers",
+      "elapsed_ms",
+      "empty_output",
+      "end_frame",
+      "end_row",
+      "exposed_missing",
+      "extension",
+      "failure",
+      "ffmpeg_sha256",
+      "files",
+      "files_total",
+      "format",
+      "frame_cost",
+      "frame_rate",
+      "frame_size",
+      "frames",
+      "frames_done",
+      "frames_total",
+      "gl_used",
+      "group",
+      "groups",
+      "height",
+      "helper",
+      "hook_number",
+      "ink_pixels",
+      "input_pcm_sha256",
+      "input_sha256",
+      "job",
+      "job_id",
+      "kind",
+      "last_row",
+      "level",
+      "level_id",
+      "levels",
+      "levels_done",
+      "levels_total",
+      "link",
+      "losses",
+      "losses_applied",
+      "lossy_source",
+      "lost",
+      "media_type",
+      "message",
+      "name",
+      "next_offset",
+      "number",
+      "offset",
+      "outcome",
+      "output",
+      "output_center_px",
+      "output_format",
+      "package_bytes",
+      "package_id",
+      "pages",
+      "palette",
+      "path",
+      "pcm_sha256",
+      "peak_memory_bytes",
+      "plan_digest",
+      "position",
+      "present",
+      "preserved",
+      "preview_artifact_id",
+      "probe_digest",
+      "proposals",
+      "reasons",
+      "recognizer",
+      "regions",
+      "registration",
+      "requested",
+      "res_digest",
+      "resampled",
+      "rhubarb",
+      "role",
+      "row",
+      "rows",
+      "same",
+      "sample_count",
+      "sample_rate",
+      "settings_sha256",
+      "sha256",
+      "shapes_used",
+      "size",
+      "size_bytes",
+      "source",
+      "source_center_px",
+      "source_copy",
+      "source_digest",
+      "source_revision",
+      "source_type",
+      "sources",
+      "staged",
+      "staged_files",
+      "start_frame",
+      "start_row",
+      "state",
+      "status",
+      "stderr_excerpt",
+      "strokes",
+      "styles",
+      "succeeded",
+      "suffix",
+      "summary",
+      "targets",
+      "total_rows",
+      "total_targets",
+      "tracked",
+      "tracked_size",
+      "tracking",
+      "treatment",
+      "type_match",
+      "unexposed_missing",
+      "unit",
+      "version",
+      "version_line",
+      "warning",
+      "width",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "job.status": {
+    "handler": "record",
+    "read": [
+      "adopted_documents",
+      "bytes",
+      "column_id",
+      "content_layers",
+      "count",
+      "downsample_scale",
+      "drawings",
+      "duplicates",
+      "editable_layers",
+      "end_frame",
+      "end_row",
+      "files",
+      "format",
+      "frame_cost",
+      "frame_rate",
+      "frame_size",
+      "frames_done",
+      "frames_total",
+      "groups",
+      "height",
+      "last_row",
+      "level_id",
+      "levels",
+      "levels_done",
+      "levels_total",
+      "losses_applied",
+      "lost",
+      "package_bytes",
+      "package_id",
+      "plan_digest",
+      "proposals",
+      "regions",
+      "source",
+      "source_copy",
+      "source_digest",
+      "start_frame",
+      "start_row",
+      "tracked",
+      "tracked_size",
+      "warning",
+      "width"
+    ]
+  },
+  "journal.status": {
+    "handler": "journalStatus",
+    "read": [
+      "alive",
+      "at_seq",
+      "by_worker",
+      "bytes",
+      "checkpoint_seq",
+      "container",
+      "current",
+      "entries",
+      "first_seq",
+      "input_index",
+      "last_seq",
+      "location",
+      "name",
+      "quarantined_segments",
+      "read_bytes",
+      "reconciled_jobs",
+      "reconciled_operations",
+      "registered_packages",
+      "removed_containers",
+      "root",
+      "root_sha256",
+      "segment",
+      "staging_residue",
+      "started_at_ms",
+      "truncated_tail_bytes",
+      "worker_instance_id"
+    ]
+  },
+  "level.canvas.resize": {
+    "handler": "resizeCanvas",
+    "read": [
+      "content_digest",
+      "cropped_pixels",
+      "cropped_pixels_total",
+      "drawing_id",
+      "drawings",
+      "drawings_total",
+      "height",
+      "hook_id",
+      "hooks",
+      "losses",
+      "moved",
+      "number",
+      "placement",
+      "savebox",
+      "suffix",
+      "width",
+      "x",
+      "y"
+    ]
+  },
+  "level.create": {
+    "handler": "createLevel",
+    "read": []
+  },
+  "level.duplicate": {
+    "handler": "duplicateLevel",
+    "read": []
+  },
+  "level.import": {
+    "handler": "importLevel",
+    "read": []
+  },
+  "level.inspect": {
+    "handler": "inspectLevel",
+    "read": [
+      "antialias_softness",
+      "applicable",
+      "cells",
+      "color_space_gamma",
+      "column_id",
+      "column_index",
+      "columns",
+      "complete",
+      "dpi",
+      "first_frame",
+      "last_frame",
+      "locked",
+      "premultiply",
+      "reason",
+      "rows",
+      "rows_truncated",
+      "sheet_level_id",
+      "sheets",
+      "subsampling",
+      "value",
+      "white_transparent",
+      "writable"
+    ]
+  },
+  "level.remove": {
+    "handler": "removeLevel",
+    "read": [
+      "collection_memberships_dropped",
+      "column_id",
+      "column_index",
+      "first_frame",
+      "last_frame",
+      "locked",
+      "sheet_level_id"
+    ]
+  },
+  "level.rename": {
+    "handler": "renameLevel",
+    "read": []
+  },
+  "level.settings.set": {
+    "handler": "setLevelSettings",
+    "read": [
+      "antialias_softness",
+      "applicable",
+      "color_space_gamma",
+      "dpi",
+      "premultiply",
+      "reason",
+      "subsampling",
+      "value",
+      "white_transparent",
+      "writable"
+    ]
+  },
+  "library.delete": {
+    "handler": "deleteTemplate",
+    "read": [
+      "action",
+      "bytes_read",
+      "claimed_by",
+      "completeness",
+      "consumers_digest",
+      "destination",
+      "directories",
+      "file_revision",
+      "files_read",
+      "known_files",
+      "known_open_documents",
+      "path",
+      "previous_file_revision",
+      "reason",
+      "reasons",
+      "root",
+      "scanned",
+      "status"
+    ]
+  },
+  "library.insert": {
+    "handler": "insertItem",
+    "read": [
+      "dependency_digest",
+      "depth",
+      "file_revision",
+      "instance_columns",
+      "item_id",
+      "kind",
+      "level_id",
+      "nested_definitions",
+      "orphan",
+      "relationship",
+      "renamed",
+      "source_name"
+    ]
+  },
+  "library.inspect": {
+    "handler": "inspectItem",
+    "read": []
+  },
+  "library.list": {
+    "handler": "listItems",
+    "read": [
+      "items",
+      "kind",
+      "listing_revision",
+      "next_offset",
+      "skipped",
+      "total"
+    ]
+  },
+  "library.pose_set.load": {
+    "handler": "loadPoseSet",
+    "read": []
+  },
+  "library.pose_set.publish": {
+    "handler": "publishPoseSet",
+    "read": [
+      "action",
+      "destination",
+      "previous_file_revision"
+    ]
+  },
+  "library.preview": {
+    "handler": "previewLibraryWrite",
+    "read": [
+      "action",
+      "after",
+      "before",
+      "bytes_read",
+      "claimed_by",
+      "completeness",
+      "consumers",
+      "consumers_digest",
+      "current_revision",
+      "destination",
+      "directories",
+      "file_revision",
+      "files_read",
+      "identity",
+      "item",
+      "item_id",
+      "kind",
+      "known_consumers_decision",
+      "known_files",
+      "known_open_documents",
+      "level_folder",
+      "name",
+      "new_name",
+      "operation",
+      "path",
+      "planned_file_revision",
+      "reason",
+      "reasons",
+      "recovery",
+      "requires",
+      "retained",
+      "revision_after",
+      "revision_before",
+      "root",
+      "scanned",
+      "status",
+      "targets",
+      "warnings",
+      "write_policy"
+    ]
+  },
+  "library.publish": {
+    "handler": "publishTemplate",
+    "read": [
+      "action",
+      "bytes_read",
+      "checked_in",
+      "completeness",
+      "consumers_digest",
+      "destination",
+      "directories",
+      "files_read",
+      "frames",
+      "known_files",
+      "known_open_documents",
+      "levels_loaded",
+      "previous_file_revision",
+      "reasons",
+      "root",
+      "scanned",
+      "status"
+    ]
+  },
+  "library.rename": {
+    "handler": "renameTemplate",
+    "read": [
+      "action",
+      "bytes_read",
+      "completeness",
+      "consumers_digest",
+      "destination",
+      "directories",
+      "files_read",
+      "known_files",
+      "known_open_documents",
+      "path",
+      "previous_file_revision",
+      "reasons",
+      "root",
+      "scanned",
+      "status"
+    ]
+  },
+  "library.thumbnail": {
+    "handler": "itemThumbnail",
+    "read": []
+  },
+  "lipsync.analyze": {
+    "handler": "automationAnalyzeLipsync",
+    "read": [
+      "document_id"
+    ]
+  },
+  "lipsync.apply": {
+    "handler": "applyTiming",
+    "read": []
+  },
+  "lipsync.import": {
+    "handler": "importTiming",
+    "read": []
+  },
+  "lipsync.inspect": {
+    "handler": "inspectTiming",
+    "read": []
+  },
+  "media_cache.preview": {
+    "handler": "previewCache",
+    "read": [
+      "bytes",
+      "folder",
+      "kind",
+      "last_access",
+      "lease",
+      "name",
+      "remove_lock",
+      "would_remove"
+    ]
+  },
+  "motion_path.create": {
+    "handler": "createPath",
+    "read": []
+  },
+  "motion_path.delete": {
+    "handler": "deletePath",
+    "read": []
+  },
+  "motion_path.duplicate": {
+    "handler": "duplicatePath",
+    "read": []
+  },
+  "motion_path.inspect": {
+    "handler": "readPath",
+    "read": []
+  },
+  "motion_path.list": {
+    "handler": "listPaths",
+    "read": []
+  },
+  "motion_path.rename": {
+    "handler": "renamePath",
+    "read": []
+  },
+  "motion_path.update": {
+    "handler": "updatePath",
+    "read": [
+      "after",
+      "before",
+      "frame",
+      "keys",
+      "keys_rewritten",
+      "object_id"
+    ]
+  },
+  "note.create": {
+    "handler": "createNote",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path",
+      "text"
+    ]
+  },
+  "note.delete": {
+    "handler": "deleteNote",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "note.list": {
+    "handler": "listNotes",
+    "read": [
+      "anchor",
+      "color",
+      "color_index",
+      "column_id",
+      "column_position",
+      "html_bytes",
+      "html_sha256",
+      "index",
+      "note_id",
+      "offset",
+      "plain_text",
+      "rich",
+      "row",
+      "text",
+      "x",
+      "y"
+    ]
+  },
+  "note.update": {
+    "handler": "updateNote",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path",
+      "text"
+    ]
+  },
+  "object.create": {
+    "handler": "createObject",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "object.delete": {
+    "handler": "deleteObject",
+    "read": []
+  },
+  "object.duplicate": {
+    "handler": "duplicateObject",
+    "read": [
+      "channel",
+      "control_id",
+      "control_map",
+      "controls",
+      "end_frame",
+      "independent",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "pinned_ranges",
+      "pins_inert",
+      "resolved",
+      "source_control_id",
+      "start_frame",
+      "target",
+      "unit"
+    ]
+  },
+  "object.group": {
+    "handler": "createGroup",
+    "read": []
+  },
+  "object.group.rename": {
+    "handler": "renameGroup",
+    "read": []
+  },
+  "object.groups": {
+    "handler": "listGroups",
+    "read": []
+  },
+  "object.handles.set": {
+    "handler": "setHandles",
+    "read": []
+  },
+  "object.parent": {
+    "handler": "parentObject",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "object.path.attach": {
+    "handler": "attachPath",
+    "read": []
+  },
+  "object.path.detach": {
+    "handler": "detachPath",
+    "read": []
+  },
+  "object.pivot.set": {
+    "handler": "setPivot",
+    "read": []
+  },
+  "object.rename": {
+    "handler": "renameObject",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "object.ungroup": {
+    "handler": "dissolveGroup",
+    "read": []
+  },
+  "offset_layer.bake": {
+    "handler": "bakeLayer",
+    "read": [
+      "bake_report",
+      "channel",
+      "channels",
+      "default_folded",
+      "end_row",
+      "exact_at",
+      "interpolation_lost",
+      "keys_created",
+      "keys_updated",
+      "layer_cleared",
+      "layer_id",
+      "live_link_lost",
+      "max_abs_deviation",
+      "sampled_range",
+      "source_copy_layer_id",
+      "start_row"
+    ]
+  },
+  "offset_layer.create": {
+    "handler": "createLayer",
+    "read": []
+  },
+  "offset_layer.delete": {
+    "handler": "deleteLayer",
+    "read": [
+      "channel",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit",
+      "unpublished_controls"
+    ]
+  },
+  "offset_layer.duplicate": {
+    "handler": "duplicateLayer",
+    "read": [
+      "channel",
+      "channels",
+      "enabled",
+      "independent",
+      "index",
+      "layer",
+      "layer_id",
+      "name",
+      "object_id",
+      "source_layer_id",
+      "unit",
+      "weight"
+    ]
+  },
+  "offset_layer.train": {
+    "handler": "trainLayer",
+    "read": [
+      "channel",
+      "channels",
+      "enabled",
+      "index",
+      "layer",
+      "layer_id",
+      "name",
+      "object_id",
+      "trained_channels",
+      "unit",
+      "weight"
+    ]
+  },
+  "offset_layer.update": {
+    "handler": "updateLayer",
+    "read": [
+      "channel",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "rebound_controls",
+      "resolved",
+      "target",
+      "unit"
+    ]
+  },
+  "operation.list": {
+    "handler": "listOperations",
+    "read": []
+  },
+  "operation.status": {
+    "handler": "operationStatus",
+    "read": [
+      "evidence",
+      "expected_revision",
+      "expected_sha256",
+      "found",
+      "input_index",
+      "kind",
+      "location",
+      "outputs_present",
+      "path",
+      "planned_revision",
+      "reconciled",
+      "root",
+      "root_sha256",
+      "target"
+    ]
+  },
+  "package.remove": {
+    "handler": "removePackage",
+    "read": [
+      "input_index",
+      "path",
+      "root",
+      "root_sha256"
+    ]
+  },
+  "palette.clone_style": {
+    "handler": "cloneStyle",
+    "read": [
+      "angle_deg",
+      "color",
+      "main_color",
+      "point_color",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.color_model.inspect": {
+    "handler": "inspect",
+    "read": []
+  },
+  "palette.color_model.remove": {
+    "handler": "removeModel",
+    "read": []
+  },
+  "palette.color_model.repick": {
+    "handler": "repick",
+    "read": []
+  },
+  "palette.color_model.set": {
+    "handler": "setModel",
+    "read": []
+  },
+  "palette.create_style": {
+    "handler": "createStyle",
+    "read": [
+      "angle_deg",
+      "color",
+      "main_color",
+      "point_color",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.gradient.set": {
+    "handler": "setGradient",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "center",
+      "color_space",
+      "frame",
+      "g",
+      "handles",
+      "head",
+      "inner",
+      "outer",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "suffix",
+      "tail",
+      "value",
+      "x",
+      "x_percent",
+      "y",
+      "y_percent"
+    ]
+  },
+  "palette.inspect": {
+    "handler": "inspectPalette",
+    "read": [
+      "a",
+      "admission",
+      "angle_deg",
+      "animated",
+      "animation",
+      "b",
+      "color",
+      "colors",
+      "editable",
+      "file_sha256",
+      "g",
+      "height",
+      "index",
+      "keyframes",
+      "kind",
+      "main_color",
+      "name",
+      "native_name",
+      "native_tag",
+      "paged",
+      "params",
+      "point_color",
+      "r",
+      "radius_percent",
+      "removed",
+      "size",
+      "smooth_percent",
+      "static_value",
+      "style_id",
+      "tag",
+      "texture",
+      "type",
+      "value",
+      "width",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.copy": {
+    "handler": "copyKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "timing",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.delete": {
+    "handler": "deleteKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "timing",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.retime": {
+    "handler": "retimeKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "timing",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.set": {
+    "handler": "setKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "timing",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.link.set": {
+    "handler": "setLinks",
+    "read": [
+      "previous_state",
+      "state",
+      "style_id"
+    ]
+  },
+  "palette.link.update": {
+    "handler": "updateLinks",
+    "read": [
+      "a",
+      "after",
+      "b",
+      "before",
+      "file_revision",
+      "g",
+      "palette_id",
+      "path",
+      "r",
+      "root",
+      "source_style_id",
+      "style_id"
+    ]
+  },
+  "palette.links": {
+    "handler": "paletteLinks",
+    "read": [
+      "a",
+      "b",
+      "color",
+      "differs",
+      "edited",
+      "file_revision",
+      "g",
+      "global_name",
+      "keyframe_count",
+      "link",
+      "name",
+      "original_name",
+      "palette_id",
+      "path",
+      "r",
+      "root",
+      "source",
+      "source_color",
+      "source_name",
+      "source_style_id",
+      "state",
+      "style_id"
+    ]
+  },
+  "palette.page.create": {
+    "handler": "createPage",
+    "read": []
+  },
+  "palette.page.move": {
+    "handler": "movePage",
+    "read": []
+  },
+  "palette.page.remove": {
+    "handler": "removePage",
+    "read": []
+  },
+  "palette.page.rename": {
+    "handler": "renamePage",
+    "read": []
+  },
+  "palette.pages": {
+    "handler": "inspectPages",
+    "read": []
+  },
+  "palette.reference_colors.apply": {
+    "handler": "applyReferenceColors",
+    "read": []
+  },
+  "palette.rename_style": {
+    "handler": "renameStyle",
+    "read": [
+      "angle_deg",
+      "color",
+      "main_color",
+      "point_color",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.studio.load": {
+    "handler": "loadStudioPalette",
+    "read": [
+      "source_style_id",
+      "style_id"
+    ]
+  },
+  "palette.style.move": {
+    "handler": "moveStyle",
+    "read": []
+  },
+  "palette.style.remap": {
+    "handler": "remapStyles",
+    "read": [
+      "affected",
+      "affected_total",
+      "changed",
+      "content_digest",
+      "drawing_id",
+      "dry_run",
+      "external_consumers",
+      "ink_pixels",
+      "losses",
+      "number",
+      "paint_pixels",
+      "palette_digest",
+      "plan_digest",
+      "regions",
+      "removed_style_ids",
+      "scope",
+      "strokes",
+      "suffix",
+      "usage_complete"
+    ]
+  },
+  "palette.style.replace_type": {
+    "handler": "replaceType",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "native_name",
+      "r",
+      "value"
+    ]
+  },
+  "palette.style.sample": {
+    "handler": "sampleStyles",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color",
+      "color_space",
+      "frame",
+      "from_frame",
+      "g",
+      "keyed",
+      "main_color",
+      "native_tag",
+      "point_color",
+      "r",
+      "radius_percent",
+      "segment",
+      "size",
+      "smooth_percent",
+      "timing",
+      "to_frame",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.style.set_params": {
+    "handler": "setParams",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "native_name",
+      "r",
+      "value"
+    ]
+  },
+  "palette.style_types": {
+    "handler": "styleTypes",
+    "read": [
+      "next_offset",
+      "profile",
+      "total",
+      "types",
+      "unregistered_tags_seen"
+    ]
+  },
+  "palette.texture_style.create": {
+    "handler": "createTextureStyle",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "native_name",
+      "r",
+      "value"
+    ]
+  },
+  "palette.update_style": {
+    "handler": "updateStyle",
+    "read": [
+      "angle_deg",
+      "color",
+      "main_color",
+      "point_color",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "particles.bake.submit": {
+    "handler": "submitBake",
+    "read": [
+      "particle_cache"
+    ]
+  },
+  "particles.cache.export": {
+    "handler": "submitExport",
+    "read": [
+      "particle_export"
+    ]
+  },
+  "particles.cache.replace": {
+    "handler": "replaceCache",
+    "read": []
+  },
+  "plastic.deformation.detach": {
+    "handler": "detachDeformation",
+    "read": []
+  },
+  "plastic.mesh.create": {
+    "handler": "createMesh",
+    "read": [
+      "faces",
+      "number",
+      "suffix",
+      "vertices"
+    ]
+  },
+  "plastic.mesh.inspect": {
+    "handler": "inspectMesh",
+    "read": [
+      "faces",
+      "rigidity",
+      "vertices",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.mesh.remesh": {
+    "handler": "remeshDrawings",
+    "read": [
+      "column_id",
+      "drawing_id",
+      "faces",
+      "meshes",
+      "number",
+      "suffix",
+      "vertex_name",
+      "vertices"
+    ]
+  },
+  "plastic.rigidity.set": {
+    "handler": "setRigidity",
+    "read": []
+  },
+  "plastic.skeleton.create": {
+    "handler": "createSkeleton",
+    "read": [
+      "deformed",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.skeleton.delete": {
+    "handler": "deleteSkeleton",
+    "read": []
+  },
+  "plastic.skeleton.edit": {
+    "handler": "editSkeleton",
+    "read": [
+      "deformed",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.skeleton.inspect": {
+    "handler": "inspectSkeleton",
+    "read": [
+      "deformed",
+      "detail",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
+  },
+  "pose.apply": {
+    "handler": "applyPose",
+    "read": [
+      "after",
+      "before",
+      "channel",
+      "key_created",
+      "object_id",
+      "pose_id",
+      "reason",
+      "skipped",
+      "written"
+    ]
+  },
+  "pose.base.set": {
+    "handler": "setBase",
+    "read": [
+      "entries",
+      "objects"
+    ]
+  },
+  "pose.capture": {
+    "handler": "capturePose",
+    "read": [
+      "channel",
+      "entries",
+      "name",
+      "object_id",
+      "offset",
+      "offset_layers_ignored",
+      "pose",
+      "pose_id"
+    ]
+  },
+  "pose.delete": {
+    "handler": "deletePose",
+    "read": [
+      "pose_id"
+    ]
+  },
+  "pose.inspect": {
+    "handler": "inspectPoses",
+    "read": [
+      "base",
+      "channel",
+      "entries",
+      "entry_count",
+      "name",
+      "object_id",
+      "offset",
+      "pose",
+      "pose_id",
+      "poses",
+      "value"
+    ]
+  },
+  "pose.update": {
+    "handler": "updatePose",
+    "read": [
+      "channel",
+      "entries",
+      "name",
+      "object_id",
+      "offset",
+      "pose",
+      "pose_id"
+    ]
+  },
+  "project.create": {
+    "handler": "createProject",
+    "read": []
+  },
+  "project.duplicate": {
+    "handler": "duplicateProject",
+    "read": []
+  },
+  "project.inspect": {
+    "handler": "inspectProject",
+    "read": []
+  },
+  "project.list": {
+    "handler": "listProjects",
+    "read": [
+      "status"
+    ]
+  },
+  "project.scenes": {
+    "handler": "listScenes",
+    "read": []
+  },
+  "raster.area.clear": {
+    "handler": "clearRaster",
+    "read": []
+  },
+  "raster.area.copy": {
+    "handler": "copyRaster",
+    "read": [
+      "content_digest",
+      "drawing_id",
+      "height",
+      "level_id",
+      "number",
+      "savebox",
+      "suffix",
+      "width",
+      "x",
+      "y"
+    ]
+  },
+  "raster.export_png": {
+    "handler": "exportPng",
+    "read": []
+  },
+  "raster.fill": {
+    "handler": "fillRaster",
+    "read": []
+  },
+  "raster.import_png": {
+    "handler": "importPng",
+    "read": []
+  },
+  "raster.patch": {
+    "handler": "patchPixels",
+    "read": []
+  },
+  "raster.read_pixels": {
+    "handler": "readPixels",
+    "read": []
+  },
+  "recovery.list": {
+    "handler": "listRecovery",
+    "read": [
+      "copied_count",
+      "copy",
+      "copy_name",
+      "details",
+      "exists",
+      "expires_at",
+      "folder",
+      "kind",
+      "name",
+      "next_offset",
+      "note",
+      "offset",
+      "open_with",
+      "original",
+      "original_scene",
+      "path",
+      "project_link",
+      "reason",
+      "rollback_point",
+      "root",
+      "rows",
+      "saved_at",
+      "scene_file",
+      "scene_name",
+      "state",
+      "total",
+      "uncopied",
+      "uncopied_count"
+    ]
+  },
+  "reference.list": {
+    "handler": "executeCastReference",
+    "read": [
+      "bytes",
+      "camstand_visible",
+      "cell_count",
+      "column_id",
+      "drawing_id",
+      "first_frame",
+      "label",
+      "last_frame",
+      "level_id",
+      "levels",
+      "lock",
+      "locked",
+      "member",
+      "member_total",
+      "members",
+      "name",
+      "number",
+      "opacity",
+      "opacity_byte",
+      "placement",
+      "position",
+      "preview_visible",
+      "recorded",
+      "render_excluded",
+      "sha256",
+      "shown",
+      "shown_truncated",
+      "source_directory",
+      "source_kind",
+      "span",
+      "storage",
+      "suffix",
+      "viewer_visibility"
+    ]
+  },
+  "render.capabilities": {
+    "handler": "renderCapabilities",
+    "read": [
+      "elapsed_ms",
+      "reason",
+      "status"
+    ]
+  },
+  "render.preflight": {
+    "handler": "preflight",
+    "read": []
+  },
+  "render.preview": {
+    "handler": "submit",
+    "read": [
+      "code",
+      "message",
+      "phase"
+    ]
+  },
+  "render.submit": {
+    "handler": "submit",
+    "read": [
+      "code",
+      "message",
+      "phase"
+    ]
+  },
+  "resource.import": {
+    "handler": "importResource",
+    "read": [
+      "bytes",
+      "frames",
+      "kind",
+      "name",
+      "resource",
+      "resource_id",
+      "sha256",
+      "status",
+      "users",
+      "warnings"
+    ]
+  },
+  "resource.list": {
+    "handler": "listResources",
+    "read": [
+      "bytes",
+      "files",
+      "frames",
+      "fx_id",
+      "imported_at_revision",
+      "kind",
+      "name",
+      "parameter",
+      "provenance",
+      "resource_id",
+      "sha256",
+      "source_path",
+      "source_root",
+      "status",
+      "summary",
+      "users"
+    ]
+  },
+  "resource.remove": {
+    "handler": "removeResource",
+    "read": []
+  },
+  "retarget.apply": {
+    "handler": "retargetApply",
+    "read": [
+      "channel",
+      "curves_written",
+      "keys_written",
+      "object_id",
+      "reason",
+      "skipped_curves"
+    ]
+  },
+  "retarget.propose": {
+    "handler": "retargetPropose",
+    "read": [
+      "ambiguous_names",
+      "channel",
+      "confidence",
+      "default_names_unmatched",
+      "mapping_digest",
+      "object_id",
+      "pairs",
+      "reason",
+      "skipped_curves",
+      "source_object_id",
+      "target_object_id",
+      "unmatched"
+    ]
+  },
+  "review.compare.submit": {
+    "handler": "submitReview",
+    "read": []
+  },
+  "rig.dependents": {
+    "handler": "inspectDependents",
+    "read": []
+  },
+  "rig.evaluate": {
+    "handler": "evaluateRig",
+    "read": []
+  },
+  "rig.ik.apply": {
+    "handler": "applyIk",
+    "read": [
+      "column_id",
+      "converged",
+      "drags_used",
+      "dry_run",
+      "effector_stage_after",
+      "foot_correction",
+      "ik_enabled",
+      "joint_limits",
+      "joints",
+      "plan_digest",
+      "residual_inch",
+      "rotation_after",
+      "rotation_before",
+      "x",
+      "y"
+    ]
+  },
+  "rig.inspect": {
+    "handler": "inspectRig",
+    "read": [
+      "channel",
+      "control_id",
+      "controls",
+      "end_frame",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "pinned_ranges",
+      "pins_inert",
+      "resolved",
+      "start_frame",
+      "target",
+      "unit"
+    ]
+  },
+  "rig.pin.clear": {
+    "handler": "clearPin",
+    "read": [
+      "column_id",
+      "extended",
+      "first",
+      "ik_enabled",
+      "last",
+      "range",
+      "removed"
+    ]
+  },
+  "rig.pin.set": {
+    "handler": "setPin",
+    "read": [
+      "channel",
+      "column_id",
+      "first",
+      "frame",
+      "ik_enabled",
+      "keys_created",
+      "last",
+      "placement_captured",
+      "range",
+      "shortened"
+    ]
+  },
+  "rig.skeleton.inspect": {
+    "handler": "inspectSkeleton",
+    "read": [
+      "bones",
+      "column_id",
+      "end_frame",
+      "ik_cover",
+      "ik_enabled",
+      "joint_stage",
+      "object_id",
+      "parent_object_id",
+      "pinned",
+      "pinned_ranges",
+      "pins_inert",
+      "root_object_id",
+      "start_frame",
+      "x",
+      "y"
+    ]
+  },
+  "runtime.inspect": {
+    "handler": "inspect",
+    "read": [
+      "elapsed_ms",
+      "reason",
+      "sha256",
+      "size_bytes",
+      "status"
+    ]
+  },
+  "scene.check.submit": {
+    "handler": null,
+    "read": [
+      "adopted_documents",
+      "count",
+      "drawings",
+      "kind",
+      "levels",
+      "losses_applied",
+      "package_bytes",
+      "package_id",
+      "plan_digest",
+      "requested",
+      "requested_ms",
+      "source_copy"
+    ]
+  },
+  "scene.create": {
+    "handler": "createScene",
+    "read": []
+  },
+  "scene.dependencies": {
+    "handler": null,
+    "read": []
+  },
+  "scene.discard": {
+    "handler": "discardScene",
+    "read": []
+  },
+  "scene.guides.set": {
+    "handler": "setGuides",
+    "read": []
+  },
+  "scene.import_editable": {
+    "handler": null,
+    "read": [
+      "adopted_documents",
+      "count",
+      "drawings",
+      "import",
+      "kind",
+      "levels",
+      "losses_applied",
+      "package_bytes",
+      "package_id",
+      "plan_digest",
+      "requested",
+      "requested_ms",
+      "source_copy"
+    ]
+  },
+  "scene.import_plan": {
+    "handler": "importPlan",
+    "read": [
+      "cells",
+      "column_id",
+      "columns",
+      "converted_to_solid",
+      "converted_total",
+      "count",
+      "decoded_pixels",
+      "detail",
+      "drawings",
+      "effect",
+      "fx_id",
+      "kept",
+      "kind",
+      "level_id",
+      "levels",
+      "limit",
+      "maximum",
+      "name",
+      "native_tag",
+      "package_bytes",
+      "samples",
+      "sheet_path",
+      "studio_links_dropped",
+      "style_id",
+      "styles",
+      "value"
+    ]
+  },
+  "scene.inventory": {
+    "handler": null,
+    "read": []
+  },
+  "scene.open": {
+    "handler": "openPackage",
+    "read": [
+      "input_index",
+      "path",
+      "root",
+      "root_sha256"
+    ]
+  },
+  "scene.open_read_only": {
+    "handler": "openReadOnly",
+    "read": [
+      "dependency_digest",
+      "file_revision",
+      "item_id",
+      "kind",
+      "name",
+      "revision"
+    ]
+  },
+  "scene.output.set": {
+    "handler": "setOutput",
+    "read": []
+  },
+  "scene.package_info": {
+    "handler": null,
+    "read": [
+      "class",
+      "codec",
+      "container",
+      "current",
+      "decoder_sha256",
+      "input_index",
+      "kind",
+      "lossy_source",
+      "path",
+      "reason",
+      "root",
+      "root_sha256",
+      "source_sha256",
+      "worker_instance_id"
+    ]
+  },
+  "scene.properties.inspect": {
+    "handler": "inspectProperties",
+    "read": []
+  },
+  "scene.save_copy": {
+    "handler": "saveCopy",
+    "read": [
+      "classifier_version",
+      "count",
+      "dependency_digest",
+      "executable_sha256",
+      "file_revision",
+      "importer",
+      "input_index",
+      "item_id",
+      "kind",
+      "losses_applied",
+      "name",
+      "path",
+      "plan_digest",
+      "profile",
+      "project_id",
+      "relative_path",
+      "revision",
+      "root",
+      "root_path_sha256",
+      "root_sha256",
+      "scene_file_revision",
+      "scene_version",
+      "source",
+      "source_copy",
+      "source_fingerprint",
+      "unrecognized_scene_tags"
+    ]
+  },
+  "scene.save_preflight": {
+    "handler": "savePreflight",
+    "read": [
+      "availability",
+      "bytes_estimate",
+      "coded_path",
+      "detail",
+      "encoded_bytes_bound",
+      "files_estimate",
+      "free_bytes",
+      "input_index",
+      "known_bytes",
+      "name",
+      "owner_id",
+      "owner_kind",
+      "package_path",
+      "role",
+      "root_sha256",
+      "same_volume_as_workspace",
+      "save_mode",
+      "size_bytes",
+      "source",
+      "staging",
+      "state",
+      "upper_bound"
+    ]
+  },
+  "scene.settings": {
+    "handler": "updateSettings",
+    "read": [
+      "camstand_visible",
+      "color_filter_id",
+      "column_id",
+      "last_frame",
+      "opacity",
+      "position",
+      "preview_visible",
+      "visible"
+    ]
+  },
+  "scene.source_status": {
+    "handler": null,
+    "read": [
+      "content_checked_files",
+      "metadata_only_files",
+      "metadata_only_paths"
+    ]
+  },
+  "scene.summary": {
+    "handler": "sceneSummary",
+    "read": [
+      "camstand_visible",
+      "color_filter_id",
+      "column_id",
+      "definitions",
+      "expanded_instances",
+      "last_frame",
+      "nesting_depth",
+      "opacity",
+      "position",
+      "preview_visible",
+      "visible"
+    ]
+  },
+  "scene.validate": {
+    "handler": null,
+    "read": []
+  },
+  "shared.consumers": {
+    "handler": "consumers",
+    "read": [
+      "file_kind",
+      "item_id",
+      "kind",
+      "level_id",
+      "occurrences",
+      "palette_id",
+      "path",
+      "relationship",
+      "scope",
+      "style_ids"
+    ]
+  },
+  "shared.roots": {
+    "handler": "sharedRoots",
+    "read": []
+  },
+  "storyboard.move_plan": {
+    "handler": "storyboardMovePlan",
+    "read": [
+      "admissible",
+      "annotation_policy",
+      "annotations",
+      "blocking",
+      "budgets",
+      "caption",
+      "channel",
+      "clip_splits",
+      "clip_start_frame",
+      "column_id",
+      "columns",
+      "curve_count",
+      "curve_counts",
+      "curves",
+      "cut_frame",
+      "cycle",
+      "destination_first_frame",
+      "document_id",
+      "expression",
+      "from_frame",
+      "in_place",
+      "index",
+      "inverse",
+      "kind",
+      "loss",
+      "message",
+      "moves",
+      "next_offset",
+      "offset",
+      "owner",
+      "panels",
+      "permutation",
+      "plan_digest",
+      "range",
+      "reasons",
+      "revision",
+      "sampled_range",
+      "sound_clip_policy",
+      "source_first_frame",
+      "source_last_frame",
+      "subframe_keys",
+      "tag_collisions",
+      "time_remap",
+      "timing_policy",
+      "to_frame",
+      "treatment"
+    ]
+  },
+  "storyboard.move_range": {
+    "handler": "storyboardMoveRange",
+    "read": [
+      "changed",
+      "counts",
+      "curves_baked",
+      "inverse",
+      "plan_digest"
+    ]
+  },
+  "storyboard.panel.create": {
+    "handler": "createPanel",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "storyboard.panel.delete": {
+    "handler": "deletePanel",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "storyboard.panel.update": {
+    "handler": "updatePanel",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "storyboard.panels": {
+    "handler": "listPanels",
+    "read": []
+  },
+  "studio_palette.delete": {
+    "handler": "deletePalette",
+    "read": []
+  },
+  "studio_palette.find": {
+    "handler": "findPalette",
+    "read": []
+  },
+  "studio_palette.folder.create": {
+    "handler": "createFolder",
+    "read": [
+      "action",
+      "created",
+      "destination",
+      "effects",
+      "file_revision",
+      "path",
+      "previous_file_revision",
+      "root"
+    ]
+  },
+  "studio_palette.folder.delete": {
+    "handler": "deleteFolder",
+    "read": []
+  },
+  "studio_palette.import": {
+    "handler": "importPalette",
+    "read": [
+      "style_id"
+    ]
+  },
+  "studio_palette.inspect": {
+    "handler": "inspectPalette",
+    "read": []
+  },
+  "studio_palette.list": {
+    "handler": "listPalettes",
+    "read": [
+      "entries",
+      "listing_revision",
+      "next_offset",
+      "skipped",
+      "total"
+    ]
+  },
+  "studio_palette.move": {
+    "handler": "movePalette",
+    "read": []
+  },
+  "studio_palette.preview": {
+    "handler": "preview",
+    "read": [
+      "action",
+      "added",
+      "changed",
+      "consumers",
+      "current_revision",
+      "destination",
+      "file_revision",
+      "known_consumers_decision",
+      "operation",
+      "palette_id",
+      "path",
+      "planned_file_revision",
+      "recovery",
+      "removed",
+      "requires",
+      "root",
+      "style_changes",
+      "targets",
+      "type_changed",
+      "warnings",
+      "write_policy"
+    ]
+  },
+  "studio_palette.publish": {
+    "handler": "publishPalette",
+    "read": [
+      "style_id"
+    ]
+  },
+  "studio_palette.reference_colors.apply": {
+    "handler": "applyColors",
+    "read": []
+  },
+  "studio_palette.update": {
+    "handler": "updatePalette",
+    "read": []
+  },
+  "subxsheet.clone": {
+    "handler": "cloneDefinition",
+    "read": [
+      "from",
+      "item_id",
+      "relationship",
+      "to"
+    ]
+  },
+  "subxsheet.collapse": {
+    "handler": "collapseColumns",
+    "read": [
+      "bake_report",
+      "channel",
+      "column_count",
+      "column_map",
+      "curves_baked",
+      "definition",
+      "depth",
+      "direction",
+      "end_row",
+      "exact_at",
+      "expressions_rewritten",
+      "frame",
+      "frame_count",
+      "from",
+      "fx_map",
+      "instance_column_id",
+      "instance_columns",
+      "interpolation_lost",
+      "invalidated_handles",
+      "item_id",
+      "level_id",
+      "library_origin",
+      "live_link_lost",
+      "max_abs_deviation",
+      "message",
+      "nested_definitions",
+      "object_id",
+      "object_map",
+      "orphan",
+      "reason",
+      "relationship",
+      "sampled_range",
+      "to",
+      "token",
+      "treatment"
+    ]
+  },
+  "subxsheet.create": {
+    "handler": "createDefinition",
+    "read": [
+      "item_id",
+      "relationship",
+      "renamed",
+      "source_name"
+    ]
+  },
+  "subxsheet.delete": {
+    "handler": "deleteDefinition",
+    "read": []
+  },
+  "subxsheet.explode": {
+    "handler": "explodeInstance",
+    "read": [
+      "bake_report",
+      "cell_marks_dropped",
+      "channel",
+      "column_map",
+      "curves_baked",
+      "curves_shifted",
+      "definition_deleted",
+      "definition_orphaned",
+      "direction",
+      "end_row",
+      "exact_at",
+      "expressions_rewritten",
+      "frame",
+      "from",
+      "inserted_pegbars",
+      "interpolation_lost",
+      "invalidated_handles",
+      "live_link_lost",
+      "max_abs_deviation",
+      "message",
+      "notes_dropped",
+      "object_map",
+      "reason",
+      "removed_instance_column_id",
+      "sampled_range",
+      "start_row",
+      "tags_dropped",
+      "to",
+      "token",
+      "treatment"
+    ]
+  },
+  "subxsheet.export_package": {
+    "handler": "exportSubxsheetPackage",
+    "read": [
+      "input_index",
+      "path",
+      "root_sha256"
+    ]
+  },
+  "subxsheet.inspect": {
+    "handler": "inspectDefinition",
+    "read": [
+      "end_row",
+      "item_id",
+      "parent_sheet_path",
+      "relationship",
+      "rows_beyond_definition",
+      "segments",
+      "segments_truncated",
+      "start_row"
+    ]
+  },
+  "subxsheet.instance.set": {
+    "handler": "setInstance",
+    "read": []
+  },
+  "subxsheet.rename": {
+    "handler": "renameDefinition",
+    "read": [
+      "item_id",
+      "relationship"
+    ]
+  },
+  "text.fonts": {
+    "handler": "fonts",
+    "read": []
+  },
+  "timeline.retime": {
+    "handler": "retimeTimeline",
+    "read": [
+      "applied",
+      "baked_rows",
+      "baked_rows_limit",
+      "budgets",
+      "column_id",
+      "count",
+      "curves_moved",
+      "definition_level_id",
+      "document_id",
+      "dry_run",
+      "end_row",
+      "exact_at",
+      "instance_columns",
+      "interpolation_lost",
+      "interval",
+      "inverse",
+      "kind",
+      "length",
+      "level_id",
+      "live_link_lost",
+      "losses",
+      "max_abs_deviation",
+      "operation",
+      "operation_id",
+      "plan",
+      "plan_digest",
+      "reasons",
+      "revision",
+      "rows_delta",
+      "sampled_range",
+      "scope",
+      "shared",
+      "sheet_path",
+      "start_row",
+      "track",
+      "tracks",
+      "tracks_limit",
+      "tracks_truncated",
+      "treatment"
+    ]
+  },
+  "tracker.analyze": {
+    "handler": "analyze",
+    "read": [
+      "column_id",
+      "document_id",
+      "downsample_scale",
+      "end_row",
+      "frame_cost",
+      "frame_size",
+      "frames_done",
+      "frames_total",
+      "height",
+      "last_row",
+      "level_id",
+      "lost",
+      "proposals",
+      "regions",
+      "requested",
+      "requested_ms",
+      "source",
+      "source_digest",
+      "start_row",
+      "tracked",
+      "tracked_size",
+      "warning",
+      "width"
+    ]
+  },
+  "tracker.apply": {
+    "handler": "apply",
+    "read": [
+      "a",
+      "b",
+      "column_id",
+      "columns_affected",
+      "document_id",
+      "drawing_id",
+      "hook_number",
+      "hooks",
+      "job_id",
+      "keys",
+      "level_id",
+      "number",
+      "operation_id",
+      "pass",
+      "revision",
+      "suffix",
+      "undo",
+      "unit",
+      "users",
+      "x",
+      "y"
+    ]
+  },
+  "tracker.regions.set": {
+    "handler": "setRegions",
+    "read": [
+      "columns_affected",
+      "document_id",
+      "height_inch",
+      "hook_number",
+      "level_id",
+      "operation_id",
+      "regions",
+      "revision",
+      "tracker_object_id",
+      "undo",
+      "unit",
+      "width_inch"
+    ]
+  },
+  "vector.edit": {
+    "handler": "editVector",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.export_svg": {
+    "handler": "exportSvg",
+    "read": [
+      "bytes",
+      "document_id",
+      "format",
+      "operation_id",
+      "path",
+      "regions_written",
+      "revision",
+      "sha256",
+      "stroke_mode",
+      "strokes_omitted",
+      "strokes_written",
+      "verified_subset",
+      "visual_only"
+    ]
+  },
+  "vector.fill": {
+    "handler": "fillVector",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "kind",
+      "lost",
+      "painted_lost",
+      "previous_style_ids",
+      "region",
+      "region_id",
+      "region_ids",
+      "regions",
+      "regions_restyled",
+      "regions_total",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "stroke_indices",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "strokes_total",
+      "style_after",
+      "style_before",
+      "target",
+      "truncated",
+      "unrequested",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.gap_tolerance.set": {
+    "handler": "setGapTolerance",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.group.create": {
+    "handler": "createVectorGroup",
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
+  },
+  "vector.group.remove": {
+    "handler": "removeVectorGroup",
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
+  },
+  "vector.inspect": {
+    "handler": "inspectVector",
+    "read": [
+      "cap",
+      "join",
+      "miter_lower",
+      "miter_upper",
+      "position",
+      "radius"
+    ]
+  },
+  "vector.opacity.inspect": {
+    "handler": "inspectVectorOpacity",
+    "read": []
+  },
+  "vector.opacity.profile.set": {
+    "handler": "setVectorOpacityProfile",
+    "read": []
+  },
+  "vector.opacity.set": {
+    "handler": "setVectorOpacity",
+    "read": []
+  },
+  "vector.order.move": {
+    "handler": "moveVectorOrder",
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
+  },
+  "vector.region.isolate_style": {
+    "handler": "isolateStyle",
+    "read": [
+      "a",
+      "after",
+      "angle_deg",
+      "b",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "color_space",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "g",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "main_color",
+      "painted_lost",
+      "point_color",
+      "r",
+      "radius_percent",
+      "region",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "size",
+      "smooth_percent",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "suffix",
+      "timing",
+      "unrequested",
+      "value",
+      "x",
+      "x0",
+      "x1",
+      "x_percent",
+      "y",
+      "y0",
+      "y1",
+      "y_percent"
+    ]
+  },
+  "vector.regions": {
+    "handler": "regionsVector",
+    "read": [
+      "containing_innermost_first",
+      "on_boundary_stroke_indices",
+      "outcome",
+      "overlapping_groups",
+      "required_gap_tolerance_centi",
+      "target_region_id"
+    ]
+  },
+  "vector.role.set": {
+    "handler": "setVectorRole",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "previous_index",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.select": {
+    "handler": "selectVector",
+    "read": []
+  },
+  "vector.shape.add": {
+    "handler": "addShape",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "unrequested",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.stroke.edit": {
+    "handler": "editStroke",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "previous_index",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.strokes.copy": {
+    "handler": "copyVectorStrokes",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "count",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "first_index",
+      "from",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "to",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.structure": {
+    "handler": "inspectVectorStructure",
+    "read": []
+  },
+  "vector.text.create": {
+    "handler": "createText",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "block",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "element",
+      "glyph_ids",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "name_table_sha256",
+      "painted_lost",
+      "pixel_size",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "restyled",
+      "right_to_left",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.transform": {
+    "handler": "transformVector",
+    "read": [
+      "a11",
+      "a12",
+      "a13",
+      "a21",
+      "a22",
+      "a23",
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  }
+}

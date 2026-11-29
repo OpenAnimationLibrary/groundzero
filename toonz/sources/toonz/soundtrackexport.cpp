@@ -1,5 +1,6 @@
 
 #include "soundtrackexport.h"
+#include "moviesoundrange.h"
 
 #include "menubarcommandids.h"
 #include "tapp.h"
@@ -45,11 +46,12 @@ bool SoundtrackExport::hasSoundTrack() {
 void SoundtrackExport::makeSoundtrack(int r0, int r1, double fps) {
   TCG_ASSERT(r0 <= r1, return );
   long m_whiteSample;
-  double samplePerFrame = m_sound->getSampleRate() / fps;
 
-  // Extract the useful part of scene soundtrack
-  TSoundTrackP snd1 = m_sound->extract((TINT32)(r0 * samplePerFrame),
-                                       (TINT32)(r1 * samplePerFrame));
+  // Extract the useful part of scene soundtrack, through the end of frame r1
+  // (extract() takes an inclusive end).
+  const MovieSoundRange::Range range =
+      MovieSoundRange::of(m_sound->getSampleRate(), fps, r0, r1 - r0 + 1);
+  TSoundTrackP snd1 = m_sound->extract(range.first, range.last);
 
   assert(!m_st);
   if (!m_st) {
@@ -61,8 +63,7 @@ void SoundtrackExport::makeSoundtrack(int r0, int r1, double fps) {
 
   // Then, add the rest
   TINT32 fromSample = m_st->getSampleCount();
-  TINT32 numSample =
-      std::max(TINT32((r1 - r0 + 1) * samplePerFrame), snd1->getSampleCount());
+  TINT32 numSample = std::max(TINT32(range.count()), snd1->getSampleCount());
 
   m_st = TSop::insertBlank(m_st, fromSample, numSample + m_whiteSample);
   m_st->copy(snd1, TINT32(fromSample + m_whiteSample));

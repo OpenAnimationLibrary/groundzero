@@ -18,6 +18,8 @@
 #include <set>
 #include <map>
 #include <string>
+#include <cstdint>
+#include <vector>
 
 class TFx;
 class TXsheetFx;
@@ -27,11 +29,15 @@ class TIStream;
 class DVAPI TFxSet {
 protected:
   std::set<TFx *> m_fxs;
+  std::vector<TFx *> m_loadedOrder;
   // TXsheetFx *m_xsheetFx;
 
 public:
   TFxSet();
   virtual ~TFxSet();
+
+  //! Changes only when the owned effect membership changes.
+  std::uint64_t membershipGeneration() const noexcept;
 
   void addFx(TFx *fx);
   bool removeFx(TFx *fx);
@@ -42,7 +48,10 @@ public:
 
   int getFxCount() const;
   TFx *getFx(int index) const;
-  TFx *getFx(const std::string &id) const;
+
+  //! The effects the last loadData read and that are still in the set, in the
+  //! order of the file. getFx(index) walks the set by address.
+  const std::vector<TFx *> &loadedOrder() const { return m_loadedOrder; }
 
   // TXsheetFx *getXsheetFx() const {
   //  return m_xsheetFx;
@@ -54,6 +63,8 @@ public:
   virtual void loadData(TIStream &os);
 
 private:
+  std::uint64_t m_membershipGeneration = 0;
+
   // not implemented
   TFxSet(const TFxSet &);
   TFxSet &operator=(const TFxSet &);

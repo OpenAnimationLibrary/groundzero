@@ -183,7 +183,11 @@ public:
   TRectD getBBox() const;
 
   bool contains(const TPointD &p) const;
-  bool contains(const TRegion &r) const;
+  //! True if \b r lies inside this region. By default a point of \b r decides,
+  //! which is right for two regions of one drawing: they never cross. For a
+  //! region of another drawing, such as a lasso, pass \b mayIntersect: a
+  //! region whose boundary crosses this one's is then not contained.
+  bool contains(const TRegion &r, bool mayIntersect = false) const;
   bool contains(const TStroke &s, bool mayIntersect = false) const;
   bool contains(const TEdge &e) const;
 
@@ -204,7 +208,12 @@ public:
   // it returns the  style of the region before filling or -1 if not filled.
   int fill(const TPointD &p, int styleId);
 
-  bool selectFill(const TRectD &selectArea, int styleId);
+  //! Paints with \b styleId every region of this tree that lies in \b
+  //! selectArea, this one included; returns whether it painted any. With \b
+  //! onlyUnfilled only the regions with style 0 are painted, each decided on
+  //! its own: a painted region neither hides an unpainted one nested in it
+  //! nor is repainted for being nested in an unpainted one.
+  bool selectFill(const TRectD &selectArea, int styleId, bool onlyUnfilled);
 
   //! returns the smallest subregions (including this) containing p
   TRegion *getRegion(const TPointD &p);

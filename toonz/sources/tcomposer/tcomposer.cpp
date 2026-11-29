@@ -4,6 +4,8 @@
 #define _CRT_SECURE_NO_DEPRECATE (1)  // use of fopen deprecated
 
 // TFarmController includes
+#include "batch_process.h"
+#include "tfarmauth.h"
 #include "tfarmcontroller.h"
 
 // TnzStdfx includes
@@ -50,6 +52,7 @@
 #include "tunit.h"
 #include "tenv.h"
 #include "tpassivecachemanager.h"
+#include "texternfx.h"
 // #include "tcacheresourcepool.h"
 
 // TnzCore includes
@@ -636,6 +639,7 @@ static std::pair<int, int> generateMovie(ToonzScene *scene, const TFilePath &fp,
 DV_IMPORT_API void initStdFx();
 DV_IMPORT_API void initColorFx();
 int main(int argc, char *argv[]) {
+  ignoreWindowStateRestoration();
   PluginManager::takeLaunchArguments(argc, argv);
   TCli::UsageLine usageLine;
   //  setCurrentModule("tcomposer");
@@ -651,8 +655,12 @@ int main(int argc, char *argv[]) {
   StringQualifier tileSize("-maxtilesize n",
                            "Enable tile rendering of max n MB per tile");
   StringQualifier tmsg("-tmsg val", "only internal use");
+  SimpleQualifier allowExternalPrograms(
+      "-allowexternalprograms",
+      "Run the programs of external effects installed in plugins/externFxs");
   usageLine = srcName + dstName + range + stepOpt + shrinkOpt + multimedia +
-              farmData + idq + nthreads + tileSize + tmsg;
+              farmData + idq + nthreads + tileSize + tmsg +
+              allowExternalPrograms;
 
   // system path qualifiers
   std::map<QString, std::unique_ptr<TCli::QualifierT<TFilePath>>>
@@ -683,6 +691,7 @@ int main(int argc, char *argv[]) {
   Usage usage(argv[0]);
   usage.add(usageLine);
   if (!usage.parse(argc, argv)) exit(1);
+  TExternalProgramPolicy::setAllowed(allowExternalPrograms.isSelected());
 
   QHash<QString, QString> argumentPathValues;
   for (auto q_itr = systemPathQualMap.begin(); q_itr != systemPathQualMap.end();
@@ -818,6 +827,14 @@ int main(int argc, char *argv[]) {
   }
 
   if (UseRenderFarm) {
+    // The controller answers only a peer that knows the farm secret, which the
+    // farm server that started this render left in the environment
+    const QString secretError = TFarmAuth::takeSecretFromEnvironment();
+    if (!secretError.isEmpty()) {
+      cerr << secretError.toStdString() << endl;
+      return -2;
+    }
+
     TFarmControllerFactory factory;
     factory.create(FarmControllerName, FarmControllerPort, &FarmController);
   }

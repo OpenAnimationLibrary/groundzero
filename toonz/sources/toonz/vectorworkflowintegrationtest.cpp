@@ -73,6 +73,7 @@
 #include <map>
 #include <sstream>
 #include <stdexcept>
+#include <typeinfo>
 
 namespace {
 void require(bool ok, const char *message) {
@@ -747,9 +748,24 @@ void ungroupUndoChecks() {
   app->getCurrentLevel()->setLevel(level);
   app->getCurrentTool()->setTool("T_Selection");
   settle();
-  auto* selection = dynamic_cast<StrokeSelection*>(
-      app->getCurrentTool()->getTool()->getSelection());
-  require(selection, "ungroup fixture has no stroke selection");
+  auto* tool      = app->getCurrentTool()->getTool();
+  auto* selection = tool ? dynamic_cast<StrokeSelection*>(tool->getSelection())
+                         : nullptr;
+  if (!selection) {
+    // Name what the tool saw: the wrong tool for the level type, or no image
+    // in the current cell, are different faults with the same missing selection.
+    std::ostringstream detail;
+    detail << "ungroup fixture has no stroke selection [tool "
+           << (tool ? typeid(*tool).name() : "none") << " requested "
+           << app->getCurrentTool()->getRequestedToolName().toStdString()
+           << ", scene frame " << app->getCurrentFrame()->isEditingScene()
+           << ", frame " << app->getCurrentFrame()->getFrame() << ", column "
+           << app->getCurrentColumn()->getColumnIndex() << ", current level is"
+           << (app->getCurrentLevel()->getLevel() == level ? "" : " not")
+           << " the fixture, cell image "
+           << (TTool::getImage(false) ? "present" : "missing") << "]";
+    require(false, detail.str().c_str());
+  }
   selection->setImage(image);
   selection->selectNone();
   for (int i : {0, 1, 3, 4, 5, 6}) selection->select(i, true);

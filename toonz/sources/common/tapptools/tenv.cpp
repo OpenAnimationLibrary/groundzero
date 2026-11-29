@@ -2,6 +2,7 @@
 #include "tsystem.h"
 #include "tconvert.h"
 #include "tfilepath_io.h"
+#include "tstuffsync.h"
 #include "tversion.h"
 
 #include <QCoreApplication>
@@ -44,6 +45,51 @@ const std::map<std::string, std::string> systemPathMap{
     {"FXPRESETS", "fxs"},   {"PROFILES", "profiles"},
     {"CONFIG", "config"},   {"PROJECTS", "projects"}};
 
+#if defined(_WIN32) || defined(MACOSX)
+// An installed application does not write its own folder. It carries its stuff
+// as a read-only template, and TStuffSync keeps the user's copy, with the
+// profiles, layouts, library and projects, in a per-user folder:
+//
+//   macOS    <app>.app/Contents/Resources/stuff-template, stuff-template.id
+//            ~/Library/Application Support/GroundZero/stuff
+//   Windows  <folder of the executable>\stuff-template, stuff-template.id
+//            %LOCALAPPDATA%\GroundZero\stuff
+//
+// The id file holds an identifier of this version of the template. A
+// portablestuff folder, found as before, comes first, and a build tree has no
+// template, so neither changes.
+struct InstalledStuff {
+  QString templateDir;
+  QString templateId;
+  QString userDir;
+};
+
+QString perUserStuffDir() {
+#ifdef _WIN32
+  QString base = qEnvironmentVariable("LOCALAPPDATA");
+  if (base.isEmpty())
+    base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+  return QDir::cleanPath(base) + "/GroundZero/stuff";
+#else
+  return QDir::homePath() + "/Library/Application Support/GroundZero/stuff";
+#endif
+}
+
+bool findInstalledStuff(InstalledStuff &found) {
+  if (!QCoreApplication::instance()) return false;
+  QDir resources(QCoreApplication::applicationDirPath());
+#ifdef MACOSX
+  if (!resources.cdUp() || !resources.cd("Resources")) return false;
+#endif
+  QFile idFile(resources.filePath("stuff-template.id"));
+  if (!idFile.open(QIODevice::ReadOnly)) return false;
+  found.templateId = QString::fromLatin1(idFile.readAll()).trimmed();
+  found.templateDir = resources.filePath("stuff-template");
+  found.userDir     = perUserStuffDir();
+  return !found.templateId.isEmpty() && QFileInfo(found.templateDir).isDir();
+}
+#endif
+
 class EnvGlobals {  // singleton
 
   ToonzVersion m_version;
@@ -59,6 +105,12 @@ class EnvGlobals {  // singleton
   TFilePath *m_stuffDir;
   TFilePath *m_dllRelativeDir;
   bool m_isPortable = false;
+  // The application carries a read-only stuff template and keeps the user's
+  // stuff in a per-user folder (see InstalledStuff).
+  bool m_isInstalled = false;
+  TFilePath m_userStuffDir;
+  QString m_templateDir;
+  QString m_templateId;
 
   // path values specified with command line arguments
   std::map<std::string, std::string> m_argPathValues;
@@ -117,7 +169,7 @@ public:
   TFilePath getRootVarPath() { return getSystemVarPath(m_rootVarName); }
 
   std::string getSystemVarValue(std::string varName) {
-    if (getIsPortable()) return "";
+    if (getIsPortable() || m_isInstalled) return "";
 #ifdef _WIN32
     return TSystem::getSystemValue(getSystemVarPath(varName)).toStdString();
 #else
@@ -161,6 +213,7 @@ public:
     if (m_stuffDir) return *m_stuffDir;
     if (m_isPortable)
       return TFilePath((getWorkingDirectory() + "\\portablestuff\\"));
+    if (m_isInstalled) return m_userStuffDir;
 
     return TFilePath(getSystemVarValue(m_rootVarName));
   }
@@ -204,6 +257,9 @@ public:
   void setApplicationFileName(std::string appFileName) {
     m_applicationFileName = appFileName;
     setWorkingDirectory();
+    // The first call may have come before the application object existed,
+    // when the installed layout cannot be seen yet.
+    if (m_isInstalled) updateEnvFile();
   }
   std::string getApplicationFileName() { return m_applicationFileName; }
   std::string getApplicationName() { return m_version.getAppName(); }
@@ -240,10 +296,11 @@ public:
   std::string getSystemVarPrefix() { return m_systemVarPrefix; }
 
   void setWorkingDirectory() {
-    QString workingDirectoryTmp  = QDir::currentPath();
-    QByteArray ba                = workingDirectoryTmp.toLatin1();
-    const char *workingDirectory = ba.data();
-    m_workingDirectory           = workingDirectory;
+    // The path stays UTF-8, the encoding TFilePath reads a std::string in. A
+    // Latin-1 conversion turns every character outside Latin-1 into '?' and
+    // re-encodes the rest as invalid UTF-8, so no portable folder is found
+    // under a folder whose name has any non-ASCII character.
+    m_workingDirectory = QDir::currentPath().toStdString();
 
     // check if portable. Startup requires the selected stuff path to be a
     // directory and aborts otherwise, so a regular file named portablestuff
@@ -320,10 +377,38 @@ public:
         }
       }
     }
+    detectInstalledStuff();
   }
+
+  void detectInstalledStuff() {
+    m_isInstalled = false;
+#if defined(_WIN32) || defined(MACOSX)
+    InstalledStuff found;
+    if (m_isPortable || !findInstalledStuff(found)) return;
+    m_isInstalled  = true;
+    m_templateDir  = found.templateDir;
+    m_templateId   = found.templateId;
+    m_userStuffDir = TFilePath(found.userDir.toStdWString());
+#endif
+  }
+
+  // Bring the per-user stuff folder up to date with the application's
+  // template. A folder named on the command line (-TOONZROOT) is the user's
+  // choice and is left as it is.
+  void syncInstalledStuff() {
+    if (m_stuffDir) return;
+    const QString userDir = m_userStuffDir.getQString();
+    const TStuffSync::Result result =
+        TStuffSync::sync(m_templateDir, userDir, m_templateId);
+    if (!result.ok)
+      std::cerr << "Failed to prepare " << userDir.toStdString() << ": "
+                << result.error.toStdString() << std::endl;
+  }
+
   std::string getWorkingDirectory() { return m_workingDirectory; }
 
   bool getIsPortable() { return m_isPortable; }
+  bool getIsInstalled() { return m_isInstalled; }
 
   void setDllRelativeDir(const TFilePath &dllRelativeDir) {
     delete m_dllRelativeDir;
@@ -752,12 +837,16 @@ void writeRootVar(EnvGlobals *eg, const TFilePath &userStuffDir) {
 #endif
 
 void TEnv::initUserStuffDir() {
-#if !defined(_WIN32) && !defined(MACOSX)
   EnvGlobals *eg = EnvGlobals::instance();
 
   // portable builds carry their own stuff; nothing to seed
   if (eg->getIsPortable()) return;
 
+  if (eg->getIsInstalled()) {
+    eg->syncInstalledStuff();
+    return;
+  }
+#if !defined(_WIN32) && !defined(MACOSX)
   // respect an explicit -TOONZROOT command-line override
   if (eg->getArgPathValue(eg->getRootVarName()) != "") return;
 
@@ -793,6 +882,9 @@ bool TEnv::setArgPathValue(std::string key, std::string value) {
   if (key == getRootVarName()) {
     TFilePath rootPath(value);
     eg->setStuffDir(rootPath);
+    // initUserStuffDir() reads the root back to respect an explicit
+    // -TOONZROOT.
+    eg->setArgPathValue(key, value);
     for (auto itr = systemPathMap.begin(); itr != systemPathMap.end(); ++itr) {
       std::string k   = getSystemVarPrefix() + (*itr).first;
       std::string val = value + "\\" + (*itr).second;

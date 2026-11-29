@@ -3,10 +3,14 @@
 // Exports frames through the FFmpeg-based APNG and MP4 writers, once streamed
 // to ffmpeg's standard input and once through intermediate images
 // (OTDEV_FFMPEG_NO_PIPE=1), and checks frame count, row and channel order,
-// alpha and that both paths produce the same pictures.
+// alpha and that both paths produce the same pictures. It also checks that the
+// APNG, MP4, WebM and MOV writers give ffmpeg the exact frame rate of a scene
+// at 24000/1001 frames per second.
 
 #include "../ffmpeg/tiio_apng.h"
+#include "../ffmpeg/tiio_ff_mov.h"
 #include "../ffmpeg/tiio_mp4.h"
+#include "../ffmpeg/tiio_webm.h"
 
 #include "tenv.h"
 #include "thirdparty.h"
@@ -33,6 +37,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <exception>
 #include <functional>
@@ -117,7 +122,8 @@ typedef std::function<TLevelWriter *(const TFilePath &)> WriterMaker;
 
 // Writes the frames and explicitly checks encoder completion.
 void exportFrames(const WriterMaker &makeWriter, const QString &path,
-                  bool usePipe, int frameOffset = 0, int frameCount = kFrames) {
+                  bool usePipe, int frameOffset = 0, int frameCount = kFrames,
+                  double frameRate = 24) {
   const QStringList previousImages = intermediateImages();
   if (usePipe)
     qunsetenv("OTDEV_FFMPEG_NO_PIPE");
@@ -127,7 +133,7 @@ void exportFrames(const WriterMaker &makeWriter, const QString &path,
   {
     TSmartPointerT<TLevelWriter> writer(
         makeWriter(TFilePath(path.toStdWString())));
-    writer->setFrameRate(24);
+    writer->setFrameRate(frameRate);
     for (int frame = 0; frame < frameCount; ++frame) {
       TImageWriterP frameWriter = writer->getFrameWriter(TFrameId(frame + 1));
       require(frameWriter.getPointer(), "No frame writer");
@@ -744,6 +750,91 @@ void testSourceReplacementAndIncompleteCache(const QTemporaryDir &directory) {
   }
 }
 
+bool hasEncoder(const QString &name) {
+  QProcess process;
+  process.start(ffmpegExecutable(), {"-hide_banner", "-encoders"});
+  if (!process.waitForFinished(30000)) {
+    process.kill();
+    process.waitForFinished(3000);
+    return false;
+  }
+  return process.readAllStandardOutput().contains(name.toUtf8());
+}
+
+// A scene at 24000/1001 frames per second is encoded at that rate: the writers
+// once gave ffmpeg -framerate with six significant digits, 23.976, a rate that
+// differs from the scene's by 2.4e-5 and that the render's tolerance did not
+// notice. The arguments ffmpeg is started with are recorded by a wrapper that
+// then runs the real ffmpeg.
+void testExactFrameRate() {
+  const double rate = 24000.0 / 1001.0;
+  QTemporaryDir tools;
+  require(tools.isValid(), "Cannot create the argument-log fixture directory");
+  const QString log = tools.filePath("arguments.txt");
+  const QByteArray wrapper =
+      ("#!/bin/sh\nfor argument in \"$@\"; do printf '%s\\n' \"$argument\" >> " +
+       shellQuote(log) + "; done\nexec " + shellQuote(ffmpegExecutable()) +
+       " \"$@\"\n").toUtf8();
+  writeExecutable(tools.filePath("ffmpeg"), wrapper);
+  require(QFile::link(QDir(QString::fromUtf8(TIIO_FFMPEG_TEST_DIR))
+                          .filePath("ffprobe"),
+                      tools.filePath("ffprobe")),
+          "Cannot provide ffprobe beside the argument-log fixture");
+
+  struct Format {
+    QString type;
+    QString encoder;  // empty: always available
+    WriterMaker make;
+  };
+  const std::vector<Format> formats = {
+      {"apng", "",
+       [](const TFilePath &fp) {
+         return TLevelWriterAPng::create(fp, new Tiio::APngWriterProperties());
+       }},
+      {"mp4", "",
+       [](const TFilePath &fp) {
+         return TLevelWriterMp4::create(fp, new Tiio::Mp4WriterProperties());
+       }},
+      {"webm", "libvpx-vp9",
+       [](const TFilePath &fp) {
+         return TLevelWriterWebm::create(fp, new Tiio::WebmWriterProperties());
+       }},
+      {"mov", "prores_ks",
+       [](const TFilePath &fp) {
+         return TLevelWriterFFMov::create(fp, new Tiio::FFMovWriterProperties());
+       }}};
+
+  Preferences::instance()->setValue(ffmpegPath, tools.path());
+  try {
+    for (const Format &format : formats) {
+      if (!format.encoder.isEmpty() && !hasEncoder(format.encoder)) {
+        std::cout << format.type.toStdString() << ": no " +
+                         format.encoder.toStdString() + " encoder, skipped\n";
+        continue;
+      }
+      QFile::remove(log);
+      exportFrames(format.make, tools.filePath("rate." + format.type), true, 0,
+                   kFrames, rate);
+      const QStringList lines =
+          QString::fromUtf8(readFile(log)).split('\n');
+      const int at = lines.indexOf("-framerate");
+      require(at >= 0 && at + 1 < lines.size(),
+              format.type.toStdString() + ": ffmpeg was not given a frame rate");
+      const double given = lines[at + 1].toDouble();
+      require(std::abs(given - rate) < 1e-12,
+              format.type.toStdString() + ": ffmpeg was given " +
+                  lines[at + 1].toStdString() + " frames per second, not " +
+                  QString::number(rate, 'g', 15).toStdString());
+    }
+  } catch (...) {
+    Preferences::instance()->setValue(ffmpegPath,
+                                      QString::fromUtf8(TIIO_FFMPEG_TEST_DIR));
+    throw;
+  }
+  Preferences::instance()->setValue(ffmpegPath,
+                                    QString::fromUtf8(TIIO_FFMPEG_TEST_DIR));
+}
+
 void testFailedProbeCanRetry(const QTemporaryDir &directory) {
   const QString source = directory.filePath("retry-probe.mp4");
   require(QFile::copy(directory.filePath("pipe.mp4"), source),
@@ -833,6 +924,7 @@ int main(int argc, char *argv[]) {
     const QStringList previousImports = importGenerations();
     testFrameSyncCapabilities();
     testProbeTimeoutConversion();
+    testExactFrameRate();
 
     // APNG is lossless: exact pixels, alpha included, identical exports
     testFormat(

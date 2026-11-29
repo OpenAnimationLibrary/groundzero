@@ -20,15 +20,6 @@ using namespace Stage;
 //    Stage::Player  implementation
 //*****************************************************************************************
 
-double Player::m_onionSkinFrontSize   = 0;
-double Player::m_onionSkinBackSize    = 0;
-double Player::m_firstFrontOnionSkin  = 0;
-double Player::m_firstBackOnionSkin   = 0;
-double Player::m_lastBackVisibleSkin  = 0;
-bool Player::m_isShiftAndTraceEnabled = false;
-
-//-----------------------------------------------------------------------------
-
 Stage::Player::Player()
     : m_placement()
     , m_dpiAff()
@@ -57,16 +48,15 @@ TImageP Stage::Player::image() const {
   int slType     = m_sl->getType();
   ImageLoader::BuildExtData extData(m_sl, m_fid);
 
-  if (slType == PLI_XSHLEVEL && TXshSimpleLevel::m_rasterizePli) {
+  // A thread that renders on its own, as for an icon, does not follow the
+  // setting of the viewer
+  if (slType == PLI_XSHLEVEL && TXshSimpleLevel::m_rasterizePli &&
+      !ImageIsolation::current()) {
     if (!(m_isCurrentColumn && m_isCurrentXsheetLevel)) id = id + "_rasterized";
     if(m_xsh)
       extData.m_cameraDPI = m_xsh->getStageObjectTree()->getCurrentCamera()->getDpi();
   }  // use cameraDpi to rasterize vector
         
-
-  if (TXshSimpleLevel::m_fillFullColorRaster &&
-      (slType == OVL_XSHLEVEL || slType == TZI_XSHLEVEL))
-    id = id + "_filled";
 
   return ImageManager::instance()->getImage(id, ImageManager::none, &extData);
 }

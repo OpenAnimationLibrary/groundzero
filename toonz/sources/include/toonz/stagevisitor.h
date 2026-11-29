@@ -94,6 +94,9 @@ public:
   const ImagePainter::VisualSettings
       &m_vs;  //!< Generic painting visual options
 
+  //! The onion skins of the frame of the last visit made with this visitor
+  OnionSkinExtent m_onionSkin;
+
 public:
   Visitor(const ImagePainter::VisualSettings &vs) : m_vs(vs) {}
   virtual ~Visitor() {}

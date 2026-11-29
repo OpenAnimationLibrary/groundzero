@@ -10,8 +10,12 @@
 
 #include "tfilepath.h"
 #include "tstream.h"
+#include "toonz/sceneresources.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tproject.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QTemporaryDir>
 
 #include <cmath>
@@ -303,6 +307,79 @@ void testPersistence(OpenExrAovFx &fx, const QString &saved,
   expect(pixel(raster, 1, 2).r, 0.9f,
          "Reloaded EXR AOV FX did not render its tiled part");
 }
+
+// A scene names its EXR with an alias of the project or the scene folder, as a
+// package the worker saved does ($scenefolder/resources/shot.####.exr). The
+// scene builder decodes it on the render clone; the effect must read the
+// decoded sequence, and keep the coded path it is saved with.
+void testDecodedScenePath(const QString &root) {
+  auto project = std::make_shared<TProject>();
+  for (const char *folder : {"extras", "scenes"}) {
+    const QString path = root + "/project/" + folder;
+    require(QDir().mkpath(path), "Cannot create a project folder");
+    project->setFolder(folder, TFilePath(path));
+  }
+  ToonzScene scene;
+  scene.setProject(project);
+  scene.setScenePath(project->getScenesPath() + "test.tnz");
+  writeFixture(root + "/project/scenes/shot.0001.exr");
+  writeFixture(root + "/project/extras/shot.0001.exr");
+
+  for (const QString &coded : {QString("$scenefolder/shot.####.exr"),
+                               QString("+extras/shot.####.exr")}) {
+    OpenExrAovFx original;
+    configure(original, coded);
+    bool failed = false;
+    try {
+      renderFloat(original);
+    } catch (const TException &) {
+      failed = true;
+    }
+    require(failed, "An undecoded alias was read as a file name");
+
+    TFxP owner(original.clone());
+    auto *clone = dynamic_cast<OpenExrAovFx *>(owner.getPointer());
+    require(clone != nullptr, "The render clone is not an EXR AOV");
+    resolveSceneFxResources(clone, &scene);
+    // The FX Settings panel lists the parts, layers and channels through the
+    // same interface (W8-30): the original cannot read the alias, so the panel
+    // asks the scene-resolved effect it is given.
+    bool listed = true;
+    try {
+      original.getAovChoices(TFxAovChoiceKind::Part, 0.0);
+    } catch (const std::exception &) {
+      listed = false;
+    } catch (const TException &) {
+      listed = false;
+    }
+    require(!listed, "An undecoded alias was listed as an EXR file");
+    require(clone->getAovChoices(TFxAovChoiceKind::Part, 0.0).size() == 2,
+            "The resolved effect did not list the parts of the decoded EXR");
+    require(!clone->getAovSummary(0.0).empty(),
+            "The resolved effect did not summarize the decoded EXR");
+    expect(pixel(renderFloat(*clone), 1, 2).r, 0.1f,
+           "The render clone did not read the decoded EXR sequence");
+    require(clone->filePath() == TFilePath(coded.toStdWString()) &&
+                original.filePath() == clone->filePath(),
+            "Resolving a render clone changed the path it is saved with");
+    TFxP second(clone->clone());
+    auto *again = dynamic_cast<OpenExrAovFx *>(second.getPointer());
+    require(again != nullptr, "The clone of the render clone changed type");
+    expect(pixel(renderFloat(*again), 1, 2).r, 0.1f,
+           "A clone of the render clone lost the decoded path");
+
+    // A path changed after the decoding is read as written
+    parameter<TStringParam>(*clone, "exrFile")
+        ->setValue((root + "/missing.####.exr").toStdWString());
+    failed = false;
+    try {
+      renderFloat(*clone);
+    } catch (const TException &) {
+      failed = true;
+    }
+    require(failed, "A changed path kept the decoded one");
+  }
+}
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -322,6 +399,7 @@ int main(int argc, char *argv[]) {
     testTiledAndClone(fx);
     testPersistence(fx, directory.filePath("aov.fx"),
                     directory.filePath("shot.####.exr"));
+    testDecodedScenePath(directory.path());
     std::cout << "OpenEXR AOV FX regression tests passed\n";
     return 0;
   } catch (const std::exception &error) {

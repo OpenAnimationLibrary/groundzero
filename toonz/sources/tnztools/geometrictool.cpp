@@ -1754,8 +1754,9 @@ void GeometricTool::addStroke() {
 
       vi->addStroke(stroke);
 
+      // Inside an entered group the stroke is not the drawing's last one
       TUndoManager::manager()->add(new UndoPencil(
-          vi->getStroke(vi->getStrokeCount() - 1), fillInformation, sl, id,
+          stroke, fillInformation, sl, id,
           m_isFrameCreated, m_isLevelCreated, m_param.m_autogroup.getValue(),
           m_param.m_autofill.getValue()));
 
@@ -1773,21 +1774,10 @@ void GeometricTool::addStroke() {
         }
       }
     }
-    if (m_param.m_autogroup.getValue() && stroke->isSelfLoop()) {
-      int index = vi->getStrokeCount() - 1;
-      vi->group(index, 1);
-      if (m_param.m_autofill.getValue()) {
-        // to avoid filling other strokes, I enter into the new stroke group
-        int currentGroup = vi->exitGroup();
-        vi->enterGroup(index);
-        vi->selectFill(stroke->getBBox().enlarge(1, 1), 0, stroke->getStyle(),
-                       false, true, false);
-        if (currentGroup != -1)
-          vi->enterGroup(currentGroup);
-        else
-          vi->exitGroup();
-      }
-    }
+    if (m_param.m_autogroup.getValue() && stroke->isSelfLoop())
+      ToolUtils::autoGroupStrokes(vi.getPointer(),
+                                  vi->getStrokeIndexById(stroke->getId()), 1,
+                                  stroke, m_param.m_autofill.getValue());
   }
   /*-- RasterImage case --*/
   else if (ri) {
@@ -2088,32 +2078,7 @@ TStroke *RectanglePrimitive::makeStroke() const {
 
   TStroke *stroke = 0;
   if (m_param->m_targetType & TTool::Vectors) {
-    std::vector<TThickPoint> points(17);
-
-    points[0] = TThickPoint(selArea.x1, selArea.y1, thick);
-    points[1] = TThickPoint(selArea.x1, selArea.y1, thick) + TPointD(-0.01, 0);
-
-    points[3] = TThickPoint(selArea.x0, selArea.y1, thick) + TPointD(0.01, 0);
-    points[4] = TThickPoint(selArea.x0, selArea.y1, thick);
-    points[5] = TThickPoint(selArea.x0, selArea.y1, thick) + TPointD(0, -0.01);
-
-    points[7] = TThickPoint(selArea.x0, selArea.y0, thick) + TPointD(0, 0.01);
-    points[8] = TThickPoint(selArea.x0, selArea.y0, thick);
-    points[9] = TThickPoint(selArea.x0, selArea.y0, thick) + TPointD(0.01, 0);
-
-    points[11] = TThickPoint(selArea.x1, selArea.y0, thick) + TPointD(-0.01, 0);
-    points[12] = TThickPoint(selArea.x1, selArea.y0, thick);
-    points[13] = TThickPoint(selArea.x1, selArea.y0, thick) + TPointD(0, 0.01);
-
-    points[15] = points[0] + TPointD(0, -0.01);
-    points[16] = points[0];
-
-    points[2]  = 0.5 * (points[1] + points[3]);
-    points[6]  = 0.5 * (points[5] + points[7]);
-    points[10] = 0.5 * (points[9] + points[11]);
-    points[14] = 0.5 * (points[13] + points[15]);
-
-    stroke = new TStroke(points);
+    stroke = makeRectangularStroke(thick, selArea);
   } else if (m_param->m_targetType & TTool::ToonzImage ||
              m_param->m_targetType & TTool::RasterImage) {
     std::vector<TThickPoint> points(9);
@@ -3288,28 +3253,7 @@ TStroke *PolygonPrimitive::makeStroke() const {
 
   TStroke *stroke = 0;
   if (m_param->m_targetType & TTool::Vectors) {
-    std::vector<TThickPoint> points(4 * edgeCount + 1);
-    int i;
-    // Position the corners
-    for (i = 0; i <= (int)points.size(); i += 4) {
-      points[i] = TThickPoint(
-          m_centre + TPointD(cos(angle) * m_radius, sin(angle) * m_radius),
-          thick);
-      angle += angleDiff;
-    }
-    // position the middle points and points to handle linearity
-    for (i = 0; i < (int)points.size() - 1; i += 4) {
-      TPointD vertex           = convert(points[i]);
-      TPointD nextVertex       = convert(points[i + 4]);
-      TPointD speed            = computeSpeed(vertex, nextVertex, 0.01);
-      TPointD speedOutPoint    = vertex + speed;
-      TPointD speedInNextPoint = nextVertex - speed;
-      TPointD middlePoint      = 0.5 * (speedOutPoint + speedInNextPoint);
-      points[i + 1]            = TThickPoint(speedOutPoint, thick);
-      points[i + 2]            = TThickPoint(middlePoint, thick);
-      points[i + 3]            = TThickPoint(speedInNextPoint, thick);
-    }
-    stroke = new TStroke(points);
+    stroke = makePolygonalStroke(thick, m_centre, m_radius, edgeCount);
   } else if (m_param->m_targetType & TTool::ToonzImage ||
              m_param->m_targetType & TTool::RasterImage) {
     std::vector<TThickPoint> points(edgeCount + edgeCount + 1);

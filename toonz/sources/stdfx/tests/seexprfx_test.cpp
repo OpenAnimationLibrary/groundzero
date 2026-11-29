@@ -684,6 +684,130 @@ void checkFailuresAndWorkers() {
     require(first->pixels(y)[x] == second->pixels(y)[x], "parallel workers shared mutable interpreter state");
 }
 
+// The kind of the failure a render of fx throws, or None when it renders.
+TSeExpr::ErrorKind failureKind(TRasterFx &fx, int size, const TRenderSettings &settings,
+                               std::string *channel = nullptr) {
+  try {
+    rendered<TPixelF>(fx, size, size, TPointD(-size / 2, -size / 2), 0, settings);
+  } catch (const TSeExprFailure &failure) {
+    TSeExprFailure::Tag tag;
+    require(TSeExprFailure::parse(QString::fromStdWString(failure.getMessage()).toStdString(), tag),
+            "a failure's message does not carry its tag");
+    require(tag.kind == failure.kind() && tag.channel == failure.channel() &&
+                tag.fxId == failure.fxId(),
+            "a failure's tag differs from its kind, channel and effect");
+    if (channel) *channel = failure.channel();
+    return failure.kind();
+  }
+  return TSeExpr::ErrorKind::None;
+}
+
+// N-SE-1: a frame has a step budget of its own, and a failure names its kind.
+void checkFrameBudget() {
+  SeExprGeneratorFx fx;
+  set(fx, "width", 8); set(fx, "height", 8);
+  document(fx, "[$u,$v,0.25]", "0.5");
+  TRenderSettings unlimited;
+  const auto reference = rendered<TPixelF>(fx, 8, 8, TPointD(-4, -4), 0, unlimited);
+  TRenderSettings generous; generous.m_expressionStepsPerPixel = 1000;
+  const auto budgeted = rendered<TPixelF>(fx, 8, 8, TPointD(-4, -4), 0, generous);
+  for (int y = 0; y < 8; ++y) for (int x = 0; x < 8; ++x)
+    require(budgeted->pixels(y)[x] == reference->pixels(y)[x],
+            "a frame budget changed the pixels of a frame that fits it");
+  // Every pixel evaluates at least the vector and its three components, so one
+  // step a pixel for each of the two programs cannot cover the frame.
+  TRenderSettings starved; starved.m_expressionStepsPerPixel = 1;
+  std::string channel;
+  require(failureKind(fx, 8, starved, &channel) == TSeExpr::ErrorKind::FrameBudget,
+          "an exhausted frame budget did not fail as frame_budget");
+  require(channel == "RGB", "the frame budget failure does not name the channel that ran out");
+  require(failureKind(fx, 8, unlimited) == TSeExpr::ErrorKind::None,
+          "a frame budget outlived its render");
+  document(fx, "[1/0,0,0]");
+  require(failureKind(fx, 8, unlimited) == TSeExpr::ErrorKind::Nonfinite,
+          "a nonfinite result did not fail as nonfinite");
+  document(fx, "[broken,");
+  require(failureKind(fx, 8, unlimited) == TSeExpr::ErrorKind::Compile,
+          "a source that does not compile did not fail as compile");
+  TRasterPT<TPixelF> input(3, 1); input->fill(TPixelF(0, 0, 0, 1));
+  SeExprColorFx color; color.getInputPort("Source")->setFx(new Source(input));
+  set(color, "samplingRadius", 4);
+  document(color, "sample_rgb(100, 0)");
+  require(failureKind(color, 3, unlimited) == TSeExpr::ErrorKind::SampleRadius,
+          "a sample beyond the radius did not fail as sample_radius");
+  auto *native = dynamic_cast<TFxSeExprSource *>(&fx);
+  native->seExprDocumentParam()->setValue(
+      L"{\"version\":2,\"rgb\":\"[0,0,0]\",\"alpha\":\"1\",\"controls\":[]}");
+  require(failureKind(fx, 8, unlimited) == TSeExpr::ErrorKind::UnsupportedDocument,
+          "a document of an unknown version did not fail as unsupported_document");
+  TSeExprFailure::Tag tag;
+  require(TSeExprFailure::parse("SeExpr RGB [budget] (seexprGeneratorFx3): spent", tag) &&
+              tag.fxId == "seexprGeneratorFx3" && tag.message == "spent" &&
+              tag.kind == TSeExpr::ErrorKind::InstructionBudget,
+          "a tag with an effect id did not parse");
+  require(!TSeExprFailure::parse("SeExpr RGB: no tag", tag) &&
+              !TSeExprFailure::parse("SeExpr RGB [nonsense]: x", tag),
+          "an untagged message parsed as a tagged failure");
+}
+
+// D-SE-3 (W7SE-2): the frame's step limit is one per program, not one for the
+// pair. What a step costs is not assumed: each document is rendered under
+// smaller and smaller limits to find the smallest it fits, and the checks
+// relate those. With a cheap colour program and a heavy alpha program, the pair
+// needs what the alpha program needs alone; under a limit shared by the two it
+// would need about the mean of the two, and the alpha program's overspend would
+// go unnoticed.
+void checkFrameBudgetPerProgram() {
+  SeExprGeneratorFx fx;
+  set(fx, "width", 8); set(fx, "height", 8);
+  const auto settingsFor = [](int steps) {
+    TRenderSettings settings; settings.m_expressionStepsPerPixel = steps; return settings;
+  };
+  const auto smallestLimit = [&](const QString &rgb, const QString &alpha) {
+    document(fx, rgb, alpha);
+    int low = 1, high = 1 << 16;
+    require(failureKind(fx, 8, settingsFor(high)) == TSeExpr::ErrorKind::None,
+            "a fixture program does not fit the largest limit");
+    while (low < high) {
+      const int middle = low + (high - low) / 2;
+      if (failureKind(fx, 8, settingsFor(middle)) == TSeExpr::ErrorKind::None) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  };
+  const auto sum = [](int terms) {
+    QString text = "$u*$v";
+    for (int term = 1; term < terms; ++term) text += "+$u*$v";
+    return text;
+  };
+  const QString heavy = sum(40), moderate = sum(6);
+  const QString heavyColor = "[" + heavy + ",0,0]", moderateColor = "[" + moderate + ",0,0]";
+  const int cheap = smallestLimit("[0,0,0]", "1");
+  const int alphaAlone = smallestLimit("[0,0,0]", heavy);
+  const int colorAlone = smallestLimit(heavyColor, "1");
+  require(alphaAlone > 3 * cheap && colorAlone > 3 * cheap,
+          "the heavy fixture programs are not much heavier than the cheap ones");
+
+  // A cheap colour program does not lend its allowance to a heavy alpha program
+  require(smallestLimit("[$u,$v,0.25]", heavy) == alphaAlone,
+          "the heavy alpha program shared a limit with the colour program");
+  std::string channel;
+  require(failureKind(fx, 8, settingsFor(alphaAlone - 1), &channel) == TSeExpr::ErrorKind::FrameBudget &&
+              channel == "alpha",
+          "the alpha program's overspend was not named as its own");
+
+  // Nor a cheap alpha program to a heavy colour program
+  require(smallestLimit(heavyColor, moderate) == colorAlone,
+          "the heavy colour program shared a limit with the alpha program");
+  require(failureKind(fx, 8, settingsFor(colorAlone - 1), &channel) == TSeExpr::ErrorKind::FrameBudget &&
+              channel == "RGB",
+          "the colour program's overspend was not named as its own");
+
+  // Programs that each fit the limit render together, as they did
+  require(smallestLimit(moderateColor, moderate) <= alphaAlone,
+          "two programs that each fit the limit did not render together");
+}
+
 // Control IDs may contain "__": Import Annotations turns `a = curve(...);
 // a__b = 0.5;` into _annot_a and _annot_a__b. Matching parameters by the
 // prefix "seexprControl_c__" read c__x's value as a knot of c, threw
@@ -1198,6 +1322,8 @@ int main(int argc, char **argv) {
     checkDoubleUnderscoreIds(temporary.path());
     checkConcurrentDocumentEdits();
     checkControlLimit();
+    checkFrameBudget();
+    checkFrameBudgetPerProgram();
     std::cout << "seexpr-fx: PASS\n"; return 0;
   } catch (const TException &error) {
     std::cerr << QString::fromStdWString(error.getMessage()).toStdString() << '\n';

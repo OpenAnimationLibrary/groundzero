@@ -555,6 +555,7 @@ void reportCost() {
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
   TThread::init();
+  TRenderer::initialize();
   QTemporaryDir temp;
   int result = 1;
   try {
@@ -576,6 +577,8 @@ int main(int argc, char **argv) {
     {
       TFxP fx = new CelSmootherFx;
       CelCameraBoxTest::checkInfiniteSourceCoversCamera(
+          static_cast<TRasterFx &>(*fx), "Cel Smoother");
+      CelCameraBoxTest::checkInfiniteSourceRendersThroughRenderer(
           static_cast<TRasterFx &>(*fx), "Cel Smoother");
     }
     std::cout << "PASS: smoothing precision, coverage, tiles, animation and persistence\n";

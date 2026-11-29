@@ -1330,11 +1330,14 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
 
     img = builder.getImage();
   } else {
-    // Vector case (loading is immediate)
+    // Vector case (loading is immediate). This runs on a render thread, so
+    // the drawing is a copy when the editor can be changing it.
     if (!img) {
-      img = sl->getFullsampledFrame(
-          fid, ((info.m_bpp == 64) ? ImageManager::is64bitEnabled : 0) |
-                   ImageManager::dontPutInCache);
+      img = sl->getFrameForWorker(
+          fid,
+          ((info.m_bpp == 64) ? ImageManager::is64bitEnabled : 0) |
+              ImageManager::dontPutInCache,
+          1);
     }
   }
 
@@ -1483,20 +1486,6 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
           !rasF) {  // temporarily disabled with float raster
         TRasterP appRas = ras->create(ras->getLx(), ras->getLy());
         TRop::antialias(ras, appRas, 10, levelProp->antialiasSoftness());
-        ras = appRas;
-      }
-
-      if (TXshSimpleLevel::m_fillFullColorRaster) {
-        TRasterP appRas(ras->clone());
-        FullColorAreaFiller filler(appRas);
-        TPaletteP palette = new TPalette();
-        int styleId       = palette->getPage(0)->addStyle(TPixel32::White);
-        FillParameters params;
-        params.m_palette      = palette.getPointer();
-        params.m_styleId      = styleId;
-        params.m_minFillDepth = 0;
-        params.m_maxFillDepth = 15;
-        filler.rectFill(appRas->getBounds(), params, false);
         ras = appRas;
       }
 
@@ -1836,16 +1825,22 @@ bool TLevelColumnFx::doGetBBox(double frame, TRectD &bBox,
   } else {
     TImageP img = m_levelColumn->getRemappedCell(row).getImage(false);
     if (!img) return false;
-    bBox = img->getBBox();
 
-    // Deform Strokes: the strokes keep their thickness where they move
+    // The drawing is read under its lock, as this can run on a render thread
+    // while the editor changes it
     TVectorImageP vi = img;
-    if (vi && hasStrokeDeformers(info.m_data)) {
-      double thickness = 0.0;
-      for (int i = 0; i < (int)vi->getStrokeCount(); ++i)
-        thickness = std::max(thickness, vi->getStroke(i)->getMaxThickness());
-      bBox = strokeDeformedBounds(bBox, thickness, info.m_data, frame);
-    }
+    if (vi) {
+      QMutexLocker lock(vi->getMutex());
+      bBox = vi->getBBox();
+
+      // Deform Strokes: the bounds of the deformed strokes, which are the ones
+      // a drawing stored with those strokes has. Bounds wider than that, made
+      // by adding the thickness to the outline's, let the fringe of the
+      // antialiasing show on a side where the stored drawing's tile ends.
+      if (hasStrokeDeformers(info.m_data))
+        bBox = applyStrokeDeformers(vi, info.m_data, frame)->getBBox();
+    } else
+      bBox = img->getBBox();
   }
 
   // Add the enlargement of the bbox due to Tzp render data
@@ -2220,6 +2215,9 @@ void TZeraryColumnFx::setZeraryFx(TFx *fx) {
   }
 
   m_fx = zfx;
+  // The column passes its tile to the effect unchanged, so it computes in
+  // float exactly when the effect does
+  enableComputeInFloat(m_fx && m_fx->canComputeInFloat());
 }
 
 //-------------------------------------------------------------------
@@ -2232,18 +2230,9 @@ std::string TZeraryColumnFx::getAlias(double frame,
 //-------------------------------------------------------------------
 
 void TZeraryColumnFx::loadData(TIStream &is) {
-  if (m_fx) m_fx->release();
-
-  m_fx        = 0;
   TPersist *p = 0;
   is >> p;
-
-  m_fx = dynamic_cast<TZeraryFx *>(p);
-  if (m_fx) {
-    m_fx->addRef();
-    m_fx->m_columnFx = this;
-    m_fx->setNewIdentifier();
-  }
+  setZeraryFx(dynamic_cast<TZeraryFx *>(p));
 
   TFx::loadData(is);
   setNewIdentifier();  // Same as with TColumnFx

@@ -295,9 +295,10 @@ void undoWithConcurrentRenderer(const TVectorImageP &image,
 }
 
 // The caller's live Apply/Undo oracle stays exact. A native PLI reopen also
-// performs legacy region normalization: the writer stores XY at scale 16384
-// (absolute first point, rounded deltas thereafter), then the reader's
-// findRegions truncates new, non-point strokes to the 1/128 region grid.
+// performs legacy region normalization: the writer moves every control point
+// to its nearest step of the 1/16384 grid and stores the deltas between those
+// points, then the reader's findRegions truncates new, non-point strokes to
+// the 1/128 region grid.
 // Widths use rounded bytes relative to ceil(maximum width). Predict those
 // documented representations without invoking the production reader/region
 // code on the expected image. Opacity/profile/style fields remain untouched.
@@ -327,18 +328,12 @@ TVectorImageP expectedMorphPliDrawing(const TVectorImageP &source) {
     TPointD previousStored;
     for (int i = 0; i < count; ++i) {
       const auto p = stroke->getControlPoint(i);
-      TPointD stored;
-      if (!i) stored = TPointD(std::trunc(p.x * storedScale) / storedScale,
-                               std::trunc(p.y * storedScale) / storedScale);
-      else {
-        const auto prior = stroke->getControlPoint(i - 1);
-        const TPointD delta(std::round((p.x - prior.x) * storedScale) / storedScale,
-                            std::round((p.y - prior.y) * storedScale) / storedScale);
-        // The native reader repairs coincident quadratic handles. This
-        // deliberately nondegenerate fixture must not exercise that policy.
-        require(delta != TPointD(), "morph PLI fixture acquired a degenerate stored handle");
-        stored = previousStored + delta;
-      }
+      const TPointD stored(std::round(p.x * storedScale) / storedScale,
+                           std::round(p.y * storedScale) / storedScale);
+      // The native reader repairs coincident quadratic handles. This
+      // deliberately nondegenerate fixture must not exercise that policy.
+      require(!i || stored != previousStored,
+              "morph PLI fixture acquired a degenerate stored handle");
       previousStored = stored;
       const TThickPoint point(std::trunc(stored.x * regionScale) / regionScale,
                                std::trunc(stored.y * regionScale) / regionScale,
@@ -1289,11 +1284,18 @@ void runVectorMorphNativeChecks() {
           "copied drawing inherited another drawing's saved pairing");
   require(StrokeSelection::getInbetweenZoneHints(level,TFrameId(1),TFrameId(3)).size() == 1,
           "saved native zone did not resolve");
+  // W6I-2: hints that resolve are not counted as lost.
+  require(StrokeSelection::countUnresolvedInbetweenHints(level,TFrameId(1),TFrameId(3)) == 0,
+          "resolving saved hints were counted as unresolved");
   std::unique_ptr<TStroke> removed(new TStroke(*first->getStroke(2)));
-  first->removeStroke(2,false);
+  delete first->removeStroke(2,false);
   require(StrokeSelection::getInbetweenStrokePairs(level,TFrameId(1),TFrameId(3)).empty() &&
               StrokeSelection::getInbetweenZoneHints(level,TFrameId(1),TFrameId(3)).empty(),
           "deleted member left a stale pair or zone active");
+  // W6I-2: the pair and the zone left out above are counted, so the Inbetween
+  // dialog can tell the person instead of inbetweening from another pairing.
+  require(StrokeSelection::countUnresolvedInbetweenHints(level,TFrameId(1),TFrameId(3)) == 2,
+          "hints that no longer resolve were not counted");
   first->addStroke(removed.release());
   require(StrokeSelection::getInbetweenStrokePairs(level,TFrameId(3),TFrameId(1)) ==
               TInbetween::StrokeCorrespondence{{0,2}}, "reverse saved pairing did not follow drawings");
@@ -1491,7 +1493,12 @@ void runVectorMorphNativeChecks() {
       std::cerr << std::endl;
     };
     QObject::connect(&drive, &QTimer::timeout, [&]() {
-      if (stalled) return;
+      // Apply, Cancel and reject() only ask the modal loop to exit, and it
+      // returns after the callback that asked. A tick that expired meanwhile
+      // can still run against a dialog whose previews are cleared and whose
+      // Accepted handler has already edited the level. Once the workflow has
+      // finished or failed, the checks below no longer describe anything.
+      if (stalled || finished || failure) return;
       longestGapMs = std::max(longestGapMs, int(sinceTick.restart()));
       if (status->text() != progressStatus || stage != progressStage) {
         progressStatus = status->text(); progressStage = stage;

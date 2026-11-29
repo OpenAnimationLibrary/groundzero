@@ -81,7 +81,7 @@ public:
   bool setNumbers(int row, int rowCount, const TXshCell cells[],
                   TXshLevel *reservedLevel = nullptr);
 
-  // Time remap (master plan B7, doc/time_remap.md). The curve and its flag
+  // Time remap (doc/time_remap.md). The curve and its flag
   // belong to the column fx. The remap is applied at render and preview time
   // only: getCell() is not affected, the xsheet shows the original timing.
   TDoubleParam *getTimeRemapParam() const;

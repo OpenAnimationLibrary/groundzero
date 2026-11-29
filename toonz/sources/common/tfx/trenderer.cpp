@@ -120,9 +120,8 @@ const char *const c_stripUnsafeFxIds[] = {
     // Restart their random sequence on every tile
     "STD_dissolveFx", "STD_noiseFx", "STD_saltpepperNoiseFx",
     // Place their content using the tile center as the camera center
-    "STD_iwa_TextFx", "STD_iwa_TimeCodeFx", "STD_iwa_PerspectiveDistortFx",
-    "STD_iwa_FloorBumpFx", "STD_iwa_BarrelDistortFx", "STD_iwa_TileFx",
-    "STD_iwa_PNPerspectiveFx",
+    "STD_iwa_PerspectiveDistortFx", "STD_iwa_FloorBumpFx",
+    "STD_iwa_BarrelDistortFx", "STD_iwa_PNPerspectiveFx",
     // FFT sizes, hence rounding, depend on the tile size
     "STD_iwa_BokehFx", "STD_iwa_BokehRefFx", "STD_iwa_BokehAdvancedFx",
     "STD_iwa_GlareFx",
@@ -1897,10 +1896,12 @@ bool TRendererImp::startRendering(
 
     double frame = renderData.m_frame;
 
-    std::string alias = fx->getAlias(frame, renderData.m_info);
+    // The alias is taken with the settings every tile of the frame is computed
+    // with, camera box included: an fx that covers an infinite source with the
+    // camera box (Cel Smoother v2) cannot tell its alias without it
+    std::string alias = fx->getAlias(frame, rs);
     if (renderData.m_fxRoot.m_frameB)
-      alias = alias +
-              renderData.m_fxRoot.m_frameB->getAlias(frame, renderData.m_info);
+      alias = alias + renderData.m_fxRoot.m_frameB->getAlias(frame, rs);
 
     // If the render contains offscreen render, then prepare the
     // QOffscreenSurface

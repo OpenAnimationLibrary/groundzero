@@ -68,6 +68,9 @@
 #include <QMainWindow>
 #include <QToolButton>
 
+// STD includes
+#include <vector>
+
 using namespace DVGui;
 using namespace SelectionUtils;
 
@@ -171,6 +174,85 @@ void replaceMyPaintBrushStyles(TPalette *palette) {
     if (style->getTagId() == 4001)  // TMyPaintBrushStyle
       palette->setStyle(s, style->getMainColor());
   }
+}
+
+//-----------------------------------------------------------------------------
+
+// Runs f on the GUI thread, where the editor changes the levels and the cast
+// reads them, and waits for it. The vectorizing thread waits for the GUI thread,
+// which serves it in the loop that waits for the vectorization to finish.
+template <class F>
+void runOnGuiThread(QObject *guiObject, F f) {
+  if (QThread::currentThread() == guiObject->thread())
+    f();
+  else
+    QMetaObject::invokeMethod(guiObject, f, Qt::BlockingQueuedConnection);
+}
+
+// A frame to vectorize and the transform of its dpi
+struct FrameToVectorize {
+  TImageP m_image;
+  TAffine m_dpiAff;
+};
+
+// Takes the frame on the GUI thread: the image is a copy of the level's, so
+// the vectorizing thread never reads the level's own, and the transform is
+// read there too.
+FrameToVectorize takeFrameOnGuiThread(QObject *guiObject, TXshSimpleLevel *sl,
+                                      const TFrameId &fid) {
+  FrameToVectorize frame;
+  runOnGuiThread(guiObject, [&]() {
+    frame.m_image =
+        sl->getFullsampledFrameCopy(fid, ImageManager::dontPutInCache);
+    if (frame.m_image) frame.m_dpiAff = getDpiAffine(sl, fid, true);
+  });
+  return frame;
+}
+
+// The palette that the vectorizing thread works on, and the colours of its
+// styles that the new level's palette has. The vectorizers add the styles of
+// the colours they find to the palette they are given, and the new level's own
+// palette must not be written by the thread: the level is in the scene's cast
+// from the moment it is created, so the GUI can paint its styles.
+struct WorkPalette {
+  TPaletteP m_palette;
+  std::vector<TPixel32> m_levelColors;
+};
+
+std::vector<TPixel32> styleColors(const TPalette &palette) {
+  std::vector<TPixel32> colors;
+  for (int s = 0; s < palette.getStyleCount(); s++)
+    colors.push_back(palette.getStyle(s)->getMainColor());
+  return colors;
+}
+
+// Takes a copy of the new level's palette on the GUI thread.
+WorkPalette takePaletteOnGuiThread(QObject *guiObject, TXshSimpleLevel *vl) {
+  WorkPalette work;
+  runOnGuiThread(guiObject, [&]() {
+    work.m_palette     = vl->getPalette()->clone();
+    work.m_levelColors = styleColors(*work.m_palette);
+  });
+  return work;
+}
+
+// Stores the vectorized frame in the new level on the GUI thread: the
+// vectorizing thread must not write the level. The styles that the thread
+// added to its palette for this frame are given to the level's palette first,
+// so that the drawing's styles are the level's.
+void storeFrameOnGuiThread(QObject *guiObject, TXshSimpleLevel *vl,
+                           const TFrameId &fid, TVectorImageP vi,
+                           WorkPalette &work) {
+  runOnGuiThread(guiObject, [&]() {
+    TPalette *levelPalette = vl->getPalette();
+    const std::vector<TPixel32> colors = styleColors(*work.m_palette);
+    if (colors != work.m_levelColors) {
+      levelPalette->assign(work.m_palette.getPointer());
+      work.m_levelColors = colors;
+    }
+    vl->setFrame(fid, vi);
+    vi->setPalette(levelPalette);
+  });
 }
 
 }  // namespace
@@ -321,20 +403,24 @@ int Vectorizer::doVectorize() {
   double frameRange[2] = {static_cast<double>(m_fids.front().getNumber()) - 1,
                           static_cast<double>(m_fids.back().getNumber()) - 1};
 
+  // The palette the vectorizers write, a copy of the new level's
+  WorkPalette work = takePaletteOnGuiThread(this, m_vLevel.getPointer());
+
   int count = 0;
 
   std::vector<TFrameId>::const_iterator ft, fEnd = m_fids.end();
   for (ft = m_fids.begin(); ft != fEnd; ++ft) {
-    // Retrieve the image to be vectorized
-    TImageP img;
+    // Retrieve the image to be vectorized, as a copy made on the GUI thread
+    FrameToVectorize frame;
     if (sl->getType() == OVL_XSHLEVEL || sl->getType() == TZP_XSHLEVEL ||
         sl->getType() == TZI_XSHLEVEL)
-      img = sl->getFullsampledFrame(*ft, ImageManager::dontPutInCache);
+      frame = takeFrameOnGuiThread(this, sl, *ft);
 
+    TImageP img = frame.m_image;
     if (!img) continue;
 
     // Build image-toonz coordinate transformation
-    TAffine dpiAff = getDpiAffine(sl, *ft, true);
+    TAffine dpiAff = frame.m_dpiAff;
     double factor  = norm(dpiAff * TPointD(1, 0));
 
     TPointD center;
@@ -362,13 +448,12 @@ int Vectorizer::doVectorize() {
 
     // Perform vectorization
     if (TVectorImageP vi =
-            doVectorize(img, m_vLevel->getPalette(), configuration)) {
+            doVectorize(img, work.m_palette.getPointer(), configuration)) {
       TFrameId fid = *ft;
 
       if (fid.getNumber() < 0) fid = TFrameId(1, ft->getLetter());
 
-      m_vLevel->setFrame(fid, vi);
-      vi->setPalette(m_vLevel->getPalette());
+      storeFrameOnGuiThread(this, m_vLevel.getPointer(), fid, vi, work);
 
       emit frameDone(++count);
     }

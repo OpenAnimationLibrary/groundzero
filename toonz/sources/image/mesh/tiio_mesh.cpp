@@ -40,6 +40,10 @@ void TImageWriterMesh::save(const TImageP &img) {
 
   TOStream ostream(imagePath, true);  // Use compression
 
+  // Vertex positions, rigidities and the DPI reopen unchanged only with every
+  // digit; the default six significant digits move them
+  ostream.setFullPrecision(true);
+
   TMeshImageP mi = img;
 
   // Save Header

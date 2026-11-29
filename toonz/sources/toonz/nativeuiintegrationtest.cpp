@@ -1,5 +1,6 @@
 #include "nativeuiintegrationtest.h"
 #include "batchtaskintegrationtest.h"
+#include "editorcommandsintegrationtest.h"
 #include "workflowlifetimeintegrationtest.h"
 #include "rasterpasteintegrationtest.h"
 #include "custompanelintegrationtest.h"
@@ -8,12 +9,14 @@
 #include "drawingcacheintegrationtest.h"
 #include "artistworkflowbenchmark.h"
 #include "mediacacheintegrationtest.h"
+#include "mcphandoffintegrationtest.h"
 #include "functionworkflowintegrationtest.h"
 #include "animationworkflowintegrationtest.h"
 #include "functiontimingintegrationtest.h"
 #include "castvectorintegrationtest.h"
 #include "combinedfidelityintegrationtest.h"
 #include "vectorworkflowintegrationtest.h"
+#include "vectorizerhandoffintegrationtest.h"
 #include "fillworkflowintegrationtest.h"
 #include "contourworkflowintegrationtest.h"
 #include "opacityrenderintegrationtest.h"
@@ -69,6 +72,7 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshpalettelevel.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonzqt/flipconsole.h"
 #include "toonzqt/menubarcommand.h"
 #include "toonzqt/selection.h"
 #include "toonzqt/styleeditor.h"
@@ -104,6 +108,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QTranslator>
+#include <QVBoxLayout>
 
 #include <exception>
 #include <iostream>
@@ -1044,6 +1049,29 @@ void exerciseWorkflowSwitching(QMainWindow *window) {
     require(destroyed, "tree model replacement removed a destroyed listener");
   }
   checkpoint("workflow tree destruction listeners passed");
+  // A console deleted while active never gets its owner's hideEvent, so it
+  // must leave the static console registries on its own. A stale entry is
+  // dereferenced by the next console that disables one of its buttons.
+  {
+    auto host     = std::make_unique<QWidget>();
+    auto *layout  = new QVBoxLayout(host.get());
+    auto *console = new FlipConsole(layout, {}, false, nullptr,
+                                    "NativeUiRegistryConsole", nullptr);
+    layout->addWidget(console);
+    host->show();
+    console->setActive(true);
+    require(FlipConsole::m_visibleConsoles.contains(console) &&
+                FlipConsole::m_currentConsole == console,
+            "an active console did not register itself");
+    const auto address = reinterpret_cast<quintptr>(console);
+    host.reset();
+    for (const FlipConsole *registered : FlipConsole::m_visibleConsoles)
+      require(reinterpret_cast<quintptr>(registered) != address,
+              "a destroyed console stayed in the visible console list");
+    require(reinterpret_cast<quintptr>(FlipConsole::m_currentConsole) != address,
+            "a destroyed console stayed the current console");
+  }
+  checkpoint("workflow console registry release passed");
   // Exercise real lazy/eager panels, including Function Editor and pooled
   // floating Flipbooks, rather than testing a mock layout switch.
   for (bool lazy : {true, false}) {
@@ -1080,6 +1108,15 @@ void exerciseWorkflowSwitching(QMainWindow *window) {
       for (const auto &retiredWidget : retired)
         require(retiredWidget.isNull(),
                 "workflow retained an outgoing room, panel or menu");
+      {
+        const QWidgetList live = QApplication::allWidgets();
+        for (FlipConsole *registered : FlipConsole::m_visibleConsoles)
+          require(live.contains(registered),
+                  "workflow retained a destroyed console in the console list");
+        require(!FlipConsole::m_currentConsole ||
+                    live.contains(FlipConsole::m_currentConsole),
+                "workflow retained a destroyed current console");
+      }
       check();
       // Reopening a pooled Flipbook after teardown must not reuse a dead
       // widget.
@@ -1650,6 +1687,8 @@ int runNativeUiIntegrationTest(QMainWindow *window) {
                     << error.toStdString() << std::endl;
           return 1;
         }
+      } else if (diagnosticSuite == "mcp-handoff") {
+        runMcpHandoffIntegrationTest();
       } else if (diagnosticSuite == "cast-workflow") {
         runCastWorkflowIntegrationTest(window);
       } else if (diagnosticSuite == "combined-timing") {
@@ -1703,6 +1742,12 @@ int runNativeUiIntegrationTest(QMainWindow *window) {
                 << rasterPasteError.toStdString() << std::endl;
       return 1;
     }
+    QString vectorizerHandoffError;
+    if (!runVectorizerHandoffIntegrationTest(&vectorizerHandoffError)) {
+      std::cerr << "native-ui-integration: FAIL: vectorizer hand-off: "
+                << vectorizerHandoffError.toStdString() << std::endl;
+      return 1;
+    }
     QString drawingCacheError;
     if (!runDrawingCacheIntegrationTest(&drawingCacheError)) {
       std::cerr << "native-ui-integration: FAIL: drawing cache: "
@@ -1710,6 +1755,7 @@ int runNativeUiIntegrationTest(QMainWindow *window) {
       return 1;
     }
     runRenderProgressNativeChecks();
+    runEditorCommandNativeChecks();
     exerciseWorkflowRoomLifetime(window);
     exerciseWorkflowSwitching(window);
     exerciseNativeUi(window);

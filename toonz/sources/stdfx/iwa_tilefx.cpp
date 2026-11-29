@@ -202,11 +202,15 @@ void Iwa_TileFx::doCompute(TTile &tile, double frame,
   if (inputSizeMode == eBoundingBox)
     m_input->getBBox(frame, inputBox, ri);
   else if (inputSizeMode == eCameraBox) {
-    TPointD offset = tile.m_pos + tile.getRaster()->getCenterD();
-
-    inputBox = TRectD(
-        TPointD(ri.m_cameraBox.x0 + offset.x, ri.m_cameraBox.y0 + offset.y),
-        TDimensionD(ri.m_cameraBox.getLx(), ri.m_cameraBox.getLy()));
+    // The camera box is the frame, in render coordinates, the same for every
+    // tile of it. The renderer sets m_cameraBox to the frame's size at its
+    // position divided by the shrink (TRenderer, camBox), so the shrink gives
+    // the position back. The box used to be placed from the center of the
+    // tile that was computed, and moved with the tile.
+    inputBox = TRectD(TPointD(ri.m_cameraBox.x0 * ri.m_shrinkX,
+                              ri.m_cameraBox.y0 * ri.m_shrinkY),
+                      TDimensionD(ri.m_cameraBox.getLx(),
+                                  ri.m_cameraBox.getLy()));
   } else if (inputSizeMode == eImageSize) {
     TRenderSettings riAux(ri);
     // set a tentative flag to obtain full image size. (see

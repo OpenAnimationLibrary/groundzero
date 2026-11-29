@@ -306,14 +306,26 @@ void opacityReviewGuards() {
                 "queued Apply revived owner-cancelled opacity editor");
       } catch (...) { failure = std::current_exception(); if (dialog) dialog->reject(); }
     });
+    // Kept for the failure report: a disabled command, or a selection that is
+    // no longer current, opens no review and the owner callbacks never run.
+    const bool enabled = action->isEnabled();
+    const bool current = app->getCurrentSelection()->getSelection() == selection;
     deadline.start(10000); response.start(0); action->trigger(); deadline.stop();
     if (failure) std::rethrow_exception(failure);
-    require(saw && delivered && !expired && sameDrawing(image,before) &&
-                TVectorImageP(level->getFrame(TFrameId(1),false)) == image &&
-                palette->getStyle(1)->getMainColor() == color && undo->getHistoryCount() == 0 &&
-                app->getCurrentScene()->getDirtyFlag() == dirty &&
-                level->getProperties()->getDirtyFlag() == levelDirty,
-            "owner-cancelled opacity review changed source/palette/history/dirty state");
+    if (!saw || !delivered)
+      throw std::runtime_error(std::string("owner-cancelled opacity review never reached its owner callbacks (command enabled before trigger: ") +
+                               (enabled ? "yes" : "no") + ", stroke selection current: " +
+                               (current ? "yes" : "no") + ")");
+    require(!expired, "owner-cancelled opacity review exceeded its 10-second deadline");
+    require(sameDrawing(image,before) && TVectorImageP(level->getFrame(TFrameId(1),false)) == image,
+            "owner-cancelled opacity review changed the source drawing");
+    require(palette->getStyle(1)->getMainColor() == color,
+            "owner-cancelled opacity review changed the palette");
+    require(undo->getHistoryCount() == 0, "owner-cancelled opacity review recorded undo history");
+    require(app->getCurrentScene()->getDirtyFlag() == dirty,
+            "owner-cancelled opacity review changed the scene dirty state");
+    require(level->getProperties()->getDirtyFlag() == levelDirty,
+            "owner-cancelled opacity review changed the level dirty state");
     owner.reset(); if (previous) QApplication::setActiveWindow(previous);
   }
   auto finish = [&](bool apply) {

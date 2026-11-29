@@ -1,0 +1,19 @@
+file brush_vector.txt$
+  Editor plain: size 2 to 7.5, style version 2, 0 snapshot parameters$
+  Editor texture: size 2 to 7.5, style version 2, 9 snapshot parameters$
+  Editor texture two: size 2 to 7.5, style version 2, 9 snapshot parameters$
+  Remove me: size 3 to 4.5, style version 2, 0 snapshot parameters$
+  Older: size 2 to 7.5, style version 0, 0 snapshot parameters$
+file brush_toonzraster.txt$
+  Editor plain: size 2 to 7.5, style version 3, 0 snapshot parameters$
+  Editor texture: size 2 to 7.5, style version 3, 9 snapshot parameters$
+  Editor texture two: size 2 to 7.5, style version 3, 9 snapshot parameters$
+  Remove me: size 3 to 4.5, style version 3, 0 snapshot parameters$
+  Older: size 2 to 7.5, style version 0, 0 snapshot parameters$
+file brush_raster.txt$
+  Editor plain: size 2 to 7, style version 3, 0 snapshot parameters$
+  Editor texture: size 2 to 7, style version 3, 9 snapshot parameters$
+  Editor texture two: size 2 to 7, style version 3, 9 snapshot parameters$
+  Remove me: size 3 to 4, style version 3, 0 snapshot parameters$
+  Older: size 2 to 7, style version 0, 0 snapshot parameters$
+  Zz cut short: size 2 to 7, style version 0, 0 snapshot parameters$

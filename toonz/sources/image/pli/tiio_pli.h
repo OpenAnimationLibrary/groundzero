@@ -79,6 +79,7 @@ Return info about current pli
 */
   TLevelP loadInfo() override;
   void doReadPalette(bool doReadIt) override;
+  void refuseOlderVersions(bool refuse) override { m_refuseOlder = refuse; }
 
   /*!
 Return an image with Reader information
@@ -96,6 +97,8 @@ private:
   //! Reference to pli palette
   TPixel *m_palette;
   bool m_readPalette;
+  //! loadInfo() throws for a file older than 5.5 instead of an empty level
+  bool m_refuseOlder;
   //!
   TUINT32 m_paletteCount;
 

@@ -242,6 +242,12 @@ Calculator *Parser::parse(std::string text) {
   m_imp->m_hasReference = false;
   m_imp->m_calculator   = new Calculator();
   bool ret              = m_imp->parseExpression(false);
+  if (ret && !m_imp->m_tokenizer.eos()) {
+    // Tokens that no pattern takes follow the expression ("1 2", "1)"):
+    // checkSyntax refuses them too
+    m_imp->m_errorString = "Unexpected token";
+    ret                  = false;
+  }
   if (ret && !m_imp->m_nodeStack.empty()) {
     m_imp->m_calculator->setRootNode(m_imp->m_nodeStack.back());
 

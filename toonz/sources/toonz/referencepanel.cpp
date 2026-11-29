@@ -195,16 +195,28 @@ void ReferenceImageView::setImage(const QImage &image,
     applyFit();
     return;
   }
-  m_rotation = ((state->rotation % 4) + 4) % 4;
-  m_flipH    = state->flipH;
-  m_flipV    = state->flipV;
-  m_opacity  = std::max(0.0, std::min(1.0, state->opacity));
-  if (state->autoFit)
+  adoptViewState(*state);
+}
+
+//-----------------------------------------------------------------------------
+
+void ReferenceImageView::applyViewState(const ReferenceViewState &state) {
+  adoptViewState(state);
+}
+
+//-----------------------------------------------------------------------------
+
+void ReferenceImageView::adoptViewState(const ReferenceViewState &state) {
+  m_rotation = ((state.rotation % 4) + 4) % 4;
+  m_flipH    = state.flipH;
+  m_flipV    = state.flipV;
+  m_opacity  = std::max(0.0, std::min(1.0, state.opacity));
+  if (state.autoFit)
     applyFit();
   else {
     m_autoFit = false;
-    m_zoom    = std::max(minZoom, std::min(maxZoom, state->zoom));
-    m_pan     = state->pan;
+    m_zoom    = std::max(minZoom, std::min(maxZoom, state.zoom));
+    m_pan     = state.pan;
     update();
   }
 }
@@ -594,6 +606,36 @@ bool ReferencePanel::showEntry(int index) {
 
   updateCombos();
   ReferencePanelLastImage = TFilePath(entry.path);
+  saveEntries();
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
+QString ReferencePanel::currentFileName() const {
+  if (m_current < 0 || m_current >= (int)m_entries.size()) return QString();
+  return QFileInfo(m_entries[m_current].path).fileName();
+}
+
+//-----------------------------------------------------------------------------
+
+int ReferencePanel::currentLayerId() const {
+  if (m_current < 0 || m_current >= (int)m_entries.size()) return 0;
+  return m_entries[m_current].layerId;
+}
+
+//-----------------------------------------------------------------------------
+
+bool ReferencePanel::setViewState(const ReferenceViewState &state) {
+  if (!hasImage()) return false;
+  m_updating = true;
+  m_view->applyViewState(state);
+  const ReferenceViewState applied = m_view->getViewState();
+  m_flipHButton->setChecked(applied.flipH);
+  m_flipVButton->setChecked(applied.flipV);
+  m_opacitySlider->setValue(tround(applied.opacity * 100.0));
+  m_updating = false;
+  storeCurrentState();
   saveEntries();
   return true;
 }

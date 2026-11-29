@@ -18,6 +18,7 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,30 @@ void require(bool condition, const std::string &message) {
 
 std::string pixelMessage(const std::string &message, int x, int y) {
   return message + " at (" + std::to_string(x) + ", " + std::to_string(y) + ")";
+}
+
+// The straight channel the PSD writer must store for a premultiplied one:
+// the division rounded to nearest, a channel above its alpha limited to the
+// full value. Written out here, not through the writer's helper.
+int straightChannel(unsigned int channel, unsigned int alpha,
+                    unsigned int full) {
+  const std::uint64_t value =
+      (std::uint64_t(channel) * full + alpha / 2) / alpha;
+  return int(std::min<std::uint64_t>(value, full));
+}
+
+TPixel32 straightOf(const TPixel32 &p) {
+  if (p.m == 0) return p;
+  return TPixel32(straightChannel(p.r, p.m, 255),
+                  straightChannel(p.g, p.m, 255),
+                  straightChannel(p.b, p.m, 255), p.m);
+}
+
+TPixel64 straightOf(const TPixel64 &p) {
+  if (p.m == 0) return p;
+  return TPixel64(straightChannel(p.r, p.m, 65535),
+                  straightChannel(p.g, p.m, 65535),
+                  straightChannel(p.b, p.m, 65535), p.m);
 }
 
 std::vector<unsigned char> readFile(const TFilePath &path) {
@@ -273,21 +298,18 @@ void test8Bit(const TFilePath &dir) {
   require(std::string(reader.getLayerInfo(0)->name) == "psdtest.0001",
           "TPSDReader layer name mismatch");
 
-  // layer id 0 is the merged image, 1 the layer
+  // layer id 0 is the merged image, 1 the layer. The file holds straight
+  // colour; the reader premultiplies it, which gives back the saved pixels.
   for (int layerId = 0; layerId <= 1; ++layerId) {
     TRaster32P loaded = loadLayer(reader, layerId, lx, ly);
     for (int y = 0; y < ly; ++y)
       for (int x = 0; x < lx; ++x) {
-        const TPixel32 straight = straightColor(x, y, 150, 200);
-        TPixel32 expected       = premultiply(straight);
-        if (expected.m != 0) depremult(expected);
         const TPixel32 actual = loaded->pixels(y)[x];
-        require(actual == expected, pixelMessage("8 bit pixel mismatch", x, y));
-        if (straight.m >= 128)
-          require(std::abs(actual.r - straight.r) <= 2 &&
-                      std::abs(actual.g - straight.g) <= 2 &&
-                      std::abs(actual.b - straight.b) <= 2,
-                  pixelMessage("8 bit pixel is not depremultiplied", x, y));
+        require(actual == ras->pixels(y)[x],
+                pixelMessage("8 bit pixel mismatch", x, y));
+        require(actual.r <= actual.m && actual.g <= actual.m &&
+                    actual.b <= actual.m,
+                pixelMessage("8 bit pixel is not premultiplied", x, y));
       }
   }
 }
@@ -320,8 +342,7 @@ void test16Bit(const TFilePath &dir) {
   const std::uint64_t planes = layout.mergedData + 2;
   for (int y = 0; y < ly; ++y)
     for (int x = 0; x < lx; ++x) {
-      TPixel64 expected = premultiply(straightColor64(x, y));
-      if (expected.m != 0) depremult(expected);
+      const TPixel64 expected = straightOf(premultiply(straightColor64(x, y)));
       const unsigned int values[4] = {expected.r, expected.g, expected.b,
                                       expected.m};
       const int psdY               = ly - 1 - y;
@@ -334,15 +355,15 @@ void test16Bit(const TFilePath &dir) {
       }
     }
 
-  // TPSDReader converts 16 bit images to 8 bit with dithering
+  // TPSDReader premultiplies the file's straight colour at 16 bit, which gives
+  // back the saved pixels, and converts it to 8 bit
   TPSDReader reader(path);
   checkHeader(reader, lx, ly, 16);
   for (int layerId = 0; layerId <= 1; ++layerId) {
     TRaster32P loaded = loadLayer(reader, layerId, lx, ly);
     for (int y = 0; y < ly; ++y)
       for (int x = 0; x < lx; ++x) {
-        TPixel64 expected = premultiply(straightColor64(x, y));
-        if (expected.m != 0) depremult(expected);
+        const TPixel64 expected = ras->pixels(y)[x];
         const TPixel32 actual   = loaded->pixels(y)[x];
         const int actuals[4]    = {actual.r, actual.g, actual.b, actual.m};
         const double expects[4] = {expected.r / 257.0, expected.g / 257.0,
@@ -577,9 +598,10 @@ void testNativeGray16(const TFilePath &dir) {
         for (int x = 0; x < 3; ++x) {
           const int source = (1 - y) * 3 + x;
           const TPixel32 pixel = loaded->pixels(y)[x];
-          const double grayValue = grays[source] / 257.0;
           const double alphaValue = (layerId == 0 || layerAlpha)
                                         ? alphas[source] / 257.0 : 255;
+          // the file holds straight grey; the reader returns it premultiplied
+          const double grayValue = grays[source] / 257.0 * alphaValue / 255;
           require(std::fabs(pixel.r - grayValue) <= 1.01 &&
                       std::fabs(pixel.g - grayValue) <= 1.01 &&
                       std::fabs(pixel.b - grayValue) <= 1.01 &&
@@ -590,8 +612,8 @@ void testNativeGray16(const TFilePath &dir) {
     reader.setRegion(TRect(1, 0, 2, 1));
     reader.setShrink(2, 1);
     TRaster32P cropped = loadLayer(reader, 0, 1, 2);
-    require(std::abs(cropped->pixels(0)[0].r - 128) <= 1 &&
-                cropped->pixels(0)[0].m == 0 &&
+    // the sampled grey is 128 under an alpha of 0, which premultiplies to 0
+    require(cropped->pixels(0)[0] == TPixel32(0, 0, 0, 0) &&
                 cropped->pixels(1)[0] == TPixel32(255, 255, 255, 255),
             "Native grayscale crop sampled the wrong pixel");
     // Exercise metadata ownership and reader teardown through public factories.
@@ -661,6 +683,95 @@ void testDamagedFiles(const TFilePath &dir) {
       writeFile(damaged, copy);
       loadDamaged(damaged);
     }
+}
+
+std::uint32_t bigEndian32(const std::vector<unsigned char> &data, size_t at) {
+  require(at + 4 <= data.size(), "A PSD length field is outside the file");
+  return (std::uint32_t(data[at]) << 24) | (std::uint32_t(data[at + 1]) << 16) |
+         (std::uint32_t(data[at + 2]) << 8) | std::uint32_t(data[at + 3]);
+}
+
+// What opening the file says: its message when it is refused, empty when it
+// opens
+std::string openingSays(const TFilePath &path) {
+  try {
+    TPSDReader reader(path);
+  } catch (const TException &error) {
+    return QString::fromStdWString(error.getMessage()).toStdString();
+  }
+  return std::string();
+}
+
+// A file that ends inside the color mode data, the image resources or the layer
+// and mask information is refused when it is opened, and says so. It used to
+// open as a picture with no layers and fail only when imported (W8-38). A file
+// whole to the end of the layer and mask information opens: its layers are
+// there.
+void testCutShortFilesAreRefused(const TFilePath &dir) {
+  TRaster32P ras(40, 5);
+  for (int y = 0; y < 5; ++y)
+    for (int x = 0; x < 40; ++x)
+      ras->pixels(y)[x] = premultiply(straightColor(x, y, 10, 20));
+  const TFilePath path =
+      saveFrame(dir + TFilePath("cutshort..psd"), TFrameId(1), ras);
+  const std::vector<unsigned char> data = readFile(path);
+  const size_t headerEnd                = 26;
+  const size_t colorEnd = headerEnd + 4 + bigEndian32(data, headerEnd);
+  const size_t resourcesEnd = colorEnd + 4 + bigEndian32(data, colorEnd);
+  const size_t layersEnd    = resourcesEnd + 4 + bigEndian32(data, resourcesEnd);
+  require(layersEnd < data.size(), "The written PSD has no merged image data");
+  const TFilePath cut = dir + TFilePath("cutshort_part.psd");
+
+  for (size_t size = headerEnd; size < layersEnd;
+       size += size < resourcesEnd + 8 ? 1 : 5) {
+    writeFile(cut, std::vector<unsigned char>(
+                       data.begin(), data.begin() + (std::ptrdiff_t)size));
+    const std::string says = openingSays(cut);
+    require(says.find("cut short") != std::string::npos,
+            "A PSD cut to " + std::to_string(size) + " bytes of " +
+                std::to_string(data.size()) +
+                " was not refused for being cut short: " + says);
+  }
+
+  writeFile(cut, std::vector<unsigned char>(
+                     data.begin(), data.begin() + (std::ptrdiff_t)layersEnd));
+  require(openingSays(cut).empty(),
+          "A PSD whole to the end of its layer information was refused");
+}
+
+// A layer whose record cannot be read is listed but has nothing to load; the
+// load says so instead of returning no image without a cause (W8-38).
+void testDamagedLayerReportsItsCause(const TFilePath &dir) {
+  TRaster32P ras(40, 5);
+  for (int y = 0; y < 5; ++y)
+    for (int x = 0; x < 40; ++x)
+      ras->pixels(y)[x] = premultiply(straightColor(x, y, 10, 20));
+  const TFilePath path =
+      saveFrame(dir + TFilePath("badlayer..psd"), TFrameId(1), ras);
+  std::vector<unsigned char> data = readFile(path);
+  const size_t colorEnd           = 26 + 4 + bigEndian32(data, 26);
+  const size_t resourcesEnd = colorEnd + 4 + bigEndian32(data, colorEnd);
+  // layer and mask length, layer info length, layer count (2 bytes), the four
+  // bounds (4 bytes each), then the channel count
+  const size_t channelCount = resourcesEnd + 4 + 4 + 2 + 16;
+  require(channelCount + 2 <= data.size(), "The written PSD is too short");
+  data[channelCount]     = 0;
+  data[channelCount + 1] = 65;  // more than the 64 a layer may have
+  const TFilePath damaged = dir + TFilePath("badlayer_channels.psd");
+  writeFile(damaged, data);
+
+  TPSDReader reader(damaged);
+  require(reader.getPSDHeaderInfo().layersCount == 1,
+          "The damaged layer is not listed");
+  std::string cause;
+  try {
+    TRasterImageP image;
+    reader.load(image, 1);
+  } catch (const TException &error) {
+    cause = QString::fromStdWString(error.getMessage()).toStdString();
+  }
+  require(cause.find("Invalid PSD layer") != std::string::npos,
+          "Loading a damaged layer did not say why it failed: " + cause);
 }
 
 void testUnsupportedImage(const TFilePath &dir) {
@@ -853,14 +964,12 @@ void expectedPlanes(const TRasterP &ras, Bytes planes[4]) {
     const int rasY = ly - 1 - y;
     for (int x = 0; x < lx; ++x) {
       if (ras32) {
-        TPixel32 p = ras32->pixels(rasY)[x];
-        if (p.m != 0) depremult(p);
+        const TPixel32 p = straightOf(ras32->pixels(rasY)[x]);
         const unsigned int values[4] = {p.r, p.g, p.b, p.m};
         for (int c = 0; c < 4; ++c)
           planes[c].push_back((unsigned char)values[c]);
       } else {
-        TPixel64 p = ras64->pixels(rasY)[x];
-        if (p.m != 0) depremult(p);
+        const TPixel64 p = straightOf(ras64->pixels(rasY)[x]);
         const unsigned int values[4] = {p.r, p.g, p.b, p.m};
         for (int c = 0; c < 4; ++c) {
           planes[c].push_back((unsigned char)(values[c] >> 8));
@@ -942,7 +1051,8 @@ void testLayered8Bit(const TFilePath &dir) {
   require(found == 2, "TPSDReader layer names mismatch");
 
   // A layer too large to load (the bottom of the first record set beyond the
-  // limit) is not loaded, and the next layer is still read from its own data
+  // limit) is not loaded and says so (W8-38), and the next layer is still read
+  // from its own data
   Bytes big = readFile(path);
   {
     ByteReader in(big);
@@ -961,8 +1071,16 @@ void testLayered8Bit(const TFilePath &dir) {
   require(bigReader.getPSDHeaderInfo().layersCount == 3,
           "TPSDReader layer count mismatch with a layer too large");
   TRasterImageP skipped;
-  bigReader.load(skipped, bigReader.getLayerInfo(0)->layerId);
+  std::string tooLargeCause;
+  try {
+    bigReader.load(skipped, bigReader.getLayerInfo(0)->layerId);
+  } catch (const TException &error) {
+    tooLargeCause = QString::fromStdWString(error.getMessage()).toStdString();
+  }
   require(!skipped, "A layer too large to load was loaded");
+  require(tooLargeCause.find("Invalid PSD layer") != std::string::npos,
+          "A layer too large to load did not say why it was not loaded: " +
+              tooLargeCause);
   // The layer after it loads exactly as it does from the unmodified file
   TRaster32P reference =
       loadLayer(reader, reader.getLayerInfo(1)->layerId, lx, ly);
@@ -1042,6 +1160,49 @@ void testLayered16Bit(const TFilePath &dir) {
   checkPlanes(psd.layers[0].planes, first, "16 bit layer 0");
   checkPlanes(psd.layers[1].planes, second, "16 bit layer 1");
   checkPlanes(psd.merged, merged, "16 bit merged image");
+}
+
+// Every alpha with colours up to it, as a layer and as the merged image: the
+// file holds each channel divided by its alpha and rounded to nearest, which a
+// truncating division gets wrong for most semi-transparent pixels.
+void testEveryAlphaIsRounded(const TFilePath &dir) {
+  const int lx = 256, ly = 258;
+  TRaster32P ras32(lx, ly);
+  TRaster64P ras64(lx, ly);
+  for (int y = 0; y < ly; ++y)
+    for (int x = 0; x < lx; ++x) {
+      if (y == ly - 1) {  // colours above their alpha are stored as full
+        ras32->pixels(y)[x] = TPixel32(255, 255 - x, x, x);
+        ras64->pixels(y)[x] =
+            TPixel64(65535, 65535 - x * 257, x * 257, x * 257);
+        continue;
+      }
+      const int alpha = std::min(y, 255);
+      ras32->pixels(y)[x] =
+          TPixel32(std::min(x, alpha), (x * 37 + 11) % (alpha + 1),
+                   (255 - x) * alpha / 255, alpha);
+      const int alpha16 = y * 65535 / (ly - 2);
+      ras64->pixels(y)[x] =
+          TPixel64(std::min(x * 257, alpha16), (x * 9973 + 11) % (alpha16 + 1),
+                   (65535 - x * 257) * (long long)alpha16 / 65535, alpha16);
+    }
+
+  std::vector<TLayeredPsdLayer> layer32(1), layer64(1);
+  layer32[0].m_name   = L"Every alpha";
+  layer32[0].m_raster = ras32;
+  layer64[0].m_name   = L"Every alpha";
+  layer64[0].m_raster = ras64;
+  const TFilePath path32 = dir + TFilePath("everyalpha8.psd");
+  const TFilePath path64 = dir + TFilePath("everyalpha16.psd");
+  writeLayeredPsd(path32, ras32, layer32, 72.0, 72.0);
+  writeLayeredPsd(path64, ras64, layer64, 72.0, 72.0);
+
+  const ParsedPsd psd32 = parseLayeredPsd(readFile(path32), lx, ly, 8, 1);
+  checkPlanes(psd32.layers[0].planes, ras32, "Every 8 bit alpha, layer");
+  checkPlanes(psd32.merged, ras32, "Every 8 bit alpha, merged image");
+  const ParsedPsd psd64 = parseLayeredPsd(readFile(path64), lx, ly, 16, 1);
+  checkPlanes(psd64.layers[0].planes, ras64, "Every 16 bit alpha, layer");
+  checkPlanes(psd64.merged, ras64, "Every 16 bit alpha, merged image");
 }
 
 void testLayeredErrors(const TFilePath &dir) {
@@ -1200,10 +1361,13 @@ int main(int argc, char *argv[]) {
     testNativeBitmap(dir);
     testNativeGray16(dir);
     testDamagedFiles(dir);
+    testCutShortFilesAreRefused(dir);
+    testDamagedLayerReportsItsCause(dir);
     testUnsupportedImage(dir);
     testLayered8Bit(dir);
     testIndependentFrameReaders(dir);
     testLayered16Bit(dir);
+    testEveryAlphaIsRounded(dir);
     testLayeredErrors(dir);
     testUnwritableDestination(dir);
 #if defined(__unix__) || defined(__APPLE__)

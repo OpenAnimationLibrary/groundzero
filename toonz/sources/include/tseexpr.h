@@ -10,6 +10,7 @@
 #include <functional>
 #include <exception>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,70 @@ DVAPI void reportFailure();
 enum class Type { Scalar, Vector, String };
 enum class Lifetime { Constant, Uniform, Varying };
 enum class Backend { Interpreter, LLVM };
+
+// Why a compile or an evaluation failed. The kind is tagged where the failure
+// is raised, so a host names a cause without reading message text.
+enum class ErrorKind {
+  None,
+  Compile,            // the source does not compile
+  InstructionBudget,  // one evaluation ran past Options::maxInstructions
+  FrameBudget,        // a FrameBudget the host installed ran out
+  Nonfinite,          // the result has a NaN or infinite component
+  SampleRadius,       // a host function was asked beyond its declared extent
+  Cancelled,          // Options::cancelled said stop
+  UnsupportedDocument,  // a host's saved document is of a version it cannot run
+  Other
+};
+
+// The stable name of a kind: none, compile, budget, frame_budget, nonfinite,
+// sample_radius, cancelled, unsupported_document or other.
+DVAPI const char *errorKindName(ErrorKind kind);
+// The kind a name stands for; ErrorKind::None for a name no kind has.
+DVAPI ErrorKind parseErrorKind(const std::string &name);
+
+// What a host function throws, and what the evaluator throws for a budget or
+// a cancel, to say why an evaluation failed. Program::errorKind() reports it.
+class Failure : public std::runtime_error {
+public:
+  Failure(ErrorKind kind, const std::string &message)
+      : std::runtime_error(message), m_kind(kind) {}
+  ErrorKind kind() const noexcept { return m_kind; }
+
+private:
+  ErrorKind m_kind;
+};
+
+// A step budget for one program over a whole frame. While a Scope of it lives
+// on a thread, every evaluation that thread makes counts its steps against it
+// as well as against its own limit (Options::maxInstructions), and fails with
+// ErrorKind::FrameBudget when the frame's steps run out; outside a Scope the
+// budget counts nothing. A host that runs several programs for every pixel
+// makes one budget for each before the pixel loop and opens the Scope of a
+// program around its evaluations, so each program has a limit of its own and
+// one that spends more than its share fails at that limit. Scopes nest and end
+// in reverse order of creation.
+class DVAPI FrameBudget {
+public:
+  FrameBudget(std::size_t instructions, std::function<bool()> cancelled);
+  ~FrameBudget();
+  FrameBudget(const FrameBudget &) = delete;
+  FrameBudget &operator=(const FrameBudget &) = delete;
+
+  class DVAPI Scope {
+  public:
+    explicit Scope(FrameBudget &budget);
+    ~Scope();
+    Scope(const Scope &) = delete;
+    Scope &operator=(const Scope &) = delete;
+
+  private:
+    FrameBudget &m_budget;
+  };
+
+private:
+  class Imp;
+  std::unique_ptr<Imp> m_imp;
+};
 
 struct DVAPI Value {
   Type type = Type::Scalar;
@@ -132,6 +197,8 @@ public:
   Type resultType() const;
   const std::vector<Error> &errors() const;
   std::string errorMessage() const;
+  // Why the last compile or evaluation failed; None while there is no error.
+  ErrorKind errorKind() const;
   std::vector<std::string> usedVariables() const;
   std::vector<std::string> usedFunctions() const;
 

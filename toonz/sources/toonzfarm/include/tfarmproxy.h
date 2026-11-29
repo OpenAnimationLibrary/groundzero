@@ -73,4 +73,23 @@ public:
   TString getMessage() const override;
 };
 
+//------------------------------------------------------------------------------
+
+//! The peer is there but the two do not share the farm secret (see
+//! TFarmAuth), or this process has no secret to prove.
+class TFARMAPI FarmAuthenticationFailed final : public TFarmProxyException {
+public:
+  FarmAuthenticationFailed(const QString &hostname, const QString &addr,
+                           int port, bool secretMissing)
+      : TFarmProxyException(hostname, addr, port, "")
+      , m_secretMissing(secretMissing) {}
+
+  TString getMessage() const override;
+
+  bool isSecretMissing() const { return m_secretMissing; }
+
+private:
+  bool m_secretMissing;
+};
+
 #endif

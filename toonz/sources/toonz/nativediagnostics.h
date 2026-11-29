@@ -38,6 +38,7 @@ private:
   QTimer *m_statusTimer;
   QString m_directory;
   QStringList m_privatePaths;
+  QStringList m_loginNames;
   bool m_initialized = false;
   bool m_enabled = false;
   bool m_handlerInstalled = false;

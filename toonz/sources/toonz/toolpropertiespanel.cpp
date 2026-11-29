@@ -7025,50 +7025,6 @@ void ToolPropertiesPanel::updateWidgetFromProperty(QWidget *widget) {
   }
 }
 
-void ToolPropertiesPanel::onSizeChanged(int value) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onHardnessChanged(int value) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onOpacityChanged(int value) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onLockAlphaChanged(bool checked) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onPencilModeChanged(bool checked) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onDrawOrderChanged(int index) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onCapChanged(int index) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onJoinChanged(int index) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onSmoothChanged(int value) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onAssistantsChanged(bool checked) {
-  // TODO: Implement
-}
-
-void ToolPropertiesPanel::onPressureChanged(bool checked) {
-  // TODO: Implement
-}
-
 //-----------------------------------------------------------------------------
 // Double/Single Slider Creation
 //-----------------------------------------------------------------------------

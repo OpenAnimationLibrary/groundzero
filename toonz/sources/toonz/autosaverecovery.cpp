@@ -661,6 +661,27 @@ bool AutosaveRecovery::retryRecoveryCopy() {
   return saveRecoveryCopy();
 }
 
+const char *AutosaveRecovery::manifestFileName() { return ManifestFileName; }
+
+const char *AutosaveRecovery::sessionMarkerFileName() {
+  return SessionLockFileName;
+}
+
+bool AutosaveRecovery::isRecoveryFolderName(const QString &name) {
+  return isSnapshotFolderName(name);
+}
+
+int AutosaveRecovery::maxAgeDays() { return MaxAgeDays; }
+
+bool AutosaveRecovery::writeRecoveryManifest(
+    const QString &folder, const QString &sceneFile, const QString &sceneName,
+    const QString &originalScene, const QString &projectPath,
+    const QDateTime &savedAt, const QList<QPair<QString, QString>> &copiedLevels,
+    const QStringList &uncopiedLevels) {
+  return writeManifest(folder, sceneFile, sceneName, originalScene, projectPath,
+                       savedAt, copiedLevels, uncopiedLevels);
+}
+
 void AutosaveRecovery::showStatusDialog() {
   QDialog dialog(TApp::instance()->getMainWindow());
   dialog.setObjectName("recoveryStatusDialog");

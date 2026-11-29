@@ -285,6 +285,21 @@ struct Case {
   bool contextMenu = false;
 };
 
+// Swallows and counts the paints a panel receives while armed. A Cast owner
+// that is being destroyed has already lost its members, so it must not paint.
+class PaintProbe final : public QObject {
+public:
+  bool armed = false;
+  int paints = 0;
+
+protected:
+  bool eventFilter(QObject *, QEvent *event) override {
+    if (!armed || event->type() != QEvent::Paint) return false;
+    ++paints;
+    return true;
+  }
+};
+
 // Timer callbacks only enqueue work. The queued delivery can enter another
 // exec() while the repeating timer continues to drive that nested native UI.
 class Driver final : public QObject {
@@ -422,6 +437,8 @@ void runCase(Fixture &fixture, const Case &test) {
   for (int i = 0; i < browser->getItemCount(); ++i)
     if (browser->getItemData(i, DvItemListModel::Name).toString() == "Interruption source") selected = i;
   require(selected >= 0 && viewer, "Cast interruption asset is not visible");
+  PaintProbe paintProbe;
+  viewer->getPanel()->installEventFilter(&paintProbe);
   viewer->getPanel()->getSelection()->selectNone();
   viewer->getPanel()->getSelection()->select(selected);
   if (test.collection) {
@@ -458,8 +475,16 @@ void runCase(Fixture &fixture, const Case &test) {
             "Cast modal or menu lost its native transient relationship");
     QPointer<QWidget> guardedWindow(window);
     if (test.interruption == Interruption::Destroy) {
+      paintProbe.armed = true;
       delete browser.data();
+      paintProbe.armed = false;
       require(browser.isNull(), "Cast interruption did not destroy the owner");
+      // Closing a native sheet inside the owner's destructor runs the platform
+      // event loop and repaints the half-destroyed owner (null Cast items).
+      require(paintProbe.paints == 0,
+              "Cast owner destruction repainted its panel from inside the destructor");
+      require(guardedWindow && guardedWindow->isVisible(),
+              "Cast owner destruction closed its prompt from inside the destructor");
     } else if (test.interruption == Interruption::HideAncestor) {
       host.hide(); require(!browser->isVisible(), "Cast ancestor hide did not hide its browser");
       host.show();

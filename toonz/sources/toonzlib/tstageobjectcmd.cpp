@@ -35,14 +35,19 @@
 
 namespace {
 
+// An effect goes with the deleted columns when it has a connected input and
+// every connected input is one of their effects or goes with them. One with
+// no connected input is unrelated to them.
 bool canRemoveFx(const std::set<TFx *> &leaves, TFx *fx) {
+  bool connected = false;
   for (int i = 0; i < fx->getInputPortCount(); i++) {
     TFx *inputFx = fx->getInputPort(i)->getFx();
     if (!inputFx) continue;
-    if (leaves.count(inputFx) > 0) continue;
-    if (!canRemoveFx(leaves, inputFx)) return false;
+    if (leaves.count(inputFx) == 0 && !canRemoveFx(leaves, inputFx))
+      return false;
+    connected = true;
   }
-  return fx->getInputPortCount() > 0;
+  return connected;
 }
 
 //=========================================================
@@ -402,6 +407,7 @@ class RemovePegbarNodeUndo final : public TUndo {
   TStageObjectId m_objId;
   TXshColumnP m_column;
   TStageObjectParams *m_params;
+  TStageObject::SchematicState m_schematicState;
   QList<TStageObjectId> m_linkedObj;
   TXsheetHandle *m_xshHandle;
 
@@ -411,7 +417,8 @@ public:
     TXsheet *xsh      = xshHandle->getXsheet();
     TStageObject *obj = xsh->getStageObject(id);
     assert(obj);
-    m_params = obj->getParams();
+    m_params         = obj->getParams();
+    m_schematicState = obj->getSchematicState();
     if (id.isColumn()) m_column = xsh->getColumn(id.getIndex());
   }
 
@@ -428,6 +435,7 @@ public:
       xsh->insertColumn(m_objId.getIndex(), m_column.getPointer());
     TStageObject *obj = xsh->getStageObject(m_objId);
     obj->assignParams(m_params);
+    obj->setSchematicState(m_schematicState);
     obj->setParent(m_params->m_parentId);
 
     int i, linkCount = m_linkedObj.size();
@@ -839,6 +847,10 @@ void removeStageObjectNode(const TStageObjectId &id, TXsheetHandle *xshHandle,
 void removeColumns(const QVector<int> &columnIndexes, TXsheetHandle *xshHandle,
                   TObjectHandle *objHandle, TFxHandle *fxHandle,
                   bool doUndo = true) {
+  // With no column to remove there is no column FX whose downstream nodes
+  // go with it: without this, every FX node with no connected input was
+  // removed whenever a pegbar or camera node was deleted.
+  if (columnIndexes.isEmpty()) return;
   TXsheet *xsh = xshHandle->getXsheet();
   int i;
   QMap<TStageObjectId, QList<TFxPort *>> columnFxConnection;
@@ -2070,10 +2082,54 @@ void TStageObjectCmd::setOffsetLayerWeight(const TStageObjectId &id, int index,
 
 //-------------------------------------------------------------------
 
+namespace {
+
+//! True if the curve has a segment that is an expression, a file or a similar
+//! shape: its value between the keys is not stored in them.
+bool hasNonKeyframeSegment(const TDoubleParam *curve) {
+  for (int k = 0; k < curve->getKeyframeCount(); ++k)
+    if (!TDoubleKeyframe::isKeyframeBased(curve->getKeyframe(k).m_type))
+      return true;
+  return false;
+}
+
+//! True if the layer has a curve to add up, and the weight, the curve or the
+//! channel it is added to is an expression, a file or a similar shape. Such a
+//! sum is written only at the keys, where an expression or a file key can't
+//! take a value, so a bake would lose the layer's animation.
+bool hasUnbakeableSegment(const TStageObject *obj, int index) {
+  const TDoubleParam *weight =
+      obj->getOffsetLayer(index).m_weight.getPointer();
+  for (int c = 0; c != TStageObject::T_ChannelCount; ++c) {
+    const TDoubleParam *curve =
+        obj->getOffsetParam(index, (TStageObject::Channel)c);
+    if (!curve || (!curve->hasKeyframes() && curve->getDefaultValue() == 0.0))
+      continue;
+    const TDoubleParam *base = obj->getParam((TStageObject::Channel)c);
+    if (hasNonKeyframeSegment(base) || hasNonKeyframeSegment(curve) ||
+        hasNonKeyframeSegment(weight))
+      return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool TStageObjectCmd::hasUnbakeableOffsetSegment(const TStageObjectId &id,
+                                                 int index,
+                                                 TXsheetHandle *xshHandle) {
+  TStageObject *obj = getOffsetLayerOwner(id, xshHandle);
+  if (!obj || index < 0 || index >= obj->getOffsetLayerCount()) return false;
+  return hasUnbakeableSegment(obj, index);
+}
+
+//-------------------------------------------------------------------
+
 bool TStageObjectCmd::bakeOffsetLayer(const TStageObjectId &id, int index,
                                       TXsheetHandle *xshHandle) {
   TStageObject *obj = getOffsetLayerOwner(id, xshHandle);
   if (!obj || index < 0 || index >= obj->getOffsetLayerCount()) return false;
+  if (hasUnbakeableSegment(obj, index)) return false;
 
   const TStageObject::OffsetLayer &layer = obj->getOffsetLayer(index);
   TDoubleParam *weight                   = layer.m_weight.getPointer();

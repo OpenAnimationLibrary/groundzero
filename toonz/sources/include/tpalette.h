@@ -8,6 +8,7 @@
 // TnzCore includes
 #include "tpersist.h"
 #include "timage.h"
+#include "texception.h"
 #include "tfilepath.h"
 #include "tpixel.h"
 #include "tcolorstyles.h"
@@ -37,6 +38,22 @@
 //    Forward declarations
 
 class TPixelRGBM32;
+
+//=========================================================
+
+//! The version a palette file says is newer than the newest one
+//! TPalette::loadData reads; the message names both.
+class DVAPI TPaletteVersionException final : public TException {
+  int m_major, m_minor;
+
+public:
+  TPaletteVersionException(int major, int minor, int newestMajor,
+                           int newestMinor);
+  ~TPaletteVersionException() {}
+
+  int getMajor() const { return m_major; }
+  int getMinor() const { return m_minor; }
+};
 
 typedef TSmartPointerT<TPalette> TPaletteP;
 

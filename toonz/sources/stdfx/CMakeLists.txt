@@ -1,6 +1,7 @@
 set(HEADERS
     seexprfx.h
     ../include/stdfx/shaderfx.h
+    ../include/stdfx/neuralstyleworker.h
     ../include/stdfx/shaderinterface.h
     ../include/stdfx/shadingcontext.h
     deformerfxcommon.h
@@ -425,7 +426,10 @@ option(BUILD_LUT3D_TESTS "Build the 3D LUT Bake regression executable" ${BUILD_T
 if(BUILD_LUT3D_TESTS)
     add_executable(neuralstyle_test tests/neuralstyle_test.cpp)
     target_link_libraries(neuralstyle_test toonzlib ${TNZLIBS} Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${OpenCV_LIBS})
-    add_executable(neuralstyle_host_test ../neuralstyle/tests/host.cpp ../toonzlib/neuralstyle.cpp)
+    add_executable(neuralstyle_host_test
+        ../neuralstyle/tests/host.cpp
+        ../toonzlib/neuralstyle.cpp
+        ../toonzlib/neuralstyleexecution.cpp)
     target_compile_definitions(neuralstyle_host_test PRIVATE TOONZLIB_EXPORTS)
     target_link_libraries(neuralstyle_host_test Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_executable(referencecolormatch_test tests/referencecolormatch_test.cpp)
@@ -434,6 +438,55 @@ if(BUILD_LUT3D_TESTS)
     add_executable(lut3dbake_test tests/lut3dbake_test.cpp)
     target_link_libraries(lut3dbake_test Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
     add_test(NAME lut3dbake COMMAND lut3dbake_test)
+endif()
+
+if(BUILD_LUT3D_TESTS OR BUILD_UI_PORT_TESTS)
+    add_executable(neuralstyle_validation_test
+        ../neuralstyle/tests/validation.cpp
+        ../toonzlib/neuralstyle.cpp
+        ../toonzlib/neuralstyleexecution.cpp)
+    target_compile_definitions(neuralstyle_validation_test PRIVATE TOONZLIB_EXPORTS)
+    target_link_libraries(neuralstyle_validation_test PRIVATE
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_executable(neuralstyle_execution_test
+        ../neuralstyle/tests/execution.cpp ../toonzlib/neuralstyleexecution.cpp)
+    target_compile_definitions(neuralstyle_execution_test PRIVATE TOONZLIB_EXPORTS)
+    target_link_libraries(neuralstyle_execution_test PRIVATE
+        Qt${QT_VERSION_MAJOR}::Core Threads::Threads)
+    add_executable(neuralstyle_execution_host_test
+        ../neuralstyle/tests/execution_host.cpp
+        ../toonzlib/neuralstyle.cpp ../toonzlib/neuralstyleexecution.cpp)
+    target_compile_definitions(neuralstyle_execution_host_test PRIVATE TOONZLIB_EXPORTS)
+    target_link_libraries(neuralstyle_execution_host_test PRIVATE
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Threads::Threads)
+    if(WIN32)
+        set(neuralstyle_test_path "$<TARGET_FILE_DIR:Qt${QT_VERSION_MAJOR}::Core>;$ENV{PATH}")
+        add_test(NAME neuralstyle_validation COMMAND ${CMAKE_COMMAND} -E env
+            "PATH=${neuralstyle_test_path}" "$<TARGET_FILE:neuralstyle_validation_test>")
+        add_test(NAME neuralstyle_execution COMMAND ${CMAKE_COMMAND} -E env
+            "PATH=${neuralstyle_test_path}" "$<TARGET_FILE:neuralstyle_execution_test>")
+    else()
+        add_test(NAME neuralstyle_validation COMMAND neuralstyle_validation_test)
+        add_test(NAME neuralstyle_execution COMMAND neuralstyle_execution_test)
+    endif()
+    set_tests_properties(neuralstyle_validation neuralstyle_execution PROPERTIES TIMEOUT 30)
+    add_executable(neuralstyle_worker_test tests/neuralstyle_worker_test.cpp)
+    target_include_directories(neuralstyle_worker_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(neuralstyle_worker_test PRIVATE
+        toonzlib ${TNZLIBS} Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui
+        ${OpenCV_LIBS} Threads::Threads)
+    if(APPLE)
+        add_test(NAME neuralstyle_worker COMMAND ${CMAKE_COMMAND} -E env
+            "DYLD_LIBRARY_PATH=$<TARGET_FILE_DIR:OpenToonz>"
+            "$<TARGET_FILE:neuralstyle_worker_test>")
+    elseif(WIN32)
+        set(neuralstyle_worker_path "$<TARGET_FILE_DIR:OpenToonz>;${neuralstyle_test_path}")
+        add_test(NAME neuralstyle_worker COMMAND ${CMAKE_COMMAND} -E env
+            "PATH=${neuralstyle_worker_path}" "$<TARGET_FILE:neuralstyle_worker_test>")
+    else()
+        add_test(NAME neuralstyle_worker COMMAND neuralstyle_worker_test)
+    endif()
+    set_tests_properties(neuralstyle_worker PROPERTIES TIMEOUT 30)
 endif()
 
 # Optional regression target that renders standard FX graphs and compares
@@ -455,6 +508,7 @@ if(BUILD_FXRENDER_TESTS)
     else()
         set_tests_properties(fxrender PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
+    set_tests_properties(fxrender PROPERTIES LABELS regression)
 endif()
 
 # Optional regression target for the pure helpers of the Light Shading FX
@@ -471,6 +525,7 @@ option(BUILD_AUTOPATCH_TESTS "Build the Auto-Patch FX outline helper test" ${BUI
 if(BUILD_AUTOPATCH_TESTS)
     add_executable(autopatchoutline_test tests/autopatchoutline_test.cpp)
     add_test(NAME autopatchoutline COMMAND autopatchoutline_test)
+    set_tests_properties(autopatchoutline PROPERTIES LABELS regression)
 endif()
 
 option(BUILD_LIGHTSHADING_TESTS "Build the Light Shading FX helper test" ${BUILD_TESTS})
@@ -801,12 +856,16 @@ if(BUILD_PARTICLE_CACHE_TESTS)
     add_executable(particlecache_bakeisolation_test tests/particlecache_bakeisolation_test.cpp)
     target_link_libraries(particlecache_bakeisolation_test tnzstdfx Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
     add_test(NAME particlecache_bakeisolation COMMAND particlecache_bakeisolation_test)
+    # A fractional birth rate gives the same frame whether the render resumes from stored state or not
+    add_executable(particlecache_fractionalbirth_test tests/particlecache_fractionalbirth_test.cpp)
+    target_link_libraries(particlecache_fractionalbirth_test tnzstdfx Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
+    add_test(NAME particlecache_fractionalbirth COMMAND particlecache_fractionalbirth_test)
     add_executable(particlecache_resources_test tests/particlecache_resources_test.cpp)
     target_link_libraries(particlecache_resources_test tnzstdfx Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
     add_test(NAME particlecache_resources COMMAND particlecache_resources_test)
     # Generate the portable example project from the production scene/image I/O.
     add_executable(particlecache_demo tests/particlecache_demo.cpp)
     target_link_libraries(particlecache_demo tnzstdfx image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
-    set_tests_properties(particlecache_render particlecache_bake particlecache_bakeisolation particlecache_resources PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=${OT_PARTICLE_TEST_QPA_PLATFORM}" TIMEOUT 300)
-    add_custom_target(particlecache_tests DEPENDS particlecache_test particlecache_formats_test particlecache_render_test particlecache_bake_test particlecache_bakeisolation_test particlecache_resources_test particlecache_demo)
+    set_tests_properties(particlecache_render particlecache_bake particlecache_bakeisolation particlecache_fractionalbirth particlecache_resources PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=${OT_PARTICLE_TEST_QPA_PLATFORM}" TIMEOUT 300)
+    add_custom_target(particlecache_tests DEPENDS particlecache_test particlecache_formats_test particlecache_render_test particlecache_bake_test particlecache_bakeisolation_test particlecache_fractionalbirth_test particlecache_resources_test particlecache_demo)
 endif()

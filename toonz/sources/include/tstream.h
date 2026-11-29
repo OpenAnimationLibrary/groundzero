@@ -7,6 +7,7 @@
 #include <utility>
 #include <map>
 #include <string>
+#include <vector>
 
 // TnzCore includes
 #include "tpixel.h"
@@ -161,8 +162,40 @@ reimplementation of the TPersist::loadData() function.
 \note After skipping the tag content, the stream is positioned immediately
     after the end tag.
 */
-  void skipCurrentTag();  //!< Silently ignores the content of currently opened
-                          //! tag up to its end.
+  void skipCurrentTag();  //!< Ignores the content of currently opened
+                          //! tag up to its end. The tag's path is recorded in
+                          //! skippedTags().
+
+  //! The tag skipped by skipCurrentTag() or captureCurrentTag(), written as
+  //! its path from the root tag ("tnz/xsheet/pegbars/pegbar/x"), once each in
+  //! the order they were met. At most maxSkippedTags paths are recorded;
+  //! skippedTagCount() counts every skip.
+  static constexpr size_t maxSkippedTags = 256;
+  const std::vector<std::string> &skippedTags() const;
+  size_t skippedTagCount() const;
+  //! Records the tag opened last as skipped, for a loader that reads past an
+  //! unknown tag's content itself instead of calling skipCurrentTag().
+  void noteSkippedTag();
+
+  //! A tag read verbatim: its attributes, and the text between its begin and
+  //! end tags exactly as the file holds it.
+  struct VerbatimTag {
+    std::string name;
+    std::map<std::string, std::string> attributes;
+    std::string content;
+    bool selfClosing = false;
+  };
+
+  /*!
+Reads the currently opened tag as skipCurrentTag() skips it and keeps it in
+\b tag, so TOStream::writeVerbatimTag() can write it back unchanged.
+\param limit  The most content bytes to keep.
+\return       \e false when the content is longer than \b limit: nothing is
+              kept, and the tag is skipped and recorded in skippedTags().
+\note After the call, the stream is positioned immediately after the end tag.
+*/
+  bool captureCurrentTag(const std::string &name, VerbatimTag &tag,
+                         size_t limit);
 
   std::string getCurrentTagName();
 
@@ -267,6 +300,14 @@ public:
 
   //! \deprecated Use openChild(string) instead
   TOStream child(std::string tagName);
+
+  /*!
+Writes a tag read by TIStream::captureCurrentTag(): its attributes and its
+content exactly as they were read, inside a begin and an end tag.
+*/
+  void writeVerbatimTag(const std::string &name,
+                        const std::map<std::string, std::string> &attributes,
+                        const std::string &content, bool selfClosing);
 
   void openChild(std::string tagName);
   void openChild(std::string tagName,

@@ -1,0 +1,421 @@
+"""Qualify the install cases' own helpers without an application or a desktop session."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mcp_install_cases as cases
+from mcp_release_package import template_identifier
+
+
+def write(path: Path, content: str = "x") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    return path
+
+
+def fake_archive(root: Path) -> Path:
+    """A small archive laid out like a release: an application folder with a stuff template."""
+    app = root / "fake" / cases.APPLICATION
+    template = cases.resources(app) / "stuff-template"
+    for relative in (cases.UPDATED, cases.EDITED, cases.RETIRED, "library/keep.txt"):
+        write(template / relative, f"original {relative}\n")
+    write(cases.resources(app) / "stuff-template.id", template_identifier(template) + "\n")
+    archive = root / "fake.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        for path in sorted(app.rglob("*")):
+            bundle.write(path, path.relative_to(app.parent).as_posix())
+    return archive
+
+
+class TreeTests(unittest.TestCase):
+    def test_snapshot_difference_sees_added_removed_changed_and_mode(self) -> None:
+        """The before and after comparison catches every way a tree can change."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            write(root / "keep.txt", "same")
+            write(root / "change.txt", "one")
+            write(root / "remove.txt")
+            write(root / "mode.txt")
+            before = cases.snapshot(root)
+            self.assertEqual(cases.tree_digest(before), cases.tree_digest(cases.snapshot(root)))
+            write(root / "change.txt", "two")
+            (root / "remove.txt").unlink()
+            write(root / "dir" / "added.txt")
+            os.chmod(root / "mode.txt", 0o600)
+            changes = cases.difference(before, cases.snapshot(root))
+            self.assertEqual(changes["added"], ["dir", "dir/added.txt"])
+            self.assertEqual(changes["removed"], ["remove.txt"])
+            self.assertEqual(changes["changed"], ["change.txt", "mode.txt"])
+
+    def test_files_outside_the_documented_locations_are_named(self) -> None:
+        """Only the per-user locations may hold files; anything else is reported."""
+        with tempfile.TemporaryDirectory() as name:
+            home = Path(name)
+            inside = cases.USER_LOCATIONS[0]
+            write(home / inside / "stuff" / "a.txt")
+            write(home / "tmp" / "ignored.txt")
+            self.assertEqual(cases.outside_user_locations(home), [])
+            write(home / "Desktop" / "stray.txt")
+            write(home / (inside + "-lookalike") / "b.txt")
+            self.assertEqual(
+                cases.outside_user_locations(home),
+                sorted(["Desktop/stray.txt", inside + "-lookalike/b.txt"]),
+            )
+
+
+class QtSettingsTests(unittest.TestCase):
+    EDITOR = "Library/Preferences/com.opentoonz.OpenToonz.plist"
+    WORKER = "Library/Preferences/com.groundzeroautomation.GroundzeroAutomationWorker.plist"
+
+    def test_the_plists_of_the_editor_and_the_worker_are_found_by_the_names_qt_gives_them(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            home = Path(name)
+            organisation = "Library/Preferences/com.opentoonz.plist"
+            for relative in (self.EDITOR, self.WORKER, organisation):
+                write(home / relative)
+            write(home / "Library/Preferences/com.apple.finder.plist")
+            write(home / "Library/Preferences/opentoonz.txt")
+            self.assertEqual(cases.qt_plists(home), {self.EDITOR, self.WORKER, organisation})
+
+    def test_settings_the_uninstall_steps_do_not_name_fail_the_case(self) -> None:
+        with mock.patch.object(cases, "MAC", True):
+            cases.require_documented_settings({self.EDITOR})
+            with self.assertRaisesRegex(cases.CaseFailure, "worker wrote Qt settings"):
+                cases.require_documented_settings({self.EDITOR, self.WORKER})
+            elsewhere = "Library/Application Support/com.opentoonz.OpenToonz.plist"
+            with self.assertRaisesRegex(cases.CaseFailure, "no step names.*Application Support"):
+                cases.require_documented_settings({elsewhere})
+
+    def test_the_documented_removal_deletes_the_editors_plist_and_nothing_else(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            home = Path(name)
+            write(home / self.EDITOR)
+            other = write(home / "Library/Preferences/com.apple.finder.plist")
+            with mock.patch.object(cases, "MAC", True):
+                written = cases.qt_settings(home)
+                self.assertEqual(written, {self.EDITOR})
+                cases.remove_qt_settings(home, written)
+                self.assertEqual(cases.qt_settings(home), set())
+            self.assertTrue(other.is_file())
+
+    @unittest.skipIf(sys.platform == "win32", "the registry exists on Windows")
+    def test_the_registry_is_read_only_on_windows(self) -> None:
+        with self.assertRaisesRegex(OSError, "only on Windows"):
+            cases.qt_registry_keys()
+        with self.assertRaisesRegex(OSError, "only on Windows"):
+            cases.delete_registry_key("Software\\OpenToonz")
+
+
+class NextReleaseTests(unittest.TestCase):
+    def test_next_release_changes_only_the_template_and_its_id(self) -> None:
+        """N+1 differs from N by one edit, one addition, one removal and a new template id."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            archive = fake_archive(root)
+            following = cases.stamp_next_release(archive, root / "scratch")
+            app = cases.unpack(following, root / "installed")
+            template = cases.resources(app) / "stuff-template"
+            self.assertIn("# next version", (template / cases.UPDATED).read_text(encoding="utf-8"))
+            self.assertTrue((template / cases.ADDED).is_file())
+            self.assertFalse((template / cases.RETIRED).exists())
+            self.assertEqual(
+                (template / "library/keep.txt").read_text(encoding="utf-8"),
+                "original library/keep.txt\n",
+            )
+            self.assertEqual(cases.installed_template_id(app), template_identifier(template))
+            original = cases.unpack(archive, root / "original")
+            self.assertNotEqual(
+                cases.installed_template_id(app), cases.installed_template_id(original)
+            )
+
+
+def finished(code: int, output: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess([], code, output, "")
+
+
+class DoctorTests(unittest.TestCase):
+    def test_a_passing_doctor_needs_exit_zero_a_render_and_its_own_application(self) -> None:
+        """Each of the three conditions is required on its own."""
+        good = "Render ok\nApplication: x (the application that carries this adapter)"
+        cases.require_doctor_passes(finished(0, good))
+        for result in (
+            finished(1, good),
+            finished(0, "carries this adapter"),
+            finished(0, "Render ok"),
+        ):
+            with self.assertRaises(cases.CaseFailure):
+                cases.require_doctor_passes(result)
+
+    def test_a_refusal_must_name_the_code_and_both_sides(self) -> None:
+        """INCOMPATIBLE_WORKER, a failing exit, and each version or digest asked for."""
+        text = "INCOMPATIBLE_WORKER: adapter 0.0 digest aaaa, application 1.8 digest bbbb"
+        cases.require_refused(finished(1, text), "0.0", "1.8", "aaaa", "bbbb")
+        for result, needles in (
+            (finished(0, text), ("0.0",)),
+            (finished(1, "some other failure 0.0"), ("0.0",)),
+            (finished(1, text), ("cccc",)),
+        ):
+            with self.assertRaises(cases.CaseFailure):
+                cases.require_refused(result, *needles)
+
+    def test_stamped_release_changes_only_the_named_fields(self) -> None:
+        """Stamping rewrites the given keys and returns the record it replaced."""
+        with tempfile.TemporaryDirectory() as name:
+            app = Path(name) / cases.APPLICATION
+            record = {"schema": 1, "version": "1.8", "build_digest": "ab" * 32}
+            path = write(cases.adapter(app) / "release.json", json.dumps(record))
+            self.assertEqual(cases.stamped(app, version="0.0"), record)
+            after = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(after, {**record, "version": "0.0"})
+
+
+class RegistryTests(unittest.TestCase):
+    def test_cases_are_named_once_and_cover_the_documented_scenarios(self) -> None:
+        """The scenarios of the lane's list each have a case, and no name repeats."""
+        names = [name for name, _ in cases.CASES]
+        self.assertEqual(len(names), len(set(names)))
+        for wanted in (
+            "location_spaces",
+            "location_unicode",
+            "location_read_only",
+            "update_then_downgrade",
+            "version_mismatch_refused",
+            "uninstall_leaves_user_folder",
+            "bridge_disabled",
+            "qt_virtual_keyboard_absent",
+            "bundled_ffmpeg",
+        ):
+            self.assertIn(wanted, names)
+        self.assertEqual(cases.UNICODE_FOLDER, "Ünïcødé 動画")
+
+    def test_stuff_readiness_follows_the_template_id(self) -> None:
+        """The editor counts as seeded only once the record names this template."""
+        with tempfile.TemporaryDirectory() as name:
+            state = Path(name) / "state.json"
+            self.assertFalse(cases.stuff_is_ready(state, "v1"))
+            state.write_text(json.dumps({"template_id": "v1"}), encoding="utf-8")
+            self.assertTrue(cases.stuff_is_ready(state, "v1"))
+            self.assertFalse(cases.stuff_is_ready(state, "v2"))
+            state.write_text("{ not json", encoding="utf-8")
+            self.assertFalse(cases.stuff_is_ready(state, "v1"))
+
+
+class BundledFfmpegTests(unittest.TestCase):
+    def test_a_person_s_path_replaces_the_machine_s_and_none_leaves_it(self) -> None:
+        home = Path("/home/person")
+        self.assertEqual(cases.environment(home, "/usr/bin:/bin")["PATH"], "/usr/bin:/bin")
+        with mock.patch.dict(os.environ, {"PATH": "/opt/homebrew/bin:/usr/bin"}):
+            self.assertEqual(cases.environment(home)["PATH"], "/opt/homebrew/bin:/usr/bin")
+
+    def test_the_bare_path_names_no_package_manager_folder(self) -> None:
+        for folder in cases.BARE_PATH.split(os.pathsep):
+            self.assertFalse(folder.startswith(("/opt/homebrew", "/usr/local")), folder)
+
+    def test_a_windows_person_s_path_names_only_the_system_folders(self) -> None:
+        with (
+            mock.patch.object(cases.sys, "platform", "win32"),
+            mock.patch.dict(os.environ, {"SystemRoot": r"D:\Win"}),
+        ):
+            path = cases.bare_path()
+        self.assertEqual(path, os.pathsep.join([r"D:\Win\System32", r"D:\Win"]))
+
+    def test_the_case_runs_on_windows_too_and_stops_when_an_ffmpeg_is_on_the_path(self) -> None:
+        """The Windows archive carries ffmpeg now, so the case is no longer skipped there."""
+        context = cases.Context(Path("unused.zip"), Path("unused"), 1)
+        with (
+            mock.patch.object(cases, "MAC", False),
+            mock.patch.object(cases.shutil, "which", return_value="C:/tools/ffmpeg.exe"),
+            self.assertRaisesRegex(cases.CaseFailure, "an ffmpeg is on"),
+        ):
+            cases.case_bundled_ffmpeg(context)
+
+    def windows_programs(self, root: Path) -> Path:
+        """An unpacked Windows application whose ffmpeg folder holds two programs that run."""
+        app = root / "GroundZero"
+        for name in ("ffmpeg", "ffprobe"):
+            script = f"#!/bin/sh\necho '{name} version 9.0.2'\n"
+            write(app / "ffmpeg" / f"{name}.exe", script).chmod(0o777)
+        write(app / "ffmpeg" / "LICENSE", "GNU GENERAL PUBLIC LICENSE\n")
+        return app
+
+    def windows(self) -> contextlib.ExitStack:
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(cases, "MAC", False))
+        stack.enter_context(mock.patch.object(cases, "PROGRAM_SUFFIX", ".exe"))
+        stack.enter_context(mock.patch.object(cases.sys, "platform", "win32"))
+        return stack
+
+    def test_the_windows_programs_are_run_and_their_licence_must_be_beside_them(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            app = self.windows_programs(root)
+            with self.windows():
+                versions = cases.require_bundled_programs(app, root)
+            self.assertEqual(
+                versions, {"ffmpeg": "ffmpeg version 9.0.2", "ffprobe": "ffprobe version 9.0.2"}
+            )
+            (app / "ffmpeg" / "LICENSE").unlink()
+            with self.windows(), self.assertRaisesRegex(cases.CaseFailure, "LICENSE is missing"):
+                cases.require_bundled_programs(app, root)
+
+    def test_a_windows_program_that_is_missing_fails_the_case_by_name(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            app = self.windows_programs(root)
+            (app / "ffmpeg" / "ffprobe.exe").unlink()
+            with self.windows(), self.assertRaisesRegex(cases.CaseFailure, "ffprobe.exe is not"):
+                cases.require_bundled_programs(app, root)
+
+    def test_a_movie_that_is_not_an_mp4_or_has_no_file_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            with self.assertRaisesRegex(cases.CaseFailure, "not an MP4"):
+                cases.require_movie_reads_back(root, root, root, {"container": "gif"})
+            artifact = {"container": "mp4", "workspace_relative_path": "renders/j/movie.mp4"}
+            with self.assertRaisesRegex(cases.CaseFailure, "no movie file"):
+                cases.require_movie_reads_back(root, root, root, artifact)
+
+    def test_a_program_that_is_a_link_or_writable_by_others_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            app = root / cases.APPLICATION
+            folder = cases.resources(app) / "ffmpeg"
+            write(folder / "real")
+            (folder / "ffmpeg").symlink_to(folder / "real")
+            with self.assertRaisesRegex(cases.CaseFailure, "not a plain file"):
+                cases.require_bundled_programs(app, root)
+            (folder / "ffmpeg").unlink()
+            program = write(folder / "ffmpeg")
+            program.chmod(0o777)
+            with self.assertRaisesRegex(cases.CaseFailure, "ffmpeg has mode 777"):
+                cases.require_bundled_programs(app, root)
+
+
+class VirtualKeyboardTests(unittest.TestCase):
+    def application(self, root: Path, *, bill: str = "{}", heading: str = "zlib 1") -> Path:
+        """An unpacked application with a bill and a NOTICES file of one entry."""
+        app = root / cases.APPLICATION
+        write(app / "Qt5Gui.dll", "binary")
+        write(cases.resources(app) / "sbom.json", bill)
+        notices = f"intro\n{'=' * 78}\n{heading}\nLicense: Zlib\nSource: u\n{'=' * 78}\n"
+        write(cases.resources(app) / "NOTICES", notices)
+        return app
+
+    def test_an_application_without_it_passes_and_reports_what_it_looked_at(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            found = cases.require_no_virtual_keyboard(self.application(Path(name)))
+        self.assertEqual(found["notices_entries"], 1)
+        self.assertGreaterEqual(found["paths_checked"], 3)
+
+    def test_a_framework_a_plugin_or_a_dll_of_it_fails_the_case_naming_the_path(self) -> None:
+        held = (
+            "Contents/Frameworks/QtVirtualKeyboard.framework/QtVirtualKeyboard",
+            "Contents/PlugIns/virtualkeyboard/libqtvirtualkeyboard_pinyin.dylib",
+            "Qt5VirtualKeyboard.dll",
+        )
+        for relative in held:
+            with tempfile.TemporaryDirectory() as name:
+                app = self.application(Path(name))
+                write(app / relative)
+                with self.assertRaisesRegex(cases.CaseFailure, "holds what the release leaves out"):
+                    cases.require_no_virtual_keyboard(app)
+
+    def test_a_bill_or_a_notices_entry_that_names_it_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.application(
+                Path(name), bill='{"components": [{"name": "QtVirtualKeyboard"}]}'
+            )
+            with self.assertRaisesRegex(cases.CaseFailure, "sbom.json names"):
+                cases.require_no_virtual_keyboard(app)
+        with tempfile.TemporaryDirectory() as name:
+            app = self.application(Path(name), heading="qt@5 (Qt Virtual Keyboard) 5.15.19")
+            with self.assertRaisesRegex(cases.CaseFailure, "NOTICES has an entry"):
+                cases.require_no_virtual_keyboard(app)
+
+
+class BillOfMaterialsTests(unittest.TestCase):
+    def application(self, root: Path, *, listed: bool = True, notices: bool = True) -> Path:
+        """An unpacked application with one DLL, a bill that lists it, and NOTICES."""
+        app = root / cases.APPLICATION
+        write(app / "a.dll", "binary")
+        subject = {
+            "name": "GroundZero",
+            "version": "1.8",
+            "licenses": [{"license": {"id": "BSD-3-Clause"}}],
+        }
+        if listed:
+            subject["evidence"] = {"occurrences": [{"location": "a.dll"}]}
+        bill = {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.5",
+            "metadata": {"component": subject},
+            "components": [
+                {"name": "zlib", "version": "1", "licenses": [{"license": {"id": "Zlib"}}]}
+            ],
+        }
+        write(cases.resources(app) / "sbom.json", json.dumps(bill))
+        if notices:
+            write(cases.resources(app) / "NOTICES", "licences")
+        return app
+
+    def test_a_complete_bill_passes_and_reports_how_many_components_it_names(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.application(Path(name))
+            self.assertEqual(cases.require_bill_of_materials(app, "1.8"), {"sbom_components": 2})
+
+    def test_each_way_a_bill_can_be_wrong_fails_the_case(self) -> None:
+        wrong = {
+            "a missing NOTICES": (lambda root: self.application(root, notices=False), "1.8"),
+            "a binary no component names": (
+                lambda root: self.application(root, listed=False),
+                "1.8",
+            ),
+            "another version": (self.application, "1.9"),
+        }
+        for label, (make, version) in wrong.items():
+            with tempfile.TemporaryDirectory() as name:
+                app = make(Path(name))
+                with self.assertRaises(cases.CaseFailure, msg=label):
+                    cases.require_bill_of_materials(app, version)
+
+    def test_a_component_with_no_licence_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            app = self.application(Path(name))
+            path = cases.resources(app) / "sbom.json"
+            bill = json.loads(path.read_text(encoding="utf-8"))
+            bill["components"][0]["licenses"] = []
+            path.write_text(json.dumps(bill), encoding="utf-8")
+            with self.assertRaisesRegex(cases.CaseFailure, "no licence.*zlib"):
+                cases.require_bill_of_materials(app, "1.8")
+
+    def test_a_failed_case_is_shown_as_an_annotation_only_on_github(self) -> None:
+        shown = io.StringIO()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), redirect_stdout(shown):
+            cases.annotate("bridge_disabled", "100% wrong\nsecond line")
+        self.assertEqual(
+            shown.getvalue(),
+            "::error title=Install case bridge_disabled::100%25 wrong%0Asecond line\n",
+        )
+        quiet = io.StringIO()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), redirect_stdout(quiet):
+            cases.annotate("bridge_disabled", "wrong")
+        self.assertEqual(quiet.getvalue(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

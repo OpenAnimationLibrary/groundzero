@@ -9,8 +9,6 @@
 
 #include "tfx.h"
 
-#include <algorithm>
-
 //================================================================================================
 
 TStrokeDeformerRenderData::TStrokeDeformerRenderData(
@@ -85,23 +83,4 @@ TVectorImageP applyStrokeDeformers(
             dynamic_cast<const TStrokeDeformerRenderData *>(it->getPointer()))
       deformVectorImage(*deformed, d->deformer(), frame);
   return deformed;
-}
-
-//------------------------------------------------------------------------------
-
-TRectD strokeDeformedBounds(const TRectD &bbox, double maxThickness,
-                            const std::vector<TRasterFxRenderDataP> &data,
-                            double frame) {
-  TRectD bounds(bbox);
-  bool deformed = false;
-  for (auto it = data.rbegin(); it != data.rend(); ++it)
-    if (const TStrokeDeformerRenderData *d =
-            dynamic_cast<const TStrokeDeformerRenderData *>(it->getPointer())) {
-      bounds   = d->deformer().deformedBounds(bounds, frame);
-      deformed = true;
-    }
-
-  if (!deformed || bounds.isEmpty() || bounds == TConsts::infiniteRectD)
-    return bounds;
-  return bounds.enlarge(std::max(0.0, maxThickness));
 }

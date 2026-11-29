@@ -172,7 +172,7 @@ signals:
 
 //-----------------------------------------------------------------------------
 
-class FunctionKeyframesData final : public DvMimeData {
+class DVAPI FunctionKeyframesData final : public DvMimeData {
 public:
   FunctionKeyframesData();
   ~FunctionKeyframesData();

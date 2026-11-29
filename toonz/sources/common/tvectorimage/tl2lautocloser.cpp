@@ -286,7 +286,9 @@ public:
     StrokesIntersection *si =
         new StrokesIntersection(strokea, strokeb, intersection);
     m_intersections[std::make_pair(strokea, strokeb)] = si;
-    m_intersections[std::make_pair(strokeb, strokea)] = si->swapped();
+    // A stroke with itself has one entry: a swapped copy would replace it
+    if (strokea != strokeb)
+      m_intersections[std::make_pair(strokeb, strokea)] = si->swapped();
     return si;
   }
 

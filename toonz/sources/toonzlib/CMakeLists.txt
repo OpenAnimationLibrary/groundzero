@@ -48,6 +48,7 @@ set(HEADERS
     ../include/toonz/lut3d.h
     ../include/toonz/colormatch.h
     ../include/toonz/neuralstyle.h
+    ../include/toonz/neuralstyleexecution.h
     ../include/toonz/particlecache.h
     skeletonlut.h
     tcenterlinevectP.h
@@ -106,6 +107,7 @@ set(HEADERS
     ../include/toonz/imagestyles.h
     ../include/toonz/levelproperties.h
     ../include/toonz/levelset.h
+    ../include/toonz/castcompatibility.h
     ../include/toonz/levelupdater.h
     ../include/toonz/logger.h
     ../include/toonz/motionpreset.h
@@ -128,8 +130,10 @@ set(HEADERS
     ../include/toonz/sceneresources.h
     ../include/toonz/skeleton.h
     ../include/toonz/stage.h
+    ../include/toonz/stageunits.h
     ../include/toonz/stage2.h
     ../include/toonz/stageobjectutil.h
+    ../include/toonz/sheetframeshift.h
     ../include/toonz/stageplayer.h
     ../include/toonz/stagevisitor.h
     ../include/toonz/studiopalette.h
@@ -234,10 +238,12 @@ set(SOURCES
     imagestyles.cpp
     levelproperties.cpp
     levelset.cpp
+    castcompatibility.cpp
     levelupdater.cpp
     lut3d.cpp
     colormatch.cpp
     neuralstyle.cpp
+    neuralstyleexecution.cpp
     neuralstyleprofile.cpp
     logger.cpp
     motionpreset.cpp
@@ -278,6 +284,7 @@ set(SOURCES
     stage.cpp
     stage2.cpp
     stageobjectutil.cpp
+    sheetframeshift.cpp
     stageplayer.cpp
     stagevisitor.cpp
     strokegenerator.cpp
@@ -491,6 +498,25 @@ if(BUILD_DEFORMER_TESTS)
     add_executable(deformer_test tests/deformer_test.cpp)
     target_link_libraries(deformer_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME deformer COMMAND deformer_test)
+    set_tests_properties(deformer PROPERTIES LABELS regression)
+endif()
+
+# Optional regression target for the bilinear inverse of the distorters (tdistort.h).
+option(BUILD_TDISTORT_TESTS "Build the bilinear distorter regression test" ${BUILD_TESTS})
+if(BUILD_TDISTORT_TESTS)
+    add_executable(tdistort_test tests/tdistort_test.cpp)
+    target_link_libraries(tdistort_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME tdistort COMMAND tdistort_test)
+    set_tests_properties(tdistort PROPERTIES LABELS regression)
+endif()
+
+# The access a program start has (thirdparty.h); it needs no Preferences, so it
+# runs with the editor's domain tests too.
+if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
+    add_executable(thirdparty_access_test tests/thirdparty_access_test.cpp)
+    target_link_libraries(thirdparty_access_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
+    add_test(NAME thirdparty_access COMMAND thirdparty_access_test)
+    set_tests_properties(thirdparty_access PROPERTIES LABELS regression)
 endif()
 
 # Optional regression target for the Photoshop brush (ABR) reader.
@@ -686,6 +712,7 @@ if(BUILD_STREAM_TESTS)
     add_executable(compressed_stream_test tests/compressed_stream_test.cpp)
     target_link_libraries(compressed_stream_test PRIVATE tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME compressed_stream COMMAND compressed_stream_test)
+    set_tests_properties(compressed_stream PROPERTIES LABELS regression)
 endif()
 
 # Optional regression target for the scene checker (scenechecker.h): each
@@ -698,18 +725,82 @@ if(BUILD_SCENECHECKER_TESTS)
     add_test(NAME scenechecker COMMAND scenechecker_test)
 endif()
 
+# Optional regression target for the drawing or mesh image a worker thread reads
+# (TXshSimpleLevel::getFrameForWorker): a copy that later edits do not reach.
+option(BUILD_FRAMEFORWORKER_TESTS "Build the frame-for-worker regression test" ${BUILD_TESTS})
+if(BUILD_FRAMEFORWORKER_TESTS)
+    add_executable(frameforworker_test tests/frameforworker_test.cpp)
+    target_link_libraries(frameforworker_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME frameforworker COMMAND frameforworker_test)
+    set_tests_properties(frameforworker PROPERTIES LABELS regression TIMEOUT 120)
+endif()
+
 if(BUILD_RELIABILITY_TESTS)
     add_executable(childstack_lifetime_test tests/childstack_lifetime_test.cpp)
     target_link_libraries(childstack_lifetime_test PRIVATE
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME childstack_lifetime COMMAND childstack_lifetime_test)
-    set_tests_properties(childstack_lifetime PROPERTIES TIMEOUT 60)
+    set_tests_properties(childstack_lifetime PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Insert Frame and Remove Frame move every track that follows the rows
+    add_executable(sheetframeshift_test tests/sheetframeshift_test.cpp)
+    target_link_libraries(sheetframeshift_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME sheetframeshift COMMAND sheetframeshift_test)
+    set_tests_properties(sheetframeshift PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Tracker objects with a gap in their ids are numbered by position
+    add_executable(trackerobjects_test tests/trackerobjects_test.cpp)
+    target_link_libraries(trackerobjects_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME trackerobjects COMMAND trackerobjects_test)
+    set_tests_properties(trackerobjects PROPERTIES TIMEOUT 60 LABELS regression)
 
     add_executable(centerline_colors_test tests/centerline_colors_test.cpp)
     target_link_libraries(centerline_colors_test PRIVATE
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME centerline_colors COMMAND centerline_colors_test)
-    set_tests_properties(centerline_colors PROPERTIES TIMEOUT 60)
+    set_tests_properties(centerline_colors PROPERTIES TIMEOUT 60 LABELS regression)
+
+    add_executable(vectorizer_cancel_test tests/vectorizer_cancel_test.cpp)
+    target_link_libraries(vectorizer_cancel_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME vectorizer_cancel COMMAND vectorizer_cancel_test)
+    set_tests_properties(vectorizer_cancel PROPERTIES TIMEOUT 60)
+
+    add_executable(outline_palette_reuse_test tests/outline_palette_reuse_test.cpp)
+    target_link_libraries(outline_palette_reuse_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME outline_palette_reuse COMMAND outline_palette_reuse_test)
+    set_tests_properties(outline_palette_reuse PROPERTIES TIMEOUT 60)
+
+    add_executable(cleanup_tone_table_test tests/cleanup_tone_table_test.cpp)
+    target_link_libraries(cleanup_tone_table_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME cleanup_tone_table COMMAND cleanup_tone_table_test)
+    set_tests_properties(cleanup_tone_table PROPERTIES TIMEOUT 60)
+
+    # The full colour fill and the rectangle fill write premultiplied pixels
+    add_executable(fullcolorfill_test tests/fullcolorfill_test.cpp)
+    target_link_libraries(fullcolorfill_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME fullcolorfill COMMAND fullcolorfill_test)
+    set_tests_properties(fullcolorfill PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # The flood fill of a Toonz raster level follows a run that ends at column 0
+    add_executable(toonzrasterfill_test tests/toonzrasterfill_test.cpp)
+    target_link_libraries(toonzrasterfill_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME toonzrasterfill COMMAND toonzrasterfill_test)
+    set_tests_properties(toonzrasterfill PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Lock Alpha of the Toonz raster brush recolours ink along the whole
+    # stroke and leaves pixels without ink whole
+    add_executable(rasterstrokelockalpha_test tests/rasterstrokelockalpha_test.cpp)
+    target_link_libraries(rasterstrokelockalpha_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME rasterstrokelockalpha COMMAND rasterstrokelockalpha_test)
+    set_tests_properties(rasterstrokelockalpha PROPERTIES TIMEOUT 60 LABELS regression)
 
     add_executable(save_transaction_test tests/save_transaction_test.cpp)
     target_link_libraries(save_transaction_test PRIVATE
@@ -725,27 +816,98 @@ if(BUILD_RELIABILITY_TESTS)
             VERBATIM)
     endif()
     add_test(NAME save_transaction COMMAND save_transaction_test)
-    set_tests_properties(save_transaction PROPERTIES TIMEOUT 120)
+    set_tests_properties(save_transaction PROPERTIES TIMEOUT 120 LABELS regression)
 
     add_executable(movierenderqueue_test tests/movierenderqueue_test.cpp)
     add_test(NAME movierenderqueue COMMAND movierenderqueue_test)
+    set_tests_properties(movierenderqueue PROPERTIES LABELS regression)
 
     add_executable(levelupdater_abort_test tests/levelupdater_abort_test.cpp)
     target_link_libraries(levelupdater_abort_test PRIVATE
         toonzlib tnzbase tnzcore image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME levelupdater_abort COMMAND levelupdater_abort_test)
-    set_tests_properties(levelupdater_abort PROPERTIES TIMEOUT 120)
+    set_tests_properties(levelupdater_abort PROPERTIES TIMEOUT 120 LABELS regression)
+
+    # A sound mix is made at a fractional frame rate, not a truncated one
+    add_executable(soundrate_test tests/soundrate_test.cpp)
+    target_link_libraries(soundrate_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME soundrate COMMAND soundrate_test)
+    set_tests_properties(soundrate PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # Ruler guides and aspect ratios are saved at full precision, not six
+    # digits, so they reopen unchanged
+    add_executable(sceneprecision_test tests/sceneprecision_test.cpp)
+    target_link_libraries(sceneprecision_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME sceneprecision COMMAND sceneprecision_test)
+    set_tests_properties(sceneprecision PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A scene whose middle camera was deleted reopens with the cameras it had,
+    # not with a camera made for the missing id
+    add_executable(cameraids_test tests/cameraids_test.cpp)
+    target_link_libraries(cameraids_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME cameraids COMMAND cameraids_test)
+    set_tests_properties(cameraids PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # The native expression language and the curves that hold its text
+    add_executable(nativeexpression_test tests/nativeexpression_test.cpp)
+    target_link_libraries(nativeexpression_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    if(NOT WIN32)
+        target_link_libraries(nativeexpression_test PRIVATE Threads::Threads)
+    endif()
+    add_test(NAME nativeexpression COMMAND nativeexpression_test)
+    set_tests_properties(nativeexpression PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # The rig state of a stage object (pins, IK root status, offset layers and
+    # published channels) is saved, loaded and baked without losing or
+    # changing what it holds
+    add_executable(stageobjectrig_test tests/stageobjectrig_test.cpp)
+    target_link_libraries(stageobjectrig_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME stageobjectrig COMMAND stageobjectrig_test)
+    set_tests_properties(stageobjectrig PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A mesh level and a Plastic skeleton are saved with every digit of their
+    # positions, so they reopen unchanged
+    add_executable(meshprecision_test tests/meshprecision_test.cpp)
+    target_link_libraries(meshprecision_test PRIVATE
+        toonzlib tnzbase tnzcore tnzext image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME meshprecision COMMAND meshprecision_test)
+    set_tests_properties(meshprecision PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A mesh level with the image DPI policy reopens with the DPI it stated, and
+    # one an older scene left without takes the DPI of its meshes
+    add_executable(meshleveldpi_test tests/meshleveldpi_test.cpp)
+    target_link_libraries(meshleveldpi_test PRIVATE
+        toonzlib image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME meshleveldpi COMMAND meshleveldpi_test)
+    set_tests_properties(meshleveldpi PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 
-# Optional benchmark of scene save and load (master plan E6, see
-# doc/scene_io_profile.md). It prints timings and fails on a failed phase or
-# a round-trip mismatch.
+# Renders movies with sound through MovieRenderer and compares the audio that
+# ffmpeg decodes from them with the scene's mix of the rendered frames
+if(BUILD_FFMPEG_TESTS)
+    find_program(FFMPEG_TEST_EXECUTABLE ffmpeg)
+    if(FFMPEG_TEST_EXECUTABLE)
+        add_executable(movieaudio_test tests/movieaudio_test.cpp)
+        target_link_libraries(movieaudio_test PRIVATE
+            toonzlib tnzbase tnzcore image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+        add_test(NAME movieaudio COMMAND movieaudio_test "${FFMPEG_TEST_EXECUTABLE}")
+        set_tests_properties(movieaudio PROPERTIES TIMEOUT 300 LABELS regression)
+    endif()
+endif()
+
+# Optional benchmark of scene save and load (see doc/scene_io_profile.md).
+# It prints timings and fails on a failed phase or a round-trip mismatch.
 option(BUILD_SCENEBENCH_TESTS "Build the scene save and load benchmark" ${BUILD_TESTS})
 if(BUILD_SCENEBENCH_TESTS)
     add_executable(scenebench_test tests/scenebench_test.cpp)
     target_link_libraries(scenebench_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME scenebench COMMAND scenebench_test --repeat 3)
-    set_tests_properties(scenebench PROPERTIES TIMEOUT 900)
+    set_tests_properties(scenebench PROPERTIES TIMEOUT 900 LABELS regression)
 endif()
 
 if(BUILD_SCRIPT_TESTS)
@@ -788,6 +950,10 @@ if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
     add_executable(castworkflow_test tests/castworkflow_test.cpp)
     target_link_libraries(castworkflow_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME castworkflow COMMAND castworkflow_test)
+    set_tests_properties(castworkflow PROPERTIES LABELS regression)
+    add_executable(cast_compatibility_test tests/cast_compatibility_test.cpp)
+    target_link_libraries(cast_compatibility_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME cast_compatibility COMMAND cast_compatibility_test)
 endif()
 
 if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)

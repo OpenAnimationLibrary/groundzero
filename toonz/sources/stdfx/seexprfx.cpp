@@ -50,6 +50,18 @@ double finite(double value, const char *message) {
   demand(std::isfinite(value), message);
   return value;
 }
+// The exception a failed channel program throws, tagged with why it failed.
+TSeExprFailure failure(const char *channel, const TSeExpr::Program &program,
+                       const std::string &fxId) {
+  return TSeExprFailure(program.errorKind(), channel, program.errorMessage(), fxId);
+}
+// The instruction steps one channel program may spend on a frame of
+// width x height pixels: the allowance of each pixel for that program.
+std::size_t frameSteps(int perPixel, int width, int height) {
+  constexpr double ceiling = double(std::numeric_limits<std::size_t>::max() / 2);
+  const double steps = double(perPixel) * double(width) * double(height);
+  return steps >= ceiling ? std::size_t(ceiling) : std::size_t(steps);
+}
 double unit(double value) { return std::max(0.0, std::min(1.0, value)); }
 double workingColor(double value, bool linear, double gamma) {
   // Match the native floating-raster convention for negative scene values.
@@ -218,9 +230,10 @@ struct InputSampler {
                        blendPixels(tap(ix, iy + 1), tap(ix + 1, iy + 1), x - ix), y - iy);
   }
   TPixelD sample(double dx, double dy) const {
-    demand(std::isfinite(dx) && std::isfinite(dy) &&
-               std::abs(dx) <= radius && std::abs(dy) <= radius,
-           "sample offset exceeds the declared sampling radius");
+    if (!(std::isfinite(dx) && std::isfinite(dy) && std::abs(dx) <= radius &&
+          std::abs(dy) <= radius))
+      throw TSeExpr::Failure(TSeExpr::ErrorKind::SampleRadius,
+                             "SeExpr: sample offset exceeds the declared sampling radius");
     return straight(readAt(affine * (current + TPointD(dx, dy))));
   }
 };
@@ -1122,7 +1135,16 @@ protected:
   void render(const TRasterPT<Pixel> &output, const TPointD &position, double frame,
               const TRenderSettings &settings, InputSampler &sampler, const TTile &mask) {
     std::unique_lock<std::recursive_mutex> state(m_stateMutex);
-    const auto document = SeExprFx::parseDocument(m_documentText);
+    const std::string fxId = QString::fromStdWString(this->getFxId()).toStdString();
+    // A document this build cannot run (an unknown version, engine or policy)
+    // fails the frame as unsupported_document, not as a program error.
+    const SeExprFx::Document document = [&]() {
+      try { return SeExprFx::parseDocument(m_documentText); }
+      catch (const TException &error) {
+        throw TSeExprFailure(TSeExpr::ErrorKind::UnsupportedDocument, "document",
+                             QString::fromStdWString(error.getMessage()).toStdString(), fxId);
+      }
+    }();
     auto variables = variablesFor(document, frame, settings.m_linearColorSpace, settings.m_colorSpaceGamma);
     const auto attributes = TSeExprAttributes::snapshot(settings);
     TSeExprAttributes::appendVariables(variables, attributes,
@@ -1160,10 +1182,10 @@ protected:
       options.cancelled = [owned = entry.get()]() { return canceled(owned->cancelFlag); };
       options.backend = document.backend == "llvm" ? TSeExpr::Backend::LLVM : TSeExpr::Backend::Interpreter;
       if (!entry->rgb.compile(document.rgb.toStdString(), variables, functions, options))
-        throw TException("SeExpr RGB: " + entry->rgb.errorMessage());
+        throw failure("RGB", entry->rgb, fxId);
       options.resultType = TSeExpr::Type::Scalar;
       if (!entry->alpha.compile(document.alpha.toStdString(), variables, functions, options))
-        throw TException("SeExpr alpha: " + entry->alpha.errorMessage());
+        throw failure("alpha", entry->alpha, fxId);
       cache.push_front({key, std::move(entry)});
       if (cache.size() > 8) cache.pop_back();
     } else cache.splice(cache.begin(), cache, found);
@@ -1176,18 +1198,35 @@ protected:
     } release{prepared};
     auto &rgb = prepared.rgb; auto &alpha = prepared.alpha;
     for (const auto &variable : variables) {
-      if (!rgb.setVariable(variable.name, variable.value)) throw TException("SeExpr RGB: " + rgb.errorMessage());
-      if (!alpha.setVariable(variable.name, variable.value)) throw TException("SeExpr alpha: " + alpha.errorMessage());
+      if (!rgb.setVariable(variable.name, variable.value)) throw failure("RGB", rgb, fxId);
+      if (!alpha.setVariable(variable.name, variable.value)) throw failure("alpha", alpha, fxId);
     }
     const TRectD canvas = localCanvas(frame, settings);
     const TAffine inverse = settings.m_affine.inv();
     const double mix = unit(finite(m_mix->getValue(frame), "mix must be finite"));
     auto set = [&](const char *name, double value) {
-      if (!rgb.setScalar(name, value)) throw TException("SeExpr RGB: " + rgb.errorMessage());
-      if (!alpha.setScalar(name, value)) throw TException("SeExpr alpha: " + alpha.errorMessage());
+      if (!rgb.setScalar(name, value)) throw failure("RGB", rgb, fxId);
+      if (!alpha.setScalar(name, value)) throw failure("alpha", alpha, fxId);
     };
     set("width", canvas.getLx()); set("height", canvas.getLy());
     RasterLock outputLock(output), sourceLock(sampler.image), maskLock(mask.getRaster());
+    // N-SE-1, D-SE-3: every evaluation below counts against the frame's step
+    // budget of its own channel program, which fails the same way on every
+    // machine and scales with the output.
+    std::unique_ptr<TSeExpr::FrameBudget> rgbBudget, alphaBudget;
+    if (settings.m_expressionStepsPerPixel > 0) {
+      const std::size_t steps =
+          frameSteps(settings.m_expressionStepsPerPixel, output->getLx(), output->getLy());
+      const auto cancel = [flag = settings.m_isCanceled]() { return canceled(flag); };
+      rgbBudget.reset(new TSeExpr::FrameBudget(steps, cancel));
+      alphaBudget.reset(new TSeExpr::FrameBudget(steps, cancel));
+    }
+    const auto evaluate = [](TSeExpr::FrameBudget *budget, TSeExpr::Program &program,
+                             TSeExpr::Value &value) {
+      if (!budget) return program.evaluate(value);
+      const TSeExpr::FrameBudget::Scope counting(*budget);
+      return program.evaluate(value);
+    };
     for (int y = 0; y < output->getLy(); ++y) {
       if (canceled(settings.m_isCanceled)) { output->clear(); return; }
       Pixel *row = output->pixels(y);
@@ -1202,11 +1241,11 @@ protected:
         set("x", point.x); set("y", point.y);
         set("u", (point.x - canvas.x0) / canvas.getLx()); set("v", (point.y - canvas.y0) / canvas.getLy());
         set("r", source.r); set("g", source.g); set("b", source.b); set("a", source.m);
-        if (!rgb.setVector("src", source.r, source.g, source.b)) throw TException("SeExpr RGB: " + rgb.errorMessage());
-        if (!alpha.setVector("src", source.r, source.g, source.b)) throw TException("SeExpr alpha: " + alpha.errorMessage());
+        if (!rgb.setVector("src", source.r, source.g, source.b)) throw failure("RGB", rgb, fxId);
+        if (!alpha.setVector("src", source.r, source.g, source.b)) throw failure("alpha", alpha, fxId);
         TSeExpr::Value colorValue, alphaValue;
-        if (!rgb.evaluate(colorValue)) throw TException("SeExpr RGB: " + rgb.errorMessage());
-        if (!alpha.evaluate(alphaValue)) throw TException("SeExpr alpha: " + alpha.errorMessage());
+        if (!evaluate(rgbBudget.get(), rgb, colorValue)) throw failure("RGB", rgb, fxId);
+        if (!evaluate(alphaBudget.get(), alpha, alphaValue)) throw failure("alpha", alpha, fxId);
         const double a = unit(alphaValue.number[0]);
         const TPixelD processed(colorValue.number[0] * a, colorValue.number[1] * a, colorValue.number[2] * a, a);
         double weight = mix;
@@ -1530,8 +1569,12 @@ public:
   void doCompute(TTile &tile, double frame, const TRenderSettings &settings) override {
     tile.getRaster()->clear();
     if (canceled(settings.m_isCanceled)) return;
+    // A document this build cannot run fails the frame as unsupported_document,
+    // as it does in render().
     const std::string schema = schemaError();
-    demand(schema.empty(), schema.c_str());
+    if (!schema.empty())
+      throw TSeExprFailure(TSeExpr::ErrorKind::UnsupportedDocument, "document", schema,
+                           QString::fromStdWString(this->getFxId()).toStdString());
     demand(std::isfinite(settings.m_affine.det()) && std::abs(settings.m_affine.det()) > 1e-12,
            "cannot evaluate a singular coordinate transform");
     demand(!settings.m_linearColorSpace ||

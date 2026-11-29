@@ -1,0 +1,172 @@
+{
+  "about": "Strings that both redactors treat alike: the adapter's (tools/mcp/src/redact.ts) and the editor's diagnostic writer (toonz/sources/toonz/nativediagnosticswriter.cpp, redactSecrets). Each case names the rule it exercises, the text that must be gone from the output (absent) and the text that must remain (present). The two redactors differ in how they spell a quoted value after redaction, so only these are compared. Every text in unchanged comes out as it went in. Both test suites read this file: redact.test.ts and nativediagnosticswriter_test.cpp.",
+  "schema": 1,
+  "rules": [
+    "authorization",
+    "bearer",
+    "digest_label",
+    "email",
+    "flag_value",
+    "hex_run",
+    "home_posix",
+    "home_windows",
+    "key_shape",
+    "named_value",
+    "opaque_run",
+    "private_key",
+    "url_credentials"
+  ],
+  "cases": [
+    {
+      "rule": "named_value",
+      "name": "a token named in an environment assignment",
+      "input": "GROUNDZERO_TOKEN=abc123def456",
+      "absent": ["abc123def456"],
+      "present": ["GROUNDZERO_TOKEN=[secret]"]
+    },
+    {
+      "rule": "named_value",
+      "name": "a farm secret after a colon",
+      "input": "farm secret: gzq-farm-secret-sentinel-4f9c2e71",
+      "absent": ["gzq-farm-secret-sentinel-4f9c2e71"],
+      "present": ["farm secret: [secret]"]
+    },
+    {
+      "rule": "named_value",
+      "name": "a key in a JSON object, the neighbouring field kept",
+      "input": "{\"api_key\":\"abc123XYZ\",\"name\":\"film\"}",
+      "absent": ["abc123XYZ"],
+      "present": ["\"name\":\"film\"", "[secret]"]
+    },
+    {
+      "rule": "flag_value",
+      "name": "the value after a flag named like a password",
+      "input": "--password hunter22 --folder x",
+      "absent": ["hunter22"],
+      "present": ["--password [secret] --folder x"]
+    },
+    {
+      "rule": "authorization",
+      "name": "an Authorization header with a bearer value",
+      "input": "Authorization: Bearer abcdefghijklmnop",
+      "absent": ["abcdefghijklmnop"],
+      "present": ["Authorization: [secret]"]
+    },
+    {
+      "rule": "bearer",
+      "name": "a bearer value in a sentence",
+      "input": "sent bearer abcdefghijklmnop to the host",
+      "absent": ["abcdefghijklmnop"],
+      "present": ["bearer [secret]", "to the host"]
+    },
+    {
+      "rule": "url_credentials",
+      "name": "credentials inside a URL",
+      "input": "see https://ann:hunter2@example.org/x",
+      "absent": ["hunter2", "ann:"],
+      "present": ["https://[secret]@example.org/x"]
+    },
+    {
+      "rule": "private_key",
+      "name": "a private key block",
+      "input": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY-----",
+      "absent": ["MIIEvQIBADANBg"],
+      "present": ["[secret]"]
+    },
+    {
+      "rule": "key_shape",
+      "name": "an API key of the sk- shape",
+      "input": "key sk-ant-api03-GZQsentinelKEY0123456789abcd",
+      "absent": ["GZQsentinelKEY"],
+      "present": ["[secret]"]
+    },
+    {
+      "rule": "key_shape",
+      "name": "a GitHub token, an AWS key id and a Slack token",
+      "input": "ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5 AKIAIOSFODNN7EXAMPLE xoxb-1234567890-abcdefghij",
+      "absent": ["a1B2c3D4e5", "AKIAIOSFODNN7EXAMPLE", "1234567890-abcdefghij"],
+      "present": ["[secret]"]
+    },
+    {
+      "rule": "key_shape",
+      "name": "a JSON web token",
+      "input": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N",
+      "absent": ["dozjgNryP4J3jVmNHl0w5N"],
+      "present": ["[secret]"]
+    },
+    {
+      "rule": "email",
+      "name": "an e-mail address",
+      "input": "mail gzq.sentinel@example.org",
+      "absent": ["gzq.sentinel"],
+      "present": ["mail [email]"]
+    },
+    {
+      "rule": "home_posix",
+      "name": "a home folder on macOS or Linux",
+      "input": "opened /Users/gzq-sentinel-home/Music/a.wav",
+      "absent": ["gzq-sentinel-home"],
+      "present": ["[home]/Music/a.wav"]
+    },
+    {
+      "rule": "home_windows",
+      "name": "a home folder on Windows with a space in the name",
+      "input": "opened C:\\Users\\Bob Smith\\Desktop\\a.tnz",
+      "absent": ["Bob Smith"],
+      "present": ["[home]\\Desktop\\a.tnz"]
+    },
+    {
+      "rule": "home_windows",
+      "name": "a home folder on Windows spelled with forward slashes",
+      "input": "opened C:/Users/bob/a.tnz",
+      "absent": ["bob"],
+      "present": ["[home]/a.tnz"]
+    },
+    {
+      "rule": "hex_run",
+      "name": "a hexadecimal run of 64 digits",
+      "input": "live token ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34",
+      "absent": ["ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34"],
+      "present": ["[secret]"]
+    },
+    {
+      "rule": "digest_label",
+      "name": "a digest named in a JSON field",
+      "input": "{\"build_digest\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"state\":\"ready\"}",
+      "absent": [],
+      "present": [
+        "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "\"state\":\"ready\""
+      ]
+    },
+    {
+      "rule": "digest_label",
+      "name": "a sha256 after its label and a colon",
+      "input": "kept file sha256: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "absent": [],
+      "present": ["sha256: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"]
+    },
+    {
+      "rule": "digest_label",
+      "name": "a run after a name that is not a digest stays hidden",
+      "input": "session id: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "absent": ["0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"],
+      "present": ["session id: [secret]"]
+    },
+    {
+      "rule": "opaque_run",
+      "name": "a mixed-case opaque run",
+      "input": "blob aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3",
+      "absent": ["aB3aB3aB3"],
+      "present": ["[secret]"]
+    }
+  ],
+  "unchanged": [
+    "keyframe=3 authority: workspace monkey",
+    "abcdEFGH0123abcdEFGH0123abcdEFG",
+    "this_is_a_long_but_plain_file_name_2",
+    "GroundZero-0.1.0-macOS-arm64.zip",
+    "/Users/Shared/Library and C:\\Users\\Public\\x",
+    "an ordinary line about frame 12 of shot 3"
+  ]
+}
