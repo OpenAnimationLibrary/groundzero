@@ -110,7 +110,9 @@ void update(const Case& test, const Record& record, const Options& options) {
   if (covered)
     removeGolden(own, test.name);
   else
-    saveGolden(own, test.name, record, false);
+    // with its rasters: a record that differs in pixels is of no use without
+    // them
+    saveGolden(own, test.name, record, true);
   std::cout << "brushstroke: " << test.name
             << (covered ? " equals the reference" : " recorded") << std::endl;
 }

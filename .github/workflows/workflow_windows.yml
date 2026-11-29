@@ -932,6 +932,7 @@ jobs:
           }
 
       - name: Test reliability and performance invariants
+        id: reliability
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
@@ -942,12 +943,28 @@ jobs:
           cd toonz\build || exit /b 1
           python ..\..\ci-scripts\run_regression_tests.py --config RelWithDebInfo --label regression
 
+      # A brush stroke case that differs prints a digest of its pixels, not the pixels. The tip
+      # case differs on Windows for a reason not yet known: keep the image Windows paints.
+      - name: Record the brush tip stroke as Windows paints it
+        if: ${{ failure() && steps.reliability.outcome == 'failure' }}
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+        run: |
+          set "PATH=%CD%\toonz\build\Opentoonz;%QT_PATH%\bin;%PATH%"
+          set "QT_PLUGIN_PATH=%QT_PATH%\plugins"
+          set "QT_QPA_PLATFORM_PLUGIN_PATH=%QT_PATH%\plugins\platforms"
+          set "QT_QPA_PLATFORM=offscreen"
+          xcopy /E /I /Q toonz\sources\tnztools\tests\brushstroke\golden "%RUNNER_TEMP%\brushstroke-golden" || exit /b 0
+          toonz\build\RelWithDebInfo\brushstroke_test.exe "%RUNNER_TEMP%\brushstroke-golden" --update --case raster_tip
+          exit /b 0
+
       - name: Upload reliability diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-reliability-results
           path: |
+            ${{ runner.temp }}/brushstroke-golden/windows-x86_64-qt5
             native-process-contracts-output.txt
             native-windows-bundle-contracts-output.txt
             toonz/build/reliability-tests.xml
