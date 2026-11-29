@@ -552,9 +552,9 @@ void replaceKeepingRecovery(Context& context, const Plan& plan,
                 "The studio palette changed or is locked by another program.",
                 {{"scope", "shared_file"}});
   case ReplaceResult::Unsupported:
-    throw Error("io_error",
-                "This platform has no pinned replace; nothing was written.",
-                {{"stage", "publish"}, {"reason", "replace_unavailable"}});
+    throw areaUnavailable(
+        "io_error", "in_place_replace",
+        {{"stage", "publish"}, {"reason", "replace_unavailable"}});
   case ReplaceResult::Failed:
     context.markMutationStarted();
     throw Error("io_error", "Cannot replace the studio palette.",

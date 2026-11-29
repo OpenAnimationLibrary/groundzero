@@ -52,14 +52,8 @@ jobs:
     needs: neural-oracle
     if: ${{ !cancelled() && (inputs.baseline_only || needs.neural-oracle.result == 'success') }}
     timeout-minutes: 180 # Stop job if it exceeds expected build time
-    # GHA are sunsetting support for macOS 13 (Intel & Apple Silicon/arm) & will be fully unsupported on (December 4th 2025),
-    # See: https://github.blog/changelog/2025-09-19-github-actions-macos-13-runner-image-is-closing-down/ & https://github.com/actions/runner-images/issues/13046
-    # (Septemer 19th 2025) - Replacing `macos-13` runner image with the new `macos-15-intel` runner image to maintain macOS (Intel x64) support.
-    # See: https://github.com/actions/runner-images/issues/13045
-    # GHA (x86_64) SUNSETTING SUPPORT DEADLINE WARNING!!! `macos-15-intel` runner image will be the last available x86_64 image from Actions, and after (August 2027) the x86_64 architecture will not be supported on GitHub Actions.
-    # Xref.: https://github.com/actions/runner-images/issues/13045
-    # TODO: Change macOS GHA Runner Image to (Apple Silicon) based image on/prior to sunsetting of `macos-15-intel` (x86_64) runner image (August 2027)
-    runs-on: macos-15-intel
+    # Builds and tests the application for Apple silicon (arm64), the only macOS it supports.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,7 +62,7 @@ jobs:
       - name: Clean Python symlinks
         run: |
           # Remove potentially conflicting Python symlinks
-          find /usr/local/bin -type l \( -name "python*" -o -name "pip*" -o -name "2to3*" -o -name "idle*" -o -name "pydoc*" \) \
+          find "$(brew --prefix)/bin" -type l \( -name "python*" -o -name "pip*" -o -name "2to3*" -o -name "idle*" -o -name "pydoc*" \) \
             -exec sh -c 'file -b "$1" | grep -q "symbolic link to .*Python.framework" && printf "Removing %s\n" "$1" && rm -- "$1"' sh {} \;
           # Ensure Homebrew Python is properly linked
           for py_version in python@3.11 python@3.12 python@3.13 python@3.14; do
@@ -119,41 +113,73 @@ jobs:
 
       - name: Select SeExpr parser tools
         run: |
+          # Bison comes from Homebrew (macOS ships 2.3). Flex is the system one: the parser
+          # generator requires Flex 2.6.4, which macOS ships, and Homebrew's is newer.
           brew --prefix bison | sed 's|$|/bin|' >> "$GITHUB_PATH"
-          brew --prefix flex | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          /usr/bin/flex --version | grep -q '2\.6\.4'
 
       - name: Set up cache
         run: |
-          export PATH="/usr/local/opt/ccache/libexec:$PATH"
+          ccache_prefix="$(brew --prefix ccache)"
+          export PATH="$ccache_prefix/libexec:$PATH"
           mkdir -p /Users/runner/.ccache
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: compiler_cache
         with:
           path: /Users/runner/.ccache
-          key: ${{ runner.os }}-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Build libtiff
+      # The libraries the repository keeps for this platform are Intel builds (libsuperlu_4.1.a
+      # holds i386 and x86_64 only), and libtiff 4.0.3 is built from its source for the machine.
+      # Both are compiled here for arm64 and handed to CMake the way FindTIFF and FindSuperLU
+      # expect (the macOS CMake appends /superlu to SUPERLU_INCLUDE_DIR). The compiler flags only
+      # quieten diagnostics of these old C sources. release.yml builds them the same way.
+      - name: Build libtiff and SuperLU for arm64
         run: |
+          set -Eeuo pipefail
+          trap 'echo "::error title=arm64 dependencies::failed: $BASH_COMMAND"' ERR
+          flags=(-arch arm64 -fPIC -w -Wno-implicit-function-declaration -Wno-int-conversion
+            -Wno-incompatible-function-pointer-types)
           cd thirdparty/tiff-4.0.3
-          CFLAGS='-fPIC' CXXFLAGS='-fPIC' ./configure --disable-lzma
+          CFLAGS="${flags[*]}" CXXFLAGS="${flags[*]}" ./configure --disable-lzma \
+            --build=arm-apple-darwin
           make -j "$(sysctl -n hw.ncpu)"
-          make install  # Ensures CMake finds the installed lib (avoid linking issues)
+          cd ../superlu/SuperLU_4.1
+          objects="$RUNNER_TEMP/superlu-objects"
+          mkdir -p "$objects" "$RUNNER_TEMP/superlu/include/superlu" "$RUNNER_TEMP/superlu/lib"
+          for source in SRC/*.c; do
+            clang "${flags[@]}" -std=gnu89 -O2 -DAdd_ -DUSE_VENDOR_BLAS -DPRNTlevel=0 -ISRC \
+              -c "$source" -o "$objects/$(basename "$source" .c).o"
+          done
+          ar cr "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" "$objects"/*.o
+          ranlib "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a"
+          cp SRC/*.h "$RUNNER_TEMP/superlu/include/superlu/"
+          lipo -archs "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" | grep -qx arm64
+          lipo -archs "$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" | grep -qx arm64
       - name: Build
         id: build
         run: |
           set -o pipefail
-          export PKG_CONFIG_PATH="/usr/local/opt/jpeg-turbo/lib/pkgconfig:$PKG_CONFIG_PATH"
+          jpeg_turbo="$(brew --prefix jpeg-turbo)"
+          export PKG_CONFIG_PATH="$jpeg_turbo/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           cd toonz
           rm -rf build  
           mkdir -p build
           cd build
           cmake ../sources -G Ninja \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_POLICY_DEFAULT_CMP0144=NEW \
+            -DCMAKE_POLICY_DEFAULT_CMP0169=OLD \
             -DQT_PATH="$(brew --prefix qt@5)/lib" \
             -DQt5_DIR="$(brew --prefix qt@5)/lib/cmake/Qt5" \
             -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5)/lib/cmake/Qt5" \
             -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
+            -DTIFF_INCLUDE_DIR="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff" \
+            -DTIFF_LIBRARY="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
+            -DSUPERLU_INCLUDE_DIR="$RUNNER_TEMP/superlu/include" \
+            -DSUPERLU_LIBRARY="$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" \
             -DWITH_TRANSLATION=ON -DBUILD_UI_PORT_TESTS=ON \
             -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON \
             -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON \
@@ -183,7 +209,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /Users/runner/.ccache
-          key: ${{ runner.os }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
 
       # Retry transient artifact-service failures without rerunning the
       # build. Exhausting the retries still fails the job.
@@ -480,7 +506,7 @@ jobs:
           cp ../../../stuff/doc/LICENSE/LICENSE_seexpr.txt OpenToonz.app/Contents/Resources/sdk/python/LICENSE_seexpr.txt
           mkdir -p OpenToonz.app/Contents/Resources/licenses
           cp ../licenses/Partio-LICENSE.txt OpenToonz.app/Contents/Resources/licenses/
-          /usr/local/opt/qt@5/bin/macdeployqt OpenToonz.app -verbose=0 -always-overwrite \
+          "$(brew --prefix qt@5)/bin/macdeployqt" OpenToonz.app -verbose=0 -always-overwrite \
             -executable=OpenToonz.app/Contents/MacOS/lzocompress \
             -executable=OpenToonz.app/Contents/MacOS/lzodecompress \
             -executable=OpenToonz.app/Contents/MacOS/tcleanup \
@@ -563,8 +589,8 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.benchmark_bundle }}
         run: |
           python3 ci-scripts/benchmark_bundle.py --build toonz/build --platform macos \
-            --qt-version "$(/usr/local/opt/qt@5/bin/qmake -query QT_VERSION)" \
-            --macdeployqt /usr/local/opt/qt@5/bin/macdeployqt \
+            --qt-version "$("$(brew --prefix qt@5)/bin/qmake" -query QT_VERSION)" \
+            --macdeployqt "$(brew --prefix qt@5)/bin/macdeployqt" \
             --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT" --output benchmark-input.tar.gz
 

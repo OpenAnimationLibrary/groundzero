@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import type { LaunchEnvironment } from "#mcp/locate";
-import { parseOptions, resolveLaunch } from "#mcp/options";
+import { parseOptions, resolveLaunch, sameSpelling } from "#mcp/options";
 import { workerArguments } from "#mcp/worker";
 
 const FULL_AUTHORITY = ["--grants", "draft,file,inspect,job", "--domains", "all"];
@@ -784,4 +784,19 @@ test("a refused launch creates no default workspace", async () => {
   await expect(parseOptions(["--grants", "draft"], machine)).rejects.toThrow("inspect");
   await expect(lstat(join(machine.home, "Library"))).rejects.toThrow("ENOENT");
   await expect(lstat(join(machine.home, ".local"))).rejects.toThrow("ENOENT");
+});
+
+test("a Windows directory matches its real path in any case and separator, never a short name", () => {
+  expect(sameSpelling("C:\\Work\\Shots", "c:\\work\\shots", "win32")).toBe(true);
+  expect(sameSpelling("C:\\Work\\Shots", "C:/Work/Shots", "win32")).toBe(true);
+  expect(sameSpelling("C:\\Users\\runneradmin\\Temp", "C:\\Users\\RUNNER~1\\Temp", "win32")).toBe(
+    false,
+  );
+  expect(sameSpelling("D:\\Real\\Shots", "C:\\Linked\\Shots", "win32")).toBe(false);
+});
+
+test("elsewhere a directory matches its real path only letter for letter", () => {
+  expect(sameSpelling("/work/Shots", "/work/Shots", "linux")).toBe(true);
+  expect(sameSpelling("/work/Shots", "/work/shots", "linux")).toBe(false);
+  expect(sameSpelling("/private/var/work", "/var/work", "darwin")).toBe(false);
 });

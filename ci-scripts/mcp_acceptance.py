@@ -8,6 +8,7 @@ import functools
 import hashlib
 import importlib
 import inspect
+import io
 import json
 import os
 import shutil
@@ -89,6 +90,20 @@ def domain_failures(text: str) -> str:
     return "\n".join(kept)
 
 
+# On Windows a case's deepest files must stay under MAX_PATH (260 characters), and the longest
+# test names alone take 90: there a case folder is named by the start of its test name and a
+# digest of the whole name.
+WINDOWS_CASE_PREFIX = 32
+
+
+def case_folder_prefix(test_name: str, windows: bool = os.name == "nt") -> str:
+    """The prefix of a case's temporary folder: the test's name, shortened on Windows."""
+    if not windows or len(test_name) <= WINDOWS_CASE_PREFIX + 9:
+        return test_name + "-"
+    digest = hashlib.sha256(test_name.encode()).hexdigest()[:8]
+    return f"{test_name[:WINDOWS_CASE_PREFIX]}-{digest}-"
+
+
 def worker_only(reason: str) -> Callable[[CaseMethod], CaseMethod]:
     """Mark a case that qualifies the native worker process itself rather than its tools.
 
@@ -160,7 +175,8 @@ class NativeAcceptance(unittest.TestCase):
         reason = getattr(method, "worker_only_reason", "")
         if reason and self.through_sdk:
             self.skipTest(f"worker-only: {reason}")
-        self.directory = Path(tempfile.mkdtemp(prefix=self._testMethodName + "-", dir=self.output))
+        prefix = case_folder_prefix(self._testMethodName)
+        self.directory = Path(tempfile.mkdtemp(prefix=prefix, dir=self.output))
         self.revisions: dict[str, str] = {}
         self.operations = 0
         # The shared-root worker of the current file-boundary driver (mcp_file_tools).
@@ -1326,8 +1342,17 @@ def _run(only: Path | None) -> int:
     return 0 if result.wasSuccessful() else 1
 
 
+def _write_utf8() -> None:
+    """Print UTF-8 whatever the console's code page: a shard's parent reads its lines as UTF-8,
+    and a test label outside the code page must not end the runner."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def main() -> int:
     """Run the real-worker suite and retain both text output and native diagnostics."""
+    _write_utf8()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from mcp_file_tools import PathTool
+from mcp_worker import SYSTEM_FOLDER
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -204,6 +205,10 @@ def dotdot_backslash(layout: Layout) -> str:
     return f"{layout.base}\\..\\{path.name}"
 
 
+CHMOD_DENIES = {"unreadable folder", "read-only folder", "unreadable file"}
+FIFOS = {"named pipe", "named pipe as destination"}
+
+
 def dots_are_names(layout: Layout) -> str:
     layout.target()
     return f"{layout.base}/.../{layout.leaf()}"
@@ -219,11 +224,12 @@ def absolute_outside(layout: Layout) -> str:
 
 
 def absolute_root(_layout: Layout) -> str:
-    return "/"
+    return os.path.abspath(os.sep)
 
 
 def absolute_system_file(_layout: Layout) -> str:
-    return "/etc/hosts" if Path("/etc/hosts").exists() else "/bin/sh"
+    hosts = SYSTEM_FOLDER / "hosts"
+    return str(hosts) if hosts.exists() else "/bin/sh"
 
 
 def sibling_prefix(layout: Layout) -> str:
@@ -308,6 +314,21 @@ def delete_name(layout: Layout) -> str:
 
 def bidi_name(layout: Layout) -> str:
     return _special(layout, "bidi‮over")
+
+
+def windows_skip(label: str) -> str:
+    """Why a scenario or probe of this label cannot be set up on Windows, or an empty string.
+
+    Args:
+        label: The label of a boundary scenario or a shared-root probe.
+    """
+    if os.name != "nt":
+        return ""
+    if label in CHMOD_DENIES:
+        return "Windows grants access by ACL; chmod sets only the read-only attribute"
+    if label in FIFOS:
+        return "Windows has no FIFO a folder can hold; os.mkfifo does not exist there"
+    return ""
 
 
 def locked_directory(layout: Layout) -> str:

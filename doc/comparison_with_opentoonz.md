@@ -178,7 +178,8 @@ Files that only GroundZero reads or writes: particle caches (`.otpc`), colour pr
   the lasso cuts through.
 - Release archives do not include Qt Virtual Keyboard or the Neural Style host. Both carry an
   FFmpeg for movie formats; Preferences (FFmpeg Path) can name another.
-- There are no release archives for Linux or Intel Macs; build from source there.
+- Intel Macs are not supported. There are no release archives for Linux; build from source
+  there.
 
 ## What stays the same
 

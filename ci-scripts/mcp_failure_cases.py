@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import os
-import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import mcp_processes
 from mcp_audio_cases import Clip, _column, _import, _place
 from mcp_audio_cases import _scene as _audio_scene
 from mcp_audio_model import tone, wav_file
@@ -43,20 +43,7 @@ def _descendants(pid: int) -> set[int]:
     """Every process below pid, so a leftover encoder or helper is visible."""
     if os.name == "nt":
         return set()
-    table = subprocess.run(
-        ["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True
-    ).stdout
-    children: dict[int, list[int]] = {}
-    for line in table.splitlines():
-        child, parent = (int(field) for field in line.split())
-        children.setdefault(parent, []).append(child)
-    found: set[int] = set()
-    pending = [pid]
-    while pending:
-        for child in children.get(pending.pop(), []):
-            found.add(child)
-            pending.append(child)
-    return found
+    return set(mcp_processes.tree(mcp_processes.table(), pid)) - {pid}
 
 
 def _fault_worker(case: NativeAcceptance, name: str, *arguments: str, media: bool = False) -> Path:
@@ -649,7 +636,7 @@ def read_only_render_cancel_and_host_loss_leave_nothing(case: NativeAcceptance) 
     params.update(end_frame=49, width=512, height=512, operation_id=_op(case))
     lost = call(case, worker, "render.submit", params)["job_id"]
     pid = next(pid for pid, owner in host_processes(worker) if owner == document)
-    os.kill(pid, signal.SIGKILL)
+    os.kill(pid, mcp_processes.KILL)
     record = _reported_host_loss(case, worker, lost)
     case.assertEqual((record["status"], record["terminal"]), ("failed", True), record)
     case.assertEqual(
@@ -713,15 +700,11 @@ def live_worker_and_host_files_survive_another_workers_start(case: NativeAccepta
 
 
 def _native_pids(path: Path) -> set[int]:
-    listing = subprocess.run(
-        ["ps", "-ax", "-o", "pid=,command="], capture_output=True, text=True, check=True
-    ).stdout
-    found = set()
-    for line in listing.splitlines():
-        pid, _, command = line.strip().partition(" ")
-        if f"--workspace {path}" in command and int(pid) != os.getpid():
-            found.add(int(pid))
-    return found
+    return {
+        row.pid
+        for row in mcp_processes.table()
+        if mcp_processes.has_argument(row.command, "--workspace", path) and row.pid != os.getpid()
+    }
 
 
 def _wait_dead(case: NativeAcceptance, pids: set[int]) -> None:

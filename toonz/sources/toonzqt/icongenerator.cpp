@@ -589,16 +589,18 @@ public:
                                          const TFrameId &fid);
 
   // \p copy is the drawing of the frame as copyCachedDrawing returns it, which
-  // renderers of the same frame may share: the worker runs one at a time
-  VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
-                          TXshSimpleLevelP sl, const TFrameId &fid,
-                          const IconGenerator::Settings &settings,
+  // renderers of the same frame may share: the worker runs one at a time.
+  // The frame's index is taken here, on the thread that asks for the icon: the
+  // level's frame table is not safe to read from the worker while it is edited.
+  VectorImageIconRenderer(const std::string& id, const TDimension& iconSize,
+                          TXshSimpleLevelP sl, const TFrameId& fid,
+                          const IconGenerator::Settings& settings,
                           TVectorImageP copy)
       : IconRenderer(id, iconSize)
       , m_vimage(copy)
       , m_sl(sl)
       , m_fid(fid)
-      , m_frame(copy ? sl->guessIndex(fid) : 0)
+      , m_frame(sl->guessIndex(fid))
       , m_settings(settings) {}
 
   VectorImageIconRenderer(const std::string &id, const TDimension &iconSize,
@@ -643,12 +645,10 @@ TRaster32P VectorImageIconRenderer::generateRaster(
   int frame = m_frame;
   if (!vimage) {
     assert(m_sl);
-    if (!m_sl->isFid(m_fid)) return TRaster32P();
     TImageP image = m_sl->getFrameIcon(m_fid, true);
     if (!image) return TRaster32P();
     vimage = (TVectorImageP)image;
     if (!vimage) return TRaster32P();
-    frame = m_sl->guessIndex(m_fid);
   }
   assert(vimage);
 
@@ -891,15 +891,15 @@ public:
 
   // \p copy is the mesh image of the frame as copyCachedMesh returns it, which
   // renderers of the same frame may share: the worker runs one at a time
-  MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
-                        TXshSimpleLevelP sl, const TFrameId &fid,
-                        const IconGenerator::Settings &settings,
+  MeshImageIconRenderer(const std::string& id, const TDimension& iconSize,
+                        TXshSimpleLevelP sl, const TFrameId& fid,
+                        const IconGenerator::Settings& settings,
                         TMeshImageP copy)
       : IconRenderer(id, iconSize)
       , m_image(copy)
       , m_sl(sl)
       , m_fid(fid)
-      , m_frame(copy ? sl->guessIndex(fid) : 0)
+      , m_frame(sl->guessIndex(fid))
       , m_settings(settings) {}
 
   MeshImageIconRenderer(const std::string &id, const TDimension &iconSize,
@@ -942,15 +942,11 @@ TRaster32P MeshImageIconRenderer::generateRaster(
   int frame = m_frame;
   if (!mi) {
     assert(m_sl);
-    if (!m_sl->isFid(m_fid)) return TRaster32P();
-
     TImageP image = m_sl->getFrameIcon(m_fid, true);
     if (!image) return TRaster32P();
 
     mi = (TMeshImageP)image;
     if (!mi) return TRaster32P();
-
-    frame = m_sl->guessIndex(m_fid);
   }
 
   assert(mi);

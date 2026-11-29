@@ -550,6 +550,8 @@ def package_publication_never_replaces(case: NativeAcceptance) -> None:
 def disk_full_and_read_only_output_roots_leave_nothing(case: NativeAcceptance) -> None:
     """A save that runs out of space in an output root is refused unpublished and removes
     its container; a root the worker cannot write refuses the save before any work."""
+    if os.name == "nt":
+        case.skipTest("Windows grants access by ACL; chmod sets only the read-only attribute")
     roots = _roots(case, "locked")
     full = _image_root(case, "full-root", "8m")
     flags = ["--output-root", f"locked={roots['locked']}"]

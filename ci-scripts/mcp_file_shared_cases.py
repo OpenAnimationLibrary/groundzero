@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_file_cases import Observation
-from mcp_file_matrix import attach_volume, release_pipe_later
+from mcp_file_matrix import attach_volume, release_pipe_later, windows_skip
 from mcp_library_cases import _build_library, _package_scene
 from mcp_studio_palette_cases import PALETTE_ID, palette_text, shared_worker
 from mcp_worker import Worker
@@ -197,6 +197,9 @@ def _library_probes(roots: Roots) -> list[Probe]:
 
 
 def _run(case: NativeAcceptance, worker: Worker, roots: Roots, probe: Probe) -> None:
+    unbuildable = windows_skip(probe.label)
+    if unbuildable:
+        case.skipTest(f"{probe.label}: {unbuildable}")
     if probe.setup is not None:
         probe.setup()
     if probe.pipe is not None:

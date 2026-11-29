@@ -16,12 +16,22 @@ from queue import Empty, Queue
 from threading import Thread
 from typing import Any, BinaryIO, ClassVar
 
+import mcp_processes
+from mcp_platform_areas import skip_declared_refusal
 from mcp_shared_guard import SharedGuard
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 SDK_CLIENT = "native-client.mjs"
 DESCRIBE_BATCH = 16
+# What `overlap` adds to a call's time for a request that the worker holds on purpose.
+OVERLAP_HOLD_SECONDS = 30.0
 FULL_GRANTS = "inspect,draft,file,job"
+# A folder of the system that holds a `hosts` file: outside every root a worker is given.
+SYSTEM_FOLDER = (
+    Path(os.environ["SystemRoot"]) / "System32" / "drivers" / "etc"
+    if os.name == "nt"
+    else Path("/etc")
+)
 FULL_AUTHORITY = ("--grants", FULL_GRANTS, "--domains", "all")
 KEEPS_REVISION = {"none", "reads", "opens_read_only"}
 FIXTURE_FOLDER = "mcp-fixtures"
@@ -269,6 +279,13 @@ def joined_fx_catalog(
     return {**page, "effects": effects, "next_offset": None}
 
 
+def _await_exit(pids: list[int], seconds: float) -> None:
+    """Wait for processes to end: Windows cannot remove a folder a process still has open."""
+    deadline = time.monotonic() + seconds
+    while any(mcp_processes.alive(pid) for pid in pids) and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
 class Worker:
     """Own one native process and retain its stderr for CI failure diagnosis.
 
@@ -416,7 +433,12 @@ class Worker:
             self._check_declared(tool, response)
             if "result" in response:
                 check_revision_effect(tool, params, response["result"])
+        skip_declared_refusal(response, self._unavailable_areas)
         return response
+
+    def _unavailable_areas(self) -> list[str]:
+        """The areas this worker's build declares it lacks, from automation.capabilities."""
+        return _request(self, "automation.capabilities", {}).get("unavailable_areas", [])
 
     def send(self, method: str, params: dict[str, Any]) -> str:
         """Write one request without waiting for its answer; returns its identifier.
@@ -450,7 +472,13 @@ class Worker:
         methods = {self.send(*slow): slow[0]}
         for method, params in quick:
             methods[self.send(method, params)] = method
-        timeout = self.call_timeout + (0 if self.answered else self.startup_allowance)
+        # The slow request is one that is held on purpose (ten seconds) and then finishes its
+        # work; it gets that hold on top of the time of an ordinary call.
+        timeout = (
+            self.call_timeout
+            + OVERLAP_HOLD_SECONDS
+            + (0 if self.answered else self.startup_allowance)
+        )
         deadline = sent + timeout
         answers: list[tuple[str, float, dict[str, Any]]] = []
         while methods:
@@ -481,19 +509,7 @@ class Worker:
 
     def descendants(self) -> list[int]:
         """The started process and every process under it, parents first."""
-        listing = subprocess.run(
-            ["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=False
-        ).stdout
-        children: dict[int, list[int]] = {}
-        for line in listing.splitlines():
-            fields = line.split()
-            if len(fields) == 2:
-                children.setdefault(int(fields[1]), []).append(int(fields[0]))
-        tree, index = [self.process.pid], 0
-        while index < len(tree):
-            tree.extend(children.get(tree[index], []))
-            index += 1
-        return tree
+        return mcp_processes.tree(mcp_processes.table(), self.process.pid)
 
     def _check_declared(self, tool: dict[str, Any], response: dict[str, Any]) -> None:
         method = tool["name"]
@@ -527,7 +543,9 @@ class Worker:
                 try:
                     tools = _described(probe)
                 finally:
+                    under = probe.descendants() if os.name == "nt" else []
                     probe.close()
+                    _await_exit(under, 10)
             Worker.declarations[self.executable] = {tool["name"]: tool for tool in tools}
         return Worker.declarations[self.executable]
 

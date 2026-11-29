@@ -686,6 +686,7 @@ QJsonObject Dispatcher::capabilities(const QJsonObject& params) const {
       {"media_tools_configured", !m_context.mediaToolsDirectory.isEmpty()},
       {"lipsync_tools_configured", !m_context.lipsyncToolsDirectory.isEmpty()},
       {"platform", runtimePlatform()},
+      {"unavailable_areas", QJsonArray::fromStringList(unavailableAreas())},
       {"isolation", "private_process"},
       {"read_only_scenes", readOnlyCapabilities(m_context)},
       {"journal", journalCapability(m_context)},

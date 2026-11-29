@@ -25,9 +25,11 @@ on:
 permissions:
   contents: read
 
+# One group per commit: a run started for a newer commit does not cancel an older one, whose slow
+# jobs still report. The platform builds queue in their own groups.
 concurrency:
-  group: nightly-${{ github.ref }}
-  cancel-in-progress: true
+  group: nightly-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   linux:
@@ -703,6 +705,17 @@ jobs:
           cut -d: -f2 "$failed" | head -20 | while IFS= read -r name; do
             out=$(cd toonz/build && xvfb-run -a -s '-screen 0 1280x1024x24' ctest -R "^${name}\$" --output-on-failure --timeout 900 2>&1 | tail -n 40 | enc)
             echo "::error title=Qt 6 test ${name} failed::${out}"
+            # A crash says nothing by itself: run the test's own command under the debugger and
+            # report where it stopped.
+            if printf '%s' "$out" | grep -q 'SegFault'; then
+              command -v gdb >/dev/null || sudo apt-get install -y -q --no-install-recommends gdb >/dev/null 2>&1 || true
+              line=$(cd toonz/build && ctest -R "^${name}\$" -N -V 2>/dev/null | sed -n 's/^[0-9]*: Test command: //p' | head -n 1)
+              if [ -n "$line" ] && command -v gdb >/dev/null; then
+                eval "set -- $line"
+                stack=$(cd toonz/build && timeout 180 xvfb-run -a -s '-screen 0 1280x1024x24' gdb -batch -ex run -ex 'bt 25' --args "$@" </dev/null 2>&1 | grep -E '^#[0-9]+ |signal SIG' | head -n 30 | enc)
+                echo "::error title=Qt 6 crash stack ${name}::${stack:-no stack}"
+              fi
+            fi
           done
         fi
 
@@ -721,10 +734,10 @@ jobs:
           - {label: Linux interpreter, runner: ubuntu-22.04, backend: interpreter}
           - {label: Linux interpreter PyQt6, runner: ubuntu-22.04, backend: interpreter, qt_api: pyqt6}
           - {label: Windows interpreter, runner: windows-2025, backend: interpreter}
-          - {label: macOS interpreter, runner: macos-15-intel, backend: interpreter}
+          - {label: macOS interpreter, runner: macos-15, backend: interpreter}
           - {label: Linux LLVM 14, runner: ubuntu-22.04, backend: llvm14}
           - {label: Windows LLVM 14, runner: windows-2025, backend: llvm14}
-          - {label: macOS LLVM 14, runner: macos-15-intel, backend: llvm14}
+          - {label: macOS LLVM 14, runner: macos-15, backend: llvm14}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -779,10 +792,11 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
+          # Bison comes from Homebrew (macOS ships 2.3). Flex is the system one: the parser
+          # generator requires Flex 2.6.4, which macOS ships, and Homebrew's is newer.
           brew list --versions bison >/dev/null || brew install bison
-          brew list --versions flex >/dev/null || brew install flex
           brew --prefix bison | sed 's|$|/bin|' >> "$GITHUB_PATH"
-          brew --prefix flex | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          /usr/bin/flex --version | grep -q '2\.6\.4'
       - name: Install Windows parser tools
         if: runner.os == 'Windows'
         shell: pwsh

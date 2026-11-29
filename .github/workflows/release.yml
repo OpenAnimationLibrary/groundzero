@@ -8,9 +8,8 @@ name: Release
 # signed or notarized.
 #
 # Manual only: the archives are built for a release, not for every change. The macOS
-# application is built for Apple silicon, which workflow_macos.yml does not do (macos-15-intel),
-# and the Windows application is built without the test targets and without the CI-only
-# recorder.
+# application is built for Apple silicon without the test targets, and the Windows application
+# without the test targets and without the CI-only recorder.
 #
 # The release is created as a draft when it does not exist, with the changelog since the
 # previous published release. It stays a draft: publishing it is a decision of the person who
@@ -64,6 +63,19 @@ jobs:
           persist-credentials: false
           lfs: false
 
+      - name: Clean Python symlinks
+        run: |
+          # Remove potentially conflicting Python symlinks
+          find "$(brew --prefix)/bin" -type l \( -name "python*" -o -name "pip*" -o -name "2to3*" -o -name "idle*" -o -name "pydoc*" \) \
+            -exec sh -c 'file -b "$1" | grep -q "symbolic link to .*Python.framework" && printf "Removing %s\n" "$1" && rm -- "$1"' sh {} \;
+          # Ensure Homebrew Python is properly linked
+          for py_version in python@3.11 python@3.12 python@3.13 python@3.14; do
+            if brew list --versions $py_version >/dev/null; then
+              brew unlink $py_version || true
+            fi
+          done
+          brew link --overwrite --force python@3.14 || true
+
       - name: Install libraries
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
@@ -92,8 +104,10 @@ jobs:
 
       - name: Select SeExpr parser tools
         run: |
+          # Bison comes from Homebrew (macOS ships 2.3). Flex is the system one: the parser
+          # generator requires Flex 2.6.4, which macOS ships, and Homebrew's is newer.
           brew --prefix bison | sed 's|$|/bin|' >> "$GITHUB_PATH"
-          brew --prefix flex | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          /usr/bin/flex --version | grep -q '2\.6\.4'
 
       # The libraries the repository keeps for this platform are Intel builds (libsuperlu_4.1.a
       # holds i386 and x86_64 only), and libtiff 4.0.3 is built from its source for the machine.
@@ -108,7 +122,7 @@ jobs:
             -Wno-incompatible-function-pointer-types)
           cd thirdparty/tiff-4.0.3
           CFLAGS="${flags[*]}" CXXFLAGS="${flags[*]}" ./configure --disable-lzma \
-            --build=aarch64-apple-darwin
+            --build=arm-apple-darwin
           make -j "$(sysctl -n hw.ncpu)"
           cd ../superlu/SuperLU_4.1
           objects="$RUNNER_TEMP/superlu-objects"
@@ -243,8 +257,16 @@ jobs:
       - name: Install OpenCV and Boost
         run: |
           @echo on
-          choco install opencv --version="%OPENCV_VERSION%" -y || exit /b 1
-          choco install boost-msvc-%BOOST_TOOLSET% --version="%BOOST_VERSION%" -y || exit /b 1
+          call :install opencv "%OPENCV_VERSION%" || exit /b 1
+          call :install boost-msvc-%BOOST_TOOLSET% "%BOOST_VERSION%" || exit /b 1
+          exit /b 0
+          :install
+          for /L %%a in (1,1,3) do (
+            choco install %~1 --version=%2 -y && exit /b 0
+            echo ::warning title=Chocolatey::attempt %%a to install %~1 failed
+            powershell -NoProfile -Command "Start-Sleep -Seconds 30"
+          )
+          exit /b 1
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
 

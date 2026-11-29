@@ -59,6 +59,15 @@ public:
   QJsonObject details;
 };
 
+// The areas of the worker that this platform's build does not have yet, by
+// name. automation.capabilities lists them, so a client knows before it calls.
+QStringList unavailableAreas();
+
+// The refusal of a call that needs one of those areas: the code the call
+// already documents, with details.unavailable_area naming the area.
+Error areaUnavailable(const QString& code, const QString& area,
+                      QJsonObject details = {});
+
 // One explicitly granted shared root; read-only unless writable is granted.
 struct SharedRootGrant final {
   QString path;

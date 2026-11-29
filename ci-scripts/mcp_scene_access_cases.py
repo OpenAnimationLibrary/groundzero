@@ -6,17 +6,16 @@ import json
 import os
 import re
 import shutil
-import signal
 import struct
-import subprocess
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import mcp_processes
 from mcp_audio_model import tone, wav_file
 from mcp_case import acceptance_case
 from mcp_studio_palette_cases import call, refuse, tree_digest
-from mcp_worker import Worker, joined_capabilities
+from mcp_worker import SYSTEM_FOLDER, Worker, joined_capabilities
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -428,22 +427,13 @@ def discard(case: NativeAcceptance, worker: Worker, document: str) -> None:
 def host_processes(worker: Worker) -> list[tuple[int, str]]:
     """The scene hosts under a worker, or under the MCP client and adapter that start
     it: (pid, document_id)."""
-    listing = subprocess.run(
-        ["ps", "-ax", "-o", "pid=,ppid=,command="], capture_output=True, text=True, check=True
-    ).stdout
-    rows = [line.split(None, 2) for line in listing.splitlines()]
-    rows = [(int(row[0]), int(row[1]), row[2]) for row in rows if len(row) == 3]
-    tree = {worker.process.pid}
-    grown = True
-    while grown:
-        added = {pid for pid, parent, _command in rows if parent in tree} - tree
-        tree |= added
-        grown = bool(added)
+    rows = mcp_processes.table()
+    tree = set(mcp_processes.tree(rows, worker.process.pid))
     hosts = []
-    for pid, parent, command in rows:
-        match = re.search(r"--scene-host (document_\S+)", command)
-        if match and parent in tree:
-            hosts.append((pid, match.group(1)))
+    for row in rows:
+        match = re.search(r"--scene-host (document_\S+)", row.command)
+        if match and row.parent in tree:
+            hosts.append((row.pid, match.group(1)))
     return hosts
 
 
@@ -748,7 +738,7 @@ def _oversized(case: NativeAcceptance) -> None:
 
 def _paths(case: NativeAcceptance) -> None:
     _refused_open(case, case.inputs / "absent.tnz", "not_found")
-    _refused_open(case, "/etc/hosts", "path_denied")
+    _refused_open(case, str(SYSTEM_FOLDER / "hosts"), "path_denied")
     _refused_open(case, str(case.inputs / "corpus" / ".." / "large.tnz"), "invalid_path")
     link = case.inputs / "link.tnz"
     link.symlink_to(case.inputs / "corpus" / "Solo" / "shot_b.tnz")
@@ -941,7 +931,7 @@ def _lost_host(case: NativeAcceptance, worker: Worker, scenes: dict[str, Path]) 
     params.update(end_frame=119, width=512, height=512, operation_id=_op(case))
     job = call(case, worker, "render.submit", params)["job_id"]
     pid = next(pid for pid, owner in host_processes(worker) if owner == rendering)
-    os.kill(pid, signal.SIGKILL)
+    os.kill(pid, mcp_processes.KILL)
     record = call(case, worker, "job.status", {"job_id": job})
     case.assertEqual((record["status"], record["failure"]["code"]), ("failed", "scene_host_failed"))
     details = refuse(case, worker, "scene.summary", {"document_id": rendering}, "scene_host_failed")
@@ -982,14 +972,6 @@ def _slow_call(worker: Worker, method: str, params: dict[str, Any], timeout: flo
     return response
 
 
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 def _orphan_exits(case: NativeAcceptance, scene: Path) -> None:
     """A host blocked in a load ends when its worker is killed, not only on input EOF."""
     worker = fault_worker(case, "host-hang", "orphan")
@@ -1006,9 +988,9 @@ def _orphan_exits(case: NativeAcceptance, scene: Path) -> None:
     worker.process.kill()
     worker.process.wait(timeout=10)
     deadline = time.monotonic() + 5
-    while _alive(hosts[0][0]) and time.monotonic() < deadline:
+    while mcp_processes.alive(hosts[0][0]) and time.monotonic() < deadline:
         time.sleep(0.05)
-    case.assertFalse(_alive(hosts[0][0]), "The orphaned host kept running")
+    case.assertFalse(mcp_processes.alive(hosts[0][0]), "The orphaned host kept running")
 
 
 @acceptance_case(

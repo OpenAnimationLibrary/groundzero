@@ -73,6 +73,9 @@ public:
       , m_affine()
       , m_thickScale(1.0)
       , m_alignBoundaryStrokesDirection(false) {}
+
+  // Configurations are created as a derived class and deleted through this one
+  virtual ~VectorizerConfiguration() = default;
 };
 
 //*****************************************************************************

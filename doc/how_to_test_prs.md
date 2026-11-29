@@ -29,7 +29,7 @@ has no package.
 | System | Artifact | Inside |
 | --- | --- | --- |
 | Windows x64 | `Groundzero-PR-<number>-Windows-<sha>-<run_id>` | The application folder: `OpenToonz.exe`, its DLLs and `portablestuff` |
-| macOS, Intel (x86_64) | `Opentoonz-macOS-<sha>` | `OpenToonz.dmg` |
+| macOS, Apple silicon (arm64) | `Opentoonz-macOS-<sha>` | `OpenToonz.dmg` |
 | Linux x86_64 | `Opentoonz-Linux-gcc-<sha>` | A `.tar.gz` with `OpenToonz.AppImage` and `portablestuff` |
 
 `<number>` is the pull request number and `<run_id>` the number of the workflow run. `<sha>` is

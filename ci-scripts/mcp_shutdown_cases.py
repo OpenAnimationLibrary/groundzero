@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -14,13 +13,13 @@ from typing import TYPE_CHECKING, Any
 
 import mcp_analysis_cases
 import mcp_failure_cases
+import mcp_processes
 import mcp_scene_check_cases
 from mcp_case import acceptance_case
 from mcp_scene_access_cases import (
     DEADLINE,
     DEADLINE_EXIT,
     SLACK,
-    _alive,
     call,
     close_and_time,
     corpus,
@@ -34,25 +33,25 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 
-def _started_at(pid: int) -> float | None:
-    """When a live process began, from `ps`: whole seconds in local time; None once it is gone."""
-    text = subprocess.run(
-        ["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, check=False
-    ).stdout.strip()
-    return time.mktime(time.strptime(text, "%a %b %d %H:%M:%S %Y")) if text else None
-
-
 def _process_starts(worker: Worker) -> dict[int, float]:
-    """When the started process and every process under it began.
+    """When the started process and every process under it began, in whole seconds.
 
     Through the SDK client the started process is a Node client, which never loads the OpenMP
     runtime; the native worker is one of the processes under it, so all of them are watched.
+    None are watched on Windows: the runtime registers a process there in an environment
+    variable of the process itself, which ends with it, so there is no file to leave.
     """
+    if os.name == "nt":
+        return {}
+    rows = mcp_processes.table()
+    under = set(mcp_processes.tree(rows, worker.process.pid))
     starts: dict[int, float] = {}
-    for pid in worker.descendants():
-        started = _started_at(pid)
-        if started is not None:
-            starts[pid] = started
+    for row in rows:
+        if row.pid not in under:
+            continue
+        if row.started is None:
+            raise AssertionError(f"the process table gives no start for process {row.pid}")
+        starts[row.pid] = row.started
     return starts
 
 
@@ -174,9 +173,9 @@ def end_of_input_during_a_request_is_bounded(case: NativeAcceptance) -> None:
     case.assertEqual(code, DEADLINE_EXIT)
     case.assertLess(elapsed, DEADLINE + SLACK)
     deadline = time.monotonic() + 5
-    while _alive(hosts[0][0]) and time.monotonic() < deadline:
+    while mcp_processes.alive(hosts[0][0]) and time.monotonic() < deadline:
         time.sleep(0.05)
-    case.assertFalse(_alive(hosts[0][0]), "The scene host outlived its worker")
+    case.assertFalse(mcp_processes.alive(hosts[0][0]), "The scene host outlived its worker")
 
 
 @acceptance_case(
@@ -248,13 +247,9 @@ def _command(pid: int) -> str:
 def _helper(worker: Worker) -> int:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        listing = subprocess.run(
-            ["ps", "-A", "-o", "pid=,ppid=,command="], capture_output=True, text=True, check=True
-        ).stdout
-        for line in listing.splitlines():
-            pid, parent, command = line.split(None, 2)
-            if int(parent) == worker.process.pid and "--parse-helper gl_probe" in command:
-                return int(pid)
+        for row in mcp_processes.table():
+            if row.parent == worker.process.pid and "--parse-helper gl_probe" in row.command:
+                return row.pid
         time.sleep(0.05)
     raise AssertionError("The graphics probe helper did not start")
 
@@ -384,7 +379,7 @@ def hosted_scene_check_ends_with_its_host_and_its_worker(case: NativeAcceptance)
     package = case.inputs / "hosted"
     shutil.copytree(saved["package_directory"], package)
     job, host = _hosted_check(case, package / "scene.tnz", "killed")
-    os.kill(host, signal.SIGKILL)
+    os.kill(host, mcp_processes.KILL)
     record = call(case, case.worker, "job.status", {"job_id": job})
     case.assertEqual((record["status"], record["failure"]["code"]), ("failed", "scene_host_failed"))
     _job, host = _hosted_check(case, package / "scene.tnz", "closed")
@@ -392,9 +387,9 @@ def hosted_scene_check_ends_with_its_host_and_its_worker(case: NativeAcceptance)
     case.assertEqual(code, 0)
     case.assertLess(elapsed, DEADLINE + SLACK)
     deadline = time.monotonic() + 5
-    while _alive(host) and time.monotonic() < deadline:
+    while mcp_processes.alive(host) and time.monotonic() < deadline:
         time.sleep(0.05)
-    case.assertFalse(_alive(host), "The scene host outlived its worker")
+    case.assertFalse(mcp_processes.alive(host), "The scene host outlived its worker")
     case.assertEqual(_claims(case.workspace), [])
 
 

@@ -359,8 +359,7 @@ void checkSecretFiles() {
   require(root.isValid(), "cannot make a temporary farm root");
   const TFilePath rootPath(root.path().toStdWString());
   const TFilePath file = TFarmAuth::secretFilePath(rootPath);
-  require(QString::fromStdWString(file.getWideString())
-              .endsWith("/config/secret.txt"),
+  require(file == rootPath + "config" + "secret.txt",
           "the secret is config/secret.txt in the farm root");
 
   const QString missing = TFarmAuth::loadSecret(file, secret);

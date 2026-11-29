@@ -62,8 +62,31 @@ PathSwap& pendingSwap() {
 }
 
 bool beneath(const QString& path, const QString& root) {
-  return path == root ||
-         path.startsWith(root.endsWith('/') ? root : root + '/');
+#ifdef _WIN32
+  // Windows names are compared without regard to case.
+  const Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+#else
+  const Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
+#endif
+  return path.compare(root, sensitivity) == 0 ||
+         path.startsWith(root.endsWith('/') ? root : root + '/', sensitivity);
+}
+
+// The swap replaces the path with a symbolic link; QFile::link makes a
+// shortcut file on Windows, which no path walk follows.
+bool linkSwap(const QString& target, const QString& path) {
+#ifdef _WIN32
+  const DWORD directory =
+      QFileInfo(target).isDir() ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
+  return CreateSymbolicLinkW(
+             reinterpret_cast<LPCWSTR>(
+                 QDir::toNativeSeparators(path).utf16()),
+             reinterpret_cast<LPCWSTR>(
+                 QDir::toNativeSeparators(target).utf16()),
+             directory | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != 0;
+#else
+  return QFile::link(target, path);
+#endif
 }
 #endif
 
@@ -308,7 +331,8 @@ ListResult readEntries(int directory, const QString& path,
 #ifdef BUILD_UI_PORT_TESTS
 void armPathSwap(const QString& path, const QString& target,
                  const QString& stage) {
-  pendingSwap() = {path, target, stage};
+  // The worker compares cleaned paths with '/' separators.
+  pendingSwap() = {QDir::cleanPath(path), QDir::cleanPath(target), stage};
 }
 
 void armPublishFaults(const QStringList& faults) {
@@ -328,7 +352,7 @@ void firePathSwap(const QString& stage, const QString& path) {
   const bool present = existing.exists() || existing.isSymLink();
   QFile witness(taken.path + ".fired");
   if ((present && !QFile::rename(taken.path, taken.path + ".swapped")) ||
-      !QFile::link(taken.target, taken.path) ||
+      !linkSwap(taken.target, taken.path) ||
       !witness.open(QIODevice::WriteOnly))
     throw Error("internal_error", "The test path swap failed.");
 }
@@ -431,6 +455,12 @@ qint64 modifiedMsOf(const LARGE_INTEGER& time) {
   return ticks / 10000 - 11644473600000LL;
 }
 
+// Whether a file or a directory holds the name.
+bool nameTaken(const QString& path) {
+  return GetFileAttributesW(nativeName(path).c_str()) !=
+         INVALID_FILE_ATTRIBUTES;
+}
+
 EntryInfo::Kind kindOf(DWORD flags) {
   if (flags & FILE_ATTRIBUTE_REPARSE_POINT) return EntryInfo::Kind::Link;
   return flags & FILE_ATTRIBUTE_DIRECTORY ? EntryInfo::Kind::Directory
@@ -438,6 +468,29 @@ EntryInfo::Kind kindOf(DWORD flags) {
 }
 
 }  // namespace
+
+unsigned long moveFileSettled(const QString& from, const QString& to,
+                              unsigned long flags) {
+  constexpr int Tries       = 6;
+  constexpr DWORD BetweenMs = 40;
+  const std::wstring source = nativeName(from);
+  const std::wstring target = nativeName(to);
+  DWORD error               = ERROR_SUCCESS;
+  for (int attempt = 0; attempt < Tries; ++attempt) {
+    if (MoveFileExW(source.c_str(), target.c_str(), flags))
+      return ERROR_SUCCESS;
+    error = GetLastError();
+    // A name that is taken refuses a move without replace the same way; it
+    // does not pass by waiting.
+    const bool passing =
+        error == ERROR_SHARING_VIOLATION ||
+        (error == ERROR_ACCESS_DENIED &&
+         ((flags & MOVEFILE_REPLACE_EXISTING) || !nameTaken(to)));
+    if (!passing) return error;
+    Sleep(BetweenMs);
+  }
+  return error;
+}
 
 OpenResult openApprovedFile(QFile& file, const QString& path) {
   const QFileInfo target(path);
@@ -482,10 +535,10 @@ PublishResult publishApproved(const QString& staged, const QString& path,
 #endif
   // Without MOVEFILE_REPLACE_EXISTING the move fails when the name exists,
   // and the file system decides that atomically.
-  if (MoveFileExW(nativeName(staged).c_str(), nativeName(path).c_str(), 0))
-    return PublishResult::Published;
-  const DWORD error = GetLastError();
-  return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS
+  const DWORD error = moveFileSettled(staged, path, 0);
+  if (error == ERROR_SUCCESS) return PublishResult::Published;
+  return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS ||
+                 (error == ERROR_ACCESS_DENIED && nameTaken(path))
              ? PublishResult::Exists
              : PublishResult::Failed;
 }
@@ -498,10 +551,13 @@ bool removeApprovedTree(const QString& directory) {
   bool removed = true;
   for (const EntryInfo& entry : entries) {
     const QString path = entry.absoluteFilePath();
-    if (entry.isDir())
+    if (entry.isDir()) {
       removed = removeApprovedTree(path) && removed;
-    else
-      removed = (QFile::remove(path) || QDir().rmdir(path)) && removed;
+      continue;
+    }
+    // DeleteFile refuses a file with the read-only attribute.
+    SetFileAttributesW(nativeName(path).c_str(), FILE_ATTRIBUTE_NORMAL);
+    removed = (QFile::remove(path) || QDir().rmdir(path)) && removed;
   }
   return QDir().rmdir(clean) && removed;
 }
@@ -710,8 +766,7 @@ QString rootPathProblem(const QString& relative, int creating) {
 #ifdef _WIN32
 
 int openRootDirectory(const QString&, const QString&) {
-  throw Error("root_unavailable",
-              "Output roots are not available on this platform yet.");
+  throw areaUnavailable("root_unavailable", "output_roots");
 }
 
 QString storedPathBelow(const QString& root, const QString& relative) {

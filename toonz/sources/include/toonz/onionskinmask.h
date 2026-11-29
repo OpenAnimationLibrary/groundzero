@@ -49,7 +49,12 @@ public:
   };
 
 public:
-  OnionSkinMask() : m_enabled(false), m_wholeScene(false) {}
+  OnionSkinMask()
+      : m_enabled(false)
+      , m_wholeScene(false)
+      , m_shiftTraceStatus(DISABLED)
+      , m_showShiftOrigin(false)
+      , m_ghostFrame{0, 0} {}
 
   void clear();
 

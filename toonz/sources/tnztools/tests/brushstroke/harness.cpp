@@ -19,12 +19,14 @@
 #include "ttoonzimage.h"
 #include "tundo.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QSettings>
 #include <QTextStream>
 
 #include <cmath>
+#include <iostream>
 
 namespace brushstroke {
 
@@ -305,6 +307,21 @@ std::wstring Fixture::addBrushTip() {
       tip.setPixel(x, y, qRgb(value, value, value));
     }
   require(tip.save(folder + "/bar.png", "PNG"), "cannot write the brush tip");
+  // What this platform reads back from the file: a tip that decodes to other
+  // pixels paints another stroke, and the record alone does not say why.
+  const QImage read =
+      QImage(folder + "/bar.png").convertToFormat(QImage::Format_ARGB32);
+  QCryptographicHash pixels(QCryptographicHash::Sha256);
+  for (int y = 0; y < read.height(); ++y)
+    pixels.addData(reinterpret_cast<const char*>(read.constScanLine(y)),
+                   read.width() * 4);
+  std::cout << "brushstroke: brush tip read back as " << read.width() << "x"
+            << read.height() << ", pixels sha256 "
+            << pixels.result().toHex().constData()
+            << (read == tip.convertToFormat(QImage::Format_ARGB32)
+                    ? " (as written)"
+                    : " (NOT as written)")
+            << std::endl;
   return L"bar.png";
 }
 

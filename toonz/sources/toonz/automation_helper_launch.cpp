@@ -258,6 +258,15 @@ const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
         !launch.environment.contains("TMPDIR"))
       environment.insert("TMPDIR", launch.stagingDirectory);
   }
+#ifdef _WIN32
+  // Nor can one in an AppContainer write the user's temporary folder.
+  if (containsOnWindows(policy) && !policy.configuredProgram &&
+      !launch.stagingDirectory.isEmpty())
+    for (const char* name : {"TEMP", "TMP"})
+      if (!launch.environment.contains(QLatin1String(name)))
+        environment.insert(QLatin1String(name),
+                           QDir::toNativeSeparators(launch.stagingDirectory));
+#endif
   process.setProcessEnvironment(environment);
   if (!launch.stagingDirectory.isEmpty())
     process.setWorkingDirectory(launch.stagingDirectory);

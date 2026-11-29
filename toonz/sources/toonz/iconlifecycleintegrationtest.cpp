@@ -938,8 +938,12 @@ void unloadedDrawingSnapshotCheck(IconGenerator *icons, const DrawingKind &kind)
 // drawing is published. The drawing has just under a power of two strokes, so
 // the first strokes added reallocate its stroke list.
 void editUntilPublished(SnapshotProbe &probe, quint64 token, TVectorImage *drawing) {
+  // A limit in time, not in edits: how many edits fit in one icon render
+  // depends on the machine, and a slow renderer is not a stuck one.
+  QElapsedTimer waited;
+  waited.start();
   for (int tick = 0; !probe.finished(token); ++tick) {
-    require(tick < 2000000, "A native snapshot icon never finished");
+    require(waited.elapsed() < 60000, "A native snapshot icon never finished");
     TStroke *stroke = drawing->getStroke(tick % drawing->getStrokeCount());
     const double shift = (tick % 7) * 0.25;
     const TThickPoint points[3] = {TThickPoint(shift, 0, 2), TThickPoint(4 + shift, 6, 2),

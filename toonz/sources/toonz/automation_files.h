@@ -267,6 +267,14 @@ enum class ListResult { Listed, Failed, TooMany };
 ListResult listApprovedDirectory(const QString& directory,
                                  QVector<EntryInfo>& entries, int maximum = 0);
 
+#ifdef _WIN32
+// MoveFileExW with the given flags, tried again for a short while when
+// another program (a scanner, an indexer) holds the new file for a moment.
+// Returns ERROR_SUCCESS or the error of the last try.
+unsigned long moveFileSettled(const QString& from, const QString& to,
+                              unsigned long flags);
+#endif
+
 enum class ReplaceResult {
   Replaced,
   Missing,

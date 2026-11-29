@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import os
-import signal
-import subprocess
 import time
 from typing import TYPE_CHECKING, Any
 
+import mcp_processes
 from mcp_case import acceptance_case
 from mcp_drawing_cases import INDEXED, RECTANGLE, _level, _style
 from mcp_jobs_cases import COMMON_FIELDS
@@ -384,17 +383,13 @@ def drawing_analysis_toonz_raster(case: NativeAcceptance) -> None:
 
 
 def _native_pids(case: NativeAcceptance) -> list[int]:
-    listing = subprocess.run(
-        ["ps", "-axo", "pid=,command="], capture_output=True, text=True, check=True
-    ).stdout
-    marker = f"--workspace {case.workspace}"
-    pids = []
-    for line in listing.splitlines():
-        pid, _, command = line.strip().partition(" ")
-        native = command.split(" ", 1)[0].endswith("/OpenToonz")
-        if native and "--automation-worker" in command and marker in command:
-            pids.append(int(pid))
-    return pids
+    return [
+        row.pid
+        for row in mcp_processes.table()
+        if mcp_processes.runs(row.command, "OpenToonz")
+        and "--automation-worker" in row.command
+        and mcp_processes.has_argument(row.command, "--workspace", case.workspace)
+    ]
 
 
 @acceptance_case
@@ -408,7 +403,7 @@ def drawing_analysis_lost_worker(case: NativeAcceptance) -> None:
     job = _submit(case, document, level, check="regions")
     pids = _native_pids(case)
     case.assertEqual(len(pids), 1, pids)
-    os.kill(pids[0], signal.SIGKILL)
+    os.kill(pids[0], mcp_processes.KILL)
     if case.through_sdk:
         lost = case.success("job.status", {"job_id": job["job_id"]})
         case.assertEqual((lost["status"], lost["kind"]), ("unknown", "drawing_analysis"))

@@ -11,6 +11,10 @@ time, change time or inode differs from the stamp the previous walk of the same 
 call that touches nothing costs two stat walks and no reads. A file rewritten with the same bytes
 is a new stamp and the same digest: it is not a change.
 
+File times are coarse (a kernel tick on Linux), so a file written just after a walk can carry the
+very stamp that walk recorded. A stamp is therefore trusted only when its times are older than the
+previous walk by `SETTLE_NS`; a younger file is hashed again.
+
 A tool that starts a job and declares a write kind (a render or an export into an output root) is
 a writer until its job ends: files may change under that kind during any call, for as long as
 a job it started has not been seen in a terminal state. The terminal state is read from the result
@@ -31,6 +35,7 @@ import hashlib
 import os
 import stat
 import threading
+import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,7 +47,11 @@ FLAGS = {"--shared-root": SHARED, "--output-root": OUTPUT}
 DECLARES = {SHARED: "writes_shared_roots", OUTPUT: "writes_output_roots"}
 TERMINAL = frozenset({"completed", "failed", "canceled", "deadline_exceeded"})
 REPORTED = 12
+SETTLE_NS = 50_000_000
 STAGING_PREFIXES = (".gz-stage-", ".groundzero-stage-", ".groundzero-staging-")
+# What macOS itself writes at the top of a volume, at a time of its choosing. A root that is a
+# mounted disk image gets these while a call runs; no tool wrote them.
+VOLUME_METADATA = frozenset({".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems"})
 
 _epochs: dict[str, int] = {}
 _epoch_lock = threading.Lock()
@@ -78,6 +87,10 @@ def _bump(root: str) -> int:
         return _epochs[root]
 
 
+def _clock_ns() -> int:
+    return time.time_ns()
+
+
 def _digest(path: str) -> str:
     with open(path, "rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
@@ -93,10 +106,12 @@ class RootIndex:
         self.key = os.path.realpath(path)
         self.hashed = 0
         self._known: Listing = {}
+        self._settled_before = 0
 
     def walk(self) -> Listing:
         """List every entry under the root, hashing only files whose stamp key changed."""
         found: Listing = {}
+        started = _clock_ns()
         pending = [""]
         while pending:
             relative = pending.pop()
@@ -106,6 +121,8 @@ class RootIndex:
             except OSError:
                 continue
             for entry in entries:
+                if not relative and entry.name in VOLUME_METADATA:
+                    continue
                 name = os.path.join(relative, entry.name) if relative else entry.name
                 stamp = self._stamp(name, entry)
                 if stamp is None:
@@ -114,6 +131,7 @@ class RootIndex:
                 if stamp.kind == "dir":
                     pending.append(name)
         self._known = found
+        self._settled_before = started - SETTLE_NS
         return found
 
     def _stamp(self, name: str, entry: os.DirEntry[str]) -> Stamp | None:
@@ -134,7 +152,8 @@ class RootIndex:
             # A named pipe or a device blocks a reader; it is stamped, never opened.
             return Stamp("special", mode, "", key)
         known = self._known.get(name)
-        if known is not None and known.kind == "file" and known.key == key:
+        settled = max(info.st_mtime_ns, info.st_ctime_ns) < self._settled_before
+        if known is not None and known.kind == "file" and known.key == key and settled:
             return Stamp("file", mode, known.digest, key)
         try:
             digest = _digest(entry.path)

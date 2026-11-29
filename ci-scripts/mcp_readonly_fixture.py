@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest import mock
 
+import mcp_processes
 from mcp_audio_model import constant, wav_file
 from mcp_brush_preset_cases import FILES as PRESET_FILES
 from mcp_brush_preset_cases import MYPAINT_BRUSH
@@ -118,18 +119,9 @@ def _redirected(pid: int) -> str:
 
 
 def _worker_pids(worker: Worker) -> list[int]:
-    listing = subprocess.run(
-        ["ps", "-ax", "-o", "pid=,ppid=,command="], capture_output=True, text=True, check=True
-    ).stdout
-    rows = [line.split(None, 2) for line in listing.splitlines()]
-    rows = [(int(row[0]), int(row[1]), row[2]) for row in rows if len(row) == 3]
-    tree = {worker.process.pid}
-    grown = True
-    while grown:
-        added = {pid for pid, parent, _ in rows if parent in tree} - tree
-        tree |= added
-        grown = bool(added)
-    return [pid for pid, _, command in rows if pid in tree and "--automation-worker" in command]
+    rows = mcp_processes.table()
+    tree = set(mcp_processes.tree(rows, worker.process.pid))
+    return [row.pid for row in rows if row.pid in tree and "--automation-worker" in row.command]
 
 
 def require_redirect(case: NativeAcceptance, worker: Worker, temporary: Path) -> None:

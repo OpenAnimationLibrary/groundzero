@@ -180,6 +180,86 @@
       "generator_sha256": "1cd8089ec4ea60b2bb1ddb863b12c62972cdd4a8148129dd36dda0b85e020d06",
       "reason": "first recording of the old-format corpus baselines on the W8 close build de4f00153",
       "when": "2026-11-27 22:03:58"
+    },
+    {
+      "baseline_set_sha256": "8f91801952aa21f52e5fcacbb981f81dca229f8116bf17f4fa444e986004d70b",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0002.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0003.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0004.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0005.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0006.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007"
+          },
+          "before": {},
+          "scene": "builtin_effects_v1_19 on macos-arm64-apple-software-renderer"
+        }
+      ],
+      "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
+      "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
+      "when": "2026-11-29 14:03:39"
+    },
+    {
+      "baseline_set_sha256": "65ac1790379e1b4a5ee50dc48d0695cf377f8bedea3568d909fc28f60d490de3",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "949ddc5e05a0cb8e79cc925c167a23f3649bdf90b8a79dd72909d9a0ef46c058",
+            "frame.0002.png": "8cd22506a22d07de8f15db8700daf42af7fa2ac288b8c368ac456c16c856bb48",
+            "frame.0003.png": "c6dcee4ee2949966639d0cf21a91c7a3d0d8faad19e0a78316cd136f54e60403",
+            "frame.0004.png": "09da482d29d0dc45be4920252c9bb89886ea123988251dbe3d7e9fe9e20a165d",
+            "frame.0005.png": "4b6052da49a6680d3e4adc8cc97497e6820c8ae72210ea05e2d6aaeb0e796eaa",
+            "frame.0006.png": "0c9696b069b43a47fc978dbcebc70e640010f66c7f639a8714d8ce05a4c39806"
+          },
+          "before": {},
+          "scene": "keyed_effects_v70_1 on macos-arm64-apple-software-renderer"
+        }
+      ],
+      "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
+      "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
+      "when": "2026-11-29 14:03:40"
+    },
+    {
+      "baseline_set_sha256": "6c92af51a836d708eb925cb3489101561bcc236ec8a19051be585d1ed8851795",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0002.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0003.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0004.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0005.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0006.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd"
+          },
+          "before": {},
+          "scene": "pli_v5_5_custom_style on macos-arm64-apple-software-renderer"
+        }
+      ],
+      "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
+      "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
+      "when": "2026-11-29 14:03:40"
+    },
+    {
+      "baseline_set_sha256": "0a3313c30bfef78bf9f3250fa418ce9f0866bb212c4a07d419f3b0321be01a71",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "cf0e53b456a8e04b637289bd5b41ab6eb5a46e1655f5db66795b4700840a7ff5",
+            "frame.0002.png": "ee65b7f7dda8684236d848c7a77501c245d0442af9cf12a6d61eede9602a0ed7",
+            "frame.0003.png": "d6ec01cc548d47656141fc43011c5d6e21254a80db7feaecc4290ca42108a71e",
+            "frame.0004.png": "51d6d6e97f9776120fd34a8a248caea41f43f20eda5086d40ef47cf410dce837",
+            "frame.0005.png": "7a32a41483038841bdf4bb6c44916416bb99e3580e793f76a648b0152a8f421a",
+            "frame.0006.png": "9276a154a5fe9029bf3ad96c06c1d341506fa7c6e12269a9d82a7e717fed55ca"
+          },
+          "before": {},
+          "scene": "vector_effects_v71_0 on macos-arm64-apple-software-renderer"
+        }
+      ],
+      "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
+      "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
+      "when": "2026-11-29 14:03:40"
     }
   ],
   "provenance": {
@@ -188,6 +268,7 @@
     "licence": "BSD-3-Clause, the licence of this repository (LICENSE.txt)",
     "note": "Corpus scenes rewritten by ci-scripts/mcp_corpus_old_build.py into forms older releases saved and the loaders still read. No scene saved by an older release exists in the repository and none may be downloaded: these are rewrites, not scenes an older release made. The four pli_* scenes hold, unchanged, a vector drawing an older release did save (a PLI file of stuff/library, each scene's origin names it and its digest) in a scene written today. Baselines are recorded from the batch renderer of the build and held to the twin's baselines where a twin exists."
   },
+  "reference_identity": "macos-arm64-apple-m2-max",
   "scenes": {
     "builtin_effects_v1_19": {
       "baseline": {
@@ -202,6 +283,11 @@
         "rendered_from": "b7f2e35aa17c63288f0ef34a0df5e4ef13b643cc9b8042447845379fdd4889c4"
       },
       "bypassed": [],
+      "cross_platform": {
+        "pixels_per_frame": 20,
+        "premultiplied": 3,
+        "why": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there."
+      },
       "description": "A card, an over and an invert (effects not named STD_) around a vector and a raster; the stamp 1.19, no generator tag and the Over effects' ports named Up and Down",
       "effects": [
         "colorCardFx",
@@ -226,6 +312,25 @@
         "rewritten_from": "fixtures/corpus/builtin_effects",
         "root_tag": "tnz",
         "scene_version": "1.19"
+      },
+      "platform_baselines": {
+        "macos-arm64-apple-software-renderer": {
+          "cpu_architecture": "arm64",
+          "files": {
+            "frame.0001.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0002.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0003.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0004.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0005.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007",
+            "frame.0006.png": "11bf082cb5166392a7fe3bc58257137d1346b0e96d1d08edd1aad2e7f0b6c007"
+          },
+          "os": "macos",
+          "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
+          "rendered_from": "b7f2e35aa17c63288f0ef34a0df5e4ef13b643cc9b8042447845379fdd4889c4",
+          "renderer": "Apple Software Renderer",
+          "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
+          "when": "2026-11-29 14:03:39"
+        }
       },
       "policy": {
         "alpha": 0,
@@ -275,6 +380,7 @@
         }
       ],
       "read_only_render": "admitted",
+      "renderer_dependent": true,
       "scene_sha256": "b7f2e35aa17c63288f0ef34a0df5e4ef13b643cc9b8042447845379fdd4889c4",
       "twin": {
         "corpus": "current",
@@ -294,6 +400,11 @@
         "rendered_from": "7bee1ce6edd417e91731b95d4a1691d479091e90eb2582f395a2c10bc4d88e2c"
       },
       "bypassed": [],
+      "cross_platform": {
+        "pixels_per_frame": 24,
+        "premultiplied": 3,
+        "why": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there."
+      },
       "description": "A vector stroke whose brightness and contrast are keyed across the frames; a 70.x stamp, the version series before OpenToonz 1.4",
       "effects": [
         "STD_brightContFx"
@@ -314,6 +425,25 @@
         "rewritten_from": "fixtures/corpus/keyed_effects",
         "root_tag": "tnz",
         "scene_version": "70.1"
+      },
+      "platform_baselines": {
+        "macos-arm64-apple-software-renderer": {
+          "cpu_architecture": "arm64",
+          "files": {
+            "frame.0001.png": "949ddc5e05a0cb8e79cc925c167a23f3649bdf90b8a79dd72909d9a0ef46c058",
+            "frame.0002.png": "8cd22506a22d07de8f15db8700daf42af7fa2ac288b8c368ac456c16c856bb48",
+            "frame.0003.png": "c6dcee4ee2949966639d0cf21a91c7a3d0d8faad19e0a78316cd136f54e60403",
+            "frame.0004.png": "09da482d29d0dc45be4920252c9bb89886ea123988251dbe3d7e9fe9e20a165d",
+            "frame.0005.png": "4b6052da49a6680d3e4adc8cc97497e6820c8ae72210ea05e2d6aaeb0e796eaa",
+            "frame.0006.png": "0c9696b069b43a47fc978dbcebc70e640010f66c7f639a8714d8ce05a4c39806"
+          },
+          "os": "macos",
+          "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
+          "rendered_from": "7bee1ce6edd417e91731b95d4a1691d479091e90eb2582f395a2c10bc4d88e2c",
+          "renderer": "Apple Software Renderer",
+          "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
+          "when": "2026-11-29 14:03:40"
+        }
       },
       "policy": {
         "alpha": 0,
@@ -348,6 +478,7 @@
         }
       ],
       "read_only_render": "admitted",
+      "renderer_dependent": true,
       "scene_sha256": "7bee1ce6edd417e91731b95d4a1691d479091e90eb2582f395a2c10bc4d88e2c",
       "twin": {
         "corpus": "current",
@@ -367,6 +498,11 @@
         "rendered_from": "f69208027f9c2015afa9acf75a5ece7ef864a006840addb4eb3e94e493f4f747"
       },
       "bypassed": [],
+      "cross_platform": {
+        "pixels_per_frame": 8,
+        "premultiplied": 3,
+        "why": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there."
+      },
       "description": "One vector level, the genuine PLI 5.5 file stuff/library/custom styles/pare2.pli (drawings 1, 2) held across the six frames; a custom style of the oldest file version the reader still reads, two drawings. No probe names a pixel: where the drawing falls in the 32 by 32 camera is read from the recording",
       "effects": [],
       "expected": {
@@ -394,6 +530,25 @@
         "source_file": "stuff/library/custom styles/pare2.pli",
         "source_sha256": "77b8275e644ffd2340e438c3aec44f18b899ccafb786dc470c75674299947fe3"
       },
+      "platform_baselines": {
+        "macos-arm64-apple-software-renderer": {
+          "cpu_architecture": "arm64",
+          "files": {
+            "frame.0001.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0002.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0003.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0004.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0005.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0006.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd"
+          },
+          "os": "macos",
+          "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
+          "rendered_from": "f69208027f9c2015afa9acf75a5ece7ef864a006840addb4eb3e94e493f4f747",
+          "renderer": "Apple Software Renderer",
+          "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
+          "when": "2026-11-29 14:03:40"
+        }
+      },
       "policy": {
         "alpha": 0,
         "color": 0,
@@ -402,6 +557,7 @@
       },
       "probes": [],
       "read_only_render": "admitted",
+      "renderer_dependent": true,
       "scene_sha256": "f69208027f9c2015afa9acf75a5ece7ef864a006840addb4eb3e94e493f4f747"
     },
     "pli_v6_4_vector_brush": {
@@ -826,6 +982,11 @@
         "rendered_from": "8a9246223b0e984d06e205b59c9b6c378b556b83597162f144783341cacd035a"
       },
       "bypassed": [],
+      "cross_platform": {
+        "pixels_per_frame": 32,
+        "premultiplied": 3,
+        "why": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there."
+      },
       "description": "Two vector strokes: one blurred more each frame, one darkened by a value scale; the stamp and generator of an OpenToonz 1.4 save",
       "effects": [
         "STD_blurFx",
@@ -848,6 +1009,25 @@
         "rewritten_from": "fixtures/corpus/vector_effects",
         "root_tag": "tnz",
         "scene_version": "71.0"
+      },
+      "platform_baselines": {
+        "macos-arm64-apple-software-renderer": {
+          "cpu_architecture": "arm64",
+          "files": {
+            "frame.0001.png": "cf0e53b456a8e04b637289bd5b41ab6eb5a46e1655f5db66795b4700840a7ff5",
+            "frame.0002.png": "ee65b7f7dda8684236d848c7a77501c245d0442af9cf12a6d61eede9602a0ed7",
+            "frame.0003.png": "d6ec01cc548d47656141fc43011c5d6e21254a80db7feaecc4290ca42108a71e",
+            "frame.0004.png": "51d6d6e97f9776120fd34a8a248caea41f43f20eda5086d40ef47cf410dce837",
+            "frame.0005.png": "7a32a41483038841bdf4bb6c44916416bb99e3580e793f76a648b0152a8f421a",
+            "frame.0006.png": "9276a154a5fe9029bf3ad96c06c1d341506fa7c6e12269a9d82a7e717fed55ca"
+          },
+          "os": "macos",
+          "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
+          "rendered_from": "8a9246223b0e984d06e205b59c9b6c378b556b83597162f144783341cacd035a",
+          "renderer": "Apple Software Renderer",
+          "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
+          "when": "2026-11-29 14:03:40"
+        }
       },
       "policy": {
         "alpha": 0,
@@ -908,6 +1088,7 @@
         }
       ],
       "read_only_render": "admitted",
+      "renderer_dependent": true,
       "scene_sha256": "8a9246223b0e984d06e205b59c9b6c378b556b83597162f144783341cacd035a",
       "twin": {
         "corpus": "current",

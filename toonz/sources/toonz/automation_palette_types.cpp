@@ -523,9 +523,9 @@ QString admissionProblem(const TColorStyle* style, bool vectorPalette) {
   if (!row) return "not_in_profile";
   if (row->refusal) return row->refusal;
   if (QString(row->category) == "texture" &&
-      textureHash(QString::fromStdWString(
-          style->getParamValue(TColorStyle::TFilePath_tag(), 7)
-              .getWideString()))
+      textureHash(QDir::fromNativeSeparators(QString::fromStdWString(
+                      style->getParamValue(TColorStyle::TFilePath_tag(), 7)
+                          .getWideString())))
           .isEmpty())
     return "texture_not_document_owned";
   if (!(row->palettes & (vectorPalette ? Vector : Raster)))

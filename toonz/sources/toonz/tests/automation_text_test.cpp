@@ -300,8 +300,16 @@ void saveReopenAndEdit(Context& context, Document& document) {
   auto edit = params;
   edit.insert("coordinate_space", "drawing_native");
   edit.insert("sharing", "all_exposures");
+  // The outer contour of a glyph bounds its paint; which index it has
+  // depends on the font's outline order, so it is the largest one.
+  int outer = 0;
+  for (int index = 1; index < int(reopened->getStrokeCount()); ++index) {
+    const TRectD box  = reopened->getStroke(index)->getBBox();
+    const TRectD best = reopened->getStroke(outer)->getBBox();
+    if (box.getLx() * box.getLy() > best.getLx() * best.getLy()) outer = index;
+  }
   edit.insert("edits",
-              QJsonArray{QJsonObject{{"action", "delete"}, {"index", 0}}});
+              QJsonArray{QJsonObject{{"action", "delete"}, {"index", outer}}});
   const auto count = reopened->getStrokeCount();
   auto preview     = edit;
   preview.insert("dry_run", true);

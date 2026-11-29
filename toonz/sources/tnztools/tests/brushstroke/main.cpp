@@ -24,7 +24,11 @@
 // has such records, vector_paint_inside: region computation cuts every
 // coordinate down to a multiple of 1/128, and the vertex where the painted
 // outline meets the region's edge at x = 42 comes out of the path
-// intersection one unit in the last place below 42 on x86-64. --update
+// intersection one unit in the last place below 42 on x86-64. Windows has a
+// second one, raster_tip: the stroke has the same outline and nearly the same
+// coverage (0.3 % less alpha in all), but the dabs fall at slightly different
+// places along it, and a tip with a hard edge turns that into other pixels
+// where the round dab's soft edge hides it. --update
 // writes those records; a failing case prints its record, so that one can be
 // taken from the log of a platform there is no machine for.
 
@@ -46,9 +50,9 @@ using namespace brushstroke;
 const char* const referencePlatform = "macos-arm64-qt5";
 
 // The largest difference a coordinate may have on another platform. Linux
-// and Intel macOS differ from the arm64 reference in 82 coordinates of 13
-// vector cases, by 4.5e-14 at most (a few units in the last place of
-// coordinates up to 180); the tolerance is about 2000 times that.
+// differs from the arm64 reference in 82 coordinates of 13 vector cases, by
+// 4.5e-14 at most (a few units in the last place of coordinates up to 180);
+// the tolerance is about 2000 times that.
 const double numberTolerance = 1e-10;
 
 struct Options {
@@ -110,7 +114,9 @@ void update(const Case& test, const Record& record, const Options& options) {
   if (covered)
     removeGolden(own, test.name);
   else
-    saveGolden(own, test.name, record, false);
+    // with its rasters: a record that differs in pixels is of no use without
+    // them
+    saveGolden(own, test.name, record, true);
   std::cout << "brushstroke: " << test.name
             << (covered ? " equals the reference" : " recorded") << std::endl;
 }

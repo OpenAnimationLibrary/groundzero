@@ -296,6 +296,23 @@ QJsonObject importResource(Dispatcher& dispatcher, Document& document,
       .toObject();
 }
 
+// On a platform whose build has no resource store yet, an import is refused
+// with the area the worker declares.
+void importIsRefusedAsDeclared(Context& context, Dispatcher& dispatcher,
+                               Document& document) {
+  const QString lut = writeFile(
+      QDir(context.workspace()).filePath("declared/grade.cube"), cube(false));
+  const QJsonObject error =
+      call(dispatcher, &document, "resource.import",
+           {{"kind", "lut"}, {"path", lut}, {"name", "Grade"}})
+          .value("error")
+          .toObject();
+  require(error.value("code") == "unsupported_platform" &&
+              error.value("details").toObject().value("unavailable_area") ==
+                  "resource_store",
+          "An import does not name the area this platform lacks");
+}
+
 // Probe P-RS-2: each native effect renders from its store copy (absolute,
 // read-only, content-addressed) what it renders from the original file.
 void storeCopiesRenderAsOriginals(Context& context, Dispatcher& dispatcher,
@@ -651,6 +668,12 @@ void runAutomationResourceTests(Context& context) {
                       {"frame_rate", 24}}));
   Document& document =
       context.document(created.value("document_id").toString());
+  if (unavailableAreas().contains("resource_store")) {
+    importIsRefusedAsDeclared(context, dispatcher, document);
+    context.removeDocument(document.id);
+    std::cerr << "automation-resources-test: PASS (store not built here)\n";
+    return;
+  }
   storeCopiesRenderAsOriginals(context, dispatcher, document);
   usersPathsAndVerification(context, dispatcher, document);
   context.removeDocument(document.id);

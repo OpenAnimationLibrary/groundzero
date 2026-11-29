@@ -493,8 +493,8 @@ void runFFmpegAudio(QProcess &process, QString srcPath, QString dstPath,
 bool readFFmpegAudio(QProcess& process, QByteArray& rawData) {
   rawData.clear();
   const int timeoutMs =
-      int(qBound<qint64>(1000, qint64(getFFmpegTimeout()) * 1000,
-                         std::numeric_limits<int>::max()));
+      int(qBound<qint64>(qint64(1000), qint64(getFFmpegTimeout()) * 1000,
+                         qint64(std::numeric_limits<int>::max())));
   // waitForFinished also waits for startup within the same timeout. An open,
   // already-finished process still owns readable output and its exit status.
   bool finished =

@@ -5,10 +5,8 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import plistlib
-import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 
@@ -33,28 +31,6 @@ def require_stuff(path):
     if not (path / "doc" / "LICENSE" / "LICENSE_seexpr.txt").is_file():
         raise RuntimeError("The installed application is missing its expression-engine notice")
     return path
-
-
-def linux_package(artifact, installed):
-    archive = unique(artifact.rglob("*.tar.gz"), "Linux release tarball")
-    unpacked = installed / "release"
-    unpacked.mkdir()
-    with tarfile.open(archive, "r:gz") as source:
-        source.extractall(unpacked, filter="data")
-    appimage = unique(unpacked.rglob("*.AppImage"), "packaged AppImage")
-    appimage.chmod(appimage.stat().st_mode | 0o111)
-    extracted = installed / "appimage"
-    extracted.mkdir()
-    subprocess.run([str(appimage), "--appimage-extract"], cwd=extracted,
-                   stdout=subprocess.DEVNULL, check=True, timeout=180)
-    root = extracted / "squashfs-root"
-    launcher = root / "AppRun"
-    executable = root / "usr" / "bin" / "OpenToonz"
-    if not launcher.is_file() or not executable.is_file():
-        raise RuntimeError("The extracted AppImage has no native application launcher")
-    # Exercise AppRun as shipped, including forwarding the fixture argument.
-    # The copied fixture still comes from the artifact's portable installation.
-    return launcher, require_stuff(appimage.parent / "portablestuff")
 
 
 def detach_image(mount):
@@ -136,7 +112,7 @@ def verify_test_artifacts_absent(directory):
 
 
 @contextmanager
-def packaged_environment(platform, executable):
+def packaged_environment(platform):
     # The harness interpreter is already running. Native children must resolve
     # their libraries/plugins from the package and normal OS runtime paths,
     # without inheriting setup-python or a developer Qt environment.
@@ -146,11 +122,8 @@ def packaged_environment(platform, executable):
             if name.startswith(("DYLD_", "LD_")) or name in {
                     "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_FONTDIR",
                     "QT_OPENGL_DLL", "QTDIR", "QT_PATH", "CMAKE_PREFIX_PATH",
-                    "PYTHONHOME", "PYTHONPATH", "APPDIR", "APPIMAGE", "ARGV0",
-                    "SEEXPR_LINUX_CORE_DIRECTORY"}:
+                    "PYTHONHOME", "PYTHONPATH"}:
                 os.environ.pop(name, None)
-        if platform == "linux":
-            os.environ["APPDIR"] = str(executable.parent)
         if platform == "windows":
             entries = []
             for entry in os.environ.get("PATH", "").split(os.pathsep):
@@ -168,11 +141,11 @@ def packaged_environment(platform, executable):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", choices=("linux", "macos", "windows"), required=True)
+    parser.add_argument("--platform", choices=("macos", "windows"), required=True)
     parser.add_argument("--artifact", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    expected = "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
+    expected = "windows" if os.name == "nt" else "macos"
     if args.platform != expected:
         raise RuntimeError("The package qualification platform does not match this fresh runner")
     artifact = args.artifact.resolve(strict=True)
@@ -183,15 +156,13 @@ def main():
         raise RuntimeError("Windows installed-package qualification requires the verified CI Mesa runtime")
     with tempfile.TemporaryDirectory(prefix="groundzero-seexpr-installed-") as temporary:
         installed = Path(temporary)
-        if args.platform == "linux":
-            executable, stuff = linux_package(artifact, installed)
-        elif args.platform == "macos":
+        if args.platform == "macos":
             executable, stuff = macos_package(artifact, installed)
         else:
             executable, stuff = windows_package(artifact)
-        package = executable.parent if args.platform != "linux" else executable.parent / "usr"
+        package = executable.parent
         verify_test_artifacts_absent(package)
-        component = package / "neural-style" if args.platform != "linux" else package / "bin" / "neural-style"
+        component = package / "neural-style"
         neural_error = None
         try:
             neural_installed.check(component)
@@ -204,7 +175,7 @@ def main():
                          "--output", str(output)]
             if mesa and args.platform == "windows":
                 arguments.extend(["--windows-mesa", mesa])
-            with packaged_environment(args.platform, executable):
+            with packaged_environment(args.platform):
                 sys.argv = arguments
                 status = native_ui_test.main()
         finally:

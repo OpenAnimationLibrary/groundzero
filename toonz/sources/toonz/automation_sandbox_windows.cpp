@@ -18,9 +18,11 @@
 #include <qt_windows.h>
 
 #include <aclapi.h>
+#include <sddl.h>
 #include <userenv.h>
 
 #include <atomic>
+#include <mutex>
 #include <string>
 
 namespace GroundzeroAutomation {
@@ -91,9 +93,15 @@ public:
                  .arg(QCoreApplication::applicationPid())
                  .arg(counter.fetch_add(1));
     const std::wstring name = m_name.toStdWString();
-    const HRESULT created =
-        CreateAppContainerProfile(name.c_str(), name.c_str(), name.c_str(),
-                                  nullptr, 0, &m_sid);
+    HRESULT created         = CreateAppContainerProfile(
+        name.c_str(), name.c_str(), name.c_str(), nullptr, 0, &m_sid);
+    // A worker that was killed left its profile behind, and process ids are
+    // reused: a profile of this name belongs to no running worker.
+    if (created == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+      DeleteAppContainerProfile(name.c_str());
+      created = CreateAppContainerProfile(name.c_str(), name.c_str(),
+                                          name.c_str(), nullptr, 0, &m_sid);
+    }
     if (FAILED(created)) refuseContainer(kind, "create_profile", created);
     try {
       for (const Grant& grant : grants) {
@@ -177,9 +185,44 @@ QString canonical(const QString& path, const QString& kind, const char* role) {
   return QDir::toNativeSeparators(resolved);
 }
 
-// What the container's SID is given. The application folder is not: an
-// installed application is readable by ALL APPLICATION PACKAGES; a build tree
-// needs `icacls <folder> /grant *S-1-15-2-1:(OI)(CI)RX` once.
+// Whether a path's DACL already gives the trustee the access of the grant.
+bool entryPresent(const Grant& grant, PSID sid) {
+  PACL current              = nullptr;
+  PSECURITY_DESCRIPTOR hold = nullptr;
+  const std::wstring path   = grant.path.toStdWString();
+  if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT,
+                            DACL_SECURITY_INFORMATION, nullptr, nullptr,
+                            &current, nullptr, &hold) != ERROR_SUCCESS)
+    return false;
+  TRUSTEE_W trustee{};
+  BuildTrusteeWithSidW(&trustee, sid);
+  ACCESS_MASK rights = 0;
+  const bool known =
+      GetEffectiveRightsFromAclW(current, &trustee, &rights) == ERROR_SUCCESS;
+  LocalFree(hold);
+  return known && (rights & grant.access) == grant.access;
+}
+
+// A helper is the application itself, started inside the container, so the
+// container must read the application folder. An installed application's
+// folder already lets ALL APPLICATION PACKAGES read it; an unpacked archive
+// or a build tree is given that same entry, once per worker. A folder this
+// user may not change is left alone, and the start reports its own failure.
+void admitApplicationFolder() {
+  static std::once_flag once;
+  std::call_once(once, [] {
+    PSID packages = nullptr;
+    if (!ConvertStringSidToSidW(L"S-1-15-2-1", &packages)) return;
+    const Grant folder{
+        QDir::toNativeSeparators(QCoreApplication::applicationDirPath()),
+        ReadAccess, true};
+    if (!entryPresent(folder, packages))
+      changeEntry(folder, packages, GRANT_ACCESS);
+    LocalFree(packages);
+  });
+}
+
+// What the container's own SID is given, for this start only.
 QVector<Grant> grantsFor(const HelperPolicy& policy,
                          const HelperLaunch& launch) {
   QVector<Grant> grants;
@@ -227,6 +270,7 @@ void containHelperProcess(QProcess& process, const HelperPolicy& policy,
   while (QObject* old = process.findChild<QObject*>(
              Container::ObjectName, Qt::FindDirectChildrenOnly))
     delete old;
+  admitApplicationFolder();
   auto* container =
       new Container(&process, policy.kind, grantsFor(policy, launch));
   process.setCreateProcessArgumentsModifier(

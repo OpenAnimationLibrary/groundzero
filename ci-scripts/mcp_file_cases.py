@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import time
 import uuid
 from pathlib import Path
@@ -21,6 +22,7 @@ from mcp_file_matrix import (
     Layout,
     Scenario,
     attach_volume,
+    windows_skip,
 )
 from mcp_file_tools import PATH_TOOLS, PathTool
 from mcp_file_trace import (
@@ -70,7 +72,7 @@ def _without_reserved(files: dict[str, Any]) -> dict[str, Any]:
     return {
         path: state
         for path, state in files.items()
-        if JOURNAL not in str(path) and ADAPTER_LOGS not in str(path)
+        if JOURNAL not in Path(path).as_posix() and ADAPTER_LOGS not in Path(path).as_posix()
     }
 
 
@@ -104,7 +106,7 @@ class Observation:
 
 
 def _skip_reason(label: str, path: str) -> str:
-    if label in PERMISSION and os.geteuid() == 0:
+    if os.name != "nt" and label in PERMISSION and os.geteuid() == 0:
         return "permission bits do not bind the superuser this run uses"
     if label in FOLDING and not Path(path).exists():
         return "this volume keeps different spellings as different names"
@@ -131,6 +133,9 @@ def _run_scenario(
     case: NativeAcceptance, layout: Layout, state: dict[str, Any], scenario: Scenario
 ) -> None:
     label, build, _kind, _codes = scenario
+    unbuildable = windows_skip(label)
+    if unbuildable:
+        case.skipTest(f"{layout.tool.name} / {label}: {unbuildable}")
     path = build(layout)
     reason = _skip_reason(label, path)
     if reason:
@@ -181,13 +186,13 @@ def _no_logs_name(case: NativeAcceptance, marker: str, started: float) -> None:
         if path.suffix not in {".log", ".dmg"}
         and marker not in path.name
         and marker not in str(path.parent)
-        and JOURNAL not in str(path)
+        and JOURNAL not in path.as_posix()
     ]
     case.assertEqual(stray, [], "a file outside the logs records a denied path")
     _journal_names_only_admitted_paths(case, marker)
     mentioned = unified_log_mentions(marker, started)
     if mentioned is None:
-        print(f"note: no readable system log on {os.uname().sysname}; its check was skipped")
+        print(f"note: no readable system log on {platform.system()}; its check was skipped")
     case.assertFalse(mentioned, "the system log names a denied path")
 
 

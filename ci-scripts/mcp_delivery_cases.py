@@ -685,6 +685,8 @@ def delivery_to_an_unwritable_root_is_refused_before_any_write(case: NativeAccep
     """A root the worker cannot write fails the parent check of the preflight and refuses the
     publication as destination_unwritable before anything is staged or written; once the root
     is writable again the same files publish and verify."""
+    if os.name == "nt":
+        case.skipTest("Windows grants access by ACL; chmod sets only the read-only attribute")
     if os.geteuid() == 0:
         case.skipTest("a superuser writes into any directory")
     root = _roots(case, ROOT)[ROOT]

@@ -827,15 +827,19 @@ int runSharedParseHelper(Context& context, const QString& kind, QFile& output) {
 
 qint64 processMemoryBytes(qint64 processId) {
 #ifdef _WIN32
+  // A process reads its own counters through the handle it always has; a
+  // contained one may not be let to open itself by id.
+  const bool own = DWORD(processId) == GetCurrentProcessId();
   const HANDLE process =
-      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE,
-                  DWORD(processId));
+      own ? GetCurrentProcess()
+          : OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
+                        FALSE, DWORD(processId));
   if (!process) return -1;
   PROCESS_MEMORY_COUNTERS_EX counters{};
   const BOOL read = K32GetProcessMemoryInfo(
       process, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
       sizeof(counters));
-  CloseHandle(process);
+  if (!own) CloseHandle(process);
   return read ? qint64(counters.PrivateUsage) : -1;
 #elif defined(__APPLE__)
   rusage_info_v2 usage{};

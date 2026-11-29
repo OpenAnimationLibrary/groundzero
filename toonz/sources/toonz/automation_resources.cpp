@@ -1218,8 +1218,7 @@ QJsonValue importResource(Context& context, const QJsonObject& params) {
   request.resolved = context.resolvePath(request.given, false);
 #ifdef _WIN32
   Q_UNUSED(document);
-  throw Error("unsupported_platform",
-              "The resource store is not available on this platform yet.");
+  throw areaUnavailable("unsupported_platform", "resource_store");
 #else
   const ResourceAdmission admission(context);
   ResourceRegistry& registry = registryOf(context, document);
@@ -1621,15 +1620,13 @@ void verifyAutomationResources(Document& document) {
 void writeAutomationResources(const Context&, ToonzScene&,
                               const QJsonArray& entries, const QString&) {
   if (!entries.isEmpty())
-    throw Error("package_write_failed",
-                "The resource store is not available on this platform yet.");
+    throw areaUnavailable("package_write_failed", "resource_store");
 }
 
 void reopenAutomationResources(Context&, ToonzScene&,
                                const QJsonObject& manifest, const QString&) {
   if (!manifest.value("resources").toArray().isEmpty())
-    throw Error("invalid_package",
-                "The resource store is not available on this platform yet.");
+    throw areaUnavailable("invalid_package", "resource_store");
 }
 
 void verifyAutomationResources(Document&) {}
@@ -1754,8 +1751,7 @@ QJsonArray admitImportResources(Context& context, ToonzScene& scene,
   QJsonArray entries;
 #ifdef _WIN32
   if (!fileUses(scene).empty())
-    throw Error("forbidden_dependency",
-                "The resource store is not available on this platform yet.");
+    throw areaUnavailable("forbidden_dependency", "resource_store");
   Q_UNUSED(context);
   Q_UNUSED(sceneFolder);
   Q_UNUSED(checkpoint);

@@ -28,7 +28,7 @@ files open in both.
 
 Releases are on [GitHub Releases](https://github.com/OpenAnimationLibrary/groundzero/releases):
 one archive for macOS on Apple silicon and one for Windows x64, each with a `.sha256` file.
-There are no archives for Intel Macs or Linux; build from source there.
+Intel Macs are not supported. There are no archives for Linux; build from source there.
 
 The archives are not signed or notarized.
 

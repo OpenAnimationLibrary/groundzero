@@ -118,11 +118,31 @@ def _blocked_render(case: NativeAcceptance, name: str, opened: dict[str, Any]) -
     case.assertEqual(response["error"]["details"]["check"], "render_admission")
 
 
-def _open_and_render(case: NativeAcceptance, name: str) -> tuple[dict[str, Any], list[Path]]:
-    scene = _install(case, name)
-    show = project_id(case, case.worker, name)
-    opened = open_scene(case, case.worker, scene, show)
-    return opened, _render_frames(case, opened["document_id"], case.directory / "worker" / name)
+def _check_blocked_scene(case: NativeAcceptance, name: str, opened: dict[str, Any]) -> None:
+    _inspect(case, name, opened, renderable=False)
+    _check_effects(case, name, opened["document_id"])
+    _blocked_render(case, name, opened)
+
+
+def _check_rendered_scene(
+    case: NativeAcceptance,
+    manifest: dict[str, Any],
+    identity: str | None,
+    name: str,
+    opened: dict[str, Any],
+) -> None:
+    document = opened["document_id"]
+    frames = _render_frames(case, document, case.directory / "worker" / name)
+    _inspect(case, name, opened)
+    _check_effects(case, name, document)
+    status = call(
+        case,
+        case.worker,
+        "scene.source_status",
+        {"document_id": document, "expected_revision": "0"},
+    )
+    case.assertFalse(status["changed"], status)
+    case.assertEqual(compare_scene(manifest, name, frames, identity=identity), [], name)
 
 
 @acceptance_case
@@ -134,27 +154,17 @@ def corpus_scenes_open_read_only_render_and_match_their_baselines(case: NativeAc
     before = tree_digest(case.inputs)
     for name, scene in manifest["scenes"].items():
         with case.subTest(scene=name):
-            if scene["read_only_render"] == "blocked":
-                opened = open_scene(
-                    case, case.worker, _install(case, name), project_id(case, case.worker, name)
-                )
-                _inspect(case, name, opened, renderable=False)
-                _check_effects(case, name, opened["document_id"])
-                _blocked_render(case, name, opened)
-                discard(case, case.worker, opened["document_id"])
-                continue
-            opened, frames = _open_and_render(case, name)
-            _inspect(case, name, opened)
-            _check_effects(case, name, opened["document_id"])
-            status = call(
-                case,
-                case.worker,
-                "scene.source_status",
-                {"document_id": opened["document_id"], "expected_revision": "0"},
+            opened = open_scene(
+                case, case.worker, _install(case, name), project_id(case, case.worker, name)
             )
-            case.assertFalse(status["changed"], status)
-            case.assertEqual(compare_scene(manifest, name, frames, identity=identity), [], name)
-            discard(case, case.worker, opened["document_id"])
+            # A failed scene must not hold its document: the next scenes would meet the limit.
+            try:
+                if scene["read_only_render"] == "blocked":
+                    _check_blocked_scene(case, name, opened)
+                else:
+                    _check_rendered_scene(case, manifest, identity, name, opened)
+            finally:
+                discard(case, case.worker, opened["document_id"])
     case.assertEqual(case.success("automation.list_documents", {})["documents"], [])
     installed = case.inputs / "corpus"
     case.assertEqual(sorted(path.name for path in installed.iterdir()), sorted(manifest["scenes"]))

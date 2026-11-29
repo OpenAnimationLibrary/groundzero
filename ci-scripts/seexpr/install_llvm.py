@@ -19,13 +19,15 @@ SOURCE_ARCHIVE = (
     "llvm-14.0.6.src.tar.xz",
     "050922ecaaca5781fdf6631ea92bc715183f202f9d2f15147226f023414f619a",
 )
+# By system, the archive and the machine it is for: macOS is Apple silicon only.
 ARCHIVES = {
     "Darwin": (
-        "clang+llvm-14.0.6-x86_64-apple-darwin.tar.xz",
-        "e6cc6b8279661fd4452c2847cb8e55ce1e54e1faf4ab497b37c85ffdb6685e7c",
+        "clang+llvm-14.0.6-arm64-apple-darwin22.3.0.tar.xz",
+        "82f4f7607a16c9aaf7314b945bde6a4639836ec9d2b474ebb3a31dee33e3c15a",
     ),
     "Windows": SOURCE_ARCHIVE,
 }
+MACHINES = {"Darwin": ("arm64",), "Windows": ("amd64", "x86_64")}
 
 
 def digest(path):
@@ -114,16 +116,16 @@ def main():
     if sys.argv[1:]:
         raise RuntimeError("Unknown LLVM dependency setup option")
     system = platform.system()
-    if system not in ARCHIVES or platform.machine().lower() not in (
-        "amd64", "x86_64",
-    ):
-        raise RuntimeError("LLVM14 dependency setup requires an Intel CI runner")
+    if system not in ARCHIVES or platform.machine().lower() not in MACHINES[system]:
+        raise RuntimeError(
+            "LLVM14 dependency setup requires an Apple silicon macOS or x64 Windows CI runner"
+        )
     name, checksum = ARCHIVES[system]
     install = temporary / "seexpr-llvm14-sdk"
     manifest = install / ".seexpr-llvm-sdk.json"
     expected = {
         "version": VERSION, "system": system, "sha256": checksum,
-        "runtime": "MD" if system == "Windows" else "official-x86_64",
+        "runtime": "MD" if system == "Windows" else "official-arm64",
         "layout": 2,
     }
     configuration = install / "lib" / "cmake" / "llvm" / "LLVMConfig.cmake"

@@ -37,10 +37,13 @@ QByteArray sha256(const QByteArray& bytes) {
   return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
 }
 
+// The style's texture path with forward slashes: TFilePath spells it with the
+// platform's separator, and the document-owned form is matched and reported
+// in one spelling on every platform.
 QString codedPathOf(const TColorStyle& style) {
-  return QString::fromStdWString(
+  return QDir::fromNativeSeparators(QString::fromStdWString(
       style.getParamValue(TColorStyle::TFilePath_tag(), kTextureIndex)
-          .getWideString());
+          .getWideString()));
 }
 
 struct PngFile final {

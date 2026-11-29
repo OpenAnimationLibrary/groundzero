@@ -909,7 +909,7 @@ QJsonObject page(Report& report, const QJsonObject& params) {
   const int limit  = integerParam(params, "limit", 1, 128, 32);
   if (offset > report.rows.size())
     throw Error("invalid_params", "Offset exceeds discovered records.");
-  const int end = std::min(offset + limit, report.rows.size());
+  const int end = std::min(offset + limit, int(report.rows.size()));
   QJsonArray items;
   for (int index = offset; index < end; ++index)
     items.append(report.rows.at(index));
