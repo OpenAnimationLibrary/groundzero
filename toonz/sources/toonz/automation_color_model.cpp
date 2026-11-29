@@ -482,7 +482,8 @@ bool colorModelAdmitted(TPalette& palette) {
   if (!palette.getRefLevelFids().empty() &&
       palette.getRefLevelFids().front().getNumber() >= 0)
     return false;
-  const QString text = path.getQString();
+  // TFilePath spells the path with the platform's separator
+  const QString text = QDir::fromNativeSeparators(path.getQString());
   if (packageName.match(text).hasMatch()) return true;
   const QFileInfo info(text);
   return info.isAbsolute() && info.dir().dirName() == PrivateFolder &&

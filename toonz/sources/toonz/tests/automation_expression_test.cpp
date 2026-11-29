@@ -1190,7 +1190,9 @@ void fileCurvesImportKeySaveAndReopen(Context& context) {
                             data.value("canonical_sha256").toString() + ".csv";
   QFile scene(QDir(directory).filePath("scene.tnz"));
   require(scene.open(QIODevice::ReadOnly), "Cannot read the saved scene");
-  const QString saved = QString::fromUtf8(scene.readAll());
+  // The scene file spells paths with the platform's separator
+  const QString saved =
+      QDir::fromNativeSeparators(QString::fromUtf8(scene.readAll()));
   require(saved.contains(published) && !saved.contains(context.workspace()),
           "The scene file does not name the package's curve copy alone");
   require(onlyFileKeyPath(document, peg) != published,
@@ -1216,7 +1218,7 @@ void fileCurvesImportKeySaveAndReopen(Context& context) {
   require(again.value("name") == "Drive" && again.value("copy") == "verified" &&
               reread->getValue(3) == 45 &&
               onlyFileKeyPath(reopened, reopenedPeg) != published &&
-              onlyFileKeyPath(reopened, reopenedPeg)
+              QDir::fromNativeSeparators(onlyFileKeyPath(reopened, reopenedPeg))
                   .endsWith("/assets/curves/" +
                             data.value("canonical_sha256").toString() + ".csv"),
           "A reopened file key was not rebased onto the private copy");
