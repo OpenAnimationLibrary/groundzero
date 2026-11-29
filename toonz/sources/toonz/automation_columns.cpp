@@ -233,11 +233,15 @@ namespace {
 
 constexpr int MaxReportedDependents = 64;
 
+// The output ports are a set ordered by address. The order of the consumers
+// sets the order of the exclusive branch, of the ids its clones are given and
+// of every list reported from it.
 std::vector<TFx*> consumers(TFx* fx) {
   std::vector<TFx*> result;
   for (int index = 0; index < fx->getOutputConnectionCount(); ++index)
     if (TFx* owner = fx->getOutputConnection(index)->getOwnerFx())
       result.push_back(owner);
+  sortFxsInSceneOrder(result);
   return result;
 }
 
