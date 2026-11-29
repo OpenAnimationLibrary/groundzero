@@ -132,15 +132,16 @@ QString TTextureStyle::getDescription() const { return "TextureStyle"; }
 
 //-----------------------------------------------------------------------------
 
+// The id names the texture with forward slashes on every platform, so that a
+// brush preset or a palette saved on Windows names the same brush elsewhere.
 std::string TTextureStyle::getBrushIdName() const {
-  std::wstring ws = m_texturePath.getWideString();
-  const std::string s(ws.begin(), ws.end());
-  return "TextureStyle:" + s;
+  return staticBrushIdName(m_texturePath.getWideString());
 }
 
 //-----------------------------------------------------------------------------
 
 std::string TTextureStyle::staticBrushIdName(std::wstring texturePath) {
+  std::replace(texturePath.begin(), texturePath.end(), L'\\', L'/');
   const std::string s(texturePath.begin(), texturePath.end());
   return "TextureStyle:" + s;
 }

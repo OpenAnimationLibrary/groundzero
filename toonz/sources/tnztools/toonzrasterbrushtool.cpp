@@ -1196,14 +1196,18 @@ void ToonzRasterBrushTool::addPreset(QString name) {
       
       // Extract primary file path based on style type
       if (TMyPaintBrushStyle *mpStyle = dynamic_cast<TMyPaintBrushStyle*>(style)) {
+        // A preset names its files with forward slashes on every platform
         std::wstring wpath = mpStyle->getPath().getWideString();
+        std::replace(wpath.begin(), wpath.end(), L'\\', L'/');
         preset.m_snapshotFilePath = std::string(wpath.begin(), wpath.end());
         // Legacy compatibility
         preset.m_hasMyPaint = true;
         preset.m_myPaintPath = preset.m_snapshotFilePath;
       } else if (TTextureStyle *texStyle = dynamic_cast<TTextureStyle*>(style)) {
         TFilePath texPath = texStyle->getParamValue(TColorStyle::TFilePath_tag(), 0);
+        // A preset names its files with forward slashes on every platform
         std::wstring wpath = texPath.getWideString();
+        std::replace(wpath.begin(), wpath.end(), L'\\', L'/');
         preset.m_snapshotFilePath = std::string(wpath.begin(), wpath.end());
         // Legacy compatibility
         preset.m_hasTexture = true;

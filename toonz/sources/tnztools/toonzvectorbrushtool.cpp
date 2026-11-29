@@ -62,6 +62,7 @@
 #include "trop.h"
 
 // Qt includes
+#include <algorithm>
 #include <QPainter>
 #include <QStringList>
 #include <cmath>
@@ -1758,7 +1759,9 @@ void ToonzVectorBrushTool::addPreset(QString name) {
         preset.m_vectorStyleName = vbStyle->getBrushIdName();
       } else if (TTextureStyle *texStyle = dynamic_cast<TTextureStyle*>(style)) {
         TFilePath texPath = texStyle->getParamValue(TColorStyle::TFilePath_tag(), 0);
+        // A preset names its files with forward slashes on every platform
         std::wstring wpath = texPath.getWideString();
+        std::replace(wpath.begin(), wpath.end(), L'\\', L'/');
         preset.m_snapshotFilePath = std::string(wpath.begin(), wpath.end());
         // Legacy compatibility
         preset.m_hasTexture = true;
