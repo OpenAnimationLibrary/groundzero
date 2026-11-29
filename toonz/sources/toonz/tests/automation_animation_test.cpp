@@ -26,7 +26,7 @@ void require(bool condition, const char* message) {
   if (!condition) throw std::runtime_error(message);
 }
 
-void near(double actual, double expected) {
+void expectNear(double actual, double expected) {
   if (!std::isfinite(actual) || std::abs(actual - expected) > 1e-7)
     throw std::runtime_error("Native animation expected " +
                              std::to_string(expected) + ", observed " +
@@ -64,11 +64,11 @@ void verifyMixedCurve(const TDoubleParamP& curve) {
     std::string error;
     require(curve->getValueChecked(frames[index], value, error),
             "Native mixed curve evaluation failed");
-    near(value, values[index]);
+    expectNear(value, values[index]);
   }
-  near(curve->getValue(-0.5), 0);
-  near(curve->getValue(36.5), 360);
-  near(curve->getValue(25.25), 252.5);
+  expectNear(curve->getValue(-0.5), 0);
+  expectNear(curve->getValue(36.5), 360);
+  expectNear(curve->getValue(25.25), 252.5);
   const auto& ease = curve->getKeyframe(1);
   require(ease.m_prevType == TDoubleKeyframe::SpeedInOut &&
               ease.m_type == TDoubleKeyframe::EaseInOut,
@@ -89,10 +89,10 @@ void mixedSegmentControls() {
   auto changed         = copied->getKeyframe(1);
   changed.m_speedOut.x = 1;
   copied->setKeyframe(changed);
-  near(copied->getValue(6), 51);
+  expectNear(copied->getValue(6), 51);
   require(std::abs(copied->getValue(15) - curve->getValue(15)) > 1,
           "Changing outgoing ease must change that segment independently");
-  near(curve->getKeyframe(1).m_speedOut.x, 3);
+  expectNear(curve->getKeyframe(1).m_speedOut.x, 3);
 }
 
 void steppedFractionalSamples() {
@@ -105,11 +105,11 @@ void steppedFractionalSamples() {
                                       6, 8.99, 9, 9.99, 10};
   const std::array<double, 10> values{0, 0, 30, 30, 30, 60, 60, 90, 90, 90};
   for (std::size_t index = 0; index < frames.size(); ++index)
-    near(curve->getValue(frames[index]), values[index]);
+    expectNear(curve->getValue(frames[index]), values[index]);
   first.m_step = 1000;
   curve->setKeyframe(first);
-  near(curve->getValue(9.99), 0);
-  near(curve->getValue(10), 90);
+  expectNear(curve->getValue(9.99), 0);
+  expectNear(curve->getValue(10), 90);
 }
 
 void mixedControlsRoundTrip() {
@@ -191,7 +191,7 @@ void preparedEditsPreserveSourceAndDetectNoops() {
           "Sparse rich edit unexpectedly included untouched keys");
   verifyMixedCurve(curve);
   apply(*curve, sparse);
-  near(curve->getValue(6), 51);
+  expectNear(curve->getValue(6), 51);
   require(std::abs(curve->getValue(15) - 140) > 1,
           "Sparse ease edit did not reach native evaluation");
 }
@@ -256,8 +256,8 @@ void mixedKindChangesRequireExplicitEndpoints() {
   verifyMixedCurve(curve);
   TDoubleParamP next(new TDoubleParam(*curve));
   apply(*next, edit);
-  near(next->getValue(6), 60);
-  near(next->getValue(15), 140);
+  expectNear(next->getValue(6), 60);
+  expectNear(next->getValue(15), 140);
   const auto restored =
       prepareAnimationKeyEdit(*next, {mixedRecords()[1], mixedRecords()[0]});
   require(restored.keys.size() == 2,
@@ -279,8 +279,8 @@ void richKindsChangeInBothDirections() {
   rejected(*curve, "invalid_argument",
            [&]() { prepareAnimationKeyEdit(*curve, {start}); });
   apply(*curve, prepareAnimationKeyEdit(*curve, {end, start}));
-  near(curve->getValue(6), 51);
-  near(curve->getValue(18), 173.25);
+  expectNear(curve->getValue(6), 51);
+  expectNear(curve->getValue(18), 173.25);
   const auto repeated = prepareAnimationKeyEdit(*curve, {start, end});
   require(!repeated.changed,
           "Applied speed controls disagree with prospective controls");
@@ -318,7 +318,7 @@ void simpleNoopsPreserveInactiveNativeMetadata() {
           "A sparse simple edit changed untouched native metadata");
   require(observer.changes == 1,
           "An unchanged simple key triggered a native write");
-  near(curve->getValue(6), 11);
+  expectNear(curve->getValue(6), 11);
 }
 
 void deletionAndAdmissionGuards() {
@@ -383,7 +383,7 @@ void wholeCurveCopyPreservesOwnership() {
           "Copy preflight mutated destination");
   applyAnimationCurveEdit(*destination, edit);
   verifyMixedCurve(destination);
-  near(destination->getDefaultValue(), 23);
+  expectNear(destination->getDefaultValue(), 23);
   verifyDestinationIdentity(*destination);
   const int changes = observer.changes;
   require(!prepareAnimationCurveCopy(*source, *destination).changed &&
@@ -393,7 +393,7 @@ void wholeCurveCopyPreservesOwnership() {
   source->clearKeyframes();
   source->setDefaultValue(99);
   verifyMixedCurve(destination);
-  near(destination->getDefaultValue(), 23);
+  expectNear(destination->getDefaultValue(), 23);
 }
 
 void wholeCurveInactiveMetadataAndDefaults() {
@@ -420,7 +420,7 @@ void wholeCurveInactiveMetadataAndDefaults() {
                           prepareAnimationCurveCopy(*source, *destination));
   require(destination->getKeyframeCount() == 0,
           "Empty copy retained destination keys");
-  near(destination->getValue(10), 17);
+  expectNear(destination->getValue(10), 17);
   require(!prepareAnimationCurveRetime(*destination, mapping(7, 3, 8)).changed,
           "An empty curve retime changed content");
 }
@@ -429,7 +429,7 @@ void verifyMappedSamples(const TDoubleParam& before, const TDoubleParam& after,
                          double scale, double shift) {
   for (int quarter = 0; quarter <= 144; ++quarter) {
     const double frame = quarter / 4.0;
-    near(after.getValue(frame * scale + shift), before.getValue(frame));
+    expectNear(after.getValue(frame * scale + shift), before.getValue(frame));
   }
 }
 
@@ -442,9 +442,9 @@ void wholeCurveRetimeAndRoundTrip() {
           "Retime preflight mutated the curve");
   applyAnimationCurveEdit(*retimed, edit);
   verifyMappedSamples(*original, *retimed, 1.5, 4);
-  near(retimed->getKeyframe(1).m_speedIn.y, -24);
-  near(retimed->getKeyframe(1).m_speedIn.x, -6);
-  near(retimed->getKeyframe(1).m_speedOut.x, 4.5);
+  expectNear(retimed->getKeyframe(1).m_speedIn.y, -24);
+  expectNear(retimed->getKeyframe(1).m_speedIn.x, -6);
+  expectNear(retimed->getKeyframe(1).m_speedOut.x, 4.5);
   require(!prepareAnimationCurveRetime(*retimed, mapping(7, 7)).changed,
           "Identity rational retime was not a no-op");
   QTemporaryDir directory;
@@ -627,9 +627,9 @@ void breakdownSplitsEverySegmentKind() {
     const auto* previous = storedKeyAt(before, item.previous);
     const auto* next     = storedKeyAt(before, item.next);
     require(inserted && previous && next, "Breakdown segment ends are missing");
-    near(inserted->m_value,
-         previous->m_value +
-             (next->m_value - previous->m_value) * (item.favour / 100.0));
+    expectNear(inserted->m_value,
+               previous->m_value +
+                   (next->m_value - previous->m_value) * (item.favour / 100.0));
     require(inserted->m_type == previous->m_type &&
                 inserted->m_step == previous->m_step && inserted->m_isKeyframe,
             "The new key must keep its segment's interpolation and step");
@@ -667,7 +667,7 @@ void breakdownMatchesTheEditor() {
                   ours[index].m_type == theirs[index].m_type &&
                   ours[index].m_step == theirs[index].m_step,
               "Editor key order or type differs");
-      near(ours[index].m_value, theirs[index].m_value);
+      expectNear(ours[index].m_value, theirs[index].m_value);
     }
     for (const double sample : denseFrames(80)) {
       // The editor leaves the next ease key's incoming ease longer than its
@@ -675,7 +675,7 @@ void breakdownMatchesTheEditor() {
       // writes) and, for a frame inside that last ease, writes the clamp into
       // the previous key's incoming handle, which bends the segment before it.
       if (frame == 22 && sample < 12) continue;
-      near(edited->getValue(sample), native->getValue(sample));
+      expectNear(edited->getValue(sample), native->getValue(sample));
     }
   }
 }
@@ -756,8 +756,8 @@ void wholeCurveRetimeBake() {
     applyAnimationCurveEdit(*result, baked.edit);
     for (int row = 0; row <= 24; ++row) {
       const double value = curve->getValue((row - 3) * 2.5);
-      near(result->getValue(row), value);
-      if (constant) near(result->getValue(row + 0.5), value);
+      expectNear(result->getValue(row), value);
+      if (constant) expectNear(result->getValue(row + 0.5), value);
     }
     require(baked.report.maxAbsDeviation == 0 &&
                 baked.report.exactAt() == "all_integer_frames_in_range" &&
@@ -1114,10 +1114,10 @@ void requireCyclicSamples(const TDoubleParam& curve) {
     std::string error;
     require(curve.getValueChecked(frame, value, error),
             "A cyclic sample failed");
-    near(value, foldedValue(curve, frame));
+    expectNear(value, foldedValue(curve, frame));
   }
   for (const double frame : {48.0, 96.0, 144.0, 1000.0, 123456.5})
-    near(curve.getValue(frame), foldedValue(curve, frame));
+    expectNear(curve.getValue(frame), foldedValue(curve, frame));
 }
 
 void cyclicCurvesAreAdmittedOnlyOnRequest() {
@@ -1223,7 +1223,7 @@ void cycleSurvivesWholeCurveCopyRetimeAndReopen() {
       *retimed, prepareAnimationCurveRetime(*source, mapping(3, 2, 4)));
   require(retimed->isCycleEnabled(), "A retime dropped the cycle flag");
   for (double frame = 0; frame <= 400; frame += 0.5)
-    near(retimed->getValue(frame * 1.5 + 4), source->getValue(frame));
+    expectNear(retimed->getValue(frame * 1.5 + 4), source->getValue(frame));
   QTemporaryDir directory;
   require(directory.isValid(), "Cycle fixture directory is unavailable");
   const TFilePath path(directory.filePath("cycle.xml"));

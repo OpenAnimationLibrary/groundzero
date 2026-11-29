@@ -565,16 +565,16 @@ void newJobAfterACancelledRebuild(Context& context) {
   executeJobs(context, "job.cancel", {{"job_id", a}});
   require(statusOf(context, a).value("status") == "canceled",
           "The cancelled job is not canceled");
-  const auto small = vectorLevel(context, 1, 12);
-  Document& second = *small.document;
-  const QString b  = jobOf(startDrawingAnalysisScheduled(
-      context, second, params(second, small.level, "regions"),
+  const auto smallLevel = vectorLevel(context, 1, 12);
+  Document& second      = *smallLevel.document;
+  const QString b       = jobOf(startDrawingAnalysisScheduled(
+      context, second, params(second, smallLevel.level, "regions"),
       AnalysisBudget()));
   pump([&]() { return statusOf(context, b).value("terminal").toBool(); });
   const auto ended = statusOf(context, b);
   require(ended.value("status") == "completed",
           "The next job did not complete");
-  TVectorImageP expected    = small.simple->getFrame(TFrameId(1), false);
+  TVectorImageP expected    = smallLevel.simple->getFrame(TFrameId(1), false);
   const TVectorImageP clone = expected->clone();
   clone->findRegions();
   const auto rows = resultOf(context, b).value("rows").toArray();
@@ -592,12 +592,12 @@ void newJobAfterACancelledRebuild(Context& context) {
 void rowLimit(Context& context) {
   const auto fixture = vectorLevel(context, 3, 4);
   Document& document = *fixture.document;
-  AnalysisBudget small;
-  small.rowsForTotals = 2;
-  small.rows          = 2 + 4;
-  const auto job      = jobOf(startDrawingAnalysisUnscheduled(
+  AnalysisBudget smallBudget;
+  smallBudget.rowsForTotals = 2;
+  smallBudget.rows          = 2 + 4;
+  const auto job            = jobOf(startDrawingAnalysisUnscheduled(
       context, document, params(document, fixture.level, "style_usage"),
-      small));
+      smallBudget));
   drain(context, job);
   const auto ended    = statusOf(context, job);
   const auto analysis = ended.value("analysis").toObject();

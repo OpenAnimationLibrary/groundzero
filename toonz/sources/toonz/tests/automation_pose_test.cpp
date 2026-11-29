@@ -28,7 +28,7 @@ void require(bool value, const char* message) {
   if (!value) throw std::runtime_error(message);
 }
 
-void near(double actual, double expected, const char* message) {
+void expectNear(double actual, double expected, const char* message) {
   require(std::isfinite(actual) && std::abs(actual - expected) <= 1e-9,
           message);
 }
@@ -161,7 +161,7 @@ void captureAndApply(Context& context) {
   for (const auto& value : entries) {
     const auto entry = value.toObject();
     if (entry.value("channel") == "x")
-      near(entry.value("offset").toDouble(), 1, "The x offset is wrong");
+      expectNear(entry.value("offset").toDouble(), 1, "The x offset is wrong");
     else
       require(entry.value("channel") == "rot" &&
                   entry.value("offset").toDouble() == 30,
@@ -186,12 +186,13 @@ void captureAndApply(Context& context) {
                                          {"new_key_interpolation", "linear"}}},
                     {"operation_id", "apply-once"}});
   const auto applied = result(dispatcher, "pose.apply", apply);
-  near(xAt(document, rig.peg, 10), 2.5, "Apply did not add half the offset");
+  expectNear(xAt(document, rig.peg, 10), 2.5,
+             "Apply did not add half the offset");
   const auto replayed = request(dispatcher, "pose.apply", apply);
   require(replayed.value("result").toObject() == applied,
           "A retried apply did not replay its result");
-  near(xAt(document, rig.peg, 10), 2.5,
-       "A retried apply added the offset twice");
+  expectNear(xAt(document, rig.peg, 10), 2.5,
+             "A retried apply added the offset twice");
   const auto layered = result(
       dispatcher, "pose.apply",
       at(document, {{"pose_id", pose.value("pose_id")},
@@ -203,10 +204,10 @@ void captureAndApply(Context& context) {
   require(peg->getOffsetLayerCount() == 1 &&
               layered.value("written").toArray().size() == 2,
           "Layer mode did not create the layer on each object");
-  near(peg->getOffsetLayer(0).m_channels[TStageObject::T_X]->getValue(0), -1,
-       "The layer does not hold weight x offset");
-  near(peg->getParam(TStageObject::T_X, 0), -1,
-       "The effective value does not include the layer");
+  expectNear(peg->getOffsetLayer(0).m_channels[TStageObject::T_X]->getValue(0),
+             -1, "The layer does not hold weight x offset");
+  expectNear(peg->getParam(TStageObject::T_X, 0), -1,
+             "The effective value does not include the layer");
   require(errorOf(request(dispatcher, "pose.apply",
                           at(document,
                              {{"pose_id", pose.value("pose_id")},

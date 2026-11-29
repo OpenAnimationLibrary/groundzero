@@ -1279,6 +1279,14 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME zerarycolumnfloat COMMAND zerarycolumnfloat_test)
     set_tests_properties(zerarycolumnfloat PROPERTIES TIMEOUT 60 LABELS regression)
+
+    # A scene's cleanup palette and output format properties are held once
+    # and freed with their owner
+    add_executable(settingsownership_test toonzlib/tests/settingsownership_test.cpp)
+    target_link_libraries(settingsownership_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME settingsownership COMMAND settingsownership_test)
+    set_tests_properties(settingsownership PROPERTIES TIMEOUT 60 LABELS regression)
 endif()
 add_subdirectory(toonzfarm/tfarm)
 if(BUILD_RELIABILITY_TESTS)
@@ -1327,6 +1335,14 @@ if(BUILD_RELIABILITY_TESTS)
         Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
     add_test(NAME rasterpaste COMMAND rasterpaste_test)
     set_tests_properties(rasterpaste PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
+    # Bring to Front and the other order commands keep nested vector groups
+    # whole
+    add_executable(groupreorder_test tnztools/tests/groupreorder_test.cpp)
+    target_link_libraries(groupreorder_test PRIVATE tnztools toonzqt toonzlib image tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME groupreorder COMMAND groupreorder_test)
+    set_tests_properties(groupreorder PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60 LABELS regression)
     # Runs the input modifiers' sub-track copy as compiled into tnztools
     add_executable(inputmodifier_test tnztools/tests/inputmodifier_test.cpp)
     target_link_libraries(inputmodifier_test PRIVATE tnztools tnzcore

@@ -129,23 +129,23 @@ void writePackageFile(const QString& path, bool executable) {
 void requireInstallFolderLookup(const QString& root) {
   using Layout = LiveAutomationPanel::Layout;
   LiveAutomationPanel::LiveServer server;
-  const QString windows = root + "/GroundZero";
-  writePackageFile(windows + "/mcp/dist/cli.js", false);
-  writePackageFile(windows + "/mcp/node/node.exe", true);
-  server = LiveAutomationPanel::findLiveServer(windows, Layout::WindowsFolder,
+  const QString windowsFolder = root + "/GroundZero";
+  writePackageFile(windowsFolder + "/mcp/dist/cli.js", false);
+  writePackageFile(windowsFolder + "/mcp/node/node.exe", true);
+  server = LiveAutomationPanel::findLiveServer(
+      windowsFolder, Layout::WindowsFolder, QString());
+  require(server.problem.isEmpty() &&
+              server.adapter == windowsFolder + "/mcp/dist/cli.js" &&
+              server.node == windowsFolder + "/mcp/node/node.exe",
+          "A Windows install folder did not find its adapter and Node.js");
+  const QString unixFolder = root + "/groundzero";
+  writePackageFile(unixFolder + "/mcp/dist/cli.js", false);
+  writePackageFile(unixFolder + "/mcp/node/bin/node", true);
+  server = LiveAutomationPanel::findLiveServer(unixFolder, Layout::UnixFolder,
                                                QString());
   require(server.problem.isEmpty() &&
-              server.adapter == windows + "/mcp/dist/cli.js" &&
-              server.node == windows + "/mcp/node/node.exe",
-          "A Windows install folder did not find its adapter and Node.js");
-  const QString unix = root + "/groundzero";
-  writePackageFile(unix + "/mcp/dist/cli.js", false);
-  writePackageFile(unix + "/mcp/node/bin/node", true);
-  server =
-      LiveAutomationPanel::findLiveServer(unix, Layout::UnixFolder, QString());
-  require(
-      server.problem.isEmpty() && server.node == unix + "/mcp/node/bin/node",
-      "A Unix install folder did not find its Node.js");
+              server.node == unixFolder + "/mcp/node/bin/node",
+          "A Unix install folder did not find its Node.js");
 }
 
 // Where the panel looks for the adapter and the Node.js that runs it, in an

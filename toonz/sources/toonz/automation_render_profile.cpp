@@ -442,6 +442,17 @@ bool movieFrameRateCarried(double fps) {
          fps <= MaxMovieFrameRate;
 }
 
+qint64 movieReserveBytes(int width, int height, int count, double fps) {
+  const qint64 pixels = qint64(width) * height;
+  // tiio_mp4.cpp: pixels / 150 kbit/s scaled by the quality, in whole kbit/s.
+  const qint64 kilobits = pixels / 150 * MovieQuality / 100;
+  const double rate =
+      std::isfinite(fps) && fps > MinMovieFrameRate ? fps : MinMovieFrameRate;
+  const qint64 averageFrameBytes = qint64(std::ceil(kilobits * 125 / rate));
+  return qint64(count) * (3 * averageFrameBytes + RenderFrameSlackBytes) +
+         pixels * 4;
+}
+
 RationalRate approximateRate(double fps) {
   constexpr qint64 TermLimit = 1001000;
   RationalRate none;

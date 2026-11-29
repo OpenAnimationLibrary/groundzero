@@ -201,6 +201,24 @@ constexpr qint64 RenderJobBytes        = 2LL * 1024 * 1024 * 1024;
 constexpr qint64 RenderWorkerBytes     = 4LL * 1024 * 1024 * 1024;
 constexpr qint64 RenderFreeSpaceMargin = 1LL * 1024 * 1024 * 1024;
 
+// Bytes reserved beside each frame of a job: file headers, a movie's container
+// and the encoder's per-frame overhead.
+constexpr qint64 RenderFrameSlackBytes = 64 * 1024;
+// The most frames a movie job renders: five minutes at 24 fps. Its frames
+// stream to the encoder (at most three in memory) and it keeps one file sized
+// by movieReserveBytes; the reservation and the job deadline bound it further.
+constexpr int MaxMovieFrames = 7200;
+// The MP4 writer's fixed quality option; tiio_mp4.cpp turns it into the
+// encoder's average bit rate.
+constexpr int MovieQuality = 90;
+// The bytes an MP4 of `count` frames of width x height at `fps` may take: three
+// times the average bit rate the writer asks the encoder for (pixels / 150
+// kbit/s at MovieQuality; libx264 reached 2.2 times that on full-frame noise
+// at 1 fps and 1.4 times at 24 fps), RenderFrameSlackBytes per frame and one
+// uncompressed RGBA frame for the first key frame. A frame rate below
+// MinMovieFrameRate reserves as MinMovieFrameRate.
+qint64 movieReserveBytes(int width, int height, int count, double fps);
+
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationRenderProfileTests();
 #endif

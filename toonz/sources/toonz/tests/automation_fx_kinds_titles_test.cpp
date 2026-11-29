@@ -296,9 +296,9 @@ void fontKind() {
   missing["style"] = "No Such Style";
   requireCode([&] { font.check(missing); }, "FONT_UNAVAILABLE",
               "A style the family does not have");
-  QJsonObject small   = installed;
-  small["pixel_size"] = 3;
-  requireCode([&] { font.check(small); }, "OUT_OF_RANGE", "Pixel size 3");
+  QJsonObject smallFont   = installed;
+  smallFont["pixel_size"] = 3;
+  requireCode([&] { font.check(smallFont); }, "OUT_OF_RANGE", "Pixel size 3");
   QJsonObject extra = installed;
   extra["weight"]   = 400;
   requireCode([&] { font.check(extra); }, "INVALID_PARAMS",

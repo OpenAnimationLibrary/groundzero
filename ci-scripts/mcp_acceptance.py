@@ -27,6 +27,7 @@ import mcp_renumber_cases
 import mcp_revision_cases
 import mcp_shards
 from mcp_case import MARK
+from mcp_corpus_compare import platform_identity
 from mcp_png import decode_png, fixture_pixel, write_fixture
 from mcp_shared_worker import SharedWorkers
 from mcp_worker import (
@@ -1275,8 +1276,45 @@ def _suite(only: Path | None) -> unittest.TestSuite:
     return unittest.TestSuite(NativeAcceptance(name) for name in names)
 
 
+def record_platform_identity(output: Path) -> None:
+    """Write the worker's OS, CPU architecture and GL renderer to platform-identity.json.
+
+    A renderer-dependent corpus scene is compared with the baselines of this identity, so a
+    run's evidence holds what is needed to record that platform's baselines from its frames.
+    """
+    folder = Path(tempfile.mkdtemp(prefix="platform-identity-", dir=output))
+    (folder / "workspace").mkdir()
+    (folder / "inputs").mkdir()
+    record: dict[str, Any] = {}
+    try:
+        worker = Worker(
+            NativeAcceptance.executable,
+            folder / "workspace",
+            folder / "inputs",
+            folder / "worker.stderr.log",
+        )
+        try:
+            response = worker.call("runtime.inspect", {"probes": ["graphics"]})
+        finally:
+            worker.close()
+        result = response.get("result") or {}
+        probe = (result.get("graphics") or {}).get("probe")
+        record = {"platform": result.get("platform"), "graphics_probe": probe}
+        if probe and result.get("platform"):
+            record["identity"] = platform_identity(result["platform"], probe["renderer"])
+        if "error" in response:
+            record["error"] = response["error"]
+    except Exception as error:  # noqa: BLE001 - recorded as evidence; the cases still run
+        record["error"] = f"{type(error).__name__}: {error}"
+    (output / "platform-identity.json").write_text(
+        json.dumps(record, indent=1, sort_keys=True) + "\n"
+    )
+    print(f"platform identity: {record.get('identity', record.get('error'))}", flush=True)
+
+
 def _run(only: Path | None) -> int:
     report_path = NativeAcceptance.output / "acceptance.txt"
+    record_platform_identity(NativeAcceptance.output)
     TimedResult.seconds = {}
     with report_path.open("w", encoding="utf-8") as report:
         result = TimedRunner(stream=Tee(sys.stdout, report), verbosity=2).run(_suite(only))

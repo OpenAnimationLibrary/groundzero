@@ -2,13 +2,15 @@
 
 Cases create files and folders named with newlines and other characters that
 actions/upload-artifact rejects, which fails the whole upload. Each refused character is
-percent-encoded in place, so every entry is kept.
+percent-encoded in place, so every entry is kept. Cases also seal folders and files against
+reading, which the upload cannot list; each is given back its owner's access first.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -20,6 +22,22 @@ def uploadable(name: str) -> str:
     if not REFUSED.intersection(name):
         return name
     return "".join(f"%{ord(char):02X}" if char in REFUSED else char for char in name)
+
+
+def unseal(root: Path) -> list[Path]:
+    """Give the owner read access to every entry under root, and folders list access too."""
+    unsealed = []
+    for directory, folders, files in os.walk(root):
+        for name in [*folders, *files]:
+            path = Path(directory) / name
+            if path.is_symlink():
+                continue
+            mode = path.stat().st_mode
+            wanted = mode | stat.S_IRUSR | (stat.S_IWUSR | stat.S_IXUSR if path.is_dir() else 0)
+            if wanted != mode:
+                path.chmod(stat.S_IMODE(wanted))
+                unsealed.append(path)
+    return unsealed
 
 
 def rename_refused(root: Path) -> list[tuple[Path, Path]]:
@@ -51,6 +69,8 @@ def main() -> int:
     if not args.root.is_dir():
         print(f"{args.root}: no evidence folder; nothing to rename")
         return 0
+    for path in unseal(args.root):
+        print(f"unsealed {str(path)!r}")
     for source, destination in rename_refused(args.root):
         print(f"renamed {str(source)!r} to {destination.name!r}")
     return 0

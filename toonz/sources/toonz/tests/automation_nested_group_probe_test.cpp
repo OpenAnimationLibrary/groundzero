@@ -118,15 +118,19 @@ void probeEnteredGroupCalls() {
                        .arg(removed));
 }
 
-// P-NG-2: the editor's move of a subgroup out of its entered parent passes
-// canMoveStrokes, splits the parent, and the parent reopens as two groups.
+// P-NG-2: canMoveStrokes refuses the editor's move of a subgroup out of its
+// entered parent, which used to split the parent. A parent an older editor
+// split that way (the stroke outside it between its halves) is reported,
+// and reopens as two groups.
 void probeSplitParent(Context& context) {
   auto image = strokes(5);
   image->group(1, 2);
   image->group(0, 3);
-  require(image->canMoveStrokes(1, 2, 4),
-          "P-NG-2: canMoveStrokes refuses the editor's move");
-  image->moveStrokes(1, 2, 4);
+  require(!image->canMoveStrokes(1, 2, 4),
+          "P-NG-2: canMoveStrokes admits the move that splits the parent");
+  VIStroke* outside = cloneVIStroke(image->getVIStroke(3));
+  delete image->removeStroke(3, false);
+  image->insertStrokeAt(outside, 1, false);
   const auto structure = groupStructure(image);
   require(groupTreeIssues(image, structure).splitGroup,
           "P-NG-2: the split parent is not reported");

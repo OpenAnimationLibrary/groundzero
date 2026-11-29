@@ -3342,6 +3342,10 @@ void TVectorImage::Imp::insertStrokeAt(VIStroke *vs, int strokeIndex,
   computeRegions();
   transferColors(oldEdgeList, m_strokes[strokeIndex]->m_edgeList, true, false,
                  true);
+  // The edges the stroke came with were set aside from the recomputation,
+  // which frees the edges it replaces, so they are freed here
+  for (TEdge *edge : oldEdgeList)
+    if (edge->m_toBeDeleted) delete edge;
 
   /*
 #ifdef _DEBUG

@@ -115,22 +115,13 @@ jobs:
         done
         [ "$ok" = 1 ]
 
-    # Every test of ci-scripts/tests, on the Python the MCP scripts target. The pull request
-    # and the nightly run both reach this step through the Linux build.
+    # Every test of ci-scripts/tests, on the Python the MCP scripts target; each failing test is
+    # reported as an annotation by run_unittests.py. The pull request and the nightly run both
+    # reach this step through the Linux build.
     - name: Run the CI script tests
-      id: ci_script_tests
       run: |
-        set -euo pipefail
-        uv run --no-project --python 3.13 python -m unittest discover \
-          -s ci-scripts/tests -p 'test_*.py' 2>&1 | tee ci-script-tests.txt
-
-    - name: Report CI script test failures
-      if: ${{ failure() && steps.ci_script_tests.outcome == 'failure' }}
-      run: |
-        grep -E '^(FAIL|ERROR): ' ci-script-tests.txt | sort -u | head -40 |
-          while IFS= read -r line; do
-            echo "::error title=CI script test::${line}"
-          done
+        uv run --no-project --python 3.13 python ci-scripts/run_unittests.py \
+          -s ci-scripts/tests -p 'test_*.py' -v
 
     - name: Set up cache
       run: mkdir -p /home/runner/.ccache
@@ -235,11 +226,15 @@ jobs:
           --github-env "$GITHUB_ENV"
 
     # The acceptance suite runs in nightly.yml; pull requests keep the gates around it.
+    - name: Install the acceptance test font
+      if: ${{ !inputs.baseline_only && !cancelled() }}
+      run: python3 ci-scripts/install_test_font.py
+
     - name: Qualify native MCP worker milestones
       id: mcp_native
       if: ${{ !inputs.baseline_only && !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
-      # Provisional until the sharded step has been measured on this runner.
-      timeout-minutes: 30
+      # Measured: the sharded cases ran in 22 minutes on this runner.
+      timeout-minutes: 45
       env:
         QT_QPA_PLATFORM: xcb
         LIBGL_ALWAYS_SOFTWARE: '1'
@@ -253,11 +248,16 @@ jobs:
     - name: Check native MCP acceptance scripts
       if: ${{ !cancelled() }}
       run: |
-        set -euo pipefail
-        uvx ruff@0.17.5 check --select E,F,I,C90 --line-length 100 \
-          --config 'lint.mccabe.max-complexity=8' ci-scripts/mcp_*.py
-        uvx ruff@0.17.5 format --check --line-length 100 ci-scripts/mcp_*.py
-        uvx ty@0.0.104 check --python-version 3.13 --error-on-warning ci-scripts/mcp_*.py
+        set -uo pipefail
+        # Every finding is printed as an annotation; all three checks run.
+        status=0
+        uvx ruff@0.17.5 check --output-format github --select E,F,I,C90 --line-length 100 \
+          --config 'lint.mccabe.max-complexity=8' ci-scripts/mcp_*.py || status=1
+        uvx ruff@0.17.5 format --check --output-format github --line-length 100 \
+          ci-scripts/mcp_*.py || status=1
+        uvx ty@0.0.104 check --output-format github --python-version 3.13 --error-on-warning \
+          ci-scripts/mcp_*.py || status=1
+        exit "$status"
 
     - name: Give MCP acceptance evidence names the upload accepts
       if: always()
@@ -948,7 +948,7 @@ jobs:
       if: ${{ !cancelled() }}
       run: |
         set -euo pipefail
-        python3 -m unittest discover -s .github/scripts -p test_release_notes.py -v \
+        python3 ci-scripts/run_unittests.py -s .github/scripts -p test_release_notes.py -v \
           2>&1 | tee release-notes.log
 
     - name: Validate and build the reference wiki

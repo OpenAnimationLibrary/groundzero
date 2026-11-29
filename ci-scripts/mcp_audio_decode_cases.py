@@ -198,9 +198,14 @@ def decode_refusals(case: NativeAcceptance) -> None:
     """
     garbage = case.inputs / "garbage.mp3"
     garbage.write_bytes(b"not audio at all")
-    unconfigured = case.failure("audio.decode", case.write_params(None, {"path": str(garbage)}))
-    case.assertEqual(unconfigured["code"], "decoder_unavailable")
-    case.assertIn(unconfigured["details"]["reason"], {"not_configured", "unsupported_containment"})
+    # An installed adapter configures its bundled media tools: only a worker without them
+    # shows the unconfigured refusal (the raw worker runs this case without them).
+    if case.success("automation.capabilities", {})["authority"]["media_tools"] is None:
+        unconfigured = case.failure("audio.decode", case.write_params(None, {"path": str(garbage)}))
+        case.assertEqual(unconfigured["code"], "decoder_unavailable")
+        case.assertIn(
+            unconfigured["details"]["reason"], {"not_configured", "unsupported_containment"}
+        )
     wav = case.inputs / "tone.wav"
     wav.write_bytes(b"RIFF")
     unsupported = case.failure("audio.decode", case.write_params(None, {"path": str(wav)}))

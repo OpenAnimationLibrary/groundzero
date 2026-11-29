@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -19,10 +20,22 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 Fixture = Callable[["NativeAcceptance"], dict[str, Any]]
+# The Time Code effect draws with one family it fixes itself (iwa_timecodefx.cpp).
+TIME_CODE_TYPE = "STD_iwa_TimeCodeFx"
+TIME_CODE_FAMILY = "Arial" if sys.platform == "win32" else "Helvetica"
 
 
 def _run_steps(case: NativeAcceptance, recipe: dict[str, Any], inputs: dict[str, Any]) -> RecipeRun:
     return run_steps(case, recipe, inputs)
+
+
+def _expected_diagnostics(case: NativeAcceptance, effect_type: str) -> list[str]:
+    """Clean, except Time Code on a host without its fixed font: exactly the documented notice."""
+    if effect_type != TIME_CODE_TYPE:
+        return []
+    page = case.success("text.fonts", {"family_prefix": TIME_CODE_FAMILY, "offset": 0, "limit": 64})
+    installed = any(item["family"] == TIME_CODE_FAMILY for item in page["families"])
+    return [] if installed else ["FONT_SUBSTITUTED"]
 
 
 def _check(
@@ -32,7 +45,8 @@ def _check(
     if kind == "diagnostics_clean":
         for node in _graph(case, document)["effects"]:
             if node["fx_id"] in created:
-                case.assertEqual(node["diagnostics"], [], node["type"])
+                codes = [diagnostic["code"] for diagnostic in node["diagnostics"]]
+                case.assertEqual(codes, _expected_diagnostics(case, node["type"]), node)
         return {}
     rendered = {frame: _pixels(case, document, frame) for frame in check["frames"]}
     if kind == "render_alpha_nonempty":

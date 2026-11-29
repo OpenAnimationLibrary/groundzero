@@ -1493,7 +1493,12 @@ void runVectorMorphNativeChecks() {
       std::cerr << std::endl;
     };
     QObject::connect(&drive, &QTimer::timeout, [&]() {
-      if (stalled) return;
+      // Apply, Cancel and reject() only ask the modal loop to exit, and it
+      // returns after the callback that asked. A tick that expired meanwhile
+      // can still run against a dialog whose previews are cleared and whose
+      // Accepted handler has already edited the level. Once the workflow has
+      // finished or failed, the checks below no longer describe anything.
+      if (stalled || finished || failure) return;
       longestGapMs = std::max(longestGapMs, int(sinceTick.restart()));
       if (status->text() != progressStatus || stage != progressStage) {
         progressStatus = status->text(); progressStage = stage;

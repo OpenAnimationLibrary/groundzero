@@ -634,10 +634,13 @@ QString refusalReason(Context& context, const QString& method,
   return reason;
 }
 
-// NG-1 (DRW-06 F1, nested half): a group an editor move split (the move
-// canMoveStrokes admits) is reported and refuses every write without
-// reordering anything. An interleaved group cannot be built natively (see
-// P-NG-6); its rule is checked by the model's property case.
+// NG-1 (DRW-06 F1, nested half): a split group, as an older editor's move
+// of a subgroup out of its parent left one, is reported and refuses every
+// write without reordering anything. canMoveStrokes now refuses that move,
+// so the drawing is built as the move left it: the stroke outside the group
+// is put back between the parent's halves. An interleaved group cannot be
+// built natively (see P-NG-6); its rule is checked by the model's property
+// case.
 void testInterleavedRefusedWithoutReorder(Context& context) {
   auto& document   = context.addDocument(std::make_unique<ToonzScene>());
   const auto split = makeDrawing(context, document);
@@ -645,8 +648,11 @@ void testInterleavedRefusedWithoutReorder(Context& context) {
   addNativeStrokes(moved, 5);
   moved->group(1, 2);
   moved->group(0, 3);
-  require(moved->canMoveStrokes(1, 2, 4), "The editor's move is refused");
-  moved->moveStrokes(1, 2, 4);
+  require(!moved->canMoveStrokes(1, 2, 4),
+          "A move that splits the parent group is admitted");
+  VIStroke* outside = cloneVIStroke(moved->getVIStroke(3));
+  delete moved->removeStroke(3, false);
+  moved->insertStrokeAt(outside, 1, false);
   const auto result = inspect(context, split);
   require(result.value("unsupported_reasons").toArray() ==
                   QJsonArray{"split_group"} &&

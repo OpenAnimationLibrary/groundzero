@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -525,3 +526,139 @@ def movie_refuses_a_frame_rate_it_cannot_carry(case: NativeAcceptance) -> None:
             case.assertFalse((case.workspace / "renders").exists())
             png = {**params, "profile": "rgba8-png"}
             case.assertTrue(case.success("render.preflight", png)["ready"])
+
+
+LONG_MOVIE_FRAMES = 240
+MOVIE_FRAME_CEILING = 7200
+SEQUENCE_FRAME_CEILING = 120
+FRAME_SLACK_BYTES = 64 * 1024
+
+
+def _long_scene(case: NativeAcceptance, width: int, height: int, frames: int) -> str:
+    document = case.mutate(
+        "scene.create",
+        None,
+        name="Long render",
+        width_px=width,
+        height_px=height,
+        width_in=width / 128,
+        height_in=height / 128,
+        frame_rate=24,
+    )["document_id"]
+    effect = case.mutate("fx.create", document, type="colorCardFx", frame_count=frames)
+    case.mutate("fx.terminal.set", document, fx_id=effect["fx_id"], enabled=True)
+    return document
+
+
+def _movie_reserve(width: int, height: int, frames: int, fps: float) -> int:
+    """The worker's movieReserveBytes: three times the writer's bit rate a frame, the slack a
+    frame and one RGBA key frame."""
+    kilobits = width * height // 150 * 90 // 100
+    return frames * (3 * math.ceil(kilobits * 125 / fps) + FRAME_SLACK_BYTES) + width * height * 4
+
+
+@acceptance_case
+def movie_longer_than_an_image_sequence_completes(case: NativeAcceptance) -> None:
+    """A 240-frame 1280x720 MP4 at 24 fps, twice the image-sequence ceiling, is admitted with
+    the movie reservation, its submit result keeps its schema, and it completes as one verified
+    movie of every frame (W8-109, W8-111). A frame over the movie ceiling, and one over the
+    image-sequence ceiling, is still refused with render_limit."""
+    _start_configured_worker(case, _media_directory(case))
+    document = _long_scene(case, 1280, 720, LONG_MOVIE_FRAMES)
+    movie = {"profile": "opaque8-mp4", "start_frame": 0, "step": 1, "width": 1280, "height": 720}
+    capabilities = case.success("render.capabilities", {})
+    case.assertEqual(
+        (capabilities["max_frames"], capabilities["max_movie_frames"]),
+        (SEQUENCE_FRAME_CEILING, MOVIE_FRAME_CEILING),
+    )
+    job = case.mutate("render.submit", document, **movie, end_frame=LONG_MOVIE_FRAMES - 1)
+    case.assertEqual(
+        job["limits"]["storage_reserved_bytes"],
+        _movie_reserve(1280, 720, LONG_MOVIE_FRAMES, 24),
+    )
+    status = case.wait_job(job["job_id"])
+    case.assertEqual(status["status"], "completed", status)
+    case.assertEqual(status["completed_frames"], LONG_MOVIE_FRAMES)
+    artifacts = case.success("job.result", {"job_id": job["job_id"]})["artifacts"]
+    case.assertEqual(len(artifacts), 1, artifacts)
+    case.assertEqual(
+        (artifacts[0]["kind"], artifacts[0]["frame_count"], artifacts[0]["frame_rate"]),
+        ("movie", LONG_MOVIE_FRAMES, 24),
+    )
+    case.assertLessEqual(artifacts[0]["size_bytes"], job["limits"]["storage_reserved_bytes"])
+    small = {"start_frame": 0, "step": 1, "width": 64, "height": 36}
+    for profile, ceiling in (
+        ("opaque8-mp4", MOVIE_FRAME_CEILING),
+        ("rgba8-png", SEQUENCE_FRAME_CEILING),
+    ):
+        with case.subTest(profile=profile):
+            params = {**small, "profile": profile, "end_frame": ceiling}
+            error = case.failure("render.submit", case.write_params(document, params))
+            case.assertEqual(error["code"], "render_limit", error)
+            case.assertEqual(
+                (error["details"]["frame_count"], error["details"]["max_frames"]),
+                (ceiling + 1, ceiling),
+            )
+
+
+@acceptance_case
+def render_job_reserving_two_gib_keeps_its_schema(case: NativeAcceptance) -> None:
+    """A 120-frame 2048x2048 PNG sequence reserves almost the whole 2 GiB job budget; its
+    render.submit, job.status and job.cancel results keep their output schemas (W8-111)."""
+    document = _long_scene(case, 2048, 2048, SEQUENCE_FRAME_CEILING)
+    job = case.mutate(
+        "render.submit",
+        document,
+        profile="rgba8-png",
+        start_frame=0,
+        end_frame=SEQUENCE_FRAME_CEILING - 1,
+        step=1,
+        width=2048,
+        height=2048,
+    )
+    reserved = SEQUENCE_FRAME_CEILING * (2048 * 2048 * 4 + FRAME_SLACK_BYTES)
+    case.assertEqual(job["limits"]["storage_reserved_bytes"], reserved)
+    status = case.success("job.status", {"job_id": job["job_id"]})
+    case.assertEqual(status["limits"]["storage_reserved_bytes"], reserved)
+    case.success("job.cancel", case.write_params(None, {"job_id": job["job_id"]}))
+    ended = case.wait_job(job["job_id"])
+    case.assertIn(ended["status"], {"canceled", "completed"}, ended)
+    case.assertEqual(ended["limits"]["storage_reserved_bytes"], reserved)
+
+
+@acceptance_case
+def read_only_movie_is_refused_as_png_only_before_the_writer(case: NativeAcceptance) -> None:
+    """A read-only document asked for an MP4, on a worker with media tools, is refused by
+    render_admission as read_only_png_only; the writer, media-tool and encoder checks are not
+    applicable to it, so a missing movie writer can never be the reason given."""
+    _start_configured_worker(case, _media_directory(case))
+    document = _rate_scene(case, 24)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "saved"))
+    scenes = sorted(Path(saved["package_directory"]).rglob("*.tnz"))
+    case.assertEqual(len(scenes), 1, scenes)
+    source = case.inputs / "read-only-movie" / "scene.tnz"
+    source.parent.mkdir()
+    shutil.copy2(scenes[0], source)
+    read_only = open_scene(case, case.worker, source, "standalone")["document_id"]
+    request = {
+        "document_id": read_only,
+        "expected_revision": "0",
+        "profile": "opaque8-mp4",
+        "start_frame": 0,
+        "end_frame": RATE_FRAMES - 1,
+        "step": 1,
+        "width": 64,
+        "height": 48,
+    }
+    error = case.failure("render.submit", case.write_params(None, request))
+    case.assertEqual(
+        (error["code"], error["details"]["reason"]), ("render_unavailable", "read_only_png_only")
+    )
+    report = case.success("render.preflight", {**request, "kind": "sequence"})
+    statuses = {
+        row["id"]: (row["status"], row["details"].get("reason")) for row in report["checks"]
+    }
+    for skipped in ("writer", "media_tools", "encoder"):
+        case.assertEqual(statuses[skipped], ("not_applicable", "read_only_png_only"), statuses)
+    case.assertEqual(statuses["render_admission"][0], "fail", statuses)
+    discard(case, case.worker, read_only)

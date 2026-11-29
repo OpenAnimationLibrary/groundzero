@@ -3,7 +3,7 @@
 Usage:
   mcp_release_package.py --build-tree DIR --output DIR [--node-archive FILE]
       [--notices PATH] [--sbom FILE] [--pnpm-store DIR]
-      [--macdeployqt FILE] [--library-root DIR ...]
+      [--macdeployqt FILE] [--library-root DIR ...] [--ffmpeg-folder DIR]
 
 macOS (an arm64 build tree: DIR/toonz/OpenToonz.app) makes
   OUTPUT/GroundZero-<version>-macOS-arm64.zip
@@ -22,6 +22,8 @@ application reports. The archive holds one folder, installed by unpacking it:
   Windows  GroundZero\\ OpenToonz.exe, ...
              stuff-template\\, stuff-template.id
              mcp\\{dist,node_modules,node\\node.exe,package.json,release.json}
+             ffmpeg\\{ffmpeg.exe,ffprobe.exe,LICENSE}   the pinned static FFmpeg build, which the
+                                       editor (FFmpeg Path) and the MCP worker use by default
              NOTICES, sbom.json
 
 The application never writes its own folder: the user's stuff (profiles, layouts, library,
@@ -46,6 +48,13 @@ build identity; add NOTICES and sbom.json (the ones given, else made from the pa
 mcp_release_sbom.py, which fails on any component it cannot name a licence for) and write
 mcp/release.json from the identity; zip. The adapter compares release.json with the
 application it starts and refuses a mismatch.
+
+The Windows package carries FFmpeg too, as the macOS one does. --ffmpeg-folder (required on
+Windows, refused on macOS) names a folder that holds ffmpeg.exe, ffprobe.exe and the LICENSE of
+the build: the Release Archive workflow downloads the pinned archive (FFMPEG_WINDOWS), checks
+its SHA-256 and extracts those three files. The package copies them into ffmpeg\\ beside
+OpenToonz.exe, where the editor (its FFmpeg Path default) and the adapter look, and stops unless
+both programs run and report the pinned release.
 
 The macOS application declares the oldest macOS it starts on (LSMinimumSystemVersion in its
 Info.plist). Homebrew's libraries are built for the macOS of the machine that built them, so a
@@ -90,7 +99,9 @@ from xml.parsers.expat import ExpatError
 from mcp_release_components import SbomError
 from mcp_release_libraries import (
     FFMPEG_FOLDER,
+    FFMPEG_LICENSE_FILE,
     FFMPEG_PROGRAMS,
+    FfmpegRelease,
     ffmpeg_program_paths,
     is_macho,
     keg_of,
@@ -113,6 +124,14 @@ NODE_ARCHIVES = {
         "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
     ),
 }
+# The FFmpeg build of the Windows package: gyan.dev's static "essentials" build. The version and
+# the SHA-256 are the ones workflow_windows.yml and release.yml check before they extract
+# the programs (FFMPEG_VERSION, FFMPEG_SHA256); test_mcp_release_workflow.py keeps the three equal.
+FFMPEG_WINDOWS = FfmpegRelease(
+    "9.0.2",
+    "ffmpeg-9.0.2-essentials_build.7z",
+    "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077",
+)
 RELEASE_SCHEMA = 1
 HELPERS = (
     "lzocompress",
@@ -148,6 +167,8 @@ KEYBOARD_ONLY_FRAMEWORKS = ("QtQuick", "QtQmlModels")
 # host's copy, which a person's machine does not have.
 HOST_PREFIXES = ("/opt/homebrew/", "/usr/local/")
 FFMPEG_VERSION = re.compile(r"^ff(?:mpeg|probe) version (\S+)", re.MULTILINE)
+# The release at the start of a version such as "9.0.2-essentials_build-www.gyan.dev".
+FFMPEG_RELEASE = re.compile(r"^\d+(?:\.\d+)+(?=-|$)")
 FFMPEG_LIBRARY = re.compile(
     r"^(lib[a-z0-9]+)\s+(\d+)\.\s*(\d+)\.\s*(\d+)\s*/\s*(\d+)\.\s*(\d+)\.\s*(\d+)\s*$",
     re.MULTILINE,
@@ -256,6 +277,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--pnpm-store", type=Path, help="pnpm store to install from")
     parser.add_argument("--macdeployqt", type=Path, default=Path(DEFAULT_MACDEPLOYQT))
     parser.add_argument("--library-root", type=Path, action="append", dest="library_roots")
+    parser.add_argument(
+        "--ffmpeg-folder",
+        type=Path,
+        help="Windows: the folder with ffmpeg.exe, ffprobe.exe and LICENSE of FFMPEG_WINDOWS",
+    )
     return parser.parse_args(argv)
 
 
@@ -449,6 +475,7 @@ def add_extras(layout: Layout, arguments: argparse.Namespace, platform: str, ver
             node=NodeRelease(NODE_VERSION, archive, sha256),
             build_tree=arguments.build_tree.resolve(strict=True),
             library_roots=library_roots(arguments) if platform == "macos" else (),
+            ffmpeg=FFMPEG_WINDOWS if platform == "windows" else None,
         )
     target = layout.resources / "NOTICES"
     if notices is None and made is not None:
@@ -823,6 +850,92 @@ def require_matching_ffmpeg(
     return {"ffmpeg_release": release, "ffmpeg_libraries": sorted(checked)}
 
 
+WINDOWS_FFMPEG_FIX = (
+    f"Fix: extract bin/ffmpeg.exe, bin/ffprobe.exe and LICENSE of {FFMPEG_WINDOWS.archive} into "
+    "one folder and pass it with --ffmpeg-folder (release.yml does)."
+)
+
+
+def require_ffmpeg_folder(folder: Path | None, platform: str) -> None:
+    """Raise PackageError unless --ffmpeg-folder is what the platform's package needs.
+
+    The Windows package carries the programs and their licence, so a missing folder, program or
+    licence stops it before anything is built. The macOS package copies the programs of the
+    Homebrew FFmpeg instead and takes no folder.
+
+    Args:
+        folder: The value of --ffmpeg-folder.
+        platform: "macos" or "windows".
+    """
+    if platform == "macos":
+        if folder is not None:
+            raise PackageError(
+                "--ffmpeg-folder is for the Windows package; the macOS package copies the "
+                "programs of the Homebrew FFmpeg (--library-root)."
+            )
+        return
+    if folder is None:
+        raise PackageError(
+            f"The Windows package bundles FFmpeg {FFMPEG_WINDOWS.version}, but no "
+            f"--ffmpeg-folder was given. {WINDOWS_FFMPEG_FIX}"
+        )
+    if not folder.is_dir():
+        raise PackageError(f"--ffmpeg-folder {folder} is not a folder. {WINDOWS_FFMPEG_FIX}")
+    wanted = [*(f"{name}.exe" for name in FFMPEG_PROGRAMS), FFMPEG_LICENSE_FILE]
+    absent = [name for name in wanted if not (folder / name).is_file()]
+    if absent:
+        raise PackageError(f"--ffmpeg-folder {folder} lacks {absent}. {WINDOWS_FFMPEG_FIX}")
+
+
+def add_windows_ffmpeg(layout: Layout, folder: Path) -> None:
+    """Copy ffmpeg.exe, ffprobe.exe and the build's LICENSE into the package's ffmpeg folder.
+
+    The folder is beside OpenToonz.exe: the editor's FFmpeg Path default ("./ffmpeg") and the
+    adapter's installed media tools folder both name it.
+
+    Args:
+        layout: The Windows layout.
+        folder: The folder require_ffmpeg_folder checked.
+    """
+    target = layout.resources / FFMPEG_FOLDER
+    if target.exists():
+        raise PackageError(
+            f"{target} exists before FFmpeg is added. Fix: leave ffmpeg out of the folder the "
+            "build's package step makes; the package adds the pinned build itself."
+        )
+    target.mkdir()
+    for name in (*(f"{program}.exe" for program in FFMPEG_PROGRAMS), FFMPEG_LICENSE_FILE):
+        shutil.copy2(folder / name, target / name)
+
+
+def require_pinned_ffmpeg(
+    application: Path,
+    release: FfmpegRelease = FFMPEG_WINDOWS,
+    report_of: Callable[[Path], FfmpegReport] = program_report,
+) -> dict[str, Any]:
+    """Require both bundled FFmpeg programs to run and to report the pinned release.
+
+    Args:
+        application: The Windows application folder.
+        release: The pinned build.
+        report_of: Runs a program and reads its report; replaceable for a test.
+
+    Returns:
+        What was checked, for the summary.
+    """
+    for name in FFMPEG_PROGRAMS:
+        reported = report_of(application / FFMPEG_FOLDER / f"{name}.exe").version
+        found = FFMPEG_RELEASE.match(reported)
+        if found is None or found.group(0) != release.version:
+            raise PackageError(
+                f"{name}.exe reports version {reported}, but the package pins FFmpeg "
+                f"{release.version} ({release.archive}). Fix: pass the folder extracted from "
+                "that archive, or change FFMPEG_WINDOWS and the FFMPEG_VERSION and "
+                "FFMPEG_SHA256 of workflow_windows.yml and release.yml together."
+            )
+    return {"ffmpeg_release": release.version}
+
+
 def otool_load_commands(image: Path) -> str:
     """Return the load commands of a Mach-O file as otool -l prints them.
 
@@ -1027,12 +1140,13 @@ def prepare_macos(layout: Layout, build_tree: Path, arguments: argparse.Namespac
     return release
 
 
-def prepare_windows(layout: Layout, build_tree: Path) -> None:
-    """Copy the deployed Windows folder, without its portable stuff and debug files.
+def prepare_windows(layout: Layout, build_tree: Path, ffmpeg_folder: Path) -> None:
+    """Copy the deployed Windows folder, without its portable stuff and debug files, and add FFmpeg.
 
     Args:
         layout: The Windows layout.
         build_tree: The build tree holding the Opentoonz folder the Windows workflow makes.
+        ffmpeg_folder: The checked folder of the pinned FFmpeg programs and licence.
     """
     source = build_tree / "Opentoonz"
     if not any(entry.name.lower() == "opentoonz.exe" for entry in source.glob("*.exe")):
@@ -1045,6 +1159,7 @@ def prepare_windows(layout: Layout, build_tree: Path) -> None:
     if found.name != layout.executable.name:
         found.rename(layout.executable)
     leave_out(layout.root)
+    add_windows_ffmpeg(layout, ffmpeg_folder)
 
 
 def make_archive(layout: Layout, version: str, output: Path) -> Path:
@@ -1077,6 +1192,7 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         arguments: The parsed command line.
     """
     platform = host_platform()
+    require_ffmpeg_folder(arguments.ffmpeg_folder, platform)
     output = arguments.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     layout = macos_layout(output) if platform == "macos" else windows_layout(output)
@@ -1091,7 +1207,7 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         if platform == "macos":
             release = prepare_macos(layout, build_tree, arguments)
         else:
-            prepare_windows(layout, build_tree)
+            prepare_windows(layout, build_tree, arguments.ffmpeg_folder)
         identifier = install_template(layout.resources)
         install_adapter(layout, adapter, node_root)
         if platform == "macos":
@@ -1102,6 +1218,8 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
         with clean_environment():
             if platform == "macos":
                 proven = require_matching_ffmpeg(layout.root, release)
+            else:
+                proven = require_pinned_ffmpeg(layout.root)
             identity = read_identity(layout.executable)
         add_extras(layout, arguments, platform, identity["version"])
         write_release(layout, identity, minimum)

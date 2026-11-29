@@ -256,10 +256,10 @@ struct Fixture final {
     pixels->fill(TPixel32::White);
     paper->setFrame(TFrameId(1), new TRasterImage(pixels));
     raster = document.idForLevel(paper);
-    TXshSimpleLevel* far =
+    TXshSimpleLevel* farLevel =
         scene.createNewLevel(OVL_XSHLEVEL, L"Far")->getSimpleLevel();
-    far->setFrame(TFrameId(70000), new TRasterImage(pixels));
-    numbered = document.idForLevel(far);
+    farLevel->setFrame(TFrameId(70000), new TRasterImage(pixels));
+    numbered = document.idForLevel(farLevel);
   }
   ~Fixture() { context.removeDocument(document.id); }
 

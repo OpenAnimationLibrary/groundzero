@@ -74,8 +74,16 @@ namespace GroundzeroAutomation {
 
 namespace RenderDetail {
 
-constexpr int kMaxFrames         = 120;
 constexpr int kMaxDimension      = 2048;
+// An image sequence keeps every frame as a file: 120 RGBA8 frames of the
+// largest size fit the job reservation; deeper profiles reach it sooner.
+constexpr int kMaxFrames = 120;
+static_assert(
+    qint64(kMaxFrames) * (qint64(kMaxDimension) * kMaxDimension * 4 +
+                          RenderFrameSlackBytes) <=
+        RenderJobBytes,
+    "the frame ceiling of image sequences outgrows their reservation");
+constexpr int kMaxMovieFrames    = MaxMovieFrames;
 constexpr int kPreviewDimension  = 1024;
 constexpr qint64 kInlineBytes    = 4 * 1024 * 1024;
 constexpr qint64 kFrameBytes     = 20 * 1024 * 1024;
@@ -110,6 +118,8 @@ struct Request final {
   int start     = 0;
   int end       = 0;
   int step      = 1;
+  // The scene's output frame rate, which sizes a movie's reservation.
+  double frameRate = 0;
   // Explicit aspect export; the scene's stored value is never read.
   int aspectMode       = TOutputProperties::NoAspectExport;
   double aspectRatio   = 1.0;
@@ -128,9 +138,14 @@ struct Request final {
     return output.getOutputSize(TDimension(width, height));
   }
   bool movie() const { return profileInfo(profile).movie; }
+  int maxFrames() const { return movie() ? kMaxMovieFrames : kMaxFrames; }
   qint64 reserveBytes() const {
+    if (movie())
+      return movieReserveBytes(outputSize().lx, outputSize().ly, count(),
+                               frameRate) +
+             audioBytes;
     return (qint64(width) * height * profileInfo(profile).reserveBytesPerPixel +
-            65536) *
+            RenderFrameSlackBytes) *
                count() +
            audioBytes;
   }
@@ -216,7 +231,8 @@ static Plan readPlan(const QJsonObject& params, ToonzScene& scene, Kind kind) {
   if (kind == Kind::Preview && !params.contains("width"))
     plan.fitScale = std::min(1.0, double(kPreviewDimension) /
                                       std::max(plan.camera.lx, plan.camera.ly));
-  Request& request = plan.request;
+  Request& request  = plan.request;
+  request.frameRate = plan.frameRate;
   request.width =
       integerParam(params, "width", 1, kMaxDimension,
                    std::max(1, int(plan.camera.lx * plan.fitScale)));
@@ -1449,7 +1465,7 @@ static void configureMovie(RenderJob& job, TOutputProperties& output) {
     throw Error(
         "render_unavailable",
         "The native MP4 writer lacks its fixed quality or scale option.");
-  quality->setValue(90);
+  quality->setValue(MovieQuality);
   scale->setValue(100);
   job.snapshot->getProperties()->setBgColor(TPixel32::Black);
 }
@@ -1643,6 +1659,9 @@ private:
   }
 
   bool movie() const { return m_plan.request.movie(); }
+  // A read-only document renders PNG only: render_admission refuses its
+  // movie, so the movie's writer and tools are not checked.
+  bool readOnlyMovie() const { return m_document.readOnly && movie(); }
 
   void frameRange(Check& check) {
     if (m_plan.framesValid()) return;
@@ -1677,11 +1696,12 @@ private:
            {"maximum", MaxMovieFrameRate}});
     if (!m_plan.framesValid())
       return check.skip("not_run", "frame_range_failed");
-    if (request.count() > kMaxFrames || request.reserveBytes() > RenderJobBytes)
+    if (request.count() > request.maxFrames() ||
+        request.reserveBytes() > RenderJobBytes)
       check.fail("render_limit", "Reduce the frame count or output dimensions.",
                  {{"reason", "frames_or_reservation"},
                   {"frame_count", request.count()},
-                  {"max_frames", kMaxFrames},
+                  {"max_frames", request.maxFrames()},
                   {"reserve_bytes", double(request.reserveBytes())},
                   {"max_bytes", double(RenderJobBytes)}});
   }
@@ -1777,6 +1797,8 @@ private:
           "(settings, cache, stuff); its writers and effects use them. "
           "Restart the worker.",
           {{"missing", QJsonArray::fromStringList(gone)}});
+    if (readOnlyMovie())
+      return check.skip("not_applicable", "read_only_png_only");
     if (movie()) {
       if (!mp4WriterRegistered())
         check.unavailable(
@@ -1795,6 +1817,8 @@ private:
 
   void mediaTools(Check& check) {
     if (!movie()) return check.skip("not_applicable", "image_sequence");
+    if (readOnlyMovie())
+      return check.skip("not_applicable", "read_only_png_only");
     if (m_context.mediaToolsDirectory.isEmpty())
       return check.unavailable(
           "media_tools_not_configured",
@@ -1814,6 +1838,8 @@ private:
 
   void encoder(Check& check) {
     if (!movie()) return check.skip("not_applicable", "image_sequence");
+    if (readOnlyMovie())
+      return check.skip("not_applicable", "read_only_png_only");
     if (!passed("media_tools"))
       return check.skip("not_run", "media_tools_failed");
     const MediaProbe& probe = *m_context.runtimeState->media;
@@ -2562,7 +2588,7 @@ static QJsonObject renderCapabilities(Context& context) {
   movie.insert("codec_verified_per_artifact", true);
   movie.insert("even_dimensions", true);
   movie.insert("step", 1);
-  movie.insert("quality", 90);
+  movie.insert("quality", MovieQuality);
   movie.insert("scale", 100);
   // Whether audio: scene_mix can mux the scene's sound into an MP4 here
   movie.insert("audio", movie.value("audio_encoder_available").toBool(false));
@@ -2576,6 +2602,7 @@ static QJsonObject renderCapabilities(Context& context) {
           {"png_writer_available", bool(writer)},
           {"graphics", graphicsReport(context)},
           {"max_frames", kMaxFrames},
+          {"max_movie_frames", kMaxMovieFrames},
           {"max_dimension", kMaxDimension},
           {"max_preview_dimension", kPreviewDimension},
           {"max_active_jobs", 1},

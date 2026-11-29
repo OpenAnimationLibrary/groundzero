@@ -28,8 +28,8 @@ void require(bool value, const char* message) {
   if (!value) throw std::runtime_error(message);
 }
 
-void near(double actual, double expected, const char* message,
-          double tolerance = 1e-6) {
+void expectNear(double actual, double expected, const char* message,
+                double tolerance = 1e-6) {
   require(std::isfinite(actual) && std::abs(actual - expected) <= tolerance,
           message);
 }
@@ -204,8 +204,8 @@ void pinCoverAndCapture(Context& context) {
   for (const int frame : {0, 5, 10, 100, 1000000}) {
     hip->invalidate();
     const TPointD moved = origin(leg.bones[2], frame);
-    near(moved.x, ankle.x, "The pinned ankle moved", 1e-6);
-    near(moved.y, ankle.y, "The pinned ankle moved", 1e-6);
+    expectNear(moved.x, ankle.x, "The pinned ankle moved", 1e-6);
+    expectNear(moved.y, ankle.y, "The pinned ankle moved", 1e-6);
     require(isIk(hip), "Evaluation under IK-COVER switched the hip to XY");
   }
   const auto skeleton =
@@ -340,8 +340,8 @@ void ikMatchesNativeDrags(Context& context) {
   Dispatcher dispatcher(context);
   Leg leg            = createLeg(context, dispatcher);
   Document& document = *leg.document;
-  const QJsonObject far{{"x", 3}, {"y", -1}};
-  auto params = ikParams(document, leg.columns[2], far, 3);
+  const QJsonObject farTarget{{"x", 3}, {"y", -1}};
+  auto params = ikParams(document, leg.columns[2], farTarget, 3);
   params.insert("dry_run", true);
   const auto revision = document.revision;
   const auto plan     = result(dispatcher, "rig.ik.apply", params);
@@ -361,24 +361,26 @@ void ikMatchesNativeDrags(Context& context) {
   }
   const auto joints    = plan.value("joints").toArray();
   const auto kneeJoint = joints[0].toObject();
-  near(kneeJoint.value("rotation_after").toDouble() -
-           kneeJoint.value("rotation_before").toDouble(),
-       unwrapDegrees(engine.getJointAngle(0) - before),
-       "The worker's drags differ from the native engine's", 1e-9);
+  expectNear(kneeJoint.value("rotation_after").toDouble() -
+                 kneeJoint.value("rotation_before").toDouble(),
+             unwrapDegrees(engine.getJointAngle(0) - before),
+             "The worker's drags differ from the native engine's", 1e-9);
   const QJsonObject reach{{"x", 1}, {"y", -1}};
   const auto applied = result(dispatcher, "rig.ik.apply",
                               ikParams(document, leg.columns[2], reach, 8));
   require(applied.value("converged").toBool(), "A reachable target missed");
   leg.bones[0]->invalidate();
   const TPointD placed = origin(leg.bones[2], 0);
-  near(placed.x, 1, "The written rotation does not reach the target", 1e-3);
-  near(placed.y, -1, "The written rotation does not reach the target", 1e-3);
+  expectNear(placed.x, 1, "The written rotation does not reach the target",
+             1e-3);
+  expectNear(placed.y, -1, "The written rotation does not reach the target",
+             1e-3);
   auto stale = ikParams(document, leg.columns[2], reach, 8);
   stale.insert("plan_digest", plan.value("plan_digest"));
   require(errorOf(request(dispatcher, "rig.ik.apply", stale)).value("code") ==
               "plan_changed",
           "A stale plan digest was accepted");
-  auto missed = ikParams(document, leg.columns[2], far, 1);
+  auto missed = ikParams(document, leg.columns[2], farTarget, 1);
   require(errorOf(request(dispatcher, "rig.ik.apply", missed))
                   .value("details")
                   .toObject()

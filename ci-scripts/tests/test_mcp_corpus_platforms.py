@@ -21,7 +21,11 @@ SECOND_EDGE = 6
 REFERENCE = "macos-arm64-apple-m1"
 PLATFORM = {"os": "linux", "cpu_architecture": "x86_64", "renderer": "llvmpipe (LLVM 15)"}
 IDENTITY = "linux-x86_64-llvmpipe-llvm-15"
-RULE = {"pixels_per_frame": 1, "alpha": 1, "why": "GL renderers round edge coverage differently"}
+RULE = {
+    "pixels_per_frame": 1,
+    "premultiplied": 1,
+    "why": "GL renderers round edge coverage differently",
+}
 
 
 def frames(root: Path, edge_alpha: int, change: dict[int, tuple[int, int, int, int]]) -> None:
@@ -70,19 +74,19 @@ class PlatformBaselines(unittest.TestCase):
         found = corpus.compare_scene(manifest, "one", rendered, self.root, REFERENCE)
         self.assertTrue(any("alpha differs by 1" in problem for problem in found), found)
 
-    def test_an_opaque_pixel_that_differs_is_refused(self) -> None:
-        with self.assertRaisesRegex(SystemExit, "where the reference is opaque"):
-            self.record(change={10: (10, 20, 30, 254)})
+    def test_an_opaque_pixel_off_by_two_levels_is_refused(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "premultiplied values differ by 2"):
+            self.record(edge_alpha=128, change={10: (12, 20, 30, 255)})
         self.assertFalse(corpus.platform_folder(self.root, IDENTITY, "one").exists())
         self.assertEqual(corpus.check(self.root), [])
 
     def test_an_edge_alpha_off_by_two_is_refused(self) -> None:
-        with self.assertRaisesRegex(SystemExit, "alpha differs by 2"):
+        with self.assertRaisesRegex(SystemExit, "premultiplied values differ by 2"):
             self.record(edge_alpha=130)
 
     def test_a_colour_change_is_refused(self) -> None:
-        with self.assertRaisesRegex(SystemExit, "colour differs"):
-            self.record(change={EDGE: (11, 20, 30, 129)})
+        with self.assertRaisesRegex(SystemExit, "premultiplied values differ by 15"):
+            self.record(change={EDGE: (40, 20, 30, 129)})
 
     def test_more_differing_pixels_than_the_rule_allows_is_refused(self) -> None:
         with self.assertRaisesRegex(SystemExit, "2 pixels differ, more than 1"):
@@ -106,14 +110,48 @@ class PlatformBaselines(unittest.TestCase):
 
     def test_a_widened_rule_is_refused(self) -> None:
         manifest: dict[str, Any] = corpus.load_manifest(self.root / "manifest.json")
-        manifest["scenes"]["one"]["cross_platform"]["alpha"] = 2
+        manifest["scenes"]["one"]["cross_platform"]["premultiplied"] = 4
         (self.root / "manifest.json").write_text(corpus.dump_manifest(manifest))
-        self.assertTrue(any("alpha must be 0 to 1" in p for p in corpus.check(self.root)))
+        self.assertTrue(any("premultiplied must be 0 to 3" in p for p in corpus.check(self.root)))
+
+    def test_a_rule_stated_as_straight_alpha_is_refused(self) -> None:
+        manifest: dict[str, Any] = corpus.load_manifest(self.root / "manifest.json")
+        rule = manifest["scenes"]["one"]["cross_platform"]
+        rule["alpha"] = rule.pop("premultiplied")
+        (self.root / "manifest.json").write_text(corpus.dump_manifest(manifest))
+        self.assertTrue(any("premultiplied must be 0 to 3" in p for p in corpus.check(self.root)))
 
     def test_recording_is_refused_in_ci(self) -> None:
         with mock.patch.dict(os.environ, {"CI": "true"}):
             with self.assertRaisesRegex(SystemExit, "never regenerated in CI"):
                 self.record()
+
+
+class PremultipliedRule(unittest.TestCase):
+    """The rule reads pixels as the renderer computed them, and stays a bound."""
+
+    def test_one_level_at_low_alpha_passes_though_the_straight_colour_jumps(self) -> None:
+        verdict = corpus._pixel_against_rule((255, 255, 255, 1), (0, 0, 255, 1), 1)
+        self.assertEqual(verdict, "")
+
+    def test_a_difference_is_held_to_the_levels_the_rule_states(self) -> None:
+        wanted, got = (94, 94, 165, 246), (93, 93, 164, 245)
+        self.assertEqual(corpus._pixel_against_rule(wanted, got, 2), "")
+        self.assertEqual(
+            corpus._pixel_against_rule(wanted, got, 1), "premultiplied values differ by 2"
+        )
+
+    def test_four_levels_is_refused_at_the_widest_rule(self) -> None:
+        widest = corpus.MAX_CROSS_PLATFORM_PREMULTIPLIED
+        self.assertEqual(corpus._pixel_against_rule((100, 0, 0, 255), (103, 0, 0, 255), widest), "")
+        self.assertEqual(
+            corpus._pixel_against_rule((100, 0, 0, 255), (104, 0, 0, 255), widest),
+            "premultiplied values differ by 4",
+        )
+        self.assertEqual(
+            corpus._pixel_against_rule((0, 0, 0, 100), (0, 0, 0, 104), widest),
+            "premultiplied values differ by 4",
+        )
 
 
 if __name__ == "__main__":

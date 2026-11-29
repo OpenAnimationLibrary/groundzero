@@ -33,8 +33,8 @@ void require(bool value, const std::string& message) {
   if (!value) throw std::runtime_error(message);
 }
 
-void near(double actual, double expected, const std::string& what,
-          double tolerance = 1e-9) {
+void expectNear(double actual, double expected, const std::string& what,
+                double tolerance = 1e-9) {
   require(
       std::fabs(actual - expected) <= tolerance,
       what + ": " + std::to_string(actual) + " != " + std::to_string(expected));
@@ -187,9 +187,9 @@ void serializerPrecision(Context& context) {
   const auto first = Gradients::canonicalValue(context, *style, value, 1.0);
   const QJsonObject stored = Gradients::value(*first.style);
   for (const char* name : {"angle_deg", "x_percent", "y_percent", "size"})
-    near(stored.value(name).toDouble(),
-         fixedPoint(value.value(name).toDouble()),
-         std::string("stored ") + name, 0.0);
+    expectNear(stored.value(name).toDouble(),
+               fixedPoint(value.value(name).toDouble()),
+               std::string("stored ") + name, 0.0);
   require(first.error > 0 && first.error < 1.0 / 65536,
           "observed parameter error");
   const auto second = Gradients::canonicalStyle(context, *first.style, 0.0);
@@ -230,10 +230,11 @@ void handlesMatchGradientHandles() {
   using namespace GradientHandles;
   LinearParams expected = linearMoveCenter(box, LinearParams(), {15, 7.5});
   expected              = linearDragEnd(box, expected, LinearHead, {45, 47.5});
-  near(linear.value("x_percent").toDouble(), expected.x, "linear x");
-  near(linear.value("y_percent").toDouble(), expected.y, "linear y");
-  near(linear.value("angle_deg").toDouble(), expected.angle, "linear angle");
-  near(linear.value("size").toDouble(), expected.size, "linear size");
+  expectNear(linear.value("x_percent").toDouble(), expected.x, "linear x");
+  expectNear(linear.value("y_percent").toDouble(), expected.y, "linear y");
+  expectNear(linear.value("angle_deg").toDouble(), expected.angle,
+             "linear angle");
+  expectNear(linear.value("size").toDouble(), expected.size, "linear size");
   QJsonObject radial{{"kind", "radial_gradient"},
                      {"x_percent", 0.0},
                      {"y_percent", 0.0},
@@ -246,11 +247,11 @@ void handlesMatchGradientHandles() {
   RadialParams want = radialMoveCenter(box, RadialParams(), {0, 0});
   want              = radialDragOuter(box, want, {12, 0});
   want              = radialDragInner(box, want, {0, 3});
-  near(radial.value("radius_percent").toDouble(), want.radius, "radius");
-  near(radial.value("smooth_percent").toDouble(), want.smooth, "smooth");
-  QJsonObject far = radial;
-  Gradients::applyHandles(far, box, {{"center", point(100, 0)}});
-  require(far.value("x_percent").toDouble() > 100.0,
+  expectNear(radial.value("radius_percent").toDouble(), want.radius, "radius");
+  expectNear(radial.value("smooth_percent").toDouble(), want.smooth, "smooth");
+  QJsonObject farHandles = radial;
+  Gradients::applyHandles(farHandles, box, {{"center", point(100, 0)}});
+  require(farHandles.value("x_percent").toDouble() > 100.0,
           "a handle outside the box was clamped");
   try {
     QJsonObject flat = linear;
@@ -289,8 +290,8 @@ void setEditsEveryUser(Context& context) {
            {"colors", QJsonObject{{"main_color", rgba(0, 0, 255)}}}}));
   require(fixture.context.mutationStarted(), "the edit changed nothing");
   const auto value = result.value("value").toObject();
-  near(value.value("angle_deg").toDouble(), 90.0, "angle from the head");
-  near(value.value("size").toDouble(), 30.0, "size from the head", 1e-9);
+  expectNear(value.value("angle_deg").toDouble(), 90.0, "angle from the head");
+  expectNear(value.value("size").toDouble(), 30.0, "size from the head", 1e-9);
   require(value.value("main_color") == rgba(0, 0, 255), "main color");
   require(result.value("same_drawing_regions").toInt() == 2,
           "both squares use the shared style");
@@ -299,8 +300,8 @@ void setEditsEveryUser(Context& context) {
       "no usage job named");
   const auto handles =
       result.value("region").toObject().value("handles").toObject();
-  near(handles.value("head").toObject().value("y").toDouble(), 50.0,
-       "reported head");
+  expectNear(handles.value("head").toObject().value("y").toDouble(), 50.0,
+             "reported head");
   fixture.call("palette.gradient.set",
                gradientParams(
                    fixture.linear,

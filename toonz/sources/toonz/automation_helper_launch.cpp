@@ -110,15 +110,14 @@ QVector<HelperPolicy> registeredPolicies() {
       selfHelper(ConversionHelper, "conversion_helper", true,
                  ConversionMaxDeadlineMs, ConversionHelperMemoryBytes,
                  ConversionHelperOutputBytes),
-      // The deadline covers the whole verification: two hashes and the probe.
+      // The deadline covers the whole verification, two hashes and the probe,
+      // plus ProbeMsPerFrame for every frame (automation_media.cpp).
       mediaTool(MovieProbe, {"media_tools", "named_files"}, 60000, 1 * MiB),
       mediaTool(MediaToolsProbe, {"media_tools"}, 10000, 1 * MiB),
       jobProgram(ProgramFfprobe, "media_tools", 10000, 1024 * MiB, 1 * MiB),
       jobProgram(ProgramFfmpeg, "media_tools", 600000, 1024 * MiB, 64 * 1024),
-      jobProgram(ProgramRhubarb, "lipsync_tools", 600000, 2048 * MiB,
-                 1 * MiB),
-      lipsyncProbe(),
-      nativeProgram(NativeFfmpeg, true),
+      jobProgram(ProgramRhubarb, "lipsync_tools", 600000, 2048 * MiB, 1 * MiB),
+      lipsyncProbe(), nativeProgram(NativeFfmpeg, true),
       nativeProgram(NativeFfprobe, false)};
 #ifdef BUILD_UI_PORT_TESTS
   policies.append(selfHelper(SandboxProbe, "parse_helper", false,

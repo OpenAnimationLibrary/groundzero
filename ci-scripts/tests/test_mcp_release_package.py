@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import plistlib
+import re
 import sys
 import tarfile
 import tempfile
@@ -587,7 +588,7 @@ class FfmpegTests(unittest.TestCase):
         self.assertLess(whole.index('"--verify"'), whole.index("require_matching_ffmpeg"))
         self.assertLess(whole.index("require_matching_ffmpeg"), whole.index("read_identity"))
         self.assertNotIn(
-            "add_ffmpeg", source.split("def prepare_windows", 1)[1].split("\ndef ", 1)[0]
+            "add_ffmpeg(", source.split("def prepare_windows", 1)[1].split("\ndef ", 1)[0]
         )
 
 
@@ -925,6 +926,188 @@ class BillOfMaterialsTests(unittest.TestCase):
         for platform, (archive, digest) in package.NODE_ARCHIVES.items():
             self.assertIn(package.NODE_VERSION, archive, platform)
             self.assertEqual(len(digest), 64)
+
+
+class WindowsFfmpegTests(unittest.TestCase):
+    """The Windows package carries the pinned FFmpeg build beside OpenToonz.exe (W8-113)."""
+
+    GYAN_OUTPUT = (
+        "{name} version 9.0.2-essentials_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg "
+        "developers\nbuilt with gcc 14.2.0 (Rev1, Built by MSYS2 project)\n"
+    )
+
+    def folder(self, root: Path, *, leave_out: str = "") -> Path:
+        """What the workflow extracts from the pinned archive: the two programs and LICENSE."""
+        folder = root / "ffmpeg-package"
+        for name in ("ffmpeg.exe", "ffprobe.exe", "LICENSE"):
+            if name != leave_out:
+                write(folder / name, f"content of {name}".encode())
+        return folder
+
+    def report_of(self, program: Path) -> package.FfmpegReport:
+        stem = program.stem
+        return package.parse_ffmpeg_report(self.GYAN_OUTPUT.format(name=stem))
+
+    def test_the_pin_names_one_release_and_its_archive_and_digest(self) -> None:
+        pinned = package.FFMPEG_WINDOWS
+        self.assertEqual(pinned.archive, f"ffmpeg-{pinned.version}-essentials_build.7z")
+        self.assertRegex(pinned.version, r"^\d+(\.\d+)+$")
+        self.assertRegex(pinned.sha256, r"^[0-9a-f]{64}$")
+
+    def test_the_programs_and_the_licence_go_beside_the_executable(self) -> None:
+        """Where the adapter (installedMediaTools) and the editor's default (./ffmpeg) look."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            layout = package.windows_layout(root / "out")
+            layout.root.mkdir(parents=True)
+            package.add_windows_ffmpeg(layout, self.folder(root))
+            target = layout.executable.parent / "ffmpeg"
+            self.assertEqual(
+                sorted(entry.name for entry in target.iterdir()),
+                ["LICENSE", "ffmpeg.exe", "ffprobe.exe"],
+            )
+            for entry in target.iterdir():
+                self.assertEqual(entry.read_bytes(), f"content of {entry.name}".encode())
+
+    def test_an_application_folder_that_already_has_one_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            layout = package.windows_layout(root / "out")
+            (layout.root / "ffmpeg").mkdir(parents=True)
+            with self.assertRaisesRegex(package.PackageError, "exists before FFmpeg is added"):
+                package.add_windows_ffmpeg(layout, self.folder(root))
+
+    def test_the_windows_package_step_adds_them_and_the_macos_one_does_not(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            build = root / "build"
+            write(build / "Opentoonz" / "OpenToonz.exe", b"exe")
+            write(build / "Opentoonz" / "tnzcore.dll", b"dll")
+            write(build / "Opentoonz" / "lzocompress.pdb", b"debug")
+            layout = package.windows_layout(root / "out")
+            package.prepare_windows(layout, build, self.folder(root))
+            for relative in ("OpenToonz.exe", "ffmpeg/ffmpeg.exe", "ffmpeg/ffprobe.exe"):
+                self.assertTrue((layout.root / relative).is_file(), relative)
+            self.assertTrue((layout.root / "ffmpeg" / "LICENSE").is_file())
+            self.assertFalse((layout.root / "lzocompress.pdb").exists())
+
+    def test_no_folder_is_refused_on_windows_with_the_fix(self) -> None:
+        wanted = r"no --ffmpeg-folder was given.*LICENSE of ffmpeg-.*essentials_build"
+        with self.assertRaisesRegex(package.PackageError, wanted):
+            package.require_ffmpeg_folder(None, "windows")
+
+    def test_a_folder_that_is_not_one_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            nowhere = Path(name) / "nowhere"
+            with self.assertRaisesRegex(package.PackageError, "is not a folder.*Fix: extract"):
+                package.require_ffmpeg_folder(nowhere, "windows")
+
+    def test_each_missing_file_is_refused_by_name(self) -> None:
+        for missing in ("ffmpeg.exe", "ffprobe.exe", "LICENSE"):
+            with tempfile.TemporaryDirectory() as name:
+                folder = self.folder(Path(name), leave_out=missing)
+                with self.assertRaisesRegex(
+                    package.PackageError, rf"lacks \['{missing}'\].*Fix: extract"
+                ):
+                    package.require_ffmpeg_folder(folder, "windows")
+
+    def test_a_folder_with_all_three_is_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            package.require_ffmpeg_folder(self.folder(Path(name)), "windows")
+
+    def test_the_macos_package_takes_no_folder(self) -> None:
+        package.require_ffmpeg_folder(None, "macos")
+        with self.assertRaisesRegex(package.PackageError, "is for the Windows package"):
+            package.require_ffmpeg_folder(Path("/somewhere"), "macos")
+
+    def test_packaging_on_windows_without_the_folder_stops_before_anything_is_made(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name) / "release"
+            arguments = argparse.Namespace(output=output, ffmpeg_folder=None)
+            with patch.object(package, "host_platform", return_value="windows"):
+                with self.assertRaisesRegex(package.PackageError, "no --ffmpeg-folder"):
+                    package.package(arguments)
+            self.assertFalse(output.exists())
+
+    def test_both_programs_reporting_the_pinned_release_pass(self) -> None:
+        proven = package.require_pinned_ffmpeg(Path("/unused"), report_of=self.report_of)
+        self.assertEqual(proven, {"ffmpeg_release": package.FFMPEG_WINDOWS.version})
+
+    def test_a_bare_release_number_is_the_release_too(self) -> None:
+        def report_of(program: Path) -> package.FfmpegReport:
+            return package.parse_ffmpeg_report(f"{program.stem} version 9.0.2 Copyright\n")
+
+        package.require_pinned_ffmpeg(Path("/app"), report_of=report_of)
+
+    def test_each_program_is_run_from_the_packaged_folder(self) -> None:
+        seen: list[Path] = []
+
+        def report_of(program: Path) -> package.FfmpegReport:
+            seen.append(program)
+            return self.report_of(program)
+
+        package.require_pinned_ffmpeg(Path("/app"), report_of=report_of)
+        self.assertEqual(seen, [Path("/app/ffmpeg/ffmpeg.exe"), Path("/app/ffmpeg/ffprobe.exe")])
+
+    def test_a_program_of_another_release_is_refused_with_the_pin_and_the_fix(self) -> None:
+        for reported in (
+            "9.1-essentials_build-www.gyan.dev",
+            "9.0.21",
+            "9.0.2rc1",
+            "N-123456-gabcdef0",
+            "9",
+        ):
+            output = f"{{name}} version {reported} Copyright\n"
+
+            def report_of(program: Path, output: str = output) -> package.FfmpegReport:
+                return package.parse_ffmpeg_report(output.format(name=program.stem))
+
+            with self.assertRaisesRegex(
+                package.PackageError,
+                rf"ffmpeg.exe reports version {re.escape(reported)}.*pins FFmpeg "
+                rf"{re.escape(package.FFMPEG_WINDOWS.version)}.*FFMPEG_SHA256",
+            ):
+                package.require_pinned_ffmpeg(Path("/app"), report_of=report_of)
+
+    def test_only_the_second_program_of_another_release_is_refused_too(self) -> None:
+        def report_of(program: Path) -> package.FfmpegReport:
+            version = "9.0.2" if program.stem == "ffmpeg" else "8.0"
+            return package.parse_ffmpeg_report(f"{program.stem} version {version} Copyright\n")
+
+        with self.assertRaisesRegex(package.PackageError, "ffprobe.exe reports version 8.0"):
+            package.require_pinned_ffmpeg(Path("/app"), report_of=report_of)
+
+    def test_the_package_checks_the_folder_first_and_proves_the_copy_in_a_clean_environment(
+        self,
+    ) -> None:
+        source = Path(package.__file__).read_text(encoding="utf-8")
+        whole = source.split("def package(", 1)[1].split("\ndef ", 1)[0]
+        order = [
+            whole.index("require_ffmpeg_folder"),
+            whole.index("output.mkdir"),
+            whole.index("prepare_windows(layout, build_tree, arguments.ffmpeg_folder)"),
+            whole.index("with clean_environment()"),
+            whole.index("require_pinned_ffmpeg"),
+            whole.index("read_identity"),
+        ]
+        self.assertEqual(order, sorted(order))
+        windows = source.split("def prepare_windows", 1)[1].split("\ndef ", 1)[0]
+        self.assertIn("add_windows_ffmpeg(layout, ffmpeg_folder)", windows)
+
+    def test_the_bill_of_the_windows_package_is_given_the_pinned_build_and_macos_none(self) -> None:
+        made = sbom.Documents("made notices\n", {"bomFormat": "CycloneDX"})
+        for platform, wanted in (("windows", package.FFMPEG_WINDOWS), ("macos", None)):
+            with tempfile.TemporaryDirectory() as name:
+                root = Path(name)
+                resources = root / "Resources"
+                resources.mkdir()
+                layout = package.Layout("x", root, resources, root / "exe", root / "node", "x")
+                arguments = argparse.Namespace(
+                    notices=None, sbom=None, library_roots=None, build_tree=Path(name)
+                )
+                with patch.object(package, "generate", return_value=made) as call:
+                    package.add_extras(layout, arguments, platform, "1.8")
+                self.assertEqual(call.call_args.kwargs["ffmpeg"], wanted, platform)
 
 
 if __name__ == "__main__":

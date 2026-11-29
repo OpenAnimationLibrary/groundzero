@@ -67,9 +67,11 @@ EFFECT_TAG = re.compile(r"<([A-Za-z][A-Za-z0-9_]*Fx) id='\d+'>")
 STRUCTURAL_PREFIX = "Toonz_"
 PLATFORMS = "platforms"
 PLATFORM_FIELDS = ("renderer", "os", "cpu_architecture", "source", "reason", "when")
-# The most a cross-platform rule may allow: an edge pixel's alpha off by one, on at most this
-# fraction of a frame. Anything wider is not a rasterizer's rounding.
-MAX_CROSS_PLATFORM_ALPHA = 1
+# The most a cross-platform rule may allow: a pixel's premultiplied values off by this many
+# levels, on at most this fraction of a frame. The renderer works on premultiplied pixels, where
+# CPU architectures and compilers round differently; measured on the x86_64 CI runners against the
+# arm64 reference, effect chains carry that to 3 levels. Anything wider is not rounding.
+MAX_CROSS_PLATFORM_PREMULTIPLIED = 3
 MAX_CROSS_PLATFORM_FRACTION = 0.05
 
 
@@ -377,32 +379,43 @@ def _rule_problems(name: str, rule: Any, size: int) -> list[str]:
     if not isinstance(rule, dict):
         return [f"{name}: a renderer-dependent scene needs a cross_platform rule"]
     found = []
-    pixels, alpha = rule.get("pixels_per_frame"), rule.get("alpha")
+    pixels, levels = rule.get("pixels_per_frame"), rule.get("premultiplied")
     most = math.ceil(MAX_CROSS_PLATFORM_FRACTION * size)
     if not isinstance(pixels, int) or not 0 <= pixels <= most:
         found.append(f"{name}: cross_platform pixels_per_frame must be 0 to {most}")
-    if not isinstance(alpha, int) or not 0 <= alpha <= MAX_CROSS_PLATFORM_ALPHA:
-        found.append(f"{name}: cross_platform alpha must be 0 to {MAX_CROSS_PLATFORM_ALPHA}")
+    if not isinstance(levels, int) or not 0 <= levels <= MAX_CROSS_PLATFORM_PREMULTIPLIED:
+        found.append(
+            f"{name}: cross_platform premultiplied must be 0 to {MAX_CROSS_PLATFORM_PREMULTIPLIED}"
+        )
     if len(str(rule.get("why", "")).strip()) < MINIMUM_REASON:
         found.append(f"{name}: cross_platform needs a why of at least {MINIMUM_REASON} characters")
     return found
 
 
-def _pixel_against_rule(wanted: Pixel, got: Pixel, alpha: int) -> str:
-    if wanted[:3] != got[:3]:
-        return "colour differs"
-    if abs(wanted[3] - got[3]) > alpha:
-        return f"alpha differs by {abs(wanted[3] - got[3])}"
-    if not 0 < wanted[3] < 255:
-        return "alpha differs where the reference is " + ("opaque" if wanted[3] else "clear")
-    return ""
+def _premultiplied(pixel: Pixel) -> tuple[int, int, int, int]:
+    """The pixel as the renderer held it: each colour scaled by alpha, rounded to a level."""
+    red, green, blue, alpha = pixel
+    return (
+        (red * alpha + 127) // 255,
+        (green * alpha + 127) // 255,
+        (blue * alpha + 127) // 255,
+        alpha,
+    )
+
+
+def _pixel_against_rule(wanted: Pixel, got: Pixel, levels: int) -> str:
+    pairs = zip(_premultiplied(wanted), _premultiplied(got), strict=True)
+    most = max(abs(left - right) for left, right in pairs)
+    return f"premultiplied values differ by {most}" if most > levels else ""
 
 
 def cross_platform_problems(reference: Path, platform: Path, rule: dict[str, Any]) -> list[str]:
     """Hold a platform baseline frame to the scene's rule against the reference frame.
 
-    Colours must be equal; alpha may differ by at most the rule's alpha, and only on pixels that
-    are partly transparent in the reference (antialiased edges); at most pixels_per_frame differ.
+    Pixels are compared as premultiplied values, the form the renderer computes them in: a
+    straight-alpha PNG magnifies one level of rounding into a large colour step where alpha is
+    low. Each value may differ by at most the rule's premultiplied levels; at most
+    pixels_per_frame pixels differ.
     """
     width, height, wanted = decode_file(reference)
     got_width, got_height, got = decode_file(platform)
@@ -413,7 +426,7 @@ def cross_platform_problems(reference: Path, platform: Path, rule: dict[str, Any
         if left == right:
             continue
         differing += 1
-        verdict = _pixel_against_rule(left, right, rule["alpha"])
+        verdict = _pixel_against_rule(left, right, rule["premultiplied"])
         if verdict:
             found.append(f"{verdict} at {(index % width, index // width)}: {left} and {right}")
     if differing > rule["pixels_per_frame"]:

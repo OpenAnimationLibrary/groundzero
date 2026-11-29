@@ -17,6 +17,9 @@ What the bill lists, and where each fact comes from:
   native libraries   macOS: each Mach-O file below Frameworks and PlugIns, traced to its
                      Homebrew keg, whose sbom.spdx.json gives the version, licence and source;
                      Windows: each DLL, matched by name to mcp_release_libraries.WINDOWS_PREBUILT
+  FFmpeg             macOS: its Homebrew keg, with the libraries and the two programs;
+                     Windows: the two programs of the ffmpeg folder and the LICENSE kept beside
+                     them, for the pinned release (mcp_release_package.FFMPEG_WINDOWS)
   compiled-in code   mcp_release_libraries.STATIC and the Windows entries without a DLL; the
                      licences CMake fetches (Partio) are read from the build tree
   LZO                the two programs lzocompress and lzodecompress, the only files it is
@@ -61,6 +64,7 @@ from mcp_release_components import (
 )
 from mcp_release_libraries import (
     SOURCE,
+    FfmpegRelease,
     Scan,
     application_binaries,
     application_component,
@@ -383,6 +387,7 @@ def generate(
     lockfile: Path = LOCKFILE,
     timestamp: str | None = None,
     uuid_of: Callable[[Path], frozenset[str]] = mach_o_uuids,
+    ffmpeg: FfmpegRelease | None = None,
 ) -> Documents:
     """Make NOTICES and sbom.json for a packaged application folder.
 
@@ -397,6 +402,8 @@ def generate(
         lockfile: The adapter's pnpm-lock.yaml.
         timestamp: ISO 8601 time for the document; now when omitted.
         uuid_of: macOS: reads a Mach-O file's UUIDs; replaceable for a test.
+        ffmpeg: Windows: the pinned FFmpeg build whose programs the application holds in its
+            ffmpeg folder; None for an application that holds none.
 
     Raises:
         SbomError: Listing every problem found, when there is any.
@@ -405,7 +412,7 @@ def generate(
     if platform == "macos":
         scan = macos_scan(application, library_roots, build_tree, problems, uuid_of)
     else:
-        scan = windows_scan(application, build_tree, problems)
+        scan = windows_scan(application, build_tree, problems, ffmpeg)
     mcp = mcp_folder(application, platform)
     components = _all_components(scan, node, mcp, lockfile, problems)
     root = application_component(version, scan.own, problems)
@@ -572,7 +579,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     """Write sbom.json and NOTICES for an already packaged application."""
-    from mcp_release_package import NODE_ARCHIVES, NODE_VERSION, host_platform
+    from mcp_release_package import FFMPEG_WINDOWS, NODE_ARCHIVES, NODE_VERSION, host_platform
 
     arguments = parse_arguments(argv)
     platform = arguments.platform or host_platform()
@@ -590,6 +597,7 @@ def main(argv: list[str] | None = None) -> int:
             build_tree=arguments.build_tree.resolve(strict=True),
             library_roots=arguments.library_roots or [],
             lockfile=arguments.lockfile,
+            ffmpeg=FFMPEG_WINDOWS if platform == "windows" else None,
         )
     except SbomError as error:
         print(f"::error title=Release bill of materials::{error}", file=sys.stderr)

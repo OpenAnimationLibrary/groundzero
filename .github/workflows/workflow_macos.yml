@@ -254,6 +254,11 @@ jobs:
         if: ${{ failure() && steps.particle_tests.outcome == 'failure' }}
         run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-tests-output.txt
 
+      # Only the acceptance suite draws with it, and that runs in nightly.yml.
+      - name: Install the acceptance test font
+        if: ${{ !inputs.baseline_only && !cancelled() }}
+        run: python3 ci-scripts/install_test_font.py
+
       - name: Test SeExpr native integration
         id: seexpr_tests
         if: ${{ !inputs.baseline_only && !cancelled() && steps.build.outcome == 'success' }}
@@ -529,8 +534,8 @@ jobs:
 
       - name: Qualify the deployed native MCP worker
         if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
-        # Provisional until the sharded step has been measured on this runner.
-        timeout-minutes: 30
+        # Measured: three shards ran about 400 of the 1,200 cases in 30 minutes.
+        timeout-minutes: 100
         env:
           QT_QPA_PLATFORM: cocoa
           GROUNDZERO_REQUIRE_VECTOR_GL: '1'

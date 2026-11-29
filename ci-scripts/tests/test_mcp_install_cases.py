@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -225,11 +226,60 @@ class BundledFfmpegTests(unittest.TestCase):
         for folder in cases.BARE_PATH.split(os.pathsep):
             self.assertFalse(folder.startswith(("/opt/homebrew", "/usr/local")), folder)
 
-    def test_the_case_is_skipped_where_the_archive_carries_no_ffmpeg(self) -> None:
+    def test_a_windows_person_s_path_names_only_the_system_folders(self) -> None:
+        with (
+            mock.patch.object(cases.sys, "platform", "win32"),
+            mock.patch.dict(os.environ, {"SystemRoot": r"D:\Win"}),
+        ):
+            path = cases.bare_path()
+        self.assertEqual(path, os.pathsep.join([r"D:\Win\System32", r"D:\Win"]))
+
+    def test_the_case_runs_on_windows_too_and_stops_when_an_ffmpeg_is_on_the_path(self) -> None:
+        """The Windows archive carries ffmpeg now, so the case is no longer skipped there."""
         context = cases.Context(Path("unused.zip"), Path("unused"), 1)
-        with mock.patch.object(cases, "MAC", False):
-            result = cases.case_bundled_ffmpeg(context)
-        self.assertIn("skipped", result)
+        with (
+            mock.patch.object(cases, "MAC", False),
+            mock.patch.object(cases.shutil, "which", return_value="C:/tools/ffmpeg.exe"),
+            self.assertRaisesRegex(cases.CaseFailure, "an ffmpeg is on"),
+        ):
+            cases.case_bundled_ffmpeg(context)
+
+    def windows_programs(self, root: Path) -> Path:
+        """An unpacked Windows application whose ffmpeg folder holds two programs that run."""
+        app = root / "GroundZero"
+        for name in ("ffmpeg", "ffprobe"):
+            script = f"#!/bin/sh\necho '{name} version 9.0.2'\n"
+            write(app / "ffmpeg" / f"{name}.exe", script).chmod(0o777)
+        write(app / "ffmpeg" / "LICENSE", "GNU GENERAL PUBLIC LICENSE\n")
+        return app
+
+    def windows(self) -> contextlib.ExitStack:
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(cases, "MAC", False))
+        stack.enter_context(mock.patch.object(cases, "PROGRAM_SUFFIX", ".exe"))
+        stack.enter_context(mock.patch.object(cases.sys, "platform", "win32"))
+        return stack
+
+    def test_the_windows_programs_are_run_and_their_licence_must_be_beside_them(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            app = self.windows_programs(root)
+            with self.windows():
+                versions = cases.require_bundled_programs(app, root)
+            self.assertEqual(
+                versions, {"ffmpeg": "ffmpeg version 9.0.2", "ffprobe": "ffprobe version 9.0.2"}
+            )
+            (app / "ffmpeg" / "LICENSE").unlink()
+            with self.windows(), self.assertRaisesRegex(cases.CaseFailure, "LICENSE is missing"):
+                cases.require_bundled_programs(app, root)
+
+    def test_a_windows_program_that_is_missing_fails_the_case_by_name(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            app = self.windows_programs(root)
+            (app / "ffmpeg" / "ffprobe.exe").unlink()
+            with self.windows(), self.assertRaisesRegex(cases.CaseFailure, "ffprobe.exe is not"):
+                cases.require_bundled_programs(app, root)
 
     def test_a_movie_that_is_not_an_mp4_or_has_no_file_fails_the_case(self) -> None:
         with tempfile.TemporaryDirectory() as name:

@@ -332,7 +332,6 @@ void checkReplace(const QString& root) {
   require(refused && contents(outside + "/real.txt") == "real",
           "A replace must refuse a target that is a link");
 }
-#endif
 
 // Output-root paths: the grammar, and a walk that never follows a link or a
 // case variant of a stored name.
@@ -372,6 +371,7 @@ void checkRootWalk(const QString& workspace) {
   }
   require(refused, "a case variant of a stored name was reached");
 }
+#endif
 
 StagedEntry stagedEntry(const QString& tree, const QString& relative) {
   QFile file(tree + '/' + relative);
@@ -477,10 +477,11 @@ void checkSteppedPublication(Context& context) {
                                   "package_write_failed");
   };
   {
-    const auto publication = begin("stepped");
+    const auto publication  = begin("stepped");
     const QStringList begun = entriesOf(root + "/shots");
-    require(begun.size() == 1 && begun.first().startsWith(".groundzero-staging-"),
-            "a begun publication made no staging container");
+    require(
+        begun.size() == 1 && begun.first().startsWith(".groundzero-staging-"),
+        "a begun publication made no staging container");
     Error copied("not run", "The copy did not run.");
     std::thread copying(
         [&] { copied = publishError([&] { publication->copy(); }); });
@@ -503,7 +504,9 @@ void checkSteppedPublication(Context& context) {
   }
   require(entriesOf(root + "/shots") == QStringList{"stepped"},
           "a cancelled publication left a container or a package");
-  { const auto dropped = begin("dropped"); }
+  {
+    const auto dropped = begin("dropped");
+  }
   require(entriesOf(root + "/shots") == QStringList{"stepped"},
           "a begun publication that was dropped left a container");
   require(publishError([&] { begin("stepped"); }).code == "already_exists",

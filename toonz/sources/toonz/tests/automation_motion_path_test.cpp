@@ -27,7 +27,7 @@ namespace {
 void require(bool value, const char* message) {
   if (!value) throw std::runtime_error(message);
 }
-void near(double actual, double expected, double tolerance = 1e-5) {
+void expectNear(double actual, double expected, double tolerance = 1e-5) {
   require(std::isfinite(actual) && std::abs(actual - expected) <= tolerance,
           "Motion path native placement differs from the expected value");
 }
@@ -128,8 +128,8 @@ void sharedConsumersAndIndependentCopy(Context& context) {
   b->getParam(TStageObject::T_Path)->setDefaultValue(75);
   attach(dispatcher, document, first, path, false);
   attach(dispatcher, document, second, path, false);
-  near(a->getPlacement(0).a13 / Stage::inch, 0.5);
-  near(b->getPlacement(0).a13 / Stage::inch, 1.5);
+  expectNear(a->getPlacement(0).a13 / Stage::inch, 0.5);
+  expectNear(b->getPlacement(0).a13 / Stage::inch, 1.5);
   const auto before =
       document.paths.value(path)->getStroke()->getControlPoint(2);
   b->lock(true);
@@ -140,11 +140,11 @@ void sharedConsumersAndIndependentCopy(Context& context) {
   b->lock(false);
   result(dispatcher, "motion_path.update",
          updatePathParams(document, path, points(0, 4)));
-  near(a->getPlacement(0).a23 / Stage::inch, 1);
-  near(b->getPlacement(0).a23 / Stage::inch, 3);
+  expectNear(a->getPlacement(0).a23 / Stage::inch, 1);
+  expectNear(b->getPlacement(0).a23 / Stage::inch, 3);
   attach(dispatcher, document, first, path, true);
-  near(a->getPlacement(0).a11, 0);
-  near(a->getPlacement(0).a21, 1);
+  expectNear(a->getPlacement(0).a11, 0);
+  expectNear(a->getPlacement(0).a21, 1);
   const auto copied =
       result(dispatcher, "motion_path.duplicate",
              addressed(document, {{"path_id", path}, {"name", "Independent"}}));
@@ -154,18 +154,18 @@ void sharedConsumersAndIndependentCopy(Context& context) {
   result(dispatcher, "motion_path.update",
          updatePathParams(document, copy, points(6, 0)));
   attach(dispatcher, document, second, copy, false);
-  near(b->getPlacement(0).a13 / Stage::inch, 4.5);
-  near(b->getPlacement(0).a23, 0);
+  expectNear(b->getPlacement(0).a13 / Stage::inch, 4.5);
+  expectNear(b->getPlacement(0).a23, 0);
   result(dispatcher, "motion_path.update",
          updatePathParams(document, path, points(6, 0)));
-  near(b->getPlacement(0).a13 / Stage::inch, 4.5);
+  expectNear(b->getPlacement(0).a13 / Stage::inch, 4.5);
   rejected(dispatcher, document, "motion_path.delete",
            addressed(document, {{"path_id", path}}), "invalid_params");
   result(dispatcher, "object.path.detach",
          addressed(document, {{"object_id", first},
                               {"position_policy", "restore_existing_xy"}}));
-  near(a->getPlacement(0).a13, 0);
-  near(a->getParam(TStageObject::T_Path)->getDefaultValue(), 25);
+  expectNear(a->getPlacement(0).a13, 0);
+  expectNear(a->getParam(TStageObject::T_Path)->getDefaultValue(), 25);
   result(dispatcher, "motion_path.delete",
          addressed(document, {{"path_id", path}}));
   rejected(dispatcher, document, "motion_path.inspect",
@@ -199,20 +199,20 @@ void nestedConsumerInvalidation(Context& context) {
   const auto childLocal = [&] {
     return a->getPlacement(0).inv() * b->getPlacement(0);
   };
-  near(a->getPlacement(0).a13 / Stage::inch, 0.5);
-  near(childLocal().a13 / Stage::inch, 1.5);
-  near(c->getPlacement(0).a13 / Stage::inch, 2);
+  expectNear(a->getPlacement(0).a13 / Stage::inch, 0.5);
+  expectNear(childLocal().a13 / Stage::inch, 1.5);
+  expectNear(c->getPlacement(0).a13 / Stage::inch, 2);
   b->lock(true);
   rejected(dispatcher, document, "motion_path.update",
            updatePathParams(document, path, points(0, 4)), "locked");
   b->lock(false);
   result(dispatcher, "motion_path.update",
          updatePathParams(document, path, points(0, 4)));
-  near(a->getPlacement(0).a23 / Stage::inch, 1);
-  near(childLocal().a23 / Stage::inch, 3);
+  expectNear(a->getPlacement(0).a23 / Stage::inch, 1);
+  expectNear(childLocal().a23 / Stage::inch, 3);
   const auto after = c->getPlacement(0);
-  near(after.a13, 0);
-  near(after.a23 / Stage::inch, 4);
+  expectNear(after.a13, 0);
+  expectNear(after.a23 / Stage::inch, 4);
   context.removeDocument(document.id);
 }
 
@@ -344,7 +344,7 @@ void unattachedPercentageBeforePathAdmission(Context& context) {
               {"keys", QJsonArray{QJsonObject{{"frame", 0},
                                               {"value", 50},
                                               {"interpolation", "linear"}}}}}));
-  near(target->getParam(TStageObject::T_Path)->getValue(0), 50);
+  expectNear(target->getParam(TStageObject::T_Path)->getValue(0), 50);
   auto params = geometry(points());
   params.insert("name", "First path beyond hierarchy admission");
   rejected(dispatcher, document, "motion_path.create",
@@ -465,7 +465,7 @@ void requireFollowed(Dispatcher& dispatcher, Document& document,
   for (std::size_t index = 0; index < consumers.size(); ++index) {
     const auto after = spanPositions(*consumers[index], *stroke, 7);
     for (std::size_t frame = 0; frame < after.size(); ++frame) {
-      near(after[frame], before[index][frame], 1e-4);
+      expectNear(after[frame], before[index][frame], 1e-4);
       largestFollowDeviation =
           std::max(largestFollowDeviation,
                    std::abs(after[frame] - before[index][frame]));

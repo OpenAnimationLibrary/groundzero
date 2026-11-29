@@ -9,6 +9,8 @@
 #include "tstream.h"
 
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QtEndian>
 
@@ -557,6 +559,106 @@ void fidelityRecords() {
           "A float EXR's fidelity is not premultiplied linear 32-bit");
 }
 
+// A movie reserves by the encoder's bit rate, not by uncompressed frames: a
+// 10 s 720p movie (the frog showcase's 240 frames) and five minutes of 1080p
+// at 24 fps fit one job; five minutes at the largest size does not.
+void movieReservations() {
+  // 921600 pixels: 5529 kbit/s at quality 90, 28797 bytes a frame at 24 fps.
+  const qint64 frog = movieReserveBytes(1280, 720, 240, 24);
+  require(frog == 240 * (3 * 28797 + RenderFrameSlackBytes) + 1280 * 720 * 4,
+          "A 720p movie's reservation is not three times its bit rate");
+  require(movieReserveBytes(1920, 1080, 7200, 24) <= RenderJobBytes,
+          "Five minutes of 1080p at 24 fps outgrow a movie job");
+  require(movieReserveBytes(2048, 2048, 7200, 24) > RenderJobBytes,
+          "Five minutes at the largest size fit a movie job");
+  require(movieReserveBytes(1280, 720, 240, 0) ==
+                  movieReserveBytes(1280, 720, 240, MinMovieFrameRate) &&
+              movieReserveBytes(1280, 720, 240, 0.5) >
+                  movieReserveBytes(1280, 720, 240, 24),
+          "A frame rate under the minimum reserves less than one per second");
+}
+
+QJsonObject outputSchema(const char* tool) {
+  QFile file(":/automation/automation_output_schemas.json");
+  require(file.open(QIODevice::ReadOnly),
+          "automation_output_schemas.json is not a resource");
+  return QJsonDocument::fromJson(file.readAll())
+      .object()
+      .value(tool)
+      .toObject();
+}
+
+// Every limits object a schema states for a render job, at any depth.
+void renderLimits(const QJsonValue& value, bool render,
+                  std::vector<QJsonObject>& found) {
+  if (value.isArray()) {
+    for (const QJsonValue& item : value.toArray())
+      renderLimits(item, render, found);
+    return;
+  }
+  const QJsonObject object     = value.toObject();
+  const QJsonObject properties = object.value("properties").toObject();
+  const bool kinds =
+      properties.value("kind").toObject().value("enum").toArray().contains(
+          "render_sequence");
+  if (properties.contains("limits") && (render || kinds))
+    found.push_back(properties.value("limits").toObject());
+  for (const QJsonValue& nested : object) renderLimits(nested, render, found);
+}
+
+// The maxima a schema states for the frame counts of a render job.
+void frameMaxima(const QJsonValue& value, std::vector<double>& found) {
+  if (value.isArray()) {
+    for (const QJsonValue& item : value.toArray()) frameMaxima(item, found);
+    return;
+  }
+  const QJsonObject properties =
+      value.toObject().value("properties").toObject();
+  for (const char* name :
+       {"frame_count", "completed_frames", "failed_frames", "count"}) {
+    const QJsonObject bound = properties.value(name).toObject();
+    if (bound.contains("maximum"))
+      found.push_back(bound.value("maximum").toDouble());
+  }
+  for (const QJsonValue& nested : value.toObject()) frameMaxima(nested, found);
+}
+
+// The results of render jobs declare the reservation the worker admits, so a
+// job it starts never breaks its own output schema (W8-111).
+void reservationSchemas() {
+  for (const char* tool : {"render.submit", "render.preview", "job.status",
+                           "job.result", "job.cancel"}) {
+    std::vector<QJsonObject> limits;
+    renderLimits(outputSchema(tool), QString(tool).startsWith("render."),
+                 limits);
+    require(!limits.empty(), "A render job result states no limits");
+    for (const QJsonObject& object : limits)
+      require(object.value("properties")
+                      .toObject()
+                      .value("storage_reserved_bytes")
+                      .toObject()
+                      .value("maximum")
+                      .toDouble() >= double(RenderJobBytes),
+              "A render job result's schema caps storage_reserved_bytes "
+              "below RenderJobBytes");
+  }
+  for (const char* tool : {"render.submit", "render.preflight", "job.status",
+                           "job.result", "job.cancel"}) {
+    std::vector<double> maxima;
+    frameMaxima(outputSchema(tool), maxima);
+    require(!maxima.empty(), "A render job result states no frame counts");
+    for (double maximum : maxima)
+      require(maximum >= MaxMovieFrames,
+              "A render job result's schema caps a frame count below the "
+              "movie frame ceiling");
+  }
+  require(outputSchema("render.capabilities")
+              .value("required")
+              .toArray()
+              .contains("max_movie_frames"),
+          "render.capabilities does not state the movie frame ceiling");
+}
+
 }  // namespace
 
 void runAutomationRenderProfileTests() {
@@ -570,6 +672,8 @@ void runAutomationRenderProfileTests() {
   fidelityRecords();
   renderAudioModes();
   oldScenesLoadNewOptionsOff();
+  movieReservations();
+  reservationSchemas();
 }
 
 }  // namespace GroundzeroAutomation

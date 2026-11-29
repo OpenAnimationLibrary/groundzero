@@ -185,14 +185,42 @@ def _normalized(record: list[tuple[str, Any]], roots: dict[Path, str]) -> list[t
     return [tuple(item) for item in json.loads(text)]
 
 
+def _configured_tools(case: NativeAcceptance) -> dict[str, Path]:
+    """The media and lip-sync tool folders the client's worker reports: an installed adapter
+    configures its bundled ones, so the raw worker it is compared with must have the same."""
+    found: dict[str, Path] = {}
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for key in ("media_tools", "lipsync_tools"):
+                if isinstance(value.get(key), str):
+                    found[key] = Path(value[key])
+            for nested in value.values():
+                walk(nested)
+        elif isinstance(value, list):
+            for nested in value:
+                walk(nested)
+
+    walk(case.success("automation.capabilities", {}))
+    return found
+
+
 def _native_journey(case: NativeAcceptance) -> list[tuple[str, Any]]:
+    tools = _configured_tools(case)
     workspace = case.directory / "native-workspace"
     inputs = case.directory / "native-inputs"
     workspace.mkdir()
     inputs.mkdir()
     write_fixture(inputs / "quadrants.png")
     log = case.directory / "native-journey.stderr.log"
-    worker = Worker(case.native_executable, workspace, inputs, log)
+    worker = Worker(
+        case.native_executable,
+        workspace,
+        inputs,
+        log,
+        media_tools=tools.get("media_tools"),
+        lipsync_tools=tools.get("lipsync_tools"),
+    )
     case.addCleanup(worker.close)
     record = run_journey(Journey(case, worker, inputs))
     return _normalized(record, {workspace: "<workspace>", inputs: "<inputs>"})

@@ -89,6 +89,10 @@ QString sourceFingerprint(const QStringList& revisions,
                           const std::vector<SourcePin>& pins);
 // The pinned paths whose current stat or digest differs, in pin order.
 QStringList changedSourcePins(const std::vector<SourcePin>& pins);
+// A native parser's message as a result may carry it: without the first line
+// that names the file read ("File: path:line"), which is the worker's private
+// copy, and at most 256 characters of the cause.
+QString nativeParserMessage(const QString& message);
 // Throws source_changed when any pin differs from the file on disk.
 void requireUnchangedSources(const std::vector<SourcePin>& pins);
 
