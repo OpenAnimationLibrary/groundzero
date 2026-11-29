@@ -1,9 +1,9 @@
 # Setting Up the Development Environment on macOS
 
-The steps below follow the macOS CI (`.github/workflows/workflow_macos.yml`, an Intel
-x86_64 build with Ninja) and the release workflow (`.github/workflows/release.yml`,
-an Apple silicon arm64 build). The application target and the bundle are named `OpenToonz`:
-the build produces `toonz/build/toonz/OpenToonz.app`.
+The steps below follow the macOS CI (`.github/workflows/workflow_macos.yml`) and the release
+workflow (`.github/workflows/release.yml`), which both build for Apple silicon (arm64) with
+Ninja. Intel Macs are not supported. The application target and the bundle are named
+`OpenToonz`: the build produces `toonz/build/toonz/OpenToonz.app`.
 
 ## Necessary Software
 
@@ -64,8 +64,8 @@ If you cannot use Homebrew's `qt@5`, download the online installer from https://
 ### Remove incompatible symbolic directory
 Check to see if this symbolic glew directory exists. If so, remove it:
 ```sh
-ls -l /usr/local/lib/cmake/glew
-rm /usr/local/lib/cmake/glew
+ls -l "$(brew --prefix)/lib/cmake/glew"
+rm "$(brew --prefix)/lib/cmake/glew"
 ```
 
 ### Set up the repository
@@ -82,29 +82,40 @@ If you downloaded boost from https://boost.org instead of using Homebrew, extrac
 `boost_1_74_0`, `boost_1_75_0`, `boost_1_85_0`, `boost_1_86_0`, `boost_1_87_0` and
 `boost_1_89_0`.
 
-### Build libtiff (Intel)
+### Build libtiff and SuperLU for arm64
 
-The application links the modified libtiff 4.0.3 in `thirdparty`, which CMake finds at
-`thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a` after this build:
+The application links the modified libtiff 4.0.3 and SuperLU 4.1 in `thirdparty`.
+`thirdparty/superlu/libsuperlu_4.1.a` has no arm64 code, so both are built for arm64 from their
+sources and passed to CMake, as CI and the release workflow do. The compiler flags only quieten
+diagnostics of these old C sources. From the root of the clone:
 ```sh
+root="$PWD"
+deps="$HOME/groundzero-arm64-deps"   # any folder outside the repository
+flags=(-arch arm64 -fPIC -w -Wno-implicit-function-declaration -Wno-int-conversion
+  -Wno-incompatible-function-pointer-types)
+
 cd thirdparty/tiff-4.0.3
-CFLAGS='-fPIC' CXXFLAGS='-fPIC' ./configure --disable-lzma
+CFLAGS="${flags[*]}" CXXFLAGS="${flags[*]}" ./configure --disable-lzma \
+  --build=aarch64-apple-darwin
 make -j "$(sysctl -n hw.ncpu)"
-cd ../..
+
+cd ../superlu/SuperLU_4.1
+mkdir -p "$deps/objects" "$deps/superlu/include/superlu" "$deps/superlu/lib"
+for source in SRC/*.c; do
+  clang "${flags[@]}" -std=gnu89 -O2 -DAdd_ -DUSE_VENDOR_BLAS -DPRNTlevel=0 -ISRC \
+    -c "$source" -o "$deps/objects/$(basename "$source" .c).o"
+done
+ar cr "$deps/superlu/lib/libsuperlu_4.1.a" "$deps"/objects/*.o
+ranlib "$deps/superlu/lib/libsuperlu_4.1.a"
+cp SRC/*.h "$deps/superlu/include/superlu/"
 ```
+`lipo -archs` on the two `.a` files shows `arm64` when they are built correctly.
 
-The SuperLU library in `thirdparty/superlu` (`libsuperlu_4.1.a`) is built for i386 and
-x86_64, so an Intel Mac needs nothing more. On Apple silicon, follow
-[Apple silicon (arm64)](#apple-silicon-arm64) instead of this step.
-
-### Configure environment and Build (Intel)
-
-These are the steps for an Intel (x86_64) build, as in the PR CI. On Apple silicon, use the
-commands under [Apple silicon (arm64)](#apple-silicon-arm64) instead.
+### Configure environment and Build
 
 1. Create the build directory with the following:
 ```sh
-cd toonz
+cd "$root/toonz"
 mkdir build
 cd build
 ```
@@ -114,23 +125,32 @@ cd build
 export PKG_CONFIG_PATH="$(brew --prefix jpeg-turbo)/lib/pkgconfig:$PKG_CONFIG_PATH"
 ```
 
-3. Set up the build environment and build from the command line:
+3. Set up the build environment and build from the command line (the `/superlu` part of the
+   SuperLU include path is added by CMake):
 ```sh
 cmake ../sources -G Ninja \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DCMAKE_POLICY_DEFAULT_CMP0144=NEW \
+  -DCMAKE_POLICY_DEFAULT_CMP0169=OLD \
   -DQT_PATH="$(brew --prefix qt@5)/lib" \
   -DQt5_DIR="$(brew --prefix qt@5)/lib/cmake/Qt5" \
   -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5)/lib/cmake/Qt5" \
   -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
+  -DTIFF_INCLUDE_DIR="$root/thirdparty/tiff-4.0.3/libtiff" \
+  -DTIFF_LIBRARY="$root/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
+  -DSUPERLU_INCLUDE_DIR="$deps/superlu/include" \
+  -DSUPERLU_LIBRARY="$deps/superlu/lib/libsuperlu_4.1.a" \
   -DPython3_EXECUTABLE="$(command -v python3)"
 ninja
 ```
 - Without `-G Ninja`, CMake generates Makefiles; build them with `make`.
-- If you installed Qt with the Qt installer instead of Homebrew, use a `QT_PATH` such as `~/Qt/5.15.2/clang_64/lib` and the matching `Qt5_DIR`.
+- If you installed Qt with the Qt installer instead of Homebrew, use a `QT_PATH` such as
+  `~/Qt/5.15.2/clang_64/lib` and the matching `Qt5_DIR`.
 
 To build using Xcode, do the following:
 ```sh
 sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-cmake -G Xcode ../sources -B. -DQT_PATH="$(brew --prefix qt@5)/lib" -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" -DPython3_EXECUTABLE="$(command -v python3)" -DWITH_TRANSLATION=OFF
+cmake -G Xcode ../sources -B. -DCMAKE_OSX_ARCHITECTURES=arm64 -DQT_PATH="$(brew --prefix qt@5)/lib" -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" -DTIFF_INCLUDE_DIR="$root/thirdparty/tiff-4.0.3/libtiff" -DTIFF_LIBRARY="$root/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" -DSUPERLU_INCLUDE_DIR="$deps/superlu/include" -DSUPERLU_LIBRARY="$deps/superlu/lib/libsuperlu_4.1.a" -DPython3_EXECUTABLE="$(command -v python3)" -DWITH_TRANSLATION=OFF
 ```
 - Xcode builds are not covered by CI. They need `-DWITH_TRANSLATION=OFF` to avoid an error
   with Xcode 12 and later, which does not allow the same source in several targets.
@@ -159,56 +179,6 @@ Add them to the `cmake` command as `-D<name>=<value>`; defaults are in parenthes
 - `OT_QT_MAJOR_VERSION` (5): the Qt major version; 6 is experimental.
 - `BUILD_TESTS` (OFF): build every regression test (each has its own `BUILD_*_TESTS`
   option, which follows `BUILD_TESTS`).
-
-### Apple silicon (arm64)
-
-`thirdparty/superlu/libsuperlu_4.1.a` has no arm64 code, so for an arm64 application the
-release workflow builds libtiff 4.0.3 and SuperLU 4.1 for arm64 from the sources in
-`thirdparty` and passes them to CMake. The compiler flags only quieten diagnostics of these
-old C sources. From the root of the clone:
-```sh
-root="$PWD"
-deps="$HOME/groundzero-arm64-deps"   # any folder outside the repository
-flags=(-arch arm64 -fPIC -w -Wno-implicit-function-declaration -Wno-int-conversion
-  -Wno-incompatible-function-pointer-types)
-
-cd thirdparty/tiff-4.0.3
-CFLAGS="${flags[*]}" CXXFLAGS="${flags[*]}" ./configure --disable-lzma \
-  --build=aarch64-apple-darwin
-make -j "$(sysctl -n hw.ncpu)"
-
-cd ../superlu/SuperLU_4.1
-mkdir -p "$deps/objects" "$deps/superlu/include/superlu" "$deps/superlu/lib"
-for source in SRC/*.c; do
-  clang "${flags[@]}" -std=gnu89 -O2 -DAdd_ -DUSE_VENDOR_BLAS -DPRNTlevel=0 -ISRC \
-    -c "$source" -o "$deps/objects/$(basename "$source" .c).o"
-done
-ar cr "$deps/superlu/lib/libsuperlu_4.1.a" "$deps"/objects/*.o
-ranlib "$deps/superlu/lib/libsuperlu_4.1.a"
-cp SRC/*.h "$deps/superlu/include/superlu/"
-```
-Then configure with the arm64 architecture and the two libraries (the `/superlu` part of the
-include path is added by CMake):
-```sh
-cd "$root/toonz" && mkdir -p build && cd build
-cmake ../sources -G Ninja \
-  -DCMAKE_OSX_ARCHITECTURES=arm64 \
-  -DCMAKE_POLICY_DEFAULT_CMP0144=NEW \
-  -DCMAKE_POLICY_DEFAULT_CMP0169=OLD \
-  -DQT_PATH="$(brew --prefix qt@5)/lib" \
-  -DQt5_DIR="$(brew --prefix qt@5)/lib/cmake/Qt5" \
-  -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5)/lib/cmake/Qt5" \
-  -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
-  -DTIFF_INCLUDE_DIR="$root/thirdparty/tiff-4.0.3/libtiff" \
-  -DTIFF_LIBRARY="$root/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
-  -DSUPERLU_INCLUDE_DIR="$deps/superlu/include" \
-  -DSUPERLU_LIBRARY="$deps/superlu/lib/libsuperlu_4.1.a" \
-  -DPython3_EXECUTABLE="$(command -v python3)"
-ninja
-```
-Run the `export` lines for `PATH` and `PKG_CONFIG_PATH` above first. `lipo -archs` on the two
-`.a` files shows `arm64` when they are built correctly. The release workflow checks this and
-builds without the test targets.
 
 ### Create the stuff Directory
 
