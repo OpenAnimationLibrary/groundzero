@@ -470,6 +470,11 @@ jobs:
             -executable=OpenToonz.app/Contents/MacOS/tconverter \
             -executable=OpenToonz.app/Contents/MacOS/tfarmcontroller \
             -executable=OpenToonz.app/Contents/MacOS/tfarmserver
+          # macdeployqt deploys only the cocoa platform plugin. Three acceptance cases start the
+          # worker on Qt's offscreen platform, which has no OpenGL on macOS, to check that a worker
+          # without graphics says so. The closure step below links the plugin to the bundled Qt.
+          install -m 755 "$(brew --prefix qt@5)/plugins/platforms/libqoffscreen.dylib" \
+            OpenToonz.app/Contents/PlugIns/platforms/
       - name: Complete and verify the application dependency closure
         id: deployed_runtime
         run: |
