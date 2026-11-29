@@ -1028,11 +1028,41 @@ void writeFx(SceneState& state, SnapshotWriter& writer, TFx* fx,
   });
 }
 
+// The members in an order that does not depend on where each node is
+// allocated: the Xsheet node, the outputs, the column nodes by column, then
+// the others by their id in the scene. An undo and redo that re-creates a
+// node must give the same snapshot and the same digests.
+std::vector<TFx*> orderedMembers(SceneState& state,
+                                 const std::set<TFx*>& members) {
+  std::vector<TFx*> ordered;
+  std::set<TFx*> placed;
+  const auto place = [&](TFx* fx) {
+    if (fx && members.count(fx) && placed.insert(fx).second)
+      ordered.push_back(fx);
+  };
+  auto* graph = state.sheet->getFxDag();
+  place(graph->getXsheetFx());
+  for (int index = 0; index < graph->getOutputFxCount(); ++index)
+    place(graph->getOutputFx(index));
+  for (int index = 0; index < state.sheet->getColumnCount(); ++index) {
+    auto* column = state.sheet->getColumn(index);
+    if (column) place(column->getFx());
+  }
+  std::vector<TFx*> others;
+  for (auto* fx : members)
+    if (!placed.count(fx)) others.push_back(fx);
+  std::stable_sort(others.begin(), others.end(), [](TFx* left, TFx* right) {
+    return left->getFxId() < right->getFxId();
+  });
+  ordered.insert(ordered.end(), others.begin(), others.end());
+  return ordered;
+}
+
 void writeEffects(SceneState& state, SnapshotWriter& writer,
                   ReadBudget& budget) {
   const auto members = graphMembers(state);
   writer.array("fx", [&]() {
-    for (auto* fx : members) {
+    for (auto* fx : orderedMembers(state, members)) {
       budget.check();
       if (!budget.member(state.fxId(fx), fx, writer)) continue;
       writeFx(state, writer, fx, budget, members);
