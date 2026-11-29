@@ -78,8 +78,8 @@ same release. The archive records the application's version and build digest in
 `mcp/release.json`, and the adapter refuses a worker or editor that reports another with
 `INCOMPATIBLE_WORKER`. Never copy parts of one release into another; replace the whole folder.
 
-**Not in the archive.** The Neural Style host. The macOS archive carries the FFmpeg programs
-for movies and sound, which the editor and the server use unless you name others (see
+**Not in the archive.** The Neural Style host. Both archives carry the FFmpeg programs for
+movies and sound, which the editor and the server use unless you name others (see
 [Third-party programs and licences](#third-party-programs-and-licences)).
 
 **Update.** Close the editor, remove the old application folder and unpack the new archive in
@@ -187,7 +187,7 @@ options as the server and repeats the ones you give in the lines it prints.
 | Workspace | the per-user folder below, created on first use with owner-only access | `--folder DIR` (or `--workspace DIR`, the same grant) |
 | Other readable folders | none | `--input-root DIR`, repeatable |
 | Output roots, shared roots | none | `--output-root NAME=DIR`, `--shared-root ROLE=DIR` |
-| Movie output | the application's own `ffmpeg` and `ffprobe` when it carries them (the macOS archive does), else off | `--media-tools DIR` |
+| Movie output | the application's own `ffmpeg` and `ffprobe` when it carries them (both archives do), else off | `--media-tools DIR` |
 | Tools listed | the starter tools | `--toolsets`, or `toolsets.enable` during a session |
 | Grants and domains | every grant class, every toolset | `--grants`, `--domains` |
 
@@ -357,7 +357,7 @@ Tool errors carry a stable `code` that identifies the cause whatever language th
 | --- | --- | --- |
 | `path_denied` | file tools | The path is outside the workspace and the input roots, or is reserved (`.groundzero`). Name the folder with `--folder` or `--input-root`. |
 | `TOOLSET_DISABLED` | a tool outside the listed toolsets | Enable the toolset (`toolsets.enable`), or start the server with `--toolsets`. A live session cannot enable one later. |
-| `render_unavailable` with `media_tools_not_configured` | MP4 renders, movie import | The application carries no `ffmpeg` (a Windows archive, a build tree) and you named none. Start the server with `--media-tools` naming the folder that holds `ffmpeg` and `ffprobe`. |
+| `render_unavailable` with `media_tools_not_configured` | MP4 renders, movie import | The application carries no `ffmpeg` (a build tree) and you named none. Start the server with `--media-tools` naming the folder that holds `ffmpeg` and `ffprobe`. |
 | `journal_unavailable` | any write | The workspace journal cannot be written: a network volume (`unsupported_volume`), or a journal format this build does not read (`newer_format`, `unknown_format`). Reads still work. Use a workspace on a local volume, or the build that wrote it. |
 | `operation_interrupted` | retry of a write | The worker died before it recorded the outcome and the write is never run again; the `verdict` says whether the change was published. Inspect, then act. |
 | `invalid_scene` with cause `newer_version` or `unknown_version` | opening a scene | The scene was saved by a newer format than this build reads, or carries no readable version. See [Compatibility refusals](#compatibility-refusals). |
@@ -473,7 +473,7 @@ What this release does not do, or does only in part.
 | --- | --- |
 | Platforms | Archives for macOS on Apple silicon and Windows x64 only. Test results of the detached tools are recorded for macOS only. Renders are exact within one platform and build; nothing is claimed across platforms. |
 | Signing | The archives are neither signed nor notarized: macOS needs the quarantine step ([Install](#install)) and Windows may warn. |
-| Movies and Neural Style | MP4 output, video import and compressed audio use the FFmpeg inside the macOS archive; the Windows archive carries none, so there they need an FFmpeg you install and name ([Third-party programs and licences](#third-party-programs-and-licences)). The archive does not carry the Neural Style host. |
+| Movies and Neural Style | MP4 output, video import and compressed audio use the FFmpeg inside the archive; a build tree carries none, so there they need an FFmpeg you install and name ([Third-party programs and licences](#third-party-programs-and-licences)). The archive does not carry the Neural Style host. |
 | Network volumes | The workspace journal refuses a network file system (`unsupported_volume`): writes are refused there and reads still answer. |
 | Workspace | A detached session's worker is a separate process, which is not an operating system sandbox for native image readers. The workspace must not be modified concurrently by another process. |
 | Content the editable profile does not admit | Importing a scene as an editable package cannot hold every effect, column or level. What it cannot hold is kept byte for byte only in the package's source copy (`provenance/source-scene.tnz`), not in the editable scene. The import names every such node in `left_in_source_copy`, with two ways back: open the source copy in the editor, or import the original scene again once the node can be admitted. Unknown top-level scene tags are kept in the editable scene. |
@@ -485,18 +485,25 @@ What this release does not do, or does only in part.
 
 ## Third-party programs and licences
 
-The macOS archive carries the `ffmpeg` and `ffprobe` programs in
-`GroundZero.app/Contents/Resources/ffmpeg`. The editor uses them for MP4 export, video import
-and sound unless you set another FFmpeg in Preferences (FFmpeg Path), and the server uses them
-for MP4 output unless you give `--media-tools DIR`, which runs only the `ffmpeg` and `ffprobe` of
-that folder. The Windows archive carries none: install an FFmpeg yourself, for example from
-<https://ffmpeg.org/>, and name it the same way.
+Each archive carries the `ffmpeg` and `ffprobe` programs: in
+`GroundZero.app/Contents/Resources/ffmpeg` on macOS, and in the `ffmpeg` folder beside
+`OpenToonz.exe` on Windows (`ffmpeg.exe`, `ffprobe.exe` and the licence text of that build,
+`LICENSE`). The editor uses them for MP4 export, video import and sound unless you set another
+FFmpeg in Preferences (FFmpeg Path, which defaults to that folder), and the server uses them for
+MP4 output unless you give `--media-tools DIR`, which runs only the `ffmpeg` and `ffprobe` of
+that folder.
 
 The macOS package is distributed under the terms of the GNU General Public License, version 3,
 because FFmpeg, x264 and x265 are GPL libraries that the application loads. `NOTICES` in the
 package has the licence texts and, for every component, its exact version and a link to its
 source archive; the source of GroundZero itself stays under the BSD-3-Clause licence in this
 repository, and the commit tagged for the release is the corresponding source of the package.
+
+The Windows archive's FFmpeg is a static build (gyan.dev "essentials") of one pinned release,
+which the release workflow checks against its SHA-256 before it packages the programs. The build
+is licensed as the GPL version 3 or later. The application starts `ffmpeg.exe` and
+`ffprobe.exe` as separate programs and does not link FFmpeg. `NOTICES` and `sbom.json` list the
+programs with that licence, the release and a link to its source archive.
 
 The full list of bundled third-party libraries and their licences is in the `NOTICES` file in
 the package, with a CycloneDX 1.5 bill of materials in `sbom.json`

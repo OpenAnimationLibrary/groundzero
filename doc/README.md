@@ -117,4 +117,4 @@ their generators in `ci-scripts/`.
 ## Other
 
 - [production-journal](production-journal/README.md): the read-only reference pack that the
-  Production Journal Pages workflow publishes.
+  Linux build validates and builds as a TiddlyWiki.

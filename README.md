@@ -45,8 +45,8 @@ The archives are not signed or notarized.
 
 Your settings, layouts, library and projects go to a per-user folder
 (`~/Library/Application Support/GroundZero/stuff` on macOS, `%LOCALAPPDATA%\GroundZero\stuff` on
-Windows). Movie formats need an FFmpeg that you install and set in Preferences. Checking a
-download, updating and uninstalling are described in
+Windows). Both archives carry an FFmpeg for movie formats; Preferences (FFmpeg Path) can name
+another. Checking a download, updating and uninstalling are described in
 [tools/mcp/README.md](tools/mcp/README.md#install).
 
 ## Connect an AI client
@@ -85,10 +85,11 @@ default branch is `edition`.
   brushes are covered by `stuff/library/mypaint brushes/Licenses.txt`.
 - Parts adapted from Tahoma2D and Ztoryc are credited in `stuff/doc/Tahoma2D-LICENSE.txt` and
   `stuff/doc/Ztoryc-LICENSE.txt`.
-- The release archives include GPL programs, the LZO helpers that the editor starts as separate
-  processes, and the macOS archive also includes GPL libraries (the x264 and x265 encoders used
-  by the FFmpeg libraries that OpenCV loads). `NOTICES` in each archive gives the licence of every
-  component and where to get the exact source of each GPL one.
+- The release archives include GPL programs, the LZO helpers and the FFmpeg programs that the
+  editor starts as separate processes, and the macOS archive also includes GPL libraries (the
+  x264 and x265 encoders used by the FFmpeg libraries that OpenCV loads). `NOTICES` in each
+  archive gives the licence of every component and where to get the exact source of each GPL
+  one.
 
 ## OpenToonz
 

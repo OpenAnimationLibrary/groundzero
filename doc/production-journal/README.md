@@ -31,13 +31,15 @@ payload checksum and run:
 node doc/production-journal/validate-reference-pack.mjs
 ```
 
-The Pages workflow validates the feed and builds the online TiddlyWiki with a
-pinned TiddlyWiki release before deployment. Local annotations are not present
-in this directory and are never uploaded by the reference loader.
+No workflow deploys the wiki. The "Validate and build the reference wiki" step
+of the Linux build (`.github/workflows/workflow_linux.yml`) validates the feed
+and builds the TiddlyWiki with the release locked in `ci-scripts/style-toolchain`.
+Local annotations are not present in this directory and are never uploaded by
+the reference loader.
 
 ## CI scope
 
-This is a documentation-only surface. Pull requests run only the lightweight
-reference validation and TiddlyWiki build in `production_journal_pages.yml`.
-The files live under OT-Dev's existing `doc/` tree so the Linux, macOS and
-Windows OpenToonz application workflows remain out of scope.
+This is a documentation-only surface. The "Validate and build the reference
+wiki" step of the Linux build runs the reference validation and the TiddlyWiki
+build, in pull requests and in the nightly run. The macOS and Windows workflows
+do not use these files.

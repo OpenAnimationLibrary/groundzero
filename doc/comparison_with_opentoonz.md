@@ -176,8 +176,8 @@ Files that only GroundZero reads or writes: particle caches (`.otpc`), colour pr
 - Raster Fill stores a translucent colour premultiplied.
 - Lasso and polygon fills on vector drawings also paint nested regions and do not paint a region
   the lasso cuts through.
-- Release archives do not include Qt Virtual Keyboard, the Neural Style host or FFmpeg; movie
-  formats need an FFmpeg you install and set in Preferences.
+- Release archives do not include Qt Virtual Keyboard or the Neural Style host. Both carry an
+  FFmpeg for movie formats; Preferences (FFmpeg Path) can name another.
 - There are no release archives for Linux or Intel Macs; build from source there.
 
 ## What stays the same
