@@ -24,6 +24,12 @@ namespace GroundzeroAutomation {
 // listed or published relative to it. Where the platform cannot do that, the
 // call fails; it never falls back to a path-based open.
 
+// A canonical path of an existing entry spelled as the file system stores it.
+// Windows keeps the case and the 8.3 short names of a name as given even in
+// Qt's canonical path, so there each name is taken in its stored case and long
+// form; elsewhere the canonical path already is that spelling.
+QString storedSpelling(const QString& canonicalPath);
+
 enum class OpenResult { Opened, NotRegular, Failed };
 
 // Open the regular file at an approved absolute path for reading.

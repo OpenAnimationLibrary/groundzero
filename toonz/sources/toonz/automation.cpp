@@ -219,7 +219,7 @@ QString canonicalWorkerRoot(const QString& path) {
   const QString canonical = directory.canonicalFilePath();
   if (canonical.isEmpty())
     throw Error("invalid_argument", "Could not resolve a worker root.");
-  return canonical;
+  return storedSpelling(canonical);
 }
 
 void addWorkerRoot(Options& options, const QString& key, const QString& path) {

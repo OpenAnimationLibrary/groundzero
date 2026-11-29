@@ -469,6 +469,22 @@ EntryInfo::Kind kindOf(DWORD flags) {
 
 }  // namespace
 
+QString storedSpelling(const QString& canonicalPath) {
+  const Handle entry(
+      CreateFileW(nativeName(canonicalPath).c_str(), FILE_READ_ATTRIBUTES,
+                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                  nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+  const QString stored = entry.valid() ? finalPath(entry.get()) : QString();
+  if (!stored.isEmpty()) return stored;
+  // An entry that cannot be opened still has its short names expanded.
+  std::wstring buffer(32768, L'\0');
+  const DWORD length = GetLongPathNameW(nativeName(canonicalPath).c_str(),
+                                        buffer.data(), DWORD(buffer.size()));
+  if (length == 0 || length >= buffer.size()) return canonicalPath;
+  return QDir::fromNativeSeparators(
+      QString::fromWCharArray(buffer.data(), int(length)));
+}
+
 unsigned long moveFileSettled(const QString& from, const QString& to,
                               unsigned long flags) {
   constexpr int Tries       = 6;
@@ -598,6 +614,8 @@ ListResult listApprovedDirectory(const QString& directory,
 }
 
 #else
+
+QString storedSpelling(const QString& canonicalPath) { return canonicalPath; }
 
 OpenResult openApprovedFile(QFile& file, const QString& path) {
   const QFileInfo target(path);

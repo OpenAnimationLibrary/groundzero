@@ -52,20 +52,6 @@ bool allowedPath(const QString& path, const QStringList& roots) {
   return false;
 }
 
-#ifdef _WIN32
-// The path with every 8.3 short name written as the long name the file system
-// reports for an open entry, which Qt's canonical path keeps as given.
-QString longSpelling(const QString& path) {
-  const std::wstring native = QDir::toNativeSeparators(path).toStdWString();
-  std::wstring buffer(32768, L'\0');
-  const DWORD length =
-      GetLongPathNameW(native.c_str(), buffer.data(), DWORD(buffer.size()));
-  if (length == 0 || length >= buffer.size()) return path;
-  return QDir::fromNativeSeparators(
-      QString::fromWCharArray(buffer.data(), int(length)));
-}
-#endif
-
 QString canonicalDirectory(const QString& path) {
   const QFileInfo info(path);
   if (!info.isAbsolute() || !info.isDir() || info.isSymLink())
@@ -73,11 +59,7 @@ QString canonicalDirectory(const QString& path) {
   const QString canonical = info.canonicalFilePath();
   if (canonical.isEmpty())
     throw Error("invalid_path", "Could not resolve the directory.");
-#ifdef _WIN32
-  return longSpelling(canonical);
-#else
-  return canonical;
-#endif
+  return storedSpelling(canonical);
 }
 
 QString normalizedWorkerPath(const QString& path) {
@@ -182,10 +164,11 @@ QString storedPath(const QString& path) {
     ancestor = parent;
   }
   const QFileInfo existing(ancestor);
-  const QString canonical = existing.canonicalFilePath();
+  QString canonical = existing.canonicalFilePath();
   if (existing.isSymLink())
     throw Error("path_denied",
                 "Symbolic links are not allowed in worker paths.");
+  canonical = storedSpelling(canonical);
   if (canonical != ancestor && !sameEntryRespelled(ancestor, canonical))
     throw Error("path_denied",
                 "Name the path as it is stored: no symbolic link and no case "
