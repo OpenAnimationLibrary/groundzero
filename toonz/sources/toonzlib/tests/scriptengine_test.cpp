@@ -488,9 +488,17 @@ void testSceneCheck(Console &console) {
          result, "0");
   expectError(console, "cs.check(3)", "Bad argument (3)");
 
-  // The palette: none for a vector level (the stuff folder of the test has no
-  // default palettes), the converter's for a converted Toonz Raster level
-  expect(console, "cs.newLevel('Vector', 'V').palette", result, "null");
+  // The palette: the default one for a vector level (the stuff folder of the
+  // test has no palette files, so it has the two fallback styles, none and
+  // black, and no drawing uses them), the converter's for a converted Toonz
+  // Raster level
+  expect(console,
+         "var vp = cs.newLevel('Vector', 'V').palette; [vp.name].concat("
+         "vp.styles.map(function (st) { return [st.id, st.name, st.color, "
+         "st.page, st.used].join(' '); }))",
+         result,
+         "[\"V\",\"0 color_0 #00ffffff 0 false\","
+         "\"1 color_1 #ff000000 0 false\"]");
   expect(console,
          "var ct = cs.newLevel('ToonzRaster', 'T'); ct.appendFrame(new "
          "ToonzRasterConverter().convert(new ImageBuilder(4, 4, "

@@ -1,8 +1,7 @@
 # Photoshop brushes (ABR)
 
 The full-colour Brush tool (the Brush tool on a raster level) can paint with
-the sampled brush tips of Photoshop `.abr` files. This is master plan item B3
-(parity plan D4).
+the sampled brush tips of Photoshop `.abr` files.
 
 ## Using it
 
@@ -27,7 +26,8 @@ side of the image spans the size of the brush.
 turns the bytes of a file into tips (name, size, 8-bit coverage, 255 = full
 paint). It has no dependency on Qt or Toonz and is tested by
 `toonzlib/tests/abrparser_test.cpp` (CMake option `BUILD_ABR_TESTS`), which
-builds ABR files in code.
+builds ABR files in code. The file layout follows the GIMP and Krita readers;
+the repository has no file saved by Photoshop to test against.
 
 The tip is stamped by the dabs of the MyPaint brush engine that the full
 colour tool uses (`MyPaintTip` and `Raster32PMyPaintSurface::drawTipDab` in
@@ -61,7 +61,3 @@ scene.
 - Tips in the MyPaint-style brush on Toonz Raster levels and in the vector
   brush; the colorize blend mode of MyPaint dabs; the Hardness setting while a
   tip is chosen (the tip has its own edge).
-
-The layout of the file was written from the GIMP and Krita readers; it was
-not checked against real Photoshop files in this change (nothing could be
-run), only against files built by the test.

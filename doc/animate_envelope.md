@@ -1,6 +1,6 @@
 # Envelope: bend a vector selection with handles on its outline
 
-The vector Selection tool has a new **Envelope** option, the counterpart of
+The vector Selection tool has an **Envelope** option, the counterpart of
 Adobe Animate's Modify > Transform > Envelope. With it on, the box around the
 selected strokes becomes an envelope: a closed outline with eight handles, one
 on each corner and one in the middle of each side. Dragging a handle bends the
@@ -78,12 +78,12 @@ when they are cut, but a bent stroke keeps the extra control points.
 - Art far outside the box is bent by the same formula, but the result there
   is less predictable; everything selected is inside or very close to the box.
 - Motion paths (the Selection tool on a spline) keep the usual handles.
-- The envelope is not kept after a drag: the next drag starts from a new
+- The envelope is not kept after a drag: the next drag starts from a fresh
   rectangle around the bent strokes. There is no way to edit an earlier
   envelope again, other than undo.
 
 ## Files and scenes
 
-Nothing new is saved in scenes or levels: a bent stroke is an ordinary stroke
-with more control points. The only new setting is the Envelope checkbox,
-remembered in the user settings.
+Nothing extra is saved in scenes or levels: a bent stroke is an ordinary stroke
+with more control points. The only setting is the Envelope checkbox, remembered
+in the user settings.

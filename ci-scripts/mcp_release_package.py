@@ -125,7 +125,7 @@ NODE_ARCHIVES = {
     ),
 }
 # The FFmpeg build of the Windows package: gyan.dev's static "essentials" build. The version and
-# the SHA-256 are the ones workflow_windows.yml and workflow_release.yml check before they extract
+# the SHA-256 are the ones workflow_windows.yml and release.yml check before they extract
 # the programs (FFMPEG_VERSION, FFMPEG_SHA256); test_mcp_release_workflow.py keeps the three equal.
 FFMPEG_WINDOWS = FfmpegRelease(
     "9.0.2",
@@ -852,7 +852,7 @@ def require_matching_ffmpeg(
 
 WINDOWS_FFMPEG_FIX = (
     f"Fix: extract bin/ffmpeg.exe, bin/ffprobe.exe and LICENSE of {FFMPEG_WINDOWS.archive} into "
-    "one folder and pass it with --ffmpeg-folder (workflow_release.yml does)."
+    "one folder and pass it with --ffmpeg-folder (release.yml does)."
 )
 
 
@@ -931,7 +931,7 @@ def require_pinned_ffmpeg(
                 f"{name}.exe reports version {reported}, but the package pins FFmpeg "
                 f"{release.version} ({release.archive}). Fix: pass the folder extracted from "
                 "that archive, or change FFMPEG_WINDOWS and the FFMPEG_VERSION and "
-                "FFMPEG_SHA256 of workflow_windows.yml and workflow_release.yml together."
+                "FFMPEG_SHA256 of workflow_windows.yml and release.yml together."
             )
     return {"ffmpeg_release": release.version}
 

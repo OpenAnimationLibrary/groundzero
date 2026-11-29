@@ -1,0 +1,567 @@
+name: Release
+
+# Builds the unsigned GroundZero release archives (macOS arm64 and Windows x64) from a clean
+# checkout, with none of the BUILD_*TESTS targets (the --test-native-ui hooks must not ship),
+# qualifies each archive with the install cases and the installed fault cases (a kill, a full
+# disk, a hung-up client, injected into the installed application), and attaches the archives
+# and their .sha256 files to the GitHub release named by the tag input. Neither archive is
+# signed or notarized.
+#
+# Manual only: the archives are built for a release, not for every change. The macOS
+# application is built for Apple silicon, which workflow_macos.yml does not do (macos-15-intel),
+# and the Windows application is built without the test targets and without the CI-only
+# recorder.
+#
+# The release is created as a draft when it does not exist, with the changelog since the
+# previous published release. It stays a draft: publishing it is a decision of the person who
+# ran the workflow. A release that exists keeps its notes and receives the archives (a file of
+# the same name is replaced).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, v followed by the version (for example v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  # Fails before the two long builds when the tag is not a release tag
+  # (.github/scripts/release_notes.py accepts v<version>). Every other job needs it, so a fork
+  # skips the whole workflow.
+  check:
+    name: Check the tag
+    if: ${{ github.repository == 'OpenAnimationLibrary/groundzero' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9][0-9A-Za-z._-]*$ ]]; then
+            echo "::error title=Release tag::Expected v followed by the version (for example v0.1.0), got: $RELEASE_TAG"
+            exit 1
+          fi
+
+  macos:
+    name: macOS arm64 archive
+    needs: check
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: false
+
+      - name: Install libraries
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          checkPkgAndInstall() {
+            for pkg in "$@"; do
+              if brew ls --versions "$pkg" >/dev/null; then
+                echo "$pkg already installed"
+              else
+                brew install "$pkg"
+              fi
+            done
+          }
+
+          checkPkgAndInstall bison flex pkg-config glew lz4 libjpeg libpng lzo boost libusb libmypaint jpeg-turbo ninja opencv@4 ffmpeg
+
+          brew list --formula | grep '^qt' | grep -v '@5' | xargs -n1 brew unlink || true
+
+          brew install qt@5
+          brew unlink qt@5 || true
+          brew link qt@5 || true
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Select SeExpr parser tools
+        run: |
+          brew --prefix bison | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          brew --prefix flex | sed 's|$|/bin|' >> "$GITHUB_PATH"
+
+      # The libraries the repository keeps for this platform are Intel builds (libsuperlu_4.1.a
+      # holds i386 and x86_64 only), and libtiff 4.0.3 is built from its source for the machine.
+      # Both are compiled here for arm64 and handed to CMake the way FindTIFF and FindSuperLU
+      # expect (the macOS CMake appends /superlu to SUPERLU_INCLUDE_DIR). The compiler flags only
+      # quieten diagnostics of these old C sources.
+      - name: Build libtiff and SuperLU for arm64
+        run: |
+          set -Eeuo pipefail
+          trap 'echo "::error title=arm64 dependencies::failed: $BASH_COMMAND"' ERR
+          flags=(-arch arm64 -fPIC -w -Wno-implicit-function-declaration -Wno-int-conversion
+            -Wno-incompatible-function-pointer-types)
+          cd thirdparty/tiff-4.0.3
+          CFLAGS="${flags[*]}" CXXFLAGS="${flags[*]}" ./configure --disable-lzma \
+            --build=aarch64-apple-darwin
+          make -j "$(sysctl -n hw.ncpu)"
+          cd ../superlu/SuperLU_4.1
+          objects="$RUNNER_TEMP/superlu-objects"
+          mkdir -p "$objects" "$RUNNER_TEMP/superlu/include/superlu" "$RUNNER_TEMP/superlu/lib"
+          for source in SRC/*.c; do
+            clang "${flags[@]}" -std=gnu89 -O2 -DAdd_ -DUSE_VENDOR_BLAS -DPRNTlevel=0 -ISRC \
+              -c "$source" -o "$objects/$(basename "$source" .c).o"
+          done
+          ar cr "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" "$objects"/*.o
+          ranlib "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a"
+          cp SRC/*.h "$RUNNER_TEMP/superlu/include/superlu/"
+          lipo -archs "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" | grep -qx arm64
+          lipo -archs "$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" | grep -qx arm64
+
+      - name: Build the application without the test targets
+        id: build
+        run: |
+          set -euo pipefail
+          jpeg_turbo="$(brew --prefix jpeg-turbo)"
+          export PKG_CONFIG_PATH="$jpeg_turbo/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          mkdir -p toonz/build-release
+          cd toonz/build-release
+          cmake ../sources -G Ninja \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_POLICY_DEFAULT_CMP0144=NEW \
+            -DCMAKE_POLICY_DEFAULT_CMP0169=OLD \
+            -DQT_PATH="$(brew --prefix qt@5)/lib" \
+            -DQt5_DIR="$(brew --prefix qt@5)/lib/cmake/Qt5" \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5)/lib/cmake/Qt5" \
+            -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
+            -DTIFF_INCLUDE_DIR="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff" \
+            -DTIFF_LIBRARY="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
+            -DSUPERLU_INCLUDE_DIR="$RUNNER_TEMP/superlu/include" \
+            -DSUPERLU_LIBRARY="$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" \
+            -DWITH_TRANSLATION=ON \
+            -DPython3_EXECUTABLE="$(command -v python)" 2>&1 | tee "$GITHUB_WORKSPACE/build-release.log"
+          ninja -j "$(sysctl -n hw.ncpu)" 2>&1 | tee -a "$GITHUB_WORKSPACE/build-release.log"
+
+      # Show the errors on the run (summary and annotations) without opening the full log
+      - name: Report build errors
+        if: ${{ failure() && steps.build.outcome == 'failure' }}
+        run: |
+          log="$GITHUB_WORKSPACE/build-release.log"
+          [ -f "$log" ] || exit 0
+          grep -E ': (fatal )?error:|CMake Error|undefined symbol|ld: |^FAILED:' "$log" | sort -u | head -60 > errors.txt || true
+          {
+            echo "## macOS release build errors"
+            echo '```'
+            cat errors.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          head -40 errors.txt | while IFS= read -r line; do
+            echo "::error title=macOS release build::${line}"
+          done
+
+      - name: Prepare the packaging runtime
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: '0.13.8'
+          enable-cache: false
+
+      - name: Package the archive
+        run: |
+          set -euo pipefail
+          uv venv --python 3.13 "$RUNNER_TEMP/release-python"
+          "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_release_package.py \
+            --build-tree toonz/build-release --output "$RUNNER_TEMP/release"
+
+      - name: Run the install cases on the archive
+        run: |
+          set -euo pipefail
+          archive="$(ls "$RUNNER_TEMP"/release/GroundZero-*-macOS-arm64.zip)"
+          "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_install_cases.py \
+            --archive "$archive" --output "$RUNNER_TEMP/install-cases"
+
+      - name: Run the installed fault cases on the archive
+        run: |
+          set -euo pipefail
+          archive="$(ls "$RUNNER_TEMP"/release/GroundZero-*-macOS-arm64.zip)"
+          "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_installed_faults.py \
+            --archive "$archive" --output "$RUNNER_TEMP/installed-faults"
+
+      - name: Retain the install case report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-install-cases-macos-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/install-cases
+          if-no-files-found: ignore
+
+      - name: Retain the installed fault report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-installed-faults-macos-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/installed-faults/report.json
+          if-no-files-found: warn
+
+      - name: Retain the release archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-release-macos-arm64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/release/GroundZero-*-macOS-arm64.zip
+            ${{ runner.temp }}/release/GroundZero-*-macOS-arm64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    name: Windows x64 archive
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 240
+    env:
+      QT_PATH: ${{ github.workspace }}\thirdparty\qt\5.15.2_wintab\msvc2019_64
+      MSVCVERSION: "Visual Studio 18 2026"
+      BOOST_TOOLSET: "14.3"
+      BOOST_VERSION: "1.87.0"
+      BOOST_ROOT: C:\local\boost_1_87_0
+      OPENCV_VERSION: "4.13.0"
+      OpenCV_DIR: C:\tools\opencv\build
+      # FFmpeg the archive carries (gyan.dev essentials build, static): the release and the
+      # SHA-256 workflow_windows.yml checks, which mcp_release_package.py (FFMPEG_WINDOWS) names.
+      FFMPEG_VERSION: "9.0.2"
+      FFMPEG_SHA256: "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: false
+
+      - name: Install OpenCV and Boost
+        run: |
+          @echo on
+          choco install opencv --version="%OPENCV_VERSION%" -y || exit /b 1
+          choco install boost-msvc-%BOOST_TOOLSET% --version="%BOOST_VERSION%" -y || exit /b 1
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - name: Install custom Qt 5.15.2 with WinTab support
+        run: |
+          @echo on
+          if not exist thirdparty\qt mkdir thirdparty\qt || exit /b 1
+          curl -fsSL -o Qt5.15.2_wintab.zip https://github.com/shun-iwasawa/qt5/releases/download/v5.15.2_wintab/Qt5.15.2_wintab.zip || exit /b 1
+          7z x Qt5.15.2_wintab.zip || exit /b 1
+          move Qt5.15.2_wintab\5.15.2_wintab thirdparty\qt || exit /b 1
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - name: Install third-party prebuilt libs (LFS workaround)
+        run: |
+          @echo on
+          curl -fsSL -o thirdparty-libs.zip https://github.com/andeon/opentoonz-thirdparty-libs/releases/download/prebuilt-libs-v1/thirdparty-libs.zip || exit /b 1
+          7z x -y thirdparty-libs.zip || exit /b 1
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install SeExpr parser tools
+        shell: pwsh
+        run: ./ci-scripts/seexpr/install_parser_windows.ps1
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
+
+      - name: CMake configuration without the test targets
+        id: configure
+        run: |
+          @echo on
+          cd thirdparty || exit /b 1
+          copy /Y tiff-4.0.3\libtiff\tif_config.vc.h tiff-4.0.3\libtiff\tif_config.h || exit /b 1
+          copy /Y tiff-4.0.3\libtiff\tiffconf.vc.h tiff-4.0.3\libtiff\tiffconf.h || exit /b 1
+          copy /Y libpng-1.6.21\scripts\pnglibconf.h.prebuilt libpng-1.6.21\pnglibconf.h || exit /b 1
+
+          cd ../toonz || exit /b 1
+          if exist build rmdir /S /Q build
+          if exist build exit /b 1
+          mkdir build || exit /b 1
+          cd build || exit /b 1
+
+          cmake ..\sources -G "%MSVCVERSION%" -Ax64 -DQT_PATH="%QT_PATH%" -DBOOST_ROOT="%BOOST_ROOT%" -DOpenCV_DIR="%OpenCV_DIR%" -DWITH_WINTAB=Y -DPython3_EXECUTABLE="%pythonLocation%\python.exe" > cmake-config.log 2>&1
+          set "CONFIGURE_EXIT=%ERRORLEVEL%"
+          type cmake-config.log
+          exit /b %CONFIGURE_EXIT%
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      - name: Build the application
+        id: build
+        run: |
+          @echo on
+          cd toonz\build || exit /b 1
+          msbuild /p:Configuration=RelWithDebInfo /m /verbosity:minimal "/flp:logfile=msbuild-errors.log;verbosity=minimal" ALL_BUILD.vcxproj
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      # Show the compile and link errors on the run (annotations)
+      - name: Report build errors
+        if: failure()
+        shell: bash
+        run: |
+          cat toonz/build/cmake-config.log toonz/build/msbuild-errors.log 2>/dev/null > combined-build-errors.log || true
+          [ -s combined-build-errors.log ] || exit 0
+          grep -E -A5 'CMake Error|Could NOT find|lrelease error|: (fatal )?error ' combined-build-errors.log | head -120 > errors.txt || true
+          head -40 errors.txt | while IFS= read -r line; do echo "::error title=Windows release build::${line}"; done
+
+      # The same folder the Windows workflow packages, without the recorder, the portable stuff
+      # and the test drivers: mcp_release_package.py takes it from here.
+      - name: Create the application folder
+        run: |
+          @echo on
+          cd toonz\build || exit /b 1
+
+          mkdir Opentoonz || exit /b 1
+          copy /Y RelWithDebInfo\*.* Opentoonz\ || exit /b 1
+          xcopy /Y /E /I licenses Opentoonz\licenses || exit /b 1
+          xcopy /Y /E /I ..\..\thirdparty\libmypaint\license Opentoonz\licenses\libmypaint-dependencies || exit /b 1
+          copy /Y ..\..\thirdparty\glut\3.7.6\lib\glut64.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\glew\glew-1.9.0\bin\64bit\glew32.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libiconv-2.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libintl-8.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libjson-c-2.dll Opentoonz || exit /b 1
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libmypaint-1-4-0.dll Opentoonz || exit /b 1
+          copy /Y "C:\tools\opencv\build\x64\vc16\bin\opencv_world4130.dll" Opentoonz || exit /b 1
+
+          "%QT_PATH%\bin\windeployqt.exe" Opentoonz\Opentoonz.exe --opengl || exit /b 1
+
+          for %%e in (pdb lib exp ilk iobj ipdb) do if exist Opentoonz\*.%%e del /Q Opentoonz\*.%%e
+          if exist Opentoonz\vc_redist.x64.exe del /Q Opentoonz\vc_redist.x64.exe
+          exit /b 0
+        # Preserve cmd logging and exit handling; fixed paths and environment only.
+        shell: cmd # zizmor: ignore[misfeature]
+
+      # The archive carries ffmpeg.exe, ffprobe.exe and the build's LICENSE in its ffmpeg folder.
+      # The pinned archive is checked against its SHA-256 whichever source it comes from, and
+      # only then are the three files extracted.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ffmpeg-cache
+        with:
+          path: ${{ runner.temp }}\ffmpeg-archive
+          key: ffmpeg-windows-${{ env.FFMPEG_SHA256 }}
+      - name: Install pinned FFmpeg for the archive
+        id: ffmpeg_install
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $name = "ffmpeg-$env:FFMPEG_VERSION-essentials_build"
+          $archiveDir = Join-Path $env:RUNNER_TEMP "ffmpeg-archive"
+          $archive = Join-Path $archiveDir "$name.7z"
+          New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
+          function Test-Archive {
+            (Test-Path -LiteralPath $archive -PathType Leaf) -and
+              ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -eq $env:FFMPEG_SHA256)
+          }
+          $sources = @(
+            "https://github.com/GyanD/codexffmpeg/releases/download/$env:FFMPEG_VERSION/$name.7z",
+            "https://www.gyan.dev/ffmpeg/builds/packages/$name.7z"
+          )
+          $failures = @()
+          foreach ($url in $sources) {
+            for ($attempt = 1; $attempt -le 3 -and !(Test-Archive); $attempt++) {
+              curl.exe -fsSL --connect-timeout 20 --max-time 120 -o $archive $url
+              $curlExit = $LASTEXITCODE
+              if (Test-Archive) { break }
+              Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+              $reason = if ($curlExit -eq 0) { "checksum mismatch" } else { "curl exit $curlExit" }
+              $failures += "$url attempt ${attempt}: $reason"
+              if ($attempt -lt 3) { Start-Sleep -Seconds (5 * $attempt) }
+            }
+          }
+          if (!(Test-Archive)) {
+            $tried = $failures -join "; "
+            Write-Output "::error title=FFmpeg dependency installation::FFmpeg $env:FFMPEG_VERSION is unavailable. The Actions cache had no verified archive (key ffmpeg-windows-$env:FFMPEG_SHA256). Downloads failed: $tried"
+            throw "FFmpeg installation failed"
+          }
+          $folder = Join-Path $env:RUNNER_TEMP "ffmpeg-package"
+          7z e $archive "-o$folder" -y "$name/bin/ffmpeg.exe" "$name/bin/ffprobe.exe" "$name/LICENSE"
+          if ($LASTEXITCODE -ne 0) { throw "Could not extract FFmpeg from the verified archive" }
+      - name: Save pinned FFmpeg archive
+        if: ${{ !cancelled() && steps.ffmpeg_install.outcome == 'success' && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\ffmpeg-archive
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
+      - name: Prepare the packaging runtime
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: '0.13.8'
+          enable-cache: false
+
+      - name: Package the archive
+        shell: pwsh
+        run: |
+          $python = Join-Path $env:RUNNER_TEMP "release-python"
+          uv venv --python 3.13 "$python"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_release_package.py `
+            --build-tree toonz/build --output (Join-Path $env:RUNNER_TEMP "release") `
+            --ffmpeg-folder (Join-Path $env:RUNNER_TEMP "ffmpeg-package")
+          exit $LASTEXITCODE
+
+      - name: Run the install cases on the archive
+        shell: pwsh
+        run: |
+          $python = Join-Path $env:RUNNER_TEMP "release-python"
+          $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
+          if (-not $archive) { throw "The package step left no archive" }
+          & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_install_cases.py `
+            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "install-cases")
+          exit $LASTEXITCODE
+
+      - name: Run the installed fault cases on the archive
+        shell: pwsh
+        run: |
+          $python = Join-Path $env:RUNNER_TEMP "release-python"
+          $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
+          if (-not $archive) { throw "The package step left no archive" }
+          & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_installed_faults.py `
+            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "installed-faults")
+          exit $LASTEXITCODE
+
+      - name: Retain the install case report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-install-cases-win-x64-${{ github.sha }}
+          path: ${{ runner.temp }}\install-cases
+          if-no-files-found: ignore
+
+      - name: Retain the installed fault report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-installed-faults-win-x64-${{ github.sha }}
+          path: ${{ runner.temp }}\installed-faults\report.json
+          if-no-files-found: warn
+
+      - name: Retain the release archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groundzero-release-win-x64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}\release\GroundZero-*-Windows-x64.zip
+            ${{ runner.temp }}\release\GroundZero-*-Windows-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Attach the archives to the release
+    needs: [macos, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # Create the draft release and attach the archives.
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_SHA: ${{ github.sha }}
+    steps:
+      - name: Check out release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts/release_notes.py
+          sparse-checkout-cone-mode: false
+
+      - name: Download the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: groundzero-release-*
+          merge-multiple: true
+          path: out
+
+      - name: Check the archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd out
+          for suffix in macOS-arm64 Windows-x64; do
+            archives=(GroundZero-*-"$suffix".zip)
+            if [ "${#archives[@]}" -ne 1 ] || [ ! -s "${archives[0]}" ]; then
+              echo "::error title=Release archives::Expected one GroundZero-*-${suffix}.zip, found: ${archives[*]}"
+              exit 1
+            fi
+            sha256sum -c "${archives[0]}.sha256"
+          done
+          ls -la
+
+      - name: Attach the archives to the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The log host is not reachable from every environment, so every
+          # command here reports its failure as an annotation (see CLAUDE.md).
+          report() {
+            local status=$1; shift
+            echo "::error title=Release::$* failed (exit $status): $(tr '\n' ' ' < step-error.log | cut -c1-1000)"
+            return "$status"
+          }
+          # One try: creating a release twice would leave two drafts.
+          run() {
+            "$@" 2> step-error.log || report $? "$@"
+          }
+          # Three tries for the calls that can be repeated (notes, edit, upload
+          # with --clobber): asset uploads fail now and then on the network.
+          retry() {
+            local attempt status=0
+            for attempt in 1 2 3; do
+              "$@" 2> step-error.log && return 0
+              status=$?
+              if [ "$attempt" -lt 3 ]; then
+                echo "::warning title=Release::attempt $attempt of: $* failed: $(tr '\n' ' ' < step-error.log | cut -c1-500)"
+                sleep $((attempt * 20))
+              fi
+            done
+            report "$status" "$@"
+          }
+          # Only a release that does not exist is created: any other failure
+          # of the lookup stops here, as a second draft would be a duplicate.
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2> view-error.log); then
+            :
+          elif grep -q 'release not found' view-error.log; then
+            {
+              echo "GroundZero ${RELEASE_TAG}, built from commit ${BUILD_SHA}."
+              echo
+              echo "Unsigned archives for macOS (Apple silicon, arm64) and Windows x64, each with its .sha256 file."
+              echo
+              echo "Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            } > release-notes.md
+            retry python3 .github/scripts/release_notes.py \
+              --tag "$RELEASE_TAG" --target "$BUILD_SHA" \
+              --intro-file release-notes.md --output release-notes.md
+            run gh release create "$RELEASE_TAG" --draft --latest=false \
+              --target "$BUILD_SHA" --title "GroundZero ${RELEASE_TAG}" \
+              --notes-file release-notes.md
+            draft=true
+          else
+            cp view-error.log step-error.log
+            report 1 gh release view "$RELEASE_TAG"
+          fi
+          # Resume a draft with its original generated notes and baseline. A
+          # published release keeps its notes.
+          if [ "$draft" = true ]; then
+            retry python3 .github/scripts/release_notes.py \
+              --tag "$RELEASE_TAG" --target "$BUILD_SHA" --existing-only \
+              --output release-notes.md
+            retry gh release edit "$RELEASE_TAG" --notes-file release-notes.md
+          fi
+          retry gh release upload "$RELEASE_TAG" out/* --clobber
+          echo "Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}" >> "$GITHUB_STEP_SUMMARY"

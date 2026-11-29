@@ -81,8 +81,6 @@ jobs:
           message=$(awk 'NR <= 15 { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%%0A", $0 }' "$output")
           echo "::error title=${check}.py failed::${message}"
         done
-        python3 ci-scripts/run_harness_tests.py --pattern 'test_mcp_[cr]*.py' \
-          --report mcp-census-contracts.txt || status=1
         exit "$status"
 
     - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -92,46 +90,12 @@ jobs:
         version: '0.13.8'
         enable-cache: false
 
-    - name: Verify native diagnostic isolation
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_diagnostics.py
-
-    - name: Verify original native crash identity and process contracts
-      run: |
-        python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_macos_crash.py -v
-        python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_windows_process.py -v
-
-    - name: Verify early harness failure reporting
+    # The staging step below keeps this report with the acceptance evidence.
+    - name: Verify media staging contracts
       run: |
         set -euo pipefail
-        python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_harness_reporting.py -v
-        python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_mcp_processes.py -v
-        python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_mcp_file_matrix.py -v
         python3 ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py \
           --report mcp-media-staging-contracts.txt
-
-    - name: Verify native lifecycle harness contracts
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_lifecycle.py
-
-    - name: Verify original native core capture
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_ui_core.py -v
-
-    - name: Verify bounded desktop GL launcher
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_windows_gl_test.py -v
-
-    - name: Verify CI failure classification and pagination
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_ci_audit.py -v
-
-    - name: Verify the no-PII hook resolves commit repositories
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_no_pii.py -v
-
-    - name: Verify regression runner and test registration
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p "test_regression_*.py" -v
-
-    - name: Verify isolated image-cache leak qualification contracts
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_image_cache_lsan.py -v
-
-    - name: Verify native sanitizer report contracts
-      run: python3 ci-scripts/run_unittests.py -s ci-scripts/tests -p test_native_asan_report.py -v
 
     - name: Install libraries
       id: libraries
@@ -150,6 +114,14 @@ jobs:
           sleep 20
         done
         [ "$ok" = 1 ]
+
+    # Every test of ci-scripts/tests, on the Python the MCP scripts target; each failing test is
+    # reported as an annotation by run_unittests.py. The pull request and the nightly run both
+    # reach this step through the Linux build.
+    - name: Run the CI script tests
+      run: |
+        uv run --no-project --python 3.13 python ci-scripts/run_unittests.py \
+          -s ci-scripts/tests -p 'test_*.py' -v
 
     - name: Set up cache
       run: mkdir -p /home/runner/.ccache
@@ -253,13 +225,14 @@ jobs:
           --output "$RUNNER_TEMP/mcp-media-tools" --report toonz/build/mcp-acceptance/media-tools.json \
           --github-env "$GITHUB_ENV"
 
+    # The acceptance suite runs in nightly.yml; pull requests keep the gates around it.
     - name: Install the acceptance test font
-      if: ${{ !cancelled() }}
+      if: ${{ !inputs.baseline_only && !cancelled() }}
       run: python3 ci-scripts/install_test_font.py
 
     - name: Qualify native MCP worker milestones
       id: mcp_native
-      if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
       # Measured: the sharded cases ran in 22 minutes on this runner.
       timeout-minutes: 45
       env:

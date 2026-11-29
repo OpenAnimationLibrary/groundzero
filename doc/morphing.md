@@ -1,12 +1,14 @@
 # Smarter morphing
 
-Opt-in additions to the vector Inbetween command of the Filmstrip (master plan
-B4, parity plan D3), on top of the stroke-pairing hints. Without them the
-Inbetween result is exactly the same as before, and no scene data is added:
-manual pairs and zone hints are saved as versioned metadata in the scene.
-They belong to a particular level and pair of drawings, not to session-wide
-stroke IDs. Older builds ignore this authoring metadata and drop it if they
-resave the scene; drawings and rendered animation remain compatible.
+The vector Inbetween command of the Filmstrip can match the strokes of two key
+drawings by manual pairs, zone hints or automatic matching, can follow a custom
+velocity curve, and lets you choose what happens to strokes that have no
+match. With none of these options used, the strokes are matched by index order.
+
+Manual pairs and zone hints are saved as versioned metadata in the scene. They
+belong to a particular level and pair of drawings, not to session-wide stroke
+IDs. Older builds ignore this authoring metadata and drop it if they resave the
+scene; drawings and rendered animation remain compatible.
 
 Open **Inbetween** from the Filmstrip with two key drawings selected.
 
@@ -17,9 +19,19 @@ Strokes of the two key drawings are matched in this order of priority:
 1. the manual stroke pairs (Pair Strokes for Inbetween, "Use Stroke Pairs"),
 2. the zone hints ("Use Zone Hints"),
 3. the automatic matching ("Match Strokes Automatically", off by default),
-4. the index order, as before, for whatever is left.
+4. the index order, for whatever is left.
 
 A stroke is used by one pair only; a conflicting lower priority pair is dropped.
+
+## Stroke pairs
+
+Select a stroke on one key drawing and run **Pair Strokes for Inbetween**; the
+strokes are marked. Select the matching stroke on another drawing of the same
+level and run it again. To pair several strokes at once, select the same
+number of strokes in the same order on both drawings. Pairing a stroke again
+replaces its previous pair. In the Inbetween dialog, **Use Stroke Pairs (N)**
+turns the pairs of the two key drawings on or off; the checkbox shows the number
+of pairs and is hidden when there are none.
 
 ## Automatic matching
 
@@ -40,8 +52,7 @@ with more strokes are left out, like with the index order matching.
 
 ## Zone hints
 
-**Add Inbetween Zone Hint from Selection** (Level menu actions and the context
-menu of the Selection tool): select strokes on a key drawing and run it to
+**Add Inbetween Zone Hint from Selection**: select strokes on a key drawing and run it to
 record the bounding box of the selection as the source zone; select the
 strokes of the matching zone on the other key drawing and run it again to
 record the target zone. Strokes of the first drawing whose centroid is in the
@@ -53,22 +64,28 @@ or becomes ambiguous.
 The two steps are scoped to the level and frame ID, including frame suffixes.
 Renumbering frames remaps the hints. Pairing and clearing hints are undoable.
 Save the scene after editing hints; exporting a standalone PLI does not carry
-scene authoring metadata.
+scene authoring metadata. In the Inbetween dialog, **Use Zone Hints (N)** turns
+the hints on or off, with the same count and hiding as for pairs.
+
+The three commands **Pair Strokes for Inbetween**, **Add Inbetween Zone Hint
+from Selection** and **Clear Inbetween Stroke Pairs** are in the context menu of
+the Selection tool (the first two when strokes are selected, Clear when the
+level has hints or a marked stroke) and in the shortcut editor. They are not in
+the Level menu.
 
 ## Velocity curve
 
-The Interpolation list gets a **Custom** entry (the last one) with the sliders
-**Slow Start** and **Slow End** (0-100%). The in-between parameter t goes through
-the cubic Bezier (0,0) (a,0) (1-b,1) (1,1), with a = slow start and b = slow
-end; 0% / 0% is linear, and the curve is always increasing. The Linear, Ease In,
-Ease Out and Ease In / Ease Out entries are unchanged.
+The **Interpolation:** list has a **Custom** entry (the last one) with the
+sliders **Slow Start:** and **Slow End:** (0-100%). The in-between parameter t
+goes through the cubic Bezier (0,0) (a,0) (1-b,1) (1,1), with a = slow start
+and b = slow end; 0% / 0% is linear, and the curve is always increasing. The
+other entries are Linear, Ease In, Ease Out and Ease In / Ease Out.
 
 The dialog remembers the last values of the sliders and of the automatic
 matching checkbox in the user settings.
 
 ## Limits
 
-- Vanishing-point hints are not done.
 - Zone hints use the bounding box of the selection and stroke centroids.
   Editing an anchor invalidates the corresponding hint rather than guessing
   which new stroke it was intended to identify.
@@ -84,22 +101,25 @@ review lists manual, zone, automatic and index-fallback matches; selecting a row
 highlights both source strokes. Appearing/disappearing strokes are listed too.
 Cancel does not edit drawings or create an undo entry.
 
-Choose an explicit policy for unmatched strokes:
+Choose a policy for unmatched strokes with **Unmatched strokes:**:
 
-- **Omit (legacy)** retains the previous behavior.
-- **Hold** keeps each unmatched stroke unchanged between the key drawings.
-- **Shrink/grow** scales each unmatched stroke around its own bounds center,
-  including its thickness: disappearing strokes scale by `1-t`, appearing
-  strokes by `t`. It does not pretend that stroke alpha fades a region's fill.
-- **Fade** multiplies the unmatched stroke's authored opacity by `1-t` when
-  disappearing or `t` when appearing. Geometry, width, group membership and
-  the stroke's normalized opacity profile are retained. Repeated previews and
-  generation start from the key drawings, so the multiplier does not accumulate.
-  Fade is unavailable when an unmatched stroke bounds a painted region,
-  including a nested fill or a hole in a painted region. The dialog explains
-  the limitation and disables Inbetween; direct generation rejects the same
-  case before changing drawings or history. Match those boundaries or select
-  another policy. Matched fills and unpainted closed strokes remain supported;
+- **Omit unmatched strokes (legacy)** leaves them out of the generated
+  drawing.
+- **Hold unmatched strokes** keeps each unmatched stroke unchanged between the
+  key drawings.
+- **Shrink disappearing / grow appearing strokes** scales each unmatched stroke
+  around its own bounds center, including its thickness: disappearing strokes
+  scale by `1-t`, appearing strokes by `t`. It does not fade a region's fill.
+- **Fade disappearing / appearing stroke opacity** multiplies the unmatched
+  stroke's own opacity by `1-t` when disappearing or `t` when appearing.
+  Geometry, width, group membership and the stroke's opacity envelope (see
+  `stroke_opacity.md`) are retained. Repeated previews and generation start
+  from the key drawings, so the multiplier does not accumulate. Fade is
+  unavailable when an unmatched stroke bounds a painted region, including a
+  nested fill or a hole in a painted region. The dialog explains the limitation
+  and disables Inbetween; direct generation rejects the same case before
+  changing drawings or history. Match those boundaries or select another
+  policy. Matched fills and unpainted closed strokes remain supported;
   independent animated region opacity is not implemented.
 
 The key drawings remain unchanged. Generated drawings retain native strokes,
@@ -107,12 +127,12 @@ groups, styles and transferred region colors. The Filmstrip command generates
 every intermediate drawing before applying any of them, then records one undo
 transaction. An invalid or unrepresentable envelope leaves drawings and history
 unchanged. Frame suffixes bound both the operation and redo exactly.
-Disappearing strokes retain their first-drawing
-stack positions. Appearing strokes follow that stack in last-drawing order;
-their group identifiers are remapped to avoid collisions between drawings.
+Disappearing strokes retain their first-drawing stack positions. Appearing
+strokes follow that stack in last-drawing order; their group identifiers are
+remapped to avoid collisions between drawings.
 Use the actual preview to inspect overlaps before committing.
 
-## Persistence and validation
+## Saved hints
 
 `morphHintsV1` is an optional attribute of the existing level `info` element.
 It contains bounded versioned JSON: frame IDs, pair/zone records and sampled
@@ -121,17 +141,3 @@ with a quantization tolerance of 1/128 drawing unit; ambiguous identical strokes
 are rejected rather than rebound by index. Unknown versions are retained but
 cannot be edited until explicitly cleared. The record limit is 2048 and the
 encoded payload limit is 2 MiB.
-
-The `ui_vector_morphworkflow` CTest target exercises the actual native tween engine,
-manual/zone/fallback correspondence, birth/death policies, endpoint/source
-preservation, closed-region fill transfer, real PLI reload and level metadata
-serialization, stale/ambiguous anchors and frame renumbering. It is enabled with
-`BUILD_MORPHWORKFLOW_TESTS`, `BUILD_TESTS`, or `BUILD_UI_PORT_TESTS`. The existing
-UI CI target also drives the native correspondence dialog, Filmstrip Apply and
-undo/redo, lettered drawing bounds, and failure without partial mutation.
-Fade coverage includes actual rendered dialog previews at multiple positions,
-Cancel, repeated Apply/undo/redo, endpoint identity, source opacity/profile and
-group preservation, PLI reload, and rejection of painted unmatched boundaries
-in either direction. Native topology fixtures cover nested fills and painted
-hole boundaries while retaining supported matched fills.
-Source fixtures are not execution results: CI qualification remains required.

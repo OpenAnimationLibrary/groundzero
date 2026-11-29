@@ -1,13 +1,13 @@
 # Ghost Fade for the onion skin
 
-How strong the onion skin ghosts look is set today by the **Paper Thickness**
+How strong the onion skin ghosts look is set by the **Paper Thickness**
 preference and, one marker at a time, by the opacity popup of a marker. The
 **Ghost Fade** adds three viewer settings for all the ghosts at once: an
 opacity multiplier, the tint, and a step for long holds.
 
 They are the user's settings, kept with the other viewer settings, not in the
-scene. With the defaults (100%, tinted, every frame) the ghosts look exactly as
-before.
+scene. With the defaults (100%, tinted, every frame) the ghosts look as they
+do without Ghost Fade.
 
 ## Where
 
@@ -25,7 +25,7 @@ A change is shown at once in every viewer.
 
 ## How the opacity is worked out
 
-For each ghost the onion skin first gives an opacity as before: the opacity of
+For each ghost the onion skin first gives an opacity: the opacity of
 its marker when one is set, otherwise the automatic fade of the paper
 thickness (`1 - fade`, the fade growing with the distance from the current
 frame). The Ghost Fade then multiplies it:
@@ -51,15 +51,15 @@ nearest one.
 
 - **Shift and Trace** ghosts keep their own look (and their own preference for
   the onion skin colours).
-- The markers in the Xsheet and their opacity popup still show the marker and
+- The markers in the Xsheet and their opacity popup show the marker and
   automatic values, before the Ghost Fade.
 - The Fill tool and the other tools that work on the onion-skinned frames
-  still see every marker: the step only changes what is drawn.
+  see every marker: the step only changes what is drawn.
 - Renders and previews have no onion skin, so they are not affected.
 
 ## How it works
 
-- `toonz/ghostfade.h` holds the pure math (the settings, the opacity and the
+- `include/toonz/ghostfade.h` holds the pure math (the settings, the opacity and the
   step), tested by `ghostfade_test`.
 - `OnionSkinMask::getGhostFade()` / `setGhostFade()` keep the settings, read
   once from the user's settings file (`OnionSkinGhostOpacity`,

@@ -1,16 +1,15 @@
 # Light Table extras, Tone / Highlight setup and Reference panel
 
-Three small Tier 11 items (master plan E3, E4, E5; parity plan Q7, Q8 and the
-Reference view row). Everything is opt-in: with the defaults, a scene that does
-not use them looks, saves and renders exactly as before.
+Three small features: the Light Table opacity and per-column exclusion, the
+Tone / Highlight setup command, and the Reference panel.
 
-## E3: Light Table opacity and per-column exclusion
+## Light Table opacity and per-column exclusion
 
 The Light Table (View > Light Table) draws every column except the current one
 faded, and only while drawing (not during playback).
 
 - **Opacity.** Preferences > Onion Skin > **Light Table Opacity**, 0 to 100,
-  default 30 (the former fixed value). It is a user preference, not a scene
+  default 30. It is a user preference, not a scene
   property. The faded columns keep their relative opacity: a column at 50%
   shows at 50% of the preference. The value reaches the stage builder through
   `Stage::VisitArgs::m_lightTableOpacity` (`toonzlib/stage.cpp`,
@@ -31,7 +30,7 @@ bit. The word is unchanged for a column that is not excluded, so **older
 builds cannot open scenes that use it** as the bit means nothing to them: they
 ignore it and fade the column (they still open the scene).
 
-## E4: Tone / Highlight setup
+## Tone / Highlight setup
 
 **Xsheet > Add Tone / Highlight Shading** (`MI_ToneHighlightSetup`,
 `toonz/tonehighlightcommand.cpp`) works on the selected level columns, or the
@@ -58,7 +57,7 @@ FX Schematic. The Fxs do nothing until a matte is connected; an automatic
 "line-art matte" of the column itself is not built, as the Fx has no access to
 the Line Art of a drawing.
 
-## E5: Reference panel
+## Reference panel
 
 **Windows > Reference** (`toonz/referencepanel.*`):
 
@@ -67,11 +66,11 @@ the Line Art of a drawing.
   automatic eviction and **Remove** takes the current one out
   of the list. Loading (or dropping) an image already in the list reads the
   file again, so that changes made to it are shown, and keeps its view.
-- **Remembered view.** The zoom, pan, flips, rotation and a new **opacity**
+- **Remembered view.** The zoom, pan, flips, rotation and the **opacity**
   slider (0 to 100%) are stored for each image, and restored when the image is
   selected and when the application starts. Images that no longer exist are
-  forgotten. A new image continues the current flips, rotation and opacity
-  (the former behaviour) and is fitted to the panel.
+  forgotten. A new image continues the current flips, rotation and opacity and
+  is fitted to the panel.
 - **PSD layers.** For a `.psd` file a second combo box lists **Flattened
   image** and the layers that have pixels (folder markers are left out),
   topmost first. A layer is shown at the size of the canvas, and keeps the view
@@ -81,8 +80,8 @@ the Line Art of a drawing.
   PureRef Board...** and **PureRef Application...**. Dropping a `.pur` file
   also imports it. Choose whether to include individual images; the default
   is just the board overview. One board is one reference-list entry, with
-  its overview and optional images in the second selector. The image-list
-  limit has been removed for ordinary images as well. See
+  its overview and optional images in the second selector. There is no
+  limit on the number of images in the list. See
   [PureRef reference boards](pureref_reference_boards.md).
 
 State is kept in the user environment (`ReferencePanelImages` and
