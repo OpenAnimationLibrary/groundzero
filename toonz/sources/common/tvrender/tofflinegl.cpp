@@ -11,6 +11,9 @@
 #include "trop.h"
 #include "qtofflinegl.h"
 
+#include <algorithm>
+#include <cstring>
+
 // Platform-specific includes
 #if defined(LINUX) || defined(FREEBSD)
 
@@ -653,6 +656,56 @@ void TOfflineGL::clear(TPixel32 color) {
 
 //-----------------------------------------------------------------------------
 
+namespace {
+
+bool isAppleSoftwareRenderer() {
+#ifdef MACOSX
+  const char* renderer =
+      reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+  return renderer && std::strstr(renderer, "Software") != nullptr;
+#else
+  return false;
+#endif
+}
+
+// Apple's software OpenGL renderer rasterises a primitive that reaches far
+// beyond the viewport wrongly: a quad that covers the whole viewport can come
+// out empty or half filled. A camera inside a large filled shape or a thick
+// stroke is enough to hit it. With a user clip plane enabled it clips every
+// primitive before rasterising, so the planes are placed just outside the
+// viewport, where they cut nothing the viewport shows. The margin stays within
+// a quarter of the viewport: a larger one still reaches the failing extents.
+// A GPU needs none of this and is left alone.
+//
+// The planes are in eye coordinates, which are window pixels once initMatrix
+// has loaded its identity modelview matrix.
+class SoftwareRendererClip {
+  bool m_active;
+
+public:
+  SoftwareRendererClip(bool windowMatrices, int lx, int ly)
+      : m_active(windowMatrices && isAppleSoftwareRenderer()) {
+    if (!m_active) return;
+    const double margin         = std::min(8.0, std::min(lx, ly) / 4.0);
+    const GLdouble planes[4][4] = {{1, 0, 0, margin},
+                                   {-1, 0, 0, lx + margin},
+                                   {0, 1, 0, margin},
+                                   {0, -1, 0, ly + margin}};
+    glPushAttrib(GL_TRANSFORM_BIT);
+    for (int i = 0; i < 4; ++i) {
+      glClipPlane(GL_CLIP_PLANE0 + i, planes[i]);
+      glEnable(GL_CLIP_PLANE0 + i);
+    }
+  }
+  ~SoftwareRendererClip() {
+    if (m_active) glPopAttrib();
+  }
+  SoftwareRendererClip(const SoftwareRendererClip&)            = delete;
+  SoftwareRendererClip& operator=(const SoftwareRendererClip&) = delete;
+};
+
+}  // namespace
+
 void TOfflineGL::draw(TVectorImageP image, const TVectorRenderData &rd,
                       bool doInitMatrix) {
   checkErrorsByGL;
@@ -666,6 +719,7 @@ void TOfflineGL::draw(TVectorImageP image, const TVectorRenderData &rd,
 
   if (image) {
     checkErrorsByGL;
+    SoftwareRendererClip clip(doInitMatrix, m_imp->getLx(), m_imp->getLy());
     tglDraw(rd, image.getPointer());
     checkErrorsByGL;
   }
