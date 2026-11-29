@@ -302,15 +302,20 @@ jobs:
           python ci-scripts/run_harness_tests.py --pattern test_native_ui_page_heap.py
           --report page-heap-contracts-output.txt
 
-      # Still stops the job when it fails, unlike the contract tests around it: the installer
-      # fails on purpose so that no application test starts while the install state is uncertain.
+      # The installer fails on purpose so that no application test starts while the install
+      # state is uncertain. A failure is recorded and fails the job at the end; the build still
+      # runs, and the steps that start the application (the standalone UI targets, the crash
+      # capture contracts and everything that needs the package) are left out.
       - name: Ensure original Windows crash debugger is available
+        id: debugger
+        continue-on-error: true
         timeout-minutes: 12
         shell: pwsh
         run: ./ci-scripts/install_windows_debugger.ps1
 
       - name: Verify original Windows process containment and crash capture
         id: process_contracts
+        if: ${{ steps.debugger.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
         run: python ci-scripts/run_harness_tests.py --pattern test_windows_process.py --report native-process-contracts-output.txt
@@ -466,6 +471,7 @@ jobs:
       # also verifies the completed application package.
       - name: Test standalone UI targets
         id: ui_preflight
+        if: ${{ steps.debugger.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -535,7 +541,9 @@ jobs:
       # Create the package
       - name: Create Package
         id: package
-        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && steps.native_build.outcome == 'success' &&
+              steps.debugger.outcome == 'success' }}
         run: |
           @echo on
           cd toonz\build || exit /b 1
@@ -1112,16 +1120,19 @@ jobs:
       - name: Fail if a contract test failed
         if: >-
           ${{ !cancelled() && (steps.page_heap_contracts.outcome == 'failure' ||
+            steps.debugger.outcome == 'failure' ||
             steps.process_contracts.outcome == 'failure' || steps.media_contracts.outcome == 'failure' ||
             steps.bundle_contracts.outcome == 'failure') }}
         shell: bash
         env:
           PAGE_HEAP_CONTRACTS: ${{ steps.page_heap_contracts.outcome }}
+          DEBUGGER: ${{ steps.debugger.outcome }}
           PROCESS_CONTRACTS: ${{ steps.process_contracts.outcome }}
           MEDIA_CONTRACTS: ${{ steps.media_contracts.outcome }}
           BUNDLE_CONTRACTS: ${{ steps.bundle_contracts.outcome }}
         run: |
           for entry in "$PAGE_HEAP_CONTRACTS|the page-heap diagnostic contracts" \
+            "$DEBUGGER|the crash debugger install (no application test was run)" \
             "$PROCESS_CONTRACTS|the process containment and crash capture contracts" \
             "$MEDIA_CONTRACTS|the media staging contracts" \
             "$BUNDLE_CONTRACTS|the failure-only native binary retention contracts"; do
