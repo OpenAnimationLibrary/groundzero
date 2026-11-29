@@ -323,8 +323,13 @@ QJsonObject copyRecord(Document& document, TStageObject& source,
 QJsonArray copiedEffects(Document& document, const Restored& restored) {
   QJsonArray effects;
   TFxSet* internal = document.scene->getXsheet()->getFxDag()->getInternalFxs();
+  // The map is ordered by the address of the stored sources, which the paste
+  // may have freed: order the copies themselves, not the keys.
+  std::vector<TFx*> copies;
   for (TFx* fx : restored.effects)
-    if (fx && internal->containsFx(fx)) effects.append(document.idForFx(fx));
+    if (fx && internal->containsFx(fx)) copies.push_back(fx);
+  sortFxsInSceneOrder(copies);
+  for (TFx* fx : copies) effects.append(document.idForFx(fx));
   return effects;
 }
 
