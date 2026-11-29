@@ -243,8 +243,13 @@ def launch_roots_with_odd_names_are_admitted_as_names(case: NativeAcceptance) ->
     """
     names = ["line\nbreak", "esc\x1b[31m", "n" * 255, unicodedata.normalize("NFC", "café")]
     if os.name == "nt":
-        # Windows file names cannot hold the characters 1 to 31.
-        names = [name for name in names if name.isprintable()]
+        # Windows file names cannot hold the characters 1 to 31, and the application opens no
+        # path of 260 characters or more, which a 255-character name below the case folder is.
+        names = [
+            name
+            for name in names
+            if name.isprintable() and len(str(case.directory / name / "named.png")) < 260
+        ]
     for index, name in enumerate(names):
         with case.subTest(name=repr(name[:20])):
             root = case.directory / name
