@@ -44,12 +44,14 @@ jobs:
     # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
     uses: ./.github/workflows/cadmium_runtime.yml # zizmor: ignore[self-repository]
 
+  # A failed Cadmium runtime fails its own job; the build and its tests still run, and only the
+  # steps that need the worker are left out.
   Windows:
     needs: CadmiumRuntime
-    if: >-
-      ${{ !cancelled() && github.repository == 'OpenAnimationLibrary/groundzero' &&
-          (inputs.baseline_only || needs.CadmiumRuntime.result == 'success') }}
+    if: ${{ !cancelled() && github.repository == 'OpenAnimationLibrary/groundzero' }}
     runs-on: windows-2025
+    # A cold build takes about 80 minutes; the step limits after it add up to the rest.
+    timeout-minutes: ${{ inputs.baseline_only && 240 || 330 }}
     env:
       # QT related variable
       QT_PATH: ${{ github.workspace }}\thirdparty\qt\5.15.2_wintab\msvc2019_64  # Path to custom Qt
@@ -562,7 +564,7 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Install optional Cadmium worker
-        if: ${{ !inputs.baseline_only }}
+        if: ${{ !inputs.baseline_only && needs.CadmiumRuntime.result == 'success' }}
         id: install_worker
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
