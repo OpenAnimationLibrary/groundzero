@@ -183,7 +183,8 @@ void checkArtifacts(PreflightChecks& checks, const Plan& plan) {
 
 void checkPlace(PreflightChecks& checks, const DestinationFacts& facts) {
   if (!facts.rootCode.isEmpty())
-    return checks.fail("root", facts.rootCode, facts.rootDetail);
+    return checks.fail("root", facts.rootCode, facts.rootDetail,
+                       facts.rootArea);
   checks.pass("root");
   if (!facts.pathCode.isEmpty())
     return checks.fail("path", facts.pathCode, facts.pathDetail);
@@ -417,8 +418,11 @@ void refuseFailedCheck(const PreflightChecks& checks, const Plan& plan) {
   if (name.isNull()) return;
   if (name == "jobs") throw *plan.jobFailure;
   const QJsonObject check = checks.failed(name.toString());
+  QJsonObject details{{"check", name}};
+  if (check.contains("unavailable_area"))
+    details.insert("unavailable_area", check.value("unavailable_area"));
   throw Error(check.value("code").toString(), check.value("detail").toString(),
-              {{"check", name}});
+              details);
 }
 
 // The digest journalContentDigest computes of the published tree, from the

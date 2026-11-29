@@ -1219,11 +1219,13 @@ QJsonValue importResource(Context& context, const QJsonObject& params) {
   request.name  = requiredString(params, "name");
   request.given = requiredString(params, "path");
   requireNamedPath(request.given);
-  request.resolved = context.resolvePath(request.given, false);
 #ifdef _WIN32
+  // The store is not built for Windows: say so before any path is judged, so
+  // that the refusal names the area and not a rule of the store's.
   Q_UNUSED(document);
   throw areaUnavailable("unsupported_platform", "resource_store");
 #else
+  request.resolved = context.resolvePath(request.given, false);
   const ResourceAdmission admission(context);
   ResourceRegistry& registry = registryOf(context, document);
   const Resource* existing   = nullptr;

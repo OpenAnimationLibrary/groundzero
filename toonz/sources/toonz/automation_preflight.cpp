@@ -157,6 +157,7 @@ DestinationFacts observeOutputDestination(const Context& context,
   } catch (const Error& error) {
     facts.rootCode   = error.code;
     facts.rootDetail = error.message;
+    facts.rootArea   = error.details.value("unavailable_area").toString();
     return facts;
   }
   ::close(directory);
@@ -436,7 +437,7 @@ void checkDocument(PreflightChecks& checks, Document& document) {
 void checkPlace(PreflightChecks& checks, const PackageTarget& target,
                 const DestinationFacts& facts) {
   if (!facts.rootCode.isEmpty()) {
-    checks.fail("root", facts.rootCode, facts.rootDetail);
+    checks.fail("root", facts.rootCode, facts.rootDetail, facts.rootArea);
     return;
   }
   checks.pass("root");
