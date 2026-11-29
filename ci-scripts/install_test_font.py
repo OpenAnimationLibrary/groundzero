@@ -36,12 +36,98 @@ def install_linux() -> None:
         raise SystemExit(f"fontconfig does not list {FAMILY} after installing it in {target}")
 
 
+CORE_TEXT_USER_SCOPE = 2
+CORE_TEXT_ALREADY_REGISTERED = 105
+CF_UTF8 = 0x08000100
+
+
+def _frameworks() -> tuple[ctypes.CDLL, ctypes.CDLL]:
+    """Core Foundation and Core Text, with the signatures used here."""
+    if sys.platform != "darwin":
+        raise SystemExit("Core Text needs macOS")
+    foundation = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    text = ctypes.CDLL("/System/Library/Frameworks/CoreText.framework/CoreText")
+    pointer, index = ctypes.c_void_p, ctypes.c_long
+    foundation.CFURLCreateFromFileSystemRepresentation.argtypes = [
+        pointer,
+        ctypes.c_char_p,
+        index,
+        ctypes.c_bool,
+    ]
+    foundation.CFURLCreateFromFileSystemRepresentation.restype = pointer
+    foundation.CFErrorGetCode.argtypes, foundation.CFErrorGetCode.restype = [pointer], index
+    foundation.CFArrayGetCount.argtypes, foundation.CFArrayGetCount.restype = [pointer], index
+    foundation.CFArrayGetValueAtIndex.argtypes = [pointer, index]
+    foundation.CFArrayGetValueAtIndex.restype = pointer
+    foundation.CFStringGetCString.argtypes = [pointer, ctypes.c_char_p, index, ctypes.c_uint32]
+    foundation.CFStringGetCString.restype = ctypes.c_bool
+    foundation.CFRelease.argtypes = [pointer]
+    text.CTFontManagerRegisterFontsForURL.argtypes = [
+        pointer,
+        ctypes.c_uint32,
+        ctypes.POINTER(pointer),
+    ]
+    text.CTFontManagerRegisterFontsForURL.restype = ctypes.c_bool
+    text.CTFontManagerCopyAvailableFontFamilyNames.restype = pointer
+    return foundation, text
+
+
+def _macos_lists(family: str) -> bool:
+    """Whether Core Text, which Qt reads its fonts from, lists a font of this family."""
+    foundation, text = _frameworks()
+    names = text.CTFontManagerCopyAvailableFontFamilyNames()
+    try:
+        buffer = ctypes.create_string_buffer(1024)
+        for position in range(foundation.CFArrayGetCount(names)):
+            name = foundation.CFArrayGetValueAtIndex(names, position)
+            if foundation.CFStringGetCString(name, buffer, len(buffer), CF_UTF8):
+                if buffer.value.decode() == family:
+                    return True
+        return False
+    finally:
+        foundation.CFRelease(names)
+
+
+def _register_for_user(path: Path) -> None:
+    """Register a font file with Core Text for the user, so every new process lists it.
+
+    A file copied into the user's font folder is listed only once the font server has scanned
+    the folder, which a runner's session may not do before the tests start.
+    """
+    foundation, text = _frameworks()
+    encoded = os.fsencode(path)
+    url = foundation.CFURLCreateFromFileSystemRepresentation(None, encoded, len(encoded), False)
+    if not url:
+        raise SystemExit(f"Core Text cannot name the font file {path}")
+    error = ctypes.c_void_p()
+    try:
+        registered = text.CTFontManagerRegisterFontsForURL(
+            url, CORE_TEXT_USER_SCOPE, ctypes.byref(error)
+        )
+    finally:
+        foundation.CFRelease(url)
+    if registered:
+        return
+    code = foundation.CFErrorGetCode(error) if error else None
+    if error:
+        foundation.CFRelease(error)
+    if code != CORE_TEXT_ALREADY_REGISTERED:
+        raise SystemExit(f"Core Text did not register {path.name} (error {code})")
+
+
 def install_macos() -> None:
-    """Copy into the user's font folder, which Core Text reads for every new process."""
+    """Copy into the user's font folder and register it there with Core Text.
+
+    Core Text must then list the family, as it will for the worker.
+    """
     target = Path.home() / "Library" / "Fonts"
     target.mkdir(parents=True, exist_ok=True)
     for name in FILES:
         shutil.copyfile(FONTS / name, target / name)
+        if not _macos_lists(FAMILY):
+            _register_for_user(target / name)
+    if not _macos_lists(FAMILY):
+        raise SystemExit(f"Core Text does not list {FAMILY} after installing it in {target}")
 
 
 def _load_for_this_session(path: Path) -> None:
