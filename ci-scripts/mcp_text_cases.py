@@ -79,6 +79,21 @@ def _reopen(case: NativeAcceptance, document: str) -> tuple[str, str]:
     return opened, summary["levels"][0]["level_id"]
 
 
+def _outer_contour(geometry: dict[str, Any]) -> int:
+    """The index of the stroke with the largest bounding box: a glyph's outer contour.
+
+    The outer contour bounds the glyph's paint, so deleting it loses painted area. Which index it
+    has depends on the order the font lists its contours, so it is read from the geometry.
+    """
+
+    def area(stroke: dict[str, Any]) -> float:
+        xs = [point["x"] for point in stroke["points"]]
+        ys = [point["y"] for point in stroke["points"]]
+        return (max(xs) - min(xs)) * (max(ys) - min(ys))
+
+    return max(geometry["strokes"], key=area)["index"]
+
+
 def _close(case: NativeAcceptance) -> None:
     case.worker.close()
     case.assertEqual(case.worker.process.returncode, 0, case.worker.log_path.read_text())
@@ -131,7 +146,7 @@ def text_outline_round_trip_and_edit(case: NativeAcceptance) -> None:
         "drawing_id": DRAWING,
         "coordinate_space": "drawing_native",
         "sharing": "all_exposures",
-        "edits": [{"action": "delete", "index": 0}],
+        "edits": [{"action": "delete", "index": _outer_contour(after)}],
     }
     refused = case.failure("vector.edit", case.write_params(opened, remove))
     case.assertEqual(refused["code"], "losses_not_accepted")
