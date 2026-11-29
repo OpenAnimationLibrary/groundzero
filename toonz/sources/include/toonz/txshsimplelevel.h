@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <set>
+#include <shared_mutex>
 #include <string>
 #include <vector>
 #include <map>
@@ -147,13 +148,13 @@ public:
   TFrameId getFirstFid() const;
   TFrameId getLastFid() const;
 
-  bool isEmpty() const override { return m_frames.empty(); }
+  bool isEmpty() const override;
   bool isFid(const TFrameId &fid) const;
 
+  // Returns a reference into the frames table, so no lock can make it safe to
+  // keep: for the editor's thread only.
   const TFrameId &getFrameId(int index) const;
-  int getFrameCount() const override {
-    return static_cast<int>(m_frames.size());
-  }
+  int getFrameCount() const override;
 
   TFrameId index2fid(int index) const;
   int fid2index(const TFrameId &fid) const;
@@ -420,6 +421,12 @@ private:
 
   TPaletteP m_palette;
 
+  // Guards m_frames and m_framesStatus, which the icon worker reads while the
+  // editor changes them. A change holds it exclusively around the change alone,
+  // a lookup holds it shared around the lookup alone. It is not recursive and
+  // nothing is called while it is held but guessStepUnlocked(). The editor's
+  // thread, the only one that changes the tables, iterates them without it.
+  mutable std::shared_mutex m_framesMutex;
   FramesSet m_frames;
   std::set<TFrameId> m_cadmiumReferences;
   std::string m_morphHints;
@@ -456,6 +463,9 @@ private:
   //! Save simple level in scene-decoded path \p decodedFp.
   void saveSimpleLevel(const TFilePath &decodedFp,
                        bool overwritePalette = true);
+
+  //! guessStep() for a caller that holds m_framesMutex.
+  int guessStepUnlocked() const;
 };
 
 //=====================================================================================

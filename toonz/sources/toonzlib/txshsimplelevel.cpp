@@ -467,18 +467,35 @@ void TXshSimpleLevel::setPalette(TPalette* palette) {
 //-----------------------------------------------------------------------------
 
 void TXshSimpleLevel::getFids(std::vector<TFrameId>& fids) const {
+  std::shared_lock lock(m_framesMutex);
   fids.assign(m_frames.begin(), m_frames.end());
 }
 
 //-----------------------------------------------------------------------------
 
 std::vector<TFrameId> TXshSimpleLevel::getFids() const {
+  std::shared_lock lock(m_framesMutex);
   return std::vector<TFrameId>(m_frames.begin(), m_frames.end());
 }
 
 //-----------------------------------------------------------------------------
 
+bool TXshSimpleLevel::isEmpty() const {
+  std::shared_lock lock(m_framesMutex);
+  return m_frames.empty();
+}
+
+//-----------------------------------------------------------------------------
+
+int TXshSimpleLevel::getFrameCount() const {
+  std::shared_lock lock(m_framesMutex);
+  return static_cast<int>(m_frames.size());
+}
+
+//-----------------------------------------------------------------------------
+
 bool TXshSimpleLevel::isFid(const TFrameId& fid) const {
+  std::shared_lock lock(m_framesMutex);
   return m_frames.count(fid) > 0;
 }
 
@@ -497,18 +514,27 @@ const TFrameId& TXshSimpleLevel::getFrameId(int index) const {
 //-----------------------------------------------------------------------------
 
 TFrameId TXshSimpleLevel::getFirstFid() const {
-  return !isEmpty() ? *m_frames.begin() : TFrameId(TFrameId::NO_FRAME);
+  std::shared_lock lock(m_framesMutex);
+  return !m_frames.empty() ? *m_frames.begin() : TFrameId(TFrameId::NO_FRAME);
 }
 
 //-----------------------------------------------------------------------------
 
 TFrameId TXshSimpleLevel::getLastFid() const {
-  return !isEmpty() ? *m_frames.rbegin() : TFrameId(TFrameId::NO_FRAME);
+  std::shared_lock lock(m_framesMutex);
+  return !m_frames.empty() ? *m_frames.rbegin() : TFrameId(TFrameId::NO_FRAME);
 }
 
 //-----------------------------------------------------------------------------
 
 int TXshSimpleLevel::guessStep() const {
+  std::shared_lock lock(m_framesMutex);
+  return guessStepUnlocked();
+}
+
+//-----------------------------------------------------------------------------
+
+int TXshSimpleLevel::guessStepUnlocked() const {
   int frameCount = static_cast<int>(m_frames.size());
   if (frameCount < 2) {
     return 1;  // a level with zero or one frame has step=1 by definition
@@ -545,6 +571,7 @@ int TXshSimpleLevel::guessStep() const {
 //-----------------------------------------------------------------------------
 
 int TXshSimpleLevel::fid2index(const TFrameId& fid) const {
+  std::shared_lock lock(m_framesMutex);
   auto ft = m_frames.find(fid);
   return (ft != m_frames.end())
              ? static_cast<int>(std::distance(m_frames.begin(), ft))
@@ -554,6 +581,7 @@ int TXshSimpleLevel::fid2index(const TFrameId& fid) const {
 //-----------------------------------------------------------------------------
 
 int TXshSimpleLevel::guessIndex(const TFrameId& fid) const {
+  std::shared_lock lock(m_framesMutex);
   if (m_frames.empty()) return 0;  // no frames, return 0 (by definition)
 
   auto ft = m_frames.lower_bound(fid);
@@ -562,7 +590,7 @@ int TXshSimpleLevel::guessIndex(const TFrameId& fid) const {
     assert(fid > maxFid);
 
     // fid not in the table, but greater than the last one.
-    int step = guessStep();
+    int step = guessStepUnlocked();
     int i    = (fid.getNumber() - maxFid.getNumber()) / step;
     return static_cast<int>(m_frames.size()) - 1 + i;
   } else {
@@ -575,6 +603,7 @@ int TXshSimpleLevel::guessIndex(const TFrameId& fid) const {
 TFrameId TXshSimpleLevel::index2fid(int index) const {
   if (index < 0) return TFrameId(-2);
 
+  std::shared_lock lock(m_framesMutex);
   int frameCount = static_cast<int>(m_frames.size());
   if (frameCount == 0) return TFrameId(1);  // o_o?
 
@@ -583,7 +612,7 @@ TFrameId TXshSimpleLevel::index2fid(int index) const {
     std::advance(ft, index);
     return *ft;
   } else {
-    int step        = guessStep();
+    int step        = guessStepUnlocked();
     TFrameId maxFid = *m_frames.rbegin();
     int d           = step * (index - frameCount + 1);
     return TFrameId(maxFid.getNumber() + d);
@@ -597,7 +626,7 @@ TImageP TXshSimpleLevel::getFrame(const TFrameId& fid, UCHAR imFlags,
   assert(m_type != UNKNOWN_XSHLEVEL);
 
   // If the required frame is not in range, quit
-  if (m_frames.count(fid) == 0) return TImageP();
+  if (!isFid(fid)) return TImageP();
 
   const std::string& imgId = getImageId(fid);
 
@@ -618,7 +647,7 @@ TImageInfo* TXshSimpleLevel::getFrameInfo(const TFrameId& fid,
   assert(m_type != UNKNOWN_XSHLEVEL);
 
   // If the required frame is not in range, quit
-  if (m_frames.count(fid) == 0) return nullptr;
+  if (!isFid(fid)) return nullptr;
 
   const std::string& imgId = getImageId(fid);
 
@@ -634,7 +663,7 @@ TImageP TXshSimpleLevel::getFrameIcon(const TFrameId& fid,
                                       bool rebuild) const {
   assert(m_type != UNKNOWN_XSHLEVEL);
 
-  if (m_frames.count(fid) == 0) return TImageP();
+  if (!isFid(fid)) return TImageP();
 
   ImageLoader::BuildExtData extData(this, fid);
   extData.m_subs = 1;
@@ -678,8 +707,7 @@ TRasterImageP TXshSimpleLevel::getFrameToCleanup(const TFrameId& fid,
                                                  bool toBeLineProcessed) const {
   assert(m_type != UNKNOWN_XSHLEVEL);
 
-  auto ft = m_frames.find(fid);
-  if (ft == m_frames.end()) return TRasterImageP();
+  if (!isFid(fid)) return TRasterImageP();
 
   bool flag           = (m_scannedPath != TFilePath());
   std::string imageId = getImageId(fid, flag ? Scanned : 0);
@@ -735,8 +763,7 @@ TImageP TXshSimpleLevel::getFullsampledFrame(const TFrameId& fid,
                                              UCHAR imFlags) const {
   assert(m_type != UNKNOWN_XSHLEVEL);
 
-  auto it = m_frames.find(fid);
-  if (it == m_frames.end()) return TImageP();
+  if (!isFid(fid)) return TImageP();
 
   std::string imageId = getImageId(fid);
 
@@ -765,8 +792,7 @@ TRasterImageP TXshSimpleLevel::getFrameRasterized(const TFrameId& fid,
                                                   TPointD dpi) const {
   assert(m_type == PLI_XSHLEVEL);
 
-  auto it = m_frames.find(fid);
-  if (it == m_frames.end()) return TRasterImageP();
+  if (!isFid(fid)) return TRasterImageP();
 
   std::string imageId = rasterized(getImageId(fid));
   ImageLoader::BuildExtData extData(this, fid, 1);
@@ -881,7 +907,10 @@ void TXshSimpleLevel::setFrame(const TFrameId& fid, const TImageP& img) {
     img->setPalette(getPalette());
   }
 
-  m_frames.insert(fid);
+  {
+    std::unique_lock lock(m_framesMutex);
+    m_frames.insert(fid);
+  }
 
   TFilePath path                         = m_path;
   int frameStatus                        = getFrameStatus(fid);
@@ -935,7 +964,11 @@ void TXshSimpleLevel::eraseFrame(const TFrameId& fid) {
     }
   }
 
-  m_frames.erase(ft);
+  {
+    // ft is still valid: only this thread changes the table
+    std::unique_lock lock(m_framesMutex);
+    m_frames.erase(ft);
+  }
   getHookSet()->eraseFrame(fid);
 
   ImageManager* im = ImageManager::instance();
@@ -978,7 +1011,11 @@ void TXshSimpleLevel::clearFrames() {
     texture_utils::invalidateTexture(this, fid);
   }
 
-  m_frames.clear();
+  {
+    std::unique_lock lock(m_framesMutex);
+    m_frames.clear();
+    m_framesStatus.clear();
+  }
   m_cadmiumReferences.clear();
   // Morph hints are scene authoring metadata, not cached image state. Keep
   // them through relink/reload; frame/geometry validation makes stale hints
@@ -986,7 +1023,6 @@ void TXshSimpleLevel::clearFrames() {
   m_editableRange.clear();
   m_editableRangeUserInfo.clear();
   m_renumberTable.clear();
-  m_framesStatus.clear();
 }
 
 //-----------------------------------------------------------------------------
@@ -2038,6 +2074,7 @@ std::string TXshSimpleLevel::getImageId(const TFrameId& fid,
 //-----------------------------------------------------------------------------
 
 int TXshSimpleLevel::getFrameStatus(const TFrameId& fid) const {
+  std::shared_lock lock(m_framesMutex);
   auto it = m_framesStatus.find(fid);
   return (it != m_framesStatus.end()) ? it->second : Normal;
 }
@@ -2046,6 +2083,7 @@ int TXshSimpleLevel::getFrameStatus(const TFrameId& fid) const {
 
 void TXshSimpleLevel::setFrameStatus(const TFrameId& fid, int status) {
   assert((status & ~(Scanned | Cleanupped | CleanupPreview)) == 0);
+  std::unique_lock lock(m_framesMutex);
   m_framesStatus[fid] = status;
 }
 
@@ -2349,11 +2387,15 @@ void TXshSimpleLevel::renumber(const std::vector<TFrameId>& fids) {
   m_cadmiumReferences.swap(references);
   m_morphHints = MorphHints::renumber(m_morphHints, table);
 
-  m_frames.clear();
-  for (int i = 0; i < n; ++i) {
-    TFrameId fid(fids[i]);
-    assert(m_frames.count(fid) == 0);
-    m_frames.insert(fid);
+  {
+    // Held over the refill, so that the worker never reads a half-built table
+    std::unique_lock lock(m_framesMutex);
+    m_frames.clear();
+    for (int i = 0; i < n; ++i) {
+      TFrameId fid(fids[i]);
+      assert(m_frames.count(fid) == 0);
+      m_frames.insert(fid);
+    }
   }
   ++m_renumberCount;
 
