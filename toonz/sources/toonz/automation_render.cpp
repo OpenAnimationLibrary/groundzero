@@ -1319,7 +1319,10 @@ public:
     Artifact artifact;
     artifact.profile = request.profile;
     artifact.id     = jobRegistry(*context).newArtifactId();
-    artifact.path   = QString::fromStdWString(outputPath().getWideString());
+    // Forward slashes, as resolvePath stores a path: TFilePath spells it with
+    // the platform's separator, and the two are compared when it is read.
+    artifact.path = QDir::fromNativeSeparators(
+        QString::fromStdWString(outputPath().getWideString()));
     artifact.lastModified = QFileInfo(artifact.path).lastModified();
     artifact.bytes        = qint64(metadata.value("size_bytes").toDouble());
     artifact.sha256       = metadata.value("sha256").toString();
