@@ -46,9 +46,9 @@ using namespace brushstroke;
 const char* const referencePlatform = "macos-arm64-qt5";
 
 // The largest difference a coordinate may have on another platform. Linux
-// and Intel macOS differ from the arm64 reference in 82 coordinates of 13
-// vector cases, by 4.5e-14 at most (a few units in the last place of
-// coordinates up to 180); the tolerance is about 2000 times that.
+// differs from the arm64 reference in 82 coordinates of 13 vector cases, by
+// 4.5e-14 at most (a few units in the last place of coordinates up to 180);
+// the tolerance is about 2000 times that.
 const double numberTolerance = 1e-10;
 
 struct Options {
