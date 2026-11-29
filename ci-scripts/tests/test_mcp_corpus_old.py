@@ -20,13 +20,17 @@ def unrecord(root: Path, manifest: dict[str, Any]) -> None:
     """Put a copy of the corpus in the state before its baselines were recorded.
 
     The tests start from this state whether or not the repository's corpus has been recorded:
-    no baseline frame, no recorded source hash, no generator note and an empty history.
+    no baseline frame, no recorded source hash, no generator note, no per-platform recording and
+    an empty history.
     """
     shutil.rmtree(root / "baselines", ignore_errors=True)
     manifest.pop("generator_baselines", None)
+    manifest.pop("reference_identity", None)
     manifest["history"] = []
     for scene in manifest["scenes"].values():
         scene["baseline"] = {"files": {}, "rendered_from": None}
+        for recorded in ("renderer_dependent", "cross_platform", "platform_baselines"):
+            scene.pop(recorded, None)
     (root / "manifest.json").write_text(corpus.dump_manifest(manifest), encoding="utf-8")
 
 
