@@ -843,9 +843,12 @@ PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
 
   std::vector<PlacedFx> pfs(m);
   int i;
+  // Terminals with the same Z/SO/Column index (effects fed by one column) keep
+  // this order, so it must not depend on where the effects sit in memory.
+  const std::vector<TFx*> terminals = fxs->orderedFxs();
   for (i = 0; i < m; i++) {
     // Expand each terminal fx
-    TFx *fx = fxs->getFx(i);
+    TFx* fx = terminals[i];
     assert(fx);
     pfs[i] = makePF(fx);  // Builds the sub-render-trees here
   }
@@ -853,8 +856,9 @@ PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
   /*--
    * Xsheetに複数ノードが繋がっていた場合、PlacedFxの条件に従ってOverノードの付く順番を決める
    * --*/
-  std::sort(pfs.begin(),
-            pfs.end());  // Sort each terminal depending on Z/SO/Column index
+  std::stable_sort(
+      pfs.begin(),
+      pfs.end());  // Sort each terminal depending on Z/SO/Column index
 
   // Compose them in a cascade of overs (or affines 'leftXsheetPort' cases)
   TFxP currentFx =
