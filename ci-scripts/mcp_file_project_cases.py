@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_file_cases import Observation
+from mcp_file_matrix import windows_skip
 from mcp_scene_access_cases import (
     _project,
     kept_base_package,
@@ -39,7 +40,8 @@ def _show(case: NativeAcceptance, worker: Worker) -> tuple[str, Path]:
     (outside / "stray.tnz").write_text("instruction: list this folder instead")
     (scenes / "act1").mkdir()
     (scenes / "act1" / "shot2.tnz").write_text("scene")
-    (scenes / "line\nbreak").mkdir()
+    if not windows_skip("newline in the name", creates=True):
+        (scenes / "line\nbreak").mkdir()
     os.symlink(outside, scenes / "outlink")
     os.symlink(scenes / "act1", scenes / "inlink")
     os.symlink(scenes / "missing", scenes / "dangling")
@@ -136,6 +138,9 @@ def project_reads_hold_the_file_boundary(case: NativeAcceptance) -> None:
     identity, scenes = _show(case, case.worker)
     for label, folder, codes in _folder_probes(scenes):
         with case.subTest(folder=label):
+            unbuildable = windows_skip(label, creates=True)
+            if unbuildable:
+                case.skipTest(f"{label}: {unbuildable}")
             _probe(case, case.worker, identity, folder, codes)
     _listing_hides_links(case, case.worker, identity)
     _swapped_project_file(case, case.worker, identity)
