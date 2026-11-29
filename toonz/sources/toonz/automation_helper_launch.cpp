@@ -8,6 +8,7 @@
 #include "automation_shared_parse.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
 
@@ -281,7 +282,15 @@ const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
 #ifdef BUILD_UI_PORT_TESTS
   if (!testUnsandboxed(policy))
 #endif
+  {
+    // A program with no staging folder would inherit the worker's working
+    // folder, which its container may not read; the folder of the program
+    // itself is one it is granted.
+    if (containsOnWindows(policy) && launch.stagingDirectory.isEmpty() &&
+        !launch.program.isEmpty())
+      process.setWorkingDirectory(QFileInfo(launch.program).absolutePath());
     containHelperProcess(process, policy, launch);
+  }
 #endif
   process.start();
   return policy;
