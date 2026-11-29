@@ -48,7 +48,12 @@ jobs:
         persist-credentials: false
         fetch-depth: 0
 
+    # The guard checks below record a failure without stopping the job: the build
+    # and the tests still run, and "Fail if a guard check failed" fails the job
+    # at the end, so one run shows every failure.
     - name: Enforce the baseline pull request budget
+      id: budget
+      continue-on-error: true
       run: |
         ruby ci-scripts/check_ci_budget.rb
         ruby ci-scripts/tests/test_ci_budget.rb
@@ -58,6 +63,8 @@ jobs:
         python-version: '3.12'
 
     - name: Check MCP implementation proposal scope
+      id: mcp_guardrails
+      continue-on-error: true
       env:
         MCP_BASE: ${{ github.event.pull_request.base.sha || 'origin/edition' }}
       run: |
@@ -65,6 +72,8 @@ jobs:
         python3 ci-scripts/mcp_guardrails.py --base "$MCP_BASE"
 
     - name: Check the MCP capability census and revision coverage
+      id: mcp_census
+      continue-on-error: true
       run: |
         set -euo pipefail
         status=0
@@ -92,6 +101,8 @@ jobs:
 
     # The staging step below keeps this report with the acceptance evidence.
     - name: Verify media staging contracts
+      id: media_staging
+      continue-on-error: true
       run: |
         set -euo pipefail
         python3 ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py \
@@ -214,6 +225,7 @@ jobs:
           2>&1 | tee "$evidence/path-authority.txt"
 
     - name: Prepare native Neural Style component
+      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
       run: python ci-scripts/neural-style/host.py ${{ inputs.baseline_only && '--package-only' || '' }}
 
     - name: Stage installed media tools for native MCP qualification
@@ -222,8 +234,14 @@ jobs:
       run: |
         set -euo pipefail
         mkdir -p toonz/build/mcp-acceptance
-        cp mcp-media-staging-contracts.txt \
-          toonz/build/mcp-acceptance/media-staging-contracts.txt
+        # The contracts step may have failed before it wrote its report; it fails
+        # the job at the end, so this step must not fail on the missing file too
+        if [ -f mcp-media-staging-contracts.txt ]; then
+          cp mcp-media-staging-contracts.txt \
+            toonz/build/mcp-acceptance/media-staging-contracts.txt
+        else
+          echo "::warning title=Media staging contracts::mcp-media-staging-contracts.txt was not written"
+        fi
         uv venv --python 3.13 "$RUNNER_TEMP/mcp-python"
         "$RUNNER_TEMP/mcp-python/bin/python" ci-scripts/mcp_stage_media.py \
           --output "$RUNNER_TEMP/mcp-media-tools" --report toonz/build/mcp-acceptance/media-tools.json \
@@ -310,7 +328,7 @@ jobs:
         if-no-files-found: warn
 
     - name: Test particle cache integration
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: particle_tests
       working-directory: toonz/build
       run: |
@@ -322,7 +340,7 @@ jobs:
       run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-tests-output.txt
 
     - name: Generate particle cache example project
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: particle_demo
       timeout-minutes: 10
       working-directory: toonz/build
@@ -335,7 +353,7 @@ jobs:
       run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-demo-output.txt
 
     - name: Upload particle cache example project
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.particle_demo.outcome == 'success' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: particle-cache-examples-${{ runner.os }}-${{ matrix.compiler }}
@@ -343,7 +361,7 @@ jobs:
         if-no-files-found: error
 
     - name: Test cel effects
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: cel_tests
       working-directory: toonz/build
       run: |
@@ -358,6 +376,7 @@ jobs:
 
     - name: Test native UI features
       id: ui_tests
+      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
       working-directory: toonz/build
       run: |
         set -o pipefail
@@ -564,7 +583,7 @@ jobs:
         if-no-files-found: warn
 
     - name: Measure SeExpr full-resolution rendering
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
       id: seexpr_performance
       timeout-minutes: 10
       working-directory: toonz/build
@@ -624,6 +643,7 @@ jobs:
     # graphics context), in seconds: run them on every pull request, with the
     # address and undefined behaviour sanitizers
     - name: GLB loader and renderer tests
+      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
       run: |
         set -o pipefail
         cmake -S toonz/sources/glb -B glb-build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
@@ -1083,4 +1103,23 @@ jobs:
       if: ${{ always() && steps.script_tests.outputs.status != '' && steps.script_tests.outputs.status != '0' }}
       run: |
         echo "::error title=CI script tests::ci-scripts/tests failed; see the annotations of 'Run the CI script tests'"
+        exit 1
+
+    - name: Fail if a guard check failed
+      if: >-
+        ${{ !cancelled() && (steps.budget.outcome == 'failure' ||
+          steps.mcp_guardrails.outcome == 'failure' || steps.mcp_census.outcome == 'failure' ||
+          steps.media_staging.outcome == 'failure') }}
+      env:
+        BUDGET: ${{ steps.budget.outcome }}
+        GUARDRAILS: ${{ steps.mcp_guardrails.outcome }}
+        CENSUS: ${{ steps.mcp_census.outcome }}
+        MEDIA_STAGING: ${{ steps.media_staging.outcome }}
+      run: |
+        for entry in "$BUDGET|the pull request budget" "$GUARDRAILS|the MCP proposal scope" \
+          "$CENSUS|the MCP capability census" "$MEDIA_STAGING|the media staging contracts"; do
+          if [ "${entry%%|*}" = failure ]; then
+            echo "::error title=Guard check::${entry#*|} failed; see the annotations of its step"
+          fi
+        done
         exit 1
