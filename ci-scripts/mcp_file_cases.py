@@ -72,7 +72,7 @@ def _without_reserved(files: dict[str, Any]) -> dict[str, Any]:
     return {
         path: state
         for path, state in files.items()
-        if JOURNAL not in str(path) and ADAPTER_LOGS not in str(path)
+        if JOURNAL not in Path(path).as_posix() and ADAPTER_LOGS not in Path(path).as_posix()
     }
 
 
@@ -186,7 +186,7 @@ def _no_logs_name(case: NativeAcceptance, marker: str, started: float) -> None:
         if path.suffix not in {".log", ".dmg"}
         and marker not in path.name
         and marker not in str(path.parent)
-        and JOURNAL not in str(path)
+        and JOURNAL not in path.as_posix()
     ]
     case.assertEqual(stray, [], "a file outside the logs records a denied path")
     _journal_names_only_admitted_paths(case, marker)
