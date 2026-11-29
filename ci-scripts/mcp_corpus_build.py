@@ -972,7 +972,7 @@ def _platform_commands(commands: Any) -> None:
     depends.add_argument("--scene", required=True)
     depends.add_argument("--reference-identity", required=True)
     depends.add_argument("--pixels-per-frame", type=int, required=True)
-    depends.add_argument("--alpha", type=int, required=True)
+    depends.add_argument("--premultiplied", type=int, required=True)
     depends.add_argument("--why", required=True)
     platform = commands.add_parser("platform")
     platform.add_argument("--scene", required=True)
@@ -985,7 +985,7 @@ def _run_platform_command(arguments: argparse.Namespace) -> None:
     if arguments.command == "renderer-dependent":
         rule = {
             "pixels_per_frame": arguments.pixels_per_frame,
-            "alpha": arguments.alpha,
+            "premultiplied": arguments.premultiplied,
             "why": arguments.why,
         }
         mark_renderer_dependent(arguments.scene, rule, arguments.reference_identity)
