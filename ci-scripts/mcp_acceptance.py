@@ -8,6 +8,7 @@ import functools
 import hashlib
 import importlib
 import inspect
+import io
 import json
 import os
 import shutil
@@ -1326,8 +1327,17 @@ def _run(only: Path | None) -> int:
     return 0 if result.wasSuccessful() else 1
 
 
+def _write_utf8() -> None:
+    """Print UTF-8 whatever the console's code page: a shard's parent reads its lines as UTF-8,
+    and a test label outside the code page must not end the runner."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def main() -> int:
     """Run the real-worker suite and retain both text output and native diagnostics."""
+    _write_utf8()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
