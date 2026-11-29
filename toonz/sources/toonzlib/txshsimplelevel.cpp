@@ -895,13 +895,16 @@ void TXshSimpleLevel::setFrame(const TFrameId& fid, const TImageP& img) {
 
   // A loader bound before the level's path changed (setPath with keepFrames:
   // a level made local or relinked) holds the old path, and would reload an
-  // image dropped from the cache from the file the level no longer reads
-  ImageManager* manager        = ImageManager::instance();
-  const TFilePath& decodedPath = getScene()->decodeFilePath(path);
-  const bool bound             = manager->isBound(imageId);
+  // image dropped from the cache from the file the level no longer reads. A
+  // level outside a scene keeps the loader it has
+  ImageManager* manager = ImageManager::instance();
+  const bool bound      = manager->isBound(imageId);
   const auto* loader = dynamic_cast<ImageLoader*>(manager->getBuilder(imageId));
-  if (!bound || (loader && loader->getPath() != decodedPath))
-    manager->bind(imageId, new ImageLoader(decodedPath, fid));
+  if (!bound || (loader && getScene())) {
+    const TFilePath decodedPath = getScene()->decodeFilePath(path);
+    if (!bound || loader->getPath() != decodedPath)
+      manager->bind(imageId, new ImageLoader(decodedPath, fid));
+  }
 
   ImageManager::instance()->setImage(imageId, img);
 
