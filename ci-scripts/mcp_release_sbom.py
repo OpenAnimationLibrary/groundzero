@@ -47,6 +47,7 @@ import re
 import sys
 import textwrap
 import uuid
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -431,13 +432,28 @@ def _all_components(
     found = [node_component(node, scan.node, mcp, problems)]
     found += npm_components(lockfile, mcp / "node_modules", problems)
     found += scan.components
-    found.sort(key=lambda item: (item.name.lower(), item.version))
-    seen: set[tuple[str, str]] = set()
-    for item in found:
-        if (item.name, item.version) in seen:
-            problems.add(f"{item.label}: listed twice")
-        seen.add((item.name, item.version))
+    found.sort(key=lambda item: (item.name.lower(), item.version, item.linkage))
+    for label in repeated(found):
+        problems.add(f"{label}: listed twice")
     return found
+
+
+def repeated(found: Iterable[Component]) -> list[str]:
+    """Return the label of every component that is listed more than once.
+
+    One release of a library can be in the archive in two ways, compiled into the application
+    and as a library file beside it (libdeflate: OpenEXR builds it in, and a Homebrew library
+    links its own). Those are two components. The same name, version and linkage twice is a
+    mistake in the listing.
+    """
+    seen: set[tuple[str, str, str]] = set()
+    labels = []
+    for item in found:
+        key = (item.name, item.version, item.linkage)
+        if key in seen:
+            labels.append(item.label)
+        seen.add(key)
+    return labels
 
 
 # --- the documents --------------------------------------------------------------------------
@@ -456,15 +472,18 @@ def _reference(url: str) -> dict[str, str]:
     return {"type": kind, "url": url}
 
 
-def bom_component(component: Component) -> dict[str, Any]:
+def bom_component(component: Component, *, shared: bool = False) -> dict[str, Any]:
     """Return one component as CycloneDX 1.5 JSON.
 
     Args:
         component: A checked component.
+        shared: Whether another component has the same name and version (the other linkage of
+            the same release); the reference then names the linkage, so it stays unique.
     """
+    reference = f"{component.name}@{component.version}"
     entry: dict[str, Any] = {
         "type": component.kind,
-        "bom-ref": f"{component.name}@{component.version}",
+        "bom-ref": f"{reference}#{component.linkage}" if shared else reference,
         "name": component.name,
         "version": component.version,
         "licenses": _licenses(component.license),
@@ -489,9 +508,12 @@ def cyclonedx(root: Component, components: list[Component], timestamp: str) -> d
         components: Everything else the archive ships.
         timestamp: ISO 8601 time of the document.
     """
+    releases = Counter((c.name, c.version) for c in components)
     body = {
         "component": bom_component(root),
-        "components": [bom_component(c) for c in components],
+        "components": [
+            bom_component(c, shared=releases[(c.name, c.version)] > 1) for c in components
+        ],
     }
     identity = hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
     return {

@@ -68,11 +68,17 @@ KEG_OVERRIDES = {
 # mcp_release_package.py removes every path that has such a component, and the bill of materials
 # refuses an application that holds one. Qt Virtual Keyboard is offered under the GPL v3 or a
 # commercial licence only, never the LGPL, and the application does not use it: macdeployqt and
-# windeployqt copy it because the Qt installation has it.
+# windeployqt copy it because the Qt installation has it. windeployqt also copies Microsoft's
+# Direct3D shader compiler beside the application; Windows has had that DLL in System32 since
+# 8.1, and the archive carries no licence for a copy of its own.
 LEFT_OUT = (
     (
         "virtualkeyboard",
         "Qt Virtual Keyboard is GPL-3.0 or commercial only and the application does not use it",
+    ),
+    (
+        "d3dcompiler_47.dll",
+        "the Direct3D shader compiler is part of Windows and is loaded from there",
     ),
 )
 QT_PLUGIN_FOLDERS = (
@@ -85,6 +91,8 @@ QT_PLUGIN_FOLDERS = (
     "platforms",
     "playlistformats",
     "printsupport",
+    "qmltooling",
+    "scenegraph",
     "styles",
 )
 # Every thirdparty folder no component of STATIC or WINDOWS_PREBUILT accounts for, and why.
