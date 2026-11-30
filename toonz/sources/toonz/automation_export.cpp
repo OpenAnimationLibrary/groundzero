@@ -1113,11 +1113,12 @@ private:
   // them), the only account of a refusal inside the contained helper.
   void fail(const QString& code, const QString& phase, const QString& cause,
             const QString& message, const QJsonObject& details = {}) {
-    common.failure = QJsonObject{{"code", code},
-                                 {"phase", phase},
-                                 {"cause", cause},
-                                 {"message", message.left(2048)}};
-    if (!details.isEmpty()) common.failure.insert("details", details);
+    QJsonObject failure{{"code", code},
+                        {"phase", phase},
+                        {"cause", cause},
+                        {"message", message.left(2048)}};
+    if (!details.isEmpty()) failure.insert("details", details);
+    common.failure = failure;
     end(State::Failed);
   }
 
