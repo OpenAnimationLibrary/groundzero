@@ -1555,7 +1555,15 @@ int runWorker(int argc, char* argv[]) {
     application.setQuitOnLastWindowClosed(false);
     QCoreApplication::setOrganizationName("GroundzeroAutomation");
     QCoreApplication::setApplicationName("GroundzeroAutomationWorker");
+#ifdef _WIN32
+    // TEnv reads the name through TFilePath, which takes a std::string as
+    // UTF-8. QFile::encodeName gives the ANSI code page on Windows, which
+    // turns every character outside it into '?'.
+    const QByteArray executable =
+        QCoreApplication::applicationFilePath().toUtf8();
+#else
     const QByteArray executable = QFile::encodeName(QCoreApplication::applicationFilePath());
+#endif
     initializeNative(runtime, executable.constData(), options);
     return executeWorker(application, output, options, helpersContained,
                          runtime);

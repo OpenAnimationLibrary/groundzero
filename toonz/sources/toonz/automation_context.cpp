@@ -217,8 +217,14 @@ QString storedPath(const QString& path) {
     throw Error("path_denied",
                 "Name the path as it is stored: no symbolic link and no case "
                 "variant of a name.");
+#ifdef _WIN32
+  // Windows names are UTF-16, as QString holds them; QFile's name encoding is
+  // the ANSI code page there, which turns every other character into '?'.
+  const QString absent = path.mid(ancestor.size());
+#else
   const QString absent =
       QFile::decodeName(QFile::encodeName(path.mid(ancestor.size())));
+#endif
   return QDir::cleanPath(canonical + '/' + absent);
 }
 
@@ -391,8 +397,20 @@ Context::Context(QString workspacePath, QStringList inputRoots,
   pathProperties->setLetterCountForSuffix(8);
   pathProperties->setNoSeparatorFormatAllowed(false);
   TFilePath::setFilePathProperties(false, false, 8, false);
-  if (!m_project->save(projectPath))
-    throw Error("io_error", "Could not write the private worker project.");
+  if (!m_project->save(projectPath)) {
+    // Say why: a helper reports only this message on its standard error.
+    const QString path = QString::fromStdWString(projectPath.getWideString());
+    QFile probe(path);
+    const QString reason = probe.open(QIODevice::WriteOnly)
+                               ? QString("the file opens for Qt")
+                               : probe.errorString().left(200);
+    throw Error("io_error",
+                QString("Could not write the private worker project (%1; "
+                        "the path is %2 characters).")
+                    .arg(reason)
+                    .arg(path.size()),
+                {{"path_units", path.size()}});
+  }
   TProjectManager::instance()->setCurrentProjectPath(projectPath);
   TProjectManager::instance()->getCurrentProject();
 }

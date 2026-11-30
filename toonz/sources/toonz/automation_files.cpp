@@ -13,6 +13,7 @@
 #include <QSet>
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <thread>
@@ -97,13 +98,25 @@ bool linkSwap(const QString& target, const QString& path) {
 // reparse_point, not_directory, location, open_failed) and the approved path.
 // Where the open really arrived can lie outside every granted root, so the
 // caller is not told; the worker's own error output records it.
+// The system error of the last failed final-path query on this thread.
+unsigned long& finalPathError() {
+  thread_local unsigned long error = 0;
+  return error;
+}
+
 [[noreturn]] void redirected(const char* step, const char* check,
                              const QString& path,
                              const QString& reached = QString()) {
-  if (!reached.isEmpty())
-    qWarning().noquote() << "automation-redirect:" << step << check
-                         << "approved=" << path.left(1024)
-                         << "reached=" << reached.left(1024);
+  // Written straight to standard error: a Qt message handler can route
+  // qWarning elsewhere, and the worker's log is where a run keeps this.
+  const QString where =
+      reached.isEmpty()
+          ? QString("<no final path, system error %1>").arg(finalPathError())
+          : reached.left(1024);
+  std::fprintf(stderr, "automation-redirect: %s %s approved=%s reached=%s\n",
+               step, check, path.left(1024).toUtf8().constData(),
+               where.toUtf8().constData());
+  std::fflush(stderr);
   throw Error(
       "path_denied", "A component of the path changed after it was approved.",
       {{"step", QString::fromLatin1(step)},
@@ -483,7 +496,10 @@ QString finalPath(HANDLE handle) {
         GetFinalPathNameByHandleW(handle, buffer.data(), DWORD(buffer.size()),
                                   FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
   }
-  if (length == 0 || length >= buffer.size()) return QString();
+  if (length == 0 || length >= buffer.size()) {
+    finalPathError() = length == 0 ? GetLastError() : ERROR_INSUFFICIENT_BUFFER;
+    return QString();
+  }
   QString text = QString::fromWCharArray(buffer.data(), int(length));
   if (text.startsWith("\\\\?\\UNC\\"))
     text = "\\\\" + text.mid(8);
