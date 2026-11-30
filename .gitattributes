@@ -3,3 +3,7 @@
 
 # Ensure .bat files use CRLF line endings
 *.bat text eol=crlf
+
+# The field guides the automation worker embeds are pinned by SHA-256
+# (automation_cleanup.cpp): checked out byte for byte on every platform.
+stuff/config/fdg/*.fdg -text

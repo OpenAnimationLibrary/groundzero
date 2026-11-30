@@ -862,7 +862,8 @@ private:
     if (m_reply.value("status") != "exported")
       return fail("export_failed", "executor", "rejected",
                   m_reply.value("message")
-                      .toString("The export helper gave no answer."));
+                      .toString("The export helper gave no answer."),
+                  helperRefusalDetails(m_reply.value("details").toObject()));
     m_state = State::Finalizing;
   }
 
@@ -1095,12 +1096,28 @@ private:
 
   // ------------------------------------------------------------------ ending
 
+  // What the client is told of the contained helper's refusal: the helper is
+  // less trusted than the worker, so only these keys pass, as short strings.
+  static QJsonObject helperRefusalDetails(const QJsonObject& given) {
+    QJsonObject kept;
+    for (const char* key : {"error_code", "step", "check", "reason",
+                            "unavailable_area", "file", "stage"}) {
+      const QJsonValue value = given.value(QLatin1String(key));
+      if (value.isString())
+        kept.insert(QLatin1String(key), value.toString().left(256));
+    }
+    return kept;
+  }
+
+  // `details` are those of the error the helper refused with (its code among
+  // them), the only account of a refusal inside the contained helper.
   void fail(const QString& code, const QString& phase, const QString& cause,
-            const QString& message) {
+            const QString& message, const QJsonObject& details = {}) {
     common.failure = QJsonObject{{"code", code},
                                  {"phase", phase},
                                  {"cause", cause},
                                  {"message", message.left(2048)}};
+    if (!details.isEmpty()) common.failure.insert("details", details);
     end(State::Failed);
   }
 
@@ -1429,7 +1446,11 @@ int runLottieExportHelper(Context& context, QFile& output) {
   try {
     reply = exportInHelper(context);
   } catch (const Error& error) {
-    reply = {{"status", "rejected"}, {"message", error.message.left(512)}};
+    QJsonObject details = error.details;
+    details.insert("error_code", error.code);
+    reply = {{"status", "rejected"},
+             {"message", error.message.left(512)},
+             {"details", details}};
   } catch (const TException& error) {
     reply = {{"status", "rejected"},
              {"message",

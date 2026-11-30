@@ -519,6 +519,30 @@ ProgramResult runProgram(const ProgramRun& run) {
   result.standardOutput = process.standardOutput();
   result.standardError  = process.standardError();
   result.elapsedMs      = process.elapsedMs();
+  // A probe's verdict is one word (probe_failed); the worker's log keeps how
+  // the program ended and the first line it wrote to standard error, the only
+  // account of why on a machine nobody watches. A crash on Windows is
+  // already reported by finished().
+#ifdef _WIN32
+  const bool reported = result.cause == "crashed";
+#else
+  const bool reported = false;
+#endif
+  if (!result.cause.isEmpty() && !reported) {
+    QString line = QString::fromUtf8(result.standardError.left(4096))
+                       .section('\n', 0, 0)
+                       .trimmed()
+                       .left(200);
+    for (QChar& character : line)
+      if (character.unicode() < 0x20) character = QLatin1Char('?');
+    std::cerr << "automation-program-status: "
+              << QFileInfo(run.program).fileName().toStdString()
+              << " ended with " << result.cause.toStdString() << " (exit "
+              << result.exitCode << ")"
+              << (line.isEmpty() ? std::string()
+                                 : ": " + line.toStdString())
+              << "\n";
+  }
   return result;
 }
 

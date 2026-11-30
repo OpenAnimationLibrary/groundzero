@@ -971,7 +971,10 @@ ProjectEntry grantedProject(Context& context, const QJsonObject& params) {
 // The worker's view of a decoded project folder: authority within the roots,
 // and existence only for folders inside them.
 QJsonObject grantedFolder(Context& context, QJsonObject folder) {
-  const QString decoded = folder.take("decoded").toString();
+  // Not take(): Qt 5.15.2's QJsonObject::take moves the value out before it
+  // detaches, which would empty it in the caller's copy too.
+  const QString decoded = folder.value("decoded").toString();
+  folder.remove("decoded");
   QString authority     = "unresolved";
   QJsonValue resolved, exists;
   if (folder.value("scene_dependent").toBool()) {

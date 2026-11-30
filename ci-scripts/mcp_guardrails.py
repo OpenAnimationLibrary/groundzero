@@ -56,6 +56,26 @@ def scene_host_violations(root: Path) -> list[tuple[str, int, str]]:
     return found
 
 
+# QJsonObject::take(key) in Qt 5.15.2, the Windows build's Qt, moves the value out before it
+# detaches, so it empties the value in every copy that shares the object (fixed in later 5.15
+# releases, which macOS and Linux use). The automation sources read the value and remove the key.
+JSON_TAKE = re.compile(r"\.take\(\s*(?:\"|u\"|QString|QLatin1String|QStringLiteral)")
+
+
+def json_take_violations(root: Path) -> list[tuple[str, int, str]]:
+    """Find QJsonObject::take calls by key in the automation sources, ignoring comments."""
+    found = []
+    folder = root / "toonz/sources/toonz"
+    paths = sorted(folder.glob("automation*.cpp")) + sorted(folder.glob("automation*.h"))
+    paths += sorted((folder / "tests").glob("automation*.cpp"))
+    for path in paths:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        for number, line in enumerate(lines, 1):
+            if JSON_TAKE.search(line.split("//", 1)[0]):
+                found.append((path.relative_to(root).as_posix(), number, "QJsonObject::take"))
+    return found
+
+
 def main() -> int:
     """Check the proposal diff against its base, and the scene host sources' calls."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -76,6 +96,13 @@ def main() -> int:
     for filename, line, what in live:
         print(f"::error file={filename},line={line},title=Live core rule::{what}")
     violations += live
+    taken = json_take_violations(root)
+    for filename, line, _call in taken:
+        print(
+            f"::error file={filename},line={line},title=QJsonObject::take::"
+            "Qt 5.15.2's take() changes every shared copy; read the value, then remove the key"
+        )
+    violations += taken
     diff = subprocess.run(
         ["git", "diff", "--name-only", "--diff-filter=AMR", "-z", f"{args.base}...HEAD", "--"],
         check=True,

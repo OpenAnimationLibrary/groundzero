@@ -1126,7 +1126,8 @@ QString digestOf(Context& context, const Authority& authority) {
   context.authority        = authority;
   QJsonObject report       = authorityReport(context);
   context.authority        = launched;
-  const QString digest     = report.take("digest").toString();
+  const QString digest     = report.value("digest").toString();
+  report.remove("digest");
   require(digest == QString::fromLatin1(
                         QCryptographicHash::hash(QJsonDocument(report).toJson(
                                                      QJsonDocument::Compact),
