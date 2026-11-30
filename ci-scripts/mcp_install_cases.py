@@ -149,6 +149,10 @@ RENDERER_ENVIRONMENT = {
     "QT_OPENGL": "desktop",
     "QT_OPENGL_DLL": "opengl32.dll",
 }
+# What a read-only folder denies its user on Windows: new files and folders, changed data and
+# attributes, and removal. Not icacls' W: that simple right includes SYNCHRONIZE, without which
+# no file of the folder opens at all, not even to be read or run.
+WINDOWS_WRITE_RIGHTS = "(OI)(CI)(WD,AD,WEA,WA,DC,DE)"
 
 
 class CaseFailure(AssertionError):
@@ -440,7 +444,9 @@ def make_read_only(folder: Path) -> None:
         subprocess.run(["chmod", "-R", "a-w", str(folder)], check=True)
     else:
         user = os.environ["USERNAME"]
-        subprocess.run(["icacls", str(folder), "/deny", f"{user}:(OI)(CI)(W,D,DC)"], check=True)
+        subprocess.run(
+            ["icacls", str(folder), "/deny", f"{user}:{WINDOWS_WRITE_RIGHTS}"], check=True
+        )
 
 
 def make_writable(folder: Path) -> None:

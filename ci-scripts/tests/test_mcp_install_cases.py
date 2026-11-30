@@ -232,6 +232,25 @@ class RendererTests(unittest.TestCase):
                 self.assertEqual(cases.renderer_folder(str(root)), root.resolve())
 
 
+class ReadOnlyFolderTests(unittest.TestCase):
+    def test_windows_denies_writing_without_denying_the_right_every_open_needs(self) -> None:
+        """icacls' W includes SYNCHRONIZE: denied, no file of the folder opens or runs."""
+        with (
+            mock.patch.object(cases, "MAC", False),
+            mock.patch.dict(os.environ, {"USERNAME": "person"}),
+            mock.patch.object(cases.subprocess, "run") as run,
+        ):
+            cases.make_read_only(Path("folder"))
+        command = run.call_args.args[0]
+        self.assertEqual(command[:3], ["icacls", "folder", "/deny"])
+        user, _, rights = command[3].partition(":")
+        self.assertEqual(user, "person")
+        self.assertTrue(rights.startswith("(OI)(CI)("), rights)
+        denied = set(rights.removeprefix("(OI)(CI)(").removesuffix(")").split(","))
+        self.assertEqual(denied, {"WD", "AD", "WEA", "WA", "DC", "DE"})
+        self.assertFalse(denied & {"W", "M", "F", "S", "GW", "GA"})
+
+
 def finished(code: int, output: str) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], code, output, "")
 
