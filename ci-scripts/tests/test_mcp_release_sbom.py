@@ -724,6 +724,8 @@ class WindowsTests(unittest.TestCase):
             "Qt5Core.dll",
             "platforms/qwindows.dll",
             "imageformats/qjpeg.dll",
+            "qmltooling/qmldbg_tcp.dll",
+            "scenegraph/qsgd3d12backend.dll",
             "opencv_world4130.dll",
             "glew32.dll",
             "glut64.dll",
@@ -767,7 +769,13 @@ class WindowsTests(unittest.TestCase):
         by_name = {c["name"]: c for c in documents.sbom["components"]}
         self.assertEqual(
             sorted(o["location"] for o in by_name["Qt"]["evidence"]["occurrences"]),
-            ["Qt5Core.dll", "imageformats/qjpeg.dll", "platforms/qwindows.dll"],
+            [
+                "Qt5Core.dll",
+                "imageformats/qjpeg.dll",
+                "platforms/qwindows.dll",
+                "qmltooling/qmldbg_tcp.dll",
+                "scenegraph/qsgd3d12backend.dll",
+            ],
         )
         for name in ("OpenCV", "GLEW", "GLUT for Win32", "libmypaint", "zlib", "libpng", "Boost"):
             self.assertIn(name, by_name)
@@ -1058,6 +1066,11 @@ class TableTests(unittest.TestCase):
         kept = ("Contents/Frameworks/QtGui.framework/QtGui", "virtual/keyboard/x.dll", "a.dll")
         for relative in kept:
             self.assertIsNone(libraries.left_out_reason(relative), relative)
+
+    def test_the_direct3d_compiler_windeployqt_copies_is_left_out_in_any_case(self) -> None:
+        for relative in ("D3Dcompiler_47.dll", "d3dcompiler_47.dll"):
+            self.assertIn("part of Windows", libraries.left_out_reason(relative) or "", relative)
+        self.assertIsNone(libraries.left_out_reason("d3dcompiler.txt"))
 
     def test_the_fallback_text_is_a_text_the_repository_keeps(self) -> None:
         found = components.fallback_text("LGPL-2.1-or-later")
