@@ -76,16 +76,8 @@ def json_take_violations(root: Path) -> list[tuple[str, int, str]]:
     return found
 
 
-def main() -> int:
-    """Check the proposal diff against its base, and the scene host sources' calls."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", required=True, help="Trusted base commit or branch")
-    args = parser.parse_args()
-    root = Path(
-        subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"], check=True, stdout=subprocess.PIPE, text=True
-        ).stdout.strip()
-    )
+def source_rule_violations(root: Path) -> list[tuple[str, int, str]]:
+    """Annotate and return every source rule broken: scene host calls, live rules, take()."""
     violations = scene_host_violations(root)
     for filename, line, call in violations:
         print(
@@ -102,7 +94,20 @@ def main() -> int:
             f"::error file={filename},line={line},title=QJsonObject::take::"
             "Qt 5.15.2's take() changes every shared copy; read the value, then remove the key"
         )
-    violations += taken
+    return violations + taken
+
+
+def main() -> int:
+    """Check the proposal diff against its base, and the scene host sources' calls."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", required=True, help="Trusted base commit or branch")
+    args = parser.parse_args()
+    root = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], check=True, stdout=subprocess.PIPE, text=True
+        ).stdout.strip()
+    )
+    violations = source_rule_violations(root)
     diff = subprocess.run(
         ["git", "diff", "--name-only", "--diff-filter=AMR", "-z", f"{args.base}...HEAD", "--"],
         check=True,
