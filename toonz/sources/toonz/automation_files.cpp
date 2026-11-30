@@ -520,23 +520,78 @@ QString finalPath(HANDLE handle) {
       queryFinalPath(handle, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS));
 }
 
+// The kernel object name of a handle (\Device\HarddiskVolume3 for a volume);
+// empty when the system does not give it. Asking a name needs no access right
+// on the object.
+QString objectName(HANDLE handle) {
+  using Query = LONG(NTAPI*)(HANDLE, int, PVOID, ULONG, PULONG);
+  static const Query query = reinterpret_cast<Query>(reinterpret_cast<void*>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryObject")));
+  struct Name final {
+    USHORT length;
+    USHORT maximumLength;
+    PWSTR buffer;
+  };
+  constexpr int ObjectNameInformation = 1;
+  alignas(8) unsigned char bytes[2048] = {};
+  ULONG returned                       = 0;
+  if (!query ||
+      query(handle, ObjectNameInformation, bytes, ULONG(sizeof(bytes)),
+            &returned) != 0)
+    return QString();
+  const auto* name = reinterpret_cast<const Name*>(bytes);
+  if (!name->buffer) return QString();
+  return QString::fromWCharArray(name->buffer,
+                                 int(name->length / sizeof(wchar_t)));
+}
+
+// The NT device a drive ("D:") names now, such as \Device\HarddiskVolume3;
+// empty, with why added to `note`, when neither way below answers. The DOS
+// device table answers first: its first name is the device. A process in an
+// AppContainer is refused that table (QueryDosDeviceW fails with
+// ERROR_ACCESS_DENIED there), and also the root folder of every drive, but it
+// may open the volume itself with no access right at all: the name of that
+// handle is the device the drive letter led the open to, as it leads every
+// other open spelled with that letter.
+QString driveDevice(const QString& drive, QStringList& note) {
+  const std::wstring letter = drive.toStdWString();
+  std::wstring target(1024, L'\0');
+  if (QueryDosDeviceW(letter.c_str(), target.data(), DWORD(target.size())))
+    return QString::fromWCharArray(target.c_str());
+  note << QString("drive table: system error %1").arg(GetLastError());
+  const Handle volume(CreateFileW(
+      (L"\\\\.\\" + letter).c_str(), 0,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+      OPEN_EXISTING, 0, nullptr));
+  if (!volume.valid()) {
+    note << QString("volume: system error %1").arg(GetLastError());
+    return QString();
+  }
+  const QString device = objectName(volume.get());
+  if (device.isEmpty()) note << QString("volume: no object name");
+  return device;
+}
+
 // A VOLUME_NAME_NT answer (\Device\HarddiskVolume3\a\b) spelled with the
 // drive letter of the approved path, when that drive is the device the answer
-// starts with; empty otherwise, and then the location does not match.
-QString approvedDriveSpelling(const QString& nt, const QString& approved) {
+// starts with; empty otherwise, with why added to `note`, and then the
+// location does not match.
+QString approvedDriveSpelling(const QString& nt, const QString& approved,
+                              QStringList& note) {
   const QString native = QDir::toNativeSeparators(approved);
-  if (native.size() < 2 || native.at(1) != ':' || !native.at(0).isLetter())
+  if (native.size() < 2 || native.at(1) != ':' || !native.at(0).isLetter()) {
+    note << QString("device: the approved path names no drive");
     return QString();
-  const std::wstring drive = native.left(2).toStdWString();
-  std::wstring target(1024, L'\0');
-  if (!QueryDosDeviceW(drive.c_str(), target.data(), DWORD(target.size())))
-    return QString();
-  // The first name of the list is the device the drive letter names now.
-  const QString device = QString::fromWCharArray(target.c_str());
-  if (device.isEmpty() || !nt.startsWith(device, Qt::CaseInsensitive))
-    return QString();
+  }
+  const QString device = driveDevice(native.left(2), note);
+  if (device.isEmpty()) return QString();
   const QString rest = nt.mid(device.size());
-  if (!rest.isEmpty() && !rest.startsWith('\\')) return QString();
+  if (!nt.startsWith(device, Qt::CaseInsensitive) ||
+      (!rest.isEmpty() && !rest.startsWith('\\'))) {
+    note << QString("device: %1 is not on %2 (%3)")
+                .arg(nt.left(512), native.left(2), device.left(128));
+    return QString();
+  }
   return QDir::fromNativeSeparators(native.left(2) +
                                     (rest.isEmpty() ? QString("\\") : rest));
 }
@@ -555,27 +610,30 @@ void noteOpenedNames(const QString& why) {
 }
 
 // Where an approval finds the handle: its normalized final path or, when the
-// system refuses to normalize with ERROR_ACCESS_DENIED, the name the open
-// reached. Normalizing walks the folders above the entry and needs
-// SeChangeNotifyPrivilege (bypass traverse checking); a process without it,
-// or a contained helper the system does not let walk there, is refused
-// although the open succeeded. The opened name needs neither. It is the name
-// after every symbolic link, junction and mount point the open went through:
-// the system rewrites the name each time it follows a reparse point, so a
-// redirected component shows in it as it does in the normalized path. It only
-// keeps the letter case and short names of the approved spelling, which is
-// the spelling the open was given. The opened name is asked with its drive
-// letter, and when the system cannot give that (the volume mount manager is
-// out of the caller's reach) as a device path spelled with the drive of the
-// approved path. Empty when every query is refused; finalPathNote says why.
+// system refuses to normalize, the name the open reached. Normalizing walks
+// the folders above the entry and needs SeChangeNotifyPrivilege (bypass
+// traverse checking); a process without it, or a contained helper the system
+// does not let walk there, is refused although the open succeeded. The opened
+// name needs neither. It is the name after every symbolic link, junction and
+// mount point the open went through: the system rewrites the name each time
+// it follows a reparse point, so a redirected component shows in it as it
+// does in the normalized path (checked inside an AppContainer: a path through
+// a junction or a directory symbolic link reports the target's name in every
+// opened form). It only keeps the letter case and short names of the approved
+// spelling, which is the spelling the open was given. The opened name is asked
+// with its drive letter, and when the system cannot give that (a contained
+// helper may be refused the volume mount manager) as a device path spelled
+// with the drive of the approved path when that drive names the device
+// (driveDevice), which needs neither the mount manager nor the DOS device
+// table. Empty when every query is refused or the device is another;
+// finalPathNote says why, query by query.
 QString reachedPath(HANDLE handle, const QString& approved) {
   finalPathNote().clear();
   const QString normalized = finalPath(handle);
-  if (!normalized.isEmpty() || finalPathError() != ERROR_ACCESS_DENIED)
-    return normalized;
+  if (!normalized.isEmpty()) return normalized;
   QStringList note{
       QString("normalized: system error %1%2")
-          .arg(ERROR_ACCESS_DENIED)
+          .arg(finalPathError())
           .arg(processTraverseBypassEnabled()
                    ? QString()
                    : QString(" (SeChangeNotifyPrivilege disabled)"))};
@@ -586,13 +644,12 @@ QString reachedPath(HANDLE handle, const QString& approved) {
   note << QString("opened: system error %1").arg(finalPathError());
   const QString device =
       queryFinalPath(handle, FILE_NAME_OPENED | VOLUME_NAME_NT);
-  const QString spelled =
-      device.isEmpty() ? QString() : approvedDriveSpelling(device, approved);
-  if (!spelled.isEmpty()) return spelled;
-  note << (device.isEmpty()
-               ? QString("device: system error %1").arg(finalPathError())
-               : QString("device: %1 is not on the approved drive")
-                     .arg(device.left(512)));
+  if (device.isEmpty()) {
+    note << QString("device: system error %1").arg(finalPathError());
+  } else {
+    const QString spelled = approvedDriveSpelling(device, approved, note);
+    if (!spelled.isEmpty()) return spelled;
+  }
   finalPathNote() = note.join("; ");
   return QString();
 }

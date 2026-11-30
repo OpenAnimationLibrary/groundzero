@@ -848,7 +848,8 @@ private:
       if (reply.isObject()) m_reply = reply.object();
     }
     if (running) return;
-    const QString cause = m_helper->cause();
+    const QString cause      = m_helper->cause();
+    const QString stderrTail = helperStderrTail(*m_helper);
     m_helper.reset();
     if (cause == "timeout") return end(State::DeadlineExceeded);
     if (!cause.isEmpty()) {
@@ -856,14 +857,21 @@ private:
                                 ? "memory"
                                 : cause == SandboxFailedCause ? "sandbox_failed"
                                                               : "crashed";
+      QJsonObject details;
+      if (!stderrTail.isEmpty()) details.insert("stderr_tail", stderrTail);
       return fail("export_failed", "executor", named,
-                  "The export helper ended without finishing (" + cause + ").");
+                  "The export helper ended without finishing (" + cause + ").",
+                  details);
     }
-    if (m_reply.value("status") != "exported")
+    if (m_reply.value("status") != "exported") {
+      QJsonObject details =
+          helperRefusalDetails(m_reply.value("details").toObject());
+      if (!stderrTail.isEmpty()) details.insert("stderr_tail", stderrTail);
       return fail("export_failed", "executor", "rejected",
                   m_reply.value("message")
                       .toString("The export helper gave no answer."),
-                  helperRefusalDetails(m_reply.value("details").toObject()));
+                  details);
+    }
     m_state = State::Finalizing;
   }
 
@@ -1107,6 +1115,17 @@ private:
         kept.insert(QLatin1String(key), value.toString().left(256));
     }
     return kept;
+  }
+
+  // The end of what the helper wrote to standard error: why it refused or
+  // ended where its reply cannot say, such as the "automation-redirect:" line
+  // of a refused path with each final-path query the contained helper was
+  // refused. The supervisor keeps at most 4 KiB, decoded with control
+  // characters left out (HelperEnding::stderrTail); the last 2048 characters
+  // pass, as one string, never parsed. A path it names is the job's private
+  // folder or one the helper itself could open.
+  static QString helperStderrTail(const ParseHelperRun& helper) {
+    return helper.ending().stderrTail.trimmed().right(2048);
   }
 
   // `details` are those of the error the helper refused with (its code among
