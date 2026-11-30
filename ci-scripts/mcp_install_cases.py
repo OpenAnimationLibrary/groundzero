@@ -1,18 +1,23 @@
 """Install, update, downgrade, uninstall and disable cases for a GroundZero release archive.
 
 Usage:
-  mcp_install_cases.py --archive GroundZero-<version>-<platform>.zip --output DIR
+  mcp_install_cases.py --archive GroundZero-<version>-<platform>.<dmg|zip> --output DIR
       [--editor-seconds N] [--keep] [--windows-mesa DIR]
 
-The archive is the one mcp_release_package.py made. Every case unpacks it the way a person does,
-into a new folder, and runs the installed application with a temporary home folder, so the
+The archive is the one mcp_release_package.py made: the disk image on macOS, the zip on Windows
+(mcp_release_archive.py). Every case installs it the way a person does, into a new folder (macOS:
+the image attached read-only, GroundZero.app copied out of it with ditto, the image detached;
+Windows: the zip unpacked), and runs the installed application with a temporary home folder, so the
 per-user folder (macOS ~/Library/Application Support/GroundZero, Windows
 %LOCALAPPDATA%\\GroundZero) is the only place user state can land. A case that uses the editor
 needs a desktop session: it starts the real editor and ends it after --editor-seconds.
 
 Cases (each is named in report.json with what it proved):
   archive_verifies             the checksum file matches; the archive holds one application
-                               folder with the template, adapter, Node and a release.json that
+                               folder (macOS: the disk image's volume holds GroundZero.app and a
+                               link to /Applications, nothing else a person sees, and the
+                               bundle's own signature verifies on the copy) with the
+                               template, adapter, Node and a release.json that
                                agrees with the application's build identity; NOTICES and a
                                CycloneDX 1.5 sbom.json of the application's version account
                                for every Mach-O image and DLL of the folder and name a licence
@@ -68,9 +73,10 @@ renderer (opengl32.dll and libgallium_wgl.dll). The cases copy it beside the pro
 copy of the application they unpack to run; the archive never holds it, and archive_verifies
 and the next-version archive of update_then_downgrade read the archive as it unpacks.
 
-An archive that was downloaded on macOS carries the quarantine mark; these cases unpack with
-ditto, which leaves none, and installing for a person is covered by the instructions in the
-help of mcp_release_package.py.
+A disk image that was downloaded on macOS carries the quarantine mark, and so does the
+application a person drags out of it; the image these cases attach was made on the runner and
+carries none, and installing for a person is covered by the instructions in the help of
+mcp_release_package.py.
 """
 
 from __future__ import annotations
@@ -87,21 +93,23 @@ import sys
 import tempfile
 import time
 import traceback
-import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from mcp_release_archive import ArchiveError, install_archive, local_kind, make_archive_file
 from mcp_release_libraries import left_out_paths
-from mcp_release_package import sha256_file, template_identifier
+from mcp_release_package import seal_macos_bundle, sha256_file, template_identifier
 from mcp_release_sbom import unaccounted_files
 
 if sys.platform == "win32":
     import winreg
 
 MAC = sys.platform == "darwin"
-APPLICATION = "GroundZero.app" if MAC else "GroundZero"
+# The archive this machine installs: the disk image on macOS, the zip elsewhere.
+ARCHIVE = local_kind()
+APPLICATION = ARCHIVE.application
 UNICODE_FOLDER = "\u00dcn\u00efc\u00f8d\u00e9 \u52d5\u753b"
 SPACE_FOLDER = "Folder With Spaces"
 STATE_FILE = ".stuff-template.json"
@@ -470,49 +478,48 @@ def remove(folder: Path) -> None:
 
 
 def extract(archive: Path, destination: Path) -> Path:
-    """Unpack an archive into a new folder, the way a person does, and return the application.
+    """Install an archive into a new folder, the way a person does, and return the application.
+
+    macOS attaches the disk image read-only, copies GroundZero.app out of it with ditto and
+    detaches it; Windows unpacks the zip (mcp_release_archive.install_archive).
 
     Args:
         archive: The release archive.
-        destination: The folder to unpack into; made if it is missing.
+        destination: The folder to install into; made if it is missing.
     """
-    destination.mkdir(parents=True, exist_ok=True)
-    if MAC:
-        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(destination)], check=True)
-    else:
-        with zipfile.ZipFile(archive) as bundle:
-            bundle.extractall(destination)
-    app = destination / APPLICATION
-    require(app.is_dir(), f"{archive.name} did not unpack to {APPLICATION}")
+    try:
+        app = install_archive(ARCHIVE, archive, destination)
+    except ArchiveError as error:
+        raise CaseFailure(f"{archive.name} did not install: {error}") from error
+    require(app.is_dir(), f"{archive.name} did not install {APPLICATION}")
     return app
 
 
 def unpack(archive: Path, destination: Path) -> Path:
-    """Unpack an archive to run it: as `extract` does, then with the renderer the run was given.
+    """Install an archive to run it: as `extract` does, then with the renderer the run was given.
 
     Args:
         archive: The release archive.
-        destination: The folder to unpack into; made if it is missing.
+        destination: The folder to install into; made if it is missing.
     """
     app = extract(archive, destination)
     stage_renderer(app)
     return app
 
 
-def zip_application(app: Path, archive: Path) -> None:
-    """Zip an application folder the way mcp_release_package.py does.
+def pack_application(app: Path, archive: Path) -> None:
+    """Make the archive of an application folder the way mcp_release_package.py does.
+
+    On macOS the bundle is sealed again first, as the package seals it once nothing else will
+    be added, and the disk image is made from it; elsewhere it is zipped.
 
     Args:
         app: The application folder.
-        archive: The zip to write.
+        archive: The archive to write, with the extension of this machine's archive.
     """
     if MAC:
-        command = ["/usr/bin/ditto", "-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl"]
-        subprocess.run([*command, "--keepParent", str(app), str(archive)], check=True)
-        return
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
-        for path in sorted(app.rglob("*")):
-            bundle.write(path, path.relative_to(app.parent).as_posix())
+        seal_macos_bundle(app)
+    make_archive_file(ARCHIVE, app, archive)
 
 
 def install(archive: Path, parent: Path) -> Path:
@@ -548,7 +555,7 @@ def stamp_next_release(archive: Path, scratch: Path) -> Path:
         template_identifier(template) + "\n", encoding="ascii"
     )
     result = scratch / f"next-{archive.name}"
-    zip_application(app, result)
+    pack_application(app, result)
     return result
 
 

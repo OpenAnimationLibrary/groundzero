@@ -50,7 +50,7 @@ def run(**changes: Any) -> dict[str, Any]:
         "build": {
             "digest": DIGEST,
             "version": "1.8",
-            "archive": "GroundZero-1.8-macOS-arm64.zip",
+            "archive": "GroundZero-1.8-macOS-arm64.dmg",
             "archive_sha256": "1" * 64,
             "executable_sha256": "2" * 64,
             "source_commit": "3" * 40,

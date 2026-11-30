@@ -2,11 +2,12 @@
 windows (ARC-16).
 
 Usage:
-  mcp_installed_faults.py --archive GroundZero-<version>-<platform>.zip --output DIR
+  mcp_installed_faults.py --archive GroundZero-<version>-<platform>.<dmg|zip> --output DIR
       [--case NAME ...] [--keep] [--windows-mesa DIR]
   mcp_installed_faults.py --list
 
-The archive is the one mcp_release_package.py made. It is unpacked once, and every case runs
+The archive is the one mcp_release_package.py made (the disk image on macOS, the zip on
+Windows). It is installed once, as mcp_install_cases.py installs it, and every case runs
 the installed Node.js and the installed adapter exactly as a client's configuration does, as a
 person with a home folder of their own: a heavy scene is built and saved or rendered through
 MCP, a fault is injected into the running worker, and the case then requires what recovery

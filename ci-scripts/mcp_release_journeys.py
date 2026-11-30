@@ -1,15 +1,16 @@
 """Run the release journeys and the deciding cases against an installed release archive.
 
 Usage:
-  mcp_release_journeys.py --archive GroundZero-<version>-<platform>.zip --media-tools DIR
+  mcp_release_journeys.py --archive GroundZero-<version>-<platform>.<dmg|zip> --media-tools DIR
       --output DIR [--adapter-source TOOLS_MCP] [--fixtures DIR] [--fake-rhubarb PATH]
       [--shards N] [--only cases,journeys,faults] [--journey SCRIPT ...] [--keep]
   mcp_release_journeys.py --list
 
-The archive is the one mcp_release_package.py made. It is unpacked the way a person does, into a
-new folder, and everything runs as a person with a home folder of their own, on the installed
-application, the installed Node.js and the installed adapter (mcp_install_cases.py unpacks and
-sets the environment). Three phases write into the output folder:
+The archive is the one mcp_release_package.py made (the disk image on macOS, the zip on Windows).
+It is installed the way a person does, into a new folder, and everything runs as a person with a
+home folder of their own, on the installed application, the installed Node.js and the installed
+adapter (mcp_install_cases.py installs and sets the environment). Three phases write into the
+output folder:
 
   cases     the acceptance cases that decide the release matrix (`mcp_release_matrix.py --cases`):
             the first case of each tool that needs no test option, and the journeys' case

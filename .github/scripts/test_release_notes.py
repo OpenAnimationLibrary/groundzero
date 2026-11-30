@@ -284,7 +284,7 @@ p.write_text(json.dumps(state))
             tool.chmod(0o755)
         return state_file
 
-    ARCHIVE = "out/GroundZero-1.0.0-macOS-arm64.zip"
+    ARCHIVE = "out/GroundZero-1.0.0-macOS-arm64.dmg"
 
     @staticmethod
     def publish(directory, script, state, platforms):

@@ -204,14 +204,14 @@ jobs:
       - name: Run the install cases on the archive
         run: |
           set -euo pipefail
-          archive="$(ls "$RUNNER_TEMP"/release/GroundZero-*-macOS-arm64.zip)"
+          archive="$(ls "$RUNNER_TEMP"/release/GroundZero-*-macOS-arm64.dmg)"
           "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_install_cases.py \
             --archive "$archive" --output "$RUNNER_TEMP/install-cases"
 
       - name: Run the installed fault cases on the archive
         run: |
           set -euo pipefail
-          archive="$(ls "$RUNNER_TEMP"/release/GroundZero-*-macOS-arm64.zip)"
+          archive="$(ls "$RUNNER_TEMP"/release/GroundZero-*-macOS-arm64.dmg)"
           "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_installed_faults.py \
             --archive "$archive" --output "$RUNNER_TEMP/installed-faults"
 
@@ -238,8 +238,8 @@ jobs:
         with:
           name: groundzero-release-macos-arm64-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/release/GroundZero-*-macOS-arm64.zip
-            ${{ runner.temp }}/release/GroundZero-*-macOS-arm64.zip.sha256
+            ${{ runner.temp }}/release/GroundZero-*-macOS-arm64.dmg
+            ${{ runner.temp }}/release/GroundZero-*-macOS-arm64.dmg.sha256
           if-no-files-found: error
           compression-level: 0
           overwrite: true
@@ -568,12 +568,13 @@ jobs:
         run: |
           set -euo pipefail
           cd out
-          suffixes=(macOS-arm64)
-          if [ "$PLATFORMS" != macos ]; then suffixes+=(Windows-x64); fi
-          for suffix in "${suffixes[@]}"; do
-            archives=(GroundZero-*-"$suffix".zip)
+          # macOS ships a disk image, Windows a zip (ci-scripts/mcp_release_archive.py).
+          kinds=(macOS-arm64.dmg)
+          if [ "$PLATFORMS" != macos ]; then kinds+=(Windows-x64.zip); fi
+          for kind in "${kinds[@]}"; do
+            archives=(GroundZero-*-"$kind")
             if [ "${#archives[@]}" -ne 1 ] || [ ! -s "${archives[0]}" ]; then
-              echo "::error title=Release archives::Expected one GroundZero-*-${suffix}.zip, found: ${archives[*]}"
+              echo "::error title=Release archives::Expected one GroundZero-*-${kind}, found: ${archives[*]}"
               exit 1
             fi
             sha256sum -c "${archives[0]}.sha256"
@@ -618,9 +619,9 @@ jobs:
               echo "GroundZero ${RELEASE_TAG}, built from commit ${BUILD_SHA}."
               echo
               if [ "$PLATFORMS" = macos ]; then
-                echo "Unsigned archive for macOS (Apple silicon, arm64), with its .sha256 file. The Windows x64 archive is not part of this release yet."
+                echo "Unsigned disk image for macOS (Apple silicon, arm64), with its .sha256 file. The Windows x64 archive is not part of this release yet."
               else
-                echo "Unsigned archives for macOS (Apple silicon, arm64) and Windows x64, each with its .sha256 file."
+                echo "Unsigned disk image for macOS (Apple silicon, arm64) and zip archive for Windows x64, each with its .sha256 file."
               fi
               echo
               echo "Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

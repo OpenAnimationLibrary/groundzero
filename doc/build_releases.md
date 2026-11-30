@@ -8,11 +8,15 @@ release by itself: there is no daily or nightly prerelease.
 The workflow builds the application without any test target, on macOS for Apple silicon
 (arm64) and on Windows for x64, and packages each with `ci-scripts/mcp_release_package.py` into
 
-- `GroundZero-<version>-macOS-arm64.zip` and
+- `GroundZero-<version>-macOS-arm64.dmg`, a compressed read-only disk image that holds
+  `GroundZero.app` and a link to `/Applications` to drag it onto, and
 - `GroundZero-<version>-Windows-x64.zip`,
 
-each with a `.sha256` file beside it. It then runs `ci-scripts/mcp_install_cases.py` and
-`ci-scripts/mcp_installed_faults.py` on each archive, uploads the reports as workflow
+each with a `.sha256` file beside it (`ci-scripts/mcp_release_archive.py` names, makes and
+installs both). It then runs `ci-scripts/mcp_install_cases.py` and
+`ci-scripts/mcp_installed_faults.py` on each archive, which install it the way a person does
+(the disk image attached read-only, the application copied out with `ditto`, the image
+detached; the zip unpacked), uploads the reports as workflow
 artifacts (`groundzero-install-cases-...` and `groundzero-installed-faults-...`), and
 attaches the two archives and their `.sha256` files to the release. A failed build or a
 failed case attaches nothing.

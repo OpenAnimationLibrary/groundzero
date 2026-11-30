@@ -17,6 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_install_cases as cases
+import mcp_release_archive as release_archive
 from mcp_release_package import template_identifier
 
 
@@ -143,6 +144,41 @@ class NextReleaseTests(unittest.TestCase):
             self.assertNotEqual(
                 cases.installed_template_id(app), cases.installed_template_id(original)
             )
+
+    def test_the_macos_next_release_is_sealed_again_and_shipped_as_a_disk_image(self) -> None:
+        """The changed template breaks the bundle's seal; the next release is sealed as N is."""
+        calls: list[tuple[str, object]] = []
+        with (
+            mock.patch.object(cases, "MAC", True),
+            mock.patch.object(cases, "ARCHIVE", release_archive.MACOS),
+            mock.patch.object(cases, "seal_macos_bundle", lambda app: calls.append(("seal", app))),
+            mock.patch.object(
+                cases,
+                "make_archive_file",
+                lambda kind, app, result: calls.append(("make", (kind, app, result))),
+            ),
+        ):
+            cases.pack_application(Path("next/GroundZero.app"), Path("next-a.dmg"))
+        self.assertEqual(
+            calls,
+            [
+                ("seal", Path("next/GroundZero.app")),
+                ("make", (release_archive.MACOS, Path("next/GroundZero.app"), Path("next-a.dmg"))),
+            ],
+        )
+
+    def test_an_archive_that_does_not_install_fails_the_case_with_the_reason(self) -> None:
+        """A disk image where a zip is expected, or a folder already there, is a case failure."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            wrong = write(root / "GroundZero-1.8-macOS-arm64.dmg")
+            with mock.patch.object(cases, "ARCHIVE", release_archive.WINDOWS):
+                with self.assertRaisesRegex(cases.CaseFailure, "did not install.*is a .zip"):
+                    cases.extract(wrong, root / "installed")
+                archive = fake_archive(root)
+                cases.extract(archive, root / "twice")
+                with self.assertRaisesRegex(cases.CaseFailure, "exists"):
+                    cases.extract(archive, root / "twice")
 
 
 class RendererTests(unittest.TestCase):
