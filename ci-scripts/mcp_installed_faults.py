@@ -881,7 +881,7 @@ FAULTS: tuple[Fault, ...] = (
         "disk_full",
         "package staging on a full disk",
         "no space left while the package is written",
-        "workspace on a 40 MB disk image or virtual disk, filled to 128 KB free",
+        "workspace on a 40 MB disk image or virtual disk, filled to under 1.2 MB of room",
         f"typed refusal, nothing published or staged; {RECOVERY}",
         case_disk_full,
     ),

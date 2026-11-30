@@ -132,11 +132,16 @@ def small_volume(work: Path, name: str, megabytes: int = 40) -> Volume:
 
 
 def fill(directory: Path, leave: int) -> Path:
-    """Fill a volume with one file until it has `leave` bytes free; return the file.
+    """Fill a volume with one file, then give `leave` bytes of it back; return the file.
+
+    The file grows a megabyte at a time until a write is refused, so what can still be written
+    afterwards is `leave` bytes plus the rest of that last megabyte: about 0.9 MB of a 40 MB
+    APFS image for a `leave` of 128 KB, while the volume reports some 2 MB free that it keeps
+    for itself.
 
     Args:
         directory: A folder on the volume.
-        leave: The bytes to leave free.
+        leave: The bytes to give back.
     """
     filler = directory / "filler.bin"
     with filler.open("wb", buffering=0) as handle:
