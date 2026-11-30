@@ -15,8 +15,11 @@ void diagnoseOffscreenContext(const char *phase, QOpenGLContext *context,
                               QOpenGLFramebufferObject *framebuffer = nullptr) {
   if (!qEnvironmentVariableIsSet("GROUNDZERO_OFFSCREEN_GL_DIAGNOSTICS")) return;
   const bool current = context && QOpenGLContext::currentContext() == context;
-  const auto nativeVersion = glGetString(GL_VERSION);
-  const auto nativeRenderer = glGetString(GL_RENDERER);
+  // The native entry point needs a current context: without one Apple's GL
+  // crashes where Mesa answers null.
+  const bool anyCurrent = QOpenGLContext::currentContext() != nullptr;
+  const auto nativeVersion = anyCurrent ? glGetString(GL_VERSION) : nullptr;
+  const auto nativeRenderer = anyCurrent ? glGetString(GL_RENDERER) : nullptr;
   const auto qtVersion =
       current ? context->functions()->glGetString(GL_VERSION) : nullptr;
   const auto qtRenderer =
