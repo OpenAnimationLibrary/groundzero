@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -571,7 +572,9 @@ def tree_hashing_sees_every_kind_of_change(case: NativeAcceptance) -> None:
             "changed workspace/folder/file.bin: content",
         ),
         "size": (lambda: target.write_bytes(b"longer"), "changed workspace/folder/file.bin: size"),
-        "mode": (lambda: target.chmod(0o600), "changed workspace/folder/file.bin: mode"),
+        # Read-only: the one permission Windows keeps for a file (its read-only
+        # attribute), and a change of mode on every platform.
+        "mode": (lambda: target.chmod(stat.S_IREAD), "changed workspace/folder/file.bin: mode"),
         "mtime": (lambda: os.utime(target, (1, 1)), "changed workspace/folder/file.bin: mtime_ns"),
         "new": (lambda: _write(root / "added"), "new workspace/added"),
         "removed": (target.unlink, "removed workspace/folder/file.bin"),
@@ -581,6 +584,8 @@ def tree_hashing_sees_every_kind_of_change(case: NativeAcceptance) -> None:
         case.assertEqual(compare(before, snapshot({"workspace": root})), [], name)
         change()
         case.assertIn(expected, compare(before, snapshot({"workspace": root})), name)
+        if target.exists():
+            target.chmod(stat.S_IREAD | stat.S_IWRITE)  # Windows deletes no read-only file
         shutil.rmtree(root)
         target = _write(root / "folder" / "file.bin")
 

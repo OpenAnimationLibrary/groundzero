@@ -16,7 +16,7 @@ import mcp_processes as processes
 
 PS = """\
     1     0   9000 Thu Nov 26 09:00:01 2026 /sbin/launchd
-  410     1  20480 Sun Nov 29 05:13:53 2026 /apps/OpenToonz --automation-worker --workspace /w/a b
+  410     1  20480 Sat Oct 31 05:13:53 2026 /apps/OpenToonz --automation-worker --workspace /w/a b
   411   410   1024 Sun Nov  1 05:13:54 2026 /apps/OpenToonz --scene-host document_1
   412   411      0 Sun Nov 29 05:13:55 2026
  garbage row
@@ -59,7 +59,7 @@ class PsTable(unittest.TestCase):
             (worker.parent, worker.resident_bytes, worker.command),
             (1, 20480 * 1024, "/apps/OpenToonz --automation-worker --workspace /w/a b"),
         )
-        wanted = time.mktime(time.strptime("Sun Nov 29 05:13:53 2026", processes.STARTED))
+        wanted = time.mktime(time.strptime("Sat Oct 31 05:13:53 2026", processes.STARTED))
         self.assertEqual(worker.started, wanted)
 
     def test_a_single_digit_day_is_read(self) -> None:
@@ -106,6 +106,13 @@ class WindowsTable(unittest.TestCase):
         rows = processes.parse_windows(json.dumps(WINDOWS))
         self.assertEqual(processes.tree(rows, 900), [900, 901])
         self.assertEqual(processes.tree(rows, 5000), [5000])
+
+    def test_a_reused_parent_identifier_does_not_adopt_an_older_process(self) -> None:
+        # 902's parent ended; the worker 900 later took its identifier.
+        orphan = {**WINDOWS[2], "ProcessId": 902, "StartedMs": 1795929000000}
+        unknown = {**WINDOWS[2], "ProcessId": 903, "StartedMs": None}
+        rows = processes.parse_windows(json.dumps([*WINDOWS, orphan, unknown]))
+        self.assertEqual(processes.tree(rows, 900), [900, 901, 903])
 
 
 class CommandLines(unittest.TestCase):
