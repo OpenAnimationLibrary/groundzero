@@ -8,7 +8,9 @@ the matrix itself.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import stat
 import subprocess
@@ -799,6 +801,92 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(faults.exit_code("passed"), 0)
         self.assertEqual(faults.exit_code("incomplete"), 3)
         self.assertEqual(faults.exit_code("failed"), 1)
+
+
+class ReportTests(unittest.TestCase):
+    """report.json holds every case's row whatever a case or the run itself did."""
+
+    def fault(self, name: str, run: Any) -> faults.Fault:
+        return faults.Fault(name, "window", "fault", "injection", "checked", run)
+
+    def run_matrix(self, root: Path, rows: list[faults.Fault], **patched: Any) -> Any:
+        archive = root / "archive.zip"
+        archive.write_bytes(b"")
+        patches = {"unpack": lambda archive, destination: destination, **patched}
+        quiet = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(faults, "FAULTS", tuple(rows)))
+            stack.enter_context(mock.patch.object(faults, "snapshot", lambda root: {}))
+            stack.enter_context(mock.patch.object(installed, "make_writable", lambda folder: None))
+            for name, replacement in patches.items():
+                stack.enter_context(mock.patch.object(faults, name, replacement))
+            stack.enter_context(contextlib.redirect_stdout(quiet))
+            stack.enter_context(contextlib.redirect_stderr(quiet))
+            code = faults.main(["--archive", str(archive), "--output", str(root / "out")])
+        return code, json.loads((root / "out" / "report.json").read_text(encoding="utf-8"))
+
+    def test_a_failed_case_keeps_its_row_and_the_rows_of_the_cases_around_it(self) -> None:
+        def refuse(context: rig.Context) -> dict[str, Any]:
+            raise installed.CaseFailure("recovery did not register")
+
+        def crash(context: rig.Context) -> dict[str, Any]:
+            raise RuntimeError("not a kind of error the case expected")
+
+        def skip(context: rig.Context) -> dict[str, Any]:
+            raise faults.Unsupported("no small disk here")
+
+        rows = [
+            self.fault("first", lambda context: {"proved": 1}),
+            self.fault("refused", refuse),
+            self.fault("crashed", crash),
+            self.fault("skipped", skip),
+            self.fault("last", lambda context: {"proved": 2}),
+        ]
+        with tempfile.TemporaryDirectory() as name:
+            code, report = self.run_matrix(Path(name), rows)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "failed")
+        statuses = {name: row["status"] for name, row in report["cases"].items()}
+        wanted = ["passed", "failed", "failed", "skipped", "passed"]
+        self.assertEqual(list(statuses.values()), wanted)
+        self.assertEqual(report["cases"]["last"]["evidence"], {"proved": 2})
+        self.assertIn("recovery did not register", report["cases"]["refused"]["error"])
+        self.assertIn("RuntimeError", report["cases"]["crashed"]["error"])
+        self.assertEqual(report["cases"]["skipped"]["reason"], "no small disk here")
+
+    def test_the_report_on_disk_has_every_case_that_has_ended(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            written = Path(name) / "out" / "report.json"
+
+            def read(context: rig.Context) -> dict[str, Any]:
+                report = json.loads(written.read_text(encoding="utf-8"))
+                return {"status": report["status"], "ended": sorted(report["cases"])}
+
+            rows = [self.fault("first", lambda context: {}), self.fault("second", read)]
+            code, report = self.run_matrix(Path(name), rows)
+        self.assertEqual(code, 0)
+        self.assertEqual(report["status"], "passed")
+        seen = report["cases"]["second"]["evidence"]
+        self.assertEqual(seen, {"status": "failed", "ended": ["first"]})
+
+    def test_a_run_that_fails_outside_a_case_still_writes_its_report(self) -> None:
+        def unpack(archive: Path, destination: Path) -> Path:
+            raise OSError("the archive cannot be unpacked")
+
+        with tempfile.TemporaryDirectory() as name:
+            rows = [self.fault("first", lambda context: {})]
+            code, report = self.run_matrix(Path(name), rows, unpack=unpack)
+        self.assertEqual(code, 1)
+        self.assertEqual((report["status"], report["cases"]), ("failed", {}))
+        self.assertIn("the archive cannot be unpacked", report["error"])
+
+    def test_an_application_that_changed_fails_a_run_whose_cases_passed(self) -> None:
+        trees = iter([{"a": "file:1"}, {"a": "file:2"}])
+        with tempfile.TemporaryDirectory() as name:
+            rows = [self.fault("first", lambda context: {})]
+            code, report = self.run_matrix(Path(name), rows, snapshot=lambda root: next(trees))
+        self.assertEqual((code, report["status"]), (1, "failed"))
+        self.assertIs(report["application_unchanged"], False)
 
 
 if __name__ == "__main__":

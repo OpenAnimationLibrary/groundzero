@@ -41,15 +41,14 @@ A window that timing can miss is struck up to five times; every strike gets the 
 checks, and the case passes when one hit the window it is named for.
 
 Each case is one row of FAULTS: the window, the fault, how it is injected and what is checked.
-`--list` prints them. Cases write their evidence into report.json.
+`--list` prints them. Cases write their evidence into report.json, which is rewritten after
+every case, so a run that is stopped or fails outside a case still leaves the rows it has.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,10 +68,12 @@ from mcp_install_cases import (
     environment,
     make_read_only,
     make_writable,
+    remove_work,
     renderer_folder,
     require,
     snapshot,
     unpack,
+    write_report,
 )
 from mcp_installed_disk import Unsupported, Volume, fill, small_volume, wait_for_space
 from mcp_installed_rig import Attempt, Context, Rig, Scene, reach_window
@@ -956,33 +957,31 @@ def run_fault(fault: Fault, context: Context) -> dict[str, Any]:
         row["status"] = "passed"
     except Unsupported as reason:
         row.update(status="skipped", reason=str(reason))
-    except (
-        AssertionError,
-        OSError,
-        subprocess.SubprocessError,
-        ValueError,
-        LookupError,
-        TypeError,
-    ) as error:
+    except Exception as error:
+        # Whatever a case raises is that case's failure; the cases after it still run.
         row.update(status="failed", error=f"{error!r}\n{traceback.format_exc()[-5500:]}")
     row["seconds"] = round(time.monotonic() - started, 1)
     return row
 
 
-def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
-    """Run the cases, each to its end whatever the others did, and return the report.
+def run_cases(
+    context: Context, only: list[str] | None, report: dict[str, Any], output: Path
+) -> None:
+    """Run the cases, each to its end whatever the others did, and fill the report.
 
     Args:
         context: The archive, the working folder and the installed application.
         only: The case names to run, or None for all.
+        report: The report, whose status stays "failed" until every case has run.
+        output: The folder the report is written into after every case.
     """
     before = snapshot(context.app)
-    report: dict[str, Any] = {"archive": context.archive.name, "cases": {}}
     for fault in FAULTS:
         if only and fault.name not in only:
             continue
         row = run_fault(fault, context)
         report["cases"][fault.name] = row
+        write_report(output, report)
         print(f"{fault.name}: {row['status']} ({row['seconds']} s)", flush=True)
         if row["status"] == "failed":
             print(row["error"], file=sys.stderr, flush=True)
@@ -990,11 +989,8 @@ def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
     changes = difference(before, snapshot(context.app))
     report["application_unchanged"] = not any(changes.values())
     statuses = {row["status"] for row in report["cases"].values()}
-    if "failed" in statuses or not report["application_unchanged"]:
-        report["status"] = "failed"
-    else:
+    if "failed" not in statuses and report["application_unchanged"]:
         report["status"] = "incomplete" if "skipped" in statuses else "passed"
-    return report
 
 
 def print_matrix() -> None:
@@ -1050,15 +1046,19 @@ def main(argv: list[str] | None = None) -> int:
     RENDERER.folder = arguments.windows_mesa
     arguments.output.mkdir(parents=True, exist_ok=False)
     work = Path(tempfile.mkdtemp(prefix="gz-faults-")).resolve()
+    report: dict[str, Any] = {"archive": arguments.archive.name, "status": "failed", "cases": {}}
     try:
         archive = arguments.archive.resolve(strict=True)
         context = Context(archive, work, unpack(archive, work / "installed"))
-        report = run_cases(context, arguments.only)
+        run_cases(context, arguments.only, report, arguments.output)
+    except Exception:
+        # What stops the run outside a case is reported like a case's failure, not lost.
+        report["error"] = traceback.format_exc()[-6000:]
+        print(report["error"], file=sys.stderr, flush=True)
+        annotate("run", report["error"])
     finally:
-        make_writable(work)
-        if not arguments.keep:
-            shutil.rmtree(work, ignore_errors=True)
-    (arguments.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", "utf-8")
+        write_report(arguments.output, report)
+        remove_work(work, arguments.keep)
     return exit_code(report["status"])
 
 

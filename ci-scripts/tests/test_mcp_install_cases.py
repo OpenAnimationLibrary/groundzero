@@ -569,5 +569,78 @@ class BillOfMaterialsTests(unittest.TestCase):
         self.assertEqual(quiet.getvalue(), "")
 
 
+class ReportTests(unittest.TestCase):
+    """report.json holds every case's row whatever a case or the run itself did."""
+
+    def run_cases(self, root: Path, rows: tuple, archive: str = "archive.zip") -> tuple:
+        (root / "archive.zip").write_bytes(b"")
+        quiet = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(cases, "CASES", rows))
+            stack.enter_context(mock.patch.object(cases, "make_writable", lambda folder: None))
+            stack.enter_context(redirect_stdout(quiet))
+            stack.enter_context(contextlib.redirect_stderr(quiet))
+            code = cases.main(["--archive", str(root / archive), "--output", str(root / "out")])
+        return code, json.loads((root / "out" / "report.json").read_text(encoding="utf-8"))
+
+    def test_a_failed_case_keeps_its_row_and_the_rows_of_the_cases_around_it(self) -> None:
+        def refuse(context: cases.Context) -> dict:
+            raise cases.CaseFailure("doctor exited 1")
+
+        def crash(context: cases.Context) -> dict:
+            raise RuntimeError("not a kind of error the case expected")
+
+        rows = (
+            ("first", lambda context: {"proved": 1}),
+            ("refused", refuse),
+            ("crashed", crash),
+            ("last", lambda context: {"proved": 2}),
+        )
+        with tempfile.TemporaryDirectory() as name:
+            code, report = self.run_cases(Path(name), rows)
+        self.assertEqual((code, report["status"]), (1, "failed"))
+        statuses = [row["status"] for row in report["cases"].values()]
+        self.assertEqual(statuses, ["passed", "failed", "failed", "passed"])
+        self.assertIn("doctor exited 1", report["cases"]["refused"]["error"])
+        self.assertIn("RuntimeError", report["cases"]["crashed"]["error"])
+        self.assertEqual(report["cases"]["last"]["evidence"], {"proved": 2})
+
+    def test_the_report_on_disk_has_every_case_that_has_ended(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            written = Path(name) / "out" / "report.json"
+
+            def read(context: cases.Context) -> dict:
+                report = json.loads(written.read_text(encoding="utf-8"))
+                return {"status": report["status"], "ended": sorted(report["cases"])}
+
+            code, report = self.run_cases(
+                Path(name), (("first", lambda context: {}), ("second", read))
+            )
+        self.assertEqual((code, report["status"]), (0, "passed"))
+        seen = report["cases"]["second"]["evidence"]
+        self.assertEqual(seen, {"status": "failed", "ended": ["first"]})
+
+    def test_a_run_that_fails_outside_a_case_still_writes_its_report(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            rows = (("first", lambda context: {}),)
+            code, report = self.run_cases(Path(name), rows, archive="missing.zip")
+        self.assertEqual((code, report["status"], report["cases"]), (1, "failed", {}))
+        self.assertIn("missing.zip", report["error"])
+
+    def test_a_working_folder_that_cannot_be_made_writable_does_not_stop_the_run(self) -> None:
+        def refuse(folder: Path) -> None:
+            raise subprocess.CalledProcessError(1, ["chmod"])
+
+        with tempfile.TemporaryDirectory() as name:
+            work = Path(name) / "work"
+            work.mkdir()
+            quiet = io.StringIO()
+            with mock.patch.object(cases, "make_writable", refuse), redirect_stdout(quiet):
+                with contextlib.redirect_stderr(quiet):
+                    cases.remove_work(work, keep=False)
+            self.assertFalse(work.exists())
+            self.assertIn("cannot make", quiet.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1533,14 +1533,22 @@ def annotate(case: str, error: str) -> None:
     print(f"::error title=Install case {case}::{text}", flush=True)
 
 
-def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
-    """Run the cases, each to its end whatever the others did, and return the report.
+def write_report(output: Path, report: dict[str, Any]) -> None:
+    """Write the report as it stands into the output folder."""
+    (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", "utf-8")
+
+
+def run_cases(
+    context: Context, only: list[str] | None, report: dict[str, Any], output: Path
+) -> None:
+    """Run the cases, each to its end whatever the others did, and fill the report.
 
     Args:
         context: The archive, the working folder and the editor time.
         only: The case names to run, or None for all.
+        report: The report, whose status stays "failed" until every case has passed.
+        output: The folder the report is written into after every case.
     """
-    report: dict[str, Any] = {"archive": context.archive.name, "cases": {}}
     for name, case in CASES:
         if only and name not in only:
             continue
@@ -1548,18 +1556,18 @@ def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
         try:
             evidence = case(context)
             outcome: dict[str, Any] = {"status": "passed", "evidence": evidence}
-        except (AssertionError, OSError, subprocess.SubprocessError, ValueError, KeyError):
+        except Exception:
+            # Whatever a case raises is that case's failure; the cases after it still run.
             outcome = {"status": "failed", "error": traceback.format_exc()[-6000:]}
         outcome["seconds"] = round(time.monotonic() - started, 1)
         report["cases"][name] = outcome
+        write_report(output, report)
         print(f"{name}: {outcome['status']} ({outcome['seconds']} s)", flush=True)
         if outcome["status"] == "failed":
             print(outcome["error"], file=sys.stderr, flush=True)
             annotate(name, outcome["error"])
-    report["status"] = (
-        "passed" if all(c["status"] == "passed" for c in report["cases"].values()) else "failed"
-    )
-    return report
+    if all(c["status"] == "passed" for c in report["cases"].values()):
+        report["status"] = "passed"
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -1584,20 +1592,38 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def remove_work(work: Path, keep: bool) -> None:
+    """Remove the working folder; failing to must not cost the run its report or its result."""
+    try:
+        make_writable(work)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"cannot make {work} writable: {error!r}", file=sys.stderr, flush=True)
+    if not keep:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Run the cases against an archive and write report.json."""
+    """Run the cases against an archive and write report.json.
+
+    The report is rewritten after every case, so a run that is stopped or fails outside a case
+    still leaves the rows it has.
+    """
     arguments = parse_arguments(argv)
     RENDERER.folder = arguments.windows_mesa
     arguments.output.mkdir(parents=True, exist_ok=False)
     work = Path(tempfile.mkdtemp(prefix="gz-install-")).resolve()
+    report: dict[str, Any] = {"archive": arguments.archive.name, "status": "failed", "cases": {}}
     try:
         context = Context(arguments.archive.resolve(strict=True), work, arguments.editor_seconds)
-        report = run_cases(context, arguments.only)
+        run_cases(context, arguments.only, report, arguments.output)
+    except Exception:
+        # What stops the run outside a case is reported like a case's failure, not lost.
+        report["error"] = traceback.format_exc()[-6000:]
+        print(report["error"], file=sys.stderr, flush=True)
+        annotate("run", report["error"])
     finally:
-        make_writable(work)
-        if not arguments.keep:
-            shutil.rmtree(work, ignore_errors=True)
-    (arguments.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", "utf-8")
+        write_report(arguments.output, report)
+        remove_work(work, arguments.keep)
     return 0 if report["status"] == "passed" else 1
 
 
