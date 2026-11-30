@@ -635,6 +635,35 @@ class WindowsGlTest(unittest.TestCase):
 
 
 
+class MacosTimeoutSampleTest(unittest.TestCase):
+    """A hung macOS process is sampled, thread by thread, before it is stopped."""
+
+    def test_the_report_is_sampled_bounded_and_never_unsafe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def sample(command, **kwargs):
+                self.assertEqual(command[:3], ["/usr/bin/sample", "123", "3"])
+                Path(command[command.index("-file") + 1]).write_bytes(
+                    b"Call graph:\n" + b"x" * (native.MACOS_SAMPLE_BYTES + 10))
+                return SimpleNamespace(returncode=0, stdout=b"")
+            with patch.object(native.subprocess, "run", side_effect=sample):
+                text, safe = native.capture_macos_timeout(SimpleNamespace(pid=123), directory)
+        self.assertTrue(safe)
+        self.assertTrue(text.startswith(b"Call graph:\n"))
+        self.assertTrue(text.endswith(b"[sample report truncated]\n"))
+
+    def test_a_failed_sample_says_why_and_stays_safe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for outcome in (SimpleNamespace(returncode=1, stdout=b"no such process"),
+                            OSError("sample missing")):
+                with self.subTest(outcome=type(outcome).__name__), patch.object(
+                        native.subprocess, "run",
+                        side_effect=outcome if isinstance(outcome, Exception) else None,
+                        return_value=None if isinstance(outcome, Exception) else outcome):
+                    text, safe = native.capture_macos_timeout(SimpleNamespace(pid=7), directory)
+                self.assertTrue(safe)
+                self.assertTrue(text.startswith(b"macOS sample"))
+
+
 class WindowsJobCommandTest(unittest.TestCase):
     """The command runs in a job whose member count proves its descendants gone."""
 
