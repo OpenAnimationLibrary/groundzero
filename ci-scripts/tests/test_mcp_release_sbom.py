@@ -911,6 +911,26 @@ class DocumentTests(MacosFixture):
         self.assertEqual(len(refs), len(set(refs)))
         self.assertTrue(document["serialNumber"].startswith("urn:uuid:"))
 
+    def test_one_release_built_in_and_as_a_library_file_is_two_components(self) -> None:
+        built_in = components.Component(
+            "libdeflate", "1.26", "MIT", "https://example.org/a", linkage="static"
+        )
+        beside = components.Component(
+            "libdeflate",
+            "1.26",
+            "MIT",
+            "https://example.org/b",
+            files=("Contents/Frameworks/libdeflate.0.dylib",),
+            linkage="dynamic",
+        )
+        self.assertEqual(sbom.repeated([built_in, beside]), [])
+        self.assertEqual(sbom.repeated([beside, built_in, beside]), ["libdeflate 1.26"])
+        root = components.Component("GroundZero", "1.8", "BSD-3-Clause", "u", kind="application")
+        other = components.Component("zlib", "1", "Zlib", "u", linkage="dynamic")
+        document = sbom.cyclonedx(root, [built_in, beside, other], "2026-01-01T00:00:00Z")
+        refs = [entry["bom-ref"] for entry in document["components"]]
+        self.assertEqual(refs, ["libdeflate@1.26#static", "libdeflate@1.26#dynamic", "zlib@1"])
+
     def test_notes_follow_the_source_line_inside_the_entry_and_keep_links_whole(self) -> None:
         link = "https://example.org/" + "a/" * 30 + "end"
         part = components.Component(
