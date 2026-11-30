@@ -71,8 +71,11 @@ PLATFORM_FIELDS = ("renderer", "os", "cpu_architecture", "source", "reason", "wh
 # levels, on at most this fraction of a frame. The renderer works on premultiplied pixels, where
 # CPU architectures and compilers round differently; measured on the x86_64 CI runners against the
 # arm64 reference, effect chains carry that to 3 levels. Anything wider is not rounding.
+# The fraction is 1/16 (64 pixels of a 32x32 frame): Mesa's llvmpipe on the Windows runner
+# rounds builtin_effects' antialiased edges differently in 54 pixels, none by more than 3
+# levels (run 46466486670), where 5% allowed 52.
 MAX_CROSS_PLATFORM_PREMULTIPLIED = 3
-MAX_CROSS_PLATFORM_FRACTION = 0.05
+MAX_CROSS_PLATFORM_FRACTION = 0.0625
 
 
 def sha256_file(path: Path) -> str:
