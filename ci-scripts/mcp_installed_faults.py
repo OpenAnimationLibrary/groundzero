@@ -817,10 +817,11 @@ class Fault:
 
 RECOVERY = (
     "journal available and its history byte for byte, operation state and reconciled verdict, "
-    "exact retry not re-run, package whole, registered once and open, or absent and not "
-    "registered, no staging or stray name, next call works, user files and earlier package "
-    "untouched, no process left"
+    "exact retry not re-run, package whole or absent, no staging or stray name, next call works, "
+    "user files and earlier package untouched, no process left"
 )
+# What a struck save is checked for besides, whichever window the strike hit (Rig.recover).
+REGISTRATION = "package registered once and open if published, never registered if not"
 FAULTS: tuple[Fault, ...] = (
     Fault(
         "no_test_hooks",
@@ -835,7 +836,7 @@ FAULTS: tuple[Fault, ...] = (
         "journal append: admission",
         "worker killed waiting for the journal lock to admit a save",
         "journal lock held from outside, SIGKILL after 1 s with no admit record",
-        f"retry executes (document gone); {RECOVERY}",
+        f"retry executes (document gone); {REGISTRATION}; {RECOVERY}",
         case_kill_before_admit,
     ),
     Fault(
@@ -843,7 +844,7 @@ FAULTS: tuple[Fault, ...] = (
         "package staging: partial",
         "worker killed with a first file in the staging folder",
         "SIGKILL when a file appears in runtime_*/package-*",
-        f"interrupted, not_published; {RECOVERY}",
+        f"interrupted, not_published; {REGISTRATION}; {RECOVERY}",
         case_kill_while_staging,
     ),
     Fault(
@@ -851,7 +852,7 @@ FAULTS: tuple[Fault, ...] = (
         "package staging: whole, no intent",
         "worker killed with a verified package staged, waiting to record its intent",
         "journal lock held after the admit record, SIGKILL once staging has its manifest",
-        f"interrupted, not_published; {RECOVERY}",
+        f"interrupted, not_published; {REGISTRATION}; {RECOVERY}",
         case_kill_after_staging,
     ),
     Fault(
@@ -859,7 +860,7 @@ FAULTS: tuple[Fault, ...] = (
         "publication: intent recorded, not renamed",
         "worker killed after the intent record, while it flushes the package",
         "worker run in steps of microseconds, SIGKILL while it is suspended at the intent record",
-        f"interrupted, not_published, target absent; {RECOVERY}",
+        f"interrupted, not_published, target absent; {REGISTRATION}; {RECOVERY}",
         case_kill_after_intent,
     ),
     Fault(
@@ -883,7 +884,7 @@ FAULTS: tuple[Fault, ...] = (
         "journal commit: outcome appended",
         "worker killed as the outcome record is written",
         "SIGKILL when the outcome record appears in the journal",
-        f"completed, retry returns the recorded result; {RECOVERY}",
+        f"completed, retry returns the recorded result; {REGISTRATION}; {RECOVERY}",
         case_kill_after_outcome,
     ),
     Fault(
@@ -931,7 +932,7 @@ FAULTS: tuple[Fault, ...] = (
         "link: adapter",
         "adapter process killed in the middle of a save",
         "SIGKILL of the adapter when staging begins",
-        f"worker ends with it, any window recovers; {RECOVERY}",
+        f"worker ends with it, any window recovers; {REGISTRATION}; {RECOVERY}",
         case_adapter_killed,
     ),
     Fault(
@@ -939,7 +940,7 @@ FAULTS: tuple[Fault, ...] = (
         "link: client",
         "client closes the connection in the middle of a save",
         "the adapter's standard input closed when staging begins",
-        f"adapter and worker end, any window recovers; {RECOVERY}",
+        f"adapter and worker end, any window recovers; {REGISTRATION}; {RECOVERY}",
         case_client_hangs_up,
     ),
     Fault(
