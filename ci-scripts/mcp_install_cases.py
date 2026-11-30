@@ -785,13 +785,23 @@ class Context:
     editor_seconds: int
 
 
+def require_checksum_file(archive: Path) -> None:
+    """Require the .sha256 beside an archive to be the one line `sha256sum -c` checks it by.
+
+    The bytes are compared: a line that ends in CR LF, as text mode writes it on Windows,
+    names a file "<archive>\\r" to a checksum tool that does not strip the CR.
+
+    Args:
+        archive: The release archive.
+    """
+    line = archive.with_name(archive.name + ".sha256").read_bytes()
+    wanted = f"{sha256_file(archive)}  {archive.name}\n".encode("ascii")
+    require(line == wanted, f"the .sha256 file is {line!r}, not {wanted!r}")
+
+
 def case_archive_verifies(context: Context) -> dict[str, Any]:
     """Check the checksum, the archive's layout and release.json against the application."""
-    line = context.archive.with_name(context.archive.name + ".sha256").read_text(encoding="ascii")
-    require(
-        line == f"{sha256_file(context.archive)}  {context.archive.name}\n",
-        "the .sha256 file does not match the archive",
-    )
+    require_checksum_file(context.archive)
     app = extract(context.archive, context.work / "verify")
     record = json.loads((adapter(app) / "release.json").read_text(encoding="utf-8"))
     wanted = MAC_RELEASE_KEYS if MAC else RELEASE_KEYS

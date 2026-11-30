@@ -251,6 +251,22 @@ class ReadOnlyFolderTests(unittest.TestCase):
         self.assertFalse(denied & {"W", "M", "F", "S", "GW", "GA"})
 
 
+class ChecksumFileTests(unittest.TestCase):
+    def test_the_checksum_file_is_one_line_feed_ended_line_of_the_archive_s_digest(self) -> None:
+        """Text mode on Windows would end the line in CR LF, which the publish job checks."""
+        with tempfile.TemporaryDirectory() as name:
+            archive = Path(name) / "GroundZero-1.8-Windows-x64.zip"
+            archive.write_bytes(b"archive")
+            line = f"{cases.sha256_file(archive)}  {archive.name}"
+            checksum = archive.with_name(archive.name + ".sha256")
+            checksum.write_bytes(line.encode("ascii") + b"\n")
+            cases.require_checksum_file(archive)
+            for wrong in (line + "\r\n", line, line.replace("  ", " ") + "\n", "0" + line[1:]):
+                checksum.write_bytes(wrong.encode("ascii"))
+                with self.assertRaisesRegex(cases.CaseFailure, "sha256 file is"):
+                    cases.require_checksum_file(archive)
+
+
 def finished(code: int, output: str) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], code, output, "")
 

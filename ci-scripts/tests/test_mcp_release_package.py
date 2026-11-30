@@ -194,8 +194,9 @@ class ReleaseTests(unittest.TestCase):
             with zipfile.ZipFile(archive) as bundle:
                 self.assertIn("GroundZero/OpenToonz.exe", bundle.namelist())
                 self.assertIn("GroundZero/mcp/release.json", bundle.namelist())
-            line = archive.with_name(archive.name + ".sha256").read_text(encoding="ascii")
-            self.assertEqual(line, f"{package.sha256_file(archive)}  {archive.name}\n")
+            line = archive.with_name(archive.name + ".sha256").read_bytes()
+            wanted = f"{package.sha256_file(archive)}  {archive.name}\n"
+            self.assertEqual(line, wanted.encode("ascii"))
 
 
 class LinkTests(unittest.TestCase):

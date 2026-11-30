@@ -1181,7 +1181,10 @@ def make_archive(layout: Layout, version: str, output: Path) -> Path:
             for path in sorted(layout.root.rglob("*")):
                 bundle.write(path, path.relative_to(layout.root.parent).as_posix())
     checksum = archive.with_name(archive.name + ".sha256")
-    checksum.write_text(f"{sha256_file(archive)}  {archive.name}\n", encoding="ascii")
+    # One line that ends in a line feed on Windows too, where text mode would write CR LF:
+    # sha256sum -c and shasum -c read the file's name up to the end of the line.
+    line = f"{sha256_file(archive)}  {archive.name}\n"
+    checksum.write_text(line, encoding="ascii", newline="\n")
     return archive
 
 
