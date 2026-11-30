@@ -267,6 +267,19 @@ class ChecksumFileTests(unittest.TestCase):
                     cases.require_checksum_file(archive)
 
 
+class EditorExitTests(unittest.TestCase):
+    def test_an_editor_that_ended_fails_the_case_with_its_status_and_output(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            log = write(Path(name) / "editor.log", "last words\n")
+            running = mock.Mock(poll=mock.Mock(return_value=None))
+            cases.require_running(running, log)
+            crashed = mock.Mock(poll=mock.Mock(return_value=3221225477))
+            with self.assertRaisesRegex(
+                cases.CaseFailure, r"exited 3221225477 \(0xc0000005\):\nlast words"
+            ):
+                cases.require_running(crashed, log)
+
+
 def finished(code: int, output: str) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], code, output, "")
 
@@ -366,6 +379,22 @@ class BundledFfmpegTests(unittest.TestCase):
             self.assertRaisesRegex(cases.CaseFailure, "an ffmpeg is on"),
         ):
             cases.case_bundled_ffmpeg(context)
+
+    def test_a_worker_that_cannot_write_mp4_is_quoted_on_its_media_and_graphics(self) -> None:
+        """The failure carries the worker's own account; nothing else of the run is kept."""
+        report = {"media": {"failure": "probe_failed"}, "graphics": {"probe": {}}, "fonts": 3}
+        answered = mock.Mock(error=None, data=report)
+        session = mock.Mock(
+            call=mock.Mock(return_value=answered),
+            diagnostics=mock.Mock(return_value="ffmpeg.exe ended with status 0xc0000142"),
+        )
+        told = cases.media_evidence(session, {"mp4": {"writer_registered": False}})
+        session.call.assert_called_once_with("runtime.inspect", {"probes": ["media"]})
+        for part in ("probe_failed", '"graphics"', "writer_registered", "0xc0000142"):
+            self.assertIn(part, told)
+        self.assertNotIn("fonts", told)
+        session.call.side_effect = cases.CaseFailure("no answer to tools/call")
+        self.assertIn("runtime.inspect was not answered", cases.media_evidence(session, {}))
 
     def windows_programs(self, root: Path) -> Path:
         """An unpacked Windows application whose ffmpeg folder holds two programs that run."""

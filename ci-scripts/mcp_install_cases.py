@@ -668,6 +668,21 @@ def log_tail(log: Path) -> str:
     return log.read_text(encoding="utf-8", errors="replace")[-3000:]
 
 
+def require_running(process: subprocess.Popen[bytes], log: Path) -> None:
+    """Fail the case with the editor's exit status and output when it has ended.
+
+    Args:
+        process: The editor.
+        log: Where its output is kept.
+    """
+    status = process.poll()
+    if status is not None:
+        # Windows reports a crash as an NTSTATUS, which reads as one in hexadecimal.
+        raise CaseFailure(
+            f"the editor exited {status} ({status & 0xFFFFFFFF:#010x}):\n" + log_tail(log)
+        )
+
+
 def run_editor(app: Path, home: Path, seconds: int, log: Path) -> EditorRun:
     """Start the installed editor, let it run, and require that it stayed up.
 
@@ -694,14 +709,12 @@ def run_editor(app: Path, home: Path, seconds: int, log: Path) -> EditorRun:
     try:
         deadline = time.monotonic() + 120
         while not stuff_is_ready(state, template_id):
-            exited = f"the editor exited {process.returncode}:\n"
-            require(process.poll() is None, exited + log_tail(log))
+            require_running(process, log)
             require(time.monotonic() < deadline, "no stuff in 120 s:\n" + log_tail(log))
             time.sleep(0.5)
         stay = time.monotonic() + seconds
         while time.monotonic() < stay:
-            exited = f"the editor exited {process.returncode}:\n"
-            require(process.poll() is None, exited + log_tail(log))
+            require_running(process, log)
             time.sleep(0.5)
         run = EditorRun(
             pid=process.pid,
@@ -988,6 +1001,28 @@ def require_bundled_programs(app: Path, home: Path) -> dict[str, str]:
     return versions
 
 
+def media_evidence(session: Any, capabilities: dict[str, Any]) -> str:
+    """Say why a worker cannot write MP4: what it reports, probed again, and what it logged.
+
+    The report of a failed case is all that is kept of a run, so the worker's own account of
+    its media tools (the version line each program printed, the failed rule or probe) and of
+    its graphics probe, and the end of its standard error, where it names a program start it
+    refused or the status a program ended with, go into the message.
+
+    Args:
+        session: The mcp_installed_session.Session the capabilities were read from.
+        capabilities: The result of render.capabilities.
+    """
+    try:
+        probed = session.call("runtime.inspect", {"probes": ["media"]})
+        runtime: Any = probed.error or {k: probed.data.get(k) for k in ("media", "graphics")}
+    except AssertionError as error:
+        runtime = f"runtime.inspect was not answered: {error}"
+    told = {"mp4": capabilities.get("mp4"), "runtime": runtime}
+    said = session.diagnostics()[-1500:]
+    return f"{json.dumps(told, sort_keys=True)[:3000]}\nadapter said: {said}"
+
+
 def export_movie(app: Path, home: Path, workspace: Path, log: Path) -> dict[str, Any]:
     """Start the installed adapter as a client does, with no --media-tools, and export an MP4.
 
@@ -1012,11 +1047,15 @@ def export_movie(app: Path, home: Path, workspace: Path, log: Path) -> dict[str,
             return session.call(tool, arguments).require_data(tool)
 
         capabilities = call("render.capabilities")
-        require("opaque8-mp4" in capabilities["profiles"], f"no MP4 profile: {capabilities}")
         mp4 = capabilities["mp4"]
+        if not (mp4.get("media_tools_configured") is True and mp4.get("writer_registered") is True):
+            raise CaseFailure(
+                "the worker did not take the bundled ffmpeg: "
+                + media_evidence(session, capabilities)
+            )
         require(
-            mp4.get("media_tools_configured") is True and mp4.get("writer_registered") is True,
-            f"the worker did not take the bundled ffmpeg: {mp4}",
+            "opaque8-mp4" in capabilities["profiles"],
+            f"no MP4 profile: {media_evidence(session, capabilities)}",
         )
         scene = call(
             "scene.create",
