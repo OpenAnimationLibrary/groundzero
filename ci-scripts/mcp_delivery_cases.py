@@ -18,7 +18,11 @@ from mcp_delivery_verify import verify
 from mcp_file_publish_cases import exclusive_rename_supported
 from mcp_journal_cases import SCENE, restart, status
 from mcp_output_root_cases import _flags, _granted, _roots
-from mcp_platform_areas import OUTPUT_ROOTS, refused_before_held
+from mcp_platform_areas import (
+    OUTPUT_ROOTS,
+    refused_before_held,
+    skip_preflight_of_declared_area,
+)
 from mcp_worker import Worker
 from mcp_write_fault_cases import CRASH_EXIT_CODE, FAULT_FLAG
 
@@ -66,7 +70,9 @@ def _request(path: str, items: list[dict[str, str]], root: str = ROOT) -> dict[s
 def _preflight(
     case: NativeAcceptance, path: str, items: list[dict[str, str]], **extra: Any
 ) -> dict[str, Any]:
-    return case.success("delivery.preflight", {**_request(path, items), **extra})
+    planned = case.success("delivery.preflight", {**_request(path, items), **extra})
+    skip_preflight_of_declared_area(case, planned)
+    return planned
 
 
 def _publish_params(

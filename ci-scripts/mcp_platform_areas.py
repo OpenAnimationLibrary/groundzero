@@ -56,6 +56,35 @@ def skip_declared_refusal(response: dict[str, Any], declared: Callable[[], Itera
     raise unittest.SkipTest(skip_reason(area))
 
 
+def skip_preflight_of_declared_area(case: NativeAcceptance, planned: dict[str, Any]) -> None:
+    """Skip the running case when a preflight stops at an area the worker declares it lacks.
+
+    A preflight answers instead of refusing: its first failing check names the area (on
+    Windows, output_roots), and every later check is unreached. Nothing a case goes on to
+    check about the later ones can hold there.
+
+    Args:
+        case: The running case.
+        planned: The preflight's result.
+
+    Raises:
+        unittest.SkipTest: The first failing check names an area the worker declares.
+        AssertionError: It names an area the worker does not declare.
+    """
+    first = planned.get("first_failure")
+    for check in planned.get("checks", []):
+        area = check.get("unavailable_area")
+        if check.get("name") != first or not isinstance(area, str):
+            continue
+        declared = case.success("automation.capabilities", {}).get("unavailable_areas", [])
+        if area not in declared:
+            raise AssertionError(
+                f"A preflight stopped at the area {area!r}, which the worker does not declare "
+                f"unavailable (it declares {sorted(declared)}): {planned}"
+            )
+        raise unittest.SkipTest(skip_reason(area))
+
+
 def skip_reason(area: str) -> str:
     """The reason a case refused for a declared area is skipped with."""
     return f"{area} is not built for this platform (declared by the worker)"

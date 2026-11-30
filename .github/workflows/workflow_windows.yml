@@ -743,6 +743,10 @@ jobs:
           $package = Join-Path $env:RUNNER_TEMP "mcpp"
           if (Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
           Copy-Item -LiteralPath (Resolve-Path "toonz/build/Opentoonz").Path -Destination $package -Recurse
+          # The test-only programs are found in an mcp-fixtures folder above the program.
+          $fixtures = Join-Path $env:RUNNER_TEMP "mcp-fixtures"
+          if (Test-Path -LiteralPath $fixtures) { Remove-Item -LiteralPath $fixtures -Recurse -Force }
+          Copy-Item -LiteralPath (Resolve-Path "toonz/build/mcp-fixtures").Path -Destination $fixtures -Recurse
           $executable = Join-Path $package "OpenToonz.exe"
           $env:QT_QPA_PLATFORM = "windows"
           $env:QT_PLUGIN_PATH = $package
