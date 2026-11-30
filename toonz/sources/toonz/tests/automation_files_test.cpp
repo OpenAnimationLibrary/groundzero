@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <iostream>
@@ -19,6 +20,7 @@
 #ifdef _WIN32
 #include <qt_windows.h>
 
+#include <io.h>
 #include <winioctl.h>
 #else
 #include <sys/stat.h>
@@ -490,7 +492,86 @@ void checkReplaceWindows(const QString& base, const QString& outside) {
               !QFile::exists(base + "/recovery-3.txt"),
           "A replace must refuse a target whose folder is a junction");
 }
+
+// Output-root paths on Windows: the walk refuses a junction, a case variant
+// and a short name of a stored name, holds what it reached in place, and the
+// names Windows programs cannot open are not created.
+void checkRootWalkWindows(const QString& workspace) {
+  for (const QString& bad : {QString("renders/CON"), QString("renders/nul.txt"),
+                             QString("renders/shot.")})
+    require(!rootPathProblem(bad, 1).isEmpty(),
+            "a name Windows cannot open was admitted");
+  require(rootPathProblem("CON/shot", 1).isEmpty(),
+          "an existing component was held to the names to create");
+  QTemporaryDir directory(workspace + "/root-walk-XXXXXX");
+  const QString root =
+      storedSpelling(QFileInfo(directory.path()).canonicalFilePath());
+  require(QDir(root).mkpath("Shots/One") &&
+              QDir(root).mkpath("A long folder name/One"),
+          "cannot create the fixture");
+  const int reached = openRootDirectory(root, "Shots/One");
+  require(reached >= 0, "an existing directory was not reached");
+  _close(reached);
+  require(openRootDirectory(root, "Shots/Missing") < 0, "a missing one was");
+  require(
+      storedPathBelow(root, "A long folder name/One") == "A long folder name/One",
+      "the stored path below the root differs");
+  makeJunction(root + "/Linked", root + "/Shots");
+  const bool linked = throwsDenied([&] { openRootDirectory(root, "Linked/One"); });
+  removeJunction(root + "/Linked");
+  require(linked, "a junction component was followed");
+  require(throwsDenied([&] { openRootDirectory(root, "shots/One"); }),
+          "a case variant of a stored name was reached");
+  // An 8.3 name exists only where the volume makes them.
+  wchar_t shortName[MAX_PATH] = {};
+  const QString longFolder =
+      QDir::toNativeSeparators(root + "/A long folder name");
+  const DWORD shortLength = GetShortPathNameW(
+      reinterpret_cast<const wchar_t*>(longFolder.utf16()), shortName, MAX_PATH);
+  const QString shortFolder = QFileInfo(QDir::fromNativeSeparators(
+                                            QString::fromWCharArray(
+                                                shortName, int(shortLength))))
+                                  .fileName();
+  if (shortLength > 0 && shortLength < MAX_PATH &&
+      shortFolder != "A long folder name")
+    require(throwsDenied([&] { openRootDirectory(root, shortFolder + "/One"); }),
+            "a short name of a stored name was reached");
+  bool unavailable = false;
+  try {
+    openRootDirectory(root + "/absent", QString());
+  } catch (const Error& error) {
+    unavailable = error.code == "root_unavailable";
+  }
+  require(unavailable, "an absent root was not refused as unavailable");
+  {
+    const HeldFolders::Folder held = HeldFolders::openRoot(root, "Shots/One");
+    require(held.valid() && held.path() == root + "/Shots/One",
+            "a held folder was not reached at its stored path");
+    require(!QDir().rename(root + "/Shots", root + "/Moved"),
+            "a folder above a held one was renamed");
+  }
+  require(QDir().rename(root + "/Shots", root + "/Moved"),
+          "a folder no longer held could not be renamed");
+}
 #endif
+
+// A link at `path` to the folder `target`: a junction on Windows, which an
+// unprivileged process may make.
+void linkFolder(const QString& path, const QString& target) {
+#ifdef _WIN32
+  makeJunction(path, target);
+#else
+  require(QFile::link(target, path), "Cannot link a fixture folder");
+#endif
+}
+
+void unlinkFolder(const QString& path) {
+#ifdef _WIN32
+  removeJunction(path);
+#else
+  QFile::remove(path);
+#endif
+}
 
 // N-F1: an in-place replace keeps the old bytes, refuses a changed or
 // absent target and never follows a link.
@@ -616,10 +697,43 @@ void checkContainerRecovery(const QString& root) {
       "an abandoned container stayed");
 }
 
+// A published package proven by its manifest, moved aside and removed file by
+// file (package.remove), and one with an unlisted file refused.
+void checkPackageRemoval(const QString& root,
+                         const QVector<StagedEntry>& entries,
+                         const std::function<Error(const QString&)>& publish) {
+  require(publish("removable").code == "none", "publication failed");
+  write(root + "/shots/removable/extra.txt", "x");
+  const Error unlisted =
+      publishError([&] { verifyPackageFiles(root, "shots/removable", entries); });
+  require(unlisted.code == "invalid_package" &&
+              unlisted.details.value("reason") == "unlisted_entry",
+          "an unlisted file was not refused");
+  require(QFile::remove(root + "/shots/removable/extra.txt"),
+          "Cannot remove a fixture file");
+  const QJsonObject identities =
+      verifyPackageFiles(root, "shots/removable", entries);
+  require(identities.size() == entries.size(),
+          "a listed file has no identity");
+  const QString trash = ".groundzero-trash-0123456789abcdef";
+  trashPackage(root, "shots/removable", trash);
+  require(!QFileInfo::exists(root + "/shots/removable") &&
+              QFileInfo(root + "/shots/" + trash).isDir(),
+          "the package was not moved aside");
+  const TrashCleanup cleanup =
+      finishTrash(root, "shots", trash, identities, nullptr);
+  require(cleanup.found && cleanup.removed && cleanup.residue.isEmpty() &&
+              cleanup.filesRemoved == entries.size() &&
+              !QFileInfo::exists(root + "/shots/" + trash),
+          "the removal left files or its trash");
+}
+
 void checkRootPublication(Context& context) {
   QTemporaryDir directory(context.workspace() + "/root-publish-XXXXXX");
-  const QString root   = sandbox(directory, "root");
-  const QString staged = sandbox(directory, "staged");
+  // The spelling the location checks compare (Windows' long names).
+  const QString root    = storedSpelling(sandbox(directory, "root"));
+  const QString staged  = sandbox(directory, "staged");
+  const QString outside = storedSpelling(sandbox(directory, "outside"));
   require(QDir().mkpath(staged + "/assets") && QDir().mkpath(root + "/shots"),
           "Cannot create the publication fixture");
   write(staged + "/scene.tnz", "scene");
@@ -637,10 +751,32 @@ void checkRootPublication(Context& context) {
               stagedEntry(root + "/shots/pkg", "assets/a.png").sha256 ==
                   entries.first().sha256,
           "the published copy differs or its container stayed");
+  checkPackageRemoval(root, entries, [&](const QString& name) {
+    return publish("shots", name);
+  });
+  require(entriesOf(root + "/shots") == QStringList{"pkg"},
+          "a removal touched another package");
   require(publish("shots", "pkg").code == "already_exists",
           "an existing package was not refused");
   require(publish("absent", "pkg").code == "missing_parent",
           "a missing parent was not refused");
+  linkFolder(root + "/linked", outside);
+  const Error linked = publish("linked", "pkg");
+  unlinkFolder(root + "/linked");
+  require(linked.code == "path_denied" && entriesOf(outside).isEmpty(),
+          "a parent that is a link was followed");
+#ifdef _WIN32
+  // Every file must open at its published path; the staging container's
+  // longer paths need not.
+  const QString deep(std::max(1, 240 - int(root.size())), QLatin1Char('d'));
+  require(QDir(root).mkpath(deep), "Cannot create a deep fixture folder");
+  const Error tooLong = publish(deep, QString(128, QLatin1Char('n')));
+  require(tooLong.code == "path_denied" &&
+              tooLong.details.value("reason") == "length" &&
+              entriesOf(root + "/" + deep).isEmpty(),
+          "a package that Windows could not open was published");
+  require(QDir(root).rmdir(deep), "Cannot remove a deep fixture folder");
+#endif
   write(staged + "/scene.tnz", "changed");
   const Error changed = publish("shots", "pkg2");
   require(changed.details.value("reason") == "staged_changed" &&
@@ -654,7 +790,7 @@ void checkRootPublication(Context& context) {
 // cancelled or dropped leaves nothing, not even its container.
 void checkSteppedPublication(Context& context) {
   QTemporaryDir directory(context.workspace() + "/stepped-publish-XXXXXX");
-  const QString root   = sandbox(directory, "root");
+  const QString root   = storedSpelling(sandbox(directory, "root"));
   const QString staged = sandbox(directory, "staged");
   require(QDir().mkpath(staged) && QDir().mkpath(root + "/shots"),
           "Cannot create the stepped publication fixture");
@@ -710,16 +846,18 @@ void runAutomationFilesTests(Context& context) {
   const QString root = context.workspace();
   checkListing(root);
   checkReplace(root);
-#ifndef _WIN32
+#ifdef _WIN32
+  checkRootWalkWindows(root);
+#else
   checkLinks(root);
   checkSwaps(root);
   checkHardLinks(root);
   checkPublicationPrimitives(root);
   checkTreeRemoval(root);
   checkRootWalk(root);
+#endif
   checkRootPublication(context);
   checkSteppedPublication(context);
-#endif
   std::cerr << "automation-files-test: PASS\n";
 }
 

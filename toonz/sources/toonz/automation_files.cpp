@@ -470,30 +470,18 @@ void firePathSwap(const QString& stage, const QString& path) {
 // Handle-based implementation. It is written for Windows only and has not been
 // compiled or run in the environment this file was written in. Every step that
 // cannot be completed fails the call: a path-based open is never the fallback.
+namespace HeldFolders {
+
+void Held::release() {
+  if (valid()) CloseHandle(m_handle);
+  m_handle = invalidHandle();
+}
+
+}  // namespace HeldFolders
+
 namespace {
 
-class Handle final {
-public:
-  explicit Handle(HANDLE handle = INVALID_HANDLE_VALUE) : m_handle(handle) {}
-  Handle(Handle&& other) noexcept : m_handle(other.take()) {}
-  Handle(const Handle&)            = delete;
-  Handle& operator=(const Handle&) = delete;
-  ~Handle() { release(); }
-  HANDLE get() const { return m_handle; }
-  bool valid() const { return m_handle != INVALID_HANDLE_VALUE; }
-  HANDLE take() {
-    const HANDLE handle = m_handle;
-    m_handle            = INVALID_HANDLE_VALUE;
-    return handle;
-  }
-  void release() {
-    if (valid()) CloseHandle(m_handle);
-    m_handle = INVALID_HANDLE_VALUE;
-  }
-
-private:
-  HANDLE m_handle;
-};
+using Handle = HeldFolders::Held;
 
 std::wstring nativeName(const QString& path) {
   return QDir::toNativeSeparators(path).toStdWString();
@@ -661,6 +649,35 @@ EntryInfo::Kind kindOf(DWORD flags) {
                                           : EntryInfo::Kind::File;
 }
 
+// The entries of the folder open at `pinned`, whose path is `clean`.
+ListResult listPinned(HANDLE pinned, const QString& clean,
+                      QVector<EntryInfo>& entries, int maximum) {
+  alignas(8) char buffer[64 * 1024];
+  FILE_INFO_BY_HANDLE_CLASS request = FileIdBothDirectoryRestartInfo;
+  for (;;) {
+    if (!GetFileInformationByHandleEx(pinned, request, buffer, sizeof(buffer)))
+      return GetLastError() == ERROR_NO_MORE_FILES ? ListResult::Listed
+                                                   : ListResult::Failed;
+    request            = FileIdBothDirectoryInfo;
+    const char* cursor = buffer;
+    for (;;) {
+      const auto* item = reinterpret_cast<const FILE_ID_BOTH_DIR_INFO*>(cursor);
+      const QString name = QString::fromWCharArray(
+          item->FileName, int(item->FileNameLength / sizeof(wchar_t)));
+      if (name != "." && name != "..") {
+        if (maximum > 0 && entries.size() >= maximum)
+          return ListResult::TooMany;
+        entries.append({clean, name, kindOf(item->FileAttributes),
+                        qint64(item->EndOfFile.QuadPart),
+                        modifiedMsOf(item->LastWriteTime),
+                        !(item->FileAttributes & FILE_ATTRIBUTE_READONLY)});
+      }
+      if (item->NextEntryOffset == 0) break;
+      cursor += item->NextEntryOffset;
+    }
+  }
+}
+
 }  // namespace
 
 bool processTraverseBypassEnabled() {
@@ -815,31 +832,7 @@ ListResult listApprovedDirectory(const QString& directory,
 #ifdef BUILD_UI_PORT_TESTS
   firePathSwap("pinned", clean);
 #endif
-  alignas(8) char buffer[64 * 1024];
-  FILE_INFO_BY_HANDLE_CLASS request = FileIdBothDirectoryRestartInfo;
-  for (;;) {
-    if (!GetFileInformationByHandleEx(pinned.get(), request, buffer,
-                                      sizeof(buffer)))
-      return GetLastError() == ERROR_NO_MORE_FILES ? ListResult::Listed
-                                                   : ListResult::Failed;
-    request            = FileIdBothDirectoryInfo;
-    const char* cursor = buffer;
-    for (;;) {
-      const auto* item = reinterpret_cast<const FILE_ID_BOTH_DIR_INFO*>(cursor);
-      const QString name = QString::fromWCharArray(
-          item->FileName, int(item->FileNameLength / sizeof(wchar_t)));
-      if (name != "." && name != "..") {
-        if (maximum > 0 && entries.size() >= maximum)
-          return ListResult::TooMany;
-        entries.append({clean, name, kindOf(item->FileAttributes),
-                        qint64(item->EndOfFile.QuadPart),
-                        modifiedMsOf(item->LastWriteTime),
-                        !(item->FileAttributes & FILE_ATTRIBUTE_READONLY)});
-      }
-      if (item->NextEntryOffset == 0) break;
-      cursor += item->NextEntryOffset;
-    }
-  }
+  return listPinned(pinned.get(), clean, entries, maximum);
 }
 
 #else
@@ -1012,19 +1005,40 @@ QString rootPathProblem(const QString& relative, int creating) {
     if (part.startsWith(".groundzero-")) return "reserved";
     if (index >= parts.size() - creating && !created.match(part).hasMatch())
       return "name";
+#ifdef _WIN32
+    // Windows strips a trailing dot and opens a device for a reserved stem,
+    // whatever its extension: a name no Windows program could open again.
+    static const QRegularExpression device(
+        "^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?$",
+        QRegularExpression::CaseInsensitiveOption);
+    if (index >= parts.size() - creating &&
+        (part.endsWith('.') || device.match(part).hasMatch()))
+      return "name";
+#endif
   }
   return {};
 }
 
 #ifdef _WIN32
 
-int openRootDirectory(const QString&, const QString&) {
-  throw areaUnavailable("root_unavailable", "output_roots");
+int openRootDirectory(const QString& root, const QString& relative) {
+  HeldFolders::Folder folder = HeldFolders::openRoot(root, relative);
+  if (!folder.valid()) return -1;
+  // The descriptor owns the handle from here; it is closed with it.
+  HeldFolders::Held handle = folder.takeHandle();
+  const int descriptor =
+      _open_osfhandle(reinterpret_cast<intptr_t>(handle.get()), _O_RDONLY);
+  if (descriptor >= 0) handle.take();
+  return descriptor;
 }
 
 QString storedPathBelow(const QString& root, const QString& relative) {
-  openRootDirectory(root, relative);
-  return {};
+  const HeldFolders::Folder folder = HeldFolders::openRoot(root, relative);
+  const QString clean              = QDir::cleanPath(root);
+  if (!folder.valid() || folder.path().size() <= clean.size()) return {};
+  // Every component was checked to be the stored name.
+  return folder.path().mid(clean.endsWith('/') ? clean.size()
+                                               : clean.size() + 1);
 }
 
 #else
@@ -1492,9 +1506,8 @@ bool copyInto(HANDLE source, const QString& path, const QString& expected) {
 // Rename an open file to `path`. `klass` is FileRenameInfo, whose first field
 // is the BOOLEAN ReplaceIfExists, or FileRenameInfoEx, whose first field is a
 // DWORD of flags; `flags` fills either. ERROR_SUCCESS or the system's error.
-DWORD renameOpenFile(HANDLE file, const QString& path,
-                     FILE_INFO_BY_HANDLE_CLASS klass, DWORD flags) {
-  const std::wstring name = nativeName(path);
+DWORD renameOpenFileTo(HANDLE file, const std::wstring& name,
+                       FILE_INFO_BY_HANDLE_CLASS klass, DWORD flags) {
   const size_t nameBytes  = name.size() * sizeof(wchar_t);
   const size_t offset     = offsetof(FILE_RENAME_INFO, FileName);
   // Whole 8-byte words keep the HANDLE field aligned; the rest is zero, so
@@ -1511,6 +1524,11 @@ DWORD renameOpenFile(HANDLE file, const QString& path,
                                     DWORD(words.size() * sizeof(words[0])))
              ? ERROR_SUCCESS
              : GetLastError();
+}
+
+DWORD renameOpenFile(HANDLE file, const QString& path,
+                     FILE_INFO_BY_HANDLE_CLASS klass, DWORD flags) {
+  return renameOpenFileTo(file, nativeName(path), klass, flags);
 }
 
 // An approved file in a pinned folder, opened without following a reparse
@@ -1675,6 +1693,281 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
   return FlushFileBuffers(replacement.get()) ? ReplaceResult::Replaced
                                              : ReplaceResult::Failed;
 }
+
+// Output roots. The walk holds each folder, without sharing its deletion,
+// before it opens the next by its full path, so the prefix the next open goes
+// through cannot change: Windows refuses to rename or remove a folder while
+// anything inside it is open, and to turn a folder that holds anything into a
+// junction.
+namespace {
+
+constexpr DWORD FolderAccess =
+    FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE;
+constexpr DWORD FolderShare = FILE_SHARE_READ | FILE_SHARE_WRITE;
+// Opens a folder, and a reparse point as itself.
+constexpr DWORD EntryFlags =
+    FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
+
+// The name its folder stores for the last component of `path`, which may
+// differ from it in case or be its long form; empty when it cannot be looked
+// up.
+QString storedName(const QString& path) {
+  const std::wstring name = HeldFolders::systemName(path);
+  WIN32_FIND_DATAW found{};
+  const HANDLE search = FindFirstFileExW(name.c_str(), FindExInfoBasic, &found,
+                                         FindExSearchNameMatch, nullptr, 0);
+  if (search == INVALID_HANDLE_VALUE) return QString();
+  FindClose(search);
+  return QString::fromWCharArray(found.cFileName);
+}
+
+// The folder at `path`, held: no reparse point, a folder, where its path
+// says. Invalid when it cannot be opened or is not a folder.
+HeldFolders::Folder holdFolder(const QString& path, const char* step) {
+  const std::wstring name = HeldFolders::systemName(path);
+  Handle opened(CreateFileW(name.c_str(), FolderAccess, FolderShare, nullptr,
+                            OPEN_EXISTING, EntryFlags, nullptr));
+  if (!opened.valid()) return HeldFolders::Folder();
+  DWORD flags = 0;
+  if (!attributes(opened.get(), flags)) return HeldFolders::Folder();
+  if (flags & FILE_ATTRIBUTE_REPARSE_POINT)
+    redirected(step, "reparse_point", path, reachedPath(opened.get(), path));
+  if (!(flags & FILE_ATTRIBUTE_DIRECTORY)) return HeldFolders::Folder();
+  const QString reached = reachedPath(opened.get(), path);
+  if (!sameLocation(reached, path)) redirected(step, "location", path, reached);
+  return HeldFolders::Folder(std::move(opened), path);
+}
+
+bool takenName(const QString& path) {
+  return GetFileAttributesW(HeldFolders::systemName(path).c_str()) !=
+         INVALID_FILE_ATTRIBUTES;
+}
+
+#ifdef BUILD_UI_PORT_TESTS
+// Plays the other party at the decisive moment of a rename into a held
+// folder: a file appears under the name right before it.
+void raceName(const QString& path) {
+  if (!publishFaults().racingDestination) return;
+  publishFaults().racingDestination = false;
+  const std::wstring name           = HeldFolders::systemName(path);
+  const Handle created(CreateFileW(
+      name.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+  if (!created.valid()) return;
+  const char text[] = "other party\n";
+  DWORD wrote       = 0;
+  WriteFile(created.get(), text, DWORD(sizeof(text) - 1), &wrote, nullptr);
+}
+#endif
+
+}  // namespace
+
+namespace HeldFolders {
+
+std::wstring systemName(const QString& path) {
+  // The prefix is only for an absolute path; the system resolves nothing in
+  // the rest of the text.
+  const QString absolute =
+      QDir::isAbsolutePath(path) ? path : QFileInfo(path).absoluteFilePath();
+  const QString native = QDir::toNativeSeparators(QDir::cleanPath(absolute));
+  if (native.startsWith("\\\\?\\")) return native.toStdWString();
+  if (native.startsWith("\\\\"))
+    return ("\\\\?\\UNC\\" + native.mid(2)).toStdWString();
+  return ("\\\\?\\" + native).toStdWString();
+}
+
+Folder openRoot(const QString& root, const QString& relative) {
+  const QString clean     = QDir::cleanPath(root);
+  const std::wstring name = systemName(clean);
+  Handle opened(CreateFileW(name.c_str(), FolderAccess, FolderShare, nullptr,
+                            OPEN_EXISTING, EntryFlags, nullptr));
+  DWORD flags = 0;
+  if (!opened.valid() || !attributes(opened.get(), flags) ||
+      (flags & FILE_ATTRIBUTE_REPARSE_POINT) ||
+      !(flags & FILE_ATTRIBUTE_DIRECTORY) ||
+      !sameLocation(reachedPath(opened.get(), clean), clean))
+    throw Error("root_unavailable",
+                "The output root is not the granted directory.");
+  Folder current(std::move(opened), clean);
+  for (const QString& part : relative.split('/', Qt::SkipEmptyParts)) {
+    Folder next = openChild(current, part);
+    if (!next.valid()) return Folder();
+    current = std::move(next);
+  }
+  return current;
+}
+
+Folder openChild(const Folder& parent, const QString& name) {
+  const QString path = parent.pathOf(name);
+  Folder child       = holdFolder(path, "open_root_component");
+  if (!child.valid()) return child;
+  // A case variant or a short name reaches the stored entry, at the same
+  // location: refused, as a variant spelling is on a case-insensitive volume
+  // elsewhere, so that a path names one entry in one spelling.
+  const QString stored = storedName(path);
+  if (stored != name)
+    redirected("open_root_component", "location", path,
+               stored.isEmpty() ? QString() : parent.pathOf(stored));
+  return child;
+}
+
+Folder makeChild(const Folder& parent, const QString& name,
+                 unsigned long* error) {
+  const std::wstring made = systemName(parent.pathOf(name));
+  if (!CreateDirectoryW(made.c_str(), nullptr)) {
+    *error = GetLastError();
+    return Folder();
+  }
+  Folder child = openChild(parent, name);
+  *error       = child.valid() ? ERROR_SUCCESS : ERROR_PATH_NOT_FOUND;
+  return child;
+}
+
+Folder duplicate(const Folder& folder) {
+  HANDLE copy = nullptr;
+  if (!folder.valid() ||
+      !DuplicateHandle(GetCurrentProcess(), folder.handle(),
+                       GetCurrentProcess(), &copy, 0, FALSE,
+                       DUPLICATE_SAME_ACCESS))
+    return Folder();
+  return Folder(Held(copy), folder.path());
+}
+
+Held openEntry(const Folder& parent, const QString& name, unsigned long access,
+               unsigned long share, unsigned long* error) {
+  const QString path      = parent.pathOf(name);
+  const std::wstring wide = systemName(path);
+  Handle opened(CreateFileW(wide.c_str(), access | FILE_READ_ATTRIBUTES, share,
+                            nullptr, OPEN_EXISTING, EntryFlags, nullptr));
+  if (!opened.valid()) {
+    *error = GetLastError();
+    return Held();
+  }
+  // The folder is held, so only a drive letter defined anew meanwhile could
+  // have sent the open elsewhere.
+  if (!sameLocation(reachedPath(opened.get(), path), path)) {
+    *error = ERROR_ACCESS_DENIED;
+    return Held();
+  }
+  *error = ERROR_SUCCESS;
+  return opened;
+}
+
+bool identityOf(void* handle, Identity* identity) {
+  BY_HANDLE_FILE_INFORMATION info{};
+  if (!GetFileInformationByHandle(handle, &info)) return false;
+  const auto wide = [](DWORD high, DWORD low) {
+    return qint64((quint64(high) << 32) | quint64(low));
+  };
+  identity->volume = qint64(info.dwVolumeSerialNumber);
+  identity->index  = wide(info.nFileIndexHigh, info.nFileIndexLow);
+  identity->links  = qint64(info.nNumberOfLinks);
+  identity->size   = wide(info.nFileSizeHigh, info.nFileSizeLow);
+  // 100-nanosecond ticks since 1601.
+  identity->modified = (wide(info.ftLastWriteTime.dwHighDateTime,
+                             info.ftLastWriteTime.dwLowDateTime) -
+                        116444736000000000LL) *
+                       100;
+  identity->directory = (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+  identity->link = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+  return true;
+}
+
+bool removeOpened(void* handle) {
+  // FileDispositionInfoEx (21): DELETE | POSIX_SEMANTICS |
+  // IGNORE_READONLY_ATTRIBUTE, as removeCreatedName spells it.
+  const auto dispositionEx = static_cast<FILE_INFO_BY_HANDLE_CLASS>(21);
+  DWORD flags              = 0x1 | 0x2 | 0x10;
+  if (SetFileInformationByHandle(handle, dispositionEx, &flags, sizeof(flags)))
+    return true;
+  FILE_DISPOSITION_INFO disposition{TRUE};
+  return SetFileInformationByHandle(handle, FileDispositionInfo, &disposition,
+                                    sizeof(disposition)) != FALSE;
+}
+
+unsigned long renameHandle(void* handle, const QString& path, bool replace) {
+  return renameOpenFileTo(handle, systemName(path), FileRenameInfo,
+                          replace ? 1u : 0u);
+}
+
+PublishResult renameOpened(void* handle, const Folder& to, const QString& name,
+                           unsigned long* error) {
+  const QString path = to.pathOf(name);
+#ifdef BUILD_UI_PORT_TESTS
+  if (publishFaults().exclusiveRenameRefused) {
+    *error = ERROR_NOT_SUPPORTED;
+    return PublishResult::Unsupported;
+  }
+  raceName(path);
+#endif
+  // A rename without replacing fails when the name exists, and the file
+  // system decides that atomically. A folder is not renamed while a program
+  // (a scanner, an indexer) has anything inside it open: waited for, up to a
+  // second, unless the name is taken, which does not pass by waiting.
+  DWORD failure = ERROR_SUCCESS;
+  for (int attempt = 0; attempt < 25; ++attempt) {
+    failure = renameHandle(handle, path, false);
+    if (failure == ERROR_SUCCESS ||
+        (failure != ERROR_SHARING_VIOLATION &&
+         failure != ERROR_ACCESS_DENIED) ||
+        takenName(path))
+      break;
+    Sleep(40);
+  }
+  *error = failure;
+  if (failure == ERROR_SUCCESS) return PublishResult::Published;
+  if (failure == ERROR_ALREADY_EXISTS || failure == ERROR_FILE_EXISTS ||
+      (failure == ERROR_ACCESS_DENIED && takenName(path)))
+    return PublishResult::Exists;
+  if (failure == ERROR_NOT_SUPPORTED || failure == ERROR_INVALID_FUNCTION ||
+      failure == ERROR_INVALID_PARAMETER)
+    return PublishResult::Unsupported;
+  return PublishResult::Failed;
+}
+
+ListResult list(const Folder& folder, QVector<EntryInfo>& entries,
+                int maximum) {
+  return folder.valid()
+             ? listPinned(folder.handle(), folder.path(), entries, maximum)
+             : ListResult::Failed;
+}
+
+bool writable(const Folder& folder) {
+  DWORD volumeFlags = 0;
+  if (GetVolumeInformationByHandleW(folder.handle(), nullptr, 0, nullptr,
+                                    nullptr, &volumeFlags, nullptr, 0) &&
+      (volumeFlags & FILE_READ_ONLY_VOLUME))
+    return false;
+  // The access control list decides; the read-only attribute of a folder
+  // means nothing to Windows.
+  const std::wstring name = systemName(folder.path());
+  const Handle probe(CreateFileW(
+      name.c_str(), FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY | SYNCHRONIZE,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+      OPEN_EXISTING, EntryFlags, nullptr));
+  return probe.valid();
+}
+
+int present(const Folder& folder, const QString& name) {
+  const std::wstring entry = systemName(folder.pathOf(name));
+  if (GetFileAttributesW(entry.c_str()) != INVALID_FILE_ATTRIBUTES) return 1;
+  const DWORD error = GetLastError();
+  return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? 0
+                                                                        : -1;
+}
+
+QString fileSystem(const Folder& folder, qint64* volume) {
+  DWORD serial                 = 0;
+  wchar_t system[MAX_PATH + 1] = {};
+  if (!folder.valid() ||
+      !GetVolumeInformationByHandleW(folder.handle(), nullptr, 0, &serial,
+                                     nullptr, nullptr, system, MAX_PATH + 1))
+    return QString();
+  *volume = qint64(serial);
+  return QString::fromWCharArray(system);
+}
+
+}  // namespace HeldFolders
 
 #else
 

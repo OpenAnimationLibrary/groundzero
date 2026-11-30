@@ -406,8 +406,8 @@ def _root_refusals(case: NativeAcceptance) -> None:
     )
     case.assertRegex(plan["location"]["root_sha256"], "^[0-9a-f]{64}$")
     linked = _preflight(case, document, "alias/package", root="renders")
-    # Where the build lacks output roots (Windows), the root check fails first and the path
-    # check is never reached.
+    # Where a build lacks output roots, the root check fails first and the path check is
+    # never reached.
     skip_preflight_of_declared_area(case, linked)
     case.assertEqual(_failed(linked, "path"), {"state": "fail", "code": "path_denied"})
     for directory, reason in (

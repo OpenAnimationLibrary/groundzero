@@ -49,6 +49,24 @@ def _granted(case: NativeAcceptance, flags: tuple[str, ...]) -> Worker:
     return case.worker
 
 
+def swap_held_parent(case: NativeAcceptance, root: Path, outside: Path) -> str:
+    """Move `root`/shots aside and put a link to `outside` in its place while the worker holds
+    it for a publication under way; return the folder below the root the publication must
+    land in.
+
+    POSIX lets the folder move: the worker's descriptor follows it to "moved". Windows refuses
+    the move while the worker holds the folder without sharing its deletion, so the
+    publication lands in "shots", where it was approved.
+    """
+    if os.name == "nt":
+        with case.assertRaises(PermissionError):
+            (root / "shots").rename(root / "moved")
+        return "shots"
+    (root / "shots").rename(root / "moved")
+    (root / "shots").symlink_to(outside)
+    return "moved"
+
+
 @acceptance_case
 def output_roots_are_separate_canonical_and_never_widen(case: NativeAcceptance) -> None:
     """Output roots must be canonical directories outside the workspace, the input roots
@@ -198,7 +216,8 @@ def output_root_paths_hold_the_boundary(case: NativeAcceptance) -> None:
 def output_root_parent_swapped_during_publish_is_not_followed(case: NativeAcceptance) -> None:
     """A parent moved and replaced by a link while a save copies into it is not followed:
     the package is published where the pinned parent now lies, and the result and journal
-    name that place in its stored spelling."""
+    name that place in its stored spelling. On Windows the worker holds the parent without
+    sharing its deletion, so the move itself is refused and the package lands in place."""
     root = _roots(case, "deliveries")["deliveries"]
     (root / "shots").mkdir()
     outside = case.directory / "outside"
@@ -218,11 +237,10 @@ def output_root_parent_swapped_during_publish_is_not_followed(case: NativeAccept
         name for name in os.listdir(root / "shots") if name.startswith(".groundzero-staging-")
     ]:
         time.sleep(0.05)
-    (root / "shots").rename(root / "moved")
-    (root / "shots").symlink_to(outside)
+    place = swap_held_parent(case, root, outside)
     saving.join(timeout=60)
-    case.assertEqual(answer["result"]["location"]["path"], "moved/pkg")
+    case.assertEqual(answer["result"]["location"]["path"], f"{place}/pkg")
     case.assertEqual(os.listdir(outside), [])
-    case.assertTrue((root / "moved" / "pkg" / "manifest.json").is_file())
-    opened = case.mutate("scene.open", None, path="moved/pkg", root="deliveries")
+    case.assertTrue((root / place / "pkg" / "manifest.json").is_file())
+    opened = case.mutate("scene.open", None, path=f"{place}/pkg", root="deliveries")
     case.assertEqual(opened["package_id"], answer["result"]["package_id"])

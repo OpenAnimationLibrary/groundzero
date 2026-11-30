@@ -19,7 +19,8 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 DETAIL = "unavailable_area"
-# The area automation_error.cpp declares the Windows build lacks: publication into output roots.
+# Publication into output roots, an area a build may declare it lacks (automation_error.cpp);
+# every platform builds it now.
 OUTPUT_ROOTS = "output_roots"
 
 
@@ -59,8 +60,8 @@ def skip_declared_refusal(response: dict[str, Any], declared: Callable[[], Itera
 def skip_preflight_of_declared_area(case: NativeAcceptance, planned: dict[str, Any]) -> None:
     """Skip the running case when a preflight stops at an area the worker declares it lacks.
 
-    A preflight answers instead of refusing: its first failing check names the area (on
-    Windows, output_roots), and every later check is unreached. Nothing a case goes on to
+    A preflight answers instead of refusing: its first failing check names the area (such as
+    output_roots), and every later check is unreached. Nothing a case goes on to
     check about the later ones can hold there.
 
     Args:

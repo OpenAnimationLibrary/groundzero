@@ -17,7 +17,7 @@ from mcp_case import acceptance_case
 from mcp_delivery_verify import verify
 from mcp_file_publish_cases import exclusive_rename_supported
 from mcp_journal_cases import SCENE, restart, status
-from mcp_output_root_cases import _flags, _granted, _roots
+from mcp_output_root_cases import _flags, _granted, _roots, swap_held_parent
 from mcp_platform_areas import (
     OUTPUT_ROOTS,
     refused_before_held,
@@ -341,7 +341,7 @@ def delivery_paths_hold_the_output_root_boundary(case: NativeAcceptance) -> None
 def delivery_parent_swapped_during_copy_is_not_followed(case: NativeAcceptance) -> None:
     """A parent moved and replaced by a link while a delivery is copied is not followed: the
     delivery is published where the pinned parent now lies, and the result names that
-    place in its stored spelling."""
+    place in its stored spelling (on Windows the held parent cannot be moved at all)."""
     root = _roots(case, ROOT)[ROOT]
     (root / "shots").mkdir()
     outside = case.directory / "outside"
@@ -361,12 +361,11 @@ def delivery_parent_swapped_during_copy_is_not_followed(case: NativeAcceptance) 
         name for name in os.listdir(root / "shots") if name.startswith(".groundzero-staging-")
     ]:
         time.sleep(0.05)
-    (root / "shots").rename(root / "moved")
-    (root / "shots").symlink_to(outside)
+    place = swap_held_parent(case, root, outside)
     publishing.join(timeout=60)
-    case.assertEqual(answer["result"]["location"]["path"], "moved/take", answer)
+    case.assertEqual(answer["result"]["location"]["path"], f"{place}/take", answer)
     case.assertEqual(os.listdir(outside), [])
-    verify(root / "moved" / "take", answer["result"]["manifest_sha256"])
+    verify(root / place / "take", answer["result"]["manifest_sha256"])
 
 
 FAULT_OPERATION = "delivery-under-test"

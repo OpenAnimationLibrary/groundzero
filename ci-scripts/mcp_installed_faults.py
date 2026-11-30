@@ -471,9 +471,10 @@ def unavailable_areas(session: Session) -> list[str]:
 def output_root_unavailable(rig: Rig, attempt: Attempt, root: Path) -> dict[str, Any]:
     """Hold a build that declares it has no output roots to that declaration.
 
-    The Windows build lists output_roots under unavailable_areas, so there is no publication
-    into the person's folder to interrupt. The save must be refused by the worker with the
-    area named, nothing may reach the folder, and the session must go on working.
+    A build that lists output_roots under unavailable_areas (every platform builds it now)
+    has no publication into the person's folder to interrupt. The save must be refused by
+    the worker with the area named, nothing may reach the folder, and the session must go
+    on working.
 
     Args:
         rig: The person.

@@ -7,6 +7,12 @@
 #include <QStringList>
 #include <QVector>
 
+#ifdef _WIN32
+#include <cstdint>
+#include <string>
+#include <utility>
+#endif
+
 class QFile;
 
 namespace GroundzeroAutomation {
@@ -198,13 +204,17 @@ private:
 // 1,024 characters and 16 components, forward slashes, no "." or "..", and a
 // component to be created matching [A-Za-z0-9][A-Za-z0-9._-]{0,127} and not
 // starting with ".groundzero-". `creating` is the number of trailing
-// components that will be created.
+// components that will be created. On Windows such a component also must not
+// end with a dot or be a device name (CON, nul.txt), which no Windows program
+// can open.
 QString rootPathProblem(const QString& relative, int creating);
 
 // The directory at a root-relative path, opened component by component from
 // the root's own descriptor without following any link, each existing
 // component named exactly as stored. Returns an open descriptor, or -1 when a
-// component is missing or not a directory.
+// component is missing or not a directory. On Windows the walk is
+// HeldFolders::openRoot and the descriptor a C runtime one (_open_osfhandle)
+// on the held folder's handle, closed by _close.
 //
 // Throws:
 //   Error: path_denied when a component is a link or a case or normalization
@@ -281,6 +291,144 @@ ListResult listApprovedDirectory(const QString& directory,
                                  QVector<EntryInfo>& entries, int maximum = 0);
 
 #ifdef _WIN32
+// Output roots on Windows: the folders of a walk are held open without sharing
+// deletion, so while one is held neither it nor any folder above it can be
+// renamed, removed or turned into a junction, and its path keeps naming it.
+// An entry in a held folder is then opened by its full path, never following
+// a reparse point in the last place, and proven by its handle to be what was
+// asked for. Paths are given to the system in their "\\?\" form, which it
+// takes literally and without the MAX_PATH limit. The names here are kept
+// apart from the descriptor functions above, which are POSIX only.
+namespace HeldFolders {
+
+inline void* invalidHandle() {
+  return reinterpret_cast<void*>(static_cast<std::intptr_t>(-1));
+}
+
+// A system handle, closed when it goes out of scope.
+class Held final {
+public:
+  explicit Held(void* handle = invalidHandle()) : m_handle(handle) {}
+  Held(Held&& other) noexcept : m_handle(other.take()) {}
+  Held& operator=(Held&& other) noexcept {
+    if (this != &other) {
+      release();
+      m_handle = other.take();
+    }
+    return *this;
+  }
+  Held(const Held&)            = delete;
+  Held& operator=(const Held&) = delete;
+  ~Held() { release(); }
+  void* get() const { return m_handle; }
+  bool valid() const { return m_handle != invalidHandle(); }
+  void* take() {
+    void* const handle = m_handle;
+    m_handle           = invalidHandle();
+    return handle;
+  }
+  void release();
+
+private:
+  void* m_handle;
+};
+
+// A held folder and its path: '/' separators, each name as the file system
+// stores it.
+class Folder final {
+public:
+  Folder() = default;
+  Folder(Held handle, const QString& path)
+      : m_handle(std::move(handle)), m_path(path) {}
+  bool valid() const { return m_handle.valid(); }
+  void* handle() const { return m_handle.get(); }
+  const QString& path() const { return m_path; }
+  QString pathOf(const QString& name) const {
+    return m_path.endsWith('/') ? m_path + name : m_path + '/' + name;
+  }
+  // Lets go of the folder; its path stays.
+  void release() { m_handle.release(); }
+  // Hands the handle over to the caller; the folder no longer holds it.
+  Held takeHandle() { return Held(m_handle.take()); }
+
+private:
+  Held m_handle;
+  QString m_path;
+};
+
+// The "\\?\" form of a path, made absolute and clean, with native separators.
+std::wstring systemName(const QString& path);
+
+// The folder at `relative` below the output root `root`, each component held
+// and checked in turn. Invalid when a component is missing or not a folder.
+//
+// Throws:
+//   Error: root_unavailable when the root cannot be opened as the granted
+//   directory; path_denied when a component is a reparse point, lies
+//   elsewhere than its path says or is a case or short-name variant of the
+//   stored name.
+Folder openRoot(const QString& root, const QString& relative);
+// One existing folder in a held one, checked as openRoot checks a component.
+Folder openChild(const Folder& parent, const QString& name);
+// A new folder in a held one, held. Invalid, with the system's error in
+// *error, when it cannot be created; throws as openChild when what was
+// created is replaced before it is held.
+Folder makeChild(const Folder& parent, const QString& name,
+                 unsigned long* error);
+// Another handle on the same held folder.
+Folder duplicate(const Folder& folder);
+
+// An entry of a held folder opened as itself, never through a reparse point:
+// `access` and FILE_READ_ATTRIBUTES with `share`. Invalid, with the system's
+// error in *error, when it is absent, cannot be opened or does not lie in the
+// folder.
+Held openEntry(const Folder& parent, const QString& name, unsigned long access,
+               unsigned long share, unsigned long* error);
+
+// What an open entry is: volume serial number, file index, link count, size,
+// last write time in nanoseconds since the epoch and kind.
+struct Identity final {
+  qint64 volume  = 0;
+  qint64 index   = 0;
+  qint64 links   = 0;
+  qint64 size    = 0;
+  qint64 modified = 0;
+  bool directory = false;
+  bool link      = false;  // any reparse point
+};
+bool identityOf(void* handle, Identity* identity);
+
+// Deletes the entry open at `handle` (opened with DELETE) once the handle
+// closes, even when it is read-only; a folder must be empty.
+bool removeOpened(void* handle);
+
+// Renames the entry open at `handle` (opened with DELETE) to `name` in the
+// held folder `to`, never replacing: Exists when the name is taken,
+// Unsupported when the volume has no such rename. A program that holds an
+// entry inside a folder for a moment (a scanner, an indexer) is waited for.
+// *error is the system's error of the last try.
+PublishResult renameOpened(void* handle, const Folder& to, const QString& name,
+                           unsigned long* error);
+// The plain rename of an open entry to a path, replacing or not, without the
+// waiting and the test faults of renameOpened: ERROR_SUCCESS or the error.
+unsigned long renameHandle(void* handle, const QString& path, bool replace);
+
+// The entries of a held folder, as listApprovedDirectory lists them.
+ListResult list(const Folder& folder, QVector<EntryInfo>& entries,
+                int maximum = 0);
+
+// Whether the folder admits new entries: its access control list grants it
+// and its volume is not read-only.
+bool writable(const Folder& folder);
+// Whether a file, a folder or a link holds `name` in the folder: 1, 0, or -1
+// when it cannot be told.
+int present(const Folder& folder, const QString& name);
+// The name of the folder's file system (NTFS, ReFS, exFAT...), and its
+// volume's serial number in *volume; empty when the system cannot tell.
+QString fileSystem(const Folder& folder, qint64* volume);
+
+}  // namespace HeldFolders
+
 // MoveFileExW with the given flags, tried again for a short while when
 // another program (a scanner, an indexer) holds the new file for a moment.
 // Returns ERROR_SUCCESS or the error of the last try.
