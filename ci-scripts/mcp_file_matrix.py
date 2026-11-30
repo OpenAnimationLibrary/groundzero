@@ -61,18 +61,26 @@ class Layout:
         """Create a valid object of the tool at the path.
 
         A publication is made by the worker itself, which publishes only beneath its
-        workspace and, on Windows, only at a path Windows opens: one elsewhere or longer is
-        made at a short workspace path and moved into place, so the tool still faces a real
-        publication there.
+        workspace and, on Windows, only where Windows opens the publication and every file in
+        it: one elsewhere, or one whose folder or a file in it is longer, is made at a short
+        workspace path and moved into place, so the tool still faces a real publication there.
+        Which files a publication holds is known once it is made, so on Windows it is made at
+        the short path first and, when every file fits at the path, made again there.
         """
         path.parent.mkdir(parents=True, exist_ok=True)
-        if self.tool.mode == "published" and (
-            not path.is_relative_to(self.case.workspace) or windows_overlong(path)
-        ):
-            made = self.case.workspace / f"{self.marker}-{self.tag}-made-{self.count}"
-            self.tool.place(self.case, self.state, made)
+        if self.tool.mode != "published":
+            self.tool.place(self.case, self.state, path)
+            return path
+        outside = not path.is_relative_to(self.case.workspace)
+        if not outside and os.name != "nt":
+            self.tool.place(self.case, self.state, path)
+            return path
+        made = self.case.workspace / f"{self.marker}-{self.tag}-made-{self.count}"
+        self.tool.place(self.case, self.state, made)
+        if outside or windows_overlong(path) or _holds_overlong(made, path):
             shutil.move(made, path)
         else:
+            shutil.rmtree(made)
             self.tool.place(self.case, self.state, path)
         return path
 
@@ -363,6 +371,11 @@ def windows_overlong(path: str | os.PathLike[str]) -> bool:
         return False
     absolute = os.path.normpath(os.path.abspath(path))
     return len(absolute.encode("utf-16-le")) // 2 > WINDOWS_PATH_UNITS
+
+
+def _holds_overlong(made: Path, path: Path) -> bool:
+    """Whether a file of the publication made at `made` is too long for Windows at `path`."""
+    return any(windows_overlong(path / entry.relative_to(made)) for entry in made.rglob("*"))
 
 
 def locked_directory(layout: Layout) -> str:

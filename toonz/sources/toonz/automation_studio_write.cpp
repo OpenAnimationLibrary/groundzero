@@ -461,8 +461,16 @@ QJsonObject createFolder(Context& context, const QJsonObject& params) {
   const QString target    = QDir(directory).filePath(name);
   QJsonObject result{{"root", role}, {"path", path}, {"created", false}};
   const QFileInfo existing(target);
+  // On a case-folding file system a twin spelt in another case answers to the
+  // name as well, and Windows' canonical path keeps the case it was asked in:
+  // only an entry spelt exactly so makes the repeat a no-op.
+  const auto spelt = [&]() {
+    for (const EntryInfo& entry : readSharedFolder(directory).entries)
+      if (entry.fileName() == name) return true;
+    return false;
+  };
   if (existing.exists() && existing.isDir() && !existing.isSymLink() &&
-      existing.canonicalFilePath() == target) {
+      existing.canonicalFilePath() == target && spelt()) {
     result.insert("effects", QJsonObject{{"document", QJsonValue()},
                                          {"shared_files", QJsonArray()},
                                          {"recovery", QJsonArray()},

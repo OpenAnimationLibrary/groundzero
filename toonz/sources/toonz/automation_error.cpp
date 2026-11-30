@@ -29,4 +29,10 @@ Error areaUnavailable(const QString& code, const QString& area,
                details);
 }
 
+void requireArea(const QString& code, const QString& area,
+                 QJsonObject details) {
+  if (unavailableAreas().contains(area))
+    throw areaUnavailable(code, area, std::move(details));
+}
+
 }  // namespace GroundzeroAutomation

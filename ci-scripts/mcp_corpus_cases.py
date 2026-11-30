@@ -297,6 +297,16 @@ def _without_lost_items(
     return reading
 
 
+def _trailing_empty(structure: dict[str, Any]) -> int:
+    """How many columns at the end of a reading expose no cell."""
+    count = 0
+    for column in reversed(structure["columns"]):
+        if not isinstance(column["cells"], list) or any(column["cells"]):
+            break
+        count += 1
+    return count
+
+
 def _emptied_levels(losses: list[dict[str, Any]]) -> frozenset[str]:
     """The levels a plan drops and whose cells the import empties."""
     return frozenset(
@@ -341,9 +351,10 @@ def check_structure(case: NativeAcceptance, root: Path) -> None:
     The reading holds the columns and their settings, every column's cells, the levels and their
     drawings, the effect graph and its wiring, the camera, the stage objects and the scene and
     output options. A no-op session (the import plan) leaves the reading as it was; a scene with
-    a loss in its plan reads as the scene without the lost items; the trailing columns the save
-    reports as dropped (empty, or emptied by the import) are left out with their objects and
-    effects; an option that older scenes never set reads as off in the scene and in its package.
+    a loss in its plan reads as the scene without the lost items; the trailing columns that are
+    empty, or emptied by the import, are left out with their objects and effects, as the import's
+    package or the save drops them; an option that older scenes never set reads as off in the
+    scene and in its package.
     """
     worker = case.worker
     for name in load_manifest(root / "manifest.json")["scenes"]:
@@ -365,7 +376,12 @@ def check_structure(case: NativeAcceptance, root: Path) -> None:
             if "sub_xsheet" in kinds:
                 expected = _without_lost_items(case, name, scene, dropped)
             else:
-                expected = read_structure(case, worker, opened, _emptied_levels(losses), dropped)
+                emptied = _emptied_levels(losses)
+                # The import publishes a package, which drops the trailing columns it empties
+                # before the save sees them: the save reports only those still there.
+                trailing = _trailing_empty(read_structure(case, worker, opened, emptied))
+                dropped = max(dropped, trailing)
+                expected = read_structure(case, worker, opened, emptied, dropped)
             expected = _without_dropped_levels(case, expected, losses)
             after = read_structure(case, worker, reopened)
             case.assertEqual(differences(expected, after), [], name)

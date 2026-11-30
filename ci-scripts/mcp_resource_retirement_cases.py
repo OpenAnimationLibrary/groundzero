@@ -22,6 +22,7 @@ from mcp_case import acceptance_case
 from mcp_color_cases import FRAMES, _lut_over_card
 from mcp_failure_cases import _fault_worker
 from mcp_journal_cases import CRASH_EXIT_CODE, restart
+from mcp_platform_areas import skip_unbuilt_area
 from mcp_resource_cases import _import, _list, _store, _write
 from mcp_resource_fixtures import cube_text, particle_cache
 from mcp_worker import Worker
@@ -289,6 +290,8 @@ def _on_list(case: NativeAcceptance, worker: Worker, document: str) -> list[dict
 def resource_store_staging_of_a_dead_worker_is_removed(case: NativeAcceptance) -> None:
     """A staging folder is named for the worker that made it: one of a worker that is gone
     is removed at the next start, one of a live worker and one without an owner are not."""
+    # The sweep is part of the store: a build without it (Windows) has nothing to remove.
+    skip_unbuilt_area(case, "resource_store")
     case.success("automation.list_documents", {})
     runtimes = sorted(path.name for path in case.workspace.glob("runtime_*"))
     case.assertEqual(len(runtimes), 1, runtimes)

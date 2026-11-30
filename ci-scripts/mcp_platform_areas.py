@@ -85,6 +85,20 @@ def skip_preflight_of_declared_area(case: NativeAcceptance, planned: dict[str, A
         raise unittest.SkipTest(skip_reason(area))
 
 
+def skip_unbuilt_area(case: NativeAcceptance, area: str) -> None:
+    """Skip the running case when the worker declares `area` unavailable.
+
+    For a case that checks what the area does on its own (the start-up sweep of the resource
+    store) without calling a tool that would refuse for it.
+
+    Raises:
+        unittest.SkipTest: The worker lists `area` under unavailable_areas.
+    """
+    declared = case.success("automation.capabilities", {}).get("unavailable_areas", [])
+    if area in declared:
+        raise unittest.SkipTest(skip_reason(area))
+
+
 def skip_reason(area: str) -> str:
     """The reason a case refused for a declared area is skipped with."""
     return f"{area} is not built for this platform (declared by the worker)"

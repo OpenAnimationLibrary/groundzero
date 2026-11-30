@@ -123,7 +123,9 @@ class RootIndex:
             for entry in entries:
                 if not relative and entry.name in VOLUME_METADATA:
                     continue
-                name = os.path.join(relative, entry.name) if relative else entry.name
+                # Names use `/` on every platform, so a listing reads the same everywhere and
+                # `_startup_cleanup` finds a staging folder below the top of the root.
+                name = f"{relative}/{entry.name}" if relative else entry.name
                 stamp = self._stamp(name, entry)
                 if stamp is None:
                     continue

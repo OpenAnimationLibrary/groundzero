@@ -67,6 +67,15 @@ class FakeCase:
         return {"unavailable_areas": self.declared}
 
 
+class UnbuiltAreas(unittest.TestCase):
+    def test_a_declared_area_skips_and_a_built_one_runs(self) -> None:
+        fixture: Any = FakeCase(["resource_store"], {"id": "1", "result": {}}, Path("."))
+        with self.assertRaisesRegex(unittest.SkipTest, "resource_store is not built"):
+            areas.skip_unbuilt_area(fixture, "resource_store")
+        areas.skip_unbuilt_area(fixture, "output_roots")
+        self.assertEqual(fixture.calls, ["automation.capabilities"] * 2)
+
+
 class HeldCalls(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()

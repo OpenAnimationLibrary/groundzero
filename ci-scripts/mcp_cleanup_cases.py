@@ -16,6 +16,7 @@ from mcp_delivery_cases import ROOT, _items, _preflight, _publish_params, _rende
 from mcp_delivery_verify import verify
 from mcp_journal_cases import restart
 from mcp_output_root_cases import _flags, _granted, _roots
+from mcp_platform_areas import OUTPUT_ROOTS, refused_before_held
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -111,6 +112,9 @@ def removal_race_leaves_residue_not_loss(case: NativeAcceptance) -> None:
     request = _remove(case, str(package), package_id)
     digest = hashlib.sha256(request["operation_id"].encode()).hexdigest()[:16]
     trash = case.workspace / f".groundzero-trash-{digest}"
+    # The removal runs on a thread, where a refusal of an area this build lacks would be lost
+    # and the wait below would time out; meet it in the foreground first.
+    refused_before_held(case, OUTPUT_ROOTS, "package.remove", request, case.workspace)
     result: dict[str, Any] = {}
     removing = threading.Thread(
         target=lambda: result.update(case.worker.call("package.remove", request))

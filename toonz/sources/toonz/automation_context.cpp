@@ -103,10 +103,7 @@ const char* windowsNameProblem(const QString& name) {
 // fails half way with an I/O error: too long to open, or a name it cannot
 // create. The drive or share the path starts with is not a name.
 void requireWindowsPath(const QString& absolute) {
-  if (absolute.size() > MaxWindowsPathUnits)
-    throw Error("path_denied",
-                "The path is longer than Windows opens (259 characters).",
-                {{"reason", "length"}});
+  requireOpenableLength(absolute);
   const QStringList parts = absolute.split('/', Qt::SkipEmptyParts);
   int first               = 0;
   if (absolute.mid(1, 1) == ":")
@@ -275,6 +272,22 @@ void createDirectory(const QString& path) {
 }
 
 }  // namespace
+
+bool overWindowsPathLength(const QString& absolute) {
+#ifdef _WIN32
+  return absolute.size() > MaxWindowsPathUnits;
+#else
+  Q_UNUSED(absolute);
+  return false;
+#endif
+}
+
+void requireOpenableLength(const QString& absolute) {
+  if (overWindowsPathLength(absolute))
+    throw Error("path_denied",
+                "The path is longer than Windows opens (259 characters).",
+                {{"reason", "length"}});
+}
 
 Document::Document(std::unique_ptr<ToonzScene> ownedScene)
     : id(opaqueId("document")), scene(std::move(ownedScene)) {

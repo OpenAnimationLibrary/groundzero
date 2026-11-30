@@ -287,6 +287,9 @@ SourcePlan planSources(Context& context, const QJsonObject& params) {
   qint64 total = 0;
   for (SourceFile& file : plan.files) {
     describeFile(file, listing);
+    // The folder was admitted, but a name in it can still make a path Windows
+    // cannot open: refused here, not failed later as a changed source.
+    requireOpenableLength(plan.directory + '/' + file.name);
     total += file.bytes;
   }
   if (total > MaxJobBytes)

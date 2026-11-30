@@ -407,6 +407,11 @@ std::unique_ptr<SharedRootLock> lockPresets(const Context& context,
 
 QString commitPreset(Context& context, const QString& root,
                      const PresetFile& file, const QByteArray& bytes) {
+  // A replacement needs the in-place replace, which some platforms' builds
+  // lack: refuse it before the lock, the staging and the intent, so nothing is
+  // left in the root and the refusal is not a failure after mutation.
+  if (!file.revision.isEmpty())
+    requireArea("io_error", "in_place_replace", {{"stage", "publish"}});
   QDir directory(root);
   const std::unique_ptr<SharedRootLock> lock = lockPresets(context, root);
   const QString staged =

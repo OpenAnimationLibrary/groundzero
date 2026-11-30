@@ -358,7 +358,9 @@ void requireFace(const QRawFont& font, const QRawFont& selected,
                                     font.styleName() == selected.styleName() &&
                                     fontHash(font) == fontHash(selected);
   if (same) return;
-  QJsonObject details;
+  // The face the layout chose instead, so a refusal says what it fell back to.
+  QJsonObject details{{"family", font.familyName()},
+                      {"style", font.styleName()}};
   if (code) details.insert("reason", "code_font");
   throw Error("font_fallback",
               code ? "A code run uses a fixed-pitch font of another family; "

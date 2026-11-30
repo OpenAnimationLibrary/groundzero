@@ -252,6 +252,7 @@ QString sequenceText(const QJsonObject& params, const QString& key,
 std::pair<QString, QString> entryStatus(const SourceFile& file) {
   if (file.entry == "missing") return {"not_found", QString()};
   if (file.entry == "link") return {"path_denied", "symbolic_link"};
+  if (file.entry == "too_long") return {"path_denied", "length"};
   if (file.entry != "regular") return {"invalid_asset", "not_regular"};
   if (file.bytes > MaxSourceBytes) return {"resource_limit", "file_bytes"};
   return {};
@@ -297,10 +298,14 @@ void readHeader(SourcePlan& plan, SourceFile& file,
                                              : "other";
   file.bytes             = entry.size();
   file.modifiedMs        = entry.lastModified().toMSecsSinceEpoch();
+  const QString path = plan.directory + '/' + file.name;
+  // The folder was admitted, but a name in it can still make a path Windows
+  // cannot open; it is refused for that, not reported as unreadable.
+  if (file.entry == "regular" && overWindowsPathLength(path))
+    file.entry = "too_long";
   if (file.entry == "regular") {
     QFile input;
-    if (openApprovedFile(input, plan.directory + '/' + file.name) ==
-        OpenResult::Opened)
+    if (openApprovedFile(input, path) == OpenResult::Opened)
       file.header = readImageHeader(input, file.name);
     else
       file.entry = "other";

@@ -1159,6 +1159,13 @@ struct Committed final {
 // Steps 4-9 of the commit protocol: lock, re-hash, record the intent, run
 // the ordered steps, verify, and undo everything on a failure.
 Committed commitPlan(Context& context, const Plan& plan) {
+  // A plan that replaces a file needs the in-place replace, which some
+  // platforms' builds lack: refuse it before the staging, the lock and the
+  // intent, not as a rollback after its first steps ran.
+  for (const Target& target : plan.targets)
+    if (target.action == "replace")
+      requireArea("io_error", "in_place_replace",
+                  {{"stage", "publish"}, {"path", target.path}});
   std::unique_ptr<PrivateDirectory> stage;
   if (plan.staged)
     stage = sharedStage(context, plan.root,

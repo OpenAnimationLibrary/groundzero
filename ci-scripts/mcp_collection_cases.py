@@ -16,6 +16,7 @@ from mcp_audio_model import tone, wav_file
 from mcp_case import acceptance_case
 from mcp_file_publish_cases import exclusive_rename_supported
 from mcp_output_root_cases import _flags, _granted, _roots
+from mcp_platform_areas import skip_preflight_of_declared_area
 from mcp_readonly_tree import UNREADABLE, file_digest
 from mcp_resource_cases import _all_kinds
 from mcp_rig_cases import _drawing, _hook, _level
@@ -405,6 +406,9 @@ def _root_refusals(case: NativeAcceptance) -> None:
     )
     case.assertRegex(plan["location"]["root_sha256"], "^[0-9a-f]{64}$")
     linked = _preflight(case, document, "alias/package", root="renders")
+    # Where the build lacks output roots (Windows), the root check fails first and the path
+    # check is never reached.
+    skip_preflight_of_declared_area(case, linked)
     case.assertEqual(_failed(linked, "path"), {"state": "fail", "code": "path_denied"})
     for directory, reason in (
         ("../escape", "grammar"),
