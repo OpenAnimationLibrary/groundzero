@@ -65,6 +65,7 @@ set(SOURCES
     plasticskeleton.cpp
     plasticskeletondeformation.cpp
     ttexturesstorage.cpp
+    tlin/tlin_blas_token.cpp
     tlin/tlin_cblas_wrap.cpp
     tlin/tlin_superlu_wrap.cpp
 )

@@ -23,6 +23,8 @@
 
 #include <fcntl.h>
 #include <io.h>
+
+#include <mutex>
 #else
 #include <dirent.h>
 #include <fcntl.h>
@@ -104,15 +106,23 @@ unsigned long& finalPathError() {
   return error;
 }
 
+// What the last failed lookup of where a handle lies tried on this thread,
+// each query with its system error (Windows; empty elsewhere).
+QString& finalPathNote() {
+  thread_local QString note;
+  return note;
+}
+
 [[noreturn]] void redirected(const char* step, const char* check,
                              const QString& path,
                              const QString& reached = QString()) {
   // Written straight to standard error: a Qt message handler can route
   // qWarning elsewhere, and the worker's log is where a run keeps this.
   const QString where =
-      reached.isEmpty()
+      !reached.isEmpty() ? reached.left(1024)
+      : finalPathNote().isEmpty()
           ? QString("<no final path, system error %1>").arg(finalPathError())
-          : reached.left(1024);
+          : QString("<no final path: %1>").arg(finalPathNote());
   std::fprintf(stderr, "automation-redirect: %s %s approved=%s reached=%s\n",
                step, check, path.left(1024).toUtf8().constData(),
                where.toUtf8().constData());
@@ -484,28 +494,114 @@ std::wstring nativeName(const QString& path) {
   return QDir::toNativeSeparators(path).toStdWString();
 }
 
-// The location the handle really refers to, in the spelling of this module.
-QString finalPath(HANDLE handle) {
+// One final-path query of the handle, as the system spells it; empty, with
+// finalPathError set, when the system refuses it.
+QString queryFinalPath(HANDLE handle, DWORD flags) {
   std::wstring buffer(1024, L'\0');
-  DWORD length =
-      GetFinalPathNameByHandleW(handle, buffer.data(), DWORD(buffer.size()),
-                                FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  DWORD length = GetFinalPathNameByHandleW(handle, buffer.data(),
+                                           DWORD(buffer.size()), flags);
   if (length >= buffer.size()) {
     buffer.assign(length + 1, L'\0');
-    length =
-        GetFinalPathNameByHandleW(handle, buffer.data(), DWORD(buffer.size()),
-                                  FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    length = GetFinalPathNameByHandleW(handle, buffer.data(),
+                                       DWORD(buffer.size()), flags);
   }
   if (length == 0 || length >= buffer.size()) {
     finalPathError() = length == 0 ? GetLastError() : ERROR_INSUFFICIENT_BUFFER;
     return QString();
   }
-  QString text = QString::fromWCharArray(buffer.data(), int(length));
+  return QString::fromWCharArray(buffer.data(), int(length));
+}
+
+// A VOLUME_NAME_DOS answer in the spelling of this module.
+QString dosSpelling(QString text) {
   if (text.startsWith("\\\\?\\UNC\\"))
     text = "\\\\" + text.mid(8);
   else if (text.startsWith("\\\\?\\"))
     text = text.mid(4);
   return QDir::fromNativeSeparators(text);
+}
+
+// The location the handle really refers to, in the spelling of this module.
+QString finalPath(HANDLE handle) {
+  return dosSpelling(
+      queryFinalPath(handle, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS));
+}
+
+// A VOLUME_NAME_NT answer (\Device\HarddiskVolume3\a\b) spelled with the
+// drive letter of the approved path, when that drive is the device the answer
+// starts with; empty otherwise, and then the location does not match.
+QString approvedDriveSpelling(const QString& nt, const QString& approved) {
+  const QString native = QDir::toNativeSeparators(approved);
+  if (native.size() < 2 || native.at(1) != ':' || !native.at(0).isLetter())
+    return QString();
+  const std::wstring drive = native.left(2).toStdWString();
+  std::wstring target(1024, L'\0');
+  if (!QueryDosDeviceW(drive.c_str(), target.data(), DWORD(target.size())))
+    return QString();
+  // The first name of the list is the device the drive letter names now.
+  const QString device = QString::fromWCharArray(target.c_str());
+  if (device.isEmpty() || !nt.startsWith(device, Qt::CaseInsensitive))
+    return QString();
+  const QString rest = nt.mid(device.size());
+  if (!rest.isEmpty() && !rest.startsWith('\\')) return QString();
+  return QDir::fromNativeSeparators(native.left(2) +
+                                    (rest.isEmpty() ? QString("\\") : rest));
+}
+
+// Said once on standard error: approvals of this process compare opened
+// names because the system refuses to normalize them.
+void noteOpenedNames(const QString& why) {
+  static std::once_flag once;
+  std::call_once(once, [&why] {
+    std::fprintf(stderr,
+                 "automation-files: the system refuses normalized final paths "
+                 "(%s); approvals compare the name the open reached\n",
+                 why.toUtf8().constData());
+    std::fflush(stderr);
+  });
+}
+
+// Where an approval finds the handle: its normalized final path or, when the
+// system refuses to normalize with ERROR_ACCESS_DENIED, the name the open
+// reached. Normalizing walks the folders above the entry and needs
+// SeChangeNotifyPrivilege (bypass traverse checking); a process without it,
+// or a contained helper the system does not let walk there, is refused
+// although the open succeeded. The opened name needs neither. It is the name
+// after every symbolic link, junction and mount point the open went through:
+// the system rewrites the name each time it follows a reparse point, so a
+// redirected component shows in it as it does in the normalized path. It only
+// keeps the letter case and short names of the approved spelling, which is
+// the spelling the open was given. The opened name is asked with its drive
+// letter, and when the system cannot give that (the volume mount manager is
+// out of the caller's reach) as a device path spelled with the drive of the
+// approved path. Empty when every query is refused; finalPathNote says why.
+QString reachedPath(HANDLE handle, const QString& approved) {
+  finalPathNote().clear();
+  const QString normalized = finalPath(handle);
+  if (!normalized.isEmpty() || finalPathError() != ERROR_ACCESS_DENIED)
+    return normalized;
+  QStringList note{
+      QString("normalized: system error %1%2")
+          .arg(ERROR_ACCESS_DENIED)
+          .arg(processTraverseBypassEnabled()
+                   ? QString()
+                   : QString(" (SeChangeNotifyPrivilege disabled)"))};
+  noteOpenedNames(note.first());
+  const QString opened =
+      queryFinalPath(handle, FILE_NAME_OPENED | VOLUME_NAME_DOS);
+  if (!opened.isEmpty()) return dosSpelling(opened);
+  note << QString("opened: system error %1").arg(finalPathError());
+  const QString device =
+      queryFinalPath(handle, FILE_NAME_OPENED | VOLUME_NAME_NT);
+  const QString spelled =
+      device.isEmpty() ? QString() : approvedDriveSpelling(device, approved);
+  if (!spelled.isEmpty()) return spelled;
+  note << (device.isEmpty()
+               ? QString("device: system error %1").arg(finalPathError())
+               : QString("device: %1 is not on the approved drive")
+                     .arg(device.left(512)));
+  finalPathNote() = note.join("; ");
+  return QString();
 }
 
 bool attributes(HANDLE handle, DWORD& value) {
@@ -533,7 +629,7 @@ Handle pinDirectory(const QString& directory, DWORD access) {
   if (!handle.valid()) return Handle();
   DWORD flags = 0;
   if (!attributes(handle.get(), flags)) return Handle();
-  const QString reached = finalPath(handle.get());
+  const QString reached = reachedPath(handle.get(), directory);
   if (flags & FILE_ATTRIBUTE_REPARSE_POINT)
     redirected("pin_directory", "reparse_point", directory, reached);
   if (!(flags & FILE_ATTRIBUTE_DIRECTORY))
@@ -561,6 +657,32 @@ EntryInfo::Kind kindOf(DWORD flags) {
 }
 
 }  // namespace
+
+bool processTraverseBypassEnabled() {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return true;
+  bool enabled = true;
+  LUID wanted{};
+  DWORD size = 0;
+  if (LookupPrivilegeValueW(nullptr, L"SeChangeNotifyPrivilege", &wanted)) {
+    GetTokenInformation(token, TokenPrivileges, nullptr, 0, &size);
+    QByteArray bytes(int(size), '\0');
+    if (size > 0 && GetTokenInformation(token, TokenPrivileges, bytes.data(),
+                                        size, &size)) {
+      const auto* held =
+          reinterpret_cast<const TOKEN_PRIVILEGES*>(bytes.constData());
+      enabled = false;
+      for (DWORD index = 0; index < held->PrivilegeCount; ++index) {
+        const LUID_AND_ATTRIBUTES& entry = held->Privileges[index];
+        if (entry.Luid.LowPart == wanted.LowPart &&
+            entry.Luid.HighPart == wanted.HighPart)
+          enabled = (entry.Attributes & SE_PRIVILEGE_ENABLED) != 0;
+      }
+    }
+  }
+  CloseHandle(token);
+  return enabled;
+}
 
 QString storedSpelling(const QString& canonicalPath) {
   const Handle entry(
@@ -616,11 +738,12 @@ OpenResult openApprovedFile(QFile& file, const QString& path) {
   DWORD flags = 0;
   if (!attributes(opened.get(), flags)) return OpenResult::Failed;
   if (flags & FILE_ATTRIBUTE_REPARSE_POINT)
-    redirected("open_file", "reparse_point", path, finalPath(opened.get()));
+    redirected("open_file", "reparse_point", path,
+               reachedPath(opened.get(), path));
   if ((flags & FILE_ATTRIBUTE_DIRECTORY) ||
       GetFileType(opened.get()) != FILE_TYPE_DISK)
     return OpenResult::NotRegular;
-  const QString reached = finalPath(opened.get());
+  const QString reached = reachedPath(opened.get(), path);
   if (!sameLocation(reached, path))
     redirected("open_file", "location", path, reached);
   const int descriptor =

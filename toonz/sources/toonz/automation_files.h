@@ -286,6 +286,13 @@ ListResult listApprovedDirectory(const QString& directory,
 // Returns ERROR_SUCCESS or the error of the last try.
 unsigned long moveFileSettled(const QString& from, const QString& to,
                               unsigned long flags);
+
+// Whether this process's token has SeChangeNotifyPrivilege (bypass traverse
+// checking) enabled, as every token has it at start. A library that disables
+// it (the BLAS once did: tnzext/tlin/tlin_blas_token.cpp) leaves the process,
+// and every process it starts later, unable to normalize a final path.
+// True when the token cannot be read.
+bool processTraverseBypassEnabled();
 #endif
 
 enum class ReplaceResult {
