@@ -1574,14 +1574,20 @@ QString libraryLevelFolder(const QString& name, qint64 revision) {
 }
 
 QByteArray libraryTemplateScene(QByteArray scene, const QString& folder) {
-  const QByteArray from = "\"$scenefolder/assets/";
-  const QByteArray to   = "\"$scenefolder/" + folder.toUtf8() + '/';
-  if (scene.count("$scenefolder/") != scene.count(from))
+  // A scene saved on Windows spells its separators '\', which the scene file
+  // escapes as "\\"; TFilePath reads either spelling on every platform.
+  const QByteArray slash     = "\"$scenefolder/assets/";
+  const QByteArray backslash = "\"$scenefolder\\\\assets\\\\";
+  const QByteArray to = "\"$scenefolder/" + folder.toUtf8() + '/';
+  const int coded =
+      scene.count("$scenefolder/") + scene.count("$scenefolder\\\\");
+  if (coded != scene.count(slash) + scene.count(backslash))
     throw Error("unsupported_level",
                 "The scene names files outside its package assets; it cannot "
                 "be published as a template.",
                 {{"reason", "unpackaged_reference"}});
-  scene.replace(from, to);
+  scene.replace(slash, to);
+  scene.replace(backslash, to);
   return scene;
 }
 

@@ -1130,6 +1130,22 @@ if(BUILD_RELIABILITY_TESTS)
     endif()
     add_test(NAME malformed_palette COMMAND malformed_palette_test)
     set_tests_properties(malformed_palette PROPERTIES TIMEOUT 120 LABELS regression)
+    # The LZO raster codec through its two programs: a tiny raster, one larger
+    # than the pipes, and several at once
+    add_executable(tcodec_lzo_test common/trasterimage/tests/tcodec_lzo_test.cpp)
+    target_link_libraries(tcodec_lzo_test PRIVATE
+        tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Threads::Threads)
+    add_dependencies(tcodec_lzo_test lzocompress lzodecompress)
+    if(BUILD_ENV_APPLE)
+        # The programs are found beside the running executable.
+        add_custom_command(TARGET tcodec_lzo_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:lzocompress> $<TARGET_FILE:lzodecompress>
+                $<TARGET_FILE_DIR:tcodec_lzo_test>
+            VERBATIM)
+    endif()
+    add_test(NAME tcodec_lzo COMMAND tcodec_lzo_test)
+    set_tests_properties(tcodec_lzo PROPERTIES TIMEOUT 120 LABELS regression)
     # A vector drawing keeps its stroke order and group tree through a PLI
     # save and load, also after a merge into an entered group
     add_executable(groupstrokeorder_test image/tests/groupstrokeorder_test.cpp)

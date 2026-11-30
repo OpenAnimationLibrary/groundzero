@@ -165,14 +165,25 @@ void requireFits(const HelperPolicy& policy, const HelperLaunch& launch) {
 
 // R-PROG-8 (contract w7-audio §2): a configured program inherits nothing from
 // the worker, so no DYLD_, LD_, proxy or user variable changes what it runs.
+// The one exception is LOCALAPPDATA on Windows, below.
 QProcessEnvironment programEnvironment(const QString& staging) {
   QProcessEnvironment environment;
 #ifdef _WIN32
-  const QString system = QProcessEnvironment::systemEnvironment().value(
-      "SystemRoot", "C:\\Windows");
+  const QProcessEnvironment inherited =
+      QProcessEnvironment::systemEnvironment();
+  const QString system = inherited.value("SystemRoot", "C:\\Windows");
   environment.insert("PATH", system + "\\System32");
   // The Windows loader and C runtime look the system folder up through it.
   environment.insert("SystemRoot", system);
+  // CreateProcess starts a program in an AppContainer only when the block
+  // names LOCALAPPDATA (ERROR_ENVVAR_NOT_FOUND otherwise): it rewrites
+  // LOCALAPPDATA, TEMP and TMP to folders of the container's own profile, so
+  // the program sees those, not the user's folder or the staging folder.
+  environment.insert(
+      "LOCALAPPDATA",
+      inherited.value("LOCALAPPDATA",
+                      QDir::toNativeSeparators(QDir::homePath() +
+                                               "/AppData/Local")));
 #else
   environment.insert("PATH", "/usr/bin:/bin");
 #endif

@@ -1686,8 +1686,12 @@ QString decodedUse(ToonzScene& scene, const FileUse& use,
                    const QString& sceneFolder) {
   const QString value  = useValue(use);
   const QString prefix = "$scenefolder/";
-  if (value.startsWith(prefix))
-    return QDir::cleanPath(QDir(sceneFolder).filePath(value.mid(prefix.size())));
+  // TFilePath takes either separator on every platform, and a scene saved on
+  // Windows spells its paths with '\'.
+  const QString portable = QString(value).replace('\\', '/');
+  if (portable.startsWith(prefix))
+    return QDir::cleanPath(
+        QDir(sceneFolder).filePath(portable.mid(prefix.size())));
   const TFilePath decoded = scene.decodeFilePath(TFilePath(value.toStdWString()));
   return QDir::cleanPath(QString::fromStdWString(decoded.getWideString()));
 }

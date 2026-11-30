@@ -40,6 +40,9 @@ struct SceneHost final {
   QByteArray buffer;
   QString lostCause;
   QString lostPhase;
+  // How a host that never started ended (HelperEnding::toJson); empty
+  // otherwise.
+  QJsonObject startEnding;
   QString lastJob;
   bool renderActive = false;
 #ifdef _WIN32
@@ -163,8 +166,9 @@ QVector<EntryInfo> listedEntries(const QString& folder, bool& readable,
 }
 
 bool skippedDirectory(const Context& context, const EntryInfo& entry) {
-  if (QFileInfo(entry.absolutePath()).canonicalFilePath() !=
-      context.workspace())
+  // The listed folder is spelled as it was approved, as the workspace is:
+  // Qt's canonical path can spell the same folder differently on Windows.
+  if (QDir::cleanPath(entry.absolutePath()) != context.workspace())
     return false;
   const QString name = entry.fileName();
   return name == "renders" || name.startsWith("runtime_") ||
@@ -285,8 +289,17 @@ void scanFolder(Scan& scan, const QString& folder, int depth) {
   scan.visited.insert(folder);
   bool readable  = false;
   bool truncated = false;
-  const QVector<EntryInfo> entries =
-      listedEntries(folder, readable, truncated, MaxScanEntries + 1);
+  QVector<EntryInfo> entries;
+  try {
+    entries = listedEntries(folder, readable, truncated, MaxScanEntries + 1);
+  } catch (const Error& error) {
+    // A root that changed after it was approved fails the listing; a folder
+    // below one that did is left out, as a link is.
+    if (depth == 0 || error.code != "path_denied") throw;
+    ++scan.links;
+    scan.incomplete("skipped_links");
+    return;
+  }
   if (!readable) {
     scan.incomplete("unreadable");
     return;
@@ -433,11 +446,13 @@ QJsonValue listProjects(Context& context, const QJsonObject& params) {
 // ------------------------------------------------------------- host processes
 
 [[noreturn]] void hostFailed(SceneHost& host, const QString& documentId) {
+  QJsonObject details{{"document_id", documentId},
+                      {"cause", host.lostCause},
+                      {"phase", host.lostPhase}};
+  if (!host.startEnding.isEmpty()) details.insert("ending", host.startEnding);
   throw Error("scene_host_failed",
               "The document's scene host ended; discard the document.",
-              {{"document_id", documentId},
-               {"cause", host.lostCause},
-               {"phase", host.lostPhase}});
+              details);
 }
 
 void stopProcess(SceneHost& host) {
@@ -608,11 +623,22 @@ std::unique_ptr<SceneHost> startHost(Context& context,
   if (!probe.isEmpty()) launch.environment.insert(GraphicsProbeVariable, probe);
   launch.standardInput       = true;
   host->process              = std::make_unique<QProcess>();
+  QElapsedTimer timer;
+  timer.start();
   const HelperPolicy& policy = startHelper(*host->process, launch);
-  if (!host->process->waitForStarted(policy.deadlineMs))
+  if (!host->process->waitForStarted(policy.deadlineMs)) {
     host->lostCause = "crashed";
-  else
+    // Why the start failed, as the system told QProcess; the host's
+    // standard error is not kept.
+    HelperEnding ending;
+    recordHelperEnding(ending, *host->process, timer, QByteArray(),
+                       host->process->error() == QProcess::FailedToStart
+                           ? "failed_to_start"
+                           : "start_timeout");
+    host->startEnding = ending.toJson();
+  } else {
     bindHostLifetime(*host);
+  }
   return host;
 }
 

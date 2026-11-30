@@ -121,6 +121,13 @@ bool isOwnedPackageFile(const QFileInfo& info, const QString& path) {
 
 QByteArray readRegularFile(const QString& directory, const QString& relative) {
   const QString path = QDir(directory).absoluteFilePath(relative);
+#ifdef _WIN32
+  // A package moved deeper than its files can be opened says so.
+  if (isPackageRelativePath(relative) && QDir::cleanPath(path).size() > 259)
+    throw Error("path_denied",
+                "The path is longer than Windows opens (259 characters).",
+                {{"reason", "length"}, {"file", relative}});
+#endif
   const QFileInfo info(path);
   if (!isPackageRelativePath(relative) || !isOwnedPackageFile(info, path))
     throw Error("invalid_package",
@@ -949,6 +956,18 @@ Package publishScene(Context& context, ToonzScene& scene,
                       "package_write_failed");
     return package;
   }
+#ifdef _WIN32
+  // resolvePath admitted the package folder; each file in it must open there
+  // too, or the package is published but cannot be read back. Refused before
+  // the publication starts, so nothing changes.
+  constexpr int MaxWindowsPathUnits = 259;  // MAX_PATH less its terminator
+  for (const StagedEntry& entry : stagedEntries(package))
+    if (QDir::cleanPath(target.absolute + '/' + entry.path).size() >
+        MaxWindowsPathUnits)
+      throw Error("path_denied",
+                  "The path is longer than Windows opens (259 characters).",
+                  {{"reason", "length"}, {"file", entry.path}});
+#endif
   publishStaged(context, staged.staging->path(), target.absolute,
                 "package_write_failed",
                 "Cannot publish the verified package directory.",
