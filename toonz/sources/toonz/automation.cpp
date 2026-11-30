@@ -1508,6 +1508,9 @@ int executeWorker(QApplication& application, QFile& output,
 }  // namespace
 
 int runWorker(int argc, char* argv[]) {
+  // Before anything can fault: the worker, its scene hosts and its helpers
+  // all start here, and on Windows a crash otherwise leaves only its status.
+  installFatalExceptionNote();
   try {
     const Options options = parseOptions(workerArguments(argc, argv));
     prepareHeadlessProcess();

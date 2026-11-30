@@ -39,7 +39,9 @@ enum class OpenResult { Opened, NotRegular, Failed };
 // blocking, so a named pipe or a device is reported as NotRegular.
 //
 // Throws:
-//   Error: path_denied when a component of the path was redirected.
+//   Error: path_denied when a component of the path was redirected; every
+//   such refusal of this module carries details.step, check and path. Where
+//   the open really arrived is written to the worker's error output only.
 OpenResult openApprovedFile(QFile& file, const QString& path);
 
 enum class PublishResult { Published, Exists, Unsupported, Failed };
@@ -64,6 +66,11 @@ enum class PublishResult { Published, Exists, Unsupported, Failed };
 PublishResult publishApproved(const QString& staged, const QString& path,
                               bool* flushed = nullptr);
 
+// Why the last publishApproved on this thread did not publish, for an error's
+// details: {step (pin_directory or move), system_error (errno, or the Win32
+// error of the move), system_message, path}; empty after a publication.
+QJsonObject lastPublishFailure();
+
 // Record the publication as started and publish, or throw: failureCode when
 // the destination exists or the move fails, publication_unsupported (with the
 // mutation mark taken back, since nothing was written) when the file system
@@ -71,7 +78,7 @@ PublishResult publishApproved(const QString& staged, const QString& path,
 // publication the staged tree is flushed to disk before the move and the
 // destination's folder after it, so a published name survives a power loss.
 // Every error names its stage (publish or flush) and whether the output was
-// published.
+// published; a failed move adds details.system (lastPublishFailure).
 // `intent` adds fields to the publication's journal intent, such as a
 // package's registration.
 void publishStaged(Context& context, const QString& staged, const QString& path,

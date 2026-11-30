@@ -989,22 +989,37 @@ QByteArray superviseDecode(QProcess& helper, const HelperLaunch& launch,
   QElapsedTimer timer;
   timer.start();
   const HelperPolicy& policy = startHelper(helper, launch);
-  QString cause = helper.waitForStarted(policy.deadlineMs) ? "" : "crashed";
+  const bool started         = helper.waitForStarted(policy.deadlineMs);
+  QString cause              = started ? "" : "crashed";
+  HelperEnding ending;
+  if (started) ending.startMs = timer.elapsed();
   QByteArray output;
+  QByteArray standardError;
   while (cause.isEmpty() && helper.state() != QProcess::NotRunning) {
     helper.waitForFinished(20);
     output += helper.readAllStandardOutput();
+    keepHelperStderr(standardError, helper.readAllStandardError());
     if (stop.load()) cause = "canceled";
     if (timer.elapsed() > policy.deadlineMs) cause = "timeout";
-    if (processMemoryBytes(helper.processId()) > policy.memoryBytes)
-      cause = "memory";
+    const qint64 memory = processMemoryBytes(helper.processId());
+    if (memory > ending.peakMemoryBytes) ending.peakMemoryBytes = memory;
+    if (memory > policy.memoryBytes) cause = "memory";
     if (output.size() > policy.outputBytes) cause = "crashed";
   }
+  // How the helper ended, before a kill: a start that failed or timed out,
+  // a stop by this supervisor, or the way it ended by itself.
+  QString how;
+  if (!started)
+    how = helper.error() == QProcess::FailedToStart ? "failed_to_start"
+                                                    : "start_timeout";
+  else if (!cause.isEmpty())
+    how = "killed_by_worker";
   if (!cause.isEmpty()) {
     helper.kill();
     helper.waitForFinished(3000);
   }
   output += helper.readAllStandardOutput();
+  keepHelperStderr(standardError, helper.readAllStandardError());
   if (cause.isEmpty() &&
       (helper.exitStatus() != QProcess::NormalExit || helper.exitCode() != 0))
     cause = helper.exitStatus() == QProcess::NormalExit &&
@@ -1012,9 +1027,13 @@ QByteArray superviseDecode(QProcess& helper, const HelperLaunch& launch,
                 ? QString(SandboxFailedCause)
                 : QString("crashed");
   if (cause == "canceled") throw Error("canceled", "The import was canceled.");
-  if (!cause.isEmpty())
+  if (!cause.isEmpty()) {
+    recordHelperEnding(ending, helper, timer, standardError, how);
     throw Error("invalid_asset", "The contained decoder did not finish.",
-                {{"name", name}, {"reason", "decoder_" + cause}});
+                {{"name", name},
+                 {"reason", "decoder_" + cause},
+                 {"ending", ending.toJson()}});
+  }
   return output;
 }
 
@@ -1072,6 +1091,8 @@ HelperRun runImageHelper(const HelperRequest& request, const QByteArray& bytes,
   launch.stagingDirectory = run.directory->path();
   launch.arguments        = helperArguments(run.directory->path(), request.kind,
                                             request.childFault);
+  // superviseDecode keeps its tail for a decoder that did not finish.
+  launch.standardError    = true;
   QProcess helper;
   run.summary = decoderSummary(
       superviseDecode(helper, launch, stop, request.name), request.name);
@@ -1796,6 +1817,18 @@ void IntakeJob::fail(const QString& code, const QString& message,
   QString text         = message;
   if (!name.isEmpty()) text += " File: " + name + '.';
   if (!reason.isEmpty()) text += " Reason: " + reason + '.';
+  // The failure keeps only its message, so a decoder that did not finish
+  // (superviseDecode) says there how it ended and what it last wrote.
+  const QJsonObject ending = details.value("ending").toObject();
+  if (!ending.isEmpty()) {
+    text += " Decoder ended: " + ending.value("how").toString();
+    const QString status = ending.value("exit_code_hex").toString();
+    if (!status.isEmpty()) text += " " + status;
+    const QString tail =
+        ending.value("stderr_tail").toString().right(512).trimmed();
+    if (!tail.isEmpty()) text += "; standard error: " + tail;
+    text += '.';
+  }
   common.failure = QJsonObject{
       {"code", code}, {"phase", phase}, {"message", text.left(2048)}};
   finish(State::Failed);

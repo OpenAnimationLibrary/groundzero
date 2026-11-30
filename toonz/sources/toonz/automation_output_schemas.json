@@ -29617,6 +29617,14 @@
                 "unknown"
               ],
               "type": "string"
+            },
+            "unavailable_area": {
+              "enum": [
+                "in_place_replace",
+                "output_roots",
+                "resource_store"
+              ],
+              "type": "string"
             }
           },
           "required": [
@@ -101605,9 +101613,22 @@
                     "exit_code": {
                       "oneOf": [
                         {
-                          "maximum": 255,
+                          "maximum": 4294967295,
                           "minimum": 0,
                           "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "exit_code_hex": {
+                      "oneOf": [
+                        {
+                          "maxLength": 10,
+                          "minLength": 10,
+                          "pattern": "^0x[0-9A-F]{8}$",
+                          "type": "string"
                         },
                         {
                           "type": "null"
@@ -101650,6 +101671,18 @@
                         }
                       ]
                     },
+                    "process_error_text": {
+                      "oneOf": [
+                        {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "signal": {
                       "oneOf": [
                         {
@@ -101675,7 +101708,7 @@
                       ]
                     },
                     "stderr_tail": {
-                      "maxLength": 512,
+                      "maxLength": 4096,
                       "minLength": 0,
                       "type": "string"
                     }
@@ -107561,9 +107594,22 @@
                         "exit_code": {
                           "oneOf": [
                             {
-                              "maximum": 255,
+                              "maximum": 4294967295,
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "exit_code_hex": {
+                          "oneOf": [
+                            {
+                              "maxLength": 10,
+                              "minLength": 10,
+                              "pattern": "^0x[0-9A-F]{8}$",
+                              "type": "string"
                             },
                             {
                               "type": "null"
@@ -107606,6 +107652,18 @@
                             }
                           ]
                         },
+                        "process_error_text": {
+                          "oneOf": [
+                            {
+                              "maxLength": 256,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "signal": {
                           "oneOf": [
                             {
@@ -107631,7 +107689,7 @@
                           ]
                         },
                         "stderr_tail": {
-                          "maxLength": 512,
+                          "maxLength": 4096,
                           "minLength": 0,
                           "type": "string"
                         }
@@ -115576,6 +115634,14 @@
                 "pass",
                 "fail",
                 "unknown"
+              ],
+              "type": "string"
+            },
+            "unavailable_area": {
+              "enum": [
+                "in_place_replace",
+                "output_roots",
+                "resource_store"
               ],
               "type": "string"
             }

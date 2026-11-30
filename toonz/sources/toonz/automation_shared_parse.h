@@ -43,7 +43,8 @@ constexpr qint64 SharedParseMemoryBytes = 1024LL * 1024 * 1024;
 // Throws:
 //   Error: failureCode with details.cause crashed, timeout, memory or
 //   rejected; out-of-profile files raise unsupported_palette for palettes
-//   and resource_limit otherwise, with details.cause out_of_bounds.
+//   and resource_limit otherwise, with details.cause out_of_bounds. A helper
+//   that gave no answer adds details.ending (HelperEnding::toJson).
 QJsonObject parseSharedFile(Context& context, const QString& kind,
                             const QByteArray& bytes,
                             const QString& failureCode);
@@ -87,7 +88,8 @@ struct HelperEnding final {
   // killed_by_worker or sandbox_failed.
   QString how;
   // The exit code of a process that exited; -1 when it did not. On Windows a
-  // crashed process has one too: the status that ended it, unsigned.
+  // crashed process has one too: the status that ended it (an NTSTATUS such
+  // as 0xC0000005), and every Windows code is kept unsigned.
   qint64 exitCode = -1;
   // The fatal signal the helper noted on standard error before it died; 0
   // when none was noted (a kill from outside leaves no note).
@@ -95,16 +97,45 @@ struct HelperEnding final {
   // The process error QProcess reported: failed_to_start, crashed,
   // timed_out, write_error, read_error; empty for none.
   QString processError;
+  // QProcess's text for that error, such as the system's reason a start
+  // failed; empty for none.
+  QString processErrorText;
   // Milliseconds until the process reported started; -1 when it never did.
   qint64 startMs = -1;
   qint64 elapsedMs = 0;
   // Largest memory footprint the supervisor polled; -1 when never read.
   qint64 peakMemoryBytes = -1;
-  // The last bytes the helper wrote to standard error.
+  // The last 4 KiB the helper wrote to standard error, decoded as UTF-8 with
+  // control characters other than newline and tab left out. On Windows a
+  // helper notes an unhandled exception there ("gz-fatal-exception: code=
+  // ... module=... offset=..."; installFatalExceptionNote).
   QString stderrTail;
 
+  // {how, exit_code, exit_code_hex ("0xC0000005"), signal, process_error,
+  // process_error_text, start_ms, elapsed_ms, peak_memory_bytes,
+  // stderr_tail}; unknown values are null.
   QJsonObject toJson() const;
 };
+
+// For a supervisor of a self-launched helper (HelperLaunch::standardError
+// set): keep the last bytes of its standard error in `tail`, so a chatty
+// helper cannot grow the buffer.
+void keepHelperStderr(QByteArray& tail, const QByteArray& more);
+
+// Fill `ending` for a helper that has stopped, from the process, the timer
+// started before it, and the tail keepHelperStderr kept. `how` is one of
+// HelperEnding::how; empty takes it from the way the process ended by itself.
+// startMs and peakMemoryBytes are left to the caller.
+void recordHelperEnding(HelperEnding& ending, const QProcess& helper,
+                        const QElapsedTimer& timer,
+                        const QByteArray& standardError,
+                        const QString& how = QString());
+
+// On Windows, have this process write one line to standard error for an
+// exception nothing handled (its code, faulting module and offset) before
+// Windows Error Reporting takes it; elsewhere nothing (POSIX helpers note
+// fatal signals instead).
+void installFatalExceptionNote();
 
 // Bounded outcome of a probe helper, which reads no input file.
 struct HelperProbeRun final {
@@ -146,6 +177,9 @@ public:
   QList<QByteArray> takeLines();
   // Empty after a clean exit; crashed, timeout or memory otherwise.
   QString cause() const { return m_cause; }
+  // How the helper ended, once it has; how is empty while it runs. For an
+  // error's details: ending().toJson().
+  const HelperEnding& ending() const { return m_ending; }
   // End the helper at once.
   void kill();
 
@@ -154,8 +188,11 @@ private:
   const HelperPolicy* m_policy = nullptr;
   QElapsedTimer m_timer;
   QByteArray m_output;
+  QByteArray m_stderr;
   qint64 m_read = 0;
+  qint64 m_peakMemory = -1;
   QString m_cause;
+  HelperEnding m_ending;
   bool m_running = false;
 };
 

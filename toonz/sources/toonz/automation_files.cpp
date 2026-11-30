@@ -3,6 +3,7 @@
 #include "automation_journal.h"
 
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -13,6 +14,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <thread>
 
 #ifdef _WIN32
@@ -90,12 +92,60 @@ bool linkSwap(const QString& target, const QString& path) {
 }
 #endif
 
-#ifndef _WIN32
-
-[[noreturn]] void redirected() {
-  throw Error("path_denied",
-              "A component of the path changed after it was approved.");
+// What a redirect refusal says: the step that found it (pin_directory,
+// open_file, open_root, open_root_component), the check that failed (link,
+// reparse_point, not_directory, location, open_failed) and the approved path.
+// Where the open really arrived can lie outside every granted root, so the
+// caller is not told; the worker's own error output records it.
+[[noreturn]] void redirected(const char* step, const char* check,
+                             const QString& path,
+                             const QString& reached = QString()) {
+  if (!reached.isEmpty())
+    qWarning().noquote() << "automation-redirect:" << step << check
+                         << "approved=" << path.left(1024)
+                         << "reached=" << reached.left(1024);
+  throw Error(
+      "path_denied", "A component of the path changed after it was approved.",
+      {{"step", QString::fromLatin1(step)},
+       {"check", QString::fromLatin1(check)},
+       {"path", path.left(1024)}});
 }
+
+// Why the last publishApproved on this thread did not publish.
+QJsonObject& publishFailure() {
+  thread_local QJsonObject failure;
+  return failure;
+}
+
+// `error` is the system's number for it: errno, or a Win32 error code, as the
+// system last reported it; 0 means the step left none, and is not recorded.
+void notePublishFailure(const char* step, unsigned long error,
+                        const QString& path) {
+  if (error == 0) {
+    publishFailure() = QJsonObject{{"step", QString::fromLatin1(step)},
+                                   {"system_error", QJsonValue()},
+                                   {"system_message", QJsonValue()},
+                                   {"path", path.left(1024)}};
+    return;
+  }
+  QString message;
+#ifdef _WIN32
+  wchar_t buffer[256] = {};
+  const DWORD length = FormatMessageW(
+      FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr,
+      DWORD(error), 0, buffer, DWORD(sizeof(buffer) / sizeof(buffer[0])),
+      nullptr);
+  message = QString::fromWCharArray(buffer, int(length)).trimmed();
+#else
+  message = QString::fromLocal8Bit(std::strerror(int(error)));
+#endif
+  publishFailure() = QJsonObject{{"step", QString::fromLatin1(step)},
+                                 {"system_error", double(error)},
+                                 {"system_message", message.left(256)},
+                                 {"path", path.left(1024)}};
+}
+
+#ifndef _WIN32
 
 QString descriptorPath(int descriptor) {
   char buffer[PATH_MAX] = {};
@@ -121,12 +171,15 @@ int pinDirectory(const QString& directory) {
       ::open(QFile::encodeName(directory).constData(),
              O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
   if (descriptor < 0) {
-    if (errno == ELOOP || errno == ENOTDIR) redirected();
+    if (errno == ELOOP || errno == ENOTDIR)
+      redirected("pin_directory", errno == ELOOP ? "link" : "not_directory",
+                 directory);
     return -1;
   }
-  if (!sameDirectory(descriptorPath(descriptor), directory)) {
+  const QString reached = descriptorPath(descriptor);
+  if (!sameDirectory(reached, directory)) {
     ::close(descriptor);
-    redirected();
+    redirected("pin_directory", "location", directory, reached);
   }
   return descriptor;
 }
@@ -414,11 +467,6 @@ private:
   HANDLE m_handle;
 };
 
-[[noreturn]] void redirected() {
-  throw Error("path_denied",
-              "A component of the path changed after it was approved.");
-}
-
 std::wstring nativeName(const QString& path) {
   return QDir::toNativeSeparators(path).toStdWString();
 }
@@ -469,10 +517,13 @@ Handle pinDirectory(const QString& directory, DWORD access) {
   if (!handle.valid()) return Handle();
   DWORD flags = 0;
   if (!attributes(handle.get(), flags)) return Handle();
-  if (flags & FILE_ATTRIBUTE_REPARSE_POINT) redirected();
-  if (!(flags & FILE_ATTRIBUTE_DIRECTORY) ||
-      !sameLocation(finalPath(handle.get()), directory))
-    redirected();
+  const QString reached = finalPath(handle.get());
+  if (flags & FILE_ATTRIBUTE_REPARSE_POINT)
+    redirected("pin_directory", "reparse_point", directory, reached);
+  if (!(flags & FILE_ATTRIBUTE_DIRECTORY))
+    redirected("pin_directory", "not_directory", directory, reached);
+  if (!sameLocation(reached, directory))
+    redirected("pin_directory", "location", directory, reached);
   return handle;
 }
 
@@ -548,11 +599,14 @@ OpenResult openApprovedFile(QFile& file, const QString& path) {
   if (!opened.valid()) return OpenResult::Failed;
   DWORD flags = 0;
   if (!attributes(opened.get(), flags)) return OpenResult::Failed;
-  if (flags & FILE_ATTRIBUTE_REPARSE_POINT) redirected();
+  if (flags & FILE_ATTRIBUTE_REPARSE_POINT)
+    redirected("open_file", "reparse_point", path, finalPath(opened.get()));
   if ((flags & FILE_ATTRIBUTE_DIRECTORY) ||
       GetFileType(opened.get()) != FILE_TYPE_DISK)
     return OpenResult::NotRegular;
-  if (!sameLocation(finalPath(opened.get()), path)) redirected();
+  const QString reached = finalPath(opened.get());
+  if (!sameLocation(reached, path))
+    redirected("open_file", "location", path, reached);
   const int descriptor =
       _open_osfhandle(reinterpret_cast<intptr_t>(opened.get()), _O_RDONLY);
   if (descriptor < 0) return OpenResult::Failed;
@@ -569,9 +623,13 @@ PublishResult publishApproved(const QString& staged, const QString& path,
                               bool* flushed) {
   // Windows has no folder flush; NTFS journals the name with the move.
   if (flushed) *flushed = true;
+  publishFailure() = QJsonObject();
   const QFileInfo target(path);
   const Handle directory = pinDirectory(target.absolutePath(), FILE_ADD_FILE);
-  if (!directory.valid()) return PublishResult::Failed;
+  if (!directory.valid()) {
+    notePublishFailure("pin_directory", GetLastError(), path);
+    return PublishResult::Failed;
+  }
 #ifdef BUILD_UI_PORT_TESTS
   firePathSwap("pinned", path);
 #endif
@@ -579,6 +637,7 @@ PublishResult publishApproved(const QString& staged, const QString& path,
   // and the file system decides that atomically.
   const DWORD error = moveFileSettled(staged, path, 0);
   if (error == ERROR_SUCCESS) return PublishResult::Published;
+  notePublishFailure("move", error, path);
   return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS ||
                  (error == ERROR_ACCESS_DENIED && nameTaken(path))
              ? PublishResult::Exists
@@ -656,7 +715,7 @@ OpenResult openApprovedFile(QFile& file, const QString& path) {
   const int failure = errno;
   ::close(directory);
   if (descriptor < 0) {
-    if (failure == ELOOP) redirected();
+    if (failure == ELOOP) redirected("open_file", "link", path);
     return OpenResult::Failed;
   }
   struct stat status{};
@@ -674,15 +733,21 @@ OpenResult openApprovedFile(QFile& file, const QString& path) {
 
 PublishResult publishApproved(const QString& staged, const QString& path,
                               bool* flushed) {
+  publishFailure() = QJsonObject();
   const QFileInfo target(path);
   const int directory = pinDirectory(target.absolutePath());
-  if (directory < 0) return PublishResult::Failed;
+  if (directory < 0) {
+    notePublishFailure("pin_directory", errno, path);
+    return PublishResult::Failed;
+  }
   const QByteArray name = QFile::encodeName(target.fileName());
 #ifdef BUILD_UI_PORT_TESTS
   firePathSwap("pinned", path);
   racingStaged() = staged;
 #endif
   const PublishResult result = exclusivePublish(staged, directory, name);
+  if (result != PublishResult::Published)
+    notePublishFailure("move", errno, path);
   // The folder that received the name, through the descriptor pinned to it.
   if (flushed && result == PublishResult::Published)
     *flushed = flushDescriptor(directory, true);
@@ -839,13 +904,14 @@ int openRootDirectory(const QString& root, const QString& relative) {
         fstatat(current, name.constData(), &status, AT_SYMLINK_NOFOLLOW) == 0 &&
         S_ISLNK(status.st_mode);
     ::close(current);
-    if (link) redirected();
+    if (link) redirected("open_root_component", "link", reached + '/' + part);
     if (next < 0) return -1;
     reached += '/' + part;
     // A case-insensitive volume opens a variant spelling: refuse it.
-    if (!sameDirectory(descriptorPath(next), reached)) {
+    const QString opened = descriptorPath(next);
+    if (!sameDirectory(opened, reached)) {
       ::close(next);
-      redirected();
+      redirected("open_root_component", "location", reached, opened);
     }
     current = next;
   }
@@ -1010,9 +1076,11 @@ int openUnaliasedEntry(const QString& given, const QString& approved,
     throw Error("path_denied", "The path is outside the allowed roots.");
   int current = ::open(QFile::encodeName(root).constData(),
                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-  if (current < 0 || !sameDirectory(descriptorPath(current), root)) {
+  const QString opened = current < 0 ? QString() : descriptorPath(current);
+  if (current < 0 || !sameDirectory(opened, root)) {
     if (current >= 0) ::close(current);
-    redirected();
+    redirected("open_root", current < 0 ? "open_failed" : "location", root,
+               opened);
   }
   const QStringList parts =
       approved.mid(root.size() + 1).split('/', Qt::SkipEmptyParts);
@@ -1066,6 +1134,8 @@ PublishResult renameBetween(int fromDirectory, const QString& from,
 bool fullSync(int descriptor) { return flushDescriptor(descriptor, true); }
 
 #endif
+
+QJsonObject lastPublishFailure() { return publishFailure(); }
 
 PrivateDirectory::~PrivateDirectory() {
   if (m_remove && m_directory.isValid()) removeApprovedTree(m_directory.path());
@@ -1155,9 +1225,14 @@ void publishStaged(Context& context, const QString& staged, const QString& path,
                  {"file", QJsonValue()},
                  {"published", false}});
   case PublishResult::Exists:
-  case PublishResult::Failed:
-    throw stagedWriteError(failureCode, failureMessage, "publish", QString(),
-                           false);
+  case PublishResult::Failed: {
+    Error error = stagedWriteError(failureCode, failureMessage, "publish",
+                                   QString(), false);
+    // What the system said of the move (lastPublishFailure).
+    const QJsonObject failure = lastPublishFailure();
+    if (!failure.isEmpty()) error.details.insert("system", failure);
+    throw error;
+  }
   }
   writeFaultFires(context, "publish:renamed");
   if (!flushed)
@@ -1243,7 +1318,7 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
   Descriptor current(::openat(directory.get(), name.constData(),
                               O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
   if (!current.valid()) {
-    if (errno == ELOOP) redirected();
+    if (errno == ELOOP) redirected("open_file", "link", path);
     return errno == ENOENT ? ReplaceResult::Missing : ReplaceResult::Failed;
   }
   struct stat status{};
