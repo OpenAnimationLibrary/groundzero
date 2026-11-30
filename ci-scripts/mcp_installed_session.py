@@ -548,6 +548,25 @@ def descendants(rows: Sequence[ProcessRow], pid: int) -> set[int]:
     return found
 
 
+def lineage(rows: Sequence[ProcessRow], ancestor: int, pid: int) -> set[int]:
+    """Return a process and the processes between it and an ancestor that started it.
+
+    Args:
+        rows: A process table.
+        ancestor: The process the chain must lead up to; it is not part of the result.
+        pid: The process the chain starts at.
+
+    Returns:
+        The chain, or nothing when `pid` does not descend from `ancestor`.
+    """
+    parents = {row.pid: row.parent for row in rows}
+    found: set[int] = set()
+    while pid in parents and pid != ancestor and pid not in found:
+        found.add(pid)
+        pid = parents[pid]
+    return found if pid == ancestor else set()
+
+
 def workers_gone(app: Path, workspace: Path, seconds: float) -> bool:
     """Whether no installed worker serves the workspace any more, within a time."""
     return wait_for(lambda: not native_workers(app, workspace), seconds, 0.2)

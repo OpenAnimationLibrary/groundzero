@@ -700,6 +700,51 @@ class ProcessTableTests(unittest.TestCase):
         self.assertEqual(session.descendants(rows, 1), {2, 3, 4})
         self.assertEqual(session.descendants(rows, 4), set())
 
+    def test_a_lineage_is_the_chain_from_a_process_up_to_the_one_that_started_it(self) -> None:
+        rows = [
+            session.ProcessRow(2, 1, "adapter"),
+            session.ProcessRow(3, 2, "supervisor"),
+            session.ProcessRow(4, 3, "worker"),
+            session.ProcessRow(5, 2, "console"),
+            session.ProcessRow(9, 8, "other"),
+        ]
+        self.assertEqual(session.lineage(rows, 2, 4), {3, 4})
+        self.assertEqual(session.lineage(rows, 2, 5), {5})
+        self.assertEqual(session.lineage(rows, 2, 9), set())
+        self.assertEqual(session.lineage(rows, 2, 77), set())
+        self.assertEqual(session.lineage([session.ProcessRow(6, 6, "loop")], 2, 6), set())
+
+    def test_the_launchers_of_a_worker_have_ended_when_none_is_listed(self) -> None:
+        tables = iter([[session.ProcessRow(3, 2, "supervisor")], [session.ProcessRow(7, 1, "x")]])
+        with mock.patch.object(faults, "process_table", lambda: next(tables)):
+            self.assertTrue(faults.launchers_ended({3}, 5))
+        with mock.patch.object(faults, "process_table", lambda: [session.ProcessRow(3, 2, "s")]):
+            self.assertFalse(faults.launchers_ended({3}, 0.05))
+        self.assertTrue(faults.launchers_ended(set(), 0.05))
+
+    def test_the_launchers_are_what_lies_between_the_adapter_and_its_worker(self) -> None:
+        app = Path("/x") / installed.APPLICATION
+        program = str(installed.editor_program(app))
+
+        class Person:
+            workspace = Path("/data/ws")
+
+        person: Any = Person()
+        person.app = app
+        client: Any = mock.Mock()
+        client.process.pid = 2
+        worker = f"{program} --automation-worker --workspace /data/ws"
+        supervised = [
+            session.ProcessRow(2, 1, "node cli.js"),
+            session.ProcessRow(3, 2, f"node supervisor.js {worker}"),
+            session.ProcessRow(4, 3, worker),
+        ]
+        with mock.patch.object(faults, "process_table", lambda: supervised):
+            self.assertEqual(faults.worker_launchers(person, client), {3})
+        direct = [session.ProcessRow(2, 1, "node cli.js"), session.ProcessRow(4, 2, worker)]
+        with mock.patch.object(faults, "process_table", lambda: direct):
+            self.assertEqual(faults.worker_launchers(person, client), set())
+
     def test_waiting_gives_up_after_its_time(self) -> None:
         self.assertTrue(session.wait_for(lambda: True, 1))
         self.assertFalse(session.wait_for(lambda: False, 0.02))

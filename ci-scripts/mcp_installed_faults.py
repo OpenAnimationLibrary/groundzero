@@ -82,9 +82,11 @@ from mcp_installed_session import (
     Session,
     Stepper,
     descendants,
+    lineage,
     native_workers,
     process_table,
     wait_for,
+    worker_rows,
     workers_gone,
 )
 from mcp_installed_state import (
@@ -705,11 +707,13 @@ def case_worker_killed_mid_render(context: Context) -> dict[str, Any]:
         # Looked up before the job starts: on Windows the search takes a second or more, in
         # which a job could write its last frame and publish.
         workers = native_workers(rig.app, rig.workspace)
+        launchers = worker_launchers(rig, session)
         job = submit(rig, session, scene, SEQUENCE_FRAMES, 512)
         frames = rig.workspace / "renders" / job / "frames"
         started = wait_for(lambda: frames.is_dir() and any(frames.glob("*.png")), 60, 0.005)
         require(started, "the job wrote no frame")
         rig.kill_worker(workers)
+        require(launchers_ended(launchers), "the killed worker's supervisor is still there")
         lost = job_record(session, job)
         require(lost["status"] == "unknown", f"the adapter reports the lost job as {lost}")
         require(lost["worker_loss"]["cause"] == "worker_exit", f"the loss cause: {lost}")
@@ -726,6 +730,28 @@ def case_worker_killed_mid_render(context: Context) -> dict[str, Any]:
         scene = rig.scene(session, frames=2)
         prove_render(rig, session, scene)
         return {"job_status": answer["status"], **rig.finish(session)}
+
+
+def worker_launchers(rig: Rig, session: Session) -> set[int]:
+    """Return the processes between the adapter and its worker: the supervisor on macOS."""
+    rows = process_table()
+    found: set[int] = set()
+    for row in worker_rows(rows, rig.app, rig.workspace):
+        found |= lineage(rows, session.process.pid, row.pid) - {row.pid}
+    return found
+
+
+def launchers_ended(launchers: set[int], seconds: float = 30.0) -> bool:
+    """Whether the adapter has seen the end of what it started its worker through, within a time.
+
+    The adapter names the cause of a loss when the process it started has ended and its pipes
+    are closed. The supervisor outlives a killed worker by some milliseconds; a call that
+    reaches the adapter just as the supervisor ends is written into a pipe nobody reads and
+    can name the loss a protocol failure. So the case asks for the lost job only once the
+    adapter has reaped that process: a process that has ended and is not yet reaped is still
+    listed.
+    """
+    return wait_for(lambda: not launchers & {row.pid for row in process_table()}, seconds, 0.05)
 
 
 def case_no_test_hooks(context: Context) -> dict[str, Any]:
