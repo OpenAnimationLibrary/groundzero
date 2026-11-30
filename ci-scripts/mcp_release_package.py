@@ -1162,6 +1162,23 @@ def prepare_windows(layout: Layout, build_tree: Path, ffmpeg_folder: Path) -> No
     add_windows_ffmpeg(layout, ffmpeg_folder)
 
 
+def seal_macos_bundle(application: Path) -> None:
+    """Sign the application bundle as a whole, ad hoc, once nothing else will be added to it.
+
+    Each image is already signed on its own, but macOS checks a downloaded application by the
+    bundle's signature, which lists every file. Without one it calls the application damaged.
+    The build identity in release.json leaves code signatures out, so it still holds.
+
+    Args:
+        application: The finished application bundle.
+    """
+    run(
+        ["/usr/bin/codesign", "--force", "--deep", "--sign", "-", "--timestamp=none"]
+        + [str(application)]
+    )
+    run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(application)])
+
+
 def make_archive(layout: Layout, version: str, output: Path) -> Path:
     """Zip the application folder and write the checksum beside the archive.
 
@@ -1226,6 +1243,8 @@ def package(arguments: argparse.Namespace) -> dict[str, Any]:
             identity = read_identity(layout.executable)
         add_extras(layout, arguments, platform, identity["version"])
         write_release(layout, identity, minimum)
+        if platform == "macos":
+            seal_macos_bundle(layout.root)
         packed = make_archive(layout, identity["version"], output)
     return {
         "archive": str(packed),

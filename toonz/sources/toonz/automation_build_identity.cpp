@@ -24,7 +24,9 @@
 #include <psapi.h>
 #endif
 
+#include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <future>
 #include <mutex>
 #include <string>
@@ -119,21 +121,70 @@ QMap<QString, QString> loadedProjectLibraries() {
 }
 
 #if defined(Q_OS_MACOS)
+// A 64-bit Mach-O image's code signature, and the two load-command fields that
+// change with its size, are left out of its digest: the release signs the
+// application bundle after the identity is recorded, and a Developer ID
+// signature would change them again. The code and data the signature covers
+// are all hashed. A file that is not a signed thin 64-bit image is hashed
+// whole.
+struct SignatureRange final {
+  qsizetype begin = 0;  // where the signature data starts in the file
+  QList<QPair<qsizetype, qsizetype>> zeroed;  // (offset, length) in the header
+};
+
+bool signatureRange(const QByteArray& file, SignatureRange& range) {
+  const auto word = [&](qsizetype offset) -> quint32 {
+    quint32 value = 0;
+    if (offset < 0 || offset + 4 > file.size()) return 0;
+    std::memcpy(&value, file.constData() + offset, 4);
+    return value;
+  };
+  if (file.size() < 32 || word(0) != 0xfeedfacfu) return false;  // MH_MAGIC_64
+  const quint32 count = word(16), size = word(20);
+  qsizetype command   = 32;
+  const qsizetype end = command + qsizetype(size);
+  if (end > file.size()) return false;
+  bool found = false;
+  for (quint32 index = 0; index < count && command + 8 <= end; ++index) {
+    const quint32 kind = word(command), length = word(command + 4);
+    if (length < 8 || command + qsizetype(length) > end) return false;
+    if (kind == 0x1du && length >= 16) {  // LC_CODE_SIGNATURE
+      range.begin = qsizetype(word(command + 8));
+      range.zeroed.append({command + 8, 8});  // dataoff, datasize
+      found = true;
+    } else if (kind == 0x19u && length >= 72 &&  // LC_SEGMENT_64 __LINKEDIT
+               std::memcmp(file.constData() + command + 8, "__LINKEDIT", 11) ==
+                   0) {
+      range.zeroed.append({command + 32, 8});  // vmsize
+      range.zeroed.append({command + 48, 8});  // filesize
+    }
+    command += length;
+  }
+  return found && range.begin >= end && range.begin <= file.size();
+}
+
 // The system's SHA-256 runs on the processor's hash instructions; Qt's is
 // portable C. Every worker hashes its executable and libraries (84 MB) while
 // it starts, so on a busy machine Qt's took seconds of that start.
 QByteArray fileDigest(const QString& path) {
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) unreadableBuild();
+  QByteArray bytes = file.readAll();
+  if (file.error() != QFileDevice::NoError) unreadableBuild();
+  SignatureRange range;
+  qsizetype length = bytes.size();
+  if (signatureRange(bytes, range)) {
+    length = range.begin;
+    for (const auto& field : range.zeroed)
+      std::memset(bytes.data() + field.first, 0, size_t(field.second));
+  }
+  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256_CTX context;
   CC_SHA256_Init(&context);
-  for (;;) {
-    const QByteArray chunk = file.read(1 << 20);
-    if (chunk.isEmpty()) break;
-    CC_SHA256_Update(&context, chunk.constData(), CC_LONG(chunk.size()));
+  for (qsizetype offset = 0; offset < length; offset += 1 << 20) {
+    const qsizetype chunk = std::min<qsizetype>(1 << 20, length - offset);
+    CC_SHA256_Update(&context, bytes.constData() + offset, CC_LONG(chunk));
   }
-  if (file.error() != QFileDevice::NoError) unreadableBuild();
-  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256_Final(digest, &context);
   return QByteArray(reinterpret_cast<const char*>(digest),
                     CC_SHA256_DIGEST_LENGTH)

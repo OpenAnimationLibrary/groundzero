@@ -823,6 +823,7 @@ def case_archive_verifies(context: Context) -> dict[str, Any]:
     require(set(record) == wanted, f"release.json has keys {sorted(record)}")
     if MAC:
         require_declared_minimum(app, record["minimum_system"])
+        require_sealed_bundle(app)
     manifest = subprocess.run(
         [str(editor_program(app)), "--automation-build-manifest"],
         env=environment(context.work),
@@ -848,6 +849,23 @@ def case_archive_verifies(context: Context) -> dict[str, Any]:
     bill = require_bill_of_materials(app, record["version"])
     remove(app.parent)
     return {"version": record["version"], "build_digest": digest, **bill}
+
+
+def require_sealed_bundle(app: Path) -> None:
+    """Require the bundle's own signature to hold over every file, as macOS checks a download.
+
+    A bundle whose images are signed one by one but which has no signature of its own opens
+    from a folder but is called damaged when it was downloaded.
+
+    Args:
+        app: The unpacked application.
+    """
+    signed = subprocess.run(
+        ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)],
+        capture_output=True,
+        text=True,
+    )
+    require(signed.returncode == 0, f"the bundle's signature fails: {signed.stderr.strip()}")
 
 
 def require_declared_minimum(app: Path, minimum: dict[str, str]) -> None:
