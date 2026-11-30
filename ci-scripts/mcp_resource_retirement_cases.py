@@ -290,7 +290,7 @@ def _on_list(case: NativeAcceptance, worker: Worker, document: str) -> list[dict
 def resource_store_staging_of_a_dead_worker_is_removed(case: NativeAcceptance) -> None:
     """A staging folder is named for the worker that made it: one of a worker that is gone
     is removed at the next start, one of a live worker and one without an owner are not."""
-    # The sweep is part of the store: a build without it (Windows) has nothing to remove.
+    # The sweep is part of the store: a build that declares it unavailable has nothing to remove.
     skip_unbuilt_area(case, "resource_store")
     case.success("automation.list_documents", {})
     runtimes = sorted(path.name for path in case.workspace.glob("runtime_*"))

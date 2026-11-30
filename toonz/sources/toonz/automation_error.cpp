@@ -11,11 +11,9 @@ Error::Error(QString errorCode, QString errorMessage, QJsonObject errorDetails)
     , details(std::move(errorDetails)) {}
 
 QStringList unavailableAreas() {
-#ifdef _WIN32
-  return {"output_roots", "resource_store"};
-#else
+  // Every platform's build has every area now. A build that lacks one lists
+  // it here, and its tools refuse naming it (areaUnavailable).
   return {};
-#endif
 }
 
 Error areaUnavailable(const QString& code, const QString& area,

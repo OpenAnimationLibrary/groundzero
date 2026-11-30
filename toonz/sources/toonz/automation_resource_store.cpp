@@ -4,6 +4,7 @@
 #include "automation_files.h"
 #include "automation_ownership.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -16,10 +17,18 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <cstring>
+#include <string>
 #include <thread>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <qt_windows.h>
+
+#include <fcntl.h>
+#include <io.h>
+#else
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
@@ -75,12 +84,442 @@ bool isStoreStagingName(const QString& name, QString* runtime) {
   return match.hasMatch();
 }
 
-bool storeWorkerAlive(const QString& workspace, const QString& runtime) {
 #ifdef _WIN32
-  Q_UNUSED(workspace);
-  Q_UNUSED(runtime);
+
+// ---------------------------------------------------------------------------
+// Windows file primitives (automation_resource_store.h).
+
+namespace StoreFiles {
+namespace {
+
+constexpr DWORD ShareReadWrite = FILE_SHARE_READ | FILE_SHARE_WRITE;
+constexpr DWORD ShareAll       = ShareReadWrite | FILE_SHARE_DELETE;
+// Backup semantics let a folder open; a reparse point opens as itself.
+constexpr DWORD NoFollow =
+    FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
+// The attributes FileBasicInfo may set.
+constexpr DWORD SettableAttributes =
+    FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM |
+    FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_OFFLINE |
+    FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
+
+// The name the system is given for an absolute path: its \\?\ form, which
+// the system takes literally (the path is clean) and without the MAX_PATH
+// limit. A retired name alone is 110 characters, so a store below a workspace
+// path of some length holds names a plain path cannot reach.
+std::wstring native(const QString& path) {
+  const QString clean = QDir::toNativeSeparators(QDir::cleanPath(path));
+  if (clean.size() >= 3 && clean.at(0).isLetter() && clean.at(1) == ':' &&
+      clean.at(2) == '\\')
+    return (QString("\\\\?\\") + clean).toStdWString();
+  if (clean.startsWith("\\\\") && !clean.startsWith("\\\\?\\") &&
+      !clean.startsWith("\\\\.\\"))
+    return (QString("\\\\?\\UNC\\") + clean.mid(2)).toStdWString();
+  return clean.toStdWString();
+}
+
+// CreateFileW on an existing name, never following a reparse point at it;
+// *error is the system's error of a failed open.
+HANDLE openRaw(const QString& path, DWORD access, DWORD share, DWORD* error) {
+  const std::wstring name = native(path);
+  const HANDLE handle =
+      CreateFileW(name.c_str(), access | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+                  share, nullptr, OPEN_EXISTING, NoFollow, nullptr);
+  *error = handle == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
+  return handle;
+}
+
+bool attributesOf(HANDLE handle, DWORD* attributes) {
+  FILE_ATTRIBUTE_TAG_INFO info{};
+  if (!GetFileInformationByHandleEx(handle, FileAttributeTagInfo, &info,
+                                    sizeof(info)))
+    return false;
+  *attributes = info.FileAttributes;
   return true;
+}
+
+qint64 joined(DWORD high, DWORD low) {
+  return qint64((quint64(high) << 32) | quint64(low));
+}
+
+bool fillIdentity(HANDLE handle, Identity* identity) {
+  BY_HANDLE_FILE_INFORMATION info{};
+  if (!GetFileInformationByHandle(handle, &info)) return false;
+  const bool link = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+  const bool folder   = (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+  identity->device    = qint64(info.dwVolumeSerialNumber);
+  identity->inode     = joined(info.nFileIndexHigh, info.nFileIndexLow);
+  identity->links     = qint64(info.nNumberOfLinks);
+  identity->size      = joined(info.nFileSizeHigh, info.nFileSizeLow);
+  identity->modified  = joined(info.ftLastWriteTime.dwHighDateTime,
+                              info.ftLastWriteTime.dwLowDateTime);
+  identity->directory = folder && !link;
+  identity->regular = !folder && !link && GetFileType(handle) == FILE_TYPE_DISK;
+  return true;
+}
+
+bool setAttributes(HANDLE handle, DWORD attributes) {
+  FILE_BASIC_INFO info{};
+  // Zero times are left as they are; zero attributes would be too, so a file
+  // that keeps none is given FILE_ATTRIBUTE_NORMAL.
+  info.FileAttributes = attributes ? attributes : FILE_ATTRIBUTE_NORMAL;
+  return SetFileInformationByHandle(handle, FileBasicInfo, &info,
+                                    sizeof(info)) != FALSE;
+}
+
+// The name of the handle as GetFinalPathNameByHandleW gives it with `flags`;
+// empty, with *error set, when the system refuses it.
+QString finalName(HANDLE handle, DWORD flags, DWORD* error) {
+  std::wstring buffer(1024, L'\0');
+  DWORD length = GetFinalPathNameByHandleW(handle, &buffer[0],
+                                           DWORD(buffer.size()), flags);
+  if (length >= buffer.size()) {
+    buffer.assign(length + 1, L'\0');
+    length = GetFinalPathNameByHandleW(handle, &buffer[0], DWORD(buffer.size()),
+                                       flags);
+  }
+  if (length == 0 || length >= buffer.size()) {
+    *error = length == 0 ? GetLastError() : DWORD(ERROR_INSUFFICIENT_BUFFER);
+    return QString();
+  }
+  *error = ERROR_SUCCESS;
+  return QString::fromWCharArray(buffer.data(), int(length));
+}
+
+// A DOS answer of GetFinalPathNameByHandleW spelled as the worker spells paths.
+QString dosSpelling(QString text) {
+  if (text.startsWith("\\\\?\\UNC\\"))
+    text = "\\\\" + text.mid(8);
+  else if (text.startsWith("\\\\?\\"))
+    text = text.mid(4);
+  return QDir::fromNativeSeparators(text);
+}
+
+// Remove a name this module created and holds open with DELETE access.
+void discard(HANDLE created) {
+  FILE_DISPOSITION_INFO disposition{TRUE};
+  SetFileInformationByHandle(created, FileDispositionInfo, &disposition,
+                             sizeof(disposition));
+}
+
+}  // namespace
+
+void Handle::release() {
+  if (valid()) CloseHandle(m_handle);
+  m_handle = invalid();
+}
+
+Handle openEntry(const QString& path, Want want, Found* found,
+                 Identity* identity) {
+  // Listing a folder is reading a file's data, so a file asked for as a
+  // folder (or the reverse) still opens and is reported as the wrong kind.
+  const DWORD access =
+      want == Want::Folder ? DWORD(FILE_LIST_DIRECTORY) : DWORD(GENERIC_READ);
+  DWORD error = ERROR_SUCCESS;
+  Handle opened(openRaw(path, access, ShareReadWrite, &error));
+  if (!opened.valid()) {
+    if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+      *found = Found::Missing;
+    else if (error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION)
+      *found = Found::Denied;
+    else
+      *found = Found::Failed;
+    return Handle();
+  }
+  DWORD attributes = 0;
+  Identity read;
+  if (!attributesOf(opened.get(), &attributes)) {
+    *found = Found::Failed;
+    return Handle();
+  }
+  if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+    *found = Found::Link;
+    return Handle();
+  }
+  if (!fillIdentity(opened.get(), &read)) {
+    *found = Found::Failed;
+    return Handle();
+  }
+  if (want == Want::Folder ? !read.directory : !read.regular) {
+    *found = Found::WrongKind;
+    return Handle();
+  }
+  if (identity) *identity = read;
+  *found = Found::Opened;
+  return opened;
+}
+
+QString locationOf(void* handle) {
+  DWORD error = ERROR_SUCCESS;
+  QString name =
+      finalName(handle, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS, &error);
+  // Normalizing walks the folders above the entry and needs bypass traverse
+  // checking; without it the name the open reached is the answer, as
+  // automation_files.cpp takes it.
+  if (name.isEmpty() && error == ERROR_ACCESS_DENIED)
+    name = finalName(handle, FILE_NAME_OPENED | VOLUME_NAME_DOS, &error);
+  return name.isEmpty() ? QString() : dosSpelling(name);
+}
+
+bool sameLocation(const QString& location, const QString& path) {
+  return !location.isEmpty() &&
+         location.compare(QDir::cleanPath(path), Qt::CaseInsensitive) == 0;
+}
+
+Handle pinFolder(const QString& path) {
+  Found found   = Found::Failed;
+  Handle folder = openEntry(path, Want::Folder, &found);
+  if (!folder.valid() || !sameLocation(locationOf(folder.get()), path))
+    return Handle();
+  return folder;
+}
+
+bool isLinkName(const QString& path) {
+  const std::wstring name = native(path);
+  const DWORD attributes  = GetFileAttributesW(name.c_str());
+  return attributes != INVALID_FILE_ATTRIBUTES &&
+         (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
+
+bool nameTaken(const QString& path) {
+  const std::wstring name = native(path);
+  return GetFileAttributesW(name.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+bool regularIdentity(const QString& path, Identity* identity) {
+  DWORD error = ERROR_SUCCESS;
+  // Attributes only, sharing everything: a reader never stands in the way of
+  // another program.
+  const Handle file(openRaw(path, 0, ShareAll, &error));
+  DWORD attributes = 0;
+  if (!file.valid() || !attributesOf(file.get(), &attributes) ||
+      (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+    return false;
+  if (!fillIdentity(file.get(), identity) || !identity->regular) return false;
+  return sameLocation(locationOf(file.get()), path);
+}
+
+QString sha256Of(const QString& path) {
+  Found found       = Found::Failed;
+  const Handle file = openEntry(path, Want::File, &found);
+  if (!file.valid()) return QString();
+  QCryptographicHash hash(QCryptographicHash::Sha256);
+  std::vector<char> buffer(1 << 20);
+  for (;;) {
+    DWORD read = 0;
+    if (!ReadFile(file.get(), buffer.data(), DWORD(buffer.size()), &read,
+                  nullptr))
+      return QString();
+    if (read == 0) break;
+    hash.addData(buffer.data(), int(read));
+  }
+  return QString::fromLatin1(hash.result().toHex());
+}
+
+QString copyHashed(void* source, const QString& target, bool readOnly) {
+  const std::wstring name = native(target);
+  // CREATE_NEW never opens an existing name, a link at it included.
+  Handle out(CreateFileW(
+      name.c_str(),
+      GENERIC_WRITE | DELETE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, 0,
+      nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+      nullptr));
+  if (!out.valid())
+    throw Error("io_error", "Cannot write the resource store copy.");
+  if (!sameLocation(locationOf(out.get()), target)) {
+    discard(out.get());
+    throw Error("io_error", "Cannot write the resource store copy.");
+  }
+  LARGE_INTEGER start{};
+  if (!SetFilePointerEx(source, start, nullptr, FILE_BEGIN))
+    throw Error("io_error", "Cannot write the resource store copy.");
+  QCryptographicHash hash(QCryptographicHash::Sha256);
+  std::vector<char> buffer(1 << 20);
+  for (;;) {
+    DWORD read = 0;
+    if (!ReadFile(source, buffer.data(), DWORD(buffer.size()), &read, nullptr))
+      throw Error("io_error", "Cannot read the resource source.");
+    if (read == 0) break;
+    hash.addData(buffer.data(), int(read));
+    for (DWORD done = 0; done < read;) {
+      DWORD wrote = 0;
+      if (!WriteFile(out.get(), buffer.data() + done, read - done, &wrote,
+                     nullptr) ||
+          wrote == 0)
+        throw Error("io_error", "Cannot write the resource store copy.");
+      done += wrote;
+    }
+  }
+  if (!FlushFileBuffers(out.get()) ||
+      (readOnly && !setAttributes(out.get(), FILE_ATTRIBUTE_READONLY)))
+    throw Error("io_error", "Cannot finish the resource store copy.");
+  return QString::fromLatin1(hash.result().toHex());
+}
+
+QString makeFolders(const QString& base, const QString& relative) {
+  QString current = QDir::cleanPath(base);
+  for (const QString& part : relative.split('/', Qt::SkipEmptyParts)) {
+    if (part == ".") continue;
+    current += '/' + part;
+    const std::wstring name = native(current);
+    if (!CreateDirectoryW(name.c_str(), nullptr) &&
+        GetLastError() != ERROR_ALREADY_EXISTS)
+      return QString();
+    if (!pinFolder(current).valid()) return QString();
+  }
+  return current;
+}
+
+bool removeName(const QString& path) {
+  const std::wstring name = native(path);
+  const DWORD attributes  = GetFileAttributesW(name.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES) return !nameTaken(path);
+  if ((attributes & FILE_ATTRIBUTE_DIRECTORY) &&
+      !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+    return removeApprovedTree(path);
+  // A file or a link itself, through a handle that does not follow it.
+  DWORD error = ERROR_SUCCESS;
+  Handle entry(openRaw(path, DELETE | FILE_WRITE_ATTRIBUTES, ShareAll, &error));
+  if (!entry.valid()) return !nameTaken(path);
+  // FileDispositionInfoEx (21): DELETE | POSIX_SEMANTICS |
+  // IGNORE_READONLY_ATTRIBUTE, as automation_files.cpp spells it.
+  const auto dispositionEx = static_cast<FILE_INFO_BY_HANDLE_CLASS>(21);
+  DWORD flags              = 0x1 | 0x2 | 0x10;
+  if (!SetFileInformationByHandle(entry.get(), dispositionEx, &flags,
+                                  sizeof(flags))) {
+    // Without the extended disposition (FAT, older systems) the read-only
+    // attribute has to go first.
+    DWORD current = 0;
+    if (attributesOf(entry.get(), &current) &&
+        (current & FILE_ATTRIBUTE_READONLY))
+      setAttributes(entry.get(), current & SettableAttributes &
+                                     ~DWORD(FILE_ATTRIBUTE_READONLY));
+    discard(entry.get());
+  }
+  entry.release();
+  return !nameTaken(path);
+}
+
+namespace {
+
+// Rename the store name `from` to `to` without replacing anything, through a
+// handle on the entry that does not follow a link at its name. The store is
+// pinned by the caller, so both names lie in it. A program that holds the
+// entry for a moment (a scanner, an indexer, a reader of a folder entry's
+// file) is waited for, as moveFileSettled waits. ERROR_SUCCESS or the
+// system's error.
+DWORD renameInStore(const QString& from, const QString& to) {
+  const std::wstring target = native(to);
+  const size_t nameBytes    = target.size() * sizeof(wchar_t);
+  const size_t offset       = offsetof(FILE_RENAME_INFO, FileName);
+  // Whole 8-byte words keep the HANDLE field aligned; the rest is zero, so the
+  // name ends with a terminator and ReplaceIfExists is false. The kernel32
+  // call refuses a RootDirectory, so the target is a full path.
+  std::vector<std::uint64_t> words(
+      (offset + nameBytes + sizeof(wchar_t) + 7) / 8, 0);
+  char* bytes          = reinterpret_cast<char*>(words.data());
+  auto* info           = reinterpret_cast<FILE_RENAME_INFO*>(bytes);
+  info->RootDirectory  = nullptr;
+  info->FileNameLength = DWORD(nameBytes);
+  std::memcpy(bytes + offset, target.data(), nameBytes);
+  const std::wstring source = native(from);
+  DWORD error               = ERROR_SUCCESS;
+  for (int attempt = 0; attempt < 6; ++attempt) {
+    if (attempt > 0) Sleep(40);
+    const StoreFiles::Handle entry(CreateFileW(
+        source.c_str(), DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+    if (!entry.valid()) {
+      error = GetLastError();
+      if (error == ERROR_SHARING_VIOLATION) continue;
+      return error;
+    }
+    if (SetFileInformationByHandle(entry.get(), FileRenameInfo, info,
+                                   DWORD(words.size() * sizeof(words[0]))))
+      return ERROR_SUCCESS;
+    error = GetLastError();
+    // A folder with an open file beneath it refuses with access denied.
+    if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION)
+      return error;
+  }
+  return error;
+}
+
+}  // namespace
+}  // namespace StoreFiles
+
+bool storeWorkerAlive(const QString& workspace, const QString& runtime) {
+  if (!validRuntimeName(runtime)) return true;
+  const QString directory = QDir(workspace).filePath(runtime);
+  const std::wstring name = StoreFiles::native(directory);
+  const DWORD attributes  = GetFileAttributesW(name.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES) {
+    const DWORD error = GetLastError();
+    return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
+  }
+  if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+      !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+    return true;
+  return !OwnershipClaim::abandoned(directory);
+}
+
+// The lock file is opened without delete sharing, so that nobody renames or
+// removes it while a worker holds it, and without following a link; the lock
+// is the first byte, as the journal locks its own (LockFileEx). A byte lock
+// of another handle of this process refuses as one of another process does.
+StoreLock::StoreLock(const QString& store, int waitMs) {
+  const std::wstring name =
+      StoreFiles::native(QDir(store).filePath(StoreLockName));
+  StoreFiles::Handle file(CreateFileW(
+      name.c_str(), GENERIC_READ | GENERIC_WRITE,
+      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+  if (!file.valid()) return;
+  FILE_ATTRIBUTE_TAG_INFO tag{};
+  if (!GetFileInformationByHandleEx(file.get(), FileAttributeTagInfo, &tag,
+                                    sizeof(tag)) ||
+      (tag.FileAttributes &
+       (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)))
+    return;
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMs);
+  for (;;) {
+    OVERLAPPED overlapped{};
+    if (LockFileEx(file.get(),
+                   LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0,
+                   &overlapped)) {
+      const int descriptor =
+          _open_osfhandle(reinterpret_cast<intptr_t>(file.get()), _O_RDWR);
+      if (descriptor < 0) {
+        OVERLAPPED unlock{};
+        UnlockFileEx(file.get(), 0, 1, 0, &unlock);
+        return;
+      }
+      // The descriptor owns the handle from here on.
+      file.take();
+      m_descriptor = descriptor;
+      return;
+    }
+    const DWORD error = GetLastError();
+    if (error != ERROR_LOCK_VIOLATION && error != ERROR_IO_PENDING) return;
+    if (std::chrono::steady_clock::now() >= deadline) return;
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+}
+
+StoreLock::~StoreLock() {
+  if (m_descriptor < 0) return;
+  OVERLAPPED overlapped{};
+  UnlockFileEx(reinterpret_cast<HANDLE>(_get_osfhandle(m_descriptor)), 0, 1, 0,
+               &overlapped);
+  _close(m_descriptor);
+}
+
 #else
+
+bool storeWorkerAlive(const QString& workspace, const QString& runtime) {
   if (!validRuntimeName(runtime)) return true;
   const QString directory = QDir(workspace).filePath(runtime);
   struct stat status{};
@@ -88,19 +527,7 @@ bool storeWorkerAlive(const QString& workspace, const QString& runtime) {
     return errno != ENOENT;
   if (!S_ISDIR(status.st_mode)) return true;
   return !OwnershipClaim::abandoned(directory);
-#endif
 }
-
-#ifdef _WIN32
-
-StoreLock::StoreLock(const QString&, int) {}
-StoreLock::~StoreLock() {}
-
-bool writeWorkerHolds(const QString&, const WorkerHolds&) { return true; }
-
-StoreSweepResult sweepResourceStore(const StoreSweep&) { return {}; }
-
-#else
 
 StoreLock::StoreLock(const QString& store, int waitMs) {
   const int descriptor =
@@ -127,6 +554,8 @@ StoreLock::~StoreLock() {
   ::close(m_descriptor);
 }
 
+#endif
+
 namespace {
 
 constexpr int MaxStoreEntries     = 200000;
@@ -150,6 +579,18 @@ QString holdsFilePath(const QString& store, const QString& instance) {
   return QDir(QDir(store).filePath(StoreHoldsName)).filePath(instance);
 }
 
+// Puts the written temporary in place of the holds file in one step.
+bool replaceHoldsFile(const QString& temporary, const QString& path) {
+#ifdef _WIN32
+  return moveFileSettled(temporary, path,
+                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ==
+         ERROR_SUCCESS;
+#else
+  return ::rename(QFile::encodeName(temporary).constData(),
+                  QFile::encodeName(path).constData()) == 0;
+#endif
+}
+
 }  // namespace
 
 bool writeWorkerHolds(const QString& store, const WorkerHolds& holds) {
@@ -170,9 +611,7 @@ bool writeWorkerHolds(const QString& store, const WorkerHolds& holds) {
   if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
   const bool written = file.write(bytes) == bytes.size() && file.flush();
   file.close();
-  if (written && ::rename(QFile::encodeName(temporary).constData(),
-                          QFile::encodeName(path).constData()) == 0)
-    return true;
+  if (written && replaceHoldsFile(temporary, path)) return true;
   QFile::remove(temporary);
   return false;
 }
@@ -275,6 +714,26 @@ bool staleStaging(const StoreSweep& sweep, const QString& name) {
          !storeWorkerAlive(sweep.workspace, owner);
 }
 
+#ifdef _WIN32
+// Renames the entry `name` away; false when the rename failed for a reason
+// other than the entry being gone already. `directory` pins the store, and
+// with it every folder above it, for the whole plan.
+bool retireEntry(const StoreFiles::Handle& directory, const StoreSweep& sweep,
+                 const EntryInfo& entry, StoreSweepResult* result,
+                 std::vector<Doomed>* doomed) {
+  Q_UNUSED(directory);
+  const QString name    = entry.fileName();
+  const QString retired = retiredName(name);
+  const QString from    = QDir(sweep.store).filePath(name);
+  const QString to      = QDir(sweep.store).filePath(retired);
+  const DWORD error     = StoreFiles::renameInStore(from, to);
+  if (error != ERROR_SUCCESS)
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+  result->retired.append(name);
+  doomed->push_back({to, entry.isDir()});
+  return true;
+}
+#else
 // Renames the entry `name` away; false when the rename failed for a reason
 // other than the entry being gone already.
 bool retireEntry(int directory, const StoreSweep& sweep, const EntryInfo& entry,
@@ -288,6 +747,7 @@ bool retireEntry(int directory, const StoreSweep& sweep, const EntryInfo& entry,
   doomed->push_back({QDir(sweep.store).filePath(retired), entry.isDir()});
   return true;
 }
+#endif
 
 // Renames every unheld entry of the store away and lists what is left to
 // remove. Empty on success; on a failure the renames made so far stay listed.
@@ -299,6 +759,10 @@ QString planRetirement(const StoreSweep& sweep, const QSet<QString>& held,
   if (listed != ListResult::Listed)
     return listed == ListResult::TooMany ? "too_many_entries"
                                          : "store_unreadable";
+#ifdef _WIN32
+  const StoreFiles::Handle directory = StoreFiles::pinFolder(sweep.store);
+  if (!directory.valid()) return "store_unreadable";
+#else
   const int directory = ::open(QFile::encodeName(sweep.store).constData(),
                                O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
   if (directory < 0) return "store_unreadable";
@@ -306,6 +770,7 @@ QString planRetirement(const StoreSweep& sweep, const QSet<QString>& held,
     int descriptor;
     ~Close() { ::close(descriptor); }
   } closer{directory};
+#endif
   for (const EntryInfo& entry : entries) {
     const QString name = entry.fileName();
     if (isStoreEntryName(name)) {
@@ -336,7 +801,12 @@ void removeDoomed(const Doomed& doomed) {
   if (doomed.directory)
     removeApprovedTree(doomed.path);
   else
+#ifdef _WIN32
+    // A retired file entry is read-only, which DeleteFile refuses.
+    StoreFiles::removeName(doomed.path);
+#else
     QFile::remove(doomed.path);
+#endif
 }
 
 }  // namespace
@@ -366,7 +836,5 @@ StoreSweepResult sweepResourceStore(const StoreSweep& sweep) {
   }
   return result;
 }
-
-#endif
 
 }  // namespace GroundzeroAutomation
