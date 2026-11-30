@@ -21,10 +21,22 @@
          understand the mode, refer to _wfopen_s documentation.
 */
 FILE *fopen(const TFilePath &fp, std::string mode) {
-  FILE *pFile;
-  errno_t err =
-      _wfopen_s(&pFile, fp.getWideString().c_str(), ::to_wstring(mode).c_str());
-  if (err == -1) return NULL;
+  std::wstring path = fp.getWideString();
+  // _wfopen_s opens at most MAX_PATH - 1 characters unless the path is in the
+  // extended-length form, which Qt already uses to create the same folders.
+  if (path.size() >= MAX_PATH && path.compare(0, 4, L"\\\\?\\") != 0) {
+    for (wchar_t &c : path)
+      if (c == L'/') c = L'\\';
+    if (path.compare(0, 2, L"\\\\") == 0)
+      path = L"\\\\?\\UNC\\" + path.substr(2);
+    else if (path.size() > 2 && path[1] == L':')
+      path = L"\\\\?\\" + path;
+  }
+  // _wfopen_s returns an errno value, not -1, and a failed open is no file:
+  // a stream given anything else would write through a stale pointer.
+  FILE *pFile = nullptr;
+  if (_wfopen_s(&pFile, path.c_str(), ::to_wstring(mode).c_str()) != 0)
+    return nullptr;
   return pFile;
 }
 
