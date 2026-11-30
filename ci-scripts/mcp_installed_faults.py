@@ -98,6 +98,7 @@ TERMINAL = {"completed", "failed", "canceled", "deadline_exceeded"}
 ROOT_STAGING = ".groundzero-staging-"
 CANCEL_DELAYS = (0.0, 0.003, 0.01, 0.03, 0.1)
 WRITE_REFUSALS = {"package_write_failed", "partially_applied"}
+OUTPUT_ROOTS = "output_roots"
 HOOK_OPTIONS = (
     ("--test-write-fault", "journal:before-admit:crash"),
     ("--test-render-fault", "hold-publication"),
@@ -386,6 +387,8 @@ def case_output_root_publication(context: Context) -> dict[str, Any]:
         rig.extra = ["--output-root", f"deliveries={root.resolve()}"]
         attempt = rig.begin("root", levels=4)
         attempt.arguments.update(directory="pkg", root="deliveries")
+        if OUTPUT_ROOTS in unavailable_areas(attempt.session):
+            return output_root_unavailable(rig, attempt, root)
         attempt.send()
         wait_for(lambda: bool(staging_in_root(root)) or (root / "pkg").exists(), STRIKE_SECONDS)
         rig.kill_worker(attempt.workers)
@@ -396,6 +399,33 @@ def case_output_root_publication(context: Context) -> dict[str, Any]:
         session, _recovery = rig.successor(segment_bytes(rig.workspace))
         evidence = root_publication_recovered(session, attempt, root)
         return {"staging_left_by_kill": left_by_kill, **evidence, **rig.finish(session)}
+
+
+def unavailable_areas(session: Session) -> list[str]:
+    """Return the areas the worker's build declares it does not have (automation.capabilities)."""
+    told = session.call("automation.capabilities", {"limit": 1}).require_data("capabilities")
+    return [str(area) for area in told.get("unavailable_areas", [])]
+
+
+def output_root_unavailable(rig: Rig, attempt: Attempt, root: Path) -> dict[str, Any]:
+    """Hold a build that declares it has no output roots to that declaration.
+
+    The Windows build lists output_roots under unavailable_areas, so there is no publication
+    into the person's folder to interrupt. The save must be refused by the worker with the
+    area named, nothing may reach the folder, and the session must go on working.
+
+    Args:
+        rig: The person.
+        attempt: The prepared save into the output root.
+        root: The person's delivery folder.
+    """
+    reply = attempt.session.call("scene.save_copy", attempt.arguments)
+    error = native_error(reply, "the save into an output root this build does not have")
+    area = error.get("details", {}).get("unavailable_area")
+    require(area == OUTPUT_ROOTS, f"the refusal does not name the missing area: {error}")
+    require(not os.listdir(root), f"the refused save wrote into the root: {os.listdir(root)}")
+    proof = rig.finish(attempt.session)
+    return {"refused": error["code"], "unavailable_area": area, **proof}
 
 
 def root_publication_recovered(session: Session, attempt: Attempt, root: Path) -> dict[str, Any]:

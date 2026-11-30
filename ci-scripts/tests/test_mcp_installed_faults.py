@@ -392,6 +392,39 @@ class WindowsTests(unittest.TestCase):
         self.assertIn("[Console]::OutputEncoding", run.call_args.args[0][-1])
         self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
 
+    def refusal(self, details: dict[str, str]) -> mock.Mock:
+        error = {"code": "root_unavailable", "details": details}
+        return mock.Mock(call=mock.Mock(return_value=session.Reply({}, error)))
+
+    def test_a_build_without_output_roots_is_held_to_the_refusal_it_declares(self) -> None:
+        declared = session.Reply({"unavailable_areas": ["output_roots"]}, None)
+        asked = mock.Mock(call=mock.Mock(return_value=declared))
+        self.assertEqual(faults.unavailable_areas(asked), ["output_roots"])
+        none = mock.Mock(call=mock.Mock(return_value=session.Reply({}, None)))
+        self.assertEqual(faults.unavailable_areas(none), [])
+        person = mock.Mock(finish=mock.Mock(return_value={"next_package": "next-3"}))
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            attempt = mock.Mock(session=self.refusal({"unavailable_area": "output_roots"}))
+            evidence = faults.output_root_unavailable(person, attempt, root)
+            self.assertEqual(
+                evidence,
+                {
+                    "refused": "root_unavailable",
+                    "unavailable_area": "output_roots",
+                    "next_package": "next-3",
+                },
+            )
+            unnamed = mock.Mock(session=self.refusal({}))
+            with self.assertRaisesRegex(installed.CaseFailure, "does not name the missing area"):
+                faults.output_root_unavailable(person, unnamed, root)
+            (root / "pkg").mkdir()
+            with self.assertRaisesRegex(installed.CaseFailure, "wrote into the root"):
+                faults.output_root_unavailable(person, attempt, root)
+            accepted = mock.Mock(session=mock.Mock(call=mock.Mock(return_value=declared)))
+            with self.assertRaisesRegex(installed.CaseFailure, "succeeded"):
+                faults.output_root_unavailable(person, accepted, root)
+
 
 class MatrixTests(unittest.TestCase):
     def test_every_window_names_its_fault_injection_and_check_once(self) -> None:
