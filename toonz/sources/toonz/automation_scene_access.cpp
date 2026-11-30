@@ -241,10 +241,7 @@ void hashProject(Scan& scan, ProjectRow& row) {
 
 void detectProject(Scan& scan, const QString& folder,
                    const QVector<EntryInfo>& entries) {
-  const TFilePath native =
-      TProjectManager::instance()->projectFolderToProjectPath(
-          TFilePath(folder.toStdWString()));
-  const QString file = native.getQString();
+  const QString file = nativeProjectFile(folder);
   const QString name = QFileInfo(file).fileName();
   const auto found   = std::find_if(
       entries.begin(), entries.end(),
@@ -1564,6 +1561,9 @@ void requireAnalysisCapacity(Context& context) {
       ++retained;
       if (!it.value().value("terminal").toBool()) running.append(it.key());
     }
+    // The records are a hash: which running job is asked first, and so the
+    // active_job_id an analysis_busy error names, must not follow its order.
+    running.sort();
     for (const QString& job : running) {
       if (!active.isEmpty()) break;
       const QJsonObject record = hostJobRecord(context, job);

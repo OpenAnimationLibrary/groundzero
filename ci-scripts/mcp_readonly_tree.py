@@ -65,8 +65,15 @@ def _entry(path: str | Path) -> Entry:
         return Entry("link", 0, mode, info.st_mtime_ns, os.readlink(path))
     if stat.S_ISDIR(info.st_mode):
         return Entry("dir", 0, mode, info.st_mtime_ns, "")
-    with open(path, "rb") as handle:
-        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    try:
+        with open(path, "rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    except PermissionError:
+        # Windows keeps a file the worker holds open without sharing (its owner lock) from
+        # every other process; its size and time still show a change.
+        if os.name != "nt":
+            raise
+        digest = "unreadable"
     return Entry("file", info.st_size, mode, info.st_mtime_ns, digest)
 
 

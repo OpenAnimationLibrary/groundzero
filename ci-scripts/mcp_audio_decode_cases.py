@@ -266,10 +266,12 @@ def _tool_tree_reasons(case: NativeAcceptance, path: Path) -> None:
     """The R-PROG reasons of a tool tree; they need the real binaries, not a contained worker."""
     if case.media_tools is None:
         return
-    shared = _copy_tools(case, "tools-shared")
-    (shared / _tool(case, "ffmpeg").name).chmod(0o775)
-    _contained_worker(case, media_tools=shared)
-    case.assertEqual(_reason(case, path), "tool_permissions")
+    if os.name != "nt":
+        # Windows has no group-write bit, so no tool tree can break this rule there.
+        shared = _copy_tools(case, "tools-shared")
+        (shared / _tool(case, "ffmpeg").name).chmod(0o775)
+        _contained_worker(case, media_tools=shared)
+        case.assertEqual(_reason(case, path), "tool_permissions")
     wrong = _copy_tools(case, "tools-digest")
     _contained_worker(
         case,

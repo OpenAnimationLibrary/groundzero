@@ -157,6 +157,7 @@ DestinationFacts observeOutputDestination(const Context& context,
   } catch (const Error& error) {
     facts.rootCode   = error.code;
     facts.rootDetail = error.message;
+    facts.rootArea   = error.details.value("unavailable_area").toString();
     return facts;
   }
   ::close(directory);
@@ -294,7 +295,9 @@ public:
     TLevelSet* levels = document.scene->getLevelSet();
     for (int index = 0; index < levels->getLevelCount(); ++index) {
       TXshLevel* level = levels->getLevel(index);
-      m_levels.insert(document.idForLevel(level), {index, level});
+      const QString id = document.idForLevel(level);
+      m_levels.insert(id, {index, level});
+      m_order.append(id);
     }
   }
 
@@ -333,14 +336,14 @@ public:
       if (row.toObject().value("role") == "hook_sidecar")
         listed.insert(row.toObject().value("owner_id").toString());
     QJsonArray result;
-    for (auto it = m_levels.constBegin(); it != m_levels.constEnd(); ++it) {
-      TXshSimpleLevel* simple = it.value().level->getSimpleLevel();
-      if (!simple || listed.contains(it.key()) ||
+    for (const QString& id : m_order) {
+      TXshSimpleLevel* simple = m_levels.value(id).level->getSimpleLevel();
+      if (!simple || listed.contains(id) ||
           simple->getHookSet()->getHookCount() == 0)
         continue;
       result.append(item({{"role", "hook_sidecar"},
                           {"owner_kind", "level"},
-                          {"owner_id", it.key()},
+                          {"owner_id", id},
                           {"coded_path", QJsonValue()},
                           {"availability", "unsaved"},
                           {"size_bytes", QJsonValue()}}));
@@ -380,6 +383,9 @@ private:
   }
 
   QHash<QString, Slot> m_levels;
+  // The handles in level-set order: the rows are capped, and the hash is
+  // ordered by random handles.
+  QStringList m_order;
 };
 
 // The dependency rows, mapped, and whether the walk saw all of them.
@@ -431,7 +437,7 @@ void checkDocument(PreflightChecks& checks, Document& document) {
 void checkPlace(PreflightChecks& checks, const PackageTarget& target,
                 const DestinationFacts& facts) {
   if (!facts.rootCode.isEmpty()) {
-    checks.fail("root", facts.rootCode, facts.rootDetail);
+    checks.fail("root", facts.rootCode, facts.rootDetail, facts.rootArea);
     return;
   }
   checks.pass("root");

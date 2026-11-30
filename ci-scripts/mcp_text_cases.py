@@ -26,6 +26,27 @@ def _font(case: NativeAcceptance) -> dict[str, Any]:
     raise AssertionError("unreachable")
 
 
+def _marks_font(case: NativeAcceptance) -> dict[str, Any]:
+    """A font of the host that has combining marks and the zero width joiner.
+
+    The bundled font holds printable ASCII only, so a cluster with a mark in it falls back to
+    another face and is refused. Arial and Helvetica ship with macOS, Arial with Windows, and
+    DejaVu Sans or Liberation Sans come with the Linux runners' fonts.
+    """
+    for family in ("Arial", "Helvetica", "DejaVu Sans", "Liberation Sans"):
+        page = case.success("text.fonts", {"family_prefix": family, "offset": 0, "limit": 64})
+        for item in page["families"]:
+            if item["family"] != family:
+                continue
+            for style in ("Regular", "Book"):
+                if style in item["styles"]:
+                    return {"family": family, "style": style, "size_points": 32}
+    case.fail(
+        "The grapheme cases need an installed Arial, Helvetica, DejaVu Sans or Liberation Sans"
+    )
+    raise AssertionError("unreachable")
+
+
 def _fixture(case: NativeAcceptance) -> tuple[str, dict[str, Any]]:
     document = case.mutate(
         "scene.create",
@@ -77,6 +98,21 @@ def _reopen(case: NativeAcceptance, document: str) -> tuple[str, str]:
     case.assertEqual(len(summary["levels"]), 1)
     case.assertEqual(summary["levels"][0]["drawings"], [DRAWING])
     return opened, summary["levels"][0]["level_id"]
+
+
+def _outer_contour(geometry: dict[str, Any]) -> int:
+    """The index of the stroke with the largest bounding box: a glyph's outer contour.
+
+    The outer contour bounds the glyph's paint, so deleting it loses painted area. Which index it
+    has depends on the order the font lists its contours, so it is read from the geometry.
+    """
+
+    def area(stroke: dict[str, Any]) -> float:
+        xs = [point["x"] for point in stroke["points"]]
+        ys = [point["y"] for point in stroke["points"]]
+        return (max(xs) - min(xs)) * (max(ys) - min(ys))
+
+    return max(geometry["strokes"], key=area)["index"]
 
 
 def _close(case: NativeAcceptance) -> None:
@@ -131,7 +167,7 @@ def text_outline_round_trip_and_edit(case: NativeAcceptance) -> None:
         "drawing_id": DRAWING,
         "coordinate_space": "drawing_native",
         "sharing": "all_exposures",
-        "edits": [{"action": "delete", "index": 0}],
+        "edits": [{"action": "delete", "index": _outer_contour(after)}],
     }
     refused = case.failure("vector.edit", case.write_params(opened, remove))
     case.assertEqual(refused["code"], "losses_not_accepted")
@@ -300,8 +336,9 @@ def y_axis_multiline_grapheme_vertical(case: NativeAcceptance) -> None:
     turned = _span(down)
     case.assertAlmostEqual(turned[0], high, delta=0.05 * high)
     case.assertAlmostEqual(turned[1], wide, delta=0.05 * wide)
+    marked = {**target, "font": _marks_font(case)}
     for number, text in ((4, "e\u0301"), (5, "a\u200db"), (6, "A\tB")):
-        shaped = _write(case, document, _next_drawing(target, number), text=text)
+        shaped = _write(case, document, _next_drawing(marked, number), text=text)
         case.assertTrue(shaped["stroke_indices"], text)
     flag = _refused_any(case, document, _next_drawing(target, 7), "\U0001f1ef\U0001f1f5")
     case.assertIn(flag, {"missing_glyph", "font_fallback", "unsupported_outline"})

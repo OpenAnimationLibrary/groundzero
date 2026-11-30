@@ -14,6 +14,25 @@ from pathlib import Path
 HOME_LOGS = Path.home() / "Library" / "Logs"
 
 
+def swap_state(swap: Path, *, pinned: bool = False) -> str:
+    """Say how the worker's test path swap ended for `swap`: "swapped", "held" or "".
+
+    The hook renames the path aside and puts a link there. Windows refuses to rename a folder
+    that the worker holds open without FILE_SHARE_DELETE, or any ancestor of it, so after the
+    worker pinned a folder the hook there leaves `.held` instead of `.fired`: the folder stayed
+    where it was, which is what the pin is for. "" means the hook never ran.
+
+    Args:
+        swap: The path the worker was told to swap.
+        pinned: Whether the swap was armed for the stage after the folder was pinned.
+    """
+    if Path(str(swap) + ".fired").exists():
+        return "swapped"
+    if pinned and os.name == "nt" and Path(str(swap) + ".held").exists():
+        return "held"
+    return ""
+
+
 def tree_state(roots: Iterable[Path]) -> dict[str, tuple[str, int, int]]:
     """Return every entry under the roots as name -> (kind, size, mtime); links are not followed.
 

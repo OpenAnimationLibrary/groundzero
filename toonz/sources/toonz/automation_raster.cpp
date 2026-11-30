@@ -21,7 +21,6 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
-#include <QTemporaryFile>
 #include <QtEndian>
 
 #include <algorithm>
@@ -182,7 +181,7 @@ QString pngPath(Context& context, const QJsonObject& params, bool write) {
 constexpr qint64 MaxPngInputBytes = 256 * 1024 * 1024;
 
 QByteArray stagePng(const Context& context, const QString& source,
-                    QTemporaryFile& staged) {
+                    const QString& stagedPath) {
   QFile file;
   const auto opened = openApprovedFile(file, source);
   if (opened != OpenResult::Opened)
@@ -192,7 +191,8 @@ QByteArray stagePng(const Context& context, const QString& source,
                     : "Cannot open PNG input: " + file.errorString());
   if (file.size() > MaxPngInputBytes)
     throw Error("resource_limit", "PNG input exceeds 256 MiB");
-  if (!staged.open())
+  QFile staged(stagedPath);
+  if (!staged.open(QIODevice::WriteOnly))
     throw Error("io_error", "Cannot stage PNG input: " + staged.errorString());
   QByteArray header;
   while (!file.atEnd()) {
@@ -234,9 +234,14 @@ QJsonObject importPng(Context& context, Document& document,
   if (level->getFrameCount() >= 4096)
     throw Error("resource_limit", "Level already has 4096 drawings");
   const QString path = pngPath(context, params, false);
-  QTemporaryFile staged(context.runtimeDirectory + "/import-XXXXXX.png");
-  validatePngHeader(stagePng(context, path, staged));
-  TImageReaderP reader(TFilePath(staged.fileName().toStdWString()));
+  // The reader opens the file itself, so no handle of this process may stay
+  // on it: a QTemporaryFile keeps its own open after close().
+  PrivateDirectory staging(context.runtimeDirectory + "/import-XXXXXX");
+  if (!staging.isValid())
+    throw Error("io_error", "Cannot stage PNG input: no private folder");
+  const QString stagedPath = staging.filePath("import.png");
+  validatePngHeader(stagePng(context, path, stagedPath));
+  TImageReaderP reader(TFilePath(stagedPath.toStdWString()));
   const auto* info = reader->getImageInfo();
   if (!info || info->m_bitsPerSample > 8)
     throw Error("unsupported_precision",
@@ -269,12 +274,12 @@ QJsonObject exportPng(Context& context, Document& document,
     throw Error("io_error",
                 "Cannot stage PNG output: the destination folder is missing "
                 "or not writable");
-  QTemporaryFile temporary(context.runtimeDirectory + "/export-XXXXXX.png");
-  if (!temporary.open())
-    throw Error("io_error",
-                "Cannot stage PNG output: " + temporary.errorString());
-  const QString temporaryPath = temporary.fileName();
-  temporary.close();
+  // The writer opens the file itself, and the publishing move needs it
+  // closed: a QTemporaryFile keeps its own handle open after close().
+  PrivateDirectory staging(context.runtimeDirectory + "/export-XXXXXX");
+  if (!staging.isValid())
+    throw Error("io_error", "Cannot stage PNG output: no private folder");
+  const QString temporaryPath = staging.filePath("export.png");
   {
     TImageWriterP writer(TFilePath(temporaryPath.toStdWString()));
     writer->save(image);

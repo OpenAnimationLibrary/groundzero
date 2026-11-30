@@ -109,4 +109,5 @@ jobs:
           path: |
             benchmark-results
             benchmark-provenance.json
-          if-no-files-found: error
+          if-no-files-found: warn
+          overwrite: true

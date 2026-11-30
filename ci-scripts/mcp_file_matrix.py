@@ -207,6 +207,7 @@ def dotdot_backslash(layout: Layout) -> str:
 
 CHMOD_DENIES = {"unreadable folder", "read-only folder", "unreadable file"}
 FIFOS = {"named pipe", "named pipe as destination"}
+CONTROL_NAMES = {"newline in the name", "tab in the name", "escape sequence in the name"}
 
 
 def dots_are_names(layout: Layout) -> str:
@@ -316,14 +317,18 @@ def bidi_name(layout: Layout) -> str:
     return _special(layout, "bidi‮over")
 
 
-def windows_skip(label: str) -> str:
+def windows_skip(label: str, creates: bool = False) -> str:
     """Why a scenario or probe of this label cannot be set up on Windows, or an empty string.
 
     Args:
         label: The label of a boundary scenario or a shared-root probe.
+        creates: Whether the scenario makes a file or folder with the name it spells; a name
+            that is only handed to the worker needs no such file and stays a scenario.
     """
     if os.name != "nt":
         return ""
+    if creates and label in CONTROL_NAMES:
+        return "Windows refuses a control character in a name, so no such file can be made"
     if label in CHMOD_DENIES:
         return "Windows grants access by ACL; chmod sets only the read-only attribute"
     if label in FIFOS:

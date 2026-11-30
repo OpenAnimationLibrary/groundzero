@@ -133,7 +133,7 @@ def _run_scenario(
     case: NativeAcceptance, layout: Layout, state: dict[str, Any], scenario: Scenario
 ) -> None:
     label, build, _kind, _codes = scenario
-    unbuildable = windows_skip(label)
+    unbuildable = windows_skip(label, creates=layout.tool.mode != "write")
     if unbuildable:
         case.skipTest(f"{layout.tool.name} / {label}: {unbuildable}")
     path = build(layout)

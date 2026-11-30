@@ -633,7 +633,8 @@ TFilePath linkedLevelPath(const SourcePlan& plan) {
           .toStdWString());
   for (const SourceFile& file : plan.files) {
     const TFrameId frame(file.number, QString(), file.digits);
-    if (path.withFrame(frame).getQString() != plan.directory + '/' + file.name)
+    if (QDir::fromNativeSeparators(path.withFrame(frame).getQString()) !=
+        plan.directory + '/' + file.name)
       return TFilePath();
   }
   return path;
@@ -2043,7 +2044,7 @@ TFilePath linkedIntakeLevelPath(const StagedIntake& staged) {
           .toStdWString());
   for (const StagedSource& file : staged.files) {
     const TFrameId frame(file.number, QString(), file.digits);
-    if (path.withFrame(frame).getQString() !=
+    if (QDir::fromNativeSeparators(path.withFrame(frame).getQString()) !=
         staged.directory + '/' + file.name)
       return TFilePath();
   }

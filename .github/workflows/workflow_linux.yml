@@ -23,9 +23,10 @@ permissions:
   contents: read
 
 # Reusable workflows inherit the caller's name, so include the platform.
-# Only superseded pull request builds may cancel an in-progress build.
+# Only superseded pull request builds may cancel an in-progress build. Outside pull requests
+# the group holds the commit, so a build of another commit neither waits for nor replaces it.
 concurrency:
-  group: ${{ github.workflow }}-linux-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-linux-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -48,7 +49,12 @@ jobs:
         persist-credentials: false
         fetch-depth: 0
 
+    # The guard checks below record a failure without stopping the job: the build
+    # and the tests still run, and "Fail if a guard check failed" fails the job
+    # at the end, so one run shows every failure.
     - name: Enforce the baseline pull request budget
+      id: budget
+      continue-on-error: true
       run: |
         ruby ci-scripts/check_ci_budget.rb
         ruby ci-scripts/tests/test_ci_budget.rb
@@ -58,6 +64,8 @@ jobs:
         python-version: '3.12'
 
     - name: Check MCP implementation proposal scope
+      id: mcp_guardrails
+      continue-on-error: true
       env:
         MCP_BASE: ${{ github.event.pull_request.base.sha || 'origin/edition' }}
       run: |
@@ -65,6 +73,8 @@ jobs:
         python3 ci-scripts/mcp_guardrails.py --base "$MCP_BASE"
 
     - name: Check the MCP capability census and revision coverage
+      id: mcp_census
+      continue-on-error: true
       run: |
         set -euo pipefail
         status=0
@@ -90,8 +100,10 @@ jobs:
         version: '0.13.8'
         enable-cache: false
 
-    # The staging step below keeps this report with the acceptance evidence.
+    # The staging step below keeps this report with the native MCP evidence.
     - name: Verify media staging contracts
+      id: media_staging
+      continue-on-error: true
       run: |
         set -euo pipefail
         python3 ci-scripts/run_harness_tests.py --pattern test_mcp_stage_media.py \
@@ -136,7 +148,6 @@ jobs:
         key: ${{ runner.os }}-${{ matrix.compiler }}-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-${{ matrix.compiler }}-
-          ${{ runner.os }}-
 
     - name: Build libtiff
       run: |
@@ -201,6 +212,7 @@ jobs:
           build.log
           errors.txt
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Test native MCP path authority
       if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
@@ -214,6 +226,7 @@ jobs:
           2>&1 | tee "$evidence/path-authority.txt"
 
     - name: Prepare native Neural Style component
+      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
       run: python ci-scripts/neural-style/host.py ${{ inputs.baseline_only && '--package-only' || '' }}
 
     - name: Stage installed media tools for native MCP qualification
@@ -222,14 +235,20 @@ jobs:
       run: |
         set -euo pipefail
         mkdir -p toonz/build/mcp-acceptance
-        cp mcp-media-staging-contracts.txt \
-          toonz/build/mcp-acceptance/media-staging-contracts.txt
+        # The contracts step may have failed before it wrote its report; it fails
+        # the job at the end, so this step must not fail on the missing file too
+        if [ -f mcp-media-staging-contracts.txt ]; then
+          cp mcp-media-staging-contracts.txt \
+            toonz/build/mcp-acceptance/media-staging-contracts.txt
+        else
+          echo "::warning title=Media staging contracts::mcp-media-staging-contracts.txt was not written"
+        fi
         uv venv --python 3.13 "$RUNNER_TEMP/mcp-python"
         "$RUNNER_TEMP/mcp-python/bin/python" ci-scripts/mcp_stage_media.py \
           --output "$RUNNER_TEMP/mcp-media-tools" --report toonz/build/mcp-acceptance/media-tools.json \
           --github-env "$GITHUB_ENV"
 
-    - name: Check native MCP acceptance scripts
+    - name: Check the MCP CI scripts
       if: ${{ !cancelled() }}
       run: |
         set -uo pipefail
@@ -243,17 +262,20 @@ jobs:
           ci-scripts/mcp_*.py || status=1
         exit "$status"
 
-    - name: Give MCP acceptance evidence names the upload accepts
+    # Linux keeps only the path authority and media staging evidence here; the MCP
+    # acceptance suite runs on macOS and Windows in nightly.yml.
+    - name: Give MCP evidence names the upload accepts
       if: always()
       run: python3 ci-scripts/mcp_evidence_names.py toonz/build/mcp-acceptance
 
-    - name: Retain native MCP acceptance evidence
+    - name: Retain native MCP path authority and media staging evidence
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: MCP-native-acceptance-${{ github.sha }}
         path: toonz/build/mcp-acceptance
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Create and verify an editable native animation shot
       id: mcp_shot
@@ -276,6 +298,7 @@ jobs:
         name: groundzero-mcp-first-shot-${{ github.sha }}
         path: toonz/build/mcp-shot
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Open and edit the MCP shot in the native application
       id: mcp_handoff
@@ -300,6 +323,7 @@ jobs:
         name: groundzero-mcp-gui-handoff-${{ github.sha }}
         path: toonz/build/mcp-handoff
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Retain reference style qualification and visual examples
       if: ${{ !inputs.baseline_only && always() }}
@@ -308,9 +332,10 @@ jobs:
         name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
         path: neural-evaluation/report
         if-no-files-found: warn
+        overwrite: true
 
     - name: Test particle cache integration
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: particle_tests
       working-directory: toonz/build
       run: |
@@ -322,7 +347,7 @@ jobs:
       run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-tests-output.txt
 
     - name: Generate particle cache example project
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: particle_demo
       timeout-minutes: 10
       working-directory: toonz/build
@@ -335,15 +360,16 @@ jobs:
       run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-demo-output.txt
 
     - name: Upload particle cache example project
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.particle_demo.outcome == 'success' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: particle-cache-examples-${{ runner.os }}-${{ matrix.compiler }}
         path: toonz/build/particlecache-examples
         if-no-files-found: error
+        overwrite: true
 
     - name: Test cel effects
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: cel_tests
       working-directory: toonz/build
       run: |
@@ -358,6 +384,7 @@ jobs:
 
     - name: Test native UI features
       id: ui_tests
+      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
       working-directory: toonz/build
       run: |
         set -o pipefail
@@ -419,6 +446,7 @@ jobs:
           toonz/build/ui-integration-output*.txt
           toonz/build/ui-tests-output.txt
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Report native application integration failure
       if: ${{ failure() && steps.ui_integration.outcome == 'failure' }}
@@ -441,6 +469,7 @@ jobs:
         name: animation-workflow-linux
         path: toonz/build/ui-integration-output*.txt
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Report native UI failures
       if: ${{ failure() && steps.ui_tests.outcome == 'failure' }}
@@ -475,13 +504,13 @@ jobs:
           toonz/build/ui-integration-output*.txt
           toonz/build/function-workflow-debugger.txt
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Diagnose cel UI crash
       if: ${{ failure() && steps.cel_tests.outcome == 'failure' }}
       working-directory: toonz/build
       run: |
         if [ -f cel-tests-output.txt ] && grep -q 'celfx_colorkeep_ui.*SegFault' cel-tests-output.txt; then
-          sudo apt-get install -y gdb
           QT_QPA_PLATFORM=offscreen timeout 45s gdb --batch -ex run -ex 'thread apply all backtrace' \
             --args bin/celcolorkeep_ui_test ../../stuff/profiles/layouts/fxs/STD_celColorKeepFx.xml \
             2>&1 | tee -a cel-tests-output.txt
@@ -562,9 +591,10 @@ jobs:
           toonz/build/seexpr-native-output-debugger.txt
           toonz/build/seexpr-native-tests-debugger.txt
         if-no-files-found: warn
+        overwrite: true
 
     - name: Measure SeExpr full-resolution rendering
-      if: ${{ !inputs.baseline_only }}
+      if: ${{ !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
       id: seexpr_performance
       timeout-minutes: 10
       working-directory: toonz/build
@@ -583,6 +613,7 @@ jobs:
         name: SeExpr-performance-${{ github.sha }}
         path: toonz/build/seexpr-performance.txt
         if-no-files-found: warn
+        overwrite: true
 
     - name: Test reliability and performance invariants
       if: ${{ !cancelled() && steps.application_build.outcome == 'success' }}
@@ -611,6 +642,7 @@ jobs:
           toonz/build/image/ffmpeg-test-output
           toonz/build/image-cache-lsan
         if-no-files-found: ignore
+        overwrite: true
 
     # Keep successfully compiled objects even when a regression test fails.
     - name: Save compiler cache
@@ -624,6 +656,7 @@ jobs:
     # graphics context), in seconds: run them on every pull request, with the
     # address and undefined behaviour sanitizers
     - name: GLB loader and renderer tests
+      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
       run: |
         set -o pipefail
         cmake -S toonz/sources/glb -B glb-build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
@@ -689,6 +722,7 @@ jobs:
       with:
         name: Opentoonz-${{ runner.os }}-${{ matrix.compiler }}-${{ github.sha }}
         path: toonz/build/Opentoonz-${{ runner.os }}-${{ matrix.compiler }}-${{ github.sha }}.tar.gz
+        overwrite: true
 
     # Independent suites run after native packaging and also after unrelated
     # failures. Consolidation must not prevent their diagnostics from running.
@@ -742,7 +776,7 @@ jobs:
         node-version: '22.23.5'
         package-manager-cache: false
 
-    - name: Audit and install MCP adapter dependencies
+    - name: Install MCP adapter dependencies
       id: mcp_dependencies
       if: ${{ !cancelled() && steps.node_runtime.outcome == 'success' }}
       working-directory: tools/mcp
@@ -752,8 +786,16 @@ jobs:
         if [[ ! -f pnpm-lock.yaml ]]; then
           corepack pnpm install --lockfile-only --ignore-scripts
         fi
-        corepack pnpm audit --audit-level=moderate
         corepack pnpm install --frozen-lockfile --ignore-scripts
+
+    # After the install, so a newly published advisory fails this step alone and
+    # the adapter checks, build and tests after it still run.
+    - name: Audit MCP adapter dependencies
+      if: ${{ !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
+      working-directory: tools/mcp
+      run: |
+        set -euo pipefail
+        corepack pnpm audit --audit-level=moderate
 
     - name: Retain MCP dependency lock
       if: always()
@@ -762,6 +804,7 @@ jobs:
         name: MCP-dependency-lock-${{ github.sha }}
         path: tools/mcp/pnpm-lock.yaml
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Check MCP adapter sources
       if: ${{ !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
@@ -784,6 +827,7 @@ jobs:
         name: MCP-adapter-checks-${{ github.sha }}
         path: tools/mcp/checks
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Build MCP adapter
       id: mcp_adapter
@@ -826,6 +870,7 @@ jobs:
         name: groundzero-mcp-live-editor-${{ github.sha }}
         path: toonz/build/mcp-live
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Qualify MCP client against the native worker
       if: ${{ !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
@@ -850,6 +895,7 @@ jobs:
         name: MCP-runtime-checks-${{ github.sha }}
         path: tools/mcp/runtime-checks
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Author and render the animation through the MCP client
       id: mcp_client_shot
@@ -873,6 +919,7 @@ jobs:
         name: groundzero-mcp-client-shot-${{ github.sha }}
         path: toonz/build/mcp-client-shot
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Open and edit the MCP client package in the native application
       if: ${{ !cancelled() && steps.mcp_client_shot.outcome == 'success' }}
@@ -896,6 +943,7 @@ jobs:
         name: groundzero-mcp-client-handoff-${{ github.sha }}
         path: toonz/build/mcp-client-handoff
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Retain compiled MCP adapter and dependency resolution
       if: ${{ !cancelled() && steps.mcp_adapter.outcome == 'success' }}
@@ -909,6 +957,7 @@ jobs:
           tools/mcp/pnpm-lock.yaml
           tools/mcp/README.md
         if-no-files-found: error
+        overwrite: true
 
     - name: Install locked stylesheet and wiki tools
       id: style_toolchain
@@ -974,6 +1023,7 @@ jobs:
           qss-check.log
         if-no-files-found: error
         retention-days: 7
+        overwrite: true
 
     - name: Plugin Manager Qt 5 regressions
       id: plugin_qt5
@@ -1078,9 +1128,29 @@ jobs:
           workflow-actionlint.log
           workflow-zizmor.log
         if-no-files-found: ignore
+        overwrite: true
 
     - name: Fail if the CI script tests failed
       if: ${{ always() && steps.script_tests.outputs.status != '' && steps.script_tests.outputs.status != '0' }}
       run: |
         echo "::error title=CI script tests::ci-scripts/tests failed; see the annotations of 'Run the CI script tests'"
+        exit 1
+
+    - name: Fail if a guard check failed
+      if: >-
+        ${{ !cancelled() && (steps.budget.outcome == 'failure' ||
+          steps.mcp_guardrails.outcome == 'failure' || steps.mcp_census.outcome == 'failure' ||
+          steps.media_staging.outcome == 'failure') }}
+      env:
+        BUDGET: ${{ steps.budget.outcome }}
+        GUARDRAILS: ${{ steps.mcp_guardrails.outcome }}
+        CENSUS: ${{ steps.mcp_census.outcome }}
+        MEDIA_STAGING: ${{ steps.media_staging.outcome }}
+      run: |
+        for entry in "$BUDGET|the pull request budget" "$GUARDRAILS|the MCP proposal scope" \
+          "$CENSUS|the MCP capability census" "$MEDIA_STAGING|the media staging contracts"; do
+          if [ "${entry%%|*}" = failure ]; then
+            echo "::error title=Guard check::${entry#*|} failed; see the annotations of its step"
+          fi
+        done
         exit 1

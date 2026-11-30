@@ -49,6 +49,10 @@ public:
   int getFxCount() const;
   TFx *getFx(int index) const;
 
+  //! The effects in the order sortFxsInSceneOrder gives. Use it where the
+  //! order reaches a file or a result: getFx(index) walks the set by address.
+  std::vector<TFx*> orderedFxs() const;
+
   //! The effects the last loadData read and that are still in the set, in the
   //! order of the file. getFx(index) walks the set by address.
   const std::vector<TFx *> &loadedOrder() const { return m_loadedOrder; }
@@ -71,6 +75,12 @@ private:
 };
 
 // helper functions
+
+//! Sorts effects by where they sit in the scene, not in memory: column effects
+//! first, by column index, then the others by effect id. Effects with the same
+//! key keep their order.
+void DVAPI sortFxsInSceneOrder(std::vector<TFx*>& fxs);
+
 DVAPI TFx *searchFx(const std::map<TFx *, TFx *> &table, TFx *fx);
 void DVAPI updateFxLinks(const std::map<TFx *, TFx *> &table);
 

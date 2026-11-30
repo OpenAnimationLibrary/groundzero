@@ -189,9 +189,10 @@ void collectRendered(TFx* fx, FxDag* graph, std::set<TFx*>& seen,
                      std::vector<TFx*>& order) {
   if (!fx || !seen.insert(fx).second) return;
   if (dynamic_cast<TXsheetFx*>(fx)) {
-    TFxSet* terminals = graph->getTerminalFxs();
-    for (int index = 0; index < terminals->getFxCount(); ++index)
-      collectRendered(terminals->getFx(index), graph, seen, order);
+    // The order of the provenance rows, and of the first failing check, must
+    // not be the address order of the terminal set.
+    for (TFx* terminal : graph->getTerminalFxs()->orderedFxs())
+      collectRendered(terminal, graph, seen, order);
     return;
   }
   if (auto* wrapper = dynamic_cast<TZeraryColumnFx*>(fx)) {

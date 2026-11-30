@@ -140,11 +140,7 @@ NativeBinding nativeBinding(Context& context, const HostLoadRequest& request) {
   if (!insideRoots(request, folder)) return {"outside_roots"};
   const QString resolved = authorized(context, request, folder);
   if (resolved.isEmpty()) return {"outside_roots"};
-  const QString file =
-      TProjectManager::instance()
-          ->projectFolderToProjectPath(TFilePath(resolved.toStdWString()))
-          .getQString();
-  const QFileInfo project(file);
+  const QFileInfo project(nativeProjectFile(resolved));
   if (!project.isFile() || project.isSymLink())
     return {"unreadable", QString(), QString(), "no_project_file"};
   const QString canonical = project.canonicalFilePath();
@@ -247,10 +243,7 @@ std::shared_ptr<TProject> loadProject(const HostLoadRequest& request) {
   if (!info.isFile() || info.isSymLink())
     throw Error("invalid_project", "The project file is missing.",
                 {{"cause", "missing"}});
-  const QString picked = TProjectManager::instance()
-                             ->projectFolderToProjectPath(
-                                 TFilePath(info.absolutePath().toStdWString()))
-                             .getQString();
+  const QString picked = nativeProjectFile(info.absolutePath());
   if (picked != request.projectFile)
     throw Error("invalid_project",
                 "The project folder now selects a different project file.",

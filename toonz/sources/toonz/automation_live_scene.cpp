@@ -1102,17 +1102,18 @@ namespace {
 
 // The digest of the parameters read and of how many owners read each, by the
 // serial the state gives a parameter. `owners` lists a parameter once for each
-// owner; it is sorted here.
-QString parameterIdentities(SceneState& state, std::vector<TParam*>& owners) {
-  std::sort(owners.begin(), owners.end());
+// owner, in read order: a parameter met here for the first time takes the
+// next serial in that order, not in address order, so shared parameters give
+// the same digest whatever their addresses.
+QString parameterIdentities(SceneState& state,
+                            const std::vector<TParam*>& owners) {
+  std::vector<TParam*> firstRead;
+  std::unordered_map<TParam*, int> readers;
+  for (TParam* owner : owners)
+    if (++readers[owner] == 1) firstRead.push_back(owner);
   std::vector<std::pair<quint64, int>> identities;
-  for (size_t first = 0; first < owners.size();) {
-    size_t end = first;
-    while (end < owners.size() && owners[end] == owners[first]) ++end;
-    identities.emplace_back(state.parameterSerial(owners[first]),
-                            int(end - first));
-    first = end;
-  }
+  for (TParam* param : firstRead)
+    identities.emplace_back(state.parameterSerial(param), readers.at(param));
   std::sort(identities.begin(), identities.end());
   QByteArray bytes;
   for (const auto& identity : identities) {

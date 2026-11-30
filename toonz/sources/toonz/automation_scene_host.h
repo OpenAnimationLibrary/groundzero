@@ -55,6 +55,10 @@ QString linkedSnapshotInputs();
 QString fileRevision(const QByteArray& bytes);
 // "project_" + the first 32 hex digits of SHA-256 over the canonical path.
 QString projectIdForFile(const QString& canonicalProjectFile);
+// The project file the native project manager selects in a folder, spelled
+// with forward slashes on every platform. TFilePath spells paths with
+// backslashes on Windows, so every project id is hashed from this text.
+QString nativeProjectFile(const QString& folder);
 
 // One pinned source file: its stat and, within the digest bounds, a SHA-256
 // of its content.

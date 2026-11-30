@@ -30,6 +30,7 @@
 #include <QMap>
 
 #include <set>
+#include <vector>
 
 namespace GroundzeroAutomation {
 using SceneShared::enumSchema;
@@ -357,10 +358,12 @@ QJsonValue cloneDefinition(Context& context, const QJsonObject& params) {
              document.idForColumn(original->getXsheet()->getColumn(index))},
             {"to", document.idForColumn(target->getColumn(index))}});
     objects = handlePairs(document, original->getXsheet(), target, copy);
-    for (auto it = copy.effects.constBegin(); it != copy.effects.constEnd();
-         ++it)
-      effects.append(QJsonObject{{"from", document.idForFx(it.key())},
-                                 {"to", document.idForFx(it.value())}});
+    std::vector<TFx*> originals(copy.effects.keyBegin(), copy.effects.keyEnd());
+    sortFxsInSceneOrder(originals);
+    for (TFx* fx : originals)
+      effects.append(
+          QJsonObject{{"from", document.idForFx(fx)},
+                      {"to", document.idForFx(copy.effects.value(fx))}});
     last = copy;
   }
   const int retargeted = applyRetarget(retarget, source, last.level);

@@ -233,11 +233,15 @@ namespace {
 
 constexpr int MaxReportedDependents = 64;
 
+// The output ports are a set ordered by address. The order of the consumers
+// sets the order of the exclusive branch, of the ids its clones are given and
+// of every list reported from it.
 std::vector<TFx*> consumers(TFx* fx) {
   std::vector<TFx*> result;
   for (int index = 0; index < fx->getOutputConnectionCount(); ++index)
     if (TFx* owner = fx->getOutputConnection(index)->getOwnerFx())
       result.push_back(owner);
+  sortFxsInSceneOrder(result);
   return result;
 }
 
@@ -630,8 +634,11 @@ QJsonValue moveColumns(Context& context, const QJsonObject& params) {
 
 // ------------------------------------------------------------- duplicate
 
+// The levels in the order the column first exposes them: the list is capped,
+// and a set of pointers would keep an address-dependent part of it.
 QJsonArray sharedLevels(Document& document, TXshColumn* column) {
-  std::set<TXshLevel*> levels;
+  std::vector<TXshLevel*> levels;
+  std::set<TXshLevel*> seen;
   int first = 0;
   int last  = -1;
   if (!column->isEmpty()) column->getRange(first, last);
@@ -639,7 +646,7 @@ QJsonArray sharedLevels(Document& document, TXshColumn* column) {
   for (int row = first; row <= last; ++row)
     if (TXshLevel* level =
             sheetOf(document)->getCell(row, index).m_level.getPointer())
-      levels.insert(level);
+      if (seen.insert(level).second) levels.push_back(level);
   QJsonArray handles;
   for (TXshLevel* level : levels)
     if (handles.size() < 256) handles.append(document.idForLevel(level));

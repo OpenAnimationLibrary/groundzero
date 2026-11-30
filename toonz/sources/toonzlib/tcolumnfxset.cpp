@@ -47,9 +47,10 @@ void TFxSet::getFxs(std::set<TFx *> &fxs) {
 
 namespace {
 
-// The order the effects of a set are written in: column effects first, by
-// column index, then the others by effect id. The set itself is ordered by
-// address, which differs from one process to the next.
+// The order the effects of a set are written in, and sortFxsInSceneOrder
+// gives: column effects first, by column index, then the others by effect id.
+// The set itself is ordered by address, which differs from one process to the
+// next.
 struct SaveOrder {
   bool m_notColumn;
   int m_columnIndex;
@@ -70,6 +71,23 @@ struct SaveOrder {
 };
 
 }  // namespace
+
+void sortFxsInSceneOrder(std::vector<TFx*>& fxs) {
+  std::vector<std::pair<SaveOrder, TFx*>> keyed;
+  keyed.reserve(fxs.size());
+  for (TFx* fx : fxs) keyed.emplace_back(SaveOrder(fx), fx);
+  std::stable_sort(
+      keyed.begin(), keyed.end(),
+      [](const std::pair<SaveOrder, TFx*>& a,
+         const std::pair<SaveOrder, TFx*>& b) { return a.first < b.first; });
+  for (size_t i = 0; i < keyed.size(); ++i) fxs[i] = keyed[i].second;
+}
+
+std::vector<TFx*> TFxSet::orderedFxs() const {
+  std::vector<TFx*> fxs(m_fxs.begin(), m_fxs.end());
+  sortFxsInSceneOrder(fxs);
+  return fxs;
+}
 
 void TFxSet::saveData(TOStream &os, int occupiedColumnCount) {
   std::vector<std::pair<SaveOrder, TFx *>> ordered;

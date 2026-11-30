@@ -81,7 +81,9 @@ struct Report final {
   QString method;
   QJsonArray rows;
   QJsonArray reasons;
-  QMap<QString, TFx*> effects;
+  // Handle and effect in the order collectGraph met them: the rows and the
+  // record limit follow it, and the handles are random.
+  std::vector<std::pair<QString, TFx*>> effects;
   QSet<TFx*> seenEffects;
   QSet<TFx*> qualifiedMacros;
   QHash<TXshLevel*, QString> levelIds;
@@ -114,6 +116,7 @@ struct Report final {
     return true;
   }
 
+  int effectCount() const { return int(effects.size()); }
   bool validates() const { return method == "scene.validate"; }
   TXsheet* currentSheet() const {
     return sheet ? sheet : document.scene->getTopXsheet();
@@ -193,12 +196,12 @@ void collectLevels(Report& report) {
 void collectFx(Report& report, TFx* fx) {
   if (!fx) return;
   if (report.seenEffects.contains(fx)) return;
-  if (report.effects.size() == MaxEntities) {
+  if (report.effectCount() == MaxEntities) {
     report.incomplete("fx_limit");
     return;
   }
   report.seenEffects.insert(fx);
-  report.effects.insert(report.document.idForFx(fx), fx);
+  report.effects.push_back({report.document.idForFx(fx), fx});
 }
 
 void collectGraph(Report& report) {
@@ -206,9 +209,10 @@ void collectGraph(Report& report) {
   FxDag* graph   = sheet->getFxDag();
   auto* internal = graph->getInternalFxs();
   if (internal->getFxCount() > MaxEntities) report.incomplete("fx_limit");
-  for (int index = 0; index < std::min(internal->getFxCount(), MaxEntities);
+  const std::vector<TFx*> internalFxs = internal->orderedFxs();
+  for (int index = 0; index < std::min(int(internalFxs.size()), MaxEntities);
        ++index)
-    collectFx(report, internal->getFx(index));
+    collectFx(report, internalFxs[index]);
   collectFx(report, graph->getXsheetFx());
   if (graph->getOutputFxCount() > MaxEntities) report.incomplete("fx_limit");
   for (int index = 0; index < std::min(graph->getOutputFxCount(), MaxEntities);
@@ -224,12 +228,13 @@ void collectGraph(Report& report) {
 
 QSet<TFx*> collectMacroCandidates(Report& report, int& members) {
   QSet<TFx*> candidates;
-  for (TFx* fx : report.effects) {
+  for (const auto& entry : report.effects) {
+    TFx* fx     = entry.second;
     auto* macro = dynamic_cast<TMacroFx*>(fx);
     if (!macro) continue;
     const auto count = macro->getFxs().size();
     if (count < 2 || count > 64) return {};
-    if (count > size_t(MaxEntities - report.effects.size() - members)) {
+    if (count > size_t(MaxEntities - report.effectCount() - members)) {
       report.incomplete("fx_limit");
       return {};
     }
@@ -279,23 +284,21 @@ bool supportedFx(TFx* fx) {
 }
 
 void inspectFx(Report& report) {
-  for (auto it = report.effects.constBegin(); it != report.effects.constEnd();
-       ++it) {
-    if (report.qualifiedMacros.contains(it.value()) || supportedFx(it.value()))
-      continue;
+  for (const auto& [id, fx] : report.effects) {
+    if (report.qualifiedMacros.contains(fx) || supportedFx(fx)) continue;
     report.incomplete("unsupported_fx");
     if (!report.validates()) continue;
     // Read-only documents report external and file effects with their own
     // codes; only other builtins are unsupportedFx here.
     if (report.readOnly()) {
       const QString kind =
-          fxAdmission(report.document, it.value()).value("class").toString();
+          fxAdmission(report.document, fx).value("class").toString();
       if (kind != "builtin_other" && kind != "internal" && kind != "unknown")
         continue;
     }
     auto row = issue("unsupportedFx",
                      "Effect is outside the detached inspection profile.");
-    row.insert("fx_id", it.key());
+    row.insert("fx_id", id);
     if (!report.append(row)) break;
   }
 }
@@ -891,10 +894,9 @@ bool fxDependency(Report& report, const QString& id, SceneFxResource* fx) {
 // The rows owned by the scene rather than one level.
 void sceneDependencies(Report& report) {
   if (!rasterPaletteDependency(report)) return;
-  for (auto it = report.effects.constBegin(); it != report.effects.constEnd();
-       ++it) {
-    auto* resource = dynamic_cast<SceneFxResource*>(parameterFx(it.value()));
-    if (resource && !fxDependency(report, it.key(), resource)) return;
+  for (const auto& [id, fx] : report.effects) {
+    auto* resource = dynamic_cast<SceneFxResource*>(parameterFx(fx));
+    if (resource && !fxDependency(report, id, resource)) return;
   }
 }
 
@@ -916,7 +918,7 @@ QJsonObject page(Report& report, const QJsonObject& params) {
   const QJsonObject scanned{
       {"levels", static_cast<int>(report.levels.size())},
       {"columns", report.columnCount},
-      {"fx_nodes", report.effects.size() + report.macroMembers},
+      {"fx_nodes", report.effectCount() + report.macroMembers},
       {"scanned_cells", report.cells}};
   QJsonObject result{{"document_id", report.document.id},
                      {"source_revision", report.document.revisionText()},

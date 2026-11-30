@@ -100,15 +100,25 @@ jobs:
             if (-not $worker.HasExited) { Stop-Process -Id $worker.Id -Force }
           }
       - name: Restore verified model cache
+        id: models_cache
         if: inputs.real_inference
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: models
           key: cadmium-universal-models-v2-6c8d95cb-3a9a792f
       - name: Install real inference fixtures
+        id: models_install
         if: inputs.real_inference
         shell: pwsh
         run: python integration/ci-scripts/cadmium_fetch_models.py models
+      # Saved once the models are in place, not after a successful job: a failing
+      # inference check would otherwise download them again on every run.
+      - name: Save verified model cache
+        if: ${{ !cancelled() && steps.models_install.outcome == 'success' && steps.models_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: models
+          key: ${{ steps.models_cache.outputs.cache-primary-key }}
       - name: Validate packaged CPU inference
         if: inputs.real_inference
         shell: pwsh
@@ -118,3 +128,4 @@ jobs:
           name: cadmium-runtime-windows-x64
           path: cadmium-runtime
           if-no-files-found: error
+          overwrite: true

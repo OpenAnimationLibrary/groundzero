@@ -10,11 +10,19 @@ package with the editor's loader and rendering it with the worker and the batch 
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_native_oracle import OracleError, compare_files, find_tcomposer, render_with_tcomposer
+from mcp_corpus_compare import MAX_CROSS_PLATFORM_FRACTION, cross_platform_problems
+from mcp_native_oracle import (
+    OracleError,
+    compare_files,
+    decode_file,
+    find_tcomposer,
+    render_with_tcomposer,
+)
 from mcp_scene_access_cases import _project, discard, open_scene, project_id
 from mcp_studio_palette_cases import call
 from mcp_vector_base_cases import _pixel, _render, _without_ids
@@ -213,8 +221,31 @@ def verify_saved(
         )
     except OracleError as error:
         case.fail(str(error))
-    difference = compare_files(batch[0], worker)
-    case.assertTrue(difference.equal, difference.problems)
+    _same_frame(case, batch[0], worker)
+
+
+def _same_frame(case: NativeAcceptance, batch: Path, worker: Path) -> None:
+    """The batch renderer's frame is the worker's, exactly, except on Apple's software renderer.
+
+    There the edge pixels depend on the timing of the draw calls as well as on what is drawn: a
+    pause of 100 microseconds before a draw moved one row of an edge by one level. The worker and
+    the batch renderer make the same draws at different speeds, so their frames are held to a
+    bound the corpus already accepts for renderers that differ (one premultiplied level, at most
+    its share of the frame's pixels), not to equality.
+    """
+    report = call(case, case.worker, "runtime.inspect", {"probes": ["graphics"]})
+    probe = report["graphics"]["probe"]
+    case.assertIsNotNone(probe, "the graphics probe did not run; no renderer to compare against")
+    if report["platform"]["os"] != "macos" or probe["renderer_class"] != "software":
+        difference = compare_files(batch, worker)
+        case.assertTrue(difference.equal, difference.problems)
+        return
+    width, height, _ = decode_file(worker)
+    rule = {
+        "premultiplied": 1,
+        "pixels_per_frame": math.ceil(MAX_CROSS_PLATFORM_FRACTION * width * height),
+    }
+    case.assertEqual(cross_platform_problems(batch, worker, rule), [])
 
 
 def _layered(case: NativeAcceptance) -> tuple[str, dict[str, Any], int, int]:

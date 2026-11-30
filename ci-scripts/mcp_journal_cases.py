@@ -706,7 +706,7 @@ def recipe_resume_lists_and_settles_unresolved(case: NativeAcceptance) -> None:
         saved,
     )
     document, _level, _column = case.populated_scene()
-    folders = {name: str(case.workspace / f"save-{name}") for name in ("a", "b")}
+    folders = {name: (case.workspace / f"save-{name}").as_posix() for name in ("a", "b")}
     run = RecipeRun(RESUMED_RECIPE, {"document_id": document, **folders})
     save_a, retime, save_b, reopen = RESUMED_RECIPE["steps"]
     first = run_step(case, run, save_a)

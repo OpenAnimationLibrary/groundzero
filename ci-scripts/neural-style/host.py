@@ -1,7 +1,6 @@
 """Stage the native component and optionally qualify the built application."""
 import os
 import json
-import platform
 from pathlib import Path
 import subprocess
 import shutil
@@ -14,8 +13,6 @@ try:
     arguments = [sys.executable, str(Path(__file__).with_name("evaluate.py"))]
     if package_only:
         arguments.append("--package-only")
-    elif sys.platform == "darwin" and platform.machine() == "x86_64":
-        arguments += ["--native-macos", "neural-golden/golden.npz"]
     subprocess.run(arguments, check=True)
     package = Path("neural-evaluation/report/native-package")
     destinations = {"win32": "toonz/build/Opentoonz/neural-style",

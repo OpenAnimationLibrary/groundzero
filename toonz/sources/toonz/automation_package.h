@@ -52,6 +52,8 @@ PackageTarget packageTarget(Context& context, const QJsonObject& params,
 struct DestinationFacts final {
   QString rootCode;
   QString rootDetail;
+  // The platform area the root's refusal names (details.unavailable_area).
+  QString rootArea;
   QString pathCode;
   QString pathDetail;
   bool parentFound = false;
@@ -75,8 +77,11 @@ class PreflightChecks final {
 public:
   explicit PreflightChecks(QStringList names);
   void pass(const QString& name) { set(name, "pass", {}, {}); }
-  void fail(const QString& name, const QString& code, const QString& detail) {
+  // `area` is the platform area a refusal names, kept for the answer.
+  void fail(const QString& name, const QString& code, const QString& detail,
+            const QString& area = QString()) {
     set(name, "fail", code, detail);
+    if (!area.isEmpty()) m_checks[name].insert("unavailable_area", area);
   }
   void unknown(const QString& name, const QString& detail) {
     set(name, "unknown", {}, detail);

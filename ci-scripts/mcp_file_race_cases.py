@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_file_tools import PATH_TOOLS, READ_ONLY_REFUSED, PathTool
-from mcp_file_trace import tree_state
+from mcp_file_trace import swap_state, tree_state
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -44,8 +44,11 @@ def _hooked_worker(case: NativeAcceptance, swap: Path, target: Path, stage: str)
     case.worker = worker
 
 
-def _swap_was_applied(case: NativeAcceptance, swap: Path) -> None:
-    case.assertTrue(Path(str(swap) + ".fired").exists(), f"the hook never swapped {swap}")
+def _swap_outcome(case: NativeAcceptance, swap: Path, stage: str) -> str:
+    """Require that the hook ran, and say whether it swapped `swap` or the pin held it."""
+    outcome = swap_state(swap, pinned=stage == "pinned")
+    case.assertTrue(outcome, f"the hook never swapped {swap}")
+    return outcome
 
 
 def _expect_refusal(case: NativeAcceptance, tool: PathTool, response: dict[str, Any]) -> None:
@@ -67,9 +70,17 @@ def _expect_nothing_replaced(
 
 
 def _expect_pinned(
-    case: NativeAcceptance, tool: PathTool, kind: str, holder: Path, response: dict[str, Any]
+    case: NativeAcceptance,
+    tool: PathTool,
+    kind: str,
+    holder: Path,
+    response: dict[str, Any],
+    outcome: str,
 ) -> None:
-    """A swap after the directory was pinned cannot redirect: work finishes where it began."""
+    """A swap after the directory was pinned cannot redirect: work finishes where it began.
+
+    Where the pin held the folder in place (Windows), the work finished in the folder itself.
+    """
     if kind == "file" and tool.mode == "read":
         case.assertEqual(response.get("error", {}).get("code"), "path_denied", response)
         return
@@ -78,7 +89,7 @@ def _expect_pinned(
         return
     case.assertNotIn("error", response, f"{tool.name} lost the pinned folder: {response}")
     if tool.mode == "write":
-        moved = Path(str(holder) + ".swapped")
+        moved = Path(str(holder) + ".swapped") if outcome == "swapped" else holder
         relative = Path("inner") / f"item{tool.suffix}" if kind == "ancestor" else None
         found = (moved / relative).exists() if relative else any(moved.iterdir())
         case.assertTrue(found, f"{tool.name} published nothing under {moved}")
@@ -107,12 +118,12 @@ def _race(case: NativeAcceptance, tool: PathTool, kind: str, stage: str) -> None
         tool.place(case, state, outside / name)
     before = tree_state([outside])
     response = tool.drive(case, state, str(where / name))
-    _swap_was_applied(case, swap)
+    outcome = _swap_outcome(case, swap, stage)
     case.assertEqual(tree_state([outside]), before, f"{tool.name} reached through the swap")
     if stage == "validated" and (tool.mode == "read" or kind != "file"):
         _expect_refusal(case, tool, response)
     elif stage == "pinned":
-        _expect_pinned(case, tool, kind, holder, response)
+        _expect_pinned(case, tool, kind, holder, response, outcome)
     else:
         _expect_nothing_replaced(case, tool, holder, response)
 

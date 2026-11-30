@@ -219,10 +219,10 @@ void checkDiscovery(Dispatcher& dispatcher, const QString& root) {
       result(dispatcher, "project.list", {{"folder", base}, {"limit", 64}});
   for (const QString& name : {"Alpha", "Beta", "Gamma", "Delta"}) {
     const QString folder = base + "/" + name;
-    const QString expected =
+    const QString expected = QDir::fromNativeSeparators(
         TProjectManager::instance()
             ->projectFolderToProjectPath(TFilePath(folder.toStdWString()))
-            .getQString();
+            .getQString());
     require(projectRow(listing, folder).value("project_file") == expected,
             "project.list picks the native project file");
   }

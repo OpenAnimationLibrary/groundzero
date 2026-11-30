@@ -412,7 +412,7 @@ def snapshot_import_without_pureref(case: NativeAcceptance) -> None:
     record = _provenance(case, document, level)
     case.assertEqual(record["source_kind"], "pureref_snapshot")
     case.assertEqual(record["snapshot"]["generation"], GENERATION)
-    case.assertEqual(record["source_directory"], str(source.resolve()))
+    case.assertEqual(record["source_directory"], source.resolve().as_posix())
     case.assertEqual([row["source_status"] for row in record["sources"]], ["unchanged"] * 3)
     shown = _references(case, document)["references"][0]["shown"][0]
     case.assertEqual((shown["drawing_id"], shown["last_frame"]), (FIRST, 11))

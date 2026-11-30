@@ -923,15 +923,16 @@ void StageObjectsData::storeColumnFxs(const std::set<int> &columnIndexes,
   bool doClone             = (fxFlags & eDoClone);
   bool resetFxDagPositions = (fxFlags & eResetFxDagPositions);
 
-  std::set<TFx *> internalFxs;
-  xsh->getFxDag()->getInternalFxs()->getFxs(internalFxs);
+  // The linked clones made below are given their ids in this order, so it
+  // must not be the address order of the set.
+  const std::vector<TFx*> internalFxs =
+      xsh->getFxDag()->getInternalFxs()->orderedFxs();
 
   // Iterate internal fxs (note: columns NOT included)
   // NOTE: Could this be too heavy ? Shouldn't we travel upstream from given
   // column fxs?
-  std::set<TFx *>::iterator it;
-  for (it = internalFxs.begin(); it != internalFxs.end(); ++it) {
-    TFx *fxOrig = *it, *fx = fxOrig;
+  for (TFx* fxOrig : internalFxs) {
+    TFx* fx = fxOrig;
 
     if (m_fxTable.find(fx) != m_fxTable.end())  // If already treated
       continue;
@@ -1150,10 +1151,12 @@ std::vector<TStageObjectId> StageObjectsData::restoreObjects(
     pastedObj->setParentHandle(element->m_params->m_parentHandle);
   }
 
-  // Iterate stored fxs
-  std::set<TFx *>::const_iterator fxt, end = m_fxs.end();
-  for (fxt = m_fxs.begin(); fxt != end; ++fxt) {
-    TFx *fxOrig = *fxt, *fx = fxOrig;
+  // Iterate stored fxs. Clones are given their ids in this order, so it must
+  // not be the address order of the set.
+  std::vector<TFx*> storedFxs(m_fxs.begin(), m_fxs.end());
+  sortFxsInSceneOrder(storedFxs);
+  for (TFx* fxOrig : storedFxs) {
+    TFx* fx = fxOrig;
 
     // Only NOT COLUMN fxs - ie internal fxs
     if (fxTable.find(fxOrig) != fxTable.end()) continue;

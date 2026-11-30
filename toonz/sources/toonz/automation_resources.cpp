@@ -106,11 +106,15 @@ void forEachEffect(ToonzScene& scene,
     if (TXshChildLevel* child = levels->getLevel(index)->getChildLevel())
       if (child->getXsheet()) sheets.push_back(child->getXsheet());
   for (TXsheet* sheet : sheets) {
-    std::set<TFx*> nodes;
-    sheet->getFxDag()->getInternalFxs()->getFxs(nodes);
+    std::set<TFx*> unique;
+    sheet->getFxDag()->getInternalFxs()->getFxs(unique);
     for (int index = 0; index < sheet->getColumnCount(); ++index)
       if (TXshColumn* column = sheet->getColumn(index))
-        if (column->getFx()) nodes.insert(column->getFx());
+        if (column->getFx()) unique.insert(column->getFx());
+    // The uses, the users listed per resource and the first failure follow
+    // this order, so it is the scene order, not the address order.
+    std::vector<TFx*> nodes(unique.begin(), unique.end());
+    sortFxsInSceneOrder(nodes);
     for (TFx* node : nodes) {
       if (!node) continue;
       if (auto* wrapper = dynamic_cast<TZeraryColumnFx*>(node)) {
@@ -1215,11 +1219,13 @@ QJsonValue importResource(Context& context, const QJsonObject& params) {
   request.name  = requiredString(params, "name");
   request.given = requiredString(params, "path");
   requireNamedPath(request.given);
-  request.resolved = context.resolvePath(request.given, false);
 #ifdef _WIN32
+  // The store is not built for Windows: say so before any path is judged, so
+  // that the refusal names the area and not a rule of the store's.
   Q_UNUSED(document);
   throw areaUnavailable("unsupported_platform", "resource_store");
 #else
+  request.resolved = context.resolvePath(request.given, false);
   const ResourceAdmission admission(context);
   ResourceRegistry& registry = registryOf(context, document);
   const Resource* existing   = nullptr;

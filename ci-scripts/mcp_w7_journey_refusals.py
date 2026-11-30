@@ -170,5 +170,9 @@ def run(journey: Journey, case: JourneyCase, document: str, first_plan: str) -> 
         "source_changed": lambda: changed_source(case),
         "collection_policy_required": lambda: collection_member(case, document),
     }
+    if os.name == "nt":
+        # Windows has no quarantine mark and no group-write bit, so no tool tree can be made
+        # that the worker refuses for permissions.
+        del checks["decoder_unavailable"]
     for name, check in checks.items():
         journey.independent(f"refusal {name}", check, "named refusals leave the revision as it was")

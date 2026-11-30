@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from mcp_access import allow_reading, deny_reading
 from mcp_case import acceptance_case
 from mcp_scene_access_cases import base_package, open_scene, wait
 from mcp_studio_palette_cases import call, refuse
@@ -44,7 +44,7 @@ def _media_scene(case: NativeAcceptance) -> Path:
         large.truncate(TOO_LARGE)
     (assets / "seq.0006.png").write_bytes(good)
     (assets / "clip.mov").write_bytes(b"\0\0\0\x14ftypqt  ")
-    os.chmod(assets / "seq.0003.png", 0)
+    deny_reading(assets / "seq.0003.png")
     levels = _level(SEQUENCE_ID, "Seq", "$scenefolder/assets/seq..png") + _level(
         MOVIE_ID, "Clip", "$scenefolder/assets/clip.mov"
     )
@@ -84,7 +84,7 @@ def media_decode_classifies_files(case: NativeAcceptance) -> None:
         case.assertEqual(wait(case, case.worker, job["job_id"])["status"], "completed")
         result = _rows(case, job["job_id"])
     finally:
-        os.chmod(scene.parent / "assets" / "seq.0003.png", 0o644)
+        allow_reading(scene.parent / "assets" / "seq.0003.png")
     by_name = {Path(row["path"]).name: row for row in result["rows"]}
     expected = {
         "seq.0001.png": "decoded",
@@ -120,7 +120,7 @@ def media_decode_budgets_and_refusals(case: NativeAcceptance) -> None:
     """A file budget ends the check incomplete with skipped rows; an editable document
     is refused before a job starts."""
     scene = _media_scene(case)
-    os.chmod(scene.parent / "assets" / "seq.0003.png", 0o644)
+    allow_reading(scene.parent / "assets" / "seq.0003.png")
     document = open_scene(case, case.worker, scene, "standalone")["document_id"]
     job = _submit(case, document, "media-budget", max_files=1)
     case.assertEqual(wait(case, case.worker, job["job_id"])["status"], "completed")

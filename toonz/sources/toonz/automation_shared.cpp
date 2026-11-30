@@ -151,7 +151,7 @@ QString resolveSharedPath(const QString& root, const QStringList& segments) {
     if (!info.exists())
       throw Error("not_found", "The shared entry does not exist.");
   }
-  if (QFileInfo(current).canonicalFilePath() != current)
+  if (storedSpelling(QFileInfo(current).canonicalFilePath()) != current)
     throw Error("not_found",
                 "The shared entry does not exist with exactly this name.");
 #ifdef BUILD_UI_PORT_TESTS

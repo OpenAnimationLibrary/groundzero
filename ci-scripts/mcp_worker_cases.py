@@ -215,7 +215,7 @@ def private_bootstrap_ignores_launch_configuration(test: NativeAcceptance) -> No
         test.assertEqual(result.stderr, "", mode)
         responses = [json.loads(line) for line in result.stdout.splitlines()]
         test.assertEqual(len(responses), 2)
-        test.assertEqual(responses[0]["result"]["workspace"], str(test.workspace))
+        test.assertEqual(responses[0]["result"]["workspace"], test.workspace.as_posix())
         test.assertEqual(responses[0]["result"]["tools"], expected["tools"])
         test.assertEqual(responses[1]["result"]["name"], "Private bootstrap")
         test.assertFalse(synthetic_root.exists())
