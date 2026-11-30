@@ -16,7 +16,11 @@
 #include <stdexcept>
 #include <thread>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <qt_windows.h>
+
+#include <winioctl.h>
+#else
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -79,6 +83,17 @@ void checkListing(const QString& root) {
       "A missing folder does not list");
 }
 
+QByteArray contents(const QString& path) {
+  QFile file(path);
+  return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+QString digestOf(const QByteArray& bytes) {
+  return "sha256:" + QString::fromLatin1(QCryptographicHash::hash(
+                                             bytes, QCryptographicHash::Sha256)
+                                             .toHex());
+}
+
 #ifndef _WIN32
 void swapFolder(const QString& folder, const QString& target) {
   require(
@@ -139,11 +154,6 @@ void checkSwaps(const QString& root) {
   require(names(entries) == QSet<QString>({"real.txt"}),
           "A pinned listing never shows the replacement");
 #endif
-}
-
-QByteArray contents(const QString& path) {
-  QFile file(path);
-  return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
 // Watches a destination name while it is published: every look must find it
@@ -280,59 +290,6 @@ void checkHardLinks(const QString& root) {
           "A publication to a free name succeeds");
 }
 
-QString digestOf(const QByteArray& bytes) {
-  return "sha256:" + QString::fromLatin1(QCryptographicHash::hash(
-                                             bytes, QCryptographicHash::Sha256)
-                                             .toHex());
-}
-
-// N-F1: an in-place replace keeps the old bytes, refuses a changed or
-// absent target and never follows a link.
-void checkReplace(const QString& root) {
-  QTemporaryDir temporary(root + "/files-XXXXXX");
-  const QString base = sandbox(temporary, "replace");
-  write(base + "/presets.txt", "old presets");
-  write(base + "/staged.txt", "new presets");
-  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
-                          base + "/recovery-1.txt",
-                          digestOf("other")) == ReplaceResult::TargetChanged &&
-              contents(base + "/presets.txt") == "old presets" &&
-              !QFile::exists(base + "/recovery-1.txt"),
-          "A replace of a changed target must change nothing");
-  require(replaceApproved(base + "/staged.txt", base + "/absent.txt",
-                          base + "/recovery-1.txt",
-                          digestOf("x")) == ReplaceResult::Missing,
-          "A replace of an absent target is Missing");
-  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
-                          base + "/recovery-1.txt",
-                          digestOf("old presets")) == ReplaceResult::Replaced,
-          "A replace of the expected target succeeds");
-  require(contents(base + "/presets.txt") == "new presets" &&
-              contents(base + "/recovery-1.txt") == "old presets" &&
-              !QFile::exists(base + "/staged.txt"),
-          "A replace must leave the new bytes and a recovery of the old");
-  write(base + "/staged.txt", "third");
-  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
-                          base + "/recovery-1.txt",
-                          digestOf("new presets")) == ReplaceResult::Failed &&
-              contents(base + "/presets.txt") == "new presets",
-          "A replace never overwrites an existing recovery name");
-  const QString outside = sandbox(temporary, "elsewhere");
-  write(outside + "/real.txt", "real");
-  require(::symlink(QFile::encodeName(outside + "/real.txt").constData(),
-                    QFile::encodeName(base + "/linked.txt").constData()) == 0,
-          "Cannot make a link fixture");
-  bool refused = false;
-  try {
-    replaceApproved(base + "/staged.txt", base + "/linked.txt",
-                    base + "/recovery-2.txt", digestOf("real"));
-  } catch (const Error& error) {
-    refused = error.code == "path_denied";
-  }
-  require(refused && contents(outside + "/real.txt") == "real",
-          "A replace must refuse a target that is a link");
-}
-
 // Output-root paths: the grammar, and a walk that never follows a link or a
 // case variant of a stored name.
 void checkRootWalk(const QString& workspace) {
@@ -372,6 +329,240 @@ void checkRootWalk(const QString& workspace) {
   require(refused, "a case variant of a stored name was reached");
 }
 #endif
+
+#ifdef _WIN32
+const wchar_t* wide(const QString& path) {
+  return reinterpret_cast<const wchar_t*>(path.utf16());
+}
+
+// A junction at `path` to the folder `target`, made as mklink /J makes one
+// (an unprivileged process may make it, unlike a symbolic link).
+void makeJunction(const QString& path, const QString& target) {
+  require(QDir().mkpath(path), "Cannot create a junction fixture");
+  const QString substitute = "\\??\\" + QDir::toNativeSeparators(target);
+  const QString printable  = QDir::toNativeSeparators(target);
+  struct Header {
+    DWORD tag;
+    WORD length;
+    WORD reserved;
+    WORD substituteOffset;
+    WORD substituteLength;
+    WORD printOffset;
+    WORD printLength;
+  };
+  static_assert(sizeof(Header) == 16, "REPARSE_DATA_BUFFER mount point header");
+  const Header header{IO_REPARSE_TAG_MOUNT_POINT,
+                      WORD(8 + (substitute.size() + printable.size() + 2) * 2),
+                      0,
+                      0,
+                      WORD(substitute.size() * 2),
+                      WORD((substitute.size() + 1) * 2),
+                      WORD(printable.size() * 2)};
+  QByteArray data(reinterpret_cast<const char*>(&header), sizeof(header));
+  data.append(reinterpret_cast<const char*>(substitute.utf16()),
+              substitute.size() * 2);
+  data.append(2, '\0');
+  data.append(reinterpret_cast<const char*>(printable.utf16()),
+              printable.size() * 2);
+  data.append(2, '\0');
+  const QString native = QDir::toNativeSeparators(path);
+  const HANDLE folder  = CreateFileW(
+      wide(native), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+      OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+      nullptr);
+  require(folder != INVALID_HANDLE_VALUE, "Cannot open a junction fixture");
+  DWORD returned  = 0;
+  const bool made = DeviceIoControl(folder, FSCTL_SET_REPARSE_POINT,
+                                    data.data(), DWORD(data.size()), nullptr,
+                                    0, &returned, nullptr) != FALSE;
+  CloseHandle(folder);
+  require(made, "Cannot make a junction fixture");
+}
+
+// Remove a junction itself, never what it points at.
+void removeJunction(const QString& path) {
+  RemoveDirectoryW(wide(QDir::toNativeSeparators(path)));
+}
+
+// Another program's handle on a fixture file.
+HANDLE holdFile(const QString& path, DWORD access, DWORD share) {
+  const HANDLE held =
+      CreateFileW(wide(QDir::toNativeSeparators(path)), access, share, nullptr,
+                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  require(held != INVALID_HANDLE_VALUE, "Cannot hold a fixture open");
+  return held;
+}
+
+// Windows: the share mode of the replace's handle is its lock, a read-only
+// target is refused before any effect, and a junction is a link.
+void checkReplaceWindows(const QString& base, const QString& outside) {
+  const QString staged = base + "/staged.txt";
+  write(base + "/held.txt", "held");
+  write(staged, "staged");
+  const HANDLE writer =
+      holdFile(base + "/held.txt", GENERIC_WRITE,
+               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE);
+  const ReplaceResult whileWritten =
+      replaceApproved(staged, base + "/held.txt", base + "/recovery-held.txt",
+                      digestOf("held"));
+  CloseHandle(writer);
+  require(whileWritten == ReplaceResult::TargetChanged &&
+              contents(base + "/held.txt") == "held" &&
+              !QFile::exists(base + "/recovery-held.txt") &&
+              contents(staged) == "staged",
+          "A target another program holds for writing is TargetChanged and "
+          "untouched");
+  const HANDLE unsharing =
+      holdFile(base + "/held.txt", GENERIC_READ, FILE_SHARE_READ);
+  const ReplaceResult whileUnshared =
+      replaceApproved(staged, base + "/held.txt", base + "/recovery-held.txt",
+                      digestOf("held"));
+  CloseHandle(unsharing);
+  require(whileUnshared == ReplaceResult::TargetChanged &&
+              contents(base + "/held.txt") == "held" &&
+              !QFile::exists(base + "/recovery-held.txt"),
+          "A reader that does not share deletion makes the target "
+          "TargetChanged");
+  // Replacing a file another program reads needs POSIX rename semantics from
+  // the volume (NTFS has them); a volume without them refuses that rename.
+  DWORD volumeFlags   = 0;
+  const HANDLE folder = CreateFileW(
+      wide(QDir::toNativeSeparators(base)), FILE_READ_ATTRIBUTES,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  const bool posixRename =
+      folder != INVALID_HANDLE_VALUE &&
+      GetVolumeInformationByHandleW(folder, nullptr, 0, nullptr, nullptr,
+                                    &volumeFlags, nullptr, 0) != FALSE &&
+      (volumeFlags & 0x400) != 0;  // FILE_SUPPORTS_POSIX_UNLINK_RENAME
+  if (folder != INVALID_HANDLE_VALUE) CloseHandle(folder);
+  if (posixRename) {
+    const HANDLE reader =
+        holdFile(base + "/held.txt", GENERIC_READ,
+                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE);
+    const ReplaceResult whileRead = replaceApproved(
+        staged, base + "/held.txt", base + "/recovery-held.txt",
+        digestOf("held"));
+    CloseHandle(reader);
+    require(whileRead == ReplaceResult::Replaced &&
+                contents(base + "/held.txt") == "staged" &&
+                contents(base + "/recovery-held.txt") == "held" &&
+                !QFile::exists(staged),
+            "A reader that shares deletion does not stop a replace");
+  }
+
+  write(base + "/read-only.txt", "read-only");
+  write(staged, "staged");
+  require(SetFileAttributesW(
+              wide(QDir::toNativeSeparators(base + "/read-only.txt")),
+              FILE_ATTRIBUTE_READONLY) != FALSE,
+          "Cannot mark a fixture read-only");
+  const ReplaceResult readOnly = replaceApproved(
+      staged, base + "/read-only.txt", base + "/recovery-read-only.txt",
+      digestOf("read-only"));
+  SetFileAttributesW(wide(QDir::toNativeSeparators(base + "/read-only.txt")),
+                     FILE_ATTRIBUTE_NORMAL);
+  require(readOnly == ReplaceResult::Failed &&
+              contents(base + "/read-only.txt") == "read-only" &&
+              !QFile::exists(base + "/recovery-read-only.txt") &&
+              contents(staged) == "staged",
+          "A read-only target is refused before any effect");
+
+  // A junction at the target's name, and a junction as its folder.
+  makeJunction(base + "/linked.txt", outside);
+  const bool namedRefused = throwsDenied([&] {
+    replaceApproved(staged, base + "/linked.txt", base + "/recovery-2.txt",
+                    digestOf("real"));
+  });
+  removeJunction(base + "/linked.txt");
+  require(namedRefused && contents(outside + "/real.txt") == "real" &&
+              !QFile::exists(base + "/recovery-2.txt"),
+          "A replace must refuse a target that is a junction");
+  write(outside + "/staged.txt", "staged");
+  makeJunction(base + "/folder", outside);
+  const bool folderRefused = throwsDenied([&] {
+    replaceApproved(base + "/folder/staged.txt", base + "/folder/real.txt",
+                    base + "/recovery-3.txt", digestOf("real"));
+  });
+  removeJunction(base + "/folder");
+  require(folderRefused && contents(outside + "/real.txt") == "real" &&
+              contents(outside + "/staged.txt") == "staged" &&
+              !QFile::exists(base + "/recovery-3.txt"),
+          "A replace must refuse a target whose folder is a junction");
+}
+#endif
+
+// N-F1: an in-place replace keeps the old bytes, refuses a changed or
+// absent target and never follows a link.
+void checkReplace(const QString& root) {
+  QTemporaryDir temporary(root + "/files-XXXXXX");
+  // The spelling the location checks compare (Windows' long names).
+  const QString base = storedSpelling(sandbox(temporary, "replace"));
+  write(base + "/presets.txt", "old presets");
+  write(base + "/staged.txt", "new presets");
+  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
+                          base + "/recovery-1.txt",
+                          digestOf("other")) == ReplaceResult::TargetChanged &&
+              contents(base + "/presets.txt") == "old presets" &&
+              !QFile::exists(base + "/recovery-1.txt"),
+          "A replace of a changed target must change nothing");
+  require(replaceApproved(base + "/staged.txt", base + "/absent.txt",
+                          base + "/recovery-1.txt",
+                          digestOf("x")) == ReplaceResult::Missing,
+          "A replace of an absent target is Missing");
+  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
+                          base + "/recovery-1.txt",
+                          digestOf("old presets")) == ReplaceResult::Replaced,
+          "A replace of the expected target succeeds");
+  require(contents(base + "/presets.txt") == "new presets" &&
+              contents(base + "/recovery-1.txt") == "old presets" &&
+              !QFile::exists(base + "/staged.txt"),
+          "A replace must leave the new bytes and a recovery of the old");
+  write(base + "/staged.txt", "third");
+  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
+                          base + "/recovery-1.txt",
+                          digestOf("new presets")) == ReplaceResult::Failed &&
+              contents(base + "/presets.txt") == "new presets" &&
+              contents(base + "/recovery-1.txt") == "old presets" &&
+              contents(base + "/staged.txt") == "third",
+          "A replace never overwrites an existing recovery name");
+  // The copy where no hard link can be made and, on Windows, the replacing
+  // rename after the hold where the volume has no POSIX rename.
+  const QStringList faults{"hard_link_refused", "posix_replace_refused"};
+  for (const QString& fault : faults) {
+    const QString target = base + "/" + fault + ".txt";
+    write(target, "before " + fault.toUtf8());
+    write(base + "/staged.txt", "after " + fault.toUtf8());
+    armPublishFaults({fault});
+    const ReplaceResult result =
+        replaceApproved(base + "/staged.txt", target,
+                        base + "/recovery-" + fault + ".txt",
+                        digestOf("before " + fault.toUtf8()));
+    armPublishFaults({});
+    require(result == ReplaceResult::Replaced &&
+                contents(target) == "after " + fault.toUtf8() &&
+                contents(base + "/recovery-" + fault + ".txt") ==
+                    "before " + fault.toUtf8() &&
+                !QFile::exists(base + "/staged.txt"),
+            "A replace keeps the old bytes and lands the new ones on every "
+            "primitive");
+  }
+  write(base + "/staged.txt", "staged");
+  const QString outside = storedSpelling(sandbox(temporary, "elsewhere"));
+  write(outside + "/real.txt", "real");
+#ifdef _WIN32
+  checkReplaceWindows(base, outside);
+#else
+  require(::symlink(QFile::encodeName(outside + "/real.txt").constData(),
+                    QFile::encodeName(base + "/linked.txt").constData()) == 0,
+          "Cannot make a link fixture");
+  require(throwsDenied([&] {
+            replaceApproved(base + "/staged.txt", base + "/linked.txt",
+                            base + "/recovery-2.txt", digestOf("real"));
+          }) && contents(outside + "/real.txt") == "real",
+          "A replace must refuse a target that is a link");
+#endif
+}
 
 StagedEntry stagedEntry(const QString& tree, const QString& relative) {
   QFile file(tree + '/' + relative);
@@ -518,11 +709,11 @@ void checkSteppedPublication(Context& context) {
 void runAutomationFilesTests(Context& context) {
   const QString root = context.workspace();
   checkListing(root);
+  checkReplace(root);
 #ifndef _WIN32
   checkLinks(root);
   checkSwaps(root);
   checkHardLinks(root);
-  checkReplace(root);
   checkPublicationPrimitives(root);
   checkTreeRemoval(root);
   checkRootWalk(root);

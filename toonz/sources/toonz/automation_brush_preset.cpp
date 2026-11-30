@@ -548,6 +548,9 @@ QJsonObject importPresets(Context& context, const QJsonObject& params) {
   if (source.size() > kMaxPresetFileBytes)
     refuse("resource_limit", "The import source passes 4 MiB.");
   const QByteArray bytes = source.readAll();
+  // Closed before the write: on Windows an open read handle that does not
+  // share deletion makes the presets file's replace refuse it as changed.
+  source.close();
   const QJsonObject parsed =
       parseSharedFile(context, "brush_preset:" + requiredEngine(params), bytes,
                       "unsupported_preset");

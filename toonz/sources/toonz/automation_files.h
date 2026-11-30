@@ -308,14 +308,21 @@ enum class ReplaceResult {
 // path (N-F1 of the drawing-tools contract).
 //
 // Both folders are pinned as for openApprovedFile. The target is opened
-// without following a link, locked (flock, exclusive, not waiting) and
-// hashed: a lock held elsewhere or a hash other than `expectedSha256`
-// ("sha256:<hex>") is TargetChanged, an absent target Missing, and nothing
-// is changed. The recovery name is then created, never replaced, as a hard
-// link to the target or, across volumes, as a flushed copy; the staged file
-// is renamed over the target and the folder flushed. Unsupported where the
-// platform has no such replace (Windows, for now); Failed for every other
-// failure, with the target unchanged unless the final rename happened.
+// without following a link, locked (flock, exclusive, not waiting; on Windows
+// the handle's share mode, which admits readers but no writer and is refused
+// while another program writes to the file or holds it without sharing its
+// deletion) and hashed: a lock held elsewhere or a hash other than
+// `expectedSha256` ("sha256:<hex>") is TargetChanged, an absent target
+// Missing, and nothing is changed. The recovery name is then created, never
+// replaced, as a hard link to the target or, across volumes or without hard
+// links, as a flushed copy; the staged file is renamed over the target and the
+// folder flushed. On Windows the staged file is flushed before the rename and
+// renamed through its handle with POSIX semantics while the target is still
+// held; a volume without them (FAT, exFAT) gets an ordinary replacing rename
+// right after the hold ends, and a read-only target is Failed before any
+// effect. Unsupported where the platform has no such replace (no build lacks
+// it now); Failed for every other failure, with the target unchanged unless
+// the final rename happened.
 //
 // Throws:
 //   Error: path_denied when a component of either path was redirected.
@@ -332,8 +339,10 @@ void armPathSwap(const QString& path, const QString& target,
                  const QString& stage);
 void firePathSwap(const QString& stage, const QString& path);
 // Test-only publication faults, any of: exclusive_rename_refused (the kernel
-// refuses the exclusive rename), hard_link_refused, racing_destination (another
-// party creates the destination right before the move).
+// refuses the exclusive rename), hard_link_refused (also the recovery link of
+// replaceApproved), racing_destination (another party creates the destination
+// right before the move), posix_replace_refused (Windows: replaceApproved
+// finds no POSIX rename on the volume).
 void armPublishFaults(const QStringList& faults);
 // Native domain test of this module.
 class Context;

@@ -12,7 +12,7 @@ Error::Error(QString errorCode, QString errorMessage, QJsonObject errorDetails)
 
 QStringList unavailableAreas() {
 #ifdef _WIN32
-  return {"in_place_replace", "output_roots", "resource_store"};
+  return {"output_roots", "resource_store"};
 #else
   return {};
 #endif

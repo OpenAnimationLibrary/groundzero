@@ -13,10 +13,13 @@
 #include <QSet>
 
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <thread>
+#include <vector>
 
 #ifdef _WIN32
 #include <qt_windows.h>
@@ -48,6 +51,7 @@ struct PublishFaults final {
   bool exclusiveRenameRefused = false;
   bool hardLinkRefused        = false;
   bool racingDestination      = false;
+  bool posixReplaceRefused    = false;
 };
 
 PublishFaults& publishFaults() {
@@ -416,6 +420,7 @@ void armPublishFaults(const QStringList& faults) {
   active.exclusiveRenameRefused = faults.contains("exclusive_rename_refused");
   active.hardLinkRefused        = faults.contains("hard_link_refused");
   active.racingDestination      = faults.contains("racing_destination");
+  active.posixReplaceRefused    = faults.contains("posix_replace_refused");
 }
 
 void firePathSwap(const QString& stage, const QString& path) {
@@ -1383,10 +1388,292 @@ void publishStaged(Context& context, const QString& staged, const QString& path,
 
 #ifdef _WIN32
 
-ReplaceResult replaceApproved(const QString&, const QString&, const QString&,
-                              const QString&) {
-  // No pinned, link-refusing in-place replace is built for Windows yet.
-  return ReplaceResult::Unsupported;
+namespace {
+
+// FileRenameInfoEx and its flags, which the SDK declares only for Windows 10
+// 1607 and later targets, and FILE_SUPPORTS_POSIX_UNLINK_RENAME: the volume
+// lets a rename replace a file that is still open.
+constexpr auto RenameInfoEx = static_cast<FILE_INFO_BY_HANDLE_CLASS>(22);
+constexpr DWORD RenameReplaceIfExists   = 0x1;
+constexpr DWORD RenamePosixSemantics    = 0x2;
+constexpr DWORD VolumePosixUnlinkRename = 0x400;
+
+// Read an open file from its start to its end, writing each byte to `copy`
+// when that is open: "sha256:<hex>" of what was read, or empty on a failure.
+QString readThrough(HANDLE file, HANDLE copy) {
+  LARGE_INTEGER start{};
+  if (!SetFilePointerEx(file, start, nullptr, FILE_BEGIN)) return QString();
+  QCryptographicHash hash(QCryptographicHash::Sha256);
+  std::vector<char> buffer(64 * 1024);
+  for (;;) {
+    DWORD read = 0;
+    if (!ReadFile(file, buffer.data(), DWORD(buffer.size()), &read, nullptr))
+      return QString();
+    if (read == 0) break;
+    for (DWORD done = 0; copy != INVALID_HANDLE_VALUE && done < read;) {
+      DWORD wrote = 0;
+      if (!WriteFile(copy, buffer.data() + done, read - done, &wrote,
+                     nullptr) ||
+          wrote == 0)
+        return QString();
+      done += wrote;
+    }
+    hash.addData(buffer.data(), int(read));
+  }
+  return "sha256:" + QString::fromLatin1(hash.result().toHex());
+}
+
+// Whether two handles are open on the same file (its volume and file id).
+bool sameFile(HANDLE one, HANDLE other) {
+  FILE_ID_INFO first{}, second{};
+  if (GetFileInformationByHandleEx(one, FileIdInfo, &first, sizeof(first)) &&
+      GetFileInformationByHandleEx(other, FileIdInfo, &second, sizeof(second)))
+    return first.VolumeSerialNumber == second.VolumeSerialNumber &&
+           std::memcmp(&first.FileId, &second.FileId, sizeof(first.FileId)) ==
+               0;
+  // A file system without 128-bit ids still has the 64-bit index.
+  BY_HANDLE_FILE_INFORMATION a{}, b{};
+  return GetFileInformationByHandle(one, &a) &&
+         GetFileInformationByHandle(other, &b) &&
+         a.dwVolumeSerialNumber == b.dwVolumeSerialNumber &&
+         a.nFileIndexHigh == b.nFileIndexHigh &&
+         a.nFileIndexLow == b.nFileIndexLow;
+}
+
+// Remove a name this call created, through its own handle: the name goes
+// when the handle closes, which this does.
+void discard(Handle& created) {
+  FILE_DISPOSITION_INFO disposition{TRUE};
+  SetFileInformationByHandle(created.get(), FileDispositionInfo, &disposition,
+                             sizeof(disposition));
+  created.release();
+}
+
+// Remove a name this call created and has let go of: opened again without
+// following a link, and deleted at once with POSIX semantics even when the
+// file it names is read-only or held by another program (sharing deletion).
+// The classic disposition is the fallback where the volume has no POSIX
+// semantics. Best effort: what cannot be removed is left.
+void removeCreatedName(const QString& path) {
+  Handle name(CreateFileW(
+      nativeName(path).c_str(), DELETE | FILE_READ_ATTRIBUTES,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+      OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+      nullptr));
+  if (!name.valid()) return;
+  // FileDispositionInfoEx (21): DELETE | POSIX_SEMANTICS |
+  // IGNORE_READONLY_ATTRIBUTE, spelled here as the rename flags are.
+  const auto dispositionEx = static_cast<FILE_INFO_BY_HANDLE_CLASS>(21);
+  DWORD flags              = 0x1 | 0x2 | 0x10;
+  if (!SetFileInformationByHandle(name.get(), dispositionEx, &flags,
+                                  sizeof(flags))) {
+    FILE_DISPOSITION_INFO disposition{TRUE};
+    SetFileInformationByHandle(name.get(), FileDispositionInfo, &disposition,
+                               sizeof(disposition));
+  }
+}
+
+// A flushed copy of an open file under a name that must not exist yet (it is
+// never replaced, nor a link at it followed). True when every byte was copied
+// and they hash to `expected`; a failed copy is removed.
+bool copyInto(HANDLE source, const QString& path, const QString& expected) {
+  Handle copy(CreateFileW(nativeName(path).c_str(), GENERIC_WRITE | DELETE, 0,
+                          nullptr, CREATE_NEW,
+                          FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+                          nullptr));
+  if (!copy.valid()) return false;
+  if (readThrough(source, copy.get()) == expected &&
+      FlushFileBuffers(copy.get()))
+    return true;
+  discard(copy);
+  return false;
+}
+
+// Rename an open file to `path`. `klass` is FileRenameInfo, whose first field
+// is the BOOLEAN ReplaceIfExists, or FileRenameInfoEx, whose first field is a
+// DWORD of flags; `flags` fills either. ERROR_SUCCESS or the system's error.
+DWORD renameOpenFile(HANDLE file, const QString& path,
+                     FILE_INFO_BY_HANDLE_CLASS klass, DWORD flags) {
+  const std::wstring name = nativeName(path);
+  const size_t nameBytes  = name.size() * sizeof(wchar_t);
+  const size_t offset     = offsetof(FILE_RENAME_INFO, FileName);
+  // Whole 8-byte words keep the HANDLE field aligned; the rest is zero, so
+  // the name ends with a terminator.
+  std::vector<std::uint64_t> words(
+      (offset + nameBytes + sizeof(wchar_t) + 7) / 8, 0);
+  char* bytes = reinterpret_cast<char*>(words.data());
+  auto* info  = reinterpret_cast<FILE_RENAME_INFO*>(bytes);
+  std::memcpy(bytes, &flags, sizeof(flags));
+  info->RootDirectory  = nullptr;
+  info->FileNameLength = DWORD(nameBytes);
+  std::memcpy(bytes + offset, name.data(), nameBytes);
+  return SetFileInformationByHandle(file, klass, info,
+                                    DWORD(words.size() * sizeof(words[0])))
+             ? ERROR_SUCCESS
+             : GetLastError();
+}
+
+// An approved file in a pinned folder, opened without following a reparse
+// point, then proven to be a regular file at the approved location. Backup
+// semantics let a folder or a junction at the name open, so that it is
+// reported as what it is. Throws path_denied for a redirect; an invalid
+// handle, with the system's error in *error, when it cannot be opened or is
+// not a regular disk file (then *error is ERROR_SUCCESS).
+Handle openPinnedFile(const QString& path, DWORD access, DWORD share,
+                      DWORD* error) {
+  Handle opened(CreateFileW(
+      nativeName(path).c_str(), access | FILE_READ_ATTRIBUTES, share, nullptr,
+      OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+      nullptr));
+  *error = opened.valid() ? ERROR_SUCCESS : GetLastError();
+  if (!opened.valid()) return Handle();
+  DWORD flags = 0;
+  if (!attributes(opened.get(), flags)) {
+    *error = GetLastError();
+    return Handle();
+  }
+  if (flags & FILE_ATTRIBUTE_REPARSE_POINT)
+    redirected("open_file", "reparse_point", path,
+               reachedPath(opened.get(), path));
+  if ((flags & FILE_ATTRIBUTE_DIRECTORY) ||
+      GetFileType(opened.get()) != FILE_TYPE_DISK)
+    return Handle();
+  const QString reached = reachedPath(opened.get(), path);
+  if (!sameLocation(reached, path))
+    redirected("open_file", "location", path, reached);
+  return opened;
+}
+
+// The staged file of a replace, open to be flushed and renamed. A program (a
+// scanner, an indexer) that holds the new file for a moment is waited for, as
+// moveFileSettled waits.
+Handle openStagedFile(const QString& staged) {
+  for (int attempt = 0;; ++attempt) {
+    DWORD error   = ERROR_SUCCESS;
+    Handle opened = openPinnedFile(staged, GENERIC_WRITE | DELETE,
+                                   FILE_SHARE_READ, &error);
+    if (opened.valid() || error != ERROR_SHARING_VIOLATION || attempt == 5)
+      return opened;
+    Sleep(40);
+  }
+}
+
+}  // namespace
+
+// The Windows form of the replace (N-F1). The share mode of the target's
+// handle is the lock: it admits readers but no writer, and is refused while
+// another program holds the file for writing or without sharing its deletion,
+// so neither can happen during the call. The replace is a rename of the staged
+// file with POSIX semantics, which the volume allows while the target is open;
+// on a volume without them (FAT, exFAT, some network shares) the hold ends
+// just before an ordinary replacing rename, as close to the lock as the file
+// system allows, which is what an advisory lock gives there too.
+ReplaceResult replaceApproved(const QString& staged, const QString& path,
+                              const QString& recovery,
+                              const QString& expectedSha256) {
+  const QFileInfo target(path), copy(recovery), source(staged);
+  if (QDir::cleanPath(target.absolutePath())
+          .compare(QDir::cleanPath(source.absolutePath()),
+                   Qt::CaseInsensitive) != 0)
+    return ReplaceResult::Failed;
+  const Handle directory = pinDirectory(target.absolutePath(), FILE_ADD_FILE);
+  const Handle recoveryDirectory =
+      pinDirectory(copy.absolutePath(), FILE_ADD_FILE);
+  if (!directory.valid() || !recoveryDirectory.valid())
+    return ReplaceResult::Failed;
+#ifdef BUILD_UI_PORT_TESTS
+  firePathSwap("pinned", path);
+#endif
+  DWORD error = ERROR_SUCCESS;
+  Handle current = openPinnedFile(path, GENERIC_READ | DELETE,
+                                  FILE_SHARE_READ | FILE_SHARE_DELETE, &error);
+  if (!current.valid()) {
+    if (error == ERROR_FILE_NOT_FOUND) return ReplaceResult::Missing;
+    // Another handle writes to it or does not let it be renamed over.
+    if (error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION)
+      return ReplaceResult::TargetChanged;
+    return ReplaceResult::Failed;
+  }
+  if (readThrough(current.get(), INVALID_HANDLE_VALUE) != expectedSha256)
+    return ReplaceResult::TargetChanged;
+  // No rename replaces a read-only file: refused before any effect.
+  DWORD targetFlags = 0;
+  if (!attributes(current.get(), targetFlags) ||
+      (targetFlags & FILE_ATTRIBUTE_READONLY))
+    return ReplaceResult::Failed;
+  // The staged file, held until it is renamed; it is written to disk before
+  // the target's name can point at it.
+  const Handle replacement = openStagedFile(staged);
+  if (!replacement.valid() || !FlushFileBuffers(replacement.get()))
+    return ReplaceResult::Failed;
+  // The recovery name: a hard link to the held file, which must be the file
+  // that was hashed (the link is made by name), or a flushed copy of its
+  // bytes where the volume has no hard links.
+  bool linked = true;
+#ifdef BUILD_UI_PORT_TESTS
+  linked = !publishFaults().hardLinkRefused;
+#endif
+  linked = linked && CreateHardLinkW(nativeName(recovery).c_str(),
+                                     nativeName(path).c_str(),
+                                     nullptr) != FALSE;
+  if (linked) {
+    // Read only to compare: a file another program holds without sharing its
+    // deletion still opens, so a wrong link is always found and removed.
+    bool same = false;
+    {
+      const Handle kept(CreateFileW(nativeName(recovery).c_str(),
+                                    FILE_READ_ATTRIBUTES,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE |
+                                        FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING,
+                                    FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+      same = kept.valid() && sameFile(kept.get(), current.get());
+    }
+    if (!same) {
+      removeCreatedName(recovery);
+      return ReplaceResult::TargetChanged;
+    }
+  } else if (!copyInto(current.get(), recovery, expectedSha256)) {
+    return ReplaceResult::Failed;
+  }
+  // The name must still be the held file just before it is replaced: holding
+  // the file lets another program rename it away (the replace needs it shared
+  // for deletion) and put another at its name. This narrows that window to
+  // the rename itself; the recovery made for it is removed.
+  {
+    const Handle again(CreateFileW(
+        nativeName(path).c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+        nullptr));
+    if (!again.valid() || !sameFile(again.get(), current.get())) {
+      removeCreatedName(recovery);
+      return ReplaceResult::TargetChanged;
+    }
+  }
+  DWORD volumeFlags = 0;
+  bool posix =
+      GetVolumeInformationByHandleW(current.get(), nullptr, 0, nullptr, nullptr,
+                                    &volumeFlags, nullptr, 0) != FALSE &&
+      (volumeFlags & VolumePosixUnlinkRename) != 0;
+#ifdef BUILD_UI_PORT_TESTS
+  if (publishFaults().posixReplaceRefused) posix = false;
+#endif
+  error = ERROR_NOT_SUPPORTED;
+  if (posix)
+    error = renameOpenFile(replacement.get(), path, RenameInfoEx,
+                           RenameReplaceIfExists | RenamePosixSemantics);
+  if (error == ERROR_NOT_SUPPORTED || error == ERROR_INVALID_PARAMETER ||
+      error == ERROR_INVALID_FUNCTION) {
+    // Without POSIX semantics a rename refuses to replace an open file.
+    current.release();
+    error = renameOpenFile(replacement.get(), path, FileRenameInfo, TRUE);
+  }
+  if (error != ERROR_SUCCESS) return ReplaceResult::Failed;
+  // The renamed file's data and its new name, through the handle that renamed
+  // it (Windows has no folder flush).
+  return FlushFileBuffers(replacement.get()) ? ReplaceResult::Replaced
+                                             : ReplaceResult::Failed;
 }
 
 #else
@@ -1470,9 +1757,13 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
   if (sha256Of(current.get()) != expectedSha256)
     return ReplaceResult::TargetChanged;
   const QByteArray recoveryName = QFile::encodeName(copy.fileName());
-  const bool linked =
-      ::linkat(directory.get(), name.constData(), recoveryDirectory.get(),
-               recoveryName.constData(), 0) == 0;
+  bool linked = true;
+#ifdef BUILD_UI_PORT_TESTS
+  linked = !publishFaults().hardLinkRefused;
+#endif
+  linked = linked &&
+           ::linkat(directory.get(), name.constData(), recoveryDirectory.get(),
+                    recoveryName.constData(), 0) == 0;
   if (!linked &&
       !copyTo(current.get(), recoveryDirectory.get(), copy.fileName()))
     return ReplaceResult::Failed;
