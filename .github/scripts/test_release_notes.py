@@ -284,9 +284,43 @@ p.write_text(json.dumps(state))
             tool.chmod(0o755)
         return state_file
 
+    ARCHIVE = "out/GroundZero-1.0.0-macOS-arm64.zip"
+
+    @staticmethod
+    def publish(directory, script, state, platforms):
+        """Run the attach step in a folder with one archive; its result and the fake's state."""
+        root = Path(__file__).resolve().parents[1]
+        archive = WorkflowTests.ARCHIVE
+        state_file = WorkflowTests.fake_tools(directory, state)
+        (directory / ".github/scripts").mkdir(parents=True)
+        (directory / ".github/scripts/release_notes.py").write_text(
+            (root / "scripts/release_notes.py").read_text(encoding="utf-8"), encoding="utf-8")
+        (directory / "out").mkdir()
+        (directory / archive).write_text("package", encoding="utf-8")
+        (directory / f"{archive}.sha256").write_text("sum", encoding="utf-8")
+        env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}",
+                   FAKE_STATE=str(state_file), RELEASE_TAG="v0.1.0", BUILD_SHA=SHA,
+                   GH_REPO=REPO, GITHUB_SERVER_URL="https://github.com",
+                   GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID="7", PLATFORMS=platforms,
+                   GITHUB_STEP_SUMMARY=str(directory / "summary.md"))
+        result = subprocess.run(["bash", "-c", script], cwd=directory, env=env,
+                                text=True, capture_output=True)
+        return result, json.loads(state_file.read_text(encoding="utf-8"))
+
+    def test_the_notes_of_a_new_draft_name_the_archives_the_run_was_asked_for(self):
+        script = self.attach_script()
+        absent = "The Windows x64 archive is not part of this release yet."
+        for platforms, said in (("macos", True), ("macos-and-windows", False)):
+            with self.subTest(platforms=platforms), tempfile.TemporaryDirectory() as directory:
+                state = {"releases": [release("v0.0.9", prerelease=False)]}
+                result, final = self.publish(Path(directory), script, state, platforms)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                current = next(r for r in final["releases"] if r["tag_name"] == "v0.1.0")
+                self.assertTrue(current["draft"])
+                self.assertEqual(absent in current["body"], said, current["body"])
+
     def test_workflow_publication_with_fake_github(self):
         """Exercise the actual publisher shell and real helper against a fake gh."""
-        root = Path(__file__).resolve().parents[1]
         script = self.attach_script()
         original = notes.generate_notes(
             FakeGitHub([release("v0.0.1", prerelease=False)]), REPO, "v0.1.0", target=SHA)
@@ -301,26 +335,9 @@ p.write_text(json.dumps(state))
             "upload_failure": {"releases": [previous], "upload_failure": True},
             "lookup_failure": {"releases": [previous], "view_failure": True},
         }
-        archive = "out/GroundZero-1.0.0-macOS-arm64.zip"
         for name, state in cases.items():
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
-                directory = Path(directory)
-                state_file = self.fake_tools(directory, state)
-                (directory / ".github/scripts").mkdir(parents=True)
-                (directory / ".github/scripts/release_notes.py").write_text(
-                    (root / "scripts/release_notes.py").read_text(encoding="utf-8"),
-                    encoding="utf-8")
-                (directory / "out").mkdir()
-                (directory / archive).write_text("package", encoding="utf-8")
-                (directory / f"{archive}.sha256").write_text("sum", encoding="utf-8")
-                env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}",
-                           FAKE_STATE=str(state_file), RELEASE_TAG="v0.1.0", BUILD_SHA=SHA,
-                           GH_REPO=REPO, GITHUB_SERVER_URL="https://github.com",
-                           GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID="7",
-                           GITHUB_STEP_SUMMARY=str(directory / "summary.md"))
-                result = subprocess.run(["bash", "-c", script], cwd=directory, env=env,
-                                        text=True, capture_output=True)
-                final = json.loads(state_file.read_text(encoding="utf-8"))
+                result, final = self.publish(Path(directory), script, state, "macos-and-windows")
                 failed = name in ("notes_failure", "upload_failure", "lookup_failure")
                 self.assertEqual(result.returncode == 0, not failed, result.stderr + result.stdout)
                 current = next((r for r in final["releases"] if r["tag_name"] == "v0.1.0"), None)
@@ -351,6 +368,7 @@ p.write_text(json.dumps(state))
                         self.assertTrue(current["body"].startswith("Keep introduction\n"))
                     if name == "new":
                         self.assertTrue(current["body"].startswith("GroundZero v0.1.0"))
+                    archive = self.ARCHIVE
                     self.assertEqual(current["assets"], [archive, f"{archive}.sha256", "--clobber"])
 
 
