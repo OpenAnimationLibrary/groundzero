@@ -240,10 +240,27 @@ class StrikeTests(unittest.TestCase):
 
     def test_a_step_that_gets_nowhere_in_time_is_doubled(self) -> None:
         with tempfile.TemporaryDirectory() as name:
-            with mock.patch.object(faults, "PATIENCE_SECONDS", 0.0):
+            with mock.patch.object(faults, "PATIENCE_SECONDS", 0.01):
                 attempt, _target = self.strike(Path(name))
             self.assertEqual(rig.classify(Path(name), "op", _target), "intent_recorded")
             self.assertGreater(attempt.stepping["last_step_us"], attempt.stepping["first_step_us"])
+            self.assertLessEqual(attempt.stepping["last_step_us"], faults.LONGEST_STEP * 1e6)
+
+    def test_a_step_is_doubled_no_further_than_its_longest(self) -> None:
+        class Never:
+            steps: list[float] = []
+
+            def run_until(self, arrived: Any, seconds: float, step: float) -> bool:
+                self.steps.append(step)
+                return len(self.steps) > 6
+
+        never: Any = Never()
+        arrived, last = faults.advance(never, lambda: False, 0.001, 0.004)
+        self.assertEqual((arrived, last), (True, 0.004))
+        self.assertEqual(never.steps, [0.001, 0.002, 0.004, 0.004, 0.004, 0.004, 0.004])
+        stuck = mock.Mock(**{"run_until.return_value": False})
+        with mock.patch.object(faults, "STRIKE_SECONDS", -1.0):
+            self.assertEqual(faults.advance(stuck, lambda: False, 0.001, 0.004), (False, 0.001))
 
 
 class PackageCheckTests(unittest.TestCase):

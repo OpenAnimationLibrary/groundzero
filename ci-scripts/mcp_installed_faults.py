@@ -104,7 +104,11 @@ from mcp_release_package import sha256_file
 
 HOLD_SECONDS = 1.0
 STRIKE_SECONDS = 90.0
+# The steps of a stepped strike, in seconds (see strike_at). The digest of the staged files that
+# follows the approach takes milliseconds, so an approach step stays well below that.
 APPROACH_STEP = 0.0002
+LONGEST_APPROACH_STEP = 0.0008
+LONGEST_STEP = 0.01
 PATIENCE_SECONDS = 3.0
 TERMINAL = {"completed", "failed", "canceled", "deadline_exceeded"}
 ROOT_STAGING = ".groundzero-staging-"
@@ -153,6 +157,22 @@ def admitted_or_done(rig: Rig, attempt: Attempt) -> bool:
     return "admit" in operation_types(rig.workspace, attempt.operation) or attempt.target.exists()
 
 
+def advance(
+    stepper: Stepper, arrived: Callable[[], bool], step: float, longest: float
+) -> tuple[bool, float]:
+    """Step the worker until `arrived` holds; return whether it did, and the last step.
+
+    A step too short for this machine to get the worker running in would never arrive, so a
+    step that has not arrived in PATIENCE_SECONDS is doubled, up to `longest`.
+    """
+    deadline = time.monotonic() + STRIKE_SECONDS
+    while not stepper.run_until(arrived, PATIENCE_SECONDS, step):
+        if time.monotonic() > deadline:
+            return False, step
+        step = min(step * 2, longest)
+    return True, step
+
+
 def strike_at(rig: Rig, attempt: Attempt, arrived: Callable[[], bool]) -> None:
     """Send the save, run the worker in steps and kill it, suspended, where `arrived` first holds.
 
@@ -164,18 +184,15 @@ def strike_at(rig: Rig, attempt: Attempt, arrived: Callable[[], bool]) -> None:
     attempt.send()
     step = attempt.step
     with Stepper(attempt.workers) as stepper:
-        near = stepper.run_until(
+        near, _ = advance(
+            stepper,
             lambda: staged_manifest_is_stored(rig.workspace) or arrived(),
-            STRIKE_SECONDS,
             APPROACH_STEP,
+            LONGEST_APPROACH_STEP,
         )
         approach = stepper.steps
-        deadline = time.monotonic() + STRIKE_SECONDS
-        # A step too short for this machine to get the worker running in would never arrive.
-        while near and not stepper.run_until(arrived, PATIENCE_SECONDS, step):
-            if time.monotonic() > deadline:
-                break
-            step *= 2
+        if near:
+            _, step = advance(stepper, arrived, step, LONGEST_STEP)
         rig.kill_worker(attempt.workers)
     attempt.stepping = {
         "approach_steps": approach,
