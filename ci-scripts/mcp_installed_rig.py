@@ -442,7 +442,14 @@ class Rig:
         info = session.call("scene.package_info", {"path": str(attempt.target)})
         info.require_data("scene.package_info")
         if window == "renamed":
-            require(recovery["registered_packages"] >= 1, f"recovery did not register: {recovery}")
+            # The worker registers the package after the rename and before the outcome. Killed
+            # before it could, the recovery registers it; killed after, the recovery finds it
+            # registered. Either way the journal names the package for this operation once.
+            registered = operation_types(self.workspace, attempt.operation).count("package")
+            require(
+                registered == 1,
+                f"the published package is registered {registered} times, not once: {recovery}",
+            )
 
     def require_clean(self) -> None:
         """Require no staging, no stray name and only the live worker's private folder."""
