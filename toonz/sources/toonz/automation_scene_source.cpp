@@ -124,7 +124,10 @@ SourcePin currentSourcePin(const SourcePin& pinned) {
   return current;
 }
 
-void addSourcePin(ReadOnlyScene& source, const QString& path) {
+// Pins are kept, looked up and reported with '/': TFilePath spells a path
+// with '\' on Windows, the approved paths and the results with '/'.
+void addSourcePin(ReadOnlyScene& source, const QString& native) {
+  const QString path = QDir::fromNativeSeparators(native);
   if (source.pinnedPaths.contains(path)) return;
   if (int(source.pins.size()) >= PinnedFileLimit)
     throw Error(

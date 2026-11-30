@@ -439,7 +439,7 @@ bool knownFormat(const QString& type) {
 }
 
 void pinLevelFiles(Loader& loader, const TFilePath& decoded) {
-  const QString path = decoded.getQString();
+  const QString path = QDir::fromNativeSeparators(decoded.getQString());
   if (decoded.isLevelName()) {
     loader.source.pinnedPaths.insert(path);
     for (const QString& file : loader.sequenceFiles(decoded)) loader.pin(file);
@@ -742,7 +742,9 @@ QJsonObject folderRow(Context& context, const HostLoadRequest& request,
     }
   }
   return {{"alias", QString::fromStdString(name).left(64)},
-          {"coded_path", project.getFolder(index).getQString().left(4096)},
+          {"coded_path", QDir::fromNativeSeparators(
+                             project.getFolder(index).getQString())
+                             .left(4096)},
           {"scene_dependent", !project.isConstantFolder(index)},
           {"use_scene_path", project.getUseScenePath(name)},
           {"resolved_path", resolved},
@@ -899,9 +901,12 @@ QJsonArray projectFolders(TProject& project) {
     const std::string name = project.getFolderName(index);
     const bool dependent   = !project.isConstantFolder(index);
     const TFilePath coded  = project.getFolder(index);
+    // TFilePath spells a coded path with '\' on Windows; results use '/',
+    // which project.create's verify and project.duplicate compare and split.
     folders.append(QJsonObject{
         {"alias", QString::fromStdString(name).left(64)},
-        {"coded_path", coded.getQString().left(4096)},
+        {"coded_path",
+         QDir::fromNativeSeparators(coded.getQString()).left(4096)},
         {"scene_dependent", dependent},
         {"use_scene_path", project.getUseScenePath(name)},
         {"decoded",

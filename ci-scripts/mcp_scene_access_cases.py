@@ -287,8 +287,16 @@ def _standalone(base: Path, folder: Path) -> Path:
     return path
 
 
+def native_quoted(value: str) -> str:
+    """The value escaped as the native stream writes a quoted value: '\\' and '"' are escaped,
+    so a Windows path ("D:\\a\\...") reads back as itself rather than as a bad escape."""
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def project_xml(folders: dict[str, str], rules: str = "") -> str:
-    entries = "".join(f'<folder name="{name}" path="{path}"/>' for name, path in folders.items())
+    entries = "".join(
+        f'<folder name="{name}" path="{native_quoted(path)}"/>' for name, path in folders.items()
+    )
     return f"<project><version>70 1</version><folders>{entries}</folders>{rules}</project>\n"
 
 
@@ -491,7 +499,7 @@ def _journey_a(case: NativeAcceptance, worker: Worker, scene: Path, project: str
             "Paint": ("raster", "loaded"),
         },
     )
-    drawings = str(scene.parent.parent / "drawings")
+    drawings = (scene.parent.parent / "drawings").as_posix()
     primary = [row for row in found["dependencies"] if row["role"] == "primary"]
     case.assertTrue(all(row["resolved_path"].startswith(drawings) for row in primary), primary)
     case.assertTrue(all(row["pinned"] for row in primary), primary)
@@ -616,7 +624,9 @@ def read_only_journey_renders_and_preserves_sources(case: NativeAcceptance) -> N
 def _variant(case: NativeAcceptance, base: Path, name: str, text: str) -> Path:
     folder = case.inputs / "admission" / name
     shutil.copytree(base / "assets", folder / "assets")
-    (folder / "shot.tnz").write_text(text)
+    # As bytes: a text write on Windows turns each newline into two bytes, and the size
+    # bounds are checked to the byte.
+    (folder / "shot.tnz").write_bytes(text.encode())
     return folder / "shot.tnz"
 
 
@@ -930,7 +940,7 @@ def _source_change(case: NativeAcceptance, worker: Worker, scenes: dict[str, Pat
     details = refuse(
         case, worker, "render.preview", {**preview, "operation_id": _op(case)}, "source_changed"
     )
-    case.assertIn(str(level), details["paths"])
+    case.assertIn(level.as_posix(), details["paths"])
     discard(case, worker, document)
 
 
@@ -1093,7 +1103,7 @@ def _projects(case: NativeAcceptance, worker: Worker, scenes: dict[str, Path]) -
     for opened, folder in ((first, "drawings"), (second, "art")):
         params = {"document_id": opened["document_id"], "expected_revision": "0"}
         rows = call(case, worker, "scene.dependencies", params)["items"]
-        root = str(scenes["A" if folder == "drawings" else "A2"].parent.parent / folder)
+        root = (scenes["A" if folder == "drawings" else "A2"].parent.parent / folder).as_posix()
         primary = [row for row in rows if row["role"] == "primary"]
         case.assertTrue(all(row["resolved_path"].startswith(root) for row in primary), rows)
         preview(case, worker, opened["document_id"], 1)
@@ -1507,20 +1517,20 @@ def _file_sizes(case: NativeAcceptance, base: Path, scenes: dict[str, Path]) -> 
     case.assertEqual((details["limit"], details["value"]), ("scene_file_bytes", limit + 1))
     project = scenes["A"].parent.parent / "ShowA_otprj.xml"
     show = project_id(case, case.worker, "ShowA")
-    original = project.read_text()
-    project.write_text(_padded(original, 1024 * 1024))
+    original = project.read_bytes()
+    project.write_bytes(_padded(original.decode(), 1024 * 1024).encode())
     opened = open_scene(case, case.worker, scenes["A"], show)
     discard(case, case.worker, opened["document_id"])
-    project.write_text(_padded(original, 1024 * 1024 + 1))
+    project.write_bytes(_padded(original.decode(), 1024 * 1024 + 1).encode())
     details = _refused_open(case, scenes["A"], "invalid_project", project=show)
     case.assertEqual(details["cause"], "too_large")
-    project.write_text(original)
+    project.write_bytes(original)
     binding = scenes["A"].parent / "scenes.xml"
-    binding.write_text(_padded(scenes_xml(), 64 * 1024))
+    binding.write_bytes(_padded(scenes_xml(), 64 * 1024).encode())
     opened = open_scene(case, case.worker, scenes["A"], show)
     case.assertEqual(opened["project"]["native_binding"]["status"], "matches")
     discard(case, case.worker, opened["document_id"])
-    binding.write_text(_padded(scenes_xml(), 64 * 1024 + 1))
+    binding.write_bytes(_padded(scenes_xml(), 64 * 1024 + 1).encode())
     details = _refused_open(case, scenes["A"], "project_mismatch", project=show)
     case.assertEqual((details["native_binding"], details["cause"]), ("unreadable", "too_large"))
 

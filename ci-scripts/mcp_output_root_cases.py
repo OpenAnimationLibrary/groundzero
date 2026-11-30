@@ -87,8 +87,8 @@ def output_roots_are_separate_canonical_and_never_widen(case: NativeAcceptance) 
     case.assertEqual(
         authority["output_roots"],
         [
-            {"name": "archive", "path": str(roots["archive"]), "modify": True},
-            {"name": "renders", "path": str(roots["renders"]), "modify": False},
+            {"name": "archive", "path": roots["archive"].as_posix(), "modify": True},
+            {"name": "renders", "path": roots["renders"].as_posix(), "modify": False},
         ],
     )
     document = case.create("Never widen")

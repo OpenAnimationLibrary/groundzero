@@ -426,7 +426,7 @@ def a_bound_draft_keeps_its_project_through_a_package(case: NativeAcceptance) ->
     )
     package = Path(saved["package_directory"])
     recorded = json.loads((package / "manifest.json").read_text())["project"]
-    digest = hashlib.sha256(str(folder.resolve()).encode()).hexdigest()
+    digest = hashlib.sha256(folder.resolve().as_posix().encode()).hexdigest()
     case.assertEqual(recorded, {"project_id": project["project_id"], "root_sha256": digest})
     restart(case, "bound")
     refused = case.failure("scene.open", case.write_params(None, {"path": str(package)}))

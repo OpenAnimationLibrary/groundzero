@@ -57,6 +57,12 @@ QString boundedText(const QString& value, int maximum = 4096) {
   return value;
 }
 
+// A path as the scene codes it, with '/': TFilePath spells it with '\' on
+// Windows, and results use one spelling on every platform.
+QString codedPath(const TFilePath& path) {
+  return boundedText(QDir::fromNativeSeparators(path.getQString()));
+}
+
 QJsonObject limits(int levels) {
   return {{"levels", levels},
           {"columns", MaxEntities},
@@ -410,7 +416,7 @@ QJsonObject castRow(Report& report, TXshLevel* level, const CastRoles& roles) {
           {"drawing_count", count},
           {"tags", QJsonArray::fromStringList(tags)},
           {"cover", cover},
-          {"coded_path", boundedText(level->getPath().getQString())},
+          {"coded_path", codedPath(level->getPath())},
           {"dirty", simple ? QJsonValue(simple->getProperties()->getDirtyFlag())
                            : QJsonValue()},
           {"source_expected_on_disk", level->sourceExpectedOnDisk()},
@@ -648,7 +654,7 @@ QJsonObject dependencyRow(const QString& owner, const QString& id,
   return {{"owner_kind", owner},
           {"owner_id", id},
           {"role", role},
-          {"coded_path", boundedText(path.getQString())},
+          {"coded_path", codedPath(path)},
           {"resolved_path", QJsonValue()},
           {"path_kind", path.isEmpty() ? "empty" : "file"},
           {"authority", "unresolved"},

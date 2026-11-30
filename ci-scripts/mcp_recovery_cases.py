@@ -287,8 +287,9 @@ def _generation(root: Path, label: str, size: int, age_days: float, complete: bo
 
 
 def _lock(path: Path, pid: int, host: str = "") -> None:
-    """A lock file in QLockFile's layout: process id, application, host."""
-    path.write_text(f"{pid}\nGroundZero\n{host}\n")
+    """A lock file in QLockFile's layout: process id, application, host. QLockFile ends each
+    line with '\\n' alone, so the bytes are written without Windows' newline translation."""
+    path.write_bytes(f"{pid}\nGroundZero\n{host}\n".encode())
 
 
 def _dead_pid() -> int:

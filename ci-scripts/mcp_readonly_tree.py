@@ -106,7 +106,9 @@ def snapshot(roots: Mapping[str, Path]) -> Tree:
             names.sort()
             for name in [*names, *files]:
                 path = os.path.join(directory, name)
-                tree[f"{label}/{path[start:]}"] = _entry(path)
+                # Keys spell the relative path with '/' on every platform, as cache
+                # patterns and expectations name it.
+                tree[f"{label}/{path[start:].replace(os.sep, '/')}"] = _entry(path)
     return tree
 
 
