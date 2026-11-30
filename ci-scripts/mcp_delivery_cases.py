@@ -15,8 +15,10 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_delivery_verify import verify
+from mcp_file_publish_cases import exclusive_rename_supported
 from mcp_journal_cases import SCENE, restart, status
 from mcp_output_root_cases import _flags, _granted, _roots
+from mcp_platform_areas import OUTPUT_ROOTS, refused_before_held
 from mcp_worker import Worker
 from mcp_write_fault_cases import CRASH_EXIT_CODE, FAULT_FLAG
 
@@ -342,6 +344,7 @@ def delivery_parent_swapped_during_copy_is_not_followed(case: NativeAcceptance) 
     document, _level, _column = case.populated_scene()
     items = _items((_render(case, document, frames=2), "frames"))
     params = _publish_params(case, "shots/take", items)
+    refused_before_held(case, OUTPUT_ROOTS, "delivery.publish", params, root)
     answer: dict[str, Any] = {}
     publishing = threading.Thread(
         target=lambda: answer.update(case.worker.call("delivery.publish", params))
@@ -528,6 +531,7 @@ def delivery_ended_mid_copy_leaves_nothing(case: NativeAcceptance) -> None:
     worker holding the root judges the delivery not published."""
     root, items = _fault_render(case, "ended", "--test-write-fault", "publish:copying:hold")
     params = _fault_params(case, items)
+    refused_before_held(case, OUTPUT_ROOTS, "delivery.publish", params, root)
     case.worker.send("delivery.publish", params)
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and not [
@@ -584,7 +588,10 @@ def _image_root(case: NativeAcceptance, name: str, size: str, fs: str) -> Path:
 def delivery_to_other_volumes(case: NativeAcceptance) -> None:
     """A delivery publishes onto another volume by copy; a volume too small is refused
     before anything is written, and one without a no-replace rename is refused as
-    publication_unsupported with nothing left under any name."""
+    publication_unsupported with nothing left under any name.
+
+    Whether the FAT32 volume has the rename is asked of its kernel: macOS's msdos takes
+    RENAME_EXCL, so there the delivery is published like on any other volume."""
     if platform.system() != "Darwin":
         case.skipTest("disk images are made with hdiutil")
     other = _image_root(case, "other-volume", "64m", "APFS")
@@ -605,6 +612,11 @@ def delivery_to_other_volumes(case: NativeAcceptance) -> None:
     error = case.failure("delivery.publish", _publish_params(case, "take", items, "small"))
     case.assertEqual((error["code"], error["details"]["check"]), ("insufficient_space", "space"))
     case.assertEqual(_visible(small), ["filler"])
+    if exclusive_rename_supported(fat):
+        published = case.success("delivery.publish", _publish_params(case, "take", items, "fat"))
+        verify(fat / "take", published["manifest_sha256"])
+        case.assertEqual(_visible(fat), ["take"])
+        return
     error = case.failure("delivery.publish", _publish_params(case, "take", items, "fat"))
     case.assertEqual(error["code"], "publication_unsupported", error)
     details = error["details"]

@@ -164,30 +164,73 @@ def _last_frame(cells: Any) -> int:
     return filled[-1] if filled else -1
 
 
+def _without_trailing_columns(
+    summary: dict[str, Any],
+    cells: list[dict[str, Any]],
+    graph: dict[str, Any],
+    labels: dict[str, str],
+    dropped: int,
+) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+    """The answers without the last `dropped` columns, as a save that drops trailing empty
+    columns leaves them: the native saver writes no column, stage object or effect for them
+    (droppedColumns in automation_persistence.cpp). An input one of those effects fed reads
+    as unconnected, since the reading names no source it does not list."""
+    if not dropped:
+        return summary, cells, graph
+    count = len(summary["columns"]) - dropped
+    if count < 0:
+        raise AssertionError(f"{dropped} columns dropped of {len(summary['columns'])}")
+    gone = summary["columns"][count:]
+    for column, answer in zip(gone, cells[count:], strict=True):
+        read = _cells(answer, labels)
+        if not isinstance(read, list) or any(read):
+            raise AssertionError(f"the save dropped column {column['name']!r}, which is not empty")
+    columns = {column["column_id"] for column in gone}
+    objects = {column.get("object_id") for column in gone}
+    effects = {row["fx_id"] for row in graph["effects"] if row.get("column_id") in columns}
+    kept = [row for row in graph["effects"] if row["fx_id"] not in effects]
+    return (
+        {
+            **summary,
+            "columns": summary["columns"][:count],
+            "objects": [row for row in summary["objects"] if row["object_id"] not in objects],
+        },
+        cells[:count],
+        {**graph, "effects": kept},
+    )
+
+
 def structure_of(
     summary: dict[str, Any],
     cells: list[dict[str, Any]],
     graph: dict[str, Any],
     properties: dict[str, Any],
     emptied: frozenset[str] = frozenset(),
+    dropped: int = 0,
 ) -> dict[str, Any]:
     """The reading of a scene from the answers of scene.summary, column.cells (one answer per
     column, in order), fx.graph and scene.properties.inspect; the cells of the `emptied` levels
-    read as empty, as an import that drops those levels leaves them."""
+    read as empty, as an import that drops those levels leaves them, and the last `dropped`
+    columns, which must then be empty, are left out with their objects and effects, as a save
+    that drops trailing empty columns leaves them. With emptied cells the scene is as long as
+    its columns' cells still run, as a sheet counts its frames."""
     labels = {
         level["level_id"]: "" if level["level_id"] in emptied else _label(level)
         for level in summary["levels"]
     }
+    summary, cells, graph = _without_trailing_columns(summary, cells, graph, labels, dropped)
     columns = [
         {**{key: column.get(key) for key in COLUMN_FIELDS}, "cells": _cells(answer, labels)}
         for column, answer in zip(summary["columns"], cells, strict=True)
     ]
+    frame_count = summary["frame_count"]
     if emptied:
         for column in columns:
             column["last_frame"] = _last_frame(column["cells"])
+        frame_count = max((column["last_frame"] for column in columns), default=-1) + 1
     return {
         "frame_rate": summary["frame_rate"],
-        "frame_count": summary["frame_count"],
+        "frame_count": frame_count,
         "camera": {key: summary["camera"][key] for key in CAMERA_FIELDS},
         "columns": columns,
         "levels": _levels(summary),
@@ -202,9 +245,11 @@ def read_structure(
     worker: Worker,
     opened: dict[str, Any],
     emptied: frozenset[str] = frozenset(),
+    dropped: int = 0,
 ) -> dict[str, Any]:
     """Read an open document, read-only or editable, through the worker's read tools; the cells
-    of the `emptied` levels read as empty."""
+    of the `emptied` levels read as empty and the last `dropped` columns are left out, as
+    structure_of has it."""
     document = opened["document_id"]
     summary = call(case, worker, "scene.summary", {"document_id": document})
     for name, page in summary.get("pages", {}).items():
@@ -226,7 +271,7 @@ def read_structure(
     ]
     pinned = {"document_id": document, "expected_revision": opened["revision"]}
     properties = call(case, worker, "scene.properties.inspect", pinned)
-    return structure_of(summary, cells, graph, properties, emptied)
+    return structure_of(summary, cells, graph, properties, emptied, dropped)
 
 
 def without_sub_xsheets(structure: dict[str, Any]) -> dict[str, Any]:

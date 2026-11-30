@@ -58,6 +58,28 @@ class Cache:
 Tree = dict[str, Entry]
 
 
+UNREADABLE = "unreadable"
+
+
+def file_digest(path: str | Path) -> str:
+    """Return the SHA-256 of a file's bytes, or UNREADABLE for a file Windows keeps locked.
+
+    Windows keeps a file the worker holds open without sharing (its owner lock) from every
+    other process, so its bytes cannot be read; a caller that must see a change to it records
+    its size and time beside this. Elsewhere a refused read is an error.
+
+    Args:
+        path: The regular file to hash.
+    """
+    try:
+        with open(path, "rb") as handle:
+            return hashlib.file_digest(handle, "sha256").hexdigest()
+    except PermissionError:
+        if os.name != "nt":
+            raise
+        return UNREADABLE
+
+
 def _entry(path: str | Path) -> Entry:
     info = os.lstat(path)
     mode = stat.S_IMODE(info.st_mode)
@@ -65,16 +87,7 @@ def _entry(path: str | Path) -> Entry:
         return Entry("link", 0, mode, info.st_mtime_ns, os.readlink(path))
     if stat.S_ISDIR(info.st_mode):
         return Entry("dir", 0, mode, info.st_mtime_ns, "")
-    try:
-        with open(path, "rb") as handle:
-            digest = hashlib.file_digest(handle, "sha256").hexdigest()
-    except PermissionError:
-        # Windows keeps a file the worker holds open without sharing (its owner lock) from
-        # every other process; its size and time still show a change.
-        if os.name != "nt":
-            raise
-        digest = "unreadable"
-    return Entry("file", info.st_size, mode, info.st_mtime_ns, digest)
+    return Entry("file", info.st_size, mode, info.st_mtime_ns, file_digest(path))
 
 
 def snapshot(roots: Mapping[str, Path]) -> Tree:

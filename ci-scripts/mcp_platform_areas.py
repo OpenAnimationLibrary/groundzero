@@ -9,11 +9,18 @@ left to the case.
 
 from __future__ import annotations
 
+import os
 import unittest
 from collections.abc import Callable, Iterable
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from mcp_acceptance import NativeAcceptance
 
 DETAIL = "unavailable_area"
+# The area automation_error.cpp declares the Windows build lacks: publication into output roots.
+OUTPUT_ROOTS = "output_roots"
 
 
 def refused_area(response: dict[str, Any]) -> str | None:
@@ -46,4 +53,47 @@ def skip_declared_refusal(response: dict[str, Any], declared: Callable[[], Itera
             f"A call was refused for the area {area!r}, which the worker does not declare "
             f"unavailable (it declares {known}): {response}"
         )
-    raise unittest.SkipTest(f"{area} is not built for this platform (declared by the worker)")
+    raise unittest.SkipTest(skip_reason(area))
+
+
+def skip_reason(area: str) -> str:
+    """The reason a case refused for a declared area is skipped with."""
+    return f"{area} is not built for this platform (declared by the worker)"
+
+
+def refused_before_held(
+    case: NativeAcceptance, area: str, method: str, params: dict[str, Any], untouched: Path
+) -> None:
+    """Meet the refusal of an area the worker lacks before a case holds a call of it mid-way.
+
+    A case that runs such a call on a thread, sends it without reading the answer or overlaps
+    it with others never sees its refusal where Worker.call turns it into a skip, and goes on
+    to wait for files the refused call never makes. So when the worker declares `area`
+    unavailable, the call is made once in the foreground first: it must be refused naming
+    that area (the case is then skipped for it, as any refusal of a declared area is) and
+    leave `untouched` as it was. An answer contradicts the declaration and fails the case.
+    When the area is built, nothing is called.
+
+    Args:
+        case: The running case; its worker is the one the held call goes to.
+        area: The area the call needs, as automation.capabilities names it.
+        method: The tool the case holds.
+        params: The exact request the case holds.
+        untouched: The folder the call would write into (the output root).
+    """
+    declared = case.success("automation.capabilities", {}).get("unavailable_areas", [])
+    if area not in declared:
+        return
+    before = sorted(os.listdir(untouched))
+    try:
+        response = case.worker.call(method, params)
+    except unittest.SkipTest as skipped:
+        if str(skipped) != skip_reason(area):
+            raise AssertionError(f"{method} was refused for another area: {skipped}") from None
+        after = sorted(os.listdir(untouched))
+        if after != before:
+            raise AssertionError(f"the refused {method} changed {untouched}: {after}") from None
+        raise
+    raise AssertionError(
+        f"{method} was answered although the worker declares {area} unavailable: {response}"
+    )

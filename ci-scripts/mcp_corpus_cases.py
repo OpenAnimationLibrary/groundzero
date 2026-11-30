@@ -21,7 +21,7 @@ from mcp_case import acceptance_case
 from mcp_corpus_compare import CORPUS, check, compare_scene, load_manifest
 from mcp_corpus_structure import differences, options_off, read_structure, without_sub_xsheets
 from mcp_import_cases import plan
-from mcp_import_job_cases import _without_sub_xsheets, adopt, imported, save, worker_identity
+from mcp_import_job_cases import _without_sub_xsheets, adopt, imported, worker_identity
 from mcp_native_oracle import OracleError, find_tcomposer, render_with_tcomposer
 from mcp_scene_access_cases import _op, discard, open_scene, project_id, wait
 from mcp_studio_palette_cases import call, tree_digest
@@ -259,20 +259,40 @@ def a_corpus_effect_changed_on_disk_fails_its_comparison(case: NativeAcceptance)
     discard(case, case.worker, opened["document_id"])
 
 
-def _reopened_package(case: NativeAcceptance, name: str, opened: dict[str, Any]) -> dict[str, Any]:
-    """Import the open scene with every loss accepted, save it as a package and reopen that."""
+def _reopened_package(
+    case: NativeAcceptance, name: str, opened: dict[str, Any]
+) -> tuple[dict[str, Any], int]:
+    """Import the open scene with every loss accepted, save it as a package and reopen that;
+    return the reopened document and how many trailing empty columns the save dropped."""
     record = imported(case, case.worker, opened["document_id"])
     adopted = adopt(case, case.worker, record["job_id"])
-    package = save(case, case.worker, adopted["document_id"], adopted["revision"], f"pkg-{name}")
-    return call(case, case.worker, "scene.open", {"path": str(package), "operation_id": _op(case)})
+    package = case.workspace / f"pkg-{name}"
+    saved = call(
+        case,
+        case.worker,
+        "scene.save_copy",
+        {
+            "document_id": adopted["document_id"],
+            "expected_revision": adopted["revision"],
+            "directory": str(package),
+            "operation_id": _op(case),
+        },
+    )
+    reopened = call(
+        case, case.worker, "scene.open", {"path": str(package), "operation_id": _op(case)}
+    )
+    return reopened, len(saved["trailing_empty_columns_dropped"])
 
 
-def _without_lost_items(case: NativeAcceptance, name: str, scene: Path) -> dict[str, Any]:
-    """What a read-only open of the scene with its sub-xsheets emptied reads as."""
+def _without_lost_items(
+    case: NativeAcceptance, name: str, scene: Path, dropped: int
+) -> dict[str, Any]:
+    """What a read-only open of the scene with its sub-xsheets emptied reads as, without the
+    `dropped` trailing columns."""
     variant = open_scene(
         case, case.worker, _without_sub_xsheets(scene), project_id(case, case.worker, name)
     )
-    reading = without_sub_xsheets(read_structure(case, case.worker, variant))
+    reading = without_sub_xsheets(read_structure(case, case.worker, variant, dropped=dropped))
     discard(case, case.worker, variant["document_id"])
     return reading
 
@@ -321,8 +341,9 @@ def check_structure(case: NativeAcceptance, root: Path) -> None:
     The reading holds the columns and their settings, every column's cells, the levels and their
     drawings, the effect graph and its wiring, the camera, the stage objects and the scene and
     output options. A no-op session (the import plan) leaves the reading as it was; a scene with
-    a loss in its plan reads as the scene without the lost items; an option that older scenes
-    never set reads as off in the scene and in its package.
+    a loss in its plan reads as the scene without the lost items; the trailing columns the save
+    reports as dropped (empty, or emptied by the import) are left out with their objects and
+    effects; an option that older scenes never set reads as off in the scene and in its package.
     """
     worker = case.worker
     for name in load_manifest(root / "manifest.json")["scenes"]:
@@ -340,12 +361,13 @@ def check_structure(case: NativeAcceptance, root: Path) -> None:
                 {"sub_xsheet", "level_not_admitted"},
                 f"{name}: no expectation for these losses",
             )
+            reopened, dropped = _reopened_package(case, name, opened)
             if "sub_xsheet" in kinds:
-                expected = _without_lost_items(case, name, scene)
+                expected = _without_lost_items(case, name, scene, dropped)
             else:
-                expected = read_structure(case, worker, opened, _emptied_levels(losses))
+                expected = read_structure(case, worker, opened, _emptied_levels(losses), dropped)
             expected = _without_dropped_levels(case, expected, losses)
-            after = read_structure(case, worker, _reopened_package(case, name, opened))
+            after = read_structure(case, worker, reopened)
             case.assertEqual(differences(expected, after), [], name)
             case.assertEqual(options_off(after), [], name)
             discard(case, worker, opened["document_id"])

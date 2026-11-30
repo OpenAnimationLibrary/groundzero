@@ -124,6 +124,17 @@ def tiff(width: int, height: int, samples: int, bits: int) -> bytes:
 
 _BASE_CACHE: dict[Path, Path] = {}
 
+# A coded path of a saved scene: the native writer spells a separator '\' on Windows, and the
+# scene file escapes it as "\\".
+_CODED_PATH = re.compile(r'"(\$[a-z]+(?:\\\\[^"\\]*)+)"')
+
+
+def portable_scene_text(text: str) -> str:
+    """The scene with each coded path ("$scenefolder\\assets\\level-0.pli" as Windows saves
+    it) spelled with '/', as Linux and macOS save it. The native reader takes either separator
+    on every platform, so the scene means the same; text rewrites can then name one spelling."""
+    return _CODED_PATH.sub(lambda match: '"' + match.group(1).replace("\\\\", "/") + '"', text)
+
 
 def kept_base_package(case: NativeAcceptance) -> Path:
     """Return a copy of the base package in the case's own `base` folder (a new one each call).
@@ -301,7 +312,8 @@ def _project(base: Path, root: Path, name: str, drawings: str, rules: str = "") 
     folders = {"drawings": drawings, "scenes": "scenes", "extras": "extras", "outputs": outputs}
     (folder / f"{name}_otprj.xml").write_text(project_xml(folders, rules))
     (folder / "scenes" / "scenes.xml").write_text(scenes_xml())
-    text = (base / "scene.tnz").read_text().replace("$scenefolder/assets/", "+drawings/")
+    text = portable_scene_text((base / "scene.tnz").read_text())
+    text = text.replace("$scenefolder/assets/", "+drawings/")
     path = folder / "scenes" / "shot.tnz"
     path.write_text(text)
     return path
@@ -327,7 +339,7 @@ def _unsafe(base: Path, folder: Path, program: Path) -> Path:
     """Scene C: a connected external program, a missing level and an unrecognized
     top-level tag."""
     shutil.copytree(base / "assets", folder / "assets")
-    text = (base / "scene.tnz").read_text()
+    text = portable_scene_text((base / "scene.tnz").read_text())
     text = with_effect(text, external_effect(program), "<externalProgramFx id='3000'/>")
     text = text.replace('"$scenefolder/assets/level-1.tlv"', '"$scenefolder/gone/level-1.tlv"')
     text = text.replace("</tnz>", "<gzFutureData> kept </gzFutureData>\n</tnz>")

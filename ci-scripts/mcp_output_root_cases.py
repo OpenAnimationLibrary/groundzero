@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_journal_cases import SCENE, restart
+from mcp_platform_areas import OUTPUT_ROOTS, refused_before_held
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -206,6 +207,7 @@ def output_root_parent_swapped_during_publish_is_not_followed(case: NativeAccept
     _granted(case, flags)
     document = case.create("Swapped")
     request = case.write_params(document, {"directory": "shots/pkg", "root": "deliveries"})
+    refused_before_held(case, OUTPUT_ROOTS, "scene.save_copy", request, root)
     answer: dict[str, Any] = {}
     saving = threading.Thread(
         target=lambda: answer.update(case.worker.call("scene.save_copy", request))

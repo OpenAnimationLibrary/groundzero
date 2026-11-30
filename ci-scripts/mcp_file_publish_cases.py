@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import os
 import platform
+import shutil
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
 
 OTHER_PARTY = b"other party\n"
 REFUSED = "publication_unsupported"
+AT_FDCWD = -2  # <sys/fcntl.h> on macOS, the only system the volume probes run on
 STAGING = (
     "package-*",
     "mixdown-*",
@@ -128,19 +131,80 @@ def publication_never_replaces_and_refuses_without_an_atomic_primitive(
             continue
         for name, faults, files, folders in SCENARIOS:
             with case.subTest(tool=tool.name, scenario=name):
+                unhooked = _windows_unhooked(faults)
+                if unhooked:
+                    case.skipTest(unhooked)
                 _one(case, tool, faults, files if tool.suffix else folders)
 
 
-def _supports_atomic_create(mount: Path) -> bool:
-    """Whether the file system takes an exclusive rename or a hard link, as the kernel says."""
-    libc = ctypes.CDLL(None, use_errno=True)
-    (mount / "probe-a").write_bytes(b"a")
-    (mount / "probe-b").write_bytes(b"b")
-    exclusive = libc.renameatx_np(-2, str(mount / "probe-a").encode(), -2, b"probe-c", 4)
+def _windows_unhooked(faults: list[str]) -> str:
+    """Why these --test-publish-fault faults cannot run on Windows, or an empty string.
+
+    Every fault plays a POSIX primitive: the exclusive rename (renameatx_np, renameat2),
+    the hard-link fallback and the destination raced in between them are hooked in the
+    POSIX publishApproved of automation_files.cpp. Windows publishes with one primitive,
+    MoveFileExW without MOVEFILE_REPLACE_EXISTING, which fails atomically when the name
+    exists and has no fallback, and its publishApproved holds none of these hooks: the
+    worker accepts the flag and publishes as if it were absent, so the scenario would not
+    test what it names.
+    """
+    if os.name != "nt" or not faults:
+        return ""
+    return f"{', '.join(faults)}: the fault hooks exist only in the POSIX publication"
+
+
+def _probe_folder(volume: Path) -> Path:
+    folder = volume / f".probe-{uuid.uuid4().hex[:8]}"
+    folder.mkdir()
+    (folder / "source").write_bytes(b"probe")
+    return folder
+
+
+def _unsupported(error: int, *also: int) -> bool:
+    """Whether a refusal means the file system lacks the primitive, as the worker reads it
+    (refusedForLackOfSupport in automation_files.cpp); anything else is a probe fault."""
+    return error in {errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL, errno.ENOSYS, *also}
+
+
+def exclusive_rename_supported(volume: Path) -> bool:
+    """Whether the volume takes renameatx_np with RENAME_EXCL, as its kernel answers there.
+
+    The worker publishes a folder (a package, a delivery, any output into an output root)
+    only by this rename, and a file first by it. Both names are absolute: a bare destination
+    resolves against AT_FDCWD, the current directory on another volume, and fails EXDEV
+    whatever this file system supports. The probe leaves nothing on the volume.
+
+    Args:
+        volume: A directory on the mounted volume to probe.
+    """
+    folder = _probe_folder(volume)
     try:
-        os.link(mount / "probe-b", mount / "probe-e")
-    except OSError:
-        return exclusive == 0
+        libc = ctypes.CDLL(None, use_errno=True)
+        renamed = libc.renameatx_np(
+            AT_FDCWD, os.fsencode(folder / "source"), AT_FDCWD, os.fsencode(folder / "c"), 4
+        )
+        failure = ctypes.get_errno()
+    finally:
+        shutil.rmtree(folder)
+    if renamed == 0:
+        return True
+    if _unsupported(failure):
+        return False
+    raise OSError(failure, f"the exclusive-rename probe failed on {volume}", str(volume))
+
+
+def _hard_link_supported(volume: Path) -> bool:
+    """Whether the volume hard-links a file to a new name: the worker's second primitive for
+    a file, refused like the rename or with EPERM (linkPublish in automation_files.cpp)."""
+    folder = _probe_folder(volume)
+    try:
+        os.link(folder / "source", folder / "linked")
+    except OSError as error:
+        if error.errno is None or not _unsupported(error.errno, errno.EPERM):
+            raise
+        return False
+    finally:
+        shutil.rmtree(folder)
     return True
 
 
@@ -164,13 +228,19 @@ def publication_on_other_file_systems_is_atomic_or_refused(case: NativeAcceptanc
             continue
         workspace = volume / "workspace"
         workspace.mkdir()
-        expected = "published" if _supports_atomic_create(volume) else "refused"
+        exclusive = exclusive_rename_supported(volume)
+        # The worker tries the hard link only where the rename is refused.
+        linked = not exclusive and _hard_link_supported(volume)
+        primitive = "exclusive rename" if exclusive else f"no exclusive rename, hard link {linked}"
+        tried.append(f"{file_system}: {primitive}")
         case.workspace = workspace
         for name in ("raster.export_png", "audio.mixdown", "scene.save_copy"):
+            tool = PATH_TOOLS[name]
+            # A file falls back to the hard link; a folder (the package) has only the rename.
+            atomic = exclusive or (linked and bool(tool.suffix))
             with case.subTest(file_system=file_system, tool=name):
-                outcome = _outcome(case, PATH_TOOLS[name], name != "scene.save_copy")
-                if name != "scene.save_copy":
-                    case.assertEqual(outcome, expected)
+                outcome = _outcome(case, tool, name != "scene.save_copy")
+                case.assertEqual(outcome, "published" if atomic else "refused")
                 tried.append(f"{file_system} {name}: {outcome}")
     print("file systems tried:\n  " + "\n  ".join(tried))
 

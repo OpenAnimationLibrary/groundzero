@@ -30,7 +30,15 @@ from mcp_case import acceptance_case
 from mcp_failure_cases import _fill_disk, _free_bytes, _native_pids, _second_worker, _wait_dead
 from mcp_file_publish_cases import staging_left
 from mcp_png import SIGNATURE, fixture_pixel
-from mcp_scene_access_cases import _cells, _level, base_package, discard, open_scene, preview
+from mcp_scene_access_cases import (
+    _cells,
+    _level,
+    base_package,
+    discard,
+    open_scene,
+    portable_scene_text,
+    preview,
+)
 from mcp_studio_palette_cases import call
 from mcp_worker import Worker
 
@@ -705,7 +713,7 @@ def saved_package_names_no_workspace_or_input_path(case: NativeAcceptance) -> No
             case.assertNotIn(runtime.name.encode(), data, f"{name} names {runtime.name}")
     tnz = files["scene.tnz"].decode("utf-8")
     case.assertEqual(_absolute(QUOTED.findall(tnz)), [], "scene.tnz holds an absolute path")
-    case.assertIn("$scenefolder/assets/", tnz)
+    case.assertIn("$scenefolder/assets/", portable_scene_text(tnz))
     manifest = json.loads(files["manifest.json"])
     case.assertEqual(_absolute(_strings(manifest)), [], "manifest.json holds an absolute path")
 

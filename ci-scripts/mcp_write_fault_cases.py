@@ -13,6 +13,7 @@ from mcp_failure_cases import _fault_worker, _second_worker
 from mcp_file_publish_cases import staging_left
 from mcp_file_tools import PATH_TOOLS
 from mcp_journal_cases import restart, status
+from mcp_platform_areas import OUTPUT_ROOTS, refused_before_held
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -389,6 +390,7 @@ def output_root_save_ended_mid_copy_leaves_no_output(case: NativeAcceptance) -> 
     answers nothing for the save and ends within its shutdown deadline; the next worker
     judges the save not published."""
     root, _document, save = _held_save(case, "ended")
+    refused_before_held(case, OUTPUT_ROOTS, "scene.save_copy", save, root)
     case.worker.send("scene.save_copy", save)
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and not _staging(root):

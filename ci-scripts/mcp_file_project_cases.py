@@ -87,8 +87,15 @@ def _folder_probes(scenes: Path) -> list[tuple[str, str, frozenset[str]]]:
     return probes + ([("case alias", "ACT1", LINKED)] if insensitive else [])
 
 
+def _answer(case: NativeAcceptance, worker: Worker, method: str, params: dict[str, Any]) -> Any:
+    """The result of a read that must succeed; a refusal fails with the answer it gave."""
+    response = worker.call(method, params)
+    case.assertNotIn("error", response, f"{method}: {response}")
+    return response["result"]
+
+
 def _listing_hides_links(case: NativeAcceptance, worker: Worker, identity: str) -> None:
-    listing = worker.call("project.scenes", {"project_id": identity})["result"]
+    listing = _answer(case, worker, "project.scenes", {"project_id": identity})
     paths = [row["relative_path"] for row in listing["items"]]
     case.assertFalse([path for path in paths if "stray" in path or "link" in path], paths)
     case.assertGreaterEqual(listing["scan"]["skipped_links"], 3)
@@ -120,11 +127,11 @@ def _foreign_scenes_folder(case: NativeAcceptance, worker: Worker) -> None:
     (folder / "Wide_otprj.xml").write_text(project_xml({"scenes": str(outside)}))
     (folder / "scenes.xml").write_text(scenes_xml())
     identity = project_id(case, worker, "Wide")
-    inspected = worker.call("project.inspect", {"project_id": identity})["result"]
+    inspected = _answer(case, worker, "project.inspect", {"project_id": identity})
     rows = {row["alias"]: row for row in inspected["folders"]}
     case.assertEqual(rows["scenes"]["authority"], "outside_roots")
     case.assertIsNone(rows["scenes"]["resolved_path"])
-    listing = worker.call("project.scenes", {"project_id": identity})["result"]
+    listing = _answer(case, worker, "project.scenes", {"project_id": identity})
     case.assertEqual(listing["items"], [])
     case.assertNotIn("private", str(listing))
 
