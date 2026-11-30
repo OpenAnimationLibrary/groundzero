@@ -631,11 +631,14 @@ def case_worker_killed_mid_render(context: Context) -> dict[str, Any]:
         rig.known.add("renders")
         session = rig.session()
         scene = rig.scene(session, frames=SEQUENCE_FRAMES)
+        # Looked up before the job starts: on Windows the search takes a second or more, in
+        # which a job could write its last frame and publish.
+        workers = native_workers(rig.app, rig.workspace)
         job = submit(rig, session, scene, SEQUENCE_FRAMES, 512)
         frames = rig.workspace / "renders" / job / "frames"
         started = wait_for(lambda: frames.is_dir() and any(frames.glob("*.png")), 60, 0.005)
         require(started, "the job wrote no frame")
-        rig.kill_worker()
+        rig.kill_worker(workers)
         lost = job_record(session, job)
         require(lost["status"] == "unknown", f"the adapter reports the lost job as {lost}")
         require(lost["worker_loss"]["cause"] == "worker_exit", f"the loss cause: {lost}")

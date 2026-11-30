@@ -15,6 +15,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_install_cases as installed
@@ -362,6 +363,22 @@ class ProcessTableTests(unittest.TestCase):
         self.assertFalse(session.wait_for(lambda: False, 0.02))
         with self.assertRaises(installed.CaseFailure):
             session.wait_until(lambda: False, 0.02, "nothing")
+
+
+class WindowsTests(unittest.TestCase):
+    """What the cases do differently on Windows, checked without one."""
+
+    def test_a_process_is_ended_at_once_and_one_that_is_gone_is_no_error(self) -> None:
+        with (
+            mock.patch.object(session.sys, "platform", "win32"),
+            mock.patch.object(
+                session.os, "kill", side_effect=PermissionError(13, "denied")
+            ) as kill,
+            mock.patch.object(session.subprocess, "run") as run,
+        ):
+            session.kill_process(77)
+        kill.assert_called_once_with(77, session.signal.SIGTERM)
+        run.assert_not_called()
 
 
 class MatrixTests(unittest.TestCase):

@@ -381,7 +381,13 @@ def native_workers(app: Path, workspace: Path) -> list[int]:
 def kill_process(pid: int) -> None:
     """Kill a process outright: SIGKILL, or TerminateProcess on Windows."""
     if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, check=False)
+        # os.kill with SIGTERM is TerminateProcess. Starting taskkill takes tens of
+        # milliseconds, longer than the windows the cases strike; a process that has ended
+        # refuses it with an error of its own, and the callers wait for the process to be gone.
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
         return
     try:
         os.kill(pid, signal.SIGKILL)
