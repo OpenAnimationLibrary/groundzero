@@ -28,9 +28,9 @@ process or the machine can do to a running application:
     after it staged a whole package and before it records its intent to publish;
   - a suspension of the worker (SIGSTOP and SIGCONT, NtSuspendProcess and NtResumeProcess), as
     a debugger or the system does. Between its intent record and the rename no append waits for
-    a lock, and that work takes less time than reading the journal does, so the worker is run
-    in steps of microseconds and its files are read while it is suspended: the kill lands in
-    the state that was read;
+    a lock, and that work, like the registration and the outcome after the rename, takes less
+    time than reading the journal does, so the worker is run in steps of microseconds and its
+    files are read while it is suspended: the kill lands in the state that was read;
   - a disk of a few megabytes (a mounted disk image on macOS, a virtual disk on Windows) that is
     filled, and folders made read-only with the system's own permissions;
   - the client's side of the link: hanging up, cancelling a request, a job.cancel;
@@ -150,11 +150,6 @@ def admitted_or_done(rig: Rig, attempt: Attempt) -> bool:
     return "admit" in operation_types(rig.workspace, attempt.operation) or attempt.target.exists()
 
 
-def intent_or_done(rig: Rig, attempt: Attempt) -> bool:
-    """Whether the journal holds the save's intent to publish, or the save has published."""
-    return "intent" in operation_types(rig.workspace, attempt.operation) or attempt.target.exists()
-
-
 def strike_at(rig: Rig, attempt: Attempt, arrived: Callable[[], bool]) -> None:
     """Send the save, run the worker in steps and kill it, suspended, where `arrived` first holds.
 
@@ -230,15 +225,14 @@ def strike_after_intent(rig: Rig, attempt: Attempt) -> None:
 
 
 def strike_after_rename(rig: Rig, attempt: Attempt) -> None:
-    """Hold the journal after the intent; kill the worker once the package is in place.
+    """Kill the worker at the step that put the package in place, before it registers it."""
+    strike_at(rig, attempt, attempt.target.exists)
 
-    The worker renames the staged folder to its target, then waits to record the outcome.
-    """
-    attempt.send()
-    wait_for(lambda: intent_or_done(rig, attempt), STRIKE_SECONDS)
-    with JournalHold(rig.workspace):
-        wait_for(attempt.target.exists, STRIKE_SECONDS)
-        rig.kill_worker(attempt.workers)
+
+def strike_after_registration(rig: Rig, attempt: Attempt) -> None:
+    """Kill the worker at the step that registered the package, before it records the outcome."""
+    tail = JournalTail(rig.workspace, attempt.operation)
+    strike_at(rig, attempt, lambda: "package" in tail.read())
 
 
 def strike_after_outcome(rig: Rig, attempt: Attempt) -> None:
@@ -273,9 +267,15 @@ def case_kill_after_intent(context: Context) -> dict[str, Any]:
 
 
 def case_kill_after_rename(context: Context) -> dict[str, Any]:
-    """The worker is killed with the package renamed into place and no outcome recorded."""
+    """The worker is killed with the package renamed into place and not yet registered."""
     with person(context, "kill-after-rename") as rig:
         return reach_window(rig, "renamed", strike_after_rename)
+
+
+def case_kill_after_registration(context: Context) -> dict[str, Any]:
+    """The worker is killed with the package in place and registered, and no outcome recorded."""
+    with person(context, "kill-after-registration") as rig:
+        return reach_window(rig, "registered", strike_after_registration)
 
 
 def case_kill_after_outcome(context: Context) -> dict[str, Any]:
@@ -773,8 +773,9 @@ class Fault:
 
 RECOVERY = (
     "journal available and its history byte for byte, operation state and reconciled verdict, "
-    "exact retry not re-run, package whole or absent, no staging or stray name, next call works, "
-    "user files and earlier package untouched, no process left"
+    "exact retry not re-run, package whole, registered once and open, or absent and not "
+    "registered, no staging or stray name, next call works, user files and earlier package "
+    "untouched, no process left"
 )
 FAULTS: tuple[Fault, ...] = (
     Fault(
@@ -819,11 +820,19 @@ FAULTS: tuple[Fault, ...] = (
     ),
     Fault(
         "kill_after_rename",
-        "publication rename, journal commit",
-        "worker killed after the package was renamed into place, before its outcome",
-        "journal lock held after the intent, SIGKILL once the target folder exists",
-        f"interrupted, published and registered by recovery; {RECOVERY}",
+        "publication rename, not yet registered",
+        "worker killed after the package was renamed into place, before it registered it",
+        "worker run in steps of microseconds, SIGKILL while it is suspended at the rename",
+        f"interrupted, published, registered once by the recovery, opens; {RECOVERY}",
         case_kill_after_rename,
+    ),
+    Fault(
+        "kill_after_registration",
+        "publication registered, journal commit",
+        "worker killed after it registered the package, before its outcome",
+        "worker run in steps of microseconds, SIGKILL while it is suspended at the package record",
+        f"interrupted, published, registered once by the worker and not again, opens; {RECOVERY}",
+        case_kill_after_registration,
     ),
     Fault(
         "kill_after_outcome",

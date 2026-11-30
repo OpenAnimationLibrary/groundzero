@@ -425,6 +425,7 @@
       "kill_after_staging",
       "kill_after_intent",
       "kill_after_rename",
+      "kill_after_registration",
       "kill_after_outcome",
       "torn_journal_tail",
       "worker_killed_mid_render"

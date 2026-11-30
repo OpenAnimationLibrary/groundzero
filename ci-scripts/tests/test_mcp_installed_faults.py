@@ -348,7 +348,9 @@ class ClassifyTests(unittest.TestCase):
             self.assertEqual(rig.classify(root, "op", target), "intent_recorded")
             target.mkdir()
             self.assertEqual(rig.classify(root, "op", target), "renamed")
-            self.workspace(root, "admit", "intent", "outcome")
+            self.workspace(root, "admit", "intent", "package")
+            self.assertEqual(rig.classify(root, "op", target), "registered")
+            self.workspace(root, "admit", "intent", "package", "outcome")
             self.assertEqual(rig.classify(root, "op", target), "committed")
 
     def test_every_window_has_an_expectation_and_the_table_is_consistent(self) -> None:
@@ -358,12 +360,14 @@ class ClassifyTests(unittest.TestCase):
             "staging_complete",
             "intent_recorded",
             "renamed",
+            "registered",
             "committed",
         }
         self.assertEqual(set(rig.EXPECTED), windows)
+        self.assertLess(rig.PUBLISHED, windows)
         for window, (op_state, kind, retry) in rig.EXPECTED.items():
             if op_state == "interrupted":
-                self.assertIn(kind, {"not_published", "published"}, window)
+                self.assertEqual(kind == "published", window in rig.PUBLISHED, window)
                 self.assertEqual(retry, "operation_interrupted", window)
             else:
                 self.assertIsNone(kind, window)
@@ -415,6 +419,122 @@ class ClassifyTests(unittest.TestCase):
         before = {"seg-1": b"a" * 10, "seg-2": b"b" * 10, "seg-3": b"c" * 10}
         self.assertEqual(rig.torn_allowance(before, 4), {"seg-1": 10, "seg-2": 10, "seg-3": 6})
         self.assertEqual(rig.torn_allowance({}, 4), {})
+
+
+WRITER = "worker-1"
+PACKAGE_ID = "package:" + "ab" * 32
+
+
+class Recovered:
+    """A session of the worker that recovered: it answers for one published package."""
+
+    def __init__(self, **changes: Any) -> None:
+        self.calls: list[str] = []
+        self.info = {
+            "package_id": PACKAGE_ID,
+            "admission": "workspace_registry",
+            "relocated": False,
+            "published_by": {"worker_instance_id": WRITER, "current": False},
+            **changes,
+        }
+
+    def call(self, tool: str, arguments: dict[str, Any]) -> session.Reply:
+        self.calls.append(tool)
+        if tool == "scene.open":
+            return session.Reply({"package_id": self.info["package_id"], "document_id": "d"}, None)
+        return session.Reply(self.info, None)
+
+
+class RegistrationTests(unittest.TestCase):
+    """Who must have registered a package, for each window a killed save can be left in."""
+
+    def person(self, root: Path, *types: str, published: bool = True) -> tuple[Any, rig.Attempt]:
+        (root / "work").mkdir()
+        person = rig.Rig(rig.Context(root, root / "work", root / "app"), "p")
+        person.workspace.mkdir(parents=True)
+        lines = []
+        for kind in types:
+            fields: dict[str, Any] = {"type": kind, "operation_id": "op", "w": WRITER}
+            if kind == "package":
+                fields.update(package_id=PACKAGE_ID, published_by=WRITER, location={"path": "c"})
+            lines.append(record_line(**fields))
+        journal(person.workspace, *lines)
+        target = person.workspace / "copy"
+        if published:
+            package(target, {"scene.tnz": b"scene"})
+        nobody: Any = None
+        return person, rig.Attempt(nobody, {}, target, "op")
+
+    def check(self, window: str, recovered: int, *types: str, **changes: Any) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as name:
+            published = window in rig.PUBLISHED
+            person, attempt = self.person(Path(name), *types, published=published)
+            answers: Any = Recovered(**changes)
+            recovery = {"registered_packages": recovered}
+            found = person.require_publication(answers, attempt, window, recovery)
+            self.assertEqual("scene.open" in answers.calls, published)
+            return found
+
+    def test_a_package_renamed_and_not_registered_is_registered_by_the_recovery(self) -> None:
+        found = self.check("renamed", 1, "admit", "intent", "package")
+        self.assertEqual(found, {"registered_by": "recovery"})
+        with self.assertRaisesRegex(installed.CaseFailure, "recovery registered 0 packages"):
+            self.check("renamed", 0, "admit", "intent", "package")
+        with self.assertRaisesRegex(installed.CaseFailure, "registers the package 0 times"):
+            self.check("renamed", 1, "admit", "intent")
+
+    def test_a_package_the_worker_registered_is_not_registered_again(self) -> None:
+        for window in ("registered", "committed"):
+            found = self.check(window, 0, "admit", "intent", "package")
+            self.assertEqual(found, {"registered_by": "worker"})
+            with self.assertRaisesRegex(installed.CaseFailure, "recovery registered 1 packages"):
+                self.check(window, 1, "admit", "intent", "package")
+            with self.assertRaisesRegex(installed.CaseFailure, "registers the package 2 times"):
+                self.check(window, 0, "admit", "intent", "package", "package")
+
+    def test_a_save_that_did_not_publish_registers_nothing(self) -> None:
+        self.assertEqual(self.check("intent_recorded", 0, "admit", "intent"), {})
+        with self.assertRaisesRegex(installed.CaseFailure, "recovery registered 1 packages"):
+            self.check("intent_recorded", 1, "admit", "intent")
+        with self.assertRaisesRegex(installed.CaseFailure, "registers the package 1 times"):
+            self.check("staging_complete", 0, "admit", "package")
+
+    def test_the_registry_must_admit_the_package_as_this_save_registered_it(self) -> None:
+        wrong: dict[str, Any] = {
+            "package_id": "package:" + "cd" * 32,
+            "admission": "this_worker",
+            "relocated": True,
+            "published_by": {"worker_instance_id": "worker-2", "current": False},
+        }
+        for key, value in wrong.items():
+            with self.assertRaises(installed.CaseFailure, msg=key):
+                self.check("registered", 0, "admit", "intent", "package", **{key: value})
+
+    def test_a_package_that_does_not_open_as_itself_fails_the_case(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            person, attempt = self.person(Path(name), "admit", "intent", "package")
+
+            class Other(Recovered):
+                def call(self, tool: str, arguments: dict[str, Any]) -> session.Reply:
+                    if tool == "scene.open":
+                        return session.Reply({}, {"code": "unregistered_package"})
+                    return super().call(tool, arguments)
+
+            answers: Any = Other()
+            with self.assertRaisesRegex(installed.CaseFailure, "scene.open failed"):
+                person.require_publication(
+                    answers, attempt, "registered", {"registered_packages": 0}
+                )
+
+    def test_every_image_of_a_person_differs_so_no_two_packages_share_a_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            person, _attempt = self.person(Path(name), "admit")
+            answers: Any = Recovered(document_id="d", revision="1", level_id="l", column_id="c")
+            person.scene(answers, levels=2, side=4)
+            person.scene(answers, levels=1, side=4)
+            images = sorted(person.inputs.iterdir())
+            self.assertEqual(len(images), 3)
+            self.assertEqual(len({path.read_bytes() for path in images}), 3)
 
 
 class JournalHoldTests(unittest.TestCase):
@@ -654,6 +774,7 @@ class MatrixTests(unittest.TestCase):
             "kill_after_staging",
             "kill_after_intent",
             "kill_after_rename",
+            "kill_after_registration",
             "kill_after_outcome",
             "torn_journal_tail",
             "disk_full",
