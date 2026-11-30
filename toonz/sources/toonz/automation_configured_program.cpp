@@ -13,6 +13,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <iostream>
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -454,6 +455,18 @@ void ProgramProcess::finished() {
     m_cause = SandboxFailedCause;
   else if (m_exitCode != 0)
     m_cause = "exit_status";
+#ifdef _WIN32
+  // A crash or a failed start on Windows leaves no signal. The status the
+  // process ended with (0xC0000135 a missing DLL, 0xC0000142 a DLL that did
+  // not initialize) or the system's reason for not starting it is the only
+  // account of why, and a probe's verdict keeps neither.
+  if (m_cause == "crashed")
+    std::cerr << "automation-program-status: "
+              << QFileInfo(m_run.program).fileName().toStdString()
+              << " ended with status 0x"
+              << QString::number(quint32(m_exitCode), 16).toStdString() << ": "
+              << m_process->errorString().toStdString() << "\n";
+#endif
 }
 
 bool ProgramProcess::breach(const QString& cause) {

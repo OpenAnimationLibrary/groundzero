@@ -86,8 +86,9 @@ struct HelperEnding final {
   // exited, exit_status, crashed, failed_to_start, start_timeout, no_reply,
   // killed_by_worker or sandbox_failed.
   QString how;
-  // The exit code of a process that exited; -1 when it did not.
-  int exitCode = -1;
+  // The exit code of a process that exited; -1 when it did not. On Windows a
+  // crashed process has one too: the status that ended it, unsigned.
+  qint64 exitCode = -1;
   // The fatal signal the helper noted on standard error before it died; 0
   // when none was noted (a kill from outside leaves no note).
   int signal = 0;
