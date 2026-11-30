@@ -125,6 +125,28 @@ class NodeTests(unittest.TestCase):
                 package.extract_node(archive, root / "out")
 
 
+class SealTests(unittest.TestCase):
+    def test_the_macos_bundle_is_signed_as_a_whole_then_verified_as_a_download_is(self) -> None:
+        application = Path("/tmp/GroundZero.app")
+        with patch.object(package, "run") as run:
+            package.seal_macos_bundle(application)
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(len(commands), 2)
+        self.assertEqual(commands[0][:2], ["/usr/bin/codesign", "--force"])
+        self.assertIn("--deep", commands[0])
+        self.assertEqual(commands[0][commands[0].index("--sign") + 1], "-")
+        self.assertEqual(commands[0][-1], str(application))
+        self.assertEqual(
+            commands[1], ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(application)]
+        )
+
+    def test_the_bundle_is_sealed_after_everything_is_in_it_and_before_it_is_zipped(self) -> None:
+        source = Path(package.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def package(") :]
+        self.assertLess(body.index("write_release("), body.index("seal_macos_bundle("))
+        self.assertLess(body.index("seal_macos_bundle("), body.index("make_archive("))
+
+
 class LayoutTests(unittest.TestCase):
     def test_layouts_put_node_and_the_adapter_where_the_adapter_looks(self) -> None:
         """The adapter finds its application from mcp/dist/cli.js; node sits under mcp/node."""
