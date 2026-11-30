@@ -380,6 +380,18 @@ class WindowsTests(unittest.TestCase):
         kill.assert_called_once_with(77, session.signal.SIGTERM)
         run.assert_not_called()
 
+    def test_the_process_table_is_read_as_utf_8_whatever_the_code_page(self) -> None:
+        listing = '{"ProcessId":4,"ParentProcessId":1,"CommandLine":"\u52d5\u753b.exe x"}'
+        shown = mock.Mock(stdout=listing)
+        with (
+            mock.patch.object(session.sys, "platform", "win32"),
+            mock.patch.object(session.subprocess, "run", return_value=shown) as run,
+        ):
+            rows = session.process_table()
+        self.assertEqual(rows[0].command, "\u52d5\u753b.exe x")
+        self.assertIn("[Console]::OutputEncoding", run.call_args.args[0][-1])
+        self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
+
 
 class MatrixTests(unittest.TestCase):
     def test_every_window_names_its_fault_injection_and_check_once(self) -> None:

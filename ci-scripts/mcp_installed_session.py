@@ -330,14 +330,18 @@ def parse_windows_table(text: str) -> list[ProcessRow]:
 def process_table() -> list[ProcessRow]:
     """Return every process of the machine with its command line."""
     if sys.platform == "win32":
+        # PowerShell writes the console's code page unless told otherwise, and a command line
+        # of the machine may hold a character that page or Python's own does not.
         script = (
+            "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
             "Get-CimInstance Win32_Process | "
             "Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress"
         )
         shown = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
             timeout=120,
         )

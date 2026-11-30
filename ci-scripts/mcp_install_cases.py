@@ -570,11 +570,13 @@ def run_doctor(
         extra_environment: Variables the person's shell has set besides the home folder's.
     """
     command = [str(node_program(app)), str(adapter(app) / "dist" / "cli.js"), "doctor", *arguments]
+    # Node.js writes UTF-8 whatever the machine's code page is, and doctor prints the folders.
     return subprocess.run(
         command,
         env={**environment(home), **(extra_environment or {})},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=300,
         check=False,
     )
