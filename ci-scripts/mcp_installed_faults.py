@@ -3,7 +3,7 @@ windows (ARC-16).
 
 Usage:
   mcp_installed_faults.py --archive GroundZero-<version>-<platform>.zip --output DIR
-      [--case NAME ...] [--keep]
+      [--case NAME ...] [--keep] [--windows-mesa DIR]
   mcp_installed_faults.py --list
 
 The archive is the one mcp_release_package.py made. It is unpacked once, and every case runs
@@ -24,9 +24,13 @@ process or the machine can do to a running application:
     folder it publishes into, a job's frame files;
   - a hold of the journal's lock file, as a second worker on the workspace would take it. Every
     journal append needs that lock, and the kernel frees it when its holder dies, so the worker
-    waits at its next append and can be killed exactly there: before it admits an operation,
-    after it staged a whole package and before it records its intent to publish, or after it
-    renamed the package and before it records the outcome;
+    waits at its next append and can be killed exactly there: before it admits an operation, or
+    after it staged a whole package and before it records its intent to publish;
+  - a suspension of the worker (SIGSTOP and SIGCONT, NtSuspendProcess and NtResumeProcess), as
+    a debugger or the system does. Between its intent record and the rename no append waits for
+    a lock, and that work, like the registration and the outcome after the rename, takes less
+    time than reading the journal does, so the worker is run in steps of microseconds and its
+    files are read while it is suspended: the kill lands in the state that was read;
   - a disk of a few megabytes (a mounted disk image on macOS, a virtual disk on Windows) that is
     filled, and folders made read-only with the system's own permissions;
   - the client's side of the link: hanging up, cancelling a request, a job.cancel;
@@ -37,15 +41,14 @@ A window that timing can miss is struck up to five times; every strike gets the 
 checks, and the case passes when one hit the window it is named for.
 
 Each case is one row of FAULTS: the window, the fault, how it is injected and what is checked.
-`--list` prints them. Cases write their evidence into report.json.
+`--list` prints them. Cases write their evidence into report.json, which is rewritten after
+every case, so a run that is stopped or fails outside a case still leaves the rows it has.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,33 +61,42 @@ from pathlib import Path
 from typing import Any
 
 from mcp_install_cases import (
+    RENDERER,
     annotate,
     difference,
     editor_program,
     environment,
     make_read_only,
     make_writable,
+    remove_work,
+    renderer_folder,
     require,
     snapshot,
     unpack,
+    write_report,
 )
 from mcp_installed_disk import Unsupported, Volume, fill, small_volume, wait_for_space
 from mcp_installed_rig import Attempt, Context, Rig, Scene, reach_window
 from mcp_installed_session import (
     Reply,
     Session,
+    Stepper,
     descendants,
+    lineage,
     native_workers,
     process_table,
     wait_for,
+    worker_rows,
     workers_gone,
 )
 from mcp_installed_state import (
     JournalHold,
+    JournalTail,
     journal_directory,
     operation_types,
     package_problems,
     segment_bytes,
+    staged_manifest_is_stored,
     staging_folders,
     staging_has_files,
 )
@@ -92,10 +104,17 @@ from mcp_release_package import sha256_file
 
 HOLD_SECONDS = 1.0
 STRIKE_SECONDS = 90.0
+# The steps of a stepped strike, in seconds (see strike_at). The digest of the staged files that
+# follows the approach takes milliseconds, so an approach step stays well below that.
+APPROACH_STEP = 0.0002
+LONGEST_APPROACH_STEP = 0.0008
+LONGEST_STEP = 0.01
+PATIENCE_SECONDS = 3.0
 TERMINAL = {"completed", "failed", "canceled", "deadline_exceeded"}
 ROOT_STAGING = ".groundzero-staging-"
 CANCEL_DELAYS = (0.0, 0.003, 0.01, 0.03, 0.1)
 WRITE_REFUSALS = {"package_write_failed", "partially_applied"}
+OUTPUT_ROOTS = "output_roots"
 HOOK_OPTIONS = (
     ("--test-write-fault", "journal:before-admit:crash"),
     ("--test-render-fault", "hold-publication"),
@@ -138,9 +157,49 @@ def admitted_or_done(rig: Rig, attempt: Attempt) -> bool:
     return "admit" in operation_types(rig.workspace, attempt.operation) or attempt.target.exists()
 
 
-def intent_or_done(rig: Rig, attempt: Attempt) -> bool:
-    """Whether the journal holds the save's intent to publish, or the save has published."""
-    return "intent" in operation_types(rig.workspace, attempt.operation) or attempt.target.exists()
+def advance(
+    stepper: Stepper, arrived: Callable[[], bool], step: float, longest: float
+) -> tuple[bool, float]:
+    """Step the worker until `arrived` holds; return whether it did, and the last step.
+
+    A step too short for this machine to get the worker running in would never arrive, so a
+    step that has not arrived in PATIENCE_SECONDS is doubled, up to `longest`.
+    """
+    deadline = time.monotonic() + STRIKE_SECONDS
+    while not stepper.run_until(arrived, PATIENCE_SECONDS, step):
+        if time.monotonic() > deadline:
+            return False, step
+        step = min(step * 2, longest)
+    return True, step
+
+
+def strike_at(rig: Rig, attempt: Attempt, arrived: Callable[[], bool]) -> None:
+    """Send the save, run the worker in steps and kill it, suspended, where `arrived` first holds.
+
+    The worker runs in steps of a fifth of a millisecond until it has staged the package, read
+    it back and stored its manifest in the journal, which leaves the digest of the staged files
+    before the intent record; from there it runs in steps of `attempt.step`. `arrived` is
+    called only while the worker is suspended.
+    """
+    attempt.send()
+    step = attempt.step
+    with Stepper(attempt.workers) as stepper:
+        near, _ = advance(
+            stepper,
+            lambda: staged_manifest_is_stored(rig.workspace) or arrived(),
+            APPROACH_STEP,
+            LONGEST_APPROACH_STEP,
+        )
+        approach = stepper.steps
+        if near:
+            _, step = advance(stepper, arrived, step, LONGEST_STEP)
+        rig.kill_worker(attempt.workers)
+    attempt.stepping = {
+        "approach_steps": approach,
+        "fine_steps": stepper.steps - approach,
+        "first_step_us": round(attempt.step * 1e6, 2),
+        "last_step_us": round(step * 1e6, 2),
+    }
 
 
 def strike_before_admit(rig: Rig, attempt: Attempt) -> None:
@@ -180,22 +239,20 @@ def staging_is_whole_or_done(rig: Rig, attempt: Attempt) -> bool:
 
 
 def strike_after_intent(rig: Rig, attempt: Attempt) -> None:
-    """Kill the worker as soon as the journal holds the intent, while it flushes the package."""
-    attempt.send()
-    wait_for(lambda: intent_or_done(rig, attempt), STRIKE_SECONDS)
-    rig.kill_worker(attempt.workers)
+    """Kill the worker at the step that put the intent in the journal, before the rename."""
+    tail = JournalTail(rig.workspace, attempt.operation)
+    strike_at(rig, attempt, lambda: "intent" in tail.read() or attempt.target.exists())
 
 
 def strike_after_rename(rig: Rig, attempt: Attempt) -> None:
-    """Hold the journal after the intent; kill the worker once the package is in place.
+    """Kill the worker at the step that put the package in place, before it registers it."""
+    strike_at(rig, attempt, attempt.target.exists)
 
-    The worker renames the staged folder to its target, then waits to record the outcome.
-    """
-    attempt.send()
-    wait_for(lambda: intent_or_done(rig, attempt), STRIKE_SECONDS)
-    with JournalHold(rig.workspace):
-        wait_for(attempt.target.exists, STRIKE_SECONDS)
-        rig.kill_worker(attempt.workers)
+
+def strike_after_registration(rig: Rig, attempt: Attempt) -> None:
+    """Kill the worker at the step that registered the package, before it records the outcome."""
+    tail = JournalTail(rig.workspace, attempt.operation)
+    strike_at(rig, attempt, lambda: "package" in tail.read())
 
 
 def strike_after_outcome(rig: Rig, attempt: Attempt) -> None:
@@ -230,9 +287,15 @@ def case_kill_after_intent(context: Context) -> dict[str, Any]:
 
 
 def case_kill_after_rename(context: Context) -> dict[str, Any]:
-    """The worker is killed with the package renamed into place and no outcome recorded."""
+    """The worker is killed with the package renamed into place and not yet registered."""
     with person(context, "kill-after-rename") as rig:
         return reach_window(rig, "renamed", strike_after_rename)
+
+
+def case_kill_after_registration(context: Context) -> dict[str, Any]:
+    """The worker is killed with the package in place and registered, and no outcome recorded."""
+    with person(context, "kill-after-registration") as rig:
+        return reach_window(rig, "registered", strike_after_registration)
 
 
 def case_kill_after_outcome(context: Context) -> dict[str, Any]:
@@ -384,6 +447,8 @@ def case_output_root_publication(context: Context) -> dict[str, Any]:
         rig.extra = ["--output-root", f"deliveries={root.resolve()}"]
         attempt = rig.begin("root", levels=4)
         attempt.arguments.update(directory="pkg", root="deliveries")
+        if OUTPUT_ROOTS in unavailable_areas(attempt.session):
+            return output_root_unavailable(rig, attempt, root)
         attempt.send()
         wait_for(lambda: bool(staging_in_root(root)) or (root / "pkg").exists(), STRIKE_SECONDS)
         rig.kill_worker(attempt.workers)
@@ -394,6 +459,33 @@ def case_output_root_publication(context: Context) -> dict[str, Any]:
         session, _recovery = rig.successor(segment_bytes(rig.workspace))
         evidence = root_publication_recovered(session, attempt, root)
         return {"staging_left_by_kill": left_by_kill, **evidence, **rig.finish(session)}
+
+
+def unavailable_areas(session: Session) -> list[str]:
+    """Return the areas the worker's build declares it does not have (automation.capabilities)."""
+    told = session.call("automation.capabilities", {"limit": 1}).require_data("capabilities")
+    return [str(area) for area in told.get("unavailable_areas", [])]
+
+
+def output_root_unavailable(rig: Rig, attempt: Attempt, root: Path) -> dict[str, Any]:
+    """Hold a build that declares it has no output roots to that declaration.
+
+    The Windows build lists output_roots under unavailable_areas, so there is no publication
+    into the person's folder to interrupt. The save must be refused by the worker with the
+    area named, nothing may reach the folder, and the session must go on working.
+
+    Args:
+        rig: The person.
+        attempt: The prepared save into the output root.
+        root: The person's delivery folder.
+    """
+    reply = attempt.session.call("scene.save_copy", attempt.arguments)
+    error = native_error(reply, "the save into an output root this build does not have")
+    area = error.get("details", {}).get("unavailable_area")
+    require(area == OUTPUT_ROOTS, f"the refusal does not name the missing area: {error}")
+    require(not os.listdir(root), f"the refused save wrote into the root: {os.listdir(root)}")
+    proof = rig.finish(attempt.session)
+    return {"refused": error["code"], "unavailable_area": area, **proof}
 
 
 def root_publication_recovered(session: Session, attempt: Attempt, root: Path) -> dict[str, Any]:
@@ -629,11 +721,16 @@ def case_worker_killed_mid_render(context: Context) -> dict[str, Any]:
         rig.known.add("renders")
         session = rig.session()
         scene = rig.scene(session, frames=SEQUENCE_FRAMES)
+        # Looked up before the job starts: on Windows the search takes a second or more, in
+        # which a job could write its last frame and publish.
+        workers = native_workers(rig.app, rig.workspace)
+        launchers = worker_launchers(rig, session)
         job = submit(rig, session, scene, SEQUENCE_FRAMES, 512)
         frames = rig.workspace / "renders" / job / "frames"
         started = wait_for(lambda: frames.is_dir() and any(frames.glob("*.png")), 60, 0.005)
         require(started, "the job wrote no frame")
-        rig.kill_worker()
+        rig.kill_worker(workers)
+        require(launchers_ended(launchers), "the killed worker's supervisor is still there")
         lost = job_record(session, job)
         require(lost["status"] == "unknown", f"the adapter reports the lost job as {lost}")
         require(lost["worker_loss"]["cause"] == "worker_exit", f"the loss cause: {lost}")
@@ -650,6 +747,28 @@ def case_worker_killed_mid_render(context: Context) -> dict[str, Any]:
         scene = rig.scene(session, frames=2)
         prove_render(rig, session, scene)
         return {"job_status": answer["status"], **rig.finish(session)}
+
+
+def worker_launchers(rig: Rig, session: Session) -> set[int]:
+    """Return the processes between the adapter and its worker: the supervisor on macOS."""
+    rows = process_table()
+    found: set[int] = set()
+    for row in worker_rows(rows, rig.app, rig.workspace):
+        found |= lineage(rows, session.process.pid, row.pid) - {row.pid}
+    return found
+
+
+def launchers_ended(launchers: set[int], seconds: float = 30.0) -> bool:
+    """Whether the adapter has seen the end of what it started its worker through, within a time.
+
+    The adapter names the cause of a loss when the process it started has ended and its pipes
+    are closed. The supervisor outlives a killed worker by some milliseconds; a call that
+    reaches the adapter just as the supervisor ends is written into a pipe nobody reads and
+    can name the loss a protocol failure. So the case asks for the lost job only once the
+    adapter has reaped that process: a process that has ended and is not yet reaped is still
+    listed.
+    """
+    return wait_for(lambda: not launchers & {row.pid for row in process_table()}, seconds, 0.05)
 
 
 def case_no_test_hooks(context: Context) -> dict[str, Any]:
@@ -701,6 +820,8 @@ RECOVERY = (
     "exact retry not re-run, package whole or absent, no staging or stray name, next call works, "
     "user files and earlier package untouched, no process left"
 )
+# What a struck save is checked for besides, whichever window the strike hit (Rig.recover).
+REGISTRATION = "package registered once and open if published, never registered if not"
 FAULTS: tuple[Fault, ...] = (
     Fault(
         "no_test_hooks",
@@ -715,7 +836,7 @@ FAULTS: tuple[Fault, ...] = (
         "journal append: admission",
         "worker killed waiting for the journal lock to admit a save",
         "journal lock held from outside, SIGKILL after 1 s with no admit record",
-        f"retry executes (document gone); {RECOVERY}",
+        f"retry executes (document gone); {REGISTRATION}; {RECOVERY}",
         case_kill_before_admit,
     ),
     Fault(
@@ -723,7 +844,7 @@ FAULTS: tuple[Fault, ...] = (
         "package staging: partial",
         "worker killed with a first file in the staging folder",
         "SIGKILL when a file appears in runtime_*/package-*",
-        f"interrupted, not_published; {RECOVERY}",
+        f"interrupted, not_published; {REGISTRATION}; {RECOVERY}",
         case_kill_while_staging,
     ),
     Fault(
@@ -731,31 +852,39 @@ FAULTS: tuple[Fault, ...] = (
         "package staging: whole, no intent",
         "worker killed with a verified package staged, waiting to record its intent",
         "journal lock held after the admit record, SIGKILL once staging has its manifest",
-        f"interrupted, not_published; {RECOVERY}",
+        f"interrupted, not_published; {REGISTRATION}; {RECOVERY}",
         case_kill_after_staging,
     ),
     Fault(
         "kill_after_intent",
         "publication: intent recorded, not renamed",
         "worker killed after the intent record, while it flushes the package",
-        "SIGKILL when the intent record appears in the journal",
-        f"interrupted, not_published, target absent; {RECOVERY}",
+        "worker run in steps of microseconds, SIGKILL while it is suspended at the intent record",
+        f"interrupted, not_published, target absent; {REGISTRATION}; {RECOVERY}",
         case_kill_after_intent,
     ),
     Fault(
         "kill_after_rename",
-        "publication rename, journal commit",
-        "worker killed after the package was renamed into place, before its outcome",
-        "journal lock held after the intent, SIGKILL once the target folder exists",
-        f"interrupted, published and registered by recovery; {RECOVERY}",
+        "publication rename, not yet registered",
+        "worker killed after the package was renamed into place, before it registered it",
+        "worker run in steps of microseconds, SIGKILL while it is suspended at the rename",
+        f"interrupted, published, registered once by the recovery, opens; {RECOVERY}",
         case_kill_after_rename,
+    ),
+    Fault(
+        "kill_after_registration",
+        "publication registered, journal commit",
+        "worker killed after it registered the package, before its outcome",
+        "worker run in steps of microseconds, SIGKILL while it is suspended at the package record",
+        f"interrupted, published, registered once by the worker and not again, opens; {RECOVERY}",
+        case_kill_after_registration,
     ),
     Fault(
         "kill_after_outcome",
         "journal commit: outcome appended",
         "worker killed as the outcome record is written",
         "SIGKILL when the outcome record appears in the journal",
-        f"completed, retry returns the recorded result; {RECOVERY}",
+        f"completed, retry returns the recorded result; {REGISTRATION}; {RECOVERY}",
         case_kill_after_outcome,
     ),
     Fault(
@@ -770,7 +899,7 @@ FAULTS: tuple[Fault, ...] = (
         "disk_full",
         "package staging on a full disk",
         "no space left while the package is written",
-        "workspace on a 40 MB disk image or virtual disk, filled to 128 KB free",
+        "workspace on a 40 MB disk image or virtual disk, filled to under 1.2 MB of room",
         f"typed refusal, nothing published or staged; {RECOVERY}",
         case_disk_full,
     ),
@@ -803,7 +932,7 @@ FAULTS: tuple[Fault, ...] = (
         "link: adapter",
         "adapter process killed in the middle of a save",
         "SIGKILL of the adapter when staging begins",
-        f"worker ends with it, any window recovers; {RECOVERY}",
+        f"worker ends with it, any window recovers; {REGISTRATION}; {RECOVERY}",
         case_adapter_killed,
     ),
     Fault(
@@ -811,7 +940,7 @@ FAULTS: tuple[Fault, ...] = (
         "link: client",
         "client closes the connection in the middle of a save",
         "the adapter's standard input closed when staging begins",
-        f"adapter and worker end, any window recovers; {RECOVERY}",
+        f"adapter and worker end, any window recovers; {REGISTRATION}; {RECOVERY}",
         case_client_hangs_up,
     ),
     Fault(
@@ -872,33 +1001,31 @@ def run_fault(fault: Fault, context: Context) -> dict[str, Any]:
         row["status"] = "passed"
     except Unsupported as reason:
         row.update(status="skipped", reason=str(reason))
-    except (
-        AssertionError,
-        OSError,
-        subprocess.SubprocessError,
-        ValueError,
-        LookupError,
-        TypeError,
-    ) as error:
+    except Exception as error:
+        # Whatever a case raises is that case's failure; the cases after it still run.
         row.update(status="failed", error=f"{error!r}\n{traceback.format_exc()[-5500:]}")
     row["seconds"] = round(time.monotonic() - started, 1)
     return row
 
 
-def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
-    """Run the cases, each to its end whatever the others did, and return the report.
+def run_cases(
+    context: Context, only: list[str] | None, report: dict[str, Any], output: Path
+) -> None:
+    """Run the cases, each to its end whatever the others did, and fill the report.
 
     Args:
         context: The archive, the working folder and the installed application.
         only: The case names to run, or None for all.
+        report: The report, whose status stays "failed" until every case has run.
+        output: The folder the report is written into after every case.
     """
     before = snapshot(context.app)
-    report: dict[str, Any] = {"archive": context.archive.name, "cases": {}}
     for fault in FAULTS:
         if only and fault.name not in only:
             continue
         row = run_fault(fault, context)
         report["cases"][fault.name] = row
+        write_report(output, report)
         print(f"{fault.name}: {row['status']} ({row['seconds']} s)", flush=True)
         if row["status"] == "failed":
             print(row["error"], file=sys.stderr, flush=True)
@@ -906,11 +1033,8 @@ def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
     changes = difference(before, snapshot(context.app))
     report["application_unchanged"] = not any(changes.values())
     statuses = {row["status"] for row in report["cases"].values()}
-    if "failed" in statuses or not report["application_unchanged"]:
-        report["status"] = "failed"
-    else:
+    if "failed" not in statuses and report["application_unchanged"]:
         report["status"] = "incomplete" if "skipped" in statuses else "passed"
-    return report
 
 
 def print_matrix() -> None:
@@ -934,6 +1058,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--case", action="append", dest="only", help="run only this case")
     parser.add_argument("--keep", action="store_true", help="keep the working folder")
     parser.add_argument("--list", action="store_true", help="print the matrix and stop")
+    parser.add_argument(
+        "--windows-mesa",
+        type=renderer_folder,
+        help="Windows without a graphics card: the folder of Mesa's opengl32.dll",
+    )
     arguments = parser.parse_args(argv)
     if not arguments.list and (arguments.archive is None or arguments.output is None):
         parser.error("--archive and --output are required")
@@ -958,17 +1087,22 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.list:
         print_matrix()
         return 0
+    RENDERER.folder = arguments.windows_mesa
     arguments.output.mkdir(parents=True, exist_ok=False)
     work = Path(tempfile.mkdtemp(prefix="gz-faults-")).resolve()
+    report: dict[str, Any] = {"archive": arguments.archive.name, "status": "failed", "cases": {}}
     try:
         archive = arguments.archive.resolve(strict=True)
         context = Context(archive, work, unpack(archive, work / "installed"))
-        report = run_cases(context, arguments.only)
+        run_cases(context, arguments.only, report, arguments.output)
+    except Exception:
+        # What stops the run outside a case is reported like a case's failure, not lost.
+        report["error"] = traceback.format_exc()[-6000:]
+        print(report["error"], file=sys.stderr, flush=True)
+        annotate("run", report["error"])
     finally:
-        make_writable(work)
-        if not arguments.keep:
-            shutil.rmtree(work, ignore_errors=True)
-    (arguments.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", "utf-8")
+        write_report(arguments.output, report)
+        remove_work(work, arguments.keep)
     return exit_code(report["status"])
 
 

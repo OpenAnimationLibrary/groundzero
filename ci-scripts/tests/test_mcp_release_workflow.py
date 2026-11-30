@@ -8,7 +8,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mcp_install_cases as cases
 import mcp_release_package as package
+import native_windows_bundle as bundle
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
@@ -128,6 +130,19 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn(suffix, job)
         self.assertIn("sha256sum -c", job)
 
+    def test_a_run_for_macos_alone_skips_windows_and_still_attaches_its_archive(self) -> None:
+        text = self.text()
+        self.assertIn("          - macos-and-windows\n          - macos\n", text)
+        self.assertIn("default: macos-and-windows", text)
+        jobs = self.jobs()
+        self.assertIn("if: ${{ inputs.platforms != 'macos' }}", jobs["windows"])
+        self.assertNotIn("inputs.platforms", jobs["macos"])
+        publish = jobs["publish"]
+        self.assertIn("needs.macos.result == 'success'", publish)
+        self.assertIn("(inputs.platforms == 'macos' && needs.windows.result == 'skipped')", publish)
+        self.assertIn('if [ "$PLATFORMS" != macos ]; then suffixes+=(Windows-x64); fi', publish)
+        self.assertIn("The Windows x64 archive is not part of this release yet.", publish)
+
     def test_only_the_publish_job_may_write_to_the_repository(self) -> None:
         text = self.text()
         self.assertEqual(text.count("contents: write"), 1)
@@ -163,6 +178,24 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn(f"--ffmpeg-folder ({folder})", step)
         order = ("Install pinned FFmpeg", "- name: Package the archive")
         self.assertLess(*(job.index(heading) for heading in order))
+
+    def test_the_windows_cases_run_on_the_pinned_mesa_and_the_package_never_sees_it(self) -> None:
+        """The runner has no graphics card; the renderer is the one the Windows workflow pins."""
+        job = self.jobs()["windows"]
+        install = job.split("- name: Prepare pinned Mesa renderer", 1)[1].split("- name:", 1)[0]
+        self.assertIn(f"mesa-dist-win/releases/download/{bundle.MESA_VERSION}/", install)
+        self.assertIn(f'$expected = "{bundle.MESA_ARCHIVE_SHA256}"', install)
+        self.assertLess(install.index("Get-FileHash"), install.index("7z x "))
+        for name in bundle.MESA_FILES:
+            self.assertIn(f'"x64/{name}"', install)
+        folder = '--windows-mesa (Join-Path $env:RUNNER_TEMP "release-mesa/x64")'
+        for script in ("mcp_install_cases.py", "mcp_installed_faults.py"):
+            step = job.split(f"ci-scripts/{script}", 1)[1].split("- name:", 1)[0]
+            self.assertIn(folder, step, script)
+        package_step = job.split("- name: Package the archive", 1)[1].split("- name:", 1)[0]
+        self.assertNotIn("mesa", package_step.lower())
+        self.assertNotIn("mesa", self.jobs()["macos"].lower())
+        self.assertEqual(sorted(bundle.MESA_FILES), sorted(cases.RENDERER_FILES))
 
     def test_the_macos_job_takes_its_ffmpeg_from_homebrew_and_passes_no_folder(self) -> None:
         job = self.jobs()["macos"]

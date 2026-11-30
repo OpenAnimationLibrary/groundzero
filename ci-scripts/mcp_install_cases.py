@@ -2,7 +2,7 @@
 
 Usage:
   mcp_install_cases.py --archive GroundZero-<version>-<platform>.zip --output DIR
-      [--editor-seconds N] [--keep]
+      [--editor-seconds N] [--keep] [--windows-mesa DIR]
 
 The archive is the one mcp_release_package.py made. Every case unpacks it the way a person does,
 into a new folder, and runs the installed application with a temporary home folder, so the
@@ -60,6 +60,13 @@ Cases (each is named in report.json with what it proved):
 The bridge is off by default: the editor is started without live automation options and the
 installer registers nothing with Claude Code or Codex, which the cases check by the absence of
 their configuration files in the temporary home.
+
+The application draws with desktop OpenGL. A Windows machine without a graphics card (a hosted
+CI runner) has only the system's OpenGL 1.1, on which the worker refuses every render and the
+editor does not stay up, so there --windows-mesa names a folder that holds Mesa's software
+renderer (opengl32.dll and libgallium_wgl.dll). The cases copy it beside the programs of each
+copy of the application they unpack to run; the archive never holds it, and archive_verifies
+and the next-version archive of update_then_downgrade read the archive as it unpacks.
 
 An archive that was downloaded on macOS carries the quarantine mark; these cases unpack with
 ditto, which leaves none, and installing for a person is covered by the instructions in the
@@ -130,6 +137,22 @@ EDITED = "config/brush.txt"
 RETIRED = "config/safearea.ini"
 UPDATED = "config/colornames.txt"
 ADDED = "library/install-case-added.txt"
+# Mesa's software renderer, as the Windows workflow stages it beside a program under test: the
+# two DLLs, a <program>.local file for each program that draws, and the variables that make Qt
+# and Mesa choose it. Mesa's shader cache is off: it would put files of the test's own into the
+# person's folders, which the cases list.
+RENDERER_FILES = ("opengl32.dll", "libgallium_wgl.dll")
+RENDERER_PROGRAMS = ("OpenToonz.exe", "tconverter.exe")
+RENDERER_ENVIRONMENT = {
+    "GALLIUM_DRIVER": "llvmpipe",
+    "MESA_SHADER_CACHE_DISABLE": "true",
+    "QT_OPENGL": "desktop",
+    "QT_OPENGL_DLL": "opengl32.dll",
+}
+# What a read-only folder denies its user on Windows: new files and folders, changed data and
+# attributes, and removal. Not icacls' W: that simple right includes SYNCHRONIZE, without which
+# no file of the folder opens at all, not even to be read or run.
+WINDOWS_WRITE_RIGHTS = "(OI)(CI)(WD,AD,WEA,WA,DC,DE)"
 
 
 class CaseFailure(AssertionError):
@@ -185,6 +208,8 @@ def environment(home: Path, path: str | None = None) -> dict[str, str]:
         path: The person's PATH, when it is not the machine's own.
     """
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DYLD_", "QT_"))}
+    if RENDERER.folder is not None:
+        env.update(RENDERER_ENVIRONMENT)
     if path is not None:
         env["PATH"] = path
     env["HOME"] = str(home)
@@ -195,6 +220,59 @@ def environment(home: Path, path: str | None = None) -> dict[str, str]:
         env["LOCALAPPDATA"] = str(home / "AppData" / "Local")
         env["APPDATA"] = str(home / "AppData" / "Roaming")
     return env
+
+
+# --- the software renderer of a machine without a graphics card ------------------------------
+
+
+@dataclass
+class Renderer:
+    """The folder --windows-mesa named, or None on a machine that draws by itself."""
+
+    folder: Path | None = None
+
+
+RENDERER = Renderer()
+
+
+def renderer_folder(text: str) -> Path:
+    """Read the value of --windows-mesa: a folder that holds every file of RENDERER_FILES.
+
+    Args:
+        text: The folder as given on the command line.
+
+    Raises:
+        argparse.ArgumentTypeError: Not on Windows, or a file is missing.
+    """
+    if sys.platform != "win32":
+        raise argparse.ArgumentTypeError("the Mesa renderer is for Windows")
+    folder = Path(text).resolve()
+    missing = [name for name in RENDERER_FILES if not (folder / name).is_file()]
+    if missing:
+        raise argparse.ArgumentTypeError(f"{folder} lacks {missing}")
+    return folder
+
+
+def stage_renderer(app: Path) -> list[str]:
+    """Copy the software renderer beside the programs of an unpacked application.
+
+    Args:
+        app: The unpacked application, which a case is about to run.
+
+    Returns:
+        The names of the files added, none when no renderer was given.
+    """
+    if RENDERER.folder is None:
+        return []
+    folder = editor_program(app).parent
+    markers = [f"{name}.local" for name in RENDERER_PROGRAMS if (folder / name).is_file()]
+    taken = [name for name in (*RENDERER_FILES, *markers) if (folder / name).exists()]
+    require(not taken, f"the archive holds {taken}, which the test renderer would replace")
+    for name in RENDERER_FILES:
+        shutil.copyfile(RENDERER.folder / name, folder / name)
+    for name in markers:
+        (folder / name).write_bytes(b"install-case-renderer\n")
+    return [*RENDERER_FILES, *markers]
 
 
 # --- file trees ---------------------------------------------------------------------------
@@ -366,7 +444,9 @@ def make_read_only(folder: Path) -> None:
         subprocess.run(["chmod", "-R", "a-w", str(folder)], check=True)
     else:
         user = os.environ["USERNAME"]
-        subprocess.run(["icacls", str(folder), "/deny", f"{user}:(OI)(CI)(W,D,DC)"], check=True)
+        subprocess.run(
+            ["icacls", str(folder), "/deny", f"{user}:{WINDOWS_WRITE_RIGHTS}"], check=True
+        )
 
 
 def make_writable(folder: Path) -> None:
@@ -389,7 +469,7 @@ def remove(folder: Path) -> None:
 # --- archives -----------------------------------------------------------------------------
 
 
-def unpack(archive: Path, destination: Path) -> Path:
+def extract(archive: Path, destination: Path) -> Path:
     """Unpack an archive into a new folder, the way a person does, and return the application.
 
     Args:
@@ -404,6 +484,18 @@ def unpack(archive: Path, destination: Path) -> Path:
             bundle.extractall(destination)
     app = destination / APPLICATION
     require(app.is_dir(), f"{archive.name} did not unpack to {APPLICATION}")
+    return app
+
+
+def unpack(archive: Path, destination: Path) -> Path:
+    """Unpack an archive to run it: as `extract` does, then with the renderer the run was given.
+
+    Args:
+        archive: The release archive.
+        destination: The folder to unpack into; made if it is missing.
+    """
+    app = extract(archive, destination)
+    stage_renderer(app)
     return app
 
 
@@ -444,7 +536,7 @@ def stamp_next_release(archive: Path, scratch: Path) -> Path:
         archive: The release archive this version came from.
         scratch: A new folder for the work.
     """
-    app = unpack(archive, scratch / "next")
+    app = extract(archive, scratch / "next")
     template = resources(app) / "stuff-template"
     (template / UPDATED).write_text(
         (template / UPDATED).read_text(encoding="utf-8") + "\n# next version\n", encoding="utf-8"
@@ -478,11 +570,13 @@ def run_doctor(
         extra_environment: Variables the person's shell has set besides the home folder's.
     """
     command = [str(node_program(app)), str(adapter(app) / "dist" / "cli.js"), "doctor", *arguments]
+    # Node.js writes UTF-8 whatever the machine's code page is, and doctor prints the folders.
     return subprocess.run(
         command,
         env={**environment(home), **(extra_environment or {})},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=300,
         check=False,
     )
@@ -576,6 +670,21 @@ def log_tail(log: Path) -> str:
     return log.read_text(encoding="utf-8", errors="replace")[-3000:]
 
 
+def require_running(process: subprocess.Popen[bytes], log: Path) -> None:
+    """Fail the case with the editor's exit status and output when it has ended.
+
+    Args:
+        process: The editor.
+        log: Where its output is kept.
+    """
+    status = process.poll()
+    if status is not None:
+        # Windows reports a crash as an NTSTATUS, which reads as one in hexadecimal.
+        raise CaseFailure(
+            f"the editor exited {status} ({status & 0xFFFFFFFF:#010x}):\n" + log_tail(log)
+        )
+
+
 def run_editor(app: Path, home: Path, seconds: int, log: Path) -> EditorRun:
     """Start the installed editor, let it run, and require that it stayed up.
 
@@ -602,14 +711,12 @@ def run_editor(app: Path, home: Path, seconds: int, log: Path) -> EditorRun:
     try:
         deadline = time.monotonic() + 120
         while not stuff_is_ready(state, template_id):
-            exited = f"the editor exited {process.returncode}:\n"
-            require(process.poll() is None, exited + log_tail(log))
+            require_running(process, log)
             require(time.monotonic() < deadline, "no stuff in 120 s:\n" + log_tail(log))
             time.sleep(0.5)
         stay = time.monotonic() + seconds
         while time.monotonic() < stay:
-            exited = f"the editor exited {process.returncode}:\n"
-            require(process.poll() is None, exited + log_tail(log))
+            require_running(process, log)
             time.sleep(0.5)
         run = EditorRun(
             pid=process.pid,
@@ -693,14 +800,24 @@ class Context:
     editor_seconds: int
 
 
+def require_checksum_file(archive: Path) -> None:
+    """Require the .sha256 beside an archive to be the one line `sha256sum -c` checks it by.
+
+    The bytes are compared: a line that ends in CR LF, as text mode writes it on Windows,
+    names a file "<archive>\\r" to a checksum tool that does not strip the CR.
+
+    Args:
+        archive: The release archive.
+    """
+    line = archive.with_name(archive.name + ".sha256").read_bytes()
+    wanted = f"{sha256_file(archive)}  {archive.name}\n".encode("ascii")
+    require(line == wanted, f"the .sha256 file is {line!r}, not {wanted!r}")
+
+
 def case_archive_verifies(context: Context) -> dict[str, Any]:
     """Check the checksum, the archive's layout and release.json against the application."""
-    line = context.archive.with_name(context.archive.name + ".sha256").read_text(encoding="ascii")
-    require(
-        line == f"{sha256_file(context.archive)}  {context.archive.name}\n",
-        "the .sha256 file does not match the archive",
-    )
-    app = unpack(context.archive, context.work / "verify")
+    require_checksum_file(context.archive)
+    app = extract(context.archive, context.work / "verify")
     record = json.loads((adapter(app) / "release.json").read_text(encoding="utf-8"))
     wanted = MAC_RELEASE_KEYS if MAC else RELEASE_KEYS
     require(set(record) == wanted, f"release.json has keys {sorted(record)}")
@@ -886,6 +1003,28 @@ def require_bundled_programs(app: Path, home: Path) -> dict[str, str]:
     return versions
 
 
+def media_evidence(session: Any, capabilities: dict[str, Any]) -> str:
+    """Say why a worker cannot write MP4: what it reports, probed again, and what it logged.
+
+    The report of a failed case is all that is kept of a run, so the worker's own account of
+    its media tools (the version line each program printed, the failed rule or probe) and of
+    its graphics probe, and the end of its standard error, where it names a program start it
+    refused or the status a program ended with, go into the message.
+
+    Args:
+        session: The mcp_installed_session.Session the capabilities were read from.
+        capabilities: The result of render.capabilities.
+    """
+    try:
+        probed = session.call("runtime.inspect", {"probes": ["media"]})
+        runtime: Any = probed.error or {k: probed.data.get(k) for k in ("media", "graphics")}
+    except AssertionError as error:
+        runtime = f"runtime.inspect was not answered: {error}"
+    told = {"mp4": capabilities.get("mp4"), "runtime": runtime}
+    said = session.diagnostics()[-1500:]
+    return f"{json.dumps(told, sort_keys=True)[:3000]}\nadapter said: {said}"
+
+
 def export_movie(app: Path, home: Path, workspace: Path, log: Path) -> dict[str, Any]:
     """Start the installed adapter as a client does, with no --media-tools, and export an MP4.
 
@@ -910,11 +1049,15 @@ def export_movie(app: Path, home: Path, workspace: Path, log: Path) -> dict[str,
             return session.call(tool, arguments).require_data(tool)
 
         capabilities = call("render.capabilities")
-        require("opaque8-mp4" in capabilities["profiles"], f"no MP4 profile: {capabilities}")
         mp4 = capabilities["mp4"]
+        if not (mp4.get("media_tools_configured") is True and mp4.get("writer_registered") is True):
+            raise CaseFailure(
+                "the worker did not take the bundled ffmpeg: "
+                + media_evidence(session, capabilities)
+            )
         require(
-            mp4.get("media_tools_configured") is True and mp4.get("writer_registered") is True,
-            f"the worker did not take the bundled ffmpeg: {mp4}",
+            "opaque8-mp4" in capabilities["profiles"],
+            f"no MP4 profile: {media_evidence(session, capabilities)}",
         )
         scene = call(
             "scene.create",
@@ -1390,14 +1533,22 @@ def annotate(case: str, error: str) -> None:
     print(f"::error title=Install case {case}::{text}", flush=True)
 
 
-def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
-    """Run the cases, each to its end whatever the others did, and return the report.
+def write_report(output: Path, report: dict[str, Any]) -> None:
+    """Write the report as it stands into the output folder."""
+    (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", "utf-8")
+
+
+def run_cases(
+    context: Context, only: list[str] | None, report: dict[str, Any], output: Path
+) -> None:
+    """Run the cases, each to its end whatever the others did, and fill the report.
 
     Args:
         context: The archive, the working folder and the editor time.
         only: The case names to run, or None for all.
+        report: The report, whose status stays "failed" until every case has passed.
+        output: The folder the report is written into after every case.
     """
-    report: dict[str, Any] = {"archive": context.archive.name, "cases": {}}
     for name, case in CASES:
         if only and name not in only:
             continue
@@ -1405,18 +1556,18 @@ def run_cases(context: Context, only: list[str] | None) -> dict[str, Any]:
         try:
             evidence = case(context)
             outcome: dict[str, Any] = {"status": "passed", "evidence": evidence}
-        except (AssertionError, OSError, subprocess.SubprocessError, ValueError, KeyError):
+        except Exception:
+            # Whatever a case raises is that case's failure; the cases after it still run.
             outcome = {"status": "failed", "error": traceback.format_exc()[-6000:]}
         outcome["seconds"] = round(time.monotonic() - started, 1)
         report["cases"][name] = outcome
+        write_report(output, report)
         print(f"{name}: {outcome['status']} ({outcome['seconds']} s)", flush=True)
         if outcome["status"] == "failed":
             print(outcome["error"], file=sys.stderr, flush=True)
             annotate(name, outcome["error"])
-    report["status"] = (
-        "passed" if all(c["status"] == "passed" for c in report["cases"].values()) else "failed"
-    )
-    return report
+    if all(c["status"] == "passed" for c in report["cases"].values()):
+        report["status"] = "passed"
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -1433,22 +1584,46 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--editor-seconds", type=int, default=25)
     parser.add_argument("--case", action="append", dest="only", help="run only this case")
     parser.add_argument("--keep", action="store_true", help="keep the working folder")
+    parser.add_argument(
+        "--windows-mesa",
+        type=renderer_folder,
+        help="Windows without a graphics card: the folder of Mesa's opengl32.dll",
+    )
     return parser.parse_args(argv)
 
 
+def remove_work(work: Path, keep: bool) -> None:
+    """Remove the working folder; failing to must not cost the run its report or its result."""
+    try:
+        make_writable(work)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"cannot make {work} writable: {error!r}", file=sys.stderr, flush=True)
+    if not keep:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Run the cases against an archive and write report.json."""
+    """Run the cases against an archive and write report.json.
+
+    The report is rewritten after every case, so a run that is stopped or fails outside a case
+    still leaves the rows it has.
+    """
     arguments = parse_arguments(argv)
+    RENDERER.folder = arguments.windows_mesa
     arguments.output.mkdir(parents=True, exist_ok=False)
     work = Path(tempfile.mkdtemp(prefix="gz-install-")).resolve()
+    report: dict[str, Any] = {"archive": arguments.archive.name, "status": "failed", "cases": {}}
     try:
         context = Context(arguments.archive.resolve(strict=True), work, arguments.editor_seconds)
-        report = run_cases(context, arguments.only)
+        run_cases(context, arguments.only, report, arguments.output)
+    except Exception:
+        # What stops the run outside a case is reported like a case's failure, not lost.
+        report["error"] = traceback.format_exc()[-6000:]
+        print(report["error"], file=sys.stderr, flush=True)
+        annotate("run", report["error"])
     finally:
-        make_writable(work)
-        if not arguments.keep:
-            shutil.rmtree(work, ignore_errors=True)
-    (arguments.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", "utf-8")
+        write_report(arguments.output, report)
+        remove_work(work, arguments.keep)
     return 0 if report["status"] == "passed" else 1
 
 

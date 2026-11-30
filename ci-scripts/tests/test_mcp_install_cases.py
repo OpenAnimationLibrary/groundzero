@@ -27,8 +27,9 @@ def write(path: Path, content: str = "x") -> Path:
 
 
 def fake_archive(root: Path) -> Path:
-    """A small archive laid out like a release: an application folder with a stuff template."""
+    """A small archive laid out like a release: a program and a stuff template in one folder."""
     app = root / "fake" / cases.APPLICATION
+    write(cases.editor_program(app), "program")
     template = cases.resources(app) / "stuff-template"
     for relative in (cases.UPDATED, cases.EDITED, cases.RETIRED, "library/keep.txt"):
         write(template / relative, f"original {relative}\n")
@@ -144,6 +145,141 @@ class NextReleaseTests(unittest.TestCase):
             )
 
 
+class RendererTests(unittest.TestCase):
+    """The Mesa renderer a Windows run is given goes into the copies that run, never further."""
+
+    def given(self, root: Path) -> contextlib.ExitStack:
+        """A run that was given a renderer folder holding the two DLLs."""
+        for name in cases.RENDERER_FILES:
+            write(root / "mesa" / name, f"mesa {name}")
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(cases.RENDERER, "folder", root / "mesa"))
+        return stack
+
+    def test_a_run_without_a_renderer_adds_nothing_to_a_copy_or_to_the_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            app = cases.unpack(fake_archive(root), root / "installed")
+            self.assertEqual(cases.stage_renderer(app), [])
+            self.assertFalse(set(cases.RENDERER_ENVIRONMENT) & set(cases.environment(root)))
+
+    def test_the_renderer_goes_beside_the_programs_that_are_there(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            program = cases.editor_program(root / "app")
+            write(program)
+            write(program.with_name("OpenToonz.exe"))
+            with self.given(root):
+                added = cases.stage_renderer(root / "app")
+            self.assertEqual(added, [*cases.RENDERER_FILES, "OpenToonz.exe.local"])
+            for name in added:
+                self.assertTrue((program.parent / name).is_file(), name)
+            self.assertEqual(
+                (program.parent / "opengl32.dll").read_text(encoding="utf-8"), "mesa opengl32.dll"
+            )
+            self.assertFalse((program.parent / "tconverter.exe.local").exists())
+
+    def test_a_copy_that_already_holds_a_renderer_file_fails_the_case(self) -> None:
+        """An archive that shipped an opengl32.dll must not be covered by the test's own."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            program = cases.editor_program(root / "app")
+            write(program.with_name("opengl32.dll"), "shipped")
+            with self.given(root), self.assertRaisesRegex(cases.CaseFailure, "opengl32.dll"):
+                cases.stage_renderer(root / "app")
+            self.assertEqual(
+                program.with_name("opengl32.dll").read_text(encoding="utf-8"), "shipped"
+            )
+
+    def test_a_copy_to_run_gets_the_renderer_and_a_copy_to_read_does_not(self) -> None:
+        """archive_verifies and the next version's archive read the archive as it unpacks."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            archive = fake_archive(root)
+            with self.given(root):
+                read = cases.extract(archive, root / "read")
+                run = cases.unpack(archive, root / "run")
+                following = cases.stamp_next_release(archive, root / "scratch")
+            for app in (read, cases.extract(following, root / "next")):
+                held = [p.name for p in app.rglob("*") if p.name in cases.RENDERER_FILES]
+                self.assertEqual(held, [], app)
+            folder = cases.editor_program(run).parent
+            self.assertEqual(
+                sorted(p.name for p in folder.iterdir() if p.name in cases.RENDERER_FILES),
+                sorted(cases.RENDERER_FILES),
+            )
+
+    def test_the_renderer_s_variables_survive_the_removal_of_the_machine_s_qt_ones(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            machine = {"QT_OPENGL": "angle", "QT_PLUGIN_PATH": "/elsewhere"}
+            with self.given(root), mock.patch.dict(os.environ, machine):
+                env = cases.environment(root)
+            self.assertEqual(env["QT_OPENGL"], "desktop")
+            self.assertEqual(env["GALLIUM_DRIVER"], "llvmpipe")
+            self.assertNotIn("QT_PLUGIN_PATH", env)
+
+    def test_the_option_is_refused_off_windows_and_for_a_folder_without_the_files(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            with self.assertRaisesRegex(cases.argparse.ArgumentTypeError, "for Windows"):
+                cases.renderer_folder(str(root))
+            with mock.patch.object(cases.sys, "platform", "win32"):
+                with self.assertRaisesRegex(cases.argparse.ArgumentTypeError, "libgallium_wgl"):
+                    write(root / "opengl32.dll")
+                    cases.renderer_folder(str(root))
+                write(root / "libgallium_wgl.dll")
+                self.assertEqual(cases.renderer_folder(str(root)), root.resolve())
+
+
+class ReadOnlyFolderTests(unittest.TestCase):
+    def test_windows_denies_writing_without_denying_the_right_every_open_needs(self) -> None:
+        """icacls' W includes SYNCHRONIZE: denied, no file of the folder opens or runs."""
+        with (
+            mock.patch.object(cases, "MAC", False),
+            mock.patch.dict(os.environ, {"USERNAME": "person"}),
+            mock.patch.object(cases.subprocess, "run") as run,
+        ):
+            cases.make_read_only(Path("folder"))
+        command = run.call_args.args[0]
+        self.assertEqual(command[:3], ["icacls", "folder", "/deny"])
+        user, _, rights = command[3].partition(":")
+        self.assertEqual(user, "person")
+        self.assertTrue(rights.startswith("(OI)(CI)("), rights)
+        denied = set(rights.removeprefix("(OI)(CI)(").removesuffix(")").split(","))
+        self.assertEqual(denied, {"WD", "AD", "WEA", "WA", "DC", "DE"})
+        self.assertFalse(denied & {"W", "M", "F", "S", "GW", "GA"})
+
+
+class ChecksumFileTests(unittest.TestCase):
+    def test_the_checksum_file_is_one_line_feed_ended_line_of_the_archive_s_digest(self) -> None:
+        """Text mode on Windows would end the line in CR LF, which the publish job checks."""
+        with tempfile.TemporaryDirectory() as name:
+            archive = Path(name) / "GroundZero-1.8-Windows-x64.zip"
+            archive.write_bytes(b"archive")
+            line = f"{cases.sha256_file(archive)}  {archive.name}"
+            checksum = archive.with_name(archive.name + ".sha256")
+            checksum.write_bytes(line.encode("ascii") + b"\n")
+            cases.require_checksum_file(archive)
+            for wrong in (line + "\r\n", line, line.replace("  ", " ") + "\n", "0" + line[1:]):
+                checksum.write_bytes(wrong.encode("ascii"))
+                with self.assertRaisesRegex(cases.CaseFailure, "sha256 file is"):
+                    cases.require_checksum_file(archive)
+
+
+class EditorExitTests(unittest.TestCase):
+    def test_an_editor_that_ended_fails_the_case_with_its_status_and_output(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            log = write(Path(name) / "editor.log", "last words\n")
+            running = mock.Mock(poll=mock.Mock(return_value=None))
+            cases.require_running(running, log)
+            crashed = mock.Mock(poll=mock.Mock(return_value=3221225477))
+            with self.assertRaisesRegex(
+                cases.CaseFailure, r"exited 3221225477 \(0xc0000005\):\nlast words"
+            ):
+                cases.require_running(crashed, log)
+
+
 def finished(code: int, output: str) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], code, output, "")
 
@@ -243,6 +379,22 @@ class BundledFfmpegTests(unittest.TestCase):
             self.assertRaisesRegex(cases.CaseFailure, "an ffmpeg is on"),
         ):
             cases.case_bundled_ffmpeg(context)
+
+    def test_a_worker_that_cannot_write_mp4_is_quoted_on_its_media_and_graphics(self) -> None:
+        """The failure carries the worker's own account; nothing else of the run is kept."""
+        report = {"media": {"failure": "probe_failed"}, "graphics": {"probe": {}}, "fonts": 3}
+        answered = mock.Mock(error=None, data=report)
+        session = mock.Mock(
+            call=mock.Mock(return_value=answered),
+            diagnostics=mock.Mock(return_value="ffmpeg.exe ended with status 0xc0000142"),
+        )
+        told = cases.media_evidence(session, {"mp4": {"writer_registered": False}})
+        session.call.assert_called_once_with("runtime.inspect", {"probes": ["media"]})
+        for part in ("probe_failed", '"graphics"', "writer_registered", "0xc0000142"):
+            self.assertIn(part, told)
+        self.assertNotIn("fonts", told)
+        session.call.side_effect = cases.CaseFailure("no answer to tools/call")
+        self.assertIn("runtime.inspect was not answered", cases.media_evidence(session, {}))
 
     def windows_programs(self, root: Path) -> Path:
         """An unpacked Windows application whose ffmpeg folder holds two programs that run."""
@@ -415,6 +567,79 @@ class BillOfMaterialsTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), redirect_stdout(quiet):
             cases.annotate("bridge_disabled", "wrong")
         self.assertEqual(quiet.getvalue(), "")
+
+
+class ReportTests(unittest.TestCase):
+    """report.json holds every case's row whatever a case or the run itself did."""
+
+    def run_cases(self, root: Path, rows: tuple, archive: str = "archive.zip") -> tuple:
+        (root / "archive.zip").write_bytes(b"")
+        quiet = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(cases, "CASES", rows))
+            stack.enter_context(mock.patch.object(cases, "make_writable", lambda folder: None))
+            stack.enter_context(redirect_stdout(quiet))
+            stack.enter_context(contextlib.redirect_stderr(quiet))
+            code = cases.main(["--archive", str(root / archive), "--output", str(root / "out")])
+        return code, json.loads((root / "out" / "report.json").read_text(encoding="utf-8"))
+
+    def test_a_failed_case_keeps_its_row_and_the_rows_of_the_cases_around_it(self) -> None:
+        def refuse(context: cases.Context) -> dict:
+            raise cases.CaseFailure("doctor exited 1")
+
+        def crash(context: cases.Context) -> dict:
+            raise RuntimeError("not a kind of error the case expected")
+
+        rows = (
+            ("first", lambda context: {"proved": 1}),
+            ("refused", refuse),
+            ("crashed", crash),
+            ("last", lambda context: {"proved": 2}),
+        )
+        with tempfile.TemporaryDirectory() as name:
+            code, report = self.run_cases(Path(name), rows)
+        self.assertEqual((code, report["status"]), (1, "failed"))
+        statuses = [row["status"] for row in report["cases"].values()]
+        self.assertEqual(statuses, ["passed", "failed", "failed", "passed"])
+        self.assertIn("doctor exited 1", report["cases"]["refused"]["error"])
+        self.assertIn("RuntimeError", report["cases"]["crashed"]["error"])
+        self.assertEqual(report["cases"]["last"]["evidence"], {"proved": 2})
+
+    def test_the_report_on_disk_has_every_case_that_has_ended(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            written = Path(name) / "out" / "report.json"
+
+            def read(context: cases.Context) -> dict:
+                report = json.loads(written.read_text(encoding="utf-8"))
+                return {"status": report["status"], "ended": sorted(report["cases"])}
+
+            code, report = self.run_cases(
+                Path(name), (("first", lambda context: {}), ("second", read))
+            )
+        self.assertEqual((code, report["status"]), (0, "passed"))
+        seen = report["cases"]["second"]["evidence"]
+        self.assertEqual(seen, {"status": "failed", "ended": ["first"]})
+
+    def test_a_run_that_fails_outside_a_case_still_writes_its_report(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            rows = (("first", lambda context: {}),)
+            code, report = self.run_cases(Path(name), rows, archive="missing.zip")
+        self.assertEqual((code, report["status"], report["cases"]), (1, "failed", {}))
+        self.assertIn("missing.zip", report["error"])
+
+    def test_a_working_folder_that_cannot_be_made_writable_does_not_stop_the_run(self) -> None:
+        def refuse(folder: Path) -> None:
+            raise subprocess.CalledProcessError(1, ["chmod"])
+
+        with tempfile.TemporaryDirectory() as name:
+            work = Path(name) / "work"
+            work.mkdir()
+            quiet = io.StringIO()
+            with mock.patch.object(cases, "make_writable", refuse), redirect_stdout(quiet):
+                with contextlib.redirect_stderr(quiet):
+                    cases.remove_work(work, keep=False)
+            self.assertFalse(work.exists())
+            self.assertIn("cannot make", quiet.getvalue())
 
 
 if __name__ == "__main__":

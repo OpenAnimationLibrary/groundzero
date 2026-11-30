@@ -15,6 +15,9 @@ name: Release
 # previous published release. It stays a draft: publishing it is a decision of the person who
 # ran the workflow. A release that exists keeps its notes and receives the archives (a file of
 # the same name is replaced).
+#
+# The platforms input can ask for the macOS archive alone: the Windows job is then skipped and
+# the release gets the one archive. A later run for both platforms adds the Windows archive.
 on:
   workflow_dispatch:
     inputs:
@@ -22,6 +25,13 @@ on:
         description: Release tag, v followed by the version (for example v0.1.0)
         required: true
         type: string
+      platforms:
+        description: Which archives to build and attach; a release can get the other one later
+        type: choice
+        options:
+          - macos-and-windows
+          - macos
+        default: macos-and-windows
 
 permissions:
   contents: read
@@ -237,6 +247,7 @@ jobs:
   windows:
     name: Windows x64 archive
     needs: check
+    if: ${{ inputs.platforms != 'macos' }}
     runs-on: windows-2025
     timeout-minutes: 240
     env:
@@ -282,6 +293,33 @@ jobs:
           move Qt5.15.2_wintab\5.15.2_wintab thirdparty\qt || exit /b 1
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
+
+      # The runner has no graphics card and the application needs desktop OpenGL, so the install
+      # and fault cases run their unpacked copies of the archive on Mesa's software renderer: the
+      # release and the SHA-256 workflow_windows.yml tests with. It is fetched before the build,
+      # so a failed download costs minutes, and it never enters the archive: the package step
+      # is not given it, and the cases copy it only into the copies they run.
+      - name: Prepare pinned Mesa renderer for the install and fault cases
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $env:RUNNER_TEMP "release-mesa"
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $archive = Join-Path $root "mesa3d-26.2.4-release-msvc.7z"
+          curl.exe -fsSL --retry 4 --retry-connrefused --connect-timeout 20 --retry-max-time 150 --max-time 90 -o $archive https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the pinned Mesa renderer" }
+          $expected = "351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695"
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw "Mesa renderer archive checksum does not match"
+          }
+          7z x $archive "x64/opengl32.dll" "x64/libgallium_wgl.dll" "-o$root" -y
+          if ($LASTEXITCODE -ne 0) { throw "Could not extract the Mesa renderer" }
+          foreach ($name in @("opengl32.dll", "libgallium_wgl.dll")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $root "x64/$name") -PathType Leaf)) {
+              throw "The pinned Mesa renderer is missing a required DLL"
+            }
+          }
 
       - name: Install third-party prebuilt libs (LFS workaround)
         run: |
@@ -447,7 +485,8 @@ jobs:
           $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
           if (-not $archive) { throw "The package step left no archive" }
           & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_install_cases.py `
-            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "install-cases")
+            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "install-cases") `
+            --windows-mesa (Join-Path $env:RUNNER_TEMP "release-mesa/x64")
           exit $LASTEXITCODE
 
       - name: Run the installed fault cases on the archive
@@ -457,7 +496,8 @@ jobs:
           $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
           if (-not $archive) { throw "The package step left no archive" }
           & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_installed_faults.py `
-            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "installed-faults")
+            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "installed-faults") `
+            --windows-mesa (Join-Path $env:RUNNER_TEMP "release-mesa/x64")
           exit $LASTEXITCODE
 
       - name: Retain the install case report
@@ -492,6 +532,12 @@ jobs:
   publish:
     name: Attach the archives to the release
     needs: [macos, windows]
+    # Every archive that was asked for must have been built and qualified. A run for macOS
+    # alone skips the Windows job, and a skipped job would otherwise skip this one too.
+    if: >-
+      ${{ !cancelled() && needs.macos.result == 'success' &&
+          (needs.windows.result == 'success' ||
+           (inputs.platforms == 'macos' && needs.windows.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -500,6 +546,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       BUILD_SHA: ${{ github.sha }}
+      PLATFORMS: ${{ inputs.platforms }}
     steps:
       - name: Check out release tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -521,7 +568,9 @@ jobs:
         run: |
           set -euo pipefail
           cd out
-          for suffix in macOS-arm64 Windows-x64; do
+          suffixes=(macOS-arm64)
+          if [ "$PLATFORMS" != macos ]; then suffixes+=(Windows-x64); fi
+          for suffix in "${suffixes[@]}"; do
             archives=(GroundZero-*-"$suffix".zip)
             if [ "${#archives[@]}" -ne 1 ] || [ ! -s "${archives[0]}" ]; then
               echo "::error title=Release archives::Expected one GroundZero-*-${suffix}.zip, found: ${archives[*]}"
@@ -568,7 +617,11 @@ jobs:
             {
               echo "GroundZero ${RELEASE_TAG}, built from commit ${BUILD_SHA}."
               echo
-              echo "Unsigned archives for macOS (Apple silicon, arm64) and Windows x64, each with its .sha256 file."
+              if [ "$PLATFORMS" = macos ]; then
+                echo "Unsigned archive for macOS (Apple silicon, arm64), with its .sha256 file. The Windows x64 archive is not part of this release yet."
+              else
+                echo "Unsigned archives for macOS (Apple silicon, arm64) and Windows x64, each with its .sha256 file."
+              fi
               echo
               echo "Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             } > release-notes.md

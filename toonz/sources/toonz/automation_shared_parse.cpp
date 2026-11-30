@@ -501,6 +501,12 @@ void recordEnding(HelperEnding& ending, const QProcess& helper,
   ending.elapsedMs    = timer.elapsed();
   ending.stderrTail =
       QString::fromUtf8(standardError.right(StderrTailBytes)).left(512);
+#ifdef _WIN32
+  // A crash on Windows leaves no signal: the process ends with the status
+  // that stopped it (0xC0000005 an access violation, 0xC0000135 a missing
+  // DLL), the only account of why. It is kept as the unsigned number.
+  if (how == "crashed") ending.exitCode = qint64(quint32(helper.exitCode()));
+#endif
 }
 
 HelperRun superviseHelper(QProcess& helper, const HelperLaunch& launch) {

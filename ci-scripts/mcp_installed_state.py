@@ -70,13 +70,50 @@ def journal_records(workspace: Path) -> list[dict[str, Any]]:
     return found
 
 
-def operation_types(workspace: Path, operation_id: str) -> list[str]:
-    """Return the types of the journal records that name an operation, in order."""
+def operation_records(workspace: Path, operation_id: str) -> list[dict[str, Any]]:
+    """Return the journal records that name an operation, in order."""
     return [
-        str(record["type"])
+        record
         for record in journal_records(workspace)
         if record.get("operation_id") == operation_id
     ]
+
+
+def operation_types(workspace: Path, operation_id: str) -> list[str]:
+    """Return the types of the journal records that name an operation, in order."""
+    return [str(record["type"]) for record in operation_records(workspace, operation_id)]
+
+
+class JournalTail:
+    """The records an operation gains in the journal after this is made.
+
+    Reading and checking the whole journal takes longer than the worker needs between two of a
+    save's records. This reads only the bytes appended since it last looked, so a case that
+    steps the worker can look after every step.
+    """
+
+    def __init__(self, workspace: Path, operation_id: str) -> None:
+        self.folder = journal_directory(workspace)
+        self.operation = operation_id
+        self.types: list[str] = []
+        segments = segment_bytes(workspace)
+        self.read_to = {name: data.rfind(b"\n") + 1 for name, data in segments.items()}
+
+    def read(self) -> list[str]:
+        """Return the types of the operation's records appended so far, in order."""
+        for path in sorted(self.folder.glob("seg-*.jsonl")):
+            start = self.read_to.get(path.name, 0)
+            with path.open("rb") as stream:
+                stream.seek(start)
+                data = stream.read()
+            whole = data[: data.rfind(b"\n") + 1]
+            self.read_to[path.name] = start + len(whole)
+            self.types.extend(
+                str(record["type"])
+                for record in parse_segment(whole)
+                if record.get("operation_id") == self.operation
+            )
+        return self.types
 
 
 def runtime_directories(workspace: Path) -> list[Path]:
@@ -102,6 +139,23 @@ def staging_has_files(workspace: Path) -> bool:
 def staging_is_whole(workspace: Path) -> bool:
     """Whether a staged package has its manifest, which is written after every other file."""
     return any((folder / "manifest.json").is_file() for folder in staging_folders(workspace))
+
+
+def staged_manifest_is_stored(workspace: Path) -> bool:
+    """Whether a staged package's manifest is among the journal's blobs, named by its SHA-256.
+
+    The worker stores it there once it has read the staged package back; what follows is the
+    digest of the staged files and the record of its intent to publish.
+    """
+    blobs = journal_directory(workspace) / "blobs"
+    for folder in staging_folders(workspace):
+        try:
+            staged = (folder / "manifest.json").read_bytes()
+        except OSError:
+            # Not written yet, or the worker has just renamed the folder away.
+            continue
+        return (blobs / hashlib.sha256(staged).hexdigest()).is_file()
+    return False
 
 
 def new_names(workspace: Path, known: set[str]) -> list[str]:

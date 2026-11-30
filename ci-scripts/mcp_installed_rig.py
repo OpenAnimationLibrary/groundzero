@@ -11,6 +11,9 @@ workspace and requires the same things after every fault:
     window calls for;
   - nothing is half written: a package folder is there whole or not at all, no staging folder
     and no stray name is left, and only the new worker's private folder remains;
+  - a package that is there is registered once, by the worker that published it or, when that
+    worker was killed first, by the recovery, and opens; one that is not there is not
+    registered;
   - an exact retry never runs the operation a second time;
   - the next call works: a new scene is made, saved and read back;
   - the person's own files, the package published before the fault and the journal's history
@@ -31,6 +34,7 @@ from mcp_install_cases import CaseFailure, difference, require, snapshot, user_r
 from mcp_installed_session import Session, kill_process, native_workers, workers_gone
 from mcp_installed_state import (
     new_names,
+    operation_records,
     operation_types,
     package_problems,
     runtime_directories,
@@ -48,13 +52,20 @@ EXPECTED: dict[str, tuple[str, str | None, str | None]] = {
     "staging_complete": ("interrupted", "not_published", "operation_interrupted"),
     "intent_recorded": ("interrupted", "not_published", "operation_interrupted"),
     "renamed": ("interrupted", "published", "operation_interrupted"),
+    "registered": ("interrupted", "published", "operation_interrupted"),
     "committed": ("completed", None, None),
 }
+# The windows that leave the package at its target.
+PUBLISHED = {"renamed", "registered", "committed"}
 USER_FILES = {
     "config/brush.txt": "# my brushes\n",
     "library/mine/preset.txt": "my preset\n",
     "projects/sandbox/scenes/mine.tnz": "my scene\n",
 }
+# How long a stepped worker runs between two looks at its files, on the first strike. The work
+# between two journal records of a save takes far longer. Each further strike halves the step,
+# down to an eighth: shorter steps slow the worker a few hundred times.
+FINE_STEP = 0.00002
 SCENE = {
     "name": "Fault",
     "width_px": 32,
@@ -92,6 +103,8 @@ class Attempt:
     operation: str
     workers: list[int] = field(default_factory=list)
     call: int | None = None
+    step: float = FINE_STEP
+    stepping: dict[str, Any] = field(default_factory=dict)
 
     def send(self) -> None:
         """Send the save without waiting for its answer."""
@@ -114,6 +127,8 @@ def classify(workspace: Path, operation: str, target: Path) -> str:
         return "not_admitted"
     if "outcome" in types:
         return "committed"
+    if "package" in types:
+        return "registered"
     if target.exists():
         return "renamed"
     if "intent" in types:
@@ -153,6 +168,7 @@ class Rig:
         self.extra: list[str] = []
         self.sessions: list[Session] = []
         self.operations = 0
+        self.images = 0
         self.known: set[str] = set()
         self.user_files: dict[str, str] = {}
         self.seed_tree: dict[str, str] = {}
@@ -238,6 +254,10 @@ class Rig:
     def scene(self, session: Session, levels: int = 0, side: int = 64, frames: int = 0) -> Scene:
         """Make a scene with `levels` imported noise images and, if asked, a colour card.
 
+        No two images of a person are the same, so no two packages have the same manifest: the
+        registry names a package by its manifest, and a check of who registered one save's
+        package must not be answered by another save's.
+
         Args:
             session: The session to make it in.
             levels: How many images to import, each in its own column.
@@ -247,9 +267,9 @@ class Rig:
         created = self.write(session, "scene.create", SCENE)
         scene = Scene(created["document_id"], created["revision"])
         for index in range(levels):
-            image = self.inputs / f"noise-{side}-{index}.png"
-            if not image.exists():
-                write_noise_png(image, side, index)
+            self.images += 1
+            image = self.inputs / f"noise-{side}-{self.images}.png"
+            write_noise_png(image, side, self.images)
             level = self.edit(
                 session, scene, "level.import", path=str(image), name=f"Noise{index}", dpi=120
             )
@@ -400,9 +420,10 @@ class Rig:
         require(answer["state"] == state, f"{window}: operation is {answer['state']}: {answer}")
         self.require_verdict(answer, kind)
         self.require_retry(session, attempt, window, retry)
-        self.require_publication(session, attempt, window, recovery)
+        registration = self.require_publication(session, attempt, window, recovery)
         proof = self.finish(session)
-        return {"state": state, "verdict": kind, "retry": retry or "recorded_result", **proof}
+        result = {"state": state, "verdict": kind, "retry": retry or "recorded_result"}
+        return {**result, **registration, **proof}
 
     def require_verdict(self, answer: dict[str, Any], kind: str | None) -> None:
         """Require an interrupted operation's reconciled verdict, and none for the others."""
@@ -431,18 +452,46 @@ class Rig:
 
     def require_publication(
         self, session: Session, attempt: Attempt, window: str, recovery: dict[str, Any]
-    ) -> None:
-        """Require the package at the target whole when the window published it, else absent."""
-        published = window in {"renamed", "committed"}
+    ) -> dict[str, Any]:
+        """Require a published package whole, registered once and open; any other absent.
+
+        The worker registers the package after the rename and before the outcome. Only a worker
+        killed between the rename and that record leaves the registration to the recovery, so
+        the recovery registers one package from the window `renamed` and none from any other,
+        and the journal names the package for the operation once if it is published and never
+        if it is not.
+
+        Returns:
+            Who registered the package, for the evidence.
+        """
+        published = window in PUBLISHED
         require(attempt.target.exists() == published, f"{window}: the target's presence is wrong")
+        records = operation_records(self.workspace, attempt.operation)
+        packages = [record for record in records if record["type"] == "package"]
+        recovered = recovery["registered_packages"]
+        wanted = 1 if window == "renamed" else 0
+        require(
+            recovered == wanted,
+            f"{window}: the recovery registered {recovered} packages, not {wanted}: {recovery}",
+        )
+        require(
+            len(packages) == int(published),
+            f"{window}: the journal registers the package {len(packages)} times: {packages}",
+        )
         if not published:
-            return
+            return {}
         problems = package_problems(attempt.target)
         require(not problems, f"{window}: the published package is not whole: {problems}")
         info = session.call("scene.package_info", {"path": str(attempt.target)})
-        info.require_data("scene.package_info")
-        if window == "renamed":
-            require(recovery["registered_packages"] >= 1, f"recovery did not register: {recovery}")
+        info = info.require_data("scene.package_info")
+        writer = next(record["w"] for record in records if record["type"] == "admit")
+        require_registration(info, packages[0], writer)
+        opened = self.write(session, "scene.open", {"path": str(attempt.target)})
+        require(
+            opened["package_id"] == info["package_id"] and opened["document_id"],
+            f"{window}: the published package did not open as itself: {opened}",
+        )
+        return {"registered_by": "recovery" if recovered else "worker"}
 
     def require_clean(self) -> None:
         """Require no staging, no stray name and only the live worker's private folder."""
@@ -469,6 +518,27 @@ class Rig:
         require(not any(seeded.values()), f"the earlier package changed: {seeded}")
 
 
+def require_registration(info: dict[str, Any], record: dict[str, Any], writer: str) -> None:
+    """Require the registry to admit a package by the record of the save that published it.
+
+    Args:
+        info: What scene.package_info answered for the package's folder, in a later worker.
+        record: The journal's package record of the save.
+        writer: The worker that admitted the save, which did the rename.
+    """
+    require(
+        info["package_id"] == record["package_id"],
+        f"the registry admits {info['package_id']}, the save registered {record['package_id']}",
+    )
+    require(info["admission"] == "workspace_registry", f"admitted as {info['admission']}")
+    require(info["relocated"] is False, f"registered at another place: {record['location']}")
+    publisher = info["published_by"]["worker_instance_id"]
+    require(
+        publisher == writer == record["published_by"],
+        f"published by {publisher}, registered for {record['published_by']}, saved by {writer}",
+    )
+
+
 def reach_window(
     rig: Rig,
     wanted: str | None,
@@ -484,7 +554,8 @@ def reach_window(
     A fault from outside meets a window by timing, so a strike can land earlier or later than
     wanted. Each strike ends with the full recovery checks whichever window it hit; the case
     passes when one hit the window it is named for, and fails, naming what it hit, when none
-    does.
+    does. A strike that steps the worker gets half the step of the one before it, down to an
+    eighth of the first.
 
     Args:
         rig: The person.
@@ -496,11 +567,19 @@ def reach_window(
         side: The images' width and height in pixels.
     """
     seen: list[str] = []
+    stepping: list[dict[str, Any]] = []
     for number in range(attempts):
         attempt = rig.begin(f"{rig.name}-{number}", levels, side)
+        attempt.step = FINE_STEP / 2 ** min(number, 3)
         strike(rig, attempt)
         reached, evidence = rig.settle(attempt, reply_expected=reply_expected)
         seen.append(reached)
+        if attempt.stepping:
+            stepping.append(attempt.stepping)
+            evidence = {**evidence, "stepping": stepping}
         if wanted in (None, reached):
             return {"window": reached, "strikes": number + 1, "seen": seen, **evidence}
-    raise CaseFailure(f"no strike hit the {wanted} window in {attempts} tries; they hit {seen}")
+    raise CaseFailure(
+        f"no strike hit the {wanted} window in {attempts} tries; they hit {seen}"
+        + (f", stepped as {stepping}" if stepping else "")
+    )
