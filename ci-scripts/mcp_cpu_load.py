@@ -10,10 +10,23 @@ from contextlib import contextmanager
 
 # A burner spins until the process that started it is gone, so a load whose owner is killed by a
 # signal (and never reaches its cleanup) does not keep the machine busy for every later timed run.
+# Windows does not give an orphan a new parent, so os.getppid() names the dead owner forever there:
+# the burner holds a handle to its owner, opened while the owner lives, and stops when it exits.
 BUSY_LOOP = (
     "import os, sys\n"
     "owner = int(sys.argv[1])\n"
-    "while os.getppid() == owner:\n"
+    "if os.name == 'nt':\n"
+    "    import ctypes\n"
+    "    kernel = ctypes.WinDLL('kernel32')\n"
+    "    kernel.OpenProcess.restype = ctypes.c_void_p\n"
+    "    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]\n"
+    "    handle = kernel.OpenProcess(0x00100000, False, owner)\n"  # SYNCHRONIZE
+    "    def alive():\n"
+    "        return bool(handle) and kernel.WaitForSingleObject(handle, 0) == 0x102\n"  # timeout
+    "else:\n"
+    "    def alive():\n"
+    "        return os.getppid() == owner\n"
+    "while alive():\n"
     "    for _ in range(200000):\n"
     "        pass\n"
 )

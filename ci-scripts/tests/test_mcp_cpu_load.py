@@ -98,6 +98,21 @@ with mcp_cpu_load.cpu_load(2):
 
 def alive(pid: int) -> bool:
     """Say whether a process still runs; a burner left to launchd is reaped by it once it ends."""
+    if os.name == "nt":
+        # Signal 0 is not a probe on Windows: ask for the process and whether it has ended.
+        import ctypes
+
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return False
+        try:
+            return kernel.WaitForSingleObject(handle, 0) == 0x102  # still running
+        finally:
+            kernel.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
