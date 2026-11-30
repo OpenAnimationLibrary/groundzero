@@ -378,7 +378,7 @@ class WindowsGlTest(unittest.TestCase):
             with patch.object(launcher, "windows_mesa_renderer", renderer), \
                     patch.object(native, "os", native_os), \
                     patch.object(sys, "stdout", stream), \
-                    patch.object(launcher.subprocess, "Popen", return_value=process,
+                    patch.object(launcher, "launch_command", return_value=process,
                                  side_effect=launch_error) as popen, \
                     patch.object(native.subprocess, "run", cleanup):
                 try:
@@ -400,10 +400,10 @@ class WindowsGlTest(unittest.TestCase):
                 with patch.dict(os.environ, {"QT_OPENGL": "angle", "TEST_SENTINEL": "kept"}):
                     result, popen, events, output, cleanup = self.invoke(process)
                 self.assertEqual(result, status)
-                self.assertEqual(popen.call_args.args, (["ctest", "--output-on-failure"],))
-                self.assertEqual(set(popen.call_args.kwargs), {"env"},
+                self.assertEqual(popen.call_args.args[0], ["ctest", "--output-on-failure"])
+                self.assertEqual(popen.call_args.kwargs, {},
                                  "the child must retain its inherited raw stdout/stderr")
-                environment = popen.call_args.kwargs["env"]
+                environment = popen.call_args.args[1]
                 self.assertEqual(environment["QT_OPENGL"], "desktop")
                 self.assertEqual(environment["QT_OPENGL_DLL"], "opengl32.dll")
                 self.assertEqual(environment["GROUNDZERO_REQUIRE_VECTOR_GL"], "1")
@@ -546,7 +546,7 @@ class WindowsGlTest(unittest.TestCase):
                 process.wait.return_value = process.poll.return_value = status
                 native_os = Mock(wraps=os); native_os.name = "nt"
                 with patch.object(native, "os", native_os), \
-                        patch.object(launcher.subprocess, "Popen", return_value=process), \
+                        patch.object(launcher, "launch_command", return_value=process), \
                         patch.object(native.subprocess, "run", return_value=SimpleNamespace(
                             returncode=128, stdout=b"descendants unconfirmed\n")), \
                         patch.object(sys, "stdout", io.StringIO()):
@@ -633,6 +633,76 @@ class WindowsGlTest(unittest.TestCase):
             for name in ("libgallium_wgl.dll", "renderer.exe.local", "tconverter.exe.local"):
                 self.assertFalse((root / name).exists(), name)
 
+
+
+class WindowsJobCommandTest(unittest.TestCase):
+    """The command runs in a job whose member count proves its descendants gone."""
+
+    class Api:
+        def __init__(self, status, active):
+            self.status, self.counts, self.events = status, list(active), []
+
+        def launch(self, command, cwd, environment, destination):
+            return "job", "root", 123
+
+        def wait(self, process, timeout):
+            return self.status
+
+        def active(self, job):
+            return self.counts.pop(0) if len(self.counts) > 1 else self.counts[0]
+
+        def terminate(self, job):
+            self.events.append("terminate")
+
+        def close(self, handle):
+            self.events.append(("close", handle))
+
+    def run_job(self, status, active):
+        api = self.Api(status, active)
+        process = launcher.WindowsJobProcess(["ctest"], cwd=".", env={}, stdout=None, _api=api)
+        state = {"safe_to_release": True}
+        with patch.object(launcher, "launch_command", return_value=process), \
+                patch.object(sys, "stdout", io.StringIO()), \
+                patch("windows_process.time.sleep"):
+            result = launcher.run_command(["ctest"], {}, 17, state)
+        return result, state, api.events
+
+    def test_a_reaped_failing_root_with_an_empty_job_releases_the_renderer(self):
+        # What CI hit: the root exited 1, and taskkill /T could find no tree to prove gone.
+        result, state, events = self.run_job(1, [0])
+        self.assertEqual(result, 1)
+        self.assertTrue(state["safe_to_release"])
+        self.assertNotIn("terminate", events)
+        self.assertIn(("close", "job"), events)
+
+    def test_a_surviving_descendant_is_terminated_and_counted_gone(self):
+        for status in (0, 1):
+            with self.subTest(status=status):
+                result, state, events = self.run_job(status, [1, 0])
+                self.assertEqual(result, status)
+                self.assertTrue(state["safe_to_release"])
+                self.assertIn("terminate", events)
+
+    def test_a_descendant_that_does_not_exit_keeps_the_renderer(self):
+        with patch.object(launcher.WindowsJobProcess, "retire",
+                          return_value=(False, b"did not reach zero\n")):
+            result, state, events = self.run_job(0, [1])
+        self.assertEqual(result, 0)
+        self.assertFalse(state["safe_to_release"])
+        self.assertIn(("close", "job"), events)
+
+    def test_the_command_is_named_by_its_full_path_on_windows(self):
+        full = str(Path("tools") / "ctest.exe")
+        with patch.object(launcher, "os", SimpleNamespace(name="nt", getcwd=lambda: ".")), \
+                patch.object(launcher.shutil, "which", return_value=full) as which, \
+                patch.object(launcher, "WindowsJobProcess") as job:
+            launcher.launch_command(["ctest", "-V"], {"PATH": "tools"})
+        which.assert_called_once_with("ctest", path="tools")
+        self.assertEqual(job.call_args.args[0], [full, "-V"])
+        with patch.object(launcher, "os", SimpleNamespace(name="nt", getcwd=lambda: ".")), \
+                patch.object(launcher.shutil, "which", return_value=None), \
+                self.assertRaises(FileNotFoundError):
+            launcher.launch_command(["missing"], {"PATH": ""})
 
 
 class NativeOffscreenCheckpointTest(unittest.TestCase):

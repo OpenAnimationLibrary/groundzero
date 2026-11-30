@@ -3,14 +3,21 @@
 The verified Mesa files are removed after the command, or retained with an error
 when descendants may still be using them. They are never shipped. The rendering
 executable can be a CTest child instead of the command itself.
+
+On Windows the command runs in a kill-on-close job, which counts every
+descendant even after the command itself has exited and been reaped: taskkill
+/T can no longer find the descendants of a reaped parent, so a returned failure
+could never prove them gone and always retained the Mesa files.
 """
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
 from run_native_ui_test import stop_process_tree, windows_mesa_renderer
+from windows_process import WindowsJobProcess
 
 
 def emit_output(output):
@@ -26,8 +33,29 @@ def emit_output(output):
         sys.stdout.flush()
 
 
+def launch_command(command, environment):
+    """Start the command; on Windows in a job that holds all its descendants."""
+    if os.name != "nt":
+        return subprocess.Popen(command, env=environment)
+    # CreateProcessW takes the program as given: name it by its full path.
+    program = shutil.which(command[0], path=environment.get("PATH"))
+    if program is None:
+        raise FileNotFoundError(f"The test command {command[0]!r} is not on PATH")
+    sys.stdout.flush()
+    return WindowsJobProcess([program, *command[1:]], cwd=os.getcwd(), env=environment,
+                             stdout=sys.stdout)
+
+
 def run_command(command, environment, timeout, runtime_state):
-    process = subprocess.Popen(command, env=environment)
+    process = launch_command(command, environment)
+    try:
+        return wait_command(process, timeout, runtime_state)
+    finally:
+        if isinstance(process, WindowsJobProcess):
+            process.close()
+
+
+def wait_command(process, timeout, runtime_state):
     runtime_state["safe_to_release"] = False
     try:
         result = process.wait(timeout=timeout)
@@ -48,6 +76,12 @@ def run_command(command, environment, timeout, runtime_state):
         emit_output((f"Windows OpenGL test command exited with status {result} "
                      f"(0x{result & 0xffffffff:08X}).\n").encode("utf-8"))
         safe, output = stop_process_tree(process)
+        runtime_state["safe_to_release"] = safe
+        emit_output(output)
+    elif isinstance(process, WindowsJobProcess):
+        # A passing command can leave a descendant too: stop it and count it
+        # gone before the renderer files are released.
+        safe, output = process.retire(timeout=15)
         runtime_state["safe_to_release"] = safe
         emit_output(output)
     else:
