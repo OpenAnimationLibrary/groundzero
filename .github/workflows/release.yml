@@ -15,6 +15,9 @@ name: Release
 # previous published release. It stays a draft: publishing it is a decision of the person who
 # ran the workflow. A release that exists keeps its notes and receives the archives (a file of
 # the same name is replaced).
+#
+# The platforms input can ask for the macOS archive alone: the Windows job is then skipped and
+# the release gets the one archive. A later run for both platforms adds the Windows archive.
 on:
   workflow_dispatch:
     inputs:
@@ -22,6 +25,13 @@ on:
         description: Release tag, v followed by the version (for example v0.1.0)
         required: true
         type: string
+      platforms:
+        description: Which archives to build and attach; a release can get the other one later
+        type: choice
+        options:
+          - macos-and-windows
+          - macos
+        default: macos-and-windows
 
 permissions:
   contents: read
@@ -237,6 +247,7 @@ jobs:
   windows:
     name: Windows x64 archive
     needs: check
+    if: ${{ inputs.platforms != 'macos' }}
     runs-on: windows-2025
     timeout-minutes: 240
     env:
@@ -521,6 +532,12 @@ jobs:
   publish:
     name: Attach the archives to the release
     needs: [macos, windows]
+    # Every archive that was asked for must have been built and qualified. A run for macOS
+    # alone skips the Windows job, and a skipped job would otherwise skip this one too.
+    if: >-
+      ${{ !cancelled() && needs.macos.result == 'success' &&
+          (needs.windows.result == 'success' ||
+           (inputs.platforms == 'macos' && needs.windows.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -529,6 +546,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       BUILD_SHA: ${{ github.sha }}
+      PLATFORMS: ${{ inputs.platforms }}
     steps:
       - name: Check out release tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -550,7 +568,9 @@ jobs:
         run: |
           set -euo pipefail
           cd out
-          for suffix in macOS-arm64 Windows-x64; do
+          suffixes=(macOS-arm64)
+          if [ "$PLATFORMS" != macos ]; then suffixes+=(Windows-x64); fi
+          for suffix in "${suffixes[@]}"; do
             archives=(GroundZero-*-"$suffix".zip)
             if [ "${#archives[@]}" -ne 1 ] || [ ! -s "${archives[0]}" ]; then
               echo "::error title=Release archives::Expected one GroundZero-*-${suffix}.zip, found: ${archives[*]}"
@@ -597,7 +617,11 @@ jobs:
             {
               echo "GroundZero ${RELEASE_TAG}, built from commit ${BUILD_SHA}."
               echo
-              echo "Unsigned archives for macOS (Apple silicon, arm64) and Windows x64, each with its .sha256 file."
+              if [ "$PLATFORMS" = macos ]; then
+                echo "Unsigned archive for macOS (Apple silicon, arm64), with its .sha256 file. The Windows x64 archive is not part of this release yet."
+              else
+                echo "Unsigned archives for macOS (Apple silicon, arm64) and Windows x64, each with its .sha256 file."
+              fi
               echo
               echo "Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             } > release-notes.md

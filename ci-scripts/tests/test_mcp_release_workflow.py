@@ -130,6 +130,19 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn(suffix, job)
         self.assertIn("sha256sum -c", job)
 
+    def test_a_run_for_macos_alone_skips_windows_and_still_attaches_its_archive(self) -> None:
+        text = self.text()
+        self.assertIn("          - macos-and-windows\n          - macos\n", text)
+        self.assertIn("default: macos-and-windows", text)
+        jobs = self.jobs()
+        self.assertIn("if: ${{ inputs.platforms != 'macos' }}", jobs["windows"])
+        self.assertNotIn("inputs.platforms", jobs["macos"])
+        publish = jobs["publish"]
+        self.assertIn("needs.macos.result == 'success'", publish)
+        self.assertIn("(inputs.platforms == 'macos' && needs.windows.result == 'skipped')", publish)
+        self.assertIn('if [ "$PLATFORMS" != macos ]; then suffixes+=(Windows-x64); fi', publish)
+        self.assertIn("The Windows x64 archive is not part of this release yet.", publish)
+
     def test_only_the_publish_job_may_write_to_the_repository(self) -> None:
         text = self.text()
         self.assertEqual(text.count("contents: write"), 1)
