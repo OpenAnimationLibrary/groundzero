@@ -27,8 +27,9 @@ def write(path: Path, content: str = "x") -> Path:
 
 
 def fake_archive(root: Path) -> Path:
-    """A small archive laid out like a release: an application folder with a stuff template."""
+    """A small archive laid out like a release: a program and a stuff template in one folder."""
     app = root / "fake" / cases.APPLICATION
+    write(cases.editor_program(app), "program")
     template = cases.resources(app) / "stuff-template"
     for relative in (cases.UPDATED, cases.EDITED, cases.RETIRED, "library/keep.txt"):
         write(template / relative, f"original {relative}\n")
@@ -142,6 +143,93 @@ class NextReleaseTests(unittest.TestCase):
             self.assertNotEqual(
                 cases.installed_template_id(app), cases.installed_template_id(original)
             )
+
+
+class RendererTests(unittest.TestCase):
+    """The Mesa renderer a Windows run is given goes into the copies that run, never further."""
+
+    def given(self, root: Path) -> contextlib.ExitStack:
+        """A run that was given a renderer folder holding the two DLLs."""
+        for name in cases.RENDERER_FILES:
+            write(root / "mesa" / name, f"mesa {name}")
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(cases.RENDERER, "folder", root / "mesa"))
+        return stack
+
+    def test_a_run_without_a_renderer_adds_nothing_to_a_copy_or_to_the_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            app = cases.unpack(fake_archive(root), root / "installed")
+            self.assertEqual(cases.stage_renderer(app), [])
+            self.assertFalse(set(cases.RENDERER_ENVIRONMENT) & set(cases.environment(root)))
+
+    def test_the_renderer_goes_beside_the_programs_that_are_there(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            program = cases.editor_program(root / "app")
+            write(program)
+            write(program.with_name("OpenToonz.exe"))
+            with self.given(root):
+                added = cases.stage_renderer(root / "app")
+            self.assertEqual(added, [*cases.RENDERER_FILES, "OpenToonz.exe.local"])
+            for name in added:
+                self.assertTrue((program.parent / name).is_file(), name)
+            self.assertEqual(
+                (program.parent / "opengl32.dll").read_text(encoding="utf-8"), "mesa opengl32.dll"
+            )
+            self.assertFalse((program.parent / "tconverter.exe.local").exists())
+
+    def test_a_copy_that_already_holds_a_renderer_file_fails_the_case(self) -> None:
+        """An archive that shipped an opengl32.dll must not be covered by the test's own."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            program = cases.editor_program(root / "app")
+            write(program.with_name("opengl32.dll"), "shipped")
+            with self.given(root), self.assertRaisesRegex(cases.CaseFailure, "opengl32.dll"):
+                cases.stage_renderer(root / "app")
+            self.assertEqual(
+                program.with_name("opengl32.dll").read_text(encoding="utf-8"), "shipped"
+            )
+
+    def test_a_copy_to_run_gets_the_renderer_and_a_copy_to_read_does_not(self) -> None:
+        """archive_verifies and the next version's archive read the archive as it unpacks."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            archive = fake_archive(root)
+            with self.given(root):
+                read = cases.extract(archive, root / "read")
+                run = cases.unpack(archive, root / "run")
+                following = cases.stamp_next_release(archive, root / "scratch")
+            for app in (read, cases.extract(following, root / "next")):
+                held = [p.name for p in app.rglob("*") if p.name in cases.RENDERER_FILES]
+                self.assertEqual(held, [], app)
+            folder = cases.editor_program(run).parent
+            self.assertEqual(
+                sorted(p.name for p in folder.iterdir() if p.name in cases.RENDERER_FILES),
+                sorted(cases.RENDERER_FILES),
+            )
+
+    def test_the_renderer_s_variables_survive_the_removal_of_the_machine_s_qt_ones(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            machine = {"QT_OPENGL": "angle", "QT_PLUGIN_PATH": "/elsewhere"}
+            with self.given(root), mock.patch.dict(os.environ, machine):
+                env = cases.environment(root)
+            self.assertEqual(env["QT_OPENGL"], "desktop")
+            self.assertEqual(env["GALLIUM_DRIVER"], "llvmpipe")
+            self.assertNotIn("QT_PLUGIN_PATH", env)
+
+    def test_the_option_is_refused_off_windows_and_for_a_folder_without_the_files(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            with self.assertRaisesRegex(cases.argparse.ArgumentTypeError, "for Windows"):
+                cases.renderer_folder(str(root))
+            with mock.patch.object(cases.sys, "platform", "win32"):
+                with self.assertRaisesRegex(cases.argparse.ArgumentTypeError, "libgallium_wgl"):
+                    write(root / "opengl32.dll")
+                    cases.renderer_folder(str(root))
+                write(root / "libgallium_wgl.dll")
+                self.assertEqual(cases.renderer_folder(str(root)), root.resolve())
 
 
 def finished(code: int, output: str) -> subprocess.CompletedProcess[str]:

@@ -2,7 +2,7 @@
 
 Usage:
   mcp_install_cases.py --archive GroundZero-<version>-<platform>.zip --output DIR
-      [--editor-seconds N] [--keep]
+      [--editor-seconds N] [--keep] [--windows-mesa DIR]
 
 The archive is the one mcp_release_package.py made. Every case unpacks it the way a person does,
 into a new folder, and runs the installed application with a temporary home folder, so the
@@ -60,6 +60,13 @@ Cases (each is named in report.json with what it proved):
 The bridge is off by default: the editor is started without live automation options and the
 installer registers nothing with Claude Code or Codex, which the cases check by the absence of
 their configuration files in the temporary home.
+
+The application draws with desktop OpenGL. A Windows machine without a graphics card (a hosted
+CI runner) has only the system's OpenGL 1.1, on which the worker refuses every render and the
+editor does not stay up, so there --windows-mesa names a folder that holds Mesa's software
+renderer (opengl32.dll and libgallium_wgl.dll). The cases copy it beside the programs of each
+copy of the application they unpack to run; the archive never holds it, and archive_verifies
+and the next-version archive of update_then_downgrade read the archive as it unpacks.
 
 An archive that was downloaded on macOS carries the quarantine mark; these cases unpack with
 ditto, which leaves none, and installing for a person is covered by the instructions in the
@@ -130,6 +137,18 @@ EDITED = "config/brush.txt"
 RETIRED = "config/safearea.ini"
 UPDATED = "config/colornames.txt"
 ADDED = "library/install-case-added.txt"
+# Mesa's software renderer, as the Windows workflow stages it beside a program under test: the
+# two DLLs, a <program>.local file for each program that draws, and the variables that make Qt
+# and Mesa choose it. Mesa's shader cache is off: it would put files of the test's own into the
+# person's folders, which the cases list.
+RENDERER_FILES = ("opengl32.dll", "libgallium_wgl.dll")
+RENDERER_PROGRAMS = ("OpenToonz.exe", "tconverter.exe")
+RENDERER_ENVIRONMENT = {
+    "GALLIUM_DRIVER": "llvmpipe",
+    "MESA_SHADER_CACHE_DISABLE": "true",
+    "QT_OPENGL": "desktop",
+    "QT_OPENGL_DLL": "opengl32.dll",
+}
 
 
 class CaseFailure(AssertionError):
@@ -185,6 +204,8 @@ def environment(home: Path, path: str | None = None) -> dict[str, str]:
         path: The person's PATH, when it is not the machine's own.
     """
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DYLD_", "QT_"))}
+    if RENDERER.folder is not None:
+        env.update(RENDERER_ENVIRONMENT)
     if path is not None:
         env["PATH"] = path
     env["HOME"] = str(home)
@@ -195,6 +216,59 @@ def environment(home: Path, path: str | None = None) -> dict[str, str]:
         env["LOCALAPPDATA"] = str(home / "AppData" / "Local")
         env["APPDATA"] = str(home / "AppData" / "Roaming")
     return env
+
+
+# --- the software renderer of a machine without a graphics card ------------------------------
+
+
+@dataclass
+class Renderer:
+    """The folder --windows-mesa named, or None on a machine that draws by itself."""
+
+    folder: Path | None = None
+
+
+RENDERER = Renderer()
+
+
+def renderer_folder(text: str) -> Path:
+    """Read the value of --windows-mesa: a folder that holds every file of RENDERER_FILES.
+
+    Args:
+        text: The folder as given on the command line.
+
+    Raises:
+        argparse.ArgumentTypeError: Not on Windows, or a file is missing.
+    """
+    if sys.platform != "win32":
+        raise argparse.ArgumentTypeError("the Mesa renderer is for Windows")
+    folder = Path(text).resolve()
+    missing = [name for name in RENDERER_FILES if not (folder / name).is_file()]
+    if missing:
+        raise argparse.ArgumentTypeError(f"{folder} lacks {missing}")
+    return folder
+
+
+def stage_renderer(app: Path) -> list[str]:
+    """Copy the software renderer beside the programs of an unpacked application.
+
+    Args:
+        app: The unpacked application, which a case is about to run.
+
+    Returns:
+        The names of the files added, none when no renderer was given.
+    """
+    if RENDERER.folder is None:
+        return []
+    folder = editor_program(app).parent
+    markers = [f"{name}.local" for name in RENDERER_PROGRAMS if (folder / name).is_file()]
+    taken = [name for name in (*RENDERER_FILES, *markers) if (folder / name).exists()]
+    require(not taken, f"the archive holds {taken}, which the test renderer would replace")
+    for name in RENDERER_FILES:
+        shutil.copyfile(RENDERER.folder / name, folder / name)
+    for name in markers:
+        (folder / name).write_bytes(b"install-case-renderer\n")
+    return [*RENDERER_FILES, *markers]
 
 
 # --- file trees ---------------------------------------------------------------------------
@@ -389,7 +463,7 @@ def remove(folder: Path) -> None:
 # --- archives -----------------------------------------------------------------------------
 
 
-def unpack(archive: Path, destination: Path) -> Path:
+def extract(archive: Path, destination: Path) -> Path:
     """Unpack an archive into a new folder, the way a person does, and return the application.
 
     Args:
@@ -404,6 +478,18 @@ def unpack(archive: Path, destination: Path) -> Path:
             bundle.extractall(destination)
     app = destination / APPLICATION
     require(app.is_dir(), f"{archive.name} did not unpack to {APPLICATION}")
+    return app
+
+
+def unpack(archive: Path, destination: Path) -> Path:
+    """Unpack an archive to run it: as `extract` does, then with the renderer the run was given.
+
+    Args:
+        archive: The release archive.
+        destination: The folder to unpack into; made if it is missing.
+    """
+    app = extract(archive, destination)
+    stage_renderer(app)
     return app
 
 
@@ -444,7 +530,7 @@ def stamp_next_release(archive: Path, scratch: Path) -> Path:
         archive: The release archive this version came from.
         scratch: A new folder for the work.
     """
-    app = unpack(archive, scratch / "next")
+    app = extract(archive, scratch / "next")
     template = resources(app) / "stuff-template"
     (template / UPDATED).write_text(
         (template / UPDATED).read_text(encoding="utf-8") + "\n# next version\n", encoding="utf-8"
@@ -700,7 +786,7 @@ def case_archive_verifies(context: Context) -> dict[str, Any]:
         line == f"{sha256_file(context.archive)}  {context.archive.name}\n",
         "the .sha256 file does not match the archive",
     )
-    app = unpack(context.archive, context.work / "verify")
+    app = extract(context.archive, context.work / "verify")
     record = json.loads((adapter(app) / "release.json").read_text(encoding="utf-8"))
     wanted = MAC_RELEASE_KEYS if MAC else RELEASE_KEYS
     require(set(record) == wanted, f"release.json has keys {sorted(record)}")
@@ -1433,12 +1519,18 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--editor-seconds", type=int, default=25)
     parser.add_argument("--case", action="append", dest="only", help="run only this case")
     parser.add_argument("--keep", action="store_true", help="keep the working folder")
+    parser.add_argument(
+        "--windows-mesa",
+        type=renderer_folder,
+        help="Windows without a graphics card: the folder of Mesa's opengl32.dll",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the cases against an archive and write report.json."""
     arguments = parse_arguments(argv)
+    RENDERER.folder = arguments.windows_mesa
     arguments.output.mkdir(parents=True, exist_ok=False)
     work = Path(tempfile.mkdtemp(prefix="gz-install-")).resolve()
     try:

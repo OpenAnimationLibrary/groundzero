@@ -3,7 +3,7 @@ windows (ARC-16).
 
 Usage:
   mcp_installed_faults.py --archive GroundZero-<version>-<platform>.zip --output DIR
-      [--case NAME ...] [--keep]
+      [--case NAME ...] [--keep] [--windows-mesa DIR]
   mcp_installed_faults.py --list
 
 The archive is the one mcp_release_package.py made. It is unpacked once, and every case runs
@@ -58,12 +58,14 @@ from pathlib import Path
 from typing import Any
 
 from mcp_install_cases import (
+    RENDERER,
     annotate,
     difference,
     editor_program,
     environment,
     make_read_only,
     make_writable,
+    renderer_folder,
     require,
     snapshot,
     unpack,
@@ -934,6 +936,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--case", action="append", dest="only", help="run only this case")
     parser.add_argument("--keep", action="store_true", help="keep the working folder")
     parser.add_argument("--list", action="store_true", help="print the matrix and stop")
+    parser.add_argument(
+        "--windows-mesa",
+        type=renderer_folder,
+        help="Windows without a graphics card: the folder of Mesa's opengl32.dll",
+    )
     arguments = parser.parse_args(argv)
     if not arguments.list and (arguments.archive is None or arguments.output is None):
         parser.error("--archive and --output are required")
@@ -958,6 +965,7 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.list:
         print_matrix()
         return 0
+    RENDERER.folder = arguments.windows_mesa
     arguments.output.mkdir(parents=True, exist_ok=False)
     work = Path(tempfile.mkdtemp(prefix="gz-faults-")).resolve()
     try:

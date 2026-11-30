@@ -283,6 +283,33 @@ jobs:
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
 
+      # The runner has no graphics card and the application needs desktop OpenGL, so the install
+      # and fault cases run their unpacked copies of the archive on Mesa's software renderer: the
+      # release and the SHA-256 workflow_windows.yml tests with. It is fetched before the build,
+      # so a failed download costs minutes, and it never enters the archive: the package step
+      # is not given it, and the cases copy it only into the copies they run.
+      - name: Prepare pinned Mesa renderer for the install and fault cases
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $env:RUNNER_TEMP "release-mesa"
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $archive = Join-Path $root "mesa3d-26.2.4-release-msvc.7z"
+          curl.exe -fsSL --retry 4 --retry-connrefused --connect-timeout 20 --retry-max-time 150 --max-time 90 -o $archive https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the pinned Mesa renderer" }
+          $expected = "351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695"
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw "Mesa renderer archive checksum does not match"
+          }
+          7z x $archive "x64/opengl32.dll" "x64/libgallium_wgl.dll" "-o$root" -y
+          if ($LASTEXITCODE -ne 0) { throw "Could not extract the Mesa renderer" }
+          foreach ($name in @("opengl32.dll", "libgallium_wgl.dll")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $root "x64/$name") -PathType Leaf)) {
+              throw "The pinned Mesa renderer is missing a required DLL"
+            }
+          }
+
       - name: Install third-party prebuilt libs (LFS workaround)
         run: |
           @echo on
@@ -447,7 +474,8 @@ jobs:
           $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
           if (-not $archive) { throw "The package step left no archive" }
           & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_install_cases.py `
-            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "install-cases")
+            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "install-cases") `
+            --windows-mesa (Join-Path $env:RUNNER_TEMP "release-mesa/x64")
           exit $LASTEXITCODE
 
       - name: Run the installed fault cases on the archive
@@ -457,7 +485,8 @@ jobs:
           $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
           if (-not $archive) { throw "The package step left no archive" }
           & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_installed_faults.py `
-            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "installed-faults")
+            --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "installed-faults") `
+            --windows-mesa (Join-Path $env:RUNNER_TEMP "release-mesa/x64")
           exit $LASTEXITCODE
 
       - name: Retain the install case report
