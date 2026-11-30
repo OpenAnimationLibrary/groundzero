@@ -55,6 +55,10 @@ USER_FILES = {
     "library/mine/preset.txt": "my preset\n",
     "projects/sandbox/scenes/mine.tnz": "my scene\n",
 }
+# How long a stepped worker runs between two looks at its files, on the first strike. The work
+# between two journal records of a save takes far longer. Each further strike halves the step,
+# down to an eighth: shorter steps slow the worker a few hundred times.
+FINE_STEP = 0.00002
 SCENE = {
     "name": "Fault",
     "width_px": 32,
@@ -92,6 +96,8 @@ class Attempt:
     operation: str
     workers: list[int] = field(default_factory=list)
     call: int | None = None
+    step: float = FINE_STEP
+    stepping: dict[str, Any] = field(default_factory=dict)
 
     def send(self) -> None:
         """Send the save without waiting for its answer."""
@@ -491,7 +497,8 @@ def reach_window(
     A fault from outside meets a window by timing, so a strike can land earlier or later than
     wanted. Each strike ends with the full recovery checks whichever window it hit; the case
     passes when one hit the window it is named for, and fails, naming what it hit, when none
-    does.
+    does. A strike that steps the worker gets half the step of the one before it, down to an
+    eighth of the first.
 
     Args:
         rig: The person.
@@ -503,11 +510,19 @@ def reach_window(
         side: The images' width and height in pixels.
     """
     seen: list[str] = []
+    stepping: list[dict[str, Any]] = []
     for number in range(attempts):
         attempt = rig.begin(f"{rig.name}-{number}", levels, side)
+        attempt.step = FINE_STEP / 2 ** min(number, 3)
         strike(rig, attempt)
         reached, evidence = rig.settle(attempt, reply_expected=reply_expected)
         seen.append(reached)
+        if attempt.stepping:
+            stepping.append(attempt.stepping)
+            evidence = {**evidence, "stepping": stepping}
         if wanted in (None, reached):
             return {"window": reached, "strikes": number + 1, "seen": seen, **evidence}
-    raise CaseFailure(f"no strike hit the {wanted} window in {attempts} tries; they hit {seen}")
+    raise CaseFailure(
+        f"no strike hit the {wanted} window in {attempts} tries; they hit {seen}"
+        + (f", stepped as {stepping}" if stepping else "")
+    )

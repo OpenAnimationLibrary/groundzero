@@ -24,9 +24,13 @@ process or the machine can do to a running application:
     folder it publishes into, a job's frame files;
   - a hold of the journal's lock file, as a second worker on the workspace would take it. Every
     journal append needs that lock, and the kernel frees it when its holder dies, so the worker
-    waits at its next append and can be killed exactly there: before it admits an operation,
-    after it staged a whole package and before it records its intent to publish, or after it
-    renamed the package and before it records the outcome;
+    waits at its next append and can be killed exactly there: before it admits an operation, or
+    after it staged a whole package and before it records its intent to publish;
+  - a suspension of the worker (SIGSTOP and SIGCONT, NtSuspendProcess and NtResumeProcess), as
+    a debugger or the system does. Between its intent record and the rename no append waits for
+    a lock, and that work takes less time than reading the journal does, so the worker is run
+    in steps of microseconds and its files are read while it is suspended: the kill lands in
+    the state that was read;
   - a disk of a few megabytes (a mounted disk image on macOS, a virtual disk on Windows) that is
     filled, and folders made read-only with the system's own permissions;
   - the client's side of the link: hanging up, cancelling a request, a job.cancel;
@@ -75,6 +79,7 @@ from mcp_installed_rig import Attempt, Context, Rig, Scene, reach_window
 from mcp_installed_session import (
     Reply,
     Session,
+    Stepper,
     descendants,
     native_workers,
     process_table,
@@ -83,10 +88,12 @@ from mcp_installed_session import (
 )
 from mcp_installed_state import (
     JournalHold,
+    JournalTail,
     journal_directory,
     operation_types,
     package_problems,
     segment_bytes,
+    staged_manifest_is_stored,
     staging_folders,
     staging_has_files,
 )
@@ -94,6 +101,8 @@ from mcp_release_package import sha256_file
 
 HOLD_SECONDS = 1.0
 STRIKE_SECONDS = 90.0
+APPROACH_STEP = 0.0002
+PATIENCE_SECONDS = 3.0
 TERMINAL = {"completed", "failed", "canceled", "deadline_exceeded"}
 ROOT_STAGING = ".groundzero-staging-"
 CANCEL_DELAYS = (0.0, 0.003, 0.01, 0.03, 0.1)
@@ -146,6 +155,38 @@ def intent_or_done(rig: Rig, attempt: Attempt) -> bool:
     return "intent" in operation_types(rig.workspace, attempt.operation) or attempt.target.exists()
 
 
+def strike_at(rig: Rig, attempt: Attempt, arrived: Callable[[], bool]) -> None:
+    """Send the save, run the worker in steps and kill it, suspended, where `arrived` first holds.
+
+    The worker runs in steps of a fifth of a millisecond until it has staged the package, read
+    it back and stored its manifest in the journal, which leaves the digest of the staged files
+    before the intent record; from there it runs in steps of `attempt.step`. `arrived` is
+    called only while the worker is suspended.
+    """
+    attempt.send()
+    step = attempt.step
+    with Stepper(attempt.workers) as stepper:
+        near = stepper.run_until(
+            lambda: staged_manifest_is_stored(rig.workspace) or arrived(),
+            STRIKE_SECONDS,
+            APPROACH_STEP,
+        )
+        approach = stepper.steps
+        deadline = time.monotonic() + STRIKE_SECONDS
+        # A step too short for this machine to get the worker running in would never arrive.
+        while near and not stepper.run_until(arrived, PATIENCE_SECONDS, step):
+            if time.monotonic() > deadline:
+                break
+            step *= 2
+        rig.kill_worker(attempt.workers)
+    attempt.stepping = {
+        "approach_steps": approach,
+        "fine_steps": stepper.steps - approach,
+        "first_step_us": round(attempt.step * 1e6, 2),
+        "last_step_us": round(step * 1e6, 2),
+    }
+
+
 def strike_before_admit(rig: Rig, attempt: Attempt) -> None:
     """Hold the journal, send the save, and kill the worker while it waits to admit it."""
     with JournalHold(rig.workspace):
@@ -183,10 +224,9 @@ def staging_is_whole_or_done(rig: Rig, attempt: Attempt) -> bool:
 
 
 def strike_after_intent(rig: Rig, attempt: Attempt) -> None:
-    """Kill the worker as soon as the journal holds the intent, while it flushes the package."""
-    attempt.send()
-    wait_for(lambda: intent_or_done(rig, attempt), STRIKE_SECONDS)
-    rig.kill_worker(attempt.workers)
+    """Kill the worker at the step that put the intent in the journal, before the rename."""
+    tail = JournalTail(rig.workspace, attempt.operation)
+    strike_at(rig, attempt, lambda: "intent" in tail.read() or attempt.target.exists())
 
 
 def strike_after_rename(rig: Rig, attempt: Attempt) -> None:
@@ -773,7 +813,7 @@ FAULTS: tuple[Fault, ...] = (
         "kill_after_intent",
         "publication: intent recorded, not renamed",
         "worker killed after the intent record, while it flushes the package",
-        "SIGKILL when the intent record appears in the journal",
+        "worker run in steps of microseconds, SIGKILL while it is suspended at the intent record",
         f"interrupted, not_published, target absent; {RECOVERY}",
         case_kill_after_intent,
     ),

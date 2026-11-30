@@ -5,7 +5,8 @@ Node.js with the installed adapter exactly as a client's configuration would, ca
 leave a call unanswered, cancel it, hang up in the middle of it, or kill the adapter. It is the
 same framing the adapter's own doctor uses (newline-delimited JSON-RPC on standard input and
 output). The process tools find the native worker among the processes of the machine by its
-command line, so a case can kill it from outside, as a crash or an administrator would.
+command line, so a case can kill it from outside, as a crash or an administrator would, or
+suspend it between short runs (`Stepper`), as a debugger or the system does.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import TracebackType
 from typing import Any
 
 from mcp_install_cases import (
@@ -31,6 +33,9 @@ from mcp_install_cases import (
     node_program,
     require,
 )
+
+if sys.platform == "win32":
+    import ctypes
 
 PROTOCOL = "2025-06-18"
 CALL_SECONDS = 120.0
@@ -397,6 +402,112 @@ def kill_process(pid: int) -> None:
         os.kill(pid, signal.SIGKILL)
     except ProcessLookupError:
         return
+
+
+if sys.platform == "win32":
+    PROCESS_SUSPEND_RESUME = 0x0800
+    KERNEL = ctypes.WinDLL("kernel32")
+    NTDLL = ctypes.WinDLL("ntdll")
+    KERNEL.OpenProcess.restype = ctypes.c_void_p
+    KERNEL.OpenProcess.argtypes = (ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32)
+    KERNEL.CloseHandle.argtypes = (ctypes.c_void_p,)
+    NTDLL.NtSuspendProcess.argtypes = (ctypes.c_void_p,)
+    NTDLL.NtResumeProcess.argtypes = (ctypes.c_void_p,)
+
+    def set_suspended(pid: int, suspended: bool) -> None:
+        """Suspend or resume every thread of a process; a process that is gone is left alone."""
+        handle = KERNEL.OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid)
+        if not handle:
+            return
+        try:
+            (NTDLL.NtSuspendProcess if suspended else NTDLL.NtResumeProcess)(handle)
+        finally:
+            KERNEL.CloseHandle(handle)
+
+else:
+
+    def set_suspended(pid: int, suspended: bool) -> None:
+        """Stop or continue a process; a process that is gone is left alone."""
+        try:
+            os.kill(pid, signal.SIGSTOP if suspended else signal.SIGCONT)
+        except ProcessLookupError:
+            return
+
+
+def run_for(seconds: float) -> None:
+    """Let the time of one step pass; below a millisecond a sleep is too coarse, so it spins."""
+    if seconds >= 0.001:
+        time.sleep(seconds)
+        return
+    end = time.perf_counter() + seconds
+    while time.perf_counter() < end:
+        pass
+
+
+class Stepper:
+    """Run processes in short steps and look at what they wrote only while they are suspended.
+
+    A moment that lasts less than a millisecond in the worker cannot be met by watching its
+    files and then killing it: by the time the watcher has read them the worker is past it.
+    Suspended between steps, the worker cannot move while the files are read, so a kill decided
+    from them lands in the state that was read. A call into the system that was under way when
+    the worker was suspended still completes; nothing after it runs.
+
+    Leaving the block resumes whatever is still suspended.
+    """
+
+    def __init__(self, pids: Sequence[int]) -> None:
+        self.pids = list(pids)
+        self.held = False
+        self.steps = 0
+
+    def __enter__(self) -> Stepper:
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        self.release()
+
+    def hold(self) -> None:
+        """Suspend the processes, once however often it is asked."""
+        if not self.held:
+            for pid in self.pids:
+                set_suspended(pid, True)
+            self.held = True
+
+    def release(self) -> None:
+        """Resume the processes if this suspended them."""
+        if self.held:
+            for pid in self.pids:
+                set_suspended(pid, False)
+            self.held = False
+
+    def run_until(self, arrived: Callable[[], bool], seconds: float, step: float) -> bool:
+        """Run the processes a step at a time until a condition holds.
+
+        Args:
+            arrived: Read-only check of what the processes wrote, called while they are suspended.
+            seconds: How long to keep stepping.
+            step: How long the processes run between two checks, in seconds.
+
+        Returns:
+            True with the processes still suspended in the state `arrived` saw; False, with them
+            running, when the time passed first.
+        """
+        deadline = time.monotonic() + seconds
+        while True:
+            self.hold()
+            if arrived():
+                return True
+            self.release()
+            if time.monotonic() > deadline:
+                return False
+            self.steps += 1
+            run_for(step)
 
 
 def wait_for(condition: Callable[[], bool], seconds: float, interval: float = 0.001) -> bool:

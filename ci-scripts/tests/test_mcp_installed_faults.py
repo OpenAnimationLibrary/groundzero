@@ -2,7 +2,8 @@
 
 The fault cases cannot run before the one CI or release run; these tests check what the cases
 stand on: the journal reader, the package check, the lock hold, the window classifier, the
-process-table filter, the MCP client against a stand-in adapter, and the matrix itself.
+process-table filter, the stepping of a process, the MCP client against a stand-in adapter, and
+the matrix itself.
 """
 
 from __future__ import annotations
@@ -10,11 +11,14 @@ from __future__ import annotations
 import hashlib
 import json
 import stat
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zlib
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -81,6 +85,163 @@ class JournalReaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             self.assertEqual(state.journal_records(Path(name)), [])
             self.assertEqual(state.segment_bytes(Path(name)), {})
+
+
+class JournalTailTests(unittest.TestCase):
+    def test_only_what_is_appended_after_it_was_made_is_read(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            workspace = Path(name)
+            path = journal(workspace, record_line(type="admit", operation_id="a"))
+            tail = state.JournalTail(workspace, "a")
+            self.assertEqual(tail.read(), [])
+            with path.open("ab") as stream:
+                stream.write(record_line(type="intent", operation_id="a"))
+                stream.write(record_line(type="intent", operation_id="b"))
+            self.assertEqual(tail.read(), ["intent"])
+            self.assertEqual(tail.read(), ["intent"])
+
+    def test_a_line_counts_once_its_newline_is_written(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            workspace = Path(name)
+            path = journal(workspace, record_line(type="admit", operation_id="a"))
+            tail = state.JournalTail(workspace, "a")
+            line = record_line(type="package", operation_id="a")
+            with path.open("ab") as stream:
+                stream.write(line[:40])
+            self.assertEqual(tail.read(), [])
+            with path.open("ab") as stream:
+                stream.write(line[40:])
+            self.assertEqual(tail.read(), ["package"])
+
+    def test_a_segment_started_later_is_read_from_its_first_line(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            workspace = Path(name)
+            first = journal(workspace, record_line(type="admit", operation_id="a"))
+            tail = state.JournalTail(workspace, "a")
+            later = first.with_name("seg-" + "2".zfill(20) + ".jsonl")
+            later.write_bytes(
+                record_line(type="segment") + record_line(type="outcome", operation_id="a")
+            )
+            self.assertEqual(tail.read(), ["outcome"])
+
+
+COUNTER = """
+import sys, time
+with open(sys.argv[1], "ab", buffering=0) as stream:
+    while True:
+        stream.write(b"x")
+        time.sleep(0.001)
+"""
+
+
+class StepperTests(unittest.TestCase):
+    def start(self, root: Path) -> tuple[subprocess.Popen[bytes], Path]:
+        """Start a process that appends a byte to a file every millisecond."""
+        written = root / "written"
+        written.write_bytes(b"")
+        process = subprocess.Popen([sys.executable, "-c", COUNTER, str(written)])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process, written
+
+    def test_a_process_stands_still_where_the_condition_was_seen(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            process, written = self.start(Path(name))
+            with session.Stepper([process.pid]) as stepper:
+                arrived = stepper.run_until(lambda: written.stat().st_size >= 20, 30, 0.001)
+                self.assertTrue(arrived)
+                self.assertTrue(stepper.held)
+                # A write under way when the process was suspended may still land.
+                time.sleep(0.05)
+                size = written.stat().st_size
+                time.sleep(0.2)
+                self.assertEqual(written.stat().st_size, size)
+            self.assertTrue(session.wait_for(lambda: written.stat().st_size > size, 30))
+
+    def test_time_running_out_leaves_the_process_running(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            process, written = self.start(Path(name))
+            with session.Stepper([process.pid]) as stepper:
+                self.assertFalse(stepper.run_until(lambda: False, 0.05, 0.001))
+                self.assertFalse(stepper.held)
+                size = written.stat().st_size
+                self.assertTrue(session.wait_for(lambda: written.stat().st_size > size, 30))
+
+    def test_a_suspended_process_can_be_killed_and_a_dead_one_is_left_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            process, written = self.start(Path(name))
+            with session.Stepper([process.pid]) as stepper:
+                self.assertTrue(stepper.run_until(lambda: written.stat().st_size >= 1, 30, 0.001))
+                session.kill_process(process.pid)
+                process.wait(timeout=30)
+            session.set_suspended(process.pid, True)
+            session.set_suspended(process.pid, False)
+
+    def test_a_step_shorter_than_a_millisecond_still_takes_its_time(self) -> None:
+        started = time.perf_counter()
+        session.run_for(0.0002)
+        self.assertGreaterEqual(time.perf_counter() - started, 0.0002)
+
+
+SAVER = """
+import hashlib, sys, time
+from pathlib import Path
+root, segment, intent = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]).read_bytes()
+while not (root / "go").exists():
+    time.sleep(0.001)
+staging = root / "runtime_a" / "package-1"
+staging.mkdir(parents=True)
+(staging / "manifest.json").write_bytes(b"{}")
+time.sleep(0.05)
+(segment.parent / "blobs" / hashlib.sha256(b"{}").hexdigest()).write_bytes(b"{}")
+time.sleep(0.05)
+with segment.open("ab") as stream:
+    stream.write(intent)
+time.sleep(600)
+"""
+
+
+class StrikeTests(unittest.TestCase):
+    """The stepped strike against a stand-in that saves as the worker does, then waits."""
+
+    def strike(self, root: Path) -> tuple[rig.Attempt, Path]:
+        segment = journal(root, record_line(type="admit", operation_id="op"))
+        (segment.parent / "blobs").mkdir()
+        intent = root / "intent"
+        intent.write_bytes(record_line(type="intent", operation_id="op"))
+        command = [sys.executable, "-c", SAVER, str(root), str(segment), str(intent)]
+        process = subprocess.Popen(command)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        nobody: Any = None
+        attempt = rig.Attempt(nobody, {}, root / "copy", "op", [process.pid])
+
+        class Person:
+            workspace = root
+
+            def kill_worker(self, pids: list[int]) -> None:
+                for pid in pids:
+                    session.kill_process(pid)
+                process.wait(timeout=30)
+
+        person: Any = Person()
+        with mock.patch.object(attempt, "send", lambda: (root / "go").write_bytes(b"")):
+            faults.strike_after_intent(person, attempt)
+        return attempt, root / "copy"
+
+    def test_the_worker_is_killed_where_the_intent_was_read(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            attempt, target = self.strike(Path(name))
+            self.assertEqual(rig.classify(Path(name), "op", target), "intent_recorded")
+            self.assertGreater(attempt.stepping["approach_steps"], 0)
+            self.assertEqual(attempt.stepping["first_step_us"], rig.FINE_STEP * 1e6)
+
+    def test_a_step_that_gets_nowhere_in_time_is_doubled(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            with mock.patch.object(faults, "PATIENCE_SECONDS", 0.0):
+                attempt, _target = self.strike(Path(name))
+            self.assertEqual(rig.classify(Path(name), "op", _target), "intent_recorded")
+            self.assertGreater(attempt.stepping["last_step_us"], attempt.stepping["first_step_us"])
 
 
 class PackageCheckTests(unittest.TestCase):
@@ -150,6 +311,13 @@ class WorkspaceListingTests(unittest.TestCase):
             self.assertFalse(state.staging_is_whole(workspace))
             (staging / "manifest.json").write_bytes(b"{}")
             self.assertTrue(state.staging_is_whole(workspace))
+            self.assertFalse(state.staged_manifest_is_stored(workspace))
+            blobs = state.journal_directory(workspace) / "blobs"
+            blobs.mkdir(parents=True)
+            (blobs / hashlib.sha256(b"other").hexdigest()).write_bytes(b"other")
+            self.assertFalse(state.staged_manifest_is_stored(workspace))
+            (blobs / hashlib.sha256(b"{}").hexdigest()).write_bytes(b"{}")
+            self.assertTrue(state.staged_manifest_is_stored(workspace))
 
     def test_new_names_ignore_what_is_known_and_the_workers_folders(self) -> None:
         with tempfile.TemporaryDirectory() as name:
@@ -199,6 +367,49 @@ class ClassifyTests(unittest.TestCase):
                 self.assertEqual(retry, "operation_interrupted", window)
             else:
                 self.assertIsNone(kind, window)
+
+    def test_strikes_go_on_with_half_the_step_until_one_hits_the_window(self) -> None:
+        reached = iter(["committed", "renamed", "renamed", "renamed", "intent_recorded"])
+        steps = []
+        nobody: Any = None
+
+        class Person:
+            name = "person"
+
+            def begin(self, label: str, levels: int, side: int) -> rig.Attempt:
+                return rig.Attempt(nobody, {}, Path(label), "op")
+
+            def settle(
+                self, attempt: rig.Attempt, *, reply_expected: bool
+            ) -> tuple[str, dict[str, Any]]:
+                steps.append(attempt.step)
+                return next(reached), {"state": "interrupted"}
+
+        person: Any = Person()
+        found = rig.reach_window(person, "intent_recorded", lambda person, attempt: None)
+        self.assertEqual(found["window"], "intent_recorded")
+        self.assertEqual(found["strikes"], 5)
+        self.assertEqual(found["seen"][-2:], ["renamed", "intent_recorded"])
+        self.assertEqual(steps, [rig.FINE_STEP / part for part in (1, 2, 4, 8, 8)])
+
+    def test_a_window_no_strike_hit_fails_the_case_naming_what_was_hit(self) -> None:
+        nobody: Any = None
+
+        class Person:
+            name = "person"
+
+            def begin(self, label: str, levels: int, side: int) -> rig.Attempt:
+                return rig.Attempt(nobody, {}, Path(label), "op")
+
+            def settle(
+                self, attempt: rig.Attempt, *, reply_expected: bool
+            ) -> tuple[str, dict[str, Any]]:
+                return "committed", {}
+
+        person: Any = Person()
+        with self.assertRaises(installed.CaseFailure) as raised:
+            rig.reach_window(person, "intent_recorded", lambda person, attempt: None, attempts=2)
+        self.assertIn("['committed', 'committed']", str(raised.exception))
 
     def test_a_cut_tail_is_allowed_only_on_the_last_segment(self) -> None:
         before = {"seg-1": b"a" * 10, "seg-2": b"b" * 10, "seg-3": b"c" * 10}
