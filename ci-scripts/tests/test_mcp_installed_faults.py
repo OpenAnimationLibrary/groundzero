@@ -657,6 +657,15 @@ class ProcessTableTests(unittest.TestCase):
         self.assertEqual([row.pid for row in rows], [10, 11])
         self.assertEqual(rows[0].command, "/Applications/Group Zero/OpenToonz --workspace /a b")
 
+    def test_a_listing_with_bytes_that_are_not_text_is_still_read(self) -> None:
+        listing = b"  10     1 /bin/tool \xff\xfe argument\n  11    10 /bin/other\n"
+        done = subprocess.CompletedProcess(["ps"], 0, listing.decode("utf-8", "replace"), "")
+        with mock.patch.object(session.subprocess, "run", return_value=done) as run:
+            with mock.patch.object(session.sys, "platform", "darwin"):
+                rows = session.process_table()
+        self.assertEqual(run.call_args.kwargs["errors"], "replace")
+        self.assertEqual([row.pid for row in rows], [10, 11])
+
     def test_a_powershell_listing_may_be_one_object_or_a_list(self) -> None:
         one = '{"ProcessId":4,"ParentProcessId":1,"CommandLine":"a.exe x"}'
         many = '[{"ProcessId":4,"ParentProcessId":1,"CommandLine":"a.exe"},{"ProcessId":5,'

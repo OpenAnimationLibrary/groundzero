@@ -351,10 +351,12 @@ def process_table() -> list[ProcessRow]:
             timeout=120,
         )
         return parse_windows_table(shown.stdout)
+    # Another process's arguments need not be text in this encoding; they must not fail a case.
     shown = subprocess.run(
         ["ps", "-A", "-ww", "-o", "pid=,ppid=,command="],
         capture_output=True,
         text=True,
+        errors="replace",
         check=True,
         timeout=60,
     )
