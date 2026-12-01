@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QSet>
 #include <QTemporaryDir>
 
@@ -465,10 +466,52 @@ void checkReplaceWindows(const QString& base, const QString& outside) {
   SetFileAttributesW(wide(QDir::toNativeSeparators(base + "/read-only.txt")),
                      FILE_ATTRIBUTE_NORMAL);
   require(readOnly == ReplaceResult::Failed &&
+              lastReplaceFailure().value("step").toString() ==
+                  "read_only_target" &&
               contents(base + "/read-only.txt") == "read-only" &&
               !QFile::exists(base + "/recovery-read-only.txt") &&
               contents(staged) == "staged",
           "A read-only target is refused before any effect");
+
+  // A staged file still held without sharing its deletion, as a
+  // QTemporaryFile holds its own after close(), cannot be renamed: refused
+  // before any effect, naming the step and the system's error.
+  const HANDLE stagedHeld = holdFile(staged, GENERIC_READ | GENERIC_WRITE,
+                                     FILE_SHARE_READ | FILE_SHARE_WRITE);
+  const ReplaceResult whileStagedHeld = replaceApproved(
+      staged, base + "/read-only.txt", base + "/recovery-read-only.txt",
+      digestOf("read-only"));
+  CloseHandle(stagedHeld);
+  const QJsonObject stagedFailure = lastReplaceFailure();
+  require(whileStagedHeld == ReplaceResult::Failed &&
+              stagedFailure.value("step").toString() == "open_staged" &&
+              stagedFailure.value("system_error").toInt() ==
+                  ERROR_SHARING_VIOLATION &&
+              contents(base + "/read-only.txt") == "read-only" &&
+              !QFile::exists(base + "/recovery-read-only.txt") &&
+              contents(staged) == "staged",
+          "A staged file held without sharing deletion is refused at "
+          "open_staged with the system's error, before any effect");
+
+  // The studio palette layout: the recovery in another folder, and names
+  // with spaces.
+  const QString palettes = base + "/Global Palettes";
+  const QString keptFolder =
+      base + "/.groundzero-recovery/stamp/Global Palettes";
+  require(QDir().mkpath(palettes) && QDir().mkpath(keptFolder),
+          "Cannot make the palette folders");
+  write(palettes + "/Warm.tpl", "warm");
+  write(palettes + "/.gz-stage-1.tpl", "warmer");
+  const QString kept = keptFolder + "/Warm.tpl.gzrecovery";
+  const ReplaceResult across =
+      replaceApproved(palettes + "/.gz-stage-1.tpl", palettes + "/Warm.tpl",
+                      kept, digestOf("warm"));
+  require(across == ReplaceResult::Replaced &&
+              lastReplaceFailure().isEmpty() &&
+              contents(palettes + "/Warm.tpl") == "warmer" &&
+              contents(kept) == "warm" &&
+              !QFile::exists(palettes + "/.gz-stage-1.tpl"),
+          "A replace keeps its recovery in another folder");
 
   // A junction at the target's name, and a junction as its folder.
   makeJunction(base + "/linked.txt", outside);
@@ -603,6 +646,9 @@ void checkReplace(const QString& root) {
   require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
                           base + "/recovery-1.txt",
                           digestOf("new presets")) == ReplaceResult::Failed &&
+              lastReplaceFailure().value("step").toString() ==
+                  "recovery_copy" &&
+              !lastReplaceFailure().value("system_error").isNull() &&
               contents(base + "/presets.txt") == "new presets" &&
               contents(base + "/recovery-1.txt") == "old presets" &&
               contents(base + "/staged.txt") == "third",
@@ -840,6 +886,61 @@ void checkSteppedPublication(Context& context) {
           "a begun publication did not refuse an existing name");
 }
 
+#ifdef _WIN32
+// As in an AppContainer that refuses every drive letter name of an open file
+// (armContainedNames): an approved path is proven by walking it, so a plain
+// path lists and opens, and a junction anywhere in it is refused, whether the
+// name with its device path answers or not.
+void checkContainedWalkWindows(const QString& workspace,
+                               ContainedNames mode) {
+  QTemporaryDir directory(workspace + "/contained-walk-XXXXXX");
+  const QString root =
+      storedSpelling(QFileInfo(directory.path()).canonicalFilePath());
+  require(QDir(root).mkpath("real/inner") && QDir(root).mkpath("other/inner"),
+          "Cannot create the contained walk fixture");
+  write(root + "/real/inner/f.txt", "f");
+  write(root + "/other/inner/g.txt", "g");
+  makeJunction(root + "/linked", root + "/real");
+  makeJunction(root + "/real/deep", root + "/other");
+  struct Cleanup final {
+    QString root;
+    ~Cleanup() {
+      armContainedNames(ContainedNames::Off);
+      removeJunction(root + "/real/deep");
+      removeJunction(root + "/linked");
+    }
+  } cleanup{root};
+  armContainedNames(mode);
+  QVector<EntryInfo> entries;
+  require(listApprovedDirectory(root + "/real/inner", entries) ==
+                  ListResult::Listed &&
+              names(entries) == QSet<QString>({"f.txt"}),
+          "a contained walk did not list a plain folder");
+  QFile opened;
+  require(openApprovedFile(opened, root + "/real/inner/f.txt") ==
+                  OpenResult::Opened &&
+              opened.readAll() == "f",
+          "a contained walk did not open a plain file");
+  opened.close();
+  const auto listing = [](const QString& path) {
+    return throwsDenied([&] {
+      QVector<EntryInfo> listed;
+      listApprovedDirectory(path, listed);
+    });
+  };
+  require(listing(root + "/linked"), "a contained walk listed a junction");
+  require(listing(root + "/linked/inner"),
+          "a contained walk listed through a junction");
+  require(listing(root + "/real/deep/inner"),
+          "a contained walk listed through a junction below a plain folder");
+  require(throwsDenied([&] {
+            QFile file;
+            openApprovedFile(file, root + "/linked/inner/f.txt");
+          }),
+          "a contained walk opened a file through a junction");
+}
+#endif
+
 }  // namespace
 
 void runAutomationFilesTests(Context& context) {
@@ -848,6 +949,8 @@ void runAutomationFilesTests(Context& context) {
   checkReplace(root);
 #ifdef _WIN32
   checkRootWalkWindows(root);
+  checkContainedWalkWindows(root, ContainedNames::DeviceName);
+  checkContainedWalkWindows(root, ContainedNames::NoName);
 #else
   checkLinks(root);
   checkSwaps(root);

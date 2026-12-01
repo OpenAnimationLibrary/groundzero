@@ -441,6 +441,17 @@ unsigned long moveFileSettled(const QString& from, const QString& to,
 // and every process it starts later, unable to normalize a final path.
 // True when the token cannot be read.
 bool processTraverseBypassEnabled();
+
+#ifdef BUILD_UI_PORT_TESTS
+// Test-only: while armed, the approvals of this process act as in an
+// AppContainer that refuses every drive letter name of an open file and the
+// drive's device: they prove an approved path by walking it (no reparse
+// point, each folder held, the entry found again by the path) instead of
+// comparing names. DeviceName leaves the name with its device path, as the
+// CI runners' AppContainer does; NoName refuses that too.
+enum class ContainedNames { Off = 0, DeviceName = 1, NoName = 2 };
+void armContainedNames(ContainedNames names);
+#endif
 #endif
 
 enum class ReplaceResult {
@@ -477,6 +488,17 @@ enum class ReplaceResult {
 ReplaceResult replaceApproved(const QString& staged, const QString& path,
                               const QString& recovery,
                               const QString& expectedSha256);
+
+// Why the last replaceApproved on this thread did not replace, for an error's
+// details, in the form of lastPublishFailure: {step, system_error (errno, or
+// the Win32 error of that step; null when the step is a check, such as
+// read_only_target), system_message, path}; empty after a replace. Steps:
+// same_folder, pin_directory, pin_recovery_directory, open_target,
+// target_not_regular, lock_target, hash_target, read_only_target,
+// open_staged (on Windows, a sharing violation: a handle of this or another
+// process still holds the staged file without sharing its deletion),
+// flush_staged, recovery_link, recovery_copy, recheck_target, rename, flush.
+QJsonObject lastReplaceFailure();
 
 #ifdef BUILD_UI_PORT_TESTS
 // Test-only: the next time `stage` is reached with a path at or below `path`

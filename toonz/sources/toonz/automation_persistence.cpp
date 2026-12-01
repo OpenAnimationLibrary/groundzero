@@ -121,13 +121,6 @@ bool isOwnedPackageFile(const QFileInfo& info, const QString& path) {
 
 QByteArray readRegularFile(const QString& directory, const QString& relative) {
   const QString path = QDir(directory).absoluteFilePath(relative);
-#ifdef _WIN32
-  // A package moved deeper than its files can be opened says so.
-  if (isPackageRelativePath(relative) && QDir::cleanPath(path).size() > 259)
-    throw Error("path_denied",
-                "The path is longer than Windows opens (259 characters).",
-                {{"reason", "length"}, {"file", relative}});
-#endif
   const QFileInfo info(path);
   if (!isPackageRelativePath(relative) || !isOwnedPackageFile(info, path))
     throw Error("invalid_package",
@@ -550,7 +543,9 @@ Error stepError(const QString& code, const QString& message,
                 QJsonObject details, const SaveStep& step) {
   if (details.contains("stage")) return Error(code, message, details);
   details.insert("stage", step.stage);
-  details.insert("file", step.file.isEmpty() ? QJsonValue() : step.file);
+  // The error's own file (the one that could not be read) outranks the step's.
+  if (!details.contains("file"))
+    details.insert("file", step.file.isEmpty() ? QJsonValue() : step.file);
   details.insert("published", false);
   return Error(code, message, details);
 }

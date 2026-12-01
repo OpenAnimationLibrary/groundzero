@@ -144,17 +144,21 @@ QJsonObject& publishFailure() {
   return failure;
 }
 
+// Why the last replaceApproved on this thread did not replace.
+QJsonObject& replaceFailure() {
+  thread_local QJsonObject failure;
+  return failure;
+}
+
 // `error` is the system's number for it: errno, or a Win32 error code, as the
 // system last reported it; 0 means the step left none, and is not recorded.
-void notePublishFailure(const char* step, unsigned long error,
-                        const QString& path) {
-  if (error == 0) {
-    publishFailure() = QJsonObject{{"step", QString::fromLatin1(step)},
-                                   {"system_error", QJsonValue()},
-                                   {"system_message", QJsonValue()},
-                                   {"path", path.left(1024)}};
-    return;
-  }
+QJsonObject systemFailure(const char* step, unsigned long error,
+                          const QString& path) {
+  if (error == 0)
+    return QJsonObject{{"step", QString::fromLatin1(step)},
+                       {"system_error", QJsonValue()},
+                       {"system_message", QJsonValue()},
+                       {"path", path.left(1024)}};
   QString message;
 #ifdef _WIN32
   wchar_t buffer[256] = {};
@@ -166,10 +170,23 @@ void notePublishFailure(const char* step, unsigned long error,
 #else
   message = QString::fromLocal8Bit(std::strerror(int(error)));
 #endif
-  publishFailure() = QJsonObject{{"step", QString::fromLatin1(step)},
-                                 {"system_error", double(error)},
-                                 {"system_message", message.left(256)},
-                                 {"path", path.left(1024)}};
+  return QJsonObject{{"step", QString::fromLatin1(step)},
+                     {"system_error", double(error)},
+                     {"system_message", message.left(256)},
+                     {"path", path.left(1024)}};
+}
+
+void notePublishFailure(const char* step, unsigned long error,
+                        const QString& path) {
+  publishFailure() = systemFailure(step, error, path);
+}
+
+// The step of replaceApproved that ended it without a replace; returns
+// `result`, so a refusal reads `return noteReplace(...);`.
+ReplaceResult noteReplace(ReplaceResult result, const char* step,
+                          unsigned long error, const QString& path) {
+  replaceFailure() = systemFailure(step, error, path);
+  return result;
 }
 
 #ifndef _WIN32
@@ -484,7 +501,19 @@ namespace {
 using Handle = HeldFolders::Held;
 
 std::wstring nativeName(const QString& path) {
-  return QDir::toNativeSeparators(path).toStdWString();
+  const QString native = QDir::toNativeSeparators(path);
+  // Past MAX_PATH less a file name (248, the folder limit) the system opens
+  // only the extended-length form, which takes no '.', '..' or '/': the
+  // worker's private copies (staging, reopened packages) lie that deep. A
+  // path given to a person is still held to 259 where it is published.
+  if (native.size() < MAX_PATH - 12 || native.startsWith("\\\\?\\"))
+    return native.toStdWString();
+  const QString clean = QDir::toNativeSeparators(QDir::cleanPath(path));
+  if (clean.startsWith("\\\\"))
+    return (QStringLiteral("\\\\?\\UNC\\") + clean.mid(2)).toStdWString();
+  if (clean.size() > 2 && clean.at(1) == QLatin1Char(':'))
+    return (QStringLiteral("\\\\?\\") + clean).toStdWString();
+  return native.toStdWString();
 }
 
 // One final-path query of the handle, as the system spells it; empty, with
@@ -575,9 +604,11 @@ QString driveDevice(const QString& drive, QStringList& note) {
 // A VOLUME_NAME_NT answer (\Device\HarddiskVolume3\a\b) spelled with the
 // drive letter of the approved path, when that drive is the device the answer
 // starts with; empty otherwise, with why added to `note`, and then the
-// location does not match.
+// location does not match. `undetermined` is set when the drive's device
+// could not be learned, cleared when it was and is another.
 QString approvedDriveSpelling(const QString& nt, const QString& approved,
-                              QStringList& note) {
+                              QStringList& note, bool& undetermined) {
+  undetermined         = true;
   const QString native = QDir::toNativeSeparators(approved);
   if (native.size() < 2 || native.at(1) != ':' || !native.at(0).isLetter()) {
     note << QString("device: the approved path names no drive");
@@ -585,6 +616,7 @@ QString approvedDriveSpelling(const QString& nt, const QString& approved,
   }
   const QString device = driveDevice(native.left(2), note);
   if (device.isEmpty()) return QString();
+  undetermined       = false;
   const QString rest = nt.mid(device.size());
   if (!nt.startsWith(device, Qt::CaseInsensitive) ||
       (!rest.isEmpty() && !rest.startsWith('\\'))) {
@@ -626,9 +658,236 @@ void noteOpenedNames(const QString& why) {
 // with the drive of the approved path when that drive names the device
 // (driveDevice), which needs neither the mount manager nor the DOS device
 // table. Empty when every query is refused or the device is another;
-// finalPathNote says why, query by query.
+// finalPathNote says why, query by query. In an AppContainer that refuses all
+// of them, the approved path is proven by walking it (walkContained) and is
+// what this returns.
+QString reachedPath(HANDLE handle, const QString& approved);
+
+bool attributes(HANDLE handle, DWORD& value);
+
+#ifdef BUILD_UI_PORT_TESTS
+// Test-only (armContainedNames): approvals act as in an AppContainer that
+// refuses every drive letter form of a name and the drive's device; 2 refuses
+// the device form of the name too.
+QAtomicInt& containedNamesArmed() {
+  static QAtomicInt armed(0);
+  return armed;
+}
+#endif
+
+// Whether this process runs in an AppContainer; false when its token cannot
+// be read, which keeps the approvals of an ordinary process.
+bool processInAppContainer() {
+  static const bool contained = [] {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+      return false;
+    DWORD value = 0, size = 0;
+    const bool read = GetTokenInformation(token, TokenIsAppContainer, &value,
+                                          sizeof(value), &size) != FALSE;
+    CloseHandle(token);
+    return read && value != 0;
+  }();
+  return contained;
+}
+
+// The volume and file id of an open entry.
+struct EntryIdentity final {
+  ULONGLONG volume = 0;
+  FILE_ID_128 id{};
+  bool operator==(const EntryIdentity& other) const {
+    return volume == other.volume &&
+           std::memcmp(&id, &other.id, sizeof(id)) == 0;
+  }
+};
+
+bool identify(HANDLE handle, EntryIdentity& identity) {
+  FILE_ID_INFO info{};
+  if (GetFileInformationByHandleEx(handle, FileIdInfo, &info, sizeof(info))) {
+    identity.volume = info.VolumeSerialNumber;
+    identity.id     = info.FileId;
+    return true;
+  }
+  // A file system without 128-bit ids still has the 64-bit index.
+  BY_HANDLE_FILE_INFORMATION basic{};
+  if (!GetFileInformationByHandle(handle, &basic)) return false;
+  const ULONGLONG index =
+      (ULONGLONG(basic.nFileIndexHigh) << 32) | basic.nFileIndexLow;
+  identity.volume = basic.dwVolumeSerialNumber;
+  identity.id     = FILE_ID_128{};
+  std::memcpy(identity.id.Identifier, &index, sizeof(index));
+  return true;
+}
+
+// The part of a VOLUME_NAME_NT answer below its device: \a\b of
+// \Device\HarddiskVolume3\a\b, \server\share\a of \Device\Mup\server\share\a;
+// empty for another form.
+QString belowDevice(const QString& nt) {
+  const QString prefix("\\Device\\");
+  if (!nt.startsWith(prefix, Qt::CaseInsensitive)) return QString();
+  const int end = nt.indexOf('\\', prefix.size());
+  return end < 0 ? QString("\\") : nt.mid(end);
+}
+
+// The approved path below its drive, in the same form: \a\b of D:/a/b,
+// \server\share\a of //server/share/a; empty for neither.
+QString belowDrive(const QString& clean) {
+  const QString native = QDir::toNativeSeparators(clean);
+  if (native.size() >= 2 && native.at(1) == ':' && native.at(0).isLetter())
+    return native.size() == 2 ? QString("\\") : native.mid(2);
+  if (native.startsWith("\\\\") && !native.startsWith("\\\\?\\") &&
+      !native.startsWith("\\\\.\\"))
+    return native.mid(1);
+  return QString();
+}
+
+// Said once on standard error: approvals of this process prove the approved
+// path by walking it.
+void noteContainedWalk(const QString& why) {
+  static std::once_flag once;
+  std::call_once(once, [&why] {
+    std::fprintf(stderr,
+                 "automation-files: in an AppContainer that refuses every "
+                 "drive letter name of an open file (%s); approvals walk the "
+                 "approved path from the entry up to the first folder the "
+                 "container is not granted\n",
+                 why.toUtf8().constData());
+    std::fflush(stderr);
+  });
+}
+
+// A component of a walked path, opened as itself, never through it.
+Handle openWalked(const QString& path, DWORD access, DWORD share) {
+  return Handle(CreateFileW(
+      HeldFolders::systemName(path).c_str(), access, share, nullptr,
+      OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+      nullptr));
+}
+
+// A walked folder must be a folder, no reparse point, on the entry's volume.
+bool plainFolder(HANDLE folder, const QString& path,
+                 const EntryIdentity& entry, QStringList& note) {
+  DWORD flags = 0;
+  EntryIdentity identity;
+  if (!attributes(folder, flags) || !identify(folder, identity)) {
+    note << QString("contained: %1: system error %2")
+                .arg(path.left(512))
+                .arg(GetLastError());
+    return false;
+  }
+  const char* const refusal =
+      (flags & FILE_ATTRIBUTE_REPARSE_POINT) ? "is a reparse point"
+      : !(flags & FILE_ATTRIBUTE_DIRECTORY)  ? "is not a folder"
+      : identity.volume != entry.volume      ? "is on another volume"
+                                             : nullptr;
+  if (refusal) note << QString("contained: %1 %2").arg(path.left(512), refusal);
+  return !refusal;
+}
+
+// The proof of an approved path for a process in an AppContainer that refuses
+// every drive letter name of an open file and the drive's device (its own
+// DOS device table, the mount manager, the volume). Its grants are the
+// boundary there, and the folders above them are the worker's, which made and
+// granted them: an open the container is denied is where the walk ends. Below
+// that, every folder of the path must be a folder and no reparse point, on
+// the entry's volume; they are found going up from the entry, then held from
+// the highest down, each opened by its full path and without sharing its
+// deletion, so that none can be renamed or replaced once checked, and the
+// path through them must open the entry the handle holds. The entry itself
+// is the caller's to check. When the system gives the opened name with its
+// device (`nt`), the path below the device must be the approved path below
+// its drive too, which covers the folders above the grants as well. True
+// when the path is proven; else false, with why added to `note`.
+bool walkContained(HANDLE handle, const QString& approved, const QString& nt,
+                   QStringList& note) {
+  noteContainedWalk(note.join("; "));
+  const QString clean = QDir::cleanPath(approved);
+  if (!nt.isEmpty()) {
+    const QString reached = belowDevice(nt);
+    const QString wanted  = belowDrive(clean);
+    if (reached.isEmpty() || wanted.isEmpty() ||
+        reached.compare(wanted, Qt::CaseInsensitive) != 0) {
+      note << QString("contained: the opened name %1 is not the approved path")
+                  .arg(nt.left(512));
+      return false;
+    }
+  }
+  EntryIdentity entry;
+  if (!identify(handle, entry)) {
+    note << QString("contained: the entry: system error %1")
+                .arg(GetLastError());
+    return false;
+  }
+  // The folders of the path, nearest first; a drive's root or a share's is
+  // no component.
+  QStringList folders;
+  for (QString current = clean;;) {
+    const int slash = current.lastIndexOf('/');
+    if (slash <= 0) break;
+    const QString parent = current.left(slash);
+    if (parent.endsWith(':') ||
+        (parent.startsWith("//") && parent.count('/') <= 3))
+      break;
+    folders << parent;
+    current = parent;
+  }
+  constexpr DWORD Access =
+      FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE;
+  constexpr DWORD ShareAll =
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+  int granted = 0;
+  for (; granted < folders.size(); ++granted) {
+    const QString& folder = folders.at(granted);
+    const Handle probe    = openWalked(folder, Access, ShareAll);
+    if (!probe.valid()) {
+      const DWORD error = GetLastError();
+      if (error == ERROR_ACCESS_DENIED) break;
+      note << QString("contained: %1: system error %2")
+                  .arg(folder.left(512))
+                  .arg(error);
+      return false;
+    }
+    if (!plainFolder(probe.get(), folder, entry, note)) return false;
+  }
+  std::vector<Handle> held;
+  held.reserve(size_t(granted));
+  for (int index = granted - 1; index >= 0; --index) {
+    const QString& folder = folders.at(index);
+    Handle holding =
+        openWalked(folder, Access, FILE_SHARE_READ | FILE_SHARE_WRITE);
+    if (!holding.valid()) {
+      note << QString("contained: %1 cannot be held: system error %2")
+                  .arg(folder.left(512))
+                  .arg(GetLastError());
+      return false;
+    }
+    if (!plainFolder(holding.get(), folder, entry, note)) return false;
+    held.push_back(std::move(holding));
+  }
+  const Handle again = openWalked(clean, FILE_READ_ATTRIBUTES, ShareAll);
+  EntryIdentity found;
+  if (!again.valid() || !identify(again.get(), found) || !(found == entry)) {
+    note << QString("contained: %1 opens another entry now")
+                .arg(clean.left(512));
+    return false;
+  }
+  return true;
+}
+
 QString reachedPath(HANDLE handle, const QString& approved) {
   finalPathNote().clear();
+#ifdef BUILD_UI_PORT_TESTS
+  if (const int armed = containedNamesArmed().loadAcquire()) {
+    QStringList note{QString("test: names refused")};
+    const QString device =
+        armed == 2 ? QString()
+                   : queryFinalPath(handle, FILE_NAME_OPENED | VOLUME_NAME_NT);
+    if (walkContained(handle, approved, device, note))
+      return QDir::cleanPath(approved);
+    finalPathNote() = note.join("; ");
+    return QString();
+  }
+#endif
   const QString normalized = finalPath(handle);
   if (!normalized.isEmpty()) return normalized;
   QStringList note{
@@ -644,12 +903,18 @@ QString reachedPath(HANDLE handle, const QString& approved) {
   note << QString("opened: system error %1").arg(finalPathError());
   const QString device =
       queryFinalPath(handle, FILE_NAME_OPENED | VOLUME_NAME_NT);
+  bool undetermined = true;
   if (device.isEmpty()) {
     note << QString("device: system error %1").arg(finalPathError());
   } else {
-    const QString spelled = approvedDriveSpelling(device, approved, note);
+    const QString spelled =
+        approvedDriveSpelling(device, approved, note, undetermined);
     if (!spelled.isEmpty()) return spelled;
   }
+  // A device found to be another is a redirect, never walked.
+  if (undetermined && processInAppContainer() &&
+      walkContained(handle, approved, device, note))
+    return QDir::cleanPath(approved);
   finalPathNote() = note.join("; ");
   return QString();
 }
@@ -763,6 +1028,12 @@ bool processTraverseBypassEnabled() {
   return enabled;
 }
 
+#ifdef BUILD_UI_PORT_TESTS
+void armContainedNames(ContainedNames names) {
+  containedNamesArmed().storeRelease(int(names));
+}
+#endif
+
 QString storedSpelling(const QString& canonicalPath) {
   const Handle entry(
       CreateFileW(nativeName(canonicalPath).c_str(), FILE_READ_ATTRIBUTES,
@@ -770,7 +1041,11 @@ QString storedSpelling(const QString& canonicalPath) {
                   nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
   const QString stored = entry.valid() ? finalPath(entry.get()) : QString();
   if (!stored.isEmpty()) return stored;
-  // An entry that cannot be opened still has its short names expanded.
+  // An entry that cannot be opened still has its short names expanded, and
+  // so has one in an AppContainer that refuses the normalized name. There the
+  // folders above the grants cannot be listed, so the path may stay as
+  // given; the approvals there walk the spelling they are given
+  // (walkContained), so no spelling this returns mismatches them.
   std::wstring buffer(32768, L'\0');
   const DWORD length = GetLongPathNameW(nativeName(canonicalPath).c_str(),
                                         buffer.data(), DWORD(buffer.size()));
@@ -1352,6 +1627,8 @@ bool fullSync(int descriptor) { return flushDescriptor(descriptor, true); }
 
 QJsonObject lastPublishFailure() { return publishFailure(); }
 
+QJsonObject lastReplaceFailure() { return replaceFailure(); }
+
 PrivateDirectory::~PrivateDirectory() {
   if (m_remove && m_directory.isValid()) removeApprovedTree(m_directory.path());
 }
@@ -1545,19 +1822,24 @@ void removeCreatedName(const QString& path) {
 }
 
 // A flushed copy of an open file under a name that must not exist yet (it is
-// never replaced, nor a link at it followed). True when every byte was copied
-// and they hash to `expected`; a failed copy is removed.
-bool copyInto(HANDLE source, const QString& path, const QString& expected) {
+// never replaced, nor a link at it followed). ERROR_SUCCESS when every byte
+// was copied and they hash to `expected`, else the system's error
+// (ERROR_INVALID_DATA for bytes that hash otherwise); a failed copy is
+// removed.
+DWORD copyInto(HANDLE source, const QString& path, const QString& expected) {
   Handle copy(CreateFileW(nativeName(path).c_str(), GENERIC_WRITE | DELETE, 0,
                           nullptr, CREATE_NEW,
                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
                           nullptr));
-  if (!copy.valid()) return false;
-  if (readThrough(source, copy.get()) == expected &&
-      FlushFileBuffers(copy.get()))
-    return true;
+  if (!copy.valid()) return GetLastError();
+  const QString copied = readThrough(source, copy.get());
+  DWORD error = copied.isEmpty() ? GetLastError() : ERROR_INVALID_DATA;
+  if (copied == expected) {
+    if (FlushFileBuffers(copy.get())) return ERROR_SUCCESS;
+    error = GetLastError();
+  }
   discard(copy);
-  return false;
+  return error == ERROR_SUCCESS ? ERROR_INVALID_DATA : error;
 }
 
 // Rename an open file to `path`. `klass` is FileRenameInfo, whose first field
@@ -1621,13 +1903,15 @@ Handle openPinnedFile(const QString& path, DWORD access, DWORD share,
 
 // The staged file of a replace, open to be flushed and renamed. A program (a
 // scanner, an indexer) that holds the new file for a moment is waited for, as
-// moveFileSettled waits.
-Handle openStagedFile(const QString& staged) {
+// moveFileSettled waits. A handle the caller still holds is not waited out: a
+// QTemporaryFile keeps its own open after close(), without sharing deletion.
+// *error is the system's error of the last attempt (ERROR_SUCCESS for an
+// entry that is not a regular file).
+Handle openStagedFile(const QString& staged, DWORD* error) {
   for (int attempt = 0;; ++attempt) {
-    DWORD error   = ERROR_SUCCESS;
-    Handle opened = openPinnedFile(staged, GENERIC_WRITE | DELETE,
-                                   FILE_SHARE_READ, &error);
-    if (opened.valid() || error != ERROR_SHARING_VIOLATION || attempt == 5)
+    Handle opened =
+        openPinnedFile(staged, GENERIC_WRITE | DELETE, FILE_SHARE_READ, error);
+    if (opened.valid() || *error != ERROR_SHARING_VIOLATION || attempt == 5)
       return opened;
     Sleep(40);
   }
@@ -1646,16 +1930,22 @@ Handle openStagedFile(const QString& staged) {
 ReplaceResult replaceApproved(const QString& staged, const QString& path,
                               const QString& recovery,
                               const QString& expectedSha256) {
+  replaceFailure() = QJsonObject();
+  constexpr auto Failed = ReplaceResult::Failed;
   const QFileInfo target(path), copy(recovery), source(staged);
   if (QDir::cleanPath(target.absolutePath())
           .compare(QDir::cleanPath(source.absolutePath()),
                    Qt::CaseInsensitive) != 0)
-    return ReplaceResult::Failed;
+    return noteReplace(Failed, "same_folder", 0, staged);
   const Handle directory = pinDirectory(target.absolutePath(), FILE_ADD_FILE);
+  if (!directory.valid())
+    return noteReplace(Failed, "pin_directory", GetLastError(),
+                       target.absolutePath());
   const Handle recoveryDirectory =
       pinDirectory(copy.absolutePath(), FILE_ADD_FILE);
-  if (!directory.valid() || !recoveryDirectory.valid())
-    return ReplaceResult::Failed;
+  if (!recoveryDirectory.valid())
+    return noteReplace(Failed, "pin_recovery_directory", GetLastError(),
+                       copy.absolutePath());
 #ifdef BUILD_UI_PORT_TESTS
   firePathSwap("pinned", path);
 #endif
@@ -1663,24 +1953,31 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
   Handle current = openPinnedFile(path, GENERIC_READ | DELETE,
                                   FILE_SHARE_READ | FILE_SHARE_DELETE, &error);
   if (!current.valid()) {
-    if (error == ERROR_FILE_NOT_FOUND) return ReplaceResult::Missing;
+    if (error == ERROR_FILE_NOT_FOUND)
+      return noteReplace(ReplaceResult::Missing, "open_target", error, path);
     // Another handle writes to it or does not let it be renamed over.
     if (error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION)
-      return ReplaceResult::TargetChanged;
-    return ReplaceResult::Failed;
+      return noteReplace(ReplaceResult::TargetChanged, "lock_target", error,
+                         path);
+    return noteReplace(
+        Failed, error == ERROR_SUCCESS ? "target_not_regular" : "open_target",
+        error, path);
   }
   if (readThrough(current.get(), INVALID_HANDLE_VALUE) != expectedSha256)
-    return ReplaceResult::TargetChanged;
+    return noteReplace(ReplaceResult::TargetChanged, "hash_target", 0, path);
   // No rename replaces a read-only file: refused before any effect.
   DWORD targetFlags = 0;
-  if (!attributes(current.get(), targetFlags) ||
-      (targetFlags & FILE_ATTRIBUTE_READONLY))
-    return ReplaceResult::Failed;
+  if (!attributes(current.get(), targetFlags))
+    return noteReplace(Failed, "open_target", GetLastError(), path);
+  if (targetFlags & FILE_ATTRIBUTE_READONLY)
+    return noteReplace(Failed, "read_only_target", 0, path);
   // The staged file, held until it is renamed; it is written to disk before
   // the target's name can point at it.
-  const Handle replacement = openStagedFile(staged);
-  if (!replacement.valid() || !FlushFileBuffers(replacement.get()))
-    return ReplaceResult::Failed;
+  const Handle replacement = openStagedFile(staged, &error);
+  if (!replacement.valid())
+    return noteReplace(Failed, "open_staged", error, staged);
+  if (!FlushFileBuffers(replacement.get()))
+    return noteReplace(Failed, "flush_staged", GetLastError(), staged);
   // The recovery name: a hard link to the held file, which must be the file
   // that was hashed (the link is made by name), or a flushed copy of its
   // bytes where the volume has no hard links.
@@ -1706,10 +2003,13 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
     }
     if (!same) {
       removeCreatedName(recovery);
-      return ReplaceResult::TargetChanged;
+      return noteReplace(ReplaceResult::TargetChanged, "recovery_link", 0,
+                         recovery);
     }
-  } else if (!copyInto(current.get(), recovery, expectedSha256)) {
-    return ReplaceResult::Failed;
+  } else {
+    error = copyInto(current.get(), recovery, expectedSha256);
+    if (error != ERROR_SUCCESS)
+      return noteReplace(Failed, "recovery_copy", error, recovery);
   }
   // The name must still be the held file just before it is replaced: holding
   // the file lets another program rename it away (the replace needs it shared
@@ -1722,8 +2022,10 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
         OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
         nullptr));
     if (!again.valid() || !sameFile(again.get(), current.get())) {
+      const DWORD againError = again.valid() ? 0 : GetLastError();
       removeCreatedName(recovery);
-      return ReplaceResult::TargetChanged;
+      return noteReplace(ReplaceResult::TargetChanged, "recheck_target",
+                         againError, path);
     }
   }
   DWORD volumeFlags = 0;
@@ -1744,11 +2046,12 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
     current.release();
     error = renameOpenFile(replacement.get(), path, FileRenameInfo, TRUE);
   }
-  if (error != ERROR_SUCCESS) return ReplaceResult::Failed;
+  if (error != ERROR_SUCCESS) return noteReplace(Failed, "rename", error, path);
   // The renamed file's data and its new name, through the handle that renamed
   // it (Windows has no folder flush).
-  return FlushFileBuffers(replacement.get()) ? ReplaceResult::Replaced
-                                             : ReplaceResult::Failed;
+  if (!FlushFileBuffers(replacement.get()))
+    return noteReplace(Failed, "flush", GetLastError(), path);
+  return ReplaceResult::Replaced;
 }
 
 // Output roots. The walk holds each folder, without sharing its deletion,
@@ -2080,13 +2383,18 @@ bool copyTo(int source, int directory, const QString& name) {
 ReplaceResult replaceApproved(const QString& staged, const QString& path,
                               const QString& recovery,
                               const QString& expectedSha256) {
+  replaceFailure() = QJsonObject();
+  constexpr auto Failed = ReplaceResult::Failed;
   const QFileInfo target(path), copy(recovery), source(staged);
   if (target.absolutePath() != source.absolutePath())
-    return ReplaceResult::Failed;
+    return noteReplace(Failed, "same_folder", 0, staged);
   Descriptor directory(pinDirectory(target.absolutePath()));
+  if (!directory.valid())
+    return noteReplace(Failed, "pin_directory", errno, target.absolutePath());
   Descriptor recoveryDirectory(pinDirectory(copy.absolutePath()));
-  if (!directory.valid() || !recoveryDirectory.valid())
-    return ReplaceResult::Failed;
+  if (!recoveryDirectory.valid())
+    return noteReplace(Failed, "pin_recovery_directory", errno,
+                       copy.absolutePath());
 #ifdef BUILD_UI_PORT_TESTS
   firePathSwap("pinned", path);
 #endif
@@ -2094,18 +2402,23 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
   Descriptor current(::openat(directory.get(), name.constData(),
                               O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
   if (!current.valid()) {
-    if (errno == ELOOP) redirected("open_file", "link", path);
-    return errno == ENOENT ? ReplaceResult::Missing : ReplaceResult::Failed;
+    const int error = errno;
+    if (error == ELOOP) redirected("open_file", "link", path);
+    return noteReplace(error == ENOENT ? ReplaceResult::Missing : Failed,
+                       "open_target", error, path);
   }
   struct stat status{};
-  if (fstat(current.get(), &status) != 0 || !S_ISREG(status.st_mode))
-    return ReplaceResult::Failed;
+  if (fstat(current.get(), &status) != 0)
+    return noteReplace(Failed, "open_target", errno, path);
+  if (!S_ISREG(status.st_mode))
+    return noteReplace(Failed, "target_not_regular", 0, path);
   // Another writer that takes the same lock waits; the lock ends with the
   // descriptor.
   if (flock(current.get(), LOCK_EX | LOCK_NB) != 0)
-    return ReplaceResult::TargetChanged;
+    return noteReplace(ReplaceResult::TargetChanged, "lock_target", errno,
+                       path);
   if (sha256Of(current.get()) != expectedSha256)
-    return ReplaceResult::TargetChanged;
+    return noteReplace(ReplaceResult::TargetChanged, "hash_target", 0, path);
   const QByteArray recoveryName = QFile::encodeName(copy.fileName());
   bool linked = true;
 #ifdef BUILD_UI_PORT_TESTS
@@ -2116,23 +2429,27 @@ ReplaceResult replaceApproved(const QString& staged, const QString& path,
                     recoveryName.constData(), 0) == 0;
   if (!linked &&
       !copyTo(current.get(), recoveryDirectory.get(), copy.fileName()))
-    return ReplaceResult::Failed;
+    return noteReplace(Failed, "recovery_copy", errno, recovery);
   // The link is of the name: it must still be the file that was hashed.
   FileIdentity kept;
   if (!identityAt(recoveryDirectory.get(), copy.fileName(), &kept))
-    return ReplaceResult::Failed;
+    return noteReplace(Failed, linked ? "recovery_link" : "recovery_copy",
+                       errno, recovery);
   if (linked && (kept.device != qint64(status.st_dev) ||
                  kept.inode != qint64(status.st_ino))) {
     ::unlinkat(recoveryDirectory.get(), recoveryName.constData(), 0);
-    return ReplaceResult::TargetChanged;
+    return noteReplace(ReplaceResult::TargetChanged, "recovery_link", 0,
+                       recovery);
   }
-  if (!fullSync(recoveryDirectory.get())) return ReplaceResult::Failed;
+  if (!fullSync(recoveryDirectory.get()))
+    return noteReplace(Failed, "flush", errno, copy.absolutePath());
   if (::renameat(directory.get(),
                  QFile::encodeName(source.fileName()).constData(),
                  directory.get(), name.constData()) != 0)
-    return ReplaceResult::Failed;
-  return fullSync(directory.get()) ? ReplaceResult::Replaced
-                                   : ReplaceResult::Failed;
+    return noteReplace(Failed, "rename", errno, path);
+  if (!fullSync(directory.get()))
+    return noteReplace(Failed, "flush", errno, target.absolutePath());
+  return ReplaceResult::Replaced;
 }
 
 #endif
