@@ -62,7 +62,13 @@ def read_manifest(directory: Path, expected_sha256: str | None) -> tuple[dict[st
 
 
 def walk(directory: Path) -> dict[str, os.stat_result]:
-    """Every entry below directory by relative path, links reported and never followed."""
+    """Every entry below directory by relative path, links reported and never followed.
+
+    Each entry is read with os.lstat, not DirEntry.stat: on Windows the latter comes from the
+    directory listing and always reports st_nlink (and st_ino, st_dev) as zero, so a hard link
+    would pass unseen and a single-link file would read as linked. A Windows junction reads as
+    a folder there too, so a folder that is a reparse point is listed and never entered.
+    """
     found: dict[str, os.stat_result] = {}
     pending = [Path()]
     while pending:
@@ -70,10 +76,17 @@ def walk(directory: Path) -> dict[str, os.stat_result]:
         with os.scandir(directory / relative) as entries:
             for entry in entries:
                 name = (relative / entry.name).as_posix()
-                found[name] = entry.stat(follow_symlinks=False)
-                if entry.is_dir(follow_symlinks=False):
+                status = os.lstat(entry.path)
+                found[name] = status
+                if plain_folder(status):
                     pending.append(relative / entry.name)
     return found
+
+
+def plain_folder(status: os.stat_result) -> bool:
+    """A directory that is no link: on Windows neither a symbolic link nor a junction."""
+    reparse = getattr(status, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    return stat.S_ISDIR(status.st_mode) and not reparse
 
 
 def _check_files(directory: Path, manifest: dict[str, Any]) -> dict[str, bytes]:
@@ -82,6 +95,8 @@ def _check_files(directory: Path, manifest: dict[str, Any]) -> dict[str, bytes]:
     folders = {row["folder"] for row in manifest["folders"]}
     expected = set(listed) | {MANIFEST} | folders
     require(set(entries) == expected, f"entries differ: {sorted(set(entries) ^ expected)}")
+    for folder in folders:
+        require(plain_folder(entries[folder]), f"{folder} is not a plain folder")
     contents: dict[str, bytes] = {}
     for path, row in listed.items():
         status = entries[path]

@@ -370,34 +370,90 @@ QString makeFolders(const QString& base, const QString& relative) {
   return current;
 }
 
-bool removeName(const QString& path) {
-  const std::wstring name = native(path);
-  const DWORD attributes  = GetFileAttributesW(name.c_str());
-  if (attributes == INVALID_FILE_ATTRIBUTES) return !nameTaken(path);
-  if ((attributes & FILE_ATTRIBUTE_DIRECTORY) &&
-      !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
-    return removeApprovedTree(path);
-  // A file or a link itself, through a handle that does not follow it.
-  DWORD error = ERROR_SUCCESS;
-  Handle entry(openRaw(path, DELETE | FILE_WRITE_ATTRIBUTES, ShareAll, &error));
-  if (!entry.valid()) return !nameTaken(path);
-  // FileDispositionInfoEx (21): DELETE | POSIX_SEMANTICS |
-  // IGNORE_READONLY_ATTRIBUTE, as automation_files.cpp spells it.
+namespace {
+
+// The deepest folder a store tree is emptied to. An entry is a few levels deep
+// (an EXR sequence, a particle cache with its frames and artwork).
+constexpr int MaxTreeDepth = 32;
+
+// Marks the open name for removal, never what a link at it points to:
+// FileDispositionInfoEx (21) with DELETE | POSIX_SEMANTICS |
+// IGNORE_READONLY_ATTRIBUTE, as automation_files.cpp spells it, removes it at
+// once; without it (FAT, older systems) the read-only attribute goes first and
+// the name goes when the last handle closes.
+void markRemoved(HANDLE entry) {
   const auto dispositionEx = static_cast<FILE_INFO_BY_HANDLE_CLASS>(21);
   DWORD flags              = 0x1 | 0x2 | 0x10;
-  if (!SetFileInformationByHandle(entry.get(), dispositionEx, &flags,
-                                  sizeof(flags))) {
-    // Without the extended disposition (FAT, older systems) the read-only
-    // attribute has to go first.
-    DWORD current = 0;
-    if (attributesOf(entry.get(), &current) &&
-        (current & FILE_ATTRIBUTE_READONLY))
-      setAttributes(entry.get(), current & SettableAttributes &
-                                     ~DWORD(FILE_ATTRIBUTE_READONLY));
-    discard(entry.get());
+  if (SetFileInformationByHandle(entry, dispositionEx, &flags, sizeof(flags)))
+    return;
+  DWORD current = 0;
+  if (attributesOf(entry, &current) && (current & FILE_ATTRIBUTE_READONLY))
+    setAttributes(
+        entry, current & SettableAttributes & ~DWORD(FILE_ATTRIBUTE_READONLY));
+  discard(entry);
+}
+
+// The names in the open folder, "." and ".." left out, read through the
+// handle; false when the folder cannot be listed.
+bool listOpenFolder(HANDLE folder, QStringList* names) {
+  // 64 KiB, aligned for the records the system writes into it.
+  std::vector<std::uint64_t> buffer(8192);
+  FILE_INFO_BY_HANDLE_CLASS kind = FileIdBothDirectoryRestartInfo;
+  for (;;) {
+    if (!GetFileInformationByHandleEx(
+            folder, kind, buffer.data(),
+            DWORD(buffer.size() * sizeof(buffer.front()))))
+      return GetLastError() == ERROR_NO_MORE_FILES;
+    kind               = FileIdBothDirectoryInfo;
+    const char* record = reinterpret_cast<const char*>(buffer.data());
+    for (;;) {
+      const auto* info = reinterpret_cast<const FILE_ID_BOTH_DIR_INFO*>(record);
+      const QString name = QString::fromWCharArray(
+          info->FileName, int(info->FileNameLength / sizeof(WCHAR)));
+      if (name != "." && name != "..") names->append(name);
+      if (info->NextEntryOffset == 0) break;
+      record += info->NextEntryOffset;
+    }
   }
+}
+
+// Removes the name `path` without following it: a file or a link itself, or a
+// folder after everything under it. Each name is opened through its \\?\ form
+// (a retired entry's name alone is 110 characters) without delete sharing, so
+// a folder cannot be renamed while it is emptied, and Windows renames no folder
+// above an open one: the names below a held folder stay where it is. The folder
+// `path` names itself must lie there (depth 0); one below it is reached through
+// held folders.
+bool removeEntry(const QString& path, int depth) {
+  if (depth > MaxTreeDepth) return false;
+  DWORD error = ERROR_SUCCESS;
+  Handle entry(openRaw(path,
+                       DELETE | FILE_WRITE_ATTRIBUTES | FILE_LIST_DIRECTORY,
+                       ShareReadWrite, &error));
+  if (!entry.valid()) return !nameTaken(path);
+  DWORD attributes = 0;
+  if (!attributesOf(entry.get(), &attributes)) return false;
+  if ((attributes & FILE_ATTRIBUTE_DIRECTORY) &&
+      !(attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+    if (depth == 0 && !sameLocation(locationOf(entry.get()), path))
+      throw Error("path_denied", "A folder of the resource store was moved.",
+                  {{"reason", "redirected"}});
+    QStringList names;
+    if (!listOpenFolder(entry.get(), &names)) return false;
+    bool emptied = true;
+    for (const QString& name : names)
+      emptied = removeEntry(path + '/' + name, depth + 1) && emptied;
+    if (!emptied) return false;
+  }
+  markRemoved(entry.get());
   entry.release();
   return !nameTaken(path);
+}
+
+}  // namespace
+
+bool removeName(const QString& path) {
+  return removeEntry(QDir::cleanPath(path), 0);
 }
 
 namespace {
@@ -715,9 +771,10 @@ bool staleStaging(const StoreSweep& sweep, const QString& name) {
 }
 
 #ifdef _WIN32
-// Renames the entry `name` away; false when the rename failed for a reason
-// other than the entry being gone already. `directory` pins the store, and
-// with it every folder above it, for the whole plan.
+// Renames the entry `name` away; false, with the entry and the system's error
+// in result->kept, when the rename failed for a reason other than the entry
+// being gone already. `directory` pins the store, and with it every folder
+// above it, for the whole plan.
 bool retireEntry(const StoreFiles::Handle& directory, const StoreSweep& sweep,
                  const EntryInfo& entry, StoreSweepResult* result,
                  std::vector<Doomed>* doomed) {
@@ -727,22 +784,31 @@ bool retireEntry(const StoreFiles::Handle& directory, const StoreSweep& sweep,
   const QString from    = QDir(sweep.store).filePath(name);
   const QString to      = QDir(sweep.store).filePath(retired);
   const DWORD error     = StoreFiles::renameInStore(from, to);
-  if (error != ERROR_SUCCESS)
-    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+  if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+    return true;
+  if (error != ERROR_SUCCESS) {
+    result->kept.append(name + " (error " + QString::number(error) + ')');
+    return false;
+  }
   result->retired.append(name);
   doomed->push_back({to, entry.isDir()});
   return true;
 }
 #else
-// Renames the entry `name` away; false when the rename failed for a reason
-// other than the entry being gone already.
+// Renames the entry `name` away; false, with the entry and the errno value in
+// result->kept, when the rename failed for a reason other than the entry being
+// gone already.
 bool retireEntry(int directory, const StoreSweep& sweep, const EntryInfo& entry,
                  StoreSweepResult* result, std::vector<Doomed>* doomed) {
   const QString name    = entry.fileName();
   const QString retired = retiredName(name);
   if (::renameat(directory, QFile::encodeName(name).constData(), directory,
-                 QFile::encodeName(retired).constData()) != 0)
-    return errno == ENOENT;
+                 QFile::encodeName(retired).constData()) != 0) {
+    const int error = errno;
+    if (error == ENOENT) return true;
+    result->kept.append(name + " (error " + QString::number(error) + ')');
+    return false;
+  }
   result->retired.append(name);
   doomed->push_back({QDir(sweep.store).filePath(retired), entry.isDir()});
   return true;
@@ -750,7 +816,10 @@ bool retireEntry(int directory, const StoreSweep& sweep, const EntryInfo& entry,
 #endif
 
 // Renames every unheld entry of the store away and lists what is left to
-// remove. Empty on success; on a failure the renames made so far stay listed.
+// remove. An entry that cannot be renamed keeps its name for the next sweep
+// and the plan goes on with the others, so that one entry in use never keeps
+// the rest of the store: rename_failed then. Another failure stops the plan;
+// the renames made so far stay listed.
 QString planRetirement(const StoreSweep& sweep, const QSet<QString>& held,
                        StoreSweepResult* result, std::vector<Doomed>* doomed) {
   QVector<EntryInfo> entries;
@@ -771,17 +840,18 @@ QString planRetirement(const StoreSweep& sweep, const QSet<QString>& held,
     ~Close() { ::close(descriptor); }
   } closer{directory};
 #endif
+  bool renamed = true;
   for (const EntryInfo& entry : entries) {
     const QString name = entry.fileName();
     if (isStoreEntryName(name)) {
       if (!held.contains(name) &&
           !retireEntry(directory, sweep, entry, result, doomed))
-        return "rename_failed";
+        renamed = false;
     } else if (isRetiredName(name) || staleStaging(sweep, name)) {
       doomed->push_back({entry.absoluteFilePath(), entry.isDir()});
     }
   }
-  return {};
+  return renamed ? QString() : QString("rename_failed");
 }
 
 // The plan, under the store lock: this worker's holds written, everything that
@@ -798,13 +868,15 @@ QString planUnderLock(const StoreSweep& sweep, StoreSweepResult* result,
 }
 
 void removeDoomed(const Doomed& doomed) {
+#ifdef _WIN32
+  // A retired file entry is read-only, which DeleteFile refuses, and a retired
+  // name is longer than a plain path below a workspace of some depth reaches:
+  // removeName opens every name in its \\?\ form.
+  StoreFiles::removeName(doomed.path);
+#else
   if (doomed.directory)
     removeApprovedTree(doomed.path);
   else
-#ifdef _WIN32
-    // A retired file entry is read-only, which DeleteFile refuses.
-    StoreFiles::removeName(doomed.path);
-#else
     QFile::remove(doomed.path);
 #endif
 }

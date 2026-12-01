@@ -93,10 +93,16 @@ struct StoreSweepResult final {
   QStringList retired;
   // Whether the worker's holds file was rewritten from StoreSweep::self.
   bool wroteHolds = false;
-  // Why the plan was abandoned (nothing, or what was renamed so far, is
-  // removed): store_busy, holds_unwritable, holds_unreadable,
-  // manifest_unreadable, store_unreadable, too_many_entries, rename_failed or
-  // path_denied. Empty when the sweep ran.
+  // The unheld entries that kept their names because they could not be
+  // renamed, each as "<entry> (error <system error>)"; the next sweep tries
+  // them again.
+  QStringList kept;
+  // Why the sweep is incomplete: store_busy, holds_unwritable,
+  // holds_unreadable, manifest_unreadable, store_unreadable or
+  // too_many_entries abandon the plan (nothing, or what was renamed so far, is
+  // removed); rename_failed says entries were kept (`kept`) while the others
+  // were retired; path_denied says a removal met a redirected folder. Empty
+  // when the sweep ran whole.
   QString incomplete;
 };
 
@@ -106,8 +112,9 @@ struct StoreSweepResult final {
 //
 // On Windows a folder cannot be renamed while any file beneath it is open, by
 // any program and whatever it shares: a folder entry (an EXR sequence, a
-// particle cache) that something reads stops the plan with rename_failed after
-// a short wait, and the next sweep retires it.
+// particle cache) that something reads keeps its name after a short wait
+// (rename_failed, listed in `kept`), every other unheld entry is retired, and
+// the next sweep tries the kept one again.
 StoreSweepResult sweepResourceStore(const StoreSweep& sweep);
 
 #ifdef _WIN32
@@ -228,8 +235,9 @@ QString copyHashed(void* source, const QString& target, bool readOnly);
 QString makeFolders(const QString& base, const QString& relative);
 
 // Removes the name `path` without following it: a file (read-only too), a link
-// itself, or a folder and everything under it (removeApprovedTree). True when
-// nothing has the name afterwards.
+// itself, or a folder and everything under it, each name opened in its \\?\
+// form, so a name past MAX_PATH (a retired entry's name alone is 110
+// characters) is removed too. True when nothing has the name afterwards.
 //
 // Throws:
 //   Error: path_denied when a folder of the tree was redirected.

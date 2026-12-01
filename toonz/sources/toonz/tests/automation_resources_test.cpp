@@ -781,9 +781,72 @@ void storeFilesOnWindows(Context& context) {
               !QFileInfo::exists(QFileInfo(target).path() + "/inner"),
           "A store folder was made through a junction");
   removeJunction(root + "/redirect");
+  // A folder goes with everything under it: a read-only store copy, and a
+  // junction, which is removed itself and never followed.
+  const QString tree = root + "/tree";
+  require(!StoreFiles::makeFolders(root, "tree/frames").isEmpty(),
+          "Cannot make a store tree fixture");
+  {
+    const StoreFiles::Handle source =
+        StoreFiles::openEntry(target, StoreFiles::Want::File, &found);
+    require(source.valid(), "Cannot open a store fixture");
+    StoreFiles::copyHashed(source.get(), tree + "/frames/000001.pda", true);
+  }
+  makeJunction(tree + "/frames/link", QFileInfo(target).path());
+  require(StoreFiles::removeName(tree) && !StoreFiles::nameTaken(tree) &&
+              QFileInfo::exists(target),
+          "A store folder was kept, or a junction in it was followed");
   require(removeApprovedTree(root), "Cannot remove the store-files fixture");
   std::cerr << "automation-resources-test: Windows store names are removed, "
                "copied and walked without following a link\n";
+}
+
+// The sweep on Windows. An unheld folder entry with a file open beneath it
+// cannot be renamed: it keeps its name and is named in `kept`, every other
+// unheld entry is retired all the same, and the next sweep retires it. A
+// retired folder whose names pass MAX_PATH, holding read-only store copies,
+// is removed.
+void retirementOnWindows(Context& context) {
+  const SweepFixture fixture(context);
+  const QString busy  = entryNamed(21).left(64);
+  const QString frame = writeFile(
+      QDir(fixture.store).filePath(busy + "/frames/000001.pda"), "frame");
+  const QString free = fixture.entry(22);
+  {
+    QFile reader(frame);
+    require(reader.open(QIODevice::ReadOnly), "Cannot hold a store fixture");
+    const StoreSweepResult result = sweepResourceStore(fixture.sweep({}));
+    require(result.incomplete == "rename_failed" &&
+                result.retired == QStringList{free} &&
+                result.kept.size() == 1 &&
+                result.kept.front().startsWith(busy + " (error ") &&
+                fixture.has(busy) && !fixture.has(free) &&
+                fixture.retiredFolders().isEmpty(),
+            "An entry in use kept the other unheld entries from retirement");
+  }
+  const QString leftover =
+      QDir(fixture.store).filePath(".retired-" + entryNamed(23) + '-' + uuid());
+  const QString deep =
+      leftover + '/' + QString(64, 'd') + '/' + QString(64, 'e');
+  require(QDir().mkpath(deep), "Cannot make a deep retired folder");
+  {
+    StoreFiles::Found found = StoreFiles::Found::Failed;
+    const StoreFiles::Handle source =
+        StoreFiles::openEntry(frame, StoreFiles::Want::File, &found);
+    require(source.valid(), "Cannot open a store fixture");
+    const QString copy = deep + "/000001.pda";
+    StoreFiles::copyHashed(source.get(), copy, true);
+    require(copy.size() > 259 && StoreFiles::nameTaken(copy),
+            "Cannot make a store copy past MAX_PATH");
+  }
+  const StoreSweepResult later = sweepResourceStore(fixture.sweep({}));
+  require(later.incomplete.isEmpty() && later.kept.isEmpty() &&
+              later.retired == QStringList{busy} && !fixture.has(busy) &&
+              fixture.retiredFolders().isEmpty(),
+          "An entry no longer in use, or a retired folder past MAX_PATH, was "
+          "kept");
+  std::cerr << "automation-resources-test: a Windows sweep retires past an "
+               "entry in use and removes names past MAX_PATH\n";
 }
 
 // resource.import on Windows: a junction or a file link in the path, a
@@ -872,6 +935,9 @@ void runAutomationResourceTests(Context& context) {
   importRefusesRedirectsOnWindows(context, dispatcher);
 #endif
   retirementPlan(context);
+#ifdef _WIN32
+  retirementOnWindows(context);
+#endif
   std::cerr << "automation-resources-test: PASS\n";
 }
 

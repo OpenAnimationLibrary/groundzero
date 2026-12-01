@@ -437,8 +437,13 @@ void retireUnheldResources(Context& context) {
     for (const QString& entry : result.retired)
       verifiedEntries().remove(QDir(store).filePath(entry));
     if (!result.incomplete.isEmpty())
-      std::cerr << "automation-worker: resource store sweep stopped: "
+      std::cerr << "automation-worker: resource store sweep incomplete: "
                 << result.incomplete.toStdString() << '\n';
+    // An entry kept by a failed rename is named, so that what holds it open
+    // can be found.
+    for (const QString& entry : result.kept)
+      std::cerr << "automation-worker: resource store entry kept: "
+                << entry.toStdString() << '\n';
   } catch (const std::exception& error) {
     std::cerr << "automation-worker: resource store sweep failed: "
               << error.what() << '\n';
