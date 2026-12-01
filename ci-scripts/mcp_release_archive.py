@@ -1,7 +1,7 @@
 """The release archive of each platform: its name, how it is made and how a person installs it.
 
   macOS    GroundZero-<version>-macOS-arm64.dmg   a compressed, read-only disk image (UDZO,
-                                                  HFS+) whose volume, GroundZero, holds
+                                                  APFS) whose volume, GroundZero, holds
                                                   GroundZero.app and Applications, a link to
                                                   /Applications that the application is dragged
                                                   onto
@@ -14,8 +14,11 @@ line feed on Windows too, as sha256sum -c and shasum -c read it.
 The disk image is made by hdiutil from a staging folder that ditto fills. ditto keeps every
 attribute of the bundle, and the bundle itself is only read, so the seal and the ad-hoc
 signature mcp_release_package.py gave the application still verify on the copy a person makes.
-UDZO opens on every macOS the application starts on, and it is the format the macOS workflow's
-own disk image already uses. hdiutil can fail now and then while the system still holds the
+The volume is APFS, which keeps a file name's bytes as they are given. HFS+ stores every name
+decomposed (NFD): stuff/doc/español, written precomposed, came out of an HFS+ image under a
+name the seal does not list, and the copied application was called damaged. UDZO and APFS
+open on every macOS the application starts on (APFS images from 10.13). hdiutil can fail now
+and then while the system still holds the
 staging folder, so it is tried again, as the macOS workflow does.
 
 Installing copies the application out the way a person does. On macOS the image is attached
@@ -45,6 +48,8 @@ APPLICATIONS_LINK = "Applications"
 APPLICATIONS_TARGET = "/Applications"
 HDIUTIL = "/usr/bin/hdiutil"
 DITTO = "/usr/bin/ditto"
+# APFS keeps names as given; HFS+ decomposes them and breaks the bundle's seal (see above).
+FILE_SYSTEM = "APFS"
 # hdiutil create: ten tries five seconds apart, as the macOS workflow's "Create Artifact" step.
 CREATE_ATTEMPTS = 10
 CREATE_WAIT = 5.0
@@ -205,7 +210,7 @@ def make_disk_image(application: Path, image: Path) -> None:
         os.symlink(APPLICATIONS_TARGET, staging / APPLICATIONS_LINK)
         image.unlink(missing_ok=True)
         create = [HDIUTIL, "create", "-volname", VOLUME_NAME, "-srcfolder", str(staging)]
-        create += ["-fs", "HFS+", "-format", "UDZO", "-ov", str(image)]
+        create += ["-fs", FILE_SYSTEM, "-format", "UDZO", "-ov", str(image)]
         run_tool(create, "hdiutil create", attempts=CREATE_ATTEMPTS, wait=CREATE_WAIT)
     if not image.is_file():
         raise ArchiveError(f"hdiutil create reported success but left no {image.name}.")

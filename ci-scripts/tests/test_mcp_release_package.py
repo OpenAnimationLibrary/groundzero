@@ -249,7 +249,8 @@ class ReleaseTests(unittest.TestCase):
             self.assertNotEqual(Path(copy[2]).parent, layout.root.parent)
             self.assertEqual(create[:2], ["/usr/bin/hdiutil", "create"])
             self.assertEqual(create[create.index("-format") + 1], "UDZO")
-            self.assertEqual(create[create.index("-fs") + 1], "HFS+")
+            # HFS+ decomposes names, so stuff/doc/español fell out of the bundle's seal.
+            self.assertEqual(create[create.index("-fs") + 1], "APFS")
             self.assertEqual(create[create.index("-volname") + 1], "GroundZero")
             self.assertEqual(Path(create[create.index("-srcfolder") + 1]), Path(copy[2]).parent)
             self.assertEqual(create[-1], str(archive))

@@ -868,7 +868,8 @@ def require_sealed_bundle(app: Path) -> None:
         app: The unpacked application.
     """
     signed = subprocess.run(
-        ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)],
+        # --verbose=2 names each file that is missing or altered, not only that one is.
+        ["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)],
         capture_output=True,
         text=True,
     )
