@@ -621,13 +621,35 @@ void Tiio::PngWriterProperties::updateTranslation() {
 
 //=========================================================
 
+// One libpng write call each; false when libpng reported an error. libpng
+// leaves an error by longjmp to the last setjmp, so the setjmp is taken here,
+// in a frame that holds nothing with a destructor to skip.
+static bool pngWriteRow(png_structp png, png_bytep row) {
+  if (setjmp(png_jmpbuf(png))) return false;
+  png_write_row(png, row);
+  return true;
+}
+
+static bool pngWriteEnd(png_structp png, png_infop info) {
+  if (setjmp(png_jmpbuf(png))) return false;
+  png_write_end(png, info);
+  return true;
+}
+
 class PngWriter final : public Tiio::Writer {
   png_structp m_png_ptr;
   png_infop m_info_ptr;
   FILE *m_chan;
   bool m_matte;
   bool m_written_end;
+  // A write failed (a full disk): the stream is not ended afterwards.
+  bool m_failed = false;
   const std::vector<TPixel32> *m_colormap;
+
+  [[noreturn]] void fail(const char *message) {
+    m_failed = true;
+    throw TException(message);
+  }
 
 public:
   PngWriter()
@@ -639,16 +661,11 @@ public:
       , m_colormap(nullptr) {}
 
   ~PngWriter() {
-    // If an exception occurs in the destructor, we log the error but continue
-    // trying to release resources to avoid leaks
-    try {
-      if (m_png_ptr && !m_written_end) {
-        // Try to finalize writing if not done
-        png_write_end(m_png_ptr, m_info_ptr);
-      }
-    } catch (...) {
-      // Ignore exceptions in destructor
-    }
+    // A stream that was not flushed is ended here, unless a write already
+    // failed. An error while ending it returns to pngWriteEnd, never to a
+    // setjmp of a call that has returned.
+    if (m_png_ptr && !m_written_end && !m_failed)
+      pngWriteEnd(m_png_ptr, m_info_ptr);
 
     if (m_png_ptr) {
       png_destroy_write_struct(&m_png_ptr, &m_info_ptr);
@@ -768,10 +785,6 @@ public:
   }
 
   void writeLine(char *buffer) override {
-    if (setjmp(png_jmpbuf(m_png_ptr))) {
-      throw TException("PNG write error");
-    }
-
     if (!buffer) {
       throw TException("Invalid buffer");
     }
@@ -779,7 +792,8 @@ public:
     // Handle palette mode
     if (m_colormap) {
       // For palette mode, buffer should contain palette indices (0-255)
-      png_write_row(m_png_ptr, (unsigned char *)buffer);
+      if (!pngWriteRow(m_png_ptr, (unsigned char *)buffer))
+        fail("PNG write error");
       return;
     }
 
@@ -837,17 +851,13 @@ public:
 #endif
       }
     }
-    png_write_row(m_png_ptr, row.data());
+    if (!pngWriteRow(m_png_ptr, row.data())) fail("PNG write error");
   }
 
   void writeLine(short *buffer) override {
     if (m_colormap) {
       // Palette mode doesn't support 16-bit
       throw TException("Palette mode doesn't support 16-bit data");
-    }
-
-    if (setjmp(png_jmpbuf(m_png_ptr))) {
-      throw TException("PNG write error");
     }
 
     if (!buffer) {
@@ -900,19 +910,18 @@ public:
 #endif
       }
     }
-    png_write_row(m_png_ptr, reinterpret_cast<unsigned char *>(row.data()));
+    if (!pngWriteRow(m_png_ptr,
+                     reinterpret_cast<unsigned char *>(row.data())))
+      fail("PNG write error");
   }
 
   void flush() override {
-    if (setjmp(png_jmpbuf(m_png_ptr))) {
-      throw TException("PNG write error during flush");
-    }
-    png_write_end(m_png_ptr, m_info_ptr);
+    if (!pngWriteEnd(m_png_ptr, m_info_ptr))
+      fail("PNG write error during flush");
     m_written_end = true;
-
-    if (m_chan) {
-      fflush(m_chan);
-    }
+    // The last bytes reach the file only now: a full disk can refuse them
+    // here after every row was accepted into the stream's buffer.
+    if (m_chan && fflush(m_chan) != 0) fail("PNG write error during flush");
   }
 
   Tiio::RowOrder getRowOrder() const override { return Tiio::TOP2BOTTOM; }
