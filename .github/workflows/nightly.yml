@@ -601,34 +601,19 @@ jobs:
         restore-keys: |
           ${{ runner.os }}-qt6-apt-
 
-    # A first run hung here for two hours: no prompts, and a time limit
+    # A first run hung here for two hours: each attempt of the script is bounded, and so is
+    # the step. A stalled download of the large recommended packages (gstreamer, ROCm
+    # through OpenCV) hung it three times, so recommends are left out; the downloads are
+    # kept in a cached folder, so a retry and the next run reuse what was fetched. The
+    # script forces IPv4 and falls back to the Azure mirror: this job's own loop tried the
+    # runner's missing IPv6 route through a whole archive outage and gave up after three.
     - name: Install libraries
-      timeout-minutes: 30
+      timeout-minutes: 75
+      env:
+        APT_INSTALL_OPTIONS: "--no-install-recommends -o Dir::Cache::archives=/home/runner/apt-archives"
       run: |
-        # Processing the man-db trigger can take most of an hour on the hosted
-        # images
-        echo 'set man-db/auto-update false' | sudo debconf-communicate >/dev/null || true
-        sudo rm -f /var/lib/man-db/auto-update
-        # The runner's Azure mirror stalled the downloads on several runs: use
-        # the main archive
-        # (the hosted images list it in apt-mirrors.txt)
-        sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
-        timeout 300 sudo apt-get update -q || echo '::warning title=Qt 6 packages::apt-get update failed or timed out'
-        # Report where it stops if it hangs again. A stalled download of the
-        # large recommended packages (gstreamer, ROCm through OpenCV) hung it
-        # three times: no recommends, retries, and a timeout per request.
-        # The mirror sometimes stalls on a large download: retry, apt keeps
-        # what it already fetched
-        ok=0
-        for attempt in 1 2 3; do
-          if mkdir -p /home/runner/apt-archives/partial && timeout 480 sudo apt-get install -o Dir::Cache::archives=/home/runner/apt-archives -y -q --no-install-recommends -o Dpkg::Use-Pty=0 -o Acquire::http::Timeout=30 -o Acquire::Retries=5 build-essential bison flex cmake pkg-config ninja-build ccache libboost-all-dev qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools qt6-5compat-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools qt6-multimedia-dev qt6-wayland qt6-svg-dev qt6-serialport-dev libsuperlu-dev liblz4-dev libusb-1.0-0-dev liblzo2-dev libpng-dev libjpeg-dev libglew-dev freeglut3-dev libfreetype-dev libjson-c-dev libmypaint-dev libopencv-dev libturbojpeg0-dev libomp-dev xvfb > apt.log 2>&1; then ok=1; break; fi
-          echo "::warning title=Qt 6 packages::attempt $attempt failed: $(tail -n 2 apt.log | tr '\n' ' ')"
-          sudo dpkg --configure -a > /dev/null 2>&1 || true
-        done
-        if [ "$ok" != 1 ]; then
-          echo "::error title=Qt 6 packages::$(tail -n 15 apt.log | sed -e ':a;N;$!ba;s/\n/%0A/g')"
-          exit 1
-        fi
+        mkdir -p /home/runner/apt-archives/partial
+        bash ci-scripts/apt_install.sh build-essential bison flex cmake pkg-config ninja-build ccache libboost-all-dev qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools qt6-5compat-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools qt6-multimedia-dev qt6-wayland qt6-svg-dev qt6-serialport-dev libsuperlu-dev liblz4-dev libusb-1.0-0-dev liblzo2-dev libpng-dev libjpeg-dev libglew-dev freeglut3-dev libfreetype-dev libjson-c-dev libmypaint-dev libopencv-dev libturbojpeg0-dev libomp-dev xvfb
         sudo chown -R "$(id -u)" /home/runner/apt-archives
 
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
