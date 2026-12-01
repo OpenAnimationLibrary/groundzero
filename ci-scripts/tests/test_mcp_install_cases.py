@@ -62,6 +62,20 @@ class TreeTests(unittest.TestCase):
             self.assertEqual(changes["removed"], ["remove.txt"])
             self.assertEqual(changes["changed"], ["change.txt", "mode.txt"])
 
+    def test_the_owner_marker_is_described_without_being_read(self) -> None:
+        """A live worker's locked marker cannot be read on Windows; its size still counts."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            write(root / "frames" / "0001.png", "frame")
+            write(root / cases.OWNER_MARKER, "claim")
+            with mock.patch.object(cases, "sha256_file", wraps=cases.sha256_file) as digest:
+                before = cases.snapshot(root)
+            self.assertEqual([call.args[0].name for call in digest.call_args_list], ["0001.png"])
+            self.assertTrue(before[cases.OWNER_MARKER].startswith("marker:"))
+            (root / cases.OWNER_MARKER).unlink()
+            changes = cases.difference(before, cases.snapshot(root))
+            self.assertEqual(changes["removed"], [cases.OWNER_MARKER])
+
     def test_files_outside_the_documented_locations_are_named(self) -> None:
         """Only the per-user locations may hold files; anything else is reported."""
         with tempfile.TemporaryDirectory() as name:

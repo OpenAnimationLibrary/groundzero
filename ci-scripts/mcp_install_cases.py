@@ -165,6 +165,8 @@ RENDERER_ENVIRONMENT = {
 # probe's helper refused to start under a workspace of 112 characters (a deep Documents or
 # OneDrive folder), and doctor reported no usable OpenGL. 130 leaves that well behind.
 LONG_WORKSPACE_UNITS = 130
+# The ownership marker a worker keeps in each folder it claims (its runtime, a render job).
+OWNER_MARKER = ".owner.lock"
 # What a read-only folder denies its user on Windows: new files and folders, changed data and
 # attributes, and removal. Not icacls' W: that simple right includes SYNCHRONIZE, without which
 # no file of the folder opens at all, not even to be read or run.
@@ -310,6 +312,10 @@ def snapshot(root: Path) -> dict[str, str]:
                 entries[relative] = f"link:{os.readlink(path)}"
             elif path.is_dir():
                 entries[relative] = f"dir:{info.st_mode & 0o777:o}"
+            elif name == OWNER_MARKER:
+                # A live worker holds its marker locked, and Windows refuses to read a locked
+                # byte to anyone else; its bytes are the worker's, not content a case checks.
+                entries[relative] = f"marker:{info.st_mode & 0o777:o}:{info.st_size}"
             else:
                 digest = sha256_file(path)
                 entries[relative] = f"file:{info.st_mode & 0o777:o}:{info.st_size}:{digest}"
