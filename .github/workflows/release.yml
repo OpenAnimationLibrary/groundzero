@@ -321,13 +321,51 @@ jobs:
             }
           }
 
+      # As in workflow_windows.yml: the archive is held to its reviewed digest, and its OpenBLAS
+      # is replaced by one built from the pinned source.
       - name: Install third-party prebuilt libs (LFS workaround)
+        shell: pwsh
+        env:
+          THIRDPARTY_LIBS_SHA256: "a98a17a79da7b3e1c76eb299b087c949df6902e74e625350f2df9a9d4d68d53b"
         run: |
-          @echo on
-          curl -fsSL -o thirdparty-libs.zip https://github.com/andeon/opentoonz-thirdparty-libs/releases/download/prebuilt-libs-v1/thirdparty-libs.zip || exit /b 1
-          7z x -y thirdparty-libs.zip || exit /b 1
-        # Preserve cmd logging and exit handling; fixed paths and environment only.
-        shell: cmd # zizmor: ignore[misfeature]
+          $ErrorActionPreference = "Stop"
+          curl.exe -fsSL --retry 4 --retry-connrefused --connect-timeout 20 --max-time 300 -o thirdparty-libs.zip https://github.com/andeon/opentoonz-thirdparty-libs/releases/download/prebuilt-libs-v1/thirdparty-libs.zip
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the third-party libraries" }
+          $digest = (Get-FileHash -LiteralPath thirdparty-libs.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne $env:THIRDPARTY_LIBS_SHA256) {
+            throw "thirdparty-libs.zip has SHA-256 $digest, not the pinned $env:THIRDPARTY_LIBS_SHA256"
+          }
+          7z x -y thirdparty-libs.zip
+          if ($LASTEXITCODE -ne 0) { throw "Could not unpack the third-party libraries" }
+
+      - name: Find the MSVC toolchain
+        id: msvc
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "No Visual Studio with the C++ x64 tools was found" }
+          $defaultVersion = Join-Path $install "VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt"
+          $version = (Get-Content -LiteralPath $defaultVersion -TotalCount 1).Trim()
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: openblas-cache
+        with:
+          path: ${{ runner.temp }}\openblas
+          key: ${{ runner.os }}-openblas-msvc-${{ steps.msvc.outputs.version }}-${{ hashFiles('ci-scripts/install_openblas_windows.ps1') }}
+
+      - name: Build OpenBLAS from its pinned source
+        shell: pwsh
+        run: ./ci-scripts/install_openblas_windows.ps1 -Cache (Join-Path $env:RUNNER_TEMP "openblas") -Destination thirdparty/openblas/libopenblas_64.lib -Generator $env:MSVCVERSION
+
+      - name: Keep the OpenBLAS build
+        if: ${{ steps.openblas-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\openblas
+          key: ${{ steps.openblas-cache.outputs.cache-primary-key }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
