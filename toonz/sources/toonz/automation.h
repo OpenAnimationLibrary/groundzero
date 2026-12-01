@@ -68,6 +68,21 @@ QStringList unavailableAreas();
 Error areaUnavailable(const QString& code, const QString& area,
                       QJsonObject details = {});
 
+// Throws areaUnavailable when this platform's build lacks the area. A write
+// calls it before its first effect (lock, staging, intent), so the refusal
+// leaves nothing behind and is not recorded as a failure after mutation.
+void requireArea(const QString& code, const QString& area,
+                 QJsonObject details = {});
+
+// Whether Windows cannot open this absolute path for its length alone: the
+// application does not opt in to long paths, so MAX_PATH less its NUL holds.
+// Always false on other systems. resolvePath refuses such a path it is given;
+// a tool that joins names to a folder it was given checks each joined path.
+bool overWindowsPathLength(const QString& absolute);
+
+// Throws path_denied, reason length, for a path overWindowsPathLength names.
+void requireOpenableLength(const QString& absolute);
+
 // One explicitly granted shared root; read-only unless writable is granted.
 struct SharedRootGrant final {
   QString path;

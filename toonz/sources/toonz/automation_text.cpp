@@ -358,7 +358,9 @@ void requireFace(const QRawFont& font, const QRawFont& selected,
                                     font.styleName() == selected.styleName() &&
                                     fontHash(font) == fontHash(selected);
   if (same) return;
-  QJsonObject details;
+  // The face the layout chose instead, so a refusal says what it fell back to.
+  QJsonObject details{{"family", font.familyName()},
+                      {"style", font.styleName()}};
   if (code) details.insert("reason", "code_font");
   throw Error("font_fallback",
               code ? "A code run uses a fixed-pitch font of another family; "
@@ -393,8 +395,25 @@ void inspectClusters(const QTextLayout& layout, const QString& text,
   }
 }
 
+// Markdown code: the importer gives code spans and code blocks the system's
+// fixed font (QFontDatabase::FixedFont), and later Qt 5.15 releases and Qt 6
+// also mark spans fixed-pitch. Qt 5.15.2 only sets the font, and no
+// platform's fixed font requests fixed pitch (Windows' is Courier New), so a
+// format that names that font's family is code as well. Other Markdown never
+// names a family.
+bool codeFormat(const QTextCharFormat& format) {
+  if (format.fontFixedPitch()) return true;
+  bool namesFamily = format.hasProperty(QTextFormat::FontFamilies);
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+  namesFamily |= format.hasProperty(QTextFormat::FontFamily);
+#endif
+  if (!namesFamily) return false;
+  return format.font().family() ==
+         QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
+}
+
 bool codeBlock(const QTextBlock& block) {
-  if (block.charFormat().fontFixedPitch()) return true;
+  if (codeFormat(block.charFormat())) return true;
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
   return block.blockFormat().hasProperty(QTextFormat::BlockCodeFence);
 #else
@@ -407,7 +426,7 @@ Ranges fixedPitchRanges(const QTextBlock& block) {
   if (codeBlock(block)) ranges.emplace_back(0, block.length());
   for (auto it = block.begin(); !it.atEnd(); ++it) {
     const auto fragment = it.fragment();
-    if (fragment.charFormat().fontFixedPitch())
+    if (codeFormat(fragment.charFormat()))
       ranges.emplace_back(fragment.position() - block.position(),
                           fragment.length());
   }

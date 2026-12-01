@@ -516,6 +516,9 @@ void Journal::scanSegment(Segment& segment, bool recovery) {
   if (!file.seek(segment.offset)) return;
   const qint64 from      = segment.offset;
   const QByteArray bytes = file.readAll();
+  // Closed before a quarantine replaces the segment: Windows refuses to
+  // rename over a file this process still holds open.
+  file.close();
   if (m_recovering) m_readBytes += bytes.size();
   std::vector<std::pair<int, int>> good;
   qint64 first = 0;
@@ -2121,8 +2124,11 @@ QJsonObject Journal::status() const {
     QJsonArray segments;
     for (const QJsonValue& row :
          recovery.value("quarantined_segments").toArray()) {
+      // Not take(): Qt 5.15.2's QJsonObject::take moves the value out before
+      // it detaches, so it would empty the segment in m_lastRecovery too.
       QJsonObject entry = row.toObject();
-      entry.insert("name", entry.take("segment"));
+      entry.insert("name", entry.value("segment"));
+      entry.remove("segment");
       if (segments.size() < MaximumReportRows) segments.append(entry);
     }
     recovery.insert("quarantined_segments", segments);

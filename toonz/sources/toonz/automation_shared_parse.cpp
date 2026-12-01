@@ -74,7 +74,9 @@ constexpr int MaxPoseEntries     = 4096;
 constexpr int MaxThumbnailBytes  = 1024 * 1024;
 constexpr int TimeoutExit        = 124;
 constexpr int MemoryExit         = 125;
-constexpr int StderrTailBytes    = 512;
+// The last bytes of a helper's standard error the supervisor keeps
+// (HelperEnding::stderrTail).
+constexpr int StderrTailBytes    = 4096;
 // The helper's fatal-signal note on standard error (noteFatalSignal).
 constexpr char FatalSignalNote[] = "gz-fatal-signal:";
 
@@ -427,11 +429,88 @@ void noteFatalSignal(int number) {
 }
 #endif
 
+#ifdef _WIN32
+// The note's prefix, as FatalSignalNote is for a POSIX signal.
+constexpr char FatalExceptionNote[] = "gz-fatal-exception:";
+
+// Append `text` to the note, always leaving room for its final newline.
+void appendNote(char* line, size_t capacity, size_t& used, const char* text) {
+  while (*text && used + 1 < capacity) line[used++] = *text++;
+}
+
+void appendHex(char* line, size_t capacity, size_t& used,
+               unsigned long long value, int digits) {
+  char text[2 + 16 + 1] = {'0', 'x'};
+  for (int index = 0; index < digits; ++index)
+    text[2 + index] =
+        "0123456789ABCDEF"[(value >> (4 * (digits - 1 - index))) & 0xF];
+  text[2 + digits] = '\0';
+  appendNote(line, capacity, used, text);
+}
+
+// One line on standard error for an exception nothing handled: its code, the
+// file name of the module that faulted and the offset in it, and for an
+// access violation the address it touched, so a helper that "crashed" with
+// 0xC0000005 says where. Static buffers and no allocation, for a process
+// whose heap may be what broke; only the first exception is noted. The
+// search goes on, so Windows Error Reporting still writes its dump.
+LONG WINAPI noteUnhandledException(EXCEPTION_POINTERS* pointers) {
+  static volatile LONG noted = 0;
+  if (InterlockedExchange(&noted, 1) != 0 || !pointers ||
+      !pointers->ExceptionRecord)
+    return EXCEPTION_CONTINUE_SEARCH;
+  const EXCEPTION_RECORD& record = *pointers->ExceptionRecord;
+  static char line[768];
+  static wchar_t path[MAX_PATH];
+  const size_t capacity = sizeof(line);
+  size_t used           = 0;
+  appendNote(line, capacity, used, FatalExceptionNote);
+  appendNote(line, capacity, used, " code=");
+  appendHex(line, capacity, used, record.ExceptionCode, 8);
+  const ULONG_PTR address = ULONG_PTR(record.ExceptionAddress);
+  HMODULE module          = nullptr;
+  if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                         reinterpret_cast<LPCWSTR>(record.ExceptionAddress),
+                         &module) &&
+      module) {
+    const DWORD length = GetModuleFileNameW(module, path, MAX_PATH);
+    // The file name alone: the folder can name the machine's user.
+    DWORD start = length;
+    while (start > 0 && path[start - 1] != L'\\' && path[start - 1] != L'/')
+      --start;
+    appendNote(line, capacity, used, " module=");
+    for (DWORD index = start; index < length && used + 1 < capacity; ++index)
+      line[used++] = path[index] >= 0x20 && path[index] < 0x7F
+                         ? char(path[index])
+                         : '?';
+    appendNote(line, capacity, used, " offset=");
+    appendHex(line, capacity, used, address - ULONG_PTR(module), 8);
+  } else {
+    appendNote(line, capacity, used, " module=? address=");
+    appendHex(line, capacity, used, address, 16);
+  }
+  if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
+      record.NumberParameters >= 2) {
+    const ULONG_PTR kind = record.ExceptionInformation[0];
+    appendNote(line, capacity, used,
+               kind == 0 ? " read=" : kind == 8 ? " execute=" : " write=");
+    appendHex(line, capacity, used, record.ExceptionInformation[1], 16);
+  }
+  line[used++] = '\n';
+  DWORD written = 0;
+  WriteFile(GetStdHandle(STD_ERROR_HANDLE), line, DWORD(used), &written,
+            nullptr);
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 void installFatalSignalNote() {
 #ifndef _WIN32
   for (const int number : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP})
     std::signal(number, noteFatalSignal);
 #endif
+  installFatalExceptionNote();
 }
 
 struct HelperRun final {
@@ -488,6 +567,35 @@ QString breach(const QProcess& helper, const QElapsedTimer& timer,
   return {};
 }
 
+// The last StderrTailBytes of standard error as text: decoded as UTF-8 from
+// the first whole character (what does not decode is replaced), with every
+// control character but newline and tab left out.
+QString stderrText(const QByteArray& standardError) {
+  QByteArray tail = standardError.right(StderrTailBytes);
+  int start       = 0;
+  while (start < tail.size() && start < 4 &&
+         (static_cast<unsigned char>(tail.at(start)) & 0xC0) == 0x80)
+    ++start;
+  const QString decoded = QString::fromUtf8(tail.constData() + start,
+                                            tail.size() - start);
+  QString text;
+  text.reserve(decoded.size());
+  for (const QChar character : decoded)
+    if (character == '\n' || character == '\t' ||
+        (character.category() != QChar::Other_Control &&
+         character.category() != QChar::Other_Format))
+      text.append(character);
+  return text.left(StderrTailBytes);
+}
+
+// How a helper that ended by itself ended (HelperEnding::how).
+QString endedHow(const QProcess& helper) {
+  if (helper.error() == QProcess::FailedToStart) return "failed_to_start";
+  if (helper.exitStatus() == QProcess::CrashExit) return "crashed";
+  if (helper.exitCode() == 0) return "exited";
+  return isSandboxExit(helper.exitCode()) ? "sandbox_failed" : "exit_status";
+}
+
 // Fill the ending of a helper that has stopped.
 void recordEnding(HelperEnding& ending, const QProcess& helper,
                   const QElapsedTimer& timer, const QByteArray& standardError,
@@ -498,14 +606,18 @@ void recordEnding(HelperEnding& ending, const QProcess& helper,
   ending.exitCode     = exited ? helper.exitCode() : -1;
   ending.signal       = noteSignal(standardError);
   ending.processError = processErrorName(helper);
-  ending.elapsedMs    = timer.elapsed();
-  ending.stderrTail =
-      QString::fromUtf8(standardError.right(StderrTailBytes)).left(512);
+  ending.processErrorText =
+      ending.processError.isEmpty() ? QString()
+                                    : helper.errorString().left(256);
+  ending.elapsedMs  = timer.elapsed();
+  ending.stderrTail = stderrText(standardError);
 #ifdef _WIN32
   // A crash on Windows leaves no signal: the process ends with the status
   // that stopped it (0xC0000005 an access violation, 0xC0000135 a missing
-  // DLL), the only account of why. It is kept as the unsigned number.
-  if (how == "crashed") ending.exitCode = qint64(quint32(helper.exitCode()));
+  // DLL, 0xC0000142 a DLL that failed to initialize), the only account of
+  // why. It is kept as the unsigned number, as is any other exit code.
+  if (exited || how == "crashed")
+    ending.exitCode = qint64(quint32(helper.exitCode()));
 #endif
 }
 
@@ -544,12 +656,7 @@ HelperRun superviseHelper(QProcess& helper, const HelperLaunch& launch) {
   keepTail(standardError, helper.readAllStandardError());
   run.cause     = exitCause(helper);
   run.elapsedMs = timer.elapsed();
-  const bool crashed = helper.exitStatus() == QProcess::CrashExit;
-  recordEnding(run.ending, helper, timer, standardError,
-               crashed ? "crashed"
-               : helper.exitCode() == 0 ? "exited"
-               : isSandboxExit(helper.exitCode()) ? "sandbox_failed"
-                                                  : "exit_status");
+  recordEnding(run.ending, helper, timer, standardError, endedHow(helper));
   run.ending.peakMemoryBytes = peakMemory;
   return run;
 }
@@ -565,9 +672,10 @@ HelperLaunch helperLaunch(const Context& context, const QString& directory,
                           : kind == "lottie_export" ? HelperKinds::LottieExport
                                                     : HelperKinds::ParseHelper;
   launch.stagingDirectory = directory;
-  // The graphics probe's standard error says why it ended (a loader or Qt
-  // message), which a bare "crashed" cannot.
-  launch.standardError    = kind == "gl_probe";
+  // A helper's standard error says why it ended (a loader or Qt message, a
+  // start-up refusal, the fatal signal or exception note), which a bare
+  // "crashed" cannot; its supervisor keeps the tail.
+  launch.standardError    = true;
   launch.arguments        = QStringList{"--automation-worker", "--workspace",
                                         directory, "--parse-helper", kind};
 #ifdef BUILD_UI_PORT_TESTS
@@ -598,19 +706,27 @@ QJsonObject refusalDetails(const QJsonObject& refusal) {
   return details;
 }
 
+// The details of a helper that did not answer: the cause and, for a helper
+// process, how it ended (HelperEnding::toJson).
+QJsonObject failureDetails(const HelperRun& run, const QString& cause) {
+  QJsonObject details{{"cause", cause}};
+  if (!run.ending.how.isEmpty()) details.insert("ending", run.ending.toJson());
+  return details;
+}
+
 QJsonObject interpret(const HelperRun& run, const QString& failureCode) {
   if (!run.cause.isEmpty())
     throw Error(failureCode,
                 "The native parser " + causeText(run.cause) +
                     "; the worker discarded its private copy.",
-                {{"cause", run.cause}});
+                failureDetails(run, run.cause));
   QJsonParseError parse;
   const QJsonDocument reply = QJsonDocument::fromJson(run.output, &parse);
   const QJsonObject object  = reply.object();
   const QString status      = object.value("status").toString();
   if (parse.error != QJsonParseError::NoError || !reply.isObject())
     throw Error(failureCode, "The parse helper returned no summary.",
-                {{"cause", "crashed"}});
+                failureDetails(run, "crashed"));
   if (status == "parsed" && object.value("summary").isObject())
     return object.value("summary").toObject();
   const QString message = object.value("message").toString().left(256);
@@ -653,6 +769,9 @@ ParseHelperRun::ParseHelperRun(Context& context, const QString& directory,
                                const QString& kind)
     : m_process(std::make_unique<QProcess>()) {
   m_timer.start();
+  // The process is this run's own, so the connection ends with the run.
+  QObject::connect(m_process.get(), &QProcess::started,
+                   [this] { m_ending.startMs = m_timer.elapsed(); });
   m_policy  = &startHelper(*m_process, helperLaunch(context, directory, kind));
   m_running = true;
 }
@@ -664,16 +783,22 @@ bool ParseHelperRun::poll() {
   const QByteArray chunk = m_process->readAllStandardOutput();
   m_read += chunk.size();
   m_output += chunk;
+  keepTail(m_stderr, m_process->readAllStandardError());
   if (m_process->state() == QProcess::NotRunning) {
     m_process->waitForFinished(0);
     m_output += m_process->readAllStandardOutput();
+    keepTail(m_stderr, m_process->readAllStandardError());
     m_cause   = m_process->error() == QProcess::FailedToStart
                     ? QString("crashed")
                     : exitCause(*m_process);
     m_running = false;
+    recordEnding(m_ending, *m_process, m_timer, m_stderr,
+                 endedHow(*m_process));
+    m_ending.peakMemoryBytes = m_peakMemory;
     return false;
   }
-  const QString cause = breach(*m_process, m_timer, m_read, *m_policy);
+  const QString cause =
+      breach(*m_process, m_timer, m_read, *m_policy, &m_peakMemory);
   if (cause.isEmpty()) return true;
   kill();
   m_cause = cause;
@@ -696,6 +821,9 @@ void ParseHelperRun::kill() {
   m_cause   = "crashed";
   m_process->kill();
   m_process->waitForFinished(3000);
+  keepTail(m_stderr, m_process->readAllStandardError());
+  recordEnding(m_ending, *m_process, m_timer, m_stderr, "killed_by_worker");
+  m_ending.peakMemoryBytes = m_peakMemory;
 }
 
 QJsonObject parseSharedFile(Context& context, const QString& kind,
@@ -796,18 +924,45 @@ QJsonObject HelperEnding::toJson() const {
   const auto optionalNumber = [](qint64 value) {
     return value < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(double(value));
   };
+  const auto optionalText = [](const QString& value) {
+    return value.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(value);
+  };
+  // The exit code in hex as well: a Windows status (3221225477) is read as
+  // 0xC0000005.
+  const QString hex =
+      exitCode < 0 ? QString()
+                   : "0x" + QString::number(quint32(exitCode), 16)
+                                .toUpper()
+                                .rightJustified(8, '0');
   return {{"how", how},
           {"exit_code", exitCode < 0 ? QJsonValue(QJsonValue::Null)
                                      : QJsonValue(exitCode)},
+          {"exit_code_hex", optionalText(hex)},
           {"signal", signal <= 0 ? QJsonValue(QJsonValue::Null)
                                  : QJsonValue(signal)},
-          {"process_error", processError.isEmpty()
-                                ? QJsonValue(QJsonValue::Null)
-                                : QJsonValue(processError)},
+          {"process_error", optionalText(processError)},
+          {"process_error_text", optionalText(processErrorText.left(256))},
           {"start_ms", optionalNumber(startMs)},
           {"elapsed_ms", double(elapsedMs)},
           {"peak_memory_bytes", optionalNumber(peakMemoryBytes)},
-          {"stderr_tail", stderrTail.left(512)}};
+          {"stderr_tail", stderrTail.left(StderrTailBytes)}};
+}
+
+void keepHelperStderr(QByteArray& tail, const QByteArray& more) {
+  keepTail(tail, more);
+}
+
+void recordHelperEnding(HelperEnding& ending, const QProcess& helper,
+                        const QElapsedTimer& timer,
+                        const QByteArray& standardError, const QString& how) {
+  recordEnding(ending, helper, timer, standardError,
+               how.isEmpty() ? endedHow(helper) : how);
+}
+
+void installFatalExceptionNote() {
+#ifdef _WIN32
+  SetUnhandledExceptionFilter(noteUnhandledException);
+#endif
 }
 
 int runSharedParseHelper(Context& context, const QString& kind, QFile& output) {

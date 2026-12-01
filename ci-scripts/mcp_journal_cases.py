@@ -242,7 +242,8 @@ def _held_admission(case: NativeAcceptance, params: dict[str, Any]) -> Worker:
     case.addCleanup(holder.close)
     sent = threading.Thread(target=_ignore_failure, args=(holder, params), daemon=True)
     sent.start()
-    deadline = time.monotonic() + 10
+    # The holder admits only once it has started, which may take its start-up allowance
+    deadline = time.monotonic() + holder.startup_allowance + 10
     while status(case, params["operation_id"])["state"] != "in_progress":
         case.assertLess(time.monotonic(), deadline, "the holder never admitted the operation")
         time.sleep(0.05)

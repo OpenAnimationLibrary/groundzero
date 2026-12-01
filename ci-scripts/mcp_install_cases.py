@@ -1,18 +1,23 @@
 """Install, update, downgrade, uninstall and disable cases for a GroundZero release archive.
 
 Usage:
-  mcp_install_cases.py --archive GroundZero-<version>-<platform>.zip --output DIR
+  mcp_install_cases.py --archive GroundZero-<version>-<platform>.<dmg|zip> --output DIR
       [--editor-seconds N] [--keep] [--windows-mesa DIR]
 
-The archive is the one mcp_release_package.py made. Every case unpacks it the way a person does,
-into a new folder, and runs the installed application with a temporary home folder, so the
+The archive is the one mcp_release_package.py made: the disk image on macOS, the zip on Windows
+(mcp_release_archive.py). Every case installs it the way a person does, into a new folder (macOS:
+the image attached read-only, GroundZero.app copied out of it with ditto, the image detached;
+Windows: the zip unpacked), and runs the installed application with a temporary home folder, so the
 per-user folder (macOS ~/Library/Application Support/GroundZero, Windows
 %LOCALAPPDATA%\\GroundZero) is the only place user state can land. A case that uses the editor
 needs a desktop session: it starts the real editor and ends it after --editor-seconds.
 
 Cases (each is named in report.json with what it proved):
   archive_verifies             the checksum file matches; the archive holds one application
-                               folder with the template, adapter, Node and a release.json that
+                               folder (macOS: the disk image's volume holds GroundZero.app and a
+                               link to /Applications, nothing else a person sees, and the
+                               bundle's own signature verifies on the copy) with the
+                               template, adapter, Node and a release.json that
                                agrees with the application's build identity; NOTICES and a
                                CycloneDX 1.5 sbom.json of the application's version account
                                for every Mach-O image and DLL of the folder and name a licence
@@ -23,7 +28,9 @@ Cases (each is named in report.json with what it proved):
                                seeded in the per-user folder. The Unicode folder is
                                "Ünïcødé 動画"; the read-only one has every write permission
                                removed (macOS chmod, Windows icacls) after unpacking
-  update_then_downgrade        user state kept, template files updated, then the older archive
+  long_workspace               doctor exits 0, its render included, with --folder naming a
+                               workspace whose path is LONG_WORKSPACE_UNITS characters long
+  update_then_downgrade       user state kept, template files updated, then the older archive
                                installed again: user files byte-identical, doctor still exits 0
   version_mismatch_refused     an adapter whose release.json names another version or digest is
                                refused with INCOMPATIBLE_WORKER; no release.json or a damaged one
@@ -68,9 +75,10 @@ renderer (opengl32.dll and libgallium_wgl.dll). The cases copy it beside the pro
 copy of the application they unpack to run; the archive never holds it, and archive_verifies
 and the next-version archive of update_then_downgrade read the archive as it unpacks.
 
-An archive that was downloaded on macOS carries the quarantine mark; these cases unpack with
-ditto, which leaves none, and installing for a person is covered by the instructions in the
-help of mcp_release_package.py.
+A disk image that was downloaded on macOS carries the quarantine mark, and so does the
+application a person drags out of it; the image these cases attach was made on the runner and
+carries none, and installing for a person is covered by the instructions in the help of
+mcp_release_package.py.
 """
 
 from __future__ import annotations
@@ -87,21 +95,23 @@ import sys
 import tempfile
 import time
 import traceback
-import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from mcp_release_archive import ArchiveError, install_archive, local_kind, make_archive_file
 from mcp_release_libraries import left_out_paths
-from mcp_release_package import sha256_file, template_identifier
+from mcp_release_package import seal_macos_bundle, sha256_file, template_identifier
 from mcp_release_sbom import unaccounted_files
 
 if sys.platform == "win32":
     import winreg
 
 MAC = sys.platform == "darwin"
-APPLICATION = "GroundZero.app" if MAC else "GroundZero"
+# The archive this machine installs: the disk image on macOS, the zip elsewhere.
+ARCHIVE = local_kind()
+APPLICATION = ARCHIVE.application
 UNICODE_FOLDER = "\u00dcn\u00efc\u00f8d\u00e9 \u52d5\u753b"
 SPACE_FOLDER = "Folder With Spaces"
 STATE_FILE = ".stuff-template.json"
@@ -149,6 +159,14 @@ RENDERER_ENVIRONMENT = {
     "QT_OPENGL": "desktop",
     "QT_OPENGL_DLL": "opengl32.dll",
 }
+# A workspace path this long still renders. A helper's private folders lie below the worker's
+# runtime in the workspace, and on Windows each of their paths must stay within the 259
+# characters the native code opens: with three 36-character ids among them, the graphics
+# probe's helper refused to start under a workspace of 112 characters (a deep Documents or
+# OneDrive folder), and doctor reported no usable OpenGL. 130 leaves that well behind.
+LONG_WORKSPACE_UNITS = 130
+# The ownership marker a worker keeps in each folder it claims (its runtime, a render job).
+OWNER_MARKER = ".owner.lock"
 # What a read-only folder denies its user on Windows: new files and folders, changed data and
 # attributes, and removal. Not icacls' W: that simple right includes SYNCHRONIZE, without which
 # no file of the folder opens at all, not even to be read or run.
@@ -294,6 +312,10 @@ def snapshot(root: Path) -> dict[str, str]:
                 entries[relative] = f"link:{os.readlink(path)}"
             elif path.is_dir():
                 entries[relative] = f"dir:{info.st_mode & 0o777:o}"
+            elif name == OWNER_MARKER:
+                # A live worker holds its marker locked, and Windows refuses to read a locked
+                # byte to anyone else; its bytes are the worker's, not content a case checks.
+                entries[relative] = f"marker:{info.st_mode & 0o777:o}:{info.st_size}"
             else:
                 digest = sha256_file(path)
                 entries[relative] = f"file:{info.st_mode & 0o777:o}:{info.st_size}:{digest}"
@@ -470,49 +492,48 @@ def remove(folder: Path) -> None:
 
 
 def extract(archive: Path, destination: Path) -> Path:
-    """Unpack an archive into a new folder, the way a person does, and return the application.
+    """Install an archive into a new folder, the way a person does, and return the application.
+
+    macOS attaches the disk image read-only, copies GroundZero.app out of it with ditto and
+    detaches it; Windows unpacks the zip (mcp_release_archive.install_archive).
 
     Args:
         archive: The release archive.
-        destination: The folder to unpack into; made if it is missing.
+        destination: The folder to install into; made if it is missing.
     """
-    destination.mkdir(parents=True, exist_ok=True)
-    if MAC:
-        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(destination)], check=True)
-    else:
-        with zipfile.ZipFile(archive) as bundle:
-            bundle.extractall(destination)
-    app = destination / APPLICATION
-    require(app.is_dir(), f"{archive.name} did not unpack to {APPLICATION}")
+    try:
+        app = install_archive(ARCHIVE, archive, destination)
+    except ArchiveError as error:
+        raise CaseFailure(f"{archive.name} did not install: {error}") from error
+    require(app.is_dir(), f"{archive.name} did not install {APPLICATION}")
     return app
 
 
 def unpack(archive: Path, destination: Path) -> Path:
-    """Unpack an archive to run it: as `extract` does, then with the renderer the run was given.
+    """Install an archive to run it: as `extract` does, then with the renderer the run was given.
 
     Args:
         archive: The release archive.
-        destination: The folder to unpack into; made if it is missing.
+        destination: The folder to install into; made if it is missing.
     """
     app = extract(archive, destination)
     stage_renderer(app)
     return app
 
 
-def zip_application(app: Path, archive: Path) -> None:
-    """Zip an application folder the way mcp_release_package.py does.
+def pack_application(app: Path, archive: Path) -> None:
+    """Make the archive of an application folder the way mcp_release_package.py does.
+
+    On macOS the bundle is sealed again first, as the package seals it once nothing else will
+    be added, and the disk image is made from it; elsewhere it is zipped.
 
     Args:
         app: The application folder.
-        archive: The zip to write.
+        archive: The archive to write, with the extension of this machine's archive.
     """
     if MAC:
-        command = ["/usr/bin/ditto", "-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl"]
-        subprocess.run([*command, "--keepParent", str(app), str(archive)], check=True)
-        return
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
-        for path in sorted(app.rglob("*")):
-            bundle.write(path, path.relative_to(app.parent).as_posix())
+        seal_macos_bundle(app)
+    make_archive_file(ARCHIVE, app, archive)
 
 
 def install(archive: Path, parent: Path) -> Path:
@@ -548,7 +569,7 @@ def stamp_next_release(archive: Path, scratch: Path) -> Path:
         template_identifier(template) + "\n", encoding="ascii"
     )
     result = scratch / f"next-{archive.name}"
-    zip_application(app, result)
+    pack_application(app, result)
     return result
 
 
@@ -861,7 +882,8 @@ def require_sealed_bundle(app: Path) -> None:
         app: The unpacked application.
     """
     signed = subprocess.run(
-        ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)],
+        # --verbose=2 names each file that is missing or altered, not only that one is.
+        ["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)],
         capture_output=True,
         text=True,
     )
@@ -1243,6 +1265,33 @@ def case_location_read_only(context: Context) -> dict[str, Any]:
     return case_location(context, "readonly", SPACE_FOLDER + " read-only", True)
 
 
+def long_folder(base: Path, units: int) -> Path:
+    """Return a folder below `base` whose absolute path is `units` characters long.
+
+    Args:
+        base: Where the folder goes.
+        units: The length of the folder's path.
+    """
+    left = units - len(str(base)) - 1
+    require(left > 0, f"{base} is already {len(str(base))} characters, not under {units}")
+    name = ("An animation project kept in a folder with a long name " * 8)[:left].rstrip(" .")
+    return base / name.ljust(left, "x")
+
+
+def case_long_workspace(context: Context) -> dict[str, Any]:
+    """doctor renders in a workspace whose path is LONG_WORKSPACE_UNITS characters long."""
+    person = new_person(context.work, "long", SPACE_FOLDER)
+    app = unpack(context.archive, person.parent)
+    workspace = long_folder(person.home / "Documents", LONG_WORKSPACE_UNITS)
+    workspace.mkdir(parents=True)
+    result = run_doctor(app, person.home, ("--folder", str(workspace)))
+    require_doctor_passes(result)
+    used = "named by --folder" in result.stdout
+    require(used, f"doctor did not use the folder:\n{result.stdout}")
+    remove(person.parent.parent)
+    return {"workspace_units": len(str(workspace))}
+
+
 def make_user_state(person: Person) -> dict[str, str]:
     """Edit one template file and add files of the user's own; return their digests."""
     (person.stuff / EDITED).write_text("# my brushes\n", encoding="utf-8")
@@ -1528,6 +1577,7 @@ CASES: tuple[tuple[str, Callable[[Context], dict[str, Any]]], ...] = (
     ("location_spaces", case_location_spaces),
     ("location_unicode", case_location_unicode),
     ("location_read_only", case_location_read_only),
+    ("long_workspace", case_long_workspace),
     ("update_then_downgrade", case_update_then_downgrade),
     ("version_mismatch_refused", case_version_mismatch),
     ("uninstall_leaves_user_folder", case_uninstall),

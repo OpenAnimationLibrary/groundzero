@@ -26,6 +26,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -96,6 +97,12 @@ TImageP exported(Context& context, const std::string& extension,
 // pixels whose colour is the ink colour are straight; darker ones would mean
 // the premultiplied readback reached the file as straight colour. Transparent
 // rasterization is admitted on this result.
+//
+// An 8-bit premultiplied channel at alpha m holds its straight colour only to
+// half a step, 255 / (2 m) of straight colour, so a nearly clear edge pixel
+// cannot come back as the exact ink: at alpha 1 the ink's red, 200, becomes
+// 255. The tolerance grows by that bound. A premultiplied value written as
+// straight is darker by the ink times (1 - m / 255), well outside it.
 void probeTransparentReadback(Context& context) {
   TPaletteP palette = inkPalette();
   const TRasterImageP image =
@@ -122,6 +129,7 @@ void probeTransparentReadback(Context& context) {
   require(!decoded.isNull(), "P-9 PNG cannot be decoded");
   const QImage straight = decoded.convertToFormat(QImage::Format_ARGB32);
   int clear = 0, opaqueOutside = 0, inkEdges = 0, darkEdges = 0;
+  int lowestDarkAlpha = 255;
   for (int y = 0; y < straight.height(); ++y)
     for (int x = 0; x < straight.width(); ++x) {
       const QRgb pixel   = straight.pixel(x, y);
@@ -130,18 +138,22 @@ void probeTransparentReadback(Context& context) {
                            y >= straight.height() - 8;
       if (outside) (alpha == 0 ? clear : opaqueOutside)++;
       if (alpha == 0 || alpha == 255) continue;
-      if (std::abs(qRed(pixel) - Ink.r) <= 4 &&
-          std::abs(qGreen(pixel) - Ink.g) <= 4 &&
-          std::abs(qBlue(pixel) - Ink.b) <= 4)
+      const int tolerance = 4 + 255 / (2 * alpha);
+      if (std::abs(qRed(pixel) - Ink.r) <= tolerance &&
+          std::abs(qGreen(pixel) - Ink.g) <= tolerance &&
+          std::abs(qBlue(pixel) - Ink.b) <= tolerance) {
         ++inkEdges;
-      else
+      } else {
         ++darkEdges;
+        lowestDarkAlpha = std::min(lowestDarkAlpha, alpha);
+      }
     }
   std::cout << "probe P-9: raster partial pixels " << partialInRaster
             << " (premultiplied " << premultipliedInRaster
             << "); PNG outside clear " << clear << ", outside opaque "
             << opaqueOutside << ", straight ink edges " << inkEdges
-            << ", other edges " << darkEdges << '\n';
+            << ", other edges " << darkEdges << " (lowest alpha "
+            << lowestDarkAlpha << ")\n";
   require(partialInRaster > 0 && premultipliedInRaster == partialInRaster,
           "P-9 the readback has no antialiased premultiplied edge");
   require(clear > 0 && opaqueOutside == 0,

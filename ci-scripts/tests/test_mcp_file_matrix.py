@@ -34,5 +34,31 @@ class WindowsSkips(unittest.TestCase):
         self.assertEqual((matrix.CHMOD_DENIES | matrix.FIFOS) - set(LABELS), shared)
 
 
+class WindowsLength(unittest.TestCase):
+    """The worker refuses an absolute path longer than 259 UTF-16 units on Windows."""
+
+    def overlong(self, path: str) -> bool:
+        with mock.patch.object(matrix.os, "name", "nt"):
+            return matrix.windows_overlong(path)
+
+    def test_the_limit_is_measured_on_the_cleaned_absolute_path(self) -> None:
+        root = matrix.os.path.abspath(matrix.os.sep)
+        at_limit = root + "n" * (matrix.WINDOWS_PATH_UNITS - len(root))
+        self.assertFalse(self.overlong(at_limit))
+        self.assertTrue(self.overlong(at_limit + "n"))
+        # The worker cleans the path first: a doubled separator or a trailing one is no unit.
+        self.assertFalse(self.overlong(at_limit + matrix.os.sep))
+
+    def test_a_character_beyond_the_basic_plane_takes_two_units(self) -> None:
+        root = matrix.os.path.abspath(matrix.os.sep)
+        name = "n" * (matrix.WINDOWS_PATH_UNITS - len(root) - 1)
+        self.assertFalse(self.overlong(root + name + "n"))
+        self.assertTrue(self.overlong(root + name + chr(0x1F600)))
+
+    def test_nothing_is_too_long_off_windows(self) -> None:
+        with mock.patch.object(matrix.os, "name", "posix"):
+            self.assertFalse(matrix.windows_overlong("/" + "n" * 4000))
+
+
 if __name__ == "__main__":
     unittest.main()

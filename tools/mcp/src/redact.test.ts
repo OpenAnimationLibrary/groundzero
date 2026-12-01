@@ -94,7 +94,7 @@ test("does not touch words and names that only resemble a secret", () => {
     "keyframe=3 authority: workspace monkey",
     "abcdEFGH0123abcdEFGH0123abcdEFG",
     "this_is_a_long_but_plain_file_name_2",
-    "GroundZero-0.1.0-macOS-arm64.zip",
+    "GroundZero-0.1.0-macOS-arm64.dmg",
   ].join("\n");
   expect(machine().text(plain)).toBe(plain);
 });

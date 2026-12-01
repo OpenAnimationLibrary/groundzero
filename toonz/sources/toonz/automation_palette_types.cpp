@@ -14,6 +14,7 @@
 #include "tpalette.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QJsonDocument>
 #include <QStringList>
 
@@ -238,9 +239,10 @@ QJsonValue paramValue(const TColorStyle& style, int index) {
   case TColorStyle::DOUBLE:
     return finite(style.getParamValue(TColorStyle::double_tag(), index));
   case TColorStyle::FILEPATH:
-    return QString::fromStdWString(
+    // TFilePath spells the path with '\' on Windows; results use '/'.
+    return QDir::fromNativeSeparators(QString::fromStdWString(
         style.getParamValue(TColorStyle::TFilePath_tag(), index)
-            .getWideString());
+            .getWideString()));
   }
   throw Error("internal_error", "Unknown native style parameter type");
 }

@@ -5,13 +5,15 @@ Usage:
       [--notices PATH] [--sbom FILE] [--pnpm-store DIR]
       [--macdeployqt FILE] [--library-root DIR ...] [--ffmpeg-folder DIR]
 
-macOS (an arm64 build tree: DIR/toonz/OpenToonz.app) makes
-  OUTPUT/GroundZero-<version>-macOS-arm64.zip
+macOS (an arm64 build tree: DIR/toonz/OpenToonz.app) makes the disk image
+  OUTPUT/GroundZero-<version>-macOS-arm64.dmg
 and Windows (the folder the "Create Package" step of the Windows workflow leaves in
 DIR/Opentoonz: windeployqt run, licences copied) makes
   OUTPUT/GroundZero-<version>-Windows-x64.zip
-each with a <archive>.sha256 beside it. <version> is the application version the packaged
-application reports. The archive holds one folder, installed by unpacking it:
+each with a <archive>.sha256 beside it (mcp_release_archive.py names, makes and installs both).
+<version> is the application version the packaged application reports. The archive holds one
+application folder: the disk image's volume holds it beside a link to /Applications that it is
+dragged onto, and the zip is unpacked into a folder of the person's choice:
 
   macOS    GroundZero.app (CFBundleExecutable stays OpenToonz)
              Contents/Resources/stuff-template/, stuff-template.id   read-only stuff
@@ -46,8 +48,11 @@ add the pinned Node.js 22.23.5, checked against its
 SHA-256 (from --node-archive, or downloaded); run the packaged application once to read its
 build identity; add NOTICES and sbom.json (the ones given, else made from the package by
 mcp_release_sbom.py, which fails on any component it cannot name a licence for) and write
-mcp/release.json from the identity; zip. The adapter compares release.json with the
-application it starts and refuses a mismatch.
+mcp/release.json from the identity; (macOS) seal the bundle with an ad-hoc signature of its own;
+make the archive (macOS: a ditto copy of the sealed bundle and the Applications link in a staging
+folder, made into a compressed read-only disk image by hdiutil, so nothing touches the bundle
+after it is sealed; Windows: a zip). The adapter compares release.json with the application it
+starts and refuses a mismatch.
 
 The Windows package carries FFmpeg too, as the macOS one does. --ffmpeg-folder (required on
 Windows, refused on macOS) names a folder that holds ffmpeg.exe, ffprobe.exe and the LICENSE of
@@ -64,10 +69,11 @@ minos, or the version of LC_VERSION_MIN_MACOSX; the arm64 slices of a universal 
 LSMinimumSystemVersion to the highest one (it never lowers it) and records that version and the
 file that sets it as minimum_system in release.json. A package that cannot raise it stops.
 
-The archive is neither signed nor notarized. On macOS, a person who downloaded it removes
-the quarantine mark, or opens the application once with a right click and Open:
+The archive is neither signed nor notarized. On macOS, a person who downloaded it opens the disk
+image, drags GroundZero.app onto Applications, and then opens the application once with a right
+click and Open, or removes the quarantine mark:
 
-  xattr -dr com.apple.quarantine GroundZero.app
+  xattr -dr com.apple.quarantine /Applications/GroundZero.app
 
 pnpm runs through the corepack of the pinned Node. Set COREPACK_HOME to a folder that holds
 pnpm 12.21.0 to work without a network, and give --pnpm-store a store that holds the
@@ -96,6 +102,14 @@ from pathlib import Path
 from typing import Any
 from xml.parsers.expat import ExpatError
 
+from mcp_release_archive import (
+    ArchiveError,
+    ArchiveKind,
+    archive_kind,
+    make_archive_file,
+    sha256_file,
+    write_checksum,
+)
 from mcp_release_components import SbomError
 from mcp_release_libraries import (
     FFMPEG_FOLDER,
@@ -203,25 +217,12 @@ class Layout:
     resources: Path
     executable: Path
     node_target: Path
-    archive_suffix: str
+    archive: ArchiveKind
 
     @property
     def mcp(self) -> Path:
         """The folder that holds the adapter."""
         return self.resources / "mcp"
-
-
-def sha256_file(path: Path) -> str:
-    """Return the lowercase SHA-256 of a file, read in bounded chunks.
-
-    Args:
-        path: The file to hash.
-    """
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def run(
@@ -577,28 +578,30 @@ def write_release(
 
 def macos_layout(output: Path) -> Layout:
     """Return the macOS layout under an output folder."""
-    root = output / "GroundZero.app"
+    kind = archive_kind("macos")
+    root = output / kind.application
     resources = root / "Contents" / "Resources"
     return Layout(
-        name="macOS-arm64",
+        name=kind.suffix,
         root=root,
         resources=resources,
         executable=root / "Contents" / "MacOS" / "OpenToonz",
         node_target=resources / "mcp" / "node" / "bin" / "node",
-        archive_suffix="macOS-arm64",
+        archive=kind,
     )
 
 
 def windows_layout(output: Path) -> Layout:
     """Return the Windows layout under an output folder."""
-    root = output / "GroundZero"
+    kind = archive_kind("windows")
+    root = output / kind.application
     return Layout(
-        name="Windows-x64",
+        name=kind.suffix,
         root=root,
         resources=root,
         executable=root / "OpenToonz.exe",
         node_target=root / "mcp" / "node" / "node.exe",
-        archive_suffix="Windows-x64",
+        archive=kind,
     )
 
 
@@ -1180,28 +1183,22 @@ def seal_macos_bundle(application: Path) -> None:
 
 
 def make_archive(layout: Layout, version: str, output: Path) -> Path:
-    """Zip the application folder and write the checksum beside the archive.
+    """Make the platform's archive of the application folder and write the checksum beside it.
+
+    macOS gets the disk image, made from a ditto copy so the sealed bundle is only read;
+    Windows gets the zip (mcp_release_archive.py).
 
     Args:
         layout: The platform's layout.
         version: The application version the packaged application reports.
         output: The output folder.
     """
-    archive = output / f"GroundZero-{version}-{layout.archive_suffix}.zip"
-    if sys.platform == "darwin":
-        run(
-            ["/usr/bin/ditto", "-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl"]
-            + ["--keepParent", str(layout.root), str(archive)]
-        )
-    else:
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
-            for path in sorted(layout.root.rglob("*")):
-                bundle.write(path, path.relative_to(layout.root.parent).as_posix())
-    checksum = archive.with_name(archive.name + ".sha256")
-    # One line that ends in a line feed on Windows too, where text mode would write CR LF:
-    # sha256sum -c and shasum -c read the file's name up to the end of the line.
-    line = f"{sha256_file(archive)}  {archive.name}\n"
-    checksum.write_text(line, encoding="ascii", newline="\n")
+    archive = output / layout.archive.name(version)
+    try:
+        make_archive_file(layout.archive, layout.root, archive)
+    except ArchiveError as error:
+        raise PackageError(f"Cannot make {archive.name}: {error}") from error
+    write_checksum(archive)
     return archive
 
 

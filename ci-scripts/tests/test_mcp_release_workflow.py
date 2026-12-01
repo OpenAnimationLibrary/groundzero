@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_install_cases as cases
+import mcp_release_archive as archive
 import mcp_release_package as package
 import native_windows_bundle as bundle
 
@@ -96,13 +97,27 @@ class ReleaseWorkflowTests(unittest.TestCase):
             )
 
     def test_the_jobs_look_for_the_archives_the_package_names(self) -> None:
+        """macOS looks for the disk image and Windows for the zip, never the other's kind."""
         jobs = self.archive_jobs()
-        suffixes = {
-            "macos": package.macos_layout(Path("x")).archive_suffix,
-            "windows": package.windows_layout(Path("x")).archive_suffix,
+        patterns = {
+            "macos": package.macos_layout(Path("x")).archive.pattern,
+            "windows": package.windows_layout(Path("x")).archive.pattern,
         }
-        for name, suffix in suffixes.items():
-            self.assertIn(f"GroundZero-*-{suffix}.zip", jobs[name], name)
+        self.assertEqual(patterns["macos"], "GroundZero-*-macOS-arm64.dmg")
+        self.assertEqual(patterns["windows"], "GroundZero-*-Windows-x64.zip")
+        for name, pattern in patterns.items():
+            self.assertIn(pattern, jobs[name], name)
+        self.assertNotIn("macOS-arm64.zip", self.text())
+        self.assertNotIn("Windows-x64.dmg", self.text())
+
+    def test_the_publish_job_checks_each_platform_s_archive_kind(self) -> None:
+        """The check before the upload looks for the .dmg of macOS and the .zip of Windows."""
+        step = self.jobs()["publish"].split("- name: Check the archives", 1)[1]
+        step = step.split("- name:", 1)[0]
+        for kind in (archive.MACOS, archive.WINDOWS):
+            self.assertIn(f"{kind.suffix}{kind.extension}", step, kind.platform)
+        self.assertIn('archives=(GroundZero-*-"$kind")', step)
+        self.assertIn('sha256sum -c "${archives[0]}.sha256"', step)
 
     def test_the_archives_are_kept_under_the_names_the_publish_job_downloads(self) -> None:
         names = re.findall(r"^\s+name: (groundzero-[^\n]+)$", self.text(), re.MULTILINE)
@@ -140,7 +155,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
         publish = jobs["publish"]
         self.assertIn("needs.macos.result == 'success'", publish)
         self.assertIn("(inputs.platforms == 'macos' && needs.windows.result == 'skipped')", publish)
-        self.assertIn('if [ "$PLATFORMS" != macos ]; then suffixes+=(Windows-x64); fi', publish)
+        self.assertIn("kinds=(macOS-arm64.dmg)", publish)
+        self.assertIn('if [ "$PLATFORMS" != macos ]; then kinds+=(Windows-x64.zip); fi', publish)
         self.assertIn("The Windows x64 archive is not part of this release yet.", publish)
 
     def test_only_the_publish_job_may_write_to_the_repository(self) -> None:
@@ -205,8 +221,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_each_archive_is_kept_with_its_sha256_file(self) -> None:
         for name, job in self.archive_jobs().items():
             kept = job.split("- name: Retain the release archive", 1)[1]
-            self.assertRegex(kept, r"GroundZero-\*-(macOS-arm64|Windows-x64)\.zip\n", name)
-            self.assertRegex(kept, r"GroundZero-\*-(macOS-arm64|Windows-x64)\.zip\.sha256\n", name)
+            pattern = re.escape(archive.archive_kind(name).pattern)
+            self.assertRegex(kept, pattern + r"\n", name)
+            self.assertRegex(kept, pattern + r"\.sha256\n", name)
 
 
 if __name__ == "__main__":

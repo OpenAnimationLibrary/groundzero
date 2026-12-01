@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 from mcp_case import acceptance_case
 from mcp_import_cases import plan
 from mcp_import_job_cases import adopt, imported
-from mcp_scene_access_cases import kept_base_package, open_scene
+from mcp_scene_access_cases import kept_base_package, open_scene, portable_scene_text
 from mcp_studio_palette_cases import call, refuse, tree_digest
 from mcp_worker import SYSTEM_FOLDER
 
@@ -223,7 +223,7 @@ def _recovery_scene(case: NativeAcceptance, root: Path, name: str, absolute: str
     base = kept_base_package(case)
     folder = root / name
     shutil.copytree(base / "assets", folder / "assets")
-    text = (base / "scene.tnz").read_text()
+    text = portable_scene_text((base / "scene.tnz").read_text())
     if absolute:
         text = text.replace("$scenefolder/assets/", absolute)
     (folder / "Shot.tnz").write_text(text)
@@ -287,8 +287,9 @@ def _generation(root: Path, label: str, size: int, age_days: float, complete: bo
 
 
 def _lock(path: Path, pid: int, host: str = "") -> None:
-    """A lock file in QLockFile's layout: process id, application, host."""
-    path.write_text(f"{pid}\nGroundZero\n{host}\n")
+    """A lock file in QLockFile's layout: process id, application, host. QLockFile ends each
+    line with '\\n' alone, so the bytes are written without Windows' newline translation."""
+    path.write_bytes(f"{pid}\nGroundZero\n{host}\n".encode())
 
 
 def _dead_pid() -> int:

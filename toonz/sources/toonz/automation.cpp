@@ -662,9 +662,31 @@ int reserveProtocolOutput() {
   return descriptor;
 }
 
-QString createRuntimeDirectory(const QString& workspace) {
-  const QString path = QDir(workspace).filePath(
-      "runtime_" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+// A helper's or scene host's runtime: a new folder runtime-<8 hex> in its
+// staging folder. The folders a helper makes there lie deeper than the
+// worker's own runtime, and on Windows every path of them must stay within
+// the 259 characters the native code opens, so the name is short; it is made
+// new, never reused, because one staging folder can serve several helpers in
+// turn (a conversion's convert and verify helpers).
+QString createHelperRuntime(const QString& staging) {
+  const QDir parent(staging);
+  for (int attempt = 0; attempt < 16; ++attempt) {
+    const QString name =
+        "runtime-" + QUuid::createUuid().toString(QUuid::Id128).left(8);
+    if (parent.mkdir(name)) return parent.filePath(name);
+  }
+  throw Error("io_error",
+              "Could not create the private worker runtime directory.");
+}
+
+// A worker's runtime is runtime_<uuid> in the workspace, which its workers
+// share; a helper's or scene host's is createHelperRuntime's.
+QString createRuntimeDirectory(const QString& workspace, bool ownStaging) {
+  const QString path =
+      ownStaging ? createHelperRuntime(workspace)
+                 : QDir(workspace).filePath(
+                       "runtime_" +
+                       QUuid::createUuid().toString(QUuid::WithoutBraces));
   if (!QDir().mkpath(path))
     throw Error("io_error",
                 "Could not create the private worker runtime directory.");
@@ -1508,6 +1530,9 @@ int executeWorker(QApplication& application, QFile& output,
 }  // namespace
 
 int runWorker(int argc, char* argv[]) {
+  // Before anything can fault: the worker, its scene hosts and its helpers
+  // all start here, and on Windows a crash otherwise leaves only its status.
+  installFatalExceptionNote();
   try {
     const Options options = parseOptions(workerArguments(argc, argv));
     prepareHeadlessProcess();
@@ -1530,7 +1555,8 @@ int runWorker(int argc, char* argv[]) {
     if (!output.open(reserveProtocolOutput(), QIODevice::WriteOnly,
                      QFileDevice::AutoCloseHandle))
       throw Error("io_error", "Could not open the worker protocol stream.");
-    const QString runtime = createRuntimeDirectory(options.workspace);
+    const QString runtime = createRuntimeDirectory(
+        options.workspace, helper || !options.sceneHost.isEmpty());
     // Held until the process ends and left marked afterwards, so a later
     // worker can tell this directory from one that is still in use.
     static OwnershipClaim runtimeClaim(true);
@@ -1552,7 +1578,15 @@ int runWorker(int argc, char* argv[]) {
     application.setQuitOnLastWindowClosed(false);
     QCoreApplication::setOrganizationName("GroundzeroAutomation");
     QCoreApplication::setApplicationName("GroundzeroAutomationWorker");
+#ifdef _WIN32
+    // TEnv reads the name through TFilePath, which takes a std::string as
+    // UTF-8. QFile::encodeName gives the ANSI code page on Windows, which
+    // turns every character outside it into '?'.
+    const QByteArray executable =
+        QCoreApplication::applicationFilePath().toUtf8();
+#else
     const QByteArray executable = QFile::encodeName(QCoreApplication::applicationFilePath());
+#endif
     initializeNative(runtime, executable.constData(), options);
     return executeWorker(application, output, options, helpersContained,
                          runtime);

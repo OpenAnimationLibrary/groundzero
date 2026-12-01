@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_png import decode_png
+from mcp_scene_access_cases import portable_scene_text
 from mcp_studio_palette_cases import (
     PALETTE_ID,
     call,
@@ -63,7 +64,7 @@ def _template(library: Path, name: str, scene: str, reference: str) -> None:
 
 
 def _build_library(case: NativeAcceptance, package: Path, library: Path) -> None:
-    scene = (package / "scene.tnz").read_text()
+    scene = portable_scene_text((package / "scene.tnz").read_text())
     level = (package / "assets" / "level-0.pli").read_bytes()
     templates, poses = library / "templates", library / "poses"
     for folder in (templates / "Rig", templates / "sceneIcons", poses):

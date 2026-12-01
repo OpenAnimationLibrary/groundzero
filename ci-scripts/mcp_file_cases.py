@@ -22,6 +22,7 @@ from mcp_file_matrix import (
     Layout,
     Scenario,
     attach_volume,
+    windows_overlong,
     windows_skip,
 )
 from mcp_file_tools import PATH_TOOLS, PathTool
@@ -120,6 +121,13 @@ def _check_outcome(
     label, _build, kind, codes = scenario
     error = response.get("error")
     allowed = codes(tool)
+    if kind != DENY and windows_overlong(path):
+        # Windows refuses the path for its length before it looks at anything else.
+        if error is None:
+            case.fail(f"{tool.name} admitted {label} past 259 characters: {path!r}")
+        reason = (error.get("details") or {}).get("reason")
+        case.assertEqual((error["code"], reason), ("path_denied", "length"), f"{label}: {error}")
+        return False
     if kind == DENY or (kind == ALIAS and tool.mode == "write"):
         case.assertIsNotNone(error, f"{tool.name} admitted {label}: {path!r}")
     if error is None:

@@ -70,7 +70,14 @@ from mcp_corpus_compare import (
     sha256_file,
 )
 from mcp_native_oracle import find_tcomposer, render_with_tcomposer
-from mcp_scene_access_cases import CHILD_ID, DRAWING, _cells, _child_level, base_package
+from mcp_scene_access_cases import (
+    CHILD_ID,
+    DRAWING,
+    _cells,
+    _child_level,
+    base_package,
+    portable_scene_text,
+)
 
 FIRST, LAST, SIZE = 0, 5, 32
 FRAMES = LAST - FIRST + 1
@@ -106,7 +113,7 @@ def to_project(package: Path, destination: Path, name: str) -> None:
     (folder / "scenes" / "scenes.xml").write_text(
         '<parentProject type="projectFolder">\n  ".."\n</parentProject>\n', encoding="utf-8"
     )
-    text = (package / "scene.tnz").read_text(encoding="utf-8")
+    text = portable_scene_text((package / "scene.tnz").read_text(encoding="utf-8"))
     (folder / "scenes" / "shot.tnz").write_text(
         text.replace("$scenefolder/assets/", "+drawings/"), encoding="utf-8"
     )

@@ -71,8 +71,11 @@ PLATFORM_FIELDS = ("renderer", "os", "cpu_architecture", "source", "reason", "wh
 # levels, on at most this fraction of a frame. The renderer works on premultiplied pixels, where
 # CPU architectures and compilers round differently; measured on the x86_64 CI runners against the
 # arm64 reference, effect chains carry that to 3 levels. Anything wider is not rounding.
+# The fraction is 1/16 (64 pixels of a 32x32 frame): Mesa's llvmpipe on the Windows runner
+# rounds builtin_effects' antialiased edges differently in 54 pixels, none by more than 3
+# levels (run 46466486670), where 5% allowed 52.
 MAX_CROSS_PLATFORM_PREMULTIPLIED = 3
-MAX_CROSS_PLATFORM_FRACTION = 0.05
+MAX_CROSS_PLATFORM_FRACTION = 0.0625
 
 
 def sha256_file(path: Path) -> str:
@@ -100,7 +103,8 @@ def scene_files(root: Path, name: str) -> dict[str, str]:
     """Every file of one scene's project, by path relative to the project, with its hash."""
     folder = root / name
     return {
-        str(path.relative_to(folder)): sha256_file(path)
+        # The manifest names files with '/' on every platform.
+        path.relative_to(folder).as_posix(): sha256_file(path)
         for path in sorted(folder.rglob("*"))
         if path.is_file()
     }
@@ -525,12 +529,52 @@ def _twin_root(root: Path, twin: dict[str, Any]) -> Path:
     return CORPUS if twin["corpus"] == "current" else root
 
 
+def _twin_unusable(
+    manifest: dict[str, Any], twin_manifest: dict[str, Any], twin_scene: dict[str, Any] | None
+) -> str:
+    """Why a twin's baselines cannot be the expectation of a rewrite, or an empty string.
+
+    A renderer-dependent twin's reference baselines belong to its corpus's reference renderer;
+    they are an expectation only for a corpus recorded on that same renderer.
+    """
+    if twin_scene is None or is_unrecorded(twin_scene):
+        return "has no recorded baseline"
+    if not twin_scene.get("renderer_dependent"):
+        return ""
+    reference = manifest.get("reference_identity")
+    if not reference or reference != twin_manifest.get("reference_identity"):
+        return (
+            "is renderer-dependent and its reference renderer is not this corpus's "
+            f"({twin_manifest.get('reference_identity')} against {reference})"
+        )
+    return ""
+
+
+def _against_twin(
+    name: str, twin: str, folders: tuple[Path, Path], frames: list[str], policy: Policy, where: str
+) -> list[str]:
+    """Compare frames of a rewrite (second folder) with its twin's (first folder)."""
+    found = []
+    for frame in frames:
+        try:
+            difference = compare_files(folders[0] / frame, folders[1] / frame, policy)
+        except OracleError as error:
+            found.append(f"{name}{where} {frame}: {error}")
+            continue
+        found += [
+            f"{name}{where} {frame} against its twin {twin}: {p}" for p in difference.problems
+        ]
+    return found
+
+
 def _twin_problems(root: Path, manifest: dict[str, Any]) -> list[str]:
     """A scene rewritten into an older format renders as the scene it was rewritten from.
 
     The twin's baselines are the expectation the rewrite is held to, independent of the build
     that renders the rewrite: a recording that baked a bug of the old-format path into the
-    rewrite's baselines would differ from them. Each frame is compared under the twin's policy.
+    rewrite's baselines would differ from them. Each frame is compared under the twin's policy:
+    the reference baselines with the twin's reference baselines, and each platform set the
+    rewrite and a renderer-dependent twin both hold with the twin's set of that platform.
     """
     found = []
     for name, scene in manifest["scenes"].items():
@@ -540,23 +584,23 @@ def _twin_problems(root: Path, manifest: dict[str, Any]) -> list[str]:
         twin_root = _twin_root(root, twin)
         twin_manifest = load_manifest(twin_root / "manifest.json")
         twin_scene = twin_manifest["scenes"].get(twin["scene"])
-        if twin_scene is None or is_unrecorded(twin_scene) or twin_scene.get("renderer_dependent"):
-            found.append(
-                f"{name}: its twin {twin['scene']} has no recorded, renderer-free baseline"
-            )
+        unusable = _twin_unusable(manifest, twin_manifest, twin_scene)
+        if unusable or twin_scene is None:
+            found.append(f"{name}: its twin {twin['scene']} {unusable}")
             continue
-        for frame in sorted(scene["baseline"]["files"]):
-            wanted = twin_root / "baselines" / twin["scene"] / frame
-            try:
-                difference = compare_files(
-                    wanted, root / "baselines" / name / frame, policy_of(twin_scene)
-                )
-            except OracleError as error:
-                found.append(f"{name} {frame}: {error}")
-                continue
-            found += [
-                f"{name} {frame} against its twin {twin['scene']}: {p}" for p in difference.problems
-            ]
+        policy = policy_of(twin_scene)
+        folders = (twin_root / "baselines" / twin["scene"], root / "baselines" / name)
+        found += _against_twin(
+            name, twin["scene"], folders, sorted(scene["baseline"]["files"]), policy, ""
+        )
+        platforms = scene.get("platform_baselines", {})
+        for identity in sorted(set(platforms) & set(twin_scene.get("platform_baselines", {}))):
+            folders = (
+                platform_folder(twin_root, identity, twin["scene"]),
+                platform_folder(root, identity, name),
+            )
+            frames = sorted(platforms[identity]["files"])
+            found += _against_twin(name, twin["scene"], folders, frames, policy, f" on {identity}")
     return found
 
 

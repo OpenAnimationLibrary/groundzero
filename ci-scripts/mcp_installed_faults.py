@@ -2,11 +2,12 @@
 windows (ARC-16).
 
 Usage:
-  mcp_installed_faults.py --archive GroundZero-<version>-<platform>.zip --output DIR
+  mcp_installed_faults.py --archive GroundZero-<version>-<platform>.<dmg|zip> --output DIR
       [--case NAME ...] [--keep] [--windows-mesa DIR]
   mcp_installed_faults.py --list
 
-The archive is the one mcp_release_package.py made. It is unpacked once, and every case runs
+The archive is the one mcp_release_package.py made (the disk image on macOS, the zip on
+Windows). It is installed once, as mcp_install_cases.py installs it, and every case runs
 the installed Node.js and the installed adapter exactly as a client's configuration does, as a
 person with a home folder of their own: a heavy scene is built and saved or rendered through
 MCP, a fault is injected into the running worker, and the case then requires what recovery
@@ -329,6 +330,35 @@ def case_torn_journal_tail(context: Context) -> dict[str, Any]:
 # --- disk faults ----------------------------------------------------------------------------
 
 
+def left_staging(folders: list[Path]) -> list[str]:
+    """Describe staging a failed save left: each entry, its size, and whether it can be removed.
+
+    A file Windows cannot remove at once is open in some process: a sharing violation (32)
+    names a handle that does not share deletion, such as a writer the worker still holds; an
+    access denial (5) a file already marked for deletion while another handle is open. Trying
+    the removal here says which, where a listing alone cannot.
+
+    Args:
+        folders: The staging folders that are still there.
+    """
+    lines: list[str] = []
+    for folder in folders:
+        lines.append(f"{folder.name}/")
+        for path in sorted(folder.rglob("*")):
+            relative = path.relative_to(folder).as_posix()
+            if path.is_dir():
+                lines.append(f"  {relative}/")
+                continue
+            size = path.stat().st_size
+            try:
+                path.unlink()
+                removable = "removable"
+            except OSError as error:
+                removable = f"not removable: {error}"
+            lines.append(f"  {relative} ({size} bytes, {removable})")
+    return lines
+
+
 def disk_full_run(context: Context, volume: Volume) -> dict[str, Any]:
     """Fill the volume under a worker that is about to save a package, and recover."""
     workspace = volume.mount / "workspace"
@@ -350,7 +380,12 @@ def disk_full_run(context: Context, volume: Volume) -> dict[str, Any]:
         filler = fill(volume.mount, leave=128 * 1024)
         error = native_error(session.call("scene.save_copy", request), "the save on a full disk")
         require(not target.exists(), "a package was published on a full disk")
-        require(not staging_folders(workspace), "staging was left on a full disk")
+        left = staging_folders(workspace)
+        require(
+            not left,
+            f"staging was left on a full disk after {error['code']} ({error.get('details')}):\n"
+            + "\n".join(left_staging(left)),
+        )
         filler.unlink()
         require(wait_for_space(volume.mount, 16 << 20), "the volume did not give its space back")
         session.close()
@@ -470,9 +505,10 @@ def unavailable_areas(session: Session) -> list[str]:
 def output_root_unavailable(rig: Rig, attempt: Attempt, root: Path) -> dict[str, Any]:
     """Hold a build that declares it has no output roots to that declaration.
 
-    The Windows build lists output_roots under unavailable_areas, so there is no publication
-    into the person's folder to interrupt. The save must be refused by the worker with the
-    area named, nothing may reach the folder, and the session must go on working.
+    A build that lists output_roots under unavailable_areas (every platform builds it now)
+    has no publication into the person's folder to interrupt. The save must be refused by
+    the worker with the area named, nothing may reach the folder, and the session must go
+    on working.
 
     Args:
         rig: The person.

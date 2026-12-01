@@ -260,6 +260,86 @@
       "reason": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there.",
       "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
       "when": "2026-11-29 14:03:40"
+    },
+    {
+      "baseline_set_sha256": "030ebc209beedece0c0a461a966ebe5fdeca20e7a7b83034c1bf2b948bad36da",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "898cec894b36a1190d1c3d9e0bed5b54ec63b3e457e8295a96baefc3d7d2d59c",
+            "frame.0002.png": "78614cf2ae0831a535c375decd7658f994c46e78b86c9e9e25a47e1366751140",
+            "frame.0003.png": "e527101dc39dc095a1c4cef9be3199cfff3a9b15f11af88b6aa7768033f4795b",
+            "frame.0004.png": "b6cb48a9d94a144f3d905e84df14d4b3c84fef8534602c6617983cb22d0a4a8b",
+            "frame.0005.png": "cec5d19a4af5effffbc83edfe614b2070fc5d59aca7a2db45d09404858169eb8",
+            "frame.0006.png": "f1672a5c2a49c241e3db3c636b2deaa1bd11e8aad3250cf0208947c80be81117"
+          },
+          "before": {},
+          "scene": "keyed_effects_v70_1 on windows-x86_64-llvmpipe-llvm-23-1-2-256-bits"
+        }
+      ],
+      "reason": "Vector edges are rasterized by OpenGL: the GitHub Windows runner has no GPU and draws with the pinned Mesa 26.2.4 llvmpipe renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; these are the batch renderer's frames.",
+      "source": "GitHub Actions run 46487513567, job Windows Build / Windows, commit fc87fb130, artifact MCP-native-acceptance-windows (batch renderer frames)",
+      "when": "2026-11-30 14:58:53"
+    },
+    {
+      "baseline_set_sha256": "6679b5b73577c920e701783c46f880b9f85f6192a4e4e98aa5ce6b1c537bdf5f",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0002.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0003.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0004.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0005.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0006.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd"
+          },
+          "before": {},
+          "scene": "pli_v5_5_custom_style on windows-x86_64-llvmpipe-llvm-23-1-2-256-bits"
+        }
+      ],
+      "reason": "Vector edges are rasterized by OpenGL: the GitHub Windows runner has no GPU and draws with the pinned Mesa 26.2.4 llvmpipe renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; these are the batch renderer's frames.",
+      "source": "GitHub Actions run 46487513567, job Windows Build / Windows, commit fc87fb130, artifact MCP-native-acceptance-windows (batch renderer frames)",
+      "when": "2026-11-30 14:58:53"
+    },
+    {
+      "baseline_set_sha256": "dff932f2462f28665e8624675f4d69bb415ebb0a2edfaace15adf873b8c4df5c",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "68b79f7a4206f0538dc160b298c675691d1c957747d25fe9bb30234281dd4302",
+            "frame.0002.png": "002e8b39572b953f9a917f08ffc2b32f86281c58133493e4b5f49b97b501d7c8",
+            "frame.0003.png": "3d0766df76c4c3037c4ad96ec60f014d778be45fbc05b781a3dc57f70cc5070e",
+            "frame.0004.png": "f7b44662795369dad428f5fa4f4accc8f8ae66759484eb1c1210ee50dcdc3de9",
+            "frame.0005.png": "7444bc7db2c5a1a2ce16716fb5971954c0cc1ad15f3add31d71efd1eb095c8a4",
+            "frame.0006.png": "5ee146788a66567a53fbe76ffc716f9ebcd9ce7f4ab8a50fd032b2d8ddc0a009"
+          },
+          "before": {},
+          "scene": "vector_effects_v71_0 on windows-x86_64-llvmpipe-llvm-23-1-2-256-bits"
+        }
+      ],
+      "reason": "Vector edges are rasterized by OpenGL: the GitHub Windows runner has no GPU and draws with the pinned Mesa 26.2.4 llvmpipe renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; these are the batch renderer's frames.",
+      "source": "GitHub Actions run 46487513567, job Windows Build / Windows, commit fc87fb130, artifact MCP-native-acceptance-windows (batch renderer frames)",
+      "when": "2026-11-30 14:58:53"
+    },
+    {
+      "baseline_set_sha256": "5820ddad9b60b24a8f1917c3a067ce4e5b0167f877e0598316e85de98d6e480a",
+      "changes": [
+        {
+          "after": {
+            "frame.0001.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0002.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0003.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0004.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0005.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0006.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33"
+          },
+          "before": {},
+          "scene": "builtin_effects_v1_19 on windows-x86_64-llvmpipe-llvm-23-1-2-256-bits"
+        }
+      ],
+      "reason": "Vector edges are rasterized by OpenGL: the GitHub Windows runner has no GPU and draws with the pinned Mesa 26.2.4 llvmpipe renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; these are the batch renderer's frames.",
+      "source": "GitHub Actions run 46487513567, job Windows Build / Windows, commit fc87fb130, artifact MCP-native-acceptance-windows (batch renderer frames)",
+      "when": "2026-11-30 14:59:09"
     }
   ],
   "provenance": {
@@ -284,9 +364,9 @@
       },
       "bypassed": [],
       "cross_platform": {
-        "pixels_per_frame": 20,
+        "pixels_per_frame": 64,
         "premultiplied": 3,
-        "why": "Vector edges are rasterized by OpenGL: the GitHub macOS arm64 runner has no GPU and draws with Apple Software Renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; the worker and the batch renderer agree with each other there."
+        "why": "Vector edges are rasterized by OpenGL: the GitHub runners have no GPU and draw with a software renderer (Apple Software Renderer on macOS, Mesa llvmpipe on Windows), which rounds edge pixels differently from the Apple M2 Max reference, by at most 3 levels; llvmpipe does so on 54 pixels of each frame of this scene, as of its rewrite builtin_effects."
       },
       "description": "A card, an over and an invert (effects not named STD_) around a vector and a raster; the stamp 1.19, no generator tag and the Over effects' ports named Up and Down",
       "effects": [
@@ -330,6 +410,23 @@
           "renderer": "Apple Software Renderer",
           "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
           "when": "2026-11-29 14:03:39"
+        },
+        "windows-x86_64-llvmpipe-llvm-23-1-2-256-bits": {
+          "cpu_architecture": "x86_64",
+          "files": {
+            "frame.0001.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0002.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0003.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0004.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0005.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33",
+            "frame.0006.png": "3e8a0924ad5d0a2a60406060988436c6cec6c1f8412b0a9d731d714330abcc33"
+          },
+          "os": "windows",
+          "reason": "Vector edges are rasterized by OpenGL: the GitHub Windows runner has no GPU and draws with the pinned Mesa 26.2.4 llvmpipe renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; these are the batch renderer's frames.",
+          "rendered_from": "b7f2e35aa17c63288f0ef34a0df5e4ef13b643cc9b8042447845379fdd4889c4",
+          "renderer": "llvmpipe (LLVM 23.1.2, 256 bits)",
+          "source": "GitHub Actions run 46487513567, job Windows Build / Windows, commit fc87fb130, artifact MCP-native-acceptance-windows (batch renderer frames)",
+          "when": "2026-11-30 14:59:09"
         }
       },
       "policy": {
@@ -443,6 +540,23 @@
           "renderer": "Apple Software Renderer",
           "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
           "when": "2026-11-29 14:03:40"
+        },
+        "windows-x86_64-llvmpipe-llvm-23-1-2-256-bits": {
+          "cpu_architecture": "x86_64",
+          "files": {
+            "frame.0001.png": "898cec894b36a1190d1c3d9e0bed5b54ec63b3e457e8295a96baefc3d7d2d59c",
+            "frame.0002.png": "78614cf2ae0831a535c375decd7658f994c46e78b86c9e9e25a47e1366751140",
+            "frame.0003.png": "e527101dc39dc095a1c4cef9be3199cfff3a9b15f11af88b6aa7768033f4795b",
+            "frame.0004.png": "b6cb48a9d94a144f3d905e84df14d4b3c84fef8534602c6617983cb22d0a4a8b",
+            "frame.0005.png": "cec5d19a4af5effffbc83edfe614b2070fc5d59aca7a2db45d09404858169eb8",
+            "frame.0006.png": "f1672a5c2a49c241e3db3c636b2deaa1bd11e8aad3250cf0208947c80be81117"
+          },
+          "os": "windows",
+          "reason": "Vector edges are rasterized by OpenGL: the GitHub Windows runner has no GPU and draws with the pinned Mesa 26.2.4 llvmpipe renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; these are the batch renderer's frames.",
+          "rendered_from": "7bee1ce6edd417e91731b95d4a1691d479091e90eb2582f395a2c10bc4d88e2c",
+          "renderer": "llvmpipe (LLVM 23.1.2, 256 bits)",
+          "source": "GitHub Actions run 46487513567, job Windows Build / Windows, commit fc87fb130, artifact MCP-native-acceptance-windows (batch renderer frames)",
+          "when": "2026-11-30 14:58:53"
         }
       },
       "policy": {
@@ -547,6 +661,23 @@
           "renderer": "Apple Software Renderer",
           "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
           "when": "2026-11-29 14:03:40"
+        },
+        "windows-x86_64-llvmpipe-llvm-23-1-2-256-bits": {
+          "cpu_architecture": "x86_64",
+          "files": {
+            "frame.0001.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0002.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0003.png": "b6e4f188edc3b6e82e4019c5b5bcda267194ac08ebee5511deb0df4ecac174e5",
+            "frame.0004.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0005.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd",
+            "frame.0006.png": "af2cdcefb0fabf6b6dd29a145c6f0efb67d21febb65882e91b9aa8810e32e0dd"
+          },
+          "os": "windows",
+          "reason": "Vector edges are rasterized by OpenGL: the GitHub Windows runner has no GPU and draws with the pinned Mesa 26.2.4 llvmpipe renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; these are the batch renderer's frames.",
+          "rendered_from": "f69208027f9c2015afa9acf75a5ece7ef864a006840addb4eb3e94e493f4f747",
+          "renderer": "llvmpipe (LLVM 23.1.2, 256 bits)",
+          "source": "GitHub Actions run 46487513567, job Windows Build / Windows, commit fc87fb130, artifact MCP-native-acceptance-windows (batch renderer frames)",
+          "when": "2026-11-30 14:58:53"
         }
       },
       "policy": {
@@ -1027,6 +1158,23 @@
           "renderer": "Apple Software Renderer",
           "source": "GitHub Actions run 46292350703, job macOS Build / macOS, commit 43e163826, artifact MCP-native-acceptance-macos (batch renderer frames)",
           "when": "2026-11-29 14:03:40"
+        },
+        "windows-x86_64-llvmpipe-llvm-23-1-2-256-bits": {
+          "cpu_architecture": "x86_64",
+          "files": {
+            "frame.0001.png": "68b79f7a4206f0538dc160b298c675691d1c957747d25fe9bb30234281dd4302",
+            "frame.0002.png": "002e8b39572b953f9a917f08ffc2b32f86281c58133493e4b5f49b97b501d7c8",
+            "frame.0003.png": "3d0766df76c4c3037c4ad96ec60f014d778be45fbc05b781a3dc57f70cc5070e",
+            "frame.0004.png": "f7b44662795369dad428f5fa4f4accc8f8ae66759484eb1c1210ee50dcdc3de9",
+            "frame.0005.png": "7444bc7db2c5a1a2ce16716fb5971954c0cc1ad15f3add31d71efd1eb095c8a4",
+            "frame.0006.png": "5ee146788a66567a53fbe76ffc716f9ebcd9ce7f4ab8a50fd032b2d8ddc0a009"
+          },
+          "os": "windows",
+          "reason": "Vector edges are rasterized by OpenGL: the GitHub Windows runner has no GPU and draws with the pinned Mesa 26.2.4 llvmpipe renderer, which rounds a few edge pixels differently from the Apple M2 Max reference; these are the batch renderer's frames.",
+          "rendered_from": "8a9246223b0e984d06e205b59c9b6c378b556b83597162f144783341cacd035a",
+          "renderer": "llvmpipe (LLVM 23.1.2, 256 bits)",
+          "source": "GitHub Actions run 46487513567, job Windows Build / Windows, commit fc87fb130, artifact MCP-native-acceptance-windows (batch renderer frames)",
+          "when": "2026-11-30 14:58:53"
         }
       },
       "policy": {

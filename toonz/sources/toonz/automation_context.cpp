@@ -103,10 +103,7 @@ const char* windowsNameProblem(const QString& name) {
 // fails half way with an I/O error: too long to open, or a name it cannot
 // create. The drive or share the path starts with is not a name.
 void requireWindowsPath(const QString& absolute) {
-  if (absolute.size() > MaxWindowsPathUnits)
-    throw Error("path_denied",
-                "The path is longer than Windows opens (259 characters).",
-                {{"reason", "length"}});
+  requireOpenableLength(absolute);
   const QStringList parts = absolute.split('/', Qt::SkipEmptyParts);
   int first               = 0;
   if (absolute.mid(1, 1) == ":")
@@ -217,8 +214,14 @@ QString storedPath(const QString& path) {
     throw Error("path_denied",
                 "Name the path as it is stored: no symbolic link and no case "
                 "variant of a name.");
+#ifdef _WIN32
+  // Windows names are UTF-16, as QString holds them; QFile's name encoding is
+  // the ANSI code page there, which turns every other character into '?'.
+  const QString absent = path.mid(ancestor.size());
+#else
   const QString absent =
       QFile::decodeName(QFile::encodeName(path.mid(ancestor.size())));
+#endif
   return QDir::cleanPath(canonical + '/' + absent);
 }
 
@@ -269,6 +272,22 @@ void createDirectory(const QString& path) {
 }
 
 }  // namespace
+
+bool overWindowsPathLength(const QString& absolute) {
+#ifdef _WIN32
+  return absolute.size() > MaxWindowsPathUnits;
+#else
+  Q_UNUSED(absolute);
+  return false;
+#endif
+}
+
+void requireOpenableLength(const QString& absolute) {
+  if (overWindowsPathLength(absolute))
+    throw Error("path_denied",
+                "The path is longer than Windows opens (259 characters).",
+                {{"reason", "length"}});
+}
 
 Document::Document(std::unique_ptr<ToonzScene> ownedScene)
     : id(opaqueId("document")), scene(std::move(ownedScene)) {
@@ -370,8 +389,14 @@ Context::Context(QString workspacePath, QStringList inputRoots,
     , m_helpersContained(helpersContained) {
   for (const QString& root : inputRoots)
     m_inputRoots.append(canonicalDirectory(root));
-  const QString projectDirectory =
-      resolvePath(privateDirectory(opaqueId("project")), true);
+  // A private root is this process's own runtime, which holds one project:
+  // a fixed name keeps the paths below it short (a helper's project lies
+  // three private folders below the workspace). A context without one keeps
+  // its project in the workspace, beside other processes', under its own id.
+  const QString projectDirectory = resolvePath(
+      privateDirectory(privateRoot.isEmpty() ? opaqueId("project")
+                                             : QString("project")),
+      true);
   createDirectory(projectDirectory);
   const std::vector<std::string> folders = {
       TProject::Inputs,  TProject::Drawings, TProject::Scenes,
@@ -391,8 +416,20 @@ Context::Context(QString workspacePath, QStringList inputRoots,
   pathProperties->setLetterCountForSuffix(8);
   pathProperties->setNoSeparatorFormatAllowed(false);
   TFilePath::setFilePathProperties(false, false, 8, false);
-  if (!m_project->save(projectPath))
-    throw Error("io_error", "Could not write the private worker project.");
+  if (!m_project->save(projectPath)) {
+    // Say why: a helper reports only this message on its standard error.
+    const QString path = QString::fromStdWString(projectPath.getWideString());
+    QFile probe(path);
+    const QString reason = probe.open(QIODevice::WriteOnly)
+                               ? QString("the file opens for Qt")
+                               : probe.errorString().left(200);
+    throw Error("io_error",
+                QString("Could not write the private worker project (%1; "
+                        "the path is %2 characters).")
+                    .arg(reason)
+                    .arg(path.size()),
+                {{"path_units", path.size()}});
+  }
   TProjectManager::instance()->setCurrentProjectPath(projectPath);
   TProjectManager::instance()->getCurrentProject();
 }

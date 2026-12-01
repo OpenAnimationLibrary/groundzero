@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import platform
@@ -15,7 +14,10 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_audio_model import tone, wav_file
 from mcp_case import acceptance_case
+from mcp_file_publish_cases import exclusive_rename_supported
 from mcp_output_root_cases import _flags, _granted, _roots
+from mcp_platform_areas import skip_preflight_of_declared_area
+from mcp_readonly_tree import UNREADABLE, file_digest
 from mcp_resource_cases import _all_kinds
 from mcp_rig_cases import _drawing, _hook, _level
 from mcp_scene_access_cases import open_scene
@@ -182,11 +184,16 @@ def _failed(result: dict[str, Any], name: str) -> dict[str, Any]:
     return {"state": check["state"], "code": check["code"]}
 
 
+def _file_state(path: Path) -> str:
+    """A file's content digest; for one the worker holds locked on Windows (the owner lock of
+    its runtime folder), which no other process may read, its size stands in for the bytes."""
+    digest = file_digest(path)
+    return digest if digest != UNREADABLE else f"{UNREADABLE}, {path.stat().st_size} bytes"
+
+
 def _tree(root: Path) -> dict[str, str]:
     return {
-        str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
-        if path.is_file()
-        else "dir"
+        str(path.relative_to(root)): _file_state(path) if path.is_file() else "dir"
         for path in sorted(root.rglob("*"))
         # .groundzero is the worker's state, .groundzero-logs the adapter's bounded logs.
         if not {".groundzero", ".groundzero-logs", "full"} & set(path.parts)
@@ -399,6 +406,9 @@ def _root_refusals(case: NativeAcceptance) -> None:
     )
     case.assertRegex(plan["location"]["root_sha256"], "^[0-9a-f]{64}$")
     linked = _preflight(case, document, "alias/package", root="renders")
+    # Where a build lacks output roots, the root check fails first and the path check is
+    # never reached.
+    skip_preflight_of_declared_area(case, linked)
     case.assertEqual(_failed(linked, "path"), {"state": "fail", "code": "path_denied"})
     for directory, reason in (
         ("../escape", "grammar"),
@@ -511,7 +521,10 @@ def package_published_to_an_output_root_on_another_volume(case: NativeAcceptance
 def package_publication_never_replaces(case: NativeAcceptance) -> None:
     """An existing name is refused before any work, a name that appears just before the
     rename is kept and the save refused, and a volume without a no-replace rename refuses
-    the save as publication_unsupported; none leaves a staging container."""
+    the save as publication_unsupported; none leaves a staging container.
+
+    Whether the FAT32 volume has the rename is asked of its kernel: macOS's msdos takes
+    RENAME_EXCL, so there the package is published like on any other volume."""
     root = _roots(case, "deliveries")["deliveries"]
     (root / "taken").mkdir()
     _granted(case, ("--output-root", f"deliveries={root}"))
@@ -537,6 +550,11 @@ def package_publication_never_replaces(case: NativeAcceptance) -> None:
     _granted(case, ("--output-root", f"deliveries={root}", "--output-root", f"fat={fat}"))
     document = case.create("On FAT")
     params = case.write_params(document, {"directory": "pkg", "root": "fat"})
+    if exclusive_rename_supported(fat):
+        case.success("scene.save_copy", params)
+        case.assertEqual(_visible(fat), ["pkg"])
+        case.assertTrue((fat / "pkg" / "manifest.json").is_file())
+        return
     error = case.failure("scene.save_copy", params)
     case.assertEqual(error["code"], "publication_unsupported", error)
     case.assertEqual(_visible(fat), [])

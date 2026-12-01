@@ -1897,7 +1897,7 @@ void TTissueStrokeStyle::drawStroke(const TColorFunction *cf, PointMatrix &data,
 //=============================================================================
 
 TBiColorStrokeStyle::TBiColorStrokeStyle()
-    : m_color0(TPixel32::Red), m_color1(TPixel32::Black) {}
+    : m_color0(TPixel32::Red), m_color1(TPixel32::Black), m_parameter(0) {}
 
 //-----------------------------------------------------------------------------
 

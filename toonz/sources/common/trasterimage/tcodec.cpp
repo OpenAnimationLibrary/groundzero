@@ -20,6 +20,15 @@
 #include <QProcess>
 #include <QCoreApplication>
 
+#ifdef _WIN32
+#include <windows.h>
+
+#include <algorithm>
+#include <atomic>
+#include <string>
+#include <vector>
+#endif
+
 using namespace std;
 
 namespace {
@@ -569,6 +578,200 @@ void TRasterCodecLz4::decompress(const TRasterP &compressedRas,
 
 namespace {
 
+#ifdef _WIN32
+// Qt 5 gives a program it starts its standard streams through named pipes
+// called \\.\pipe\qt-..., and a process in an AppContainer (a contained
+// automation helper) may create named pipes only under \\.\pipe\LOCAL\, so
+// QProcess could not start the LZO programs there. Anonymous pipes have no
+// name: the programs are started with those instead. A program runs with the
+// caller's token, so inside the caller's container when it has one.
+
+// As long as QProcess::waitForFinished() waited.
+const DWORD LzoTimeoutMs = 30000;
+// How long a transfer may still take once the program has ended.
+const DWORD LzoDrainMs   = 2000;
+const DWORD LzoPipeBytes = 1 << 20;
+const int LzoChunkBytes  = 1 << 20;
+
+// Closes the handle it holds.
+class LzoHandle {
+public:
+  explicit LzoHandle(HANDLE handle = nullptr) { reset(handle); }
+  ~LzoHandle() { reset(); }
+  LzoHandle(const LzoHandle &)            = delete;
+  LzoHandle &operator=(const LzoHandle &) = delete;
+
+  HANDLE get() const { return m_handle; }
+  HANDLE release() {
+    HANDLE handle = m_handle;
+    m_handle      = nullptr;
+    return handle;
+  }
+  void reset(HANDLE handle = nullptr) {
+    if (m_handle) CloseHandle(m_handle);
+    m_handle = handle == INVALID_HANDLE_VALUE ? nullptr : handle;
+  }
+
+private:
+  HANDLE m_handle = nullptr;
+};
+
+bool createLzoPipe(LzoHandle &read, LzoHandle &write,
+                   SECURITY_ATTRIBUTES *attributes) {
+  HANDLE readEnd = nullptr, writeEnd = nullptr;
+  if (!CreatePipe(&readEnd, &writeEnd, attributes, LzoPipeBytes)) return false;
+  read.reset(readEnd);
+  write.reset(writeEnd);
+  return true;
+}
+
+// One direction of a program's standard streams, moved on its own thread.
+struct LzoTransfer {
+  HANDLE pipe        = nullptr;
+  const char *input  = nullptr;
+  int inputSize      = 0;
+  QByteArray *output = nullptr;
+  std::atomic<bool> stop{false};
+  bool written = false;
+};
+
+// Writes the input, then closes the pipe so that the program reads its end.
+DWORD WINAPI writeLzoInput(LPVOID parameter) {
+  LzoTransfer &transfer = *static_cast<LzoTransfer *>(parameter);
+  const char *data      = transfer.input;
+  int left              = transfer.inputSize;
+  while (left > 0 && !transfer.stop) {
+    DWORD written = 0;
+    if (!WriteFile(transfer.pipe, data, DWORD((std::min)(left, LzoChunkBytes)),
+                   &written, nullptr))
+      break;
+    data += written;
+    left -= int(written);
+  }
+  transfer.written = left == 0;
+  CloseHandle(transfer.pipe);
+  return 0;
+}
+
+// Reads what the program writes until it closes its end.
+DWORD WINAPI readLzoOutput(LPVOID parameter) {
+  LzoTransfer &transfer = *static_cast<LzoTransfer *>(parameter);
+  char chunk[1 << 16];
+  DWORD got = 0;
+  while (!transfer.stop &&
+         ReadFile(transfer.pipe, chunk, sizeof(chunk), &got, nullptr))
+    transfer.output->append(chunk, int(got));
+  return 0;
+}
+
+// Waits for a transfer thread. One still blocked once the program has ended
+// (another process inherited the far end of its pipe) has that call cancelled.
+void finishLzoTransfer(HANDLE thread, LzoTransfer &transfer) {
+  if (WaitForSingleObject(thread, LzoDrainMs) == WAIT_OBJECT_0) return;
+  transfer.stop = true;
+  do
+    CancelSynchronousIo(thread);
+  while (WaitForSingleObject(thread, 50) != WAIT_OBJECT_0);
+}
+
+// Runs an LZO program on the input: true when it ended with code 0 within
+// the time QProcess allowed, with its whole output in output.
+bool runLzoProgram(const QString &program, const QStringList &arguments,
+                   const QByteArray &input, QByteArray &output) {
+  // The program's ends are inheritable, the caller's are not.
+  SECURITY_ATTRIBUTES inheritable = {sizeof(SECURITY_ATTRIBUTES), nullptr,
+                                     TRUE};
+  LzoHandle inputRead, inputWrite, outputRead, outputWrite;
+  if (!createLzoPipe(inputRead, inputWrite, &inheritable) ||
+      !createLzoPipe(outputRead, outputWrite, &inheritable) ||
+      !SetHandleInformation(inputWrite.get(), HANDLE_FLAG_INHERIT, 0) ||
+      !SetHandleInformation(outputRead.get(), HANDLE_FLAG_INHERIT, 0))
+    return false;
+  // What the program reports is dropped, as QProcess's unread channel was.
+  // Without the null device its standard error is no handle at all.
+  LzoHandle errorWrite(CreateFileW(L"NUL", GENERIC_WRITE,
+                                   FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                   &inheritable, OPEN_EXISTING, 0, nullptr));
+
+  // The program inherits these ends only, not every inheritable handle of
+  // the caller.
+  HANDLE inherited[]         = {inputRead.get(), outputWrite.get(),
+                                errorWrite.get()};
+  const DWORD inheritedCount = errorWrite.get() ? 3 : 2;
+  SIZE_T attributeBytes      = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes);
+  std::vector<char> attributeStorage(attributeBytes);
+  LPPROC_THREAD_ATTRIBUTE_LIST attributes =
+      reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeStorage.data());
+  if (attributeStorage.empty() ||
+      !InitializeProcThreadAttributeList(attributes, 1, 0, &attributeBytes))
+    return false;
+
+  STARTUPINFOEXW startup         = {};
+  startup.StartupInfo.cb         = sizeof(startup);
+  startup.StartupInfo.dwFlags    = STARTF_USESTDHANDLES;
+  startup.StartupInfo.hStdInput  = inputRead.get();
+  startup.StartupInfo.hStdOutput = outputWrite.get();
+  startup.StartupInfo.hStdError  = errorWrite.get();
+  startup.lpAttributeList        = attributes;
+  std::wstring commandLine =
+      L"\"" + QDir::toNativeSeparators(program).toStdWString() + L"\"";
+  for (const QString &argument : arguments)
+    commandLine += L" " + argument.toStdWString();
+  PROCESS_INFORMATION started = {};
+  const bool created =
+      UpdateProcThreadAttribute(attributes, 0,
+                                PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited,
+                                inheritedCount * sizeof(HANDLE), nullptr,
+                                nullptr) &&
+      CreateProcessW(nullptr, &commandLine[0], nullptr, nullptr, TRUE,
+                     CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                     nullptr, &startup.StartupInfo, &started);
+  DeleteProcThreadAttributeList(attributes);
+  // The program holds its own ends now; the caller's copies would keep its
+  // pipes open after it ends.
+  inputRead.reset();
+  outputWrite.reset();
+  errorWrite.reset();
+  if (!created) return false;
+  LzoHandle process(started.hProcess);
+  CloseHandle(started.hThread);
+
+  output.clear();
+  LzoTransfer writing, reading;
+  writing.pipe      = inputWrite.release();
+  writing.input     = input.constData();
+  writing.inputSize = input.size();
+  reading.pipe      = outputRead.get();
+  reading.output    = &output;
+  LzoHandle writer(
+      CreateThread(nullptr, 0, writeLzoInput, &writing, 0, nullptr));
+  if (!writer.get()) CloseHandle(writing.pipe);
+  LzoHandle reader(writer.get() ? CreateThread(nullptr, 0, readLzoOutput,
+                                               &reading, 0, nullptr)
+                                : nullptr);
+  const bool ended =
+      reader.get() &&
+      WaitForSingleObject(process.get(), LzoTimeoutMs) == WAIT_OBJECT_0;
+  if (!ended) {
+    TerminateProcess(process.get(), 1);
+    WaitForSingleObject(process.get(), LzoTimeoutMs);
+  }
+  if (writer.get()) finishLzoTransfer(writer.get(), writing);
+  if (reader.get()) finishLzoTransfer(reader.get(), reading);
+
+  // The program has ended: whatever is still in its pipe was never read.
+  DWORD unread = 0;
+  const bool drained =
+      PeekNamedPipe(outputRead.get(), nullptr, 0, nullptr, &unread, nullptr)
+          ? unread == 0
+          : GetLastError() == ERROR_BROKEN_PIPE;
+  DWORD exitCode = 1;
+  return ended && writing.written && drained &&
+         GetExitCodeProcess(process.get(), &exitCode) && exitCode == 0;
+}
+#endif  // _WIN32
+
 bool lzoCompress(const QByteArray src, QByteArray &dst) {
 #ifdef _WIN32
   QDir exeDir;
@@ -582,6 +785,10 @@ bool lzoCompress(const QByteArray src, QByteArray &dst) {
 #endif  // _WIN32
 
   QString compressExe = exeDir.filePath("lzocompress");
+#ifdef _WIN32
+  return runLzoProgram(compressExe + ".exe",
+                       QStringList() << QString::number(src.size()), src, dst);
+#else
   QProcess process;
   process.start(compressExe, QStringList() << QString::number(src.size()));
   if (!process.waitForStarted()) return false;
@@ -589,6 +796,7 @@ bool lzoCompress(const QByteArray src, QByteArray &dst) {
   if (!process.waitForFinished()) return false;
   dst = process.readAll();
   return process.exitCode() == 0;
+#endif  // _WIN32
 }
 
 bool lzoDecompress(const QByteArray src, int dstSize, QByteArray &dst) {
@@ -604,6 +812,13 @@ bool lzoDecompress(const QByteArray src, int dstSize, QByteArray &dst) {
   QDir exeDir(QCoreApplication::applicationDirPath());
 #endif  // _WIN32
   QString decompressExe = exeDir.filePath("lzodecompress");
+#ifdef _WIN32
+  return runLzoProgram(decompressExe + ".exe",
+                       QStringList() << QString::number(dstSize)
+                                     << QString::number(src.size()),
+                       src, dst) &&
+         dst.size() == dstSize;
+#else
   QProcess process;
   process.start(decompressExe, QStringList() << QString::number(dstSize)
                                              << QString::number(src.size()));
@@ -612,6 +827,7 @@ bool lzoDecompress(const QByteArray src, int dstSize, QByteArray &dst) {
   if (!process.waitForFinished()) return false;
   dst = process.readAll();
   return process.exitCode() == 0 && dst.size() == dstSize;
+#endif  // _WIN32
 }
 }  // namespace
 

@@ -38,9 +38,10 @@ applications area by area; the [guides](doc/README.md) describe each feature.
 
 ### Packaging
 
-- Release archives for macOS on Apple silicon (`GroundZero.app`) and Windows x64, each with a
-  `.sha256` checksum, the MCP adapter and the Node.js that runs it, `NOTICES` and a CycloneDX bill
-  of materials (`sbom.json`). The archives are not signed or notarized.
+- Release downloads for macOS on Apple silicon (a disk image to drag `GroundZero.app` from onto
+  Applications) and Windows x64 (a zip), each with a `.sha256` checksum, the MCP adapter and the
+  Node.js that runs it, `NOTICES` and a CycloneDX bill of materials (`sbom.json`). The downloads
+  are not signed or notarized.
 - An installed application keeps your settings, layouts, library and projects in a per-user
   folder (`~/Library/Application Support/GroundZero/stuff` on macOS,
   `%LOCALAPPDATA%\GroundZero\stuff` on Windows), copied from a template on first start; a later

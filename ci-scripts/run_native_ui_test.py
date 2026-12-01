@@ -146,6 +146,33 @@ def windows_mesa_renderer(executable, runtime, cleanup_allowed=None):
                                "; ".join(cleanup_details)) from cleanup_error
 
 
+MACOS_SAMPLE_BYTES = 256 * 1024
+
+
+def capture_macos_timeout(process, directory):
+    """Sample every thread of a hung macOS process for three seconds, before it is stopped.
+
+    A timeout says only where the output stopped; the call graph of each thread says where
+    the program waits. Returns (report bytes, whether the process may still be released):
+    sample only reads the process, so it never makes the release unsafe.
+    """
+    report = Path(directory) / f"timeout-sample-{process.pid}.txt"
+    try:
+        result = subprocess.run(
+            ["/usr/bin/sample", str(process.pid), "3", "-mayDie", "-file", str(report)],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60, check=False)
+        text = report.read_bytes() if report.is_file() else b""
+        if not text:
+            return (f"macOS sample wrote no report (exit {result.returncode}): ".encode() +
+                    result.stdout[-2000:]), True
+        if len(text) > MACOS_SAMPLE_BYTES:
+            # The call graph comes first, thread by thread; the binary images list last.
+            text = text[:MACOS_SAMPLE_BYTES] + b"\n[sample report truncated]\n"
+        return text, True
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f"macOS sample failed: {type(error).__name__}\n".encode(), True
+
+
 def stop_process_tree(process):
     """Bound the complete tree cleanup to 15 seconds; uncertainty is not success."""
     if isinstance(process, WindowsJobProcess):
@@ -251,10 +278,14 @@ def run_captured_process(command, *, cwd, environment, timeout, runtime_state,
             except subprocess.TimeoutExpired:
                 runtime_state["timed_out"] = True
                 diagnostic_safe = True
+                heading = ("\n--- Original macOS timeout sample (no replay) ---\n"
+                           if sys.platform == "darwin" else
+                           "\n--- Original Windows timeout stack (no replay) ---\n")
                 try:
                     if on_timeout is not None:
-                        if isinstance(process, WindowsJobProcess):
-                            # The original process HANDLE is still owned here,
+                        if isinstance(process, WindowsJobProcess) or sys.platform == "darwin":
+                            # The original process is not reaped yet (a Windows
+                            # HANDLE is still owned, a POSIX child is unwaited),
                             # so its PID cannot be recycled under the observer.
                             diagnostic_safe = False
                             report, diagnostic_safe = on_timeout(process, runtime_state)
@@ -262,16 +293,15 @@ def run_captured_process(command, *, cwd, environment, timeout, runtime_state,
                         else:
                             report = "Original timeout capture unavailable: process is not a tracked Windows job.\n"
                         runtime_state["original_windows_timeout"] = report
-                        timeout_diagnostic = ("\n--- Original Windows timeout stack (no replay) ---\n" +
-                                              report).encode("utf-8", errors="backslashreplace")
+                        timeout_diagnostic = (heading + report).encode(
+                            "utf-8", errors="backslashreplace")
                 except BaseException as error:
                     # A diagnostic interruption must neither orphan the hung
                     # original nor replace the already-observed timeout.
                     report = ("Original timeout capture could not complete: "
                               f"{type(error).__name__}; debugger retirement is uncertain.\n")
                     runtime_state["original_windows_timeout"] = report
-                    timeout_diagnostic = ("\n--- Original Windows timeout stack (no replay) ---\n" +
-                                          report).encode("utf-8")
+                    timeout_diagnostic = (heading + report).encode("utf-8")
                 finally:
                     try:
                         safe, notes = stop_process_tree(process)
@@ -715,6 +745,9 @@ def main():
                     from native_ui_windows_dump import capture_original_windows_timeout
                     timeout_options["on_timeout"] = lambda process, state: capture_original_windows_timeout(
                         process, executable, args.debugger_symbols, directory, run_captured_process)
+                elif sys.platform == "darwin":
+                    timeout_options["on_timeout"] = lambda process, state: capture_macos_timeout(
+                        process, directory)
                 with core_limit, dump_capture as original_windows:
                     result = run_captured_process([str(executable), "--test-native-ui"],
                                                   cwd=directory, environment=environment,

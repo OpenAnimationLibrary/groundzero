@@ -21,6 +21,7 @@ from mcp_case import acceptance_case
 from mcp_exr import ExrImage, decode_exr_file
 from mcp_native_oracle import OracleError, compare_files, find_tcomposer, render_with_tcomposer
 from mcp_png import decode_png, decode_png16
+from mcp_scene_access_cases import portable_scene_text
 from mcp_tiff import decode_tiff16
 from mcp_worker import Worker
 
@@ -248,7 +249,7 @@ def _as_project(snapshot: Path, destination: Path) -> Path:
     (destination / "scenes" / "scenes.xml").write_text(
         '<parentProject type="projectFolder">\n  ".."\n</parentProject>\n', encoding="utf-8"
     )
-    text = (snapshot / "oracle.tnz").read_text(encoding="utf-8")
+    text = portable_scene_text((snapshot / "oracle.tnz").read_text(encoding="utf-8"))
     scene = destination / "scenes" / "oracle.tnz"
     scene.write_text(text.replace("$scenefolder/assets/", "+drawings/"), encoding="utf-8")
     return scene

@@ -1076,7 +1076,8 @@ QJsonObject readCall(Dispatcher& dispatcher, const QString& method,
 QString onlyFileKeyPath(Document& document, const QString& object) {
   const TDoubleKeyframe& key = rotationOf(document, object)->getKeyframe(0);
   require(key.m_type == TDoubleKeyframe::File, "The file key was not kept");
-  return key.m_fileParams.m_path.getQString();
+  // TFilePath spells the path with the platform's separator
+  return QDir::fromNativeSeparators(key.m_fileParams.m_path.getQString());
 }
 
 // The editor's own load of a saved package (BUGS W6E-11): the file key
@@ -1190,10 +1191,19 @@ void fileCurvesImportKeySaveAndReopen(Context& context) {
                             data.value("canonical_sha256").toString() + ".csv";
   QFile scene(QDir(directory).filePath("scene.tnz"));
   require(scene.open(QIODevice::ReadOnly), "Cannot read the saved scene");
-  // The scene file spells paths with the platform's separator
-  const QString saved =
-      QDir::fromNativeSeparators(QString::fromUtf8(scene.readAll()));
-  require(saved.contains(published) && !saved.contains(context.workspace()),
+  // The scene file spells paths with the platform's separator, and TOStream
+  // writes a backslash in a quoted value as two, so the text is read back as
+  // the scene reader takes it: an escaped character stands for itself.
+  const QString written = QString::fromUtf8(scene.readAll());
+  QString unescaped;
+  unescaped.reserve(written.size());
+  for (int at = 0; at < written.size(); ++at) {
+    if (written.at(at) == '\\' && at + 1 < written.size()) ++at;
+    unescaped.append(written.at(at));
+  }
+  const QString saved = QDir::fromNativeSeparators(unescaped);
+  require(saved.contains(published) &&
+              !saved.contains(QDir::fromNativeSeparators(context.workspace())),
           "The scene file does not name the package's curve copy alone");
   require(onlyFileKeyPath(document, peg) != published,
           "The draft's file key kept the published path");
@@ -1218,7 +1228,7 @@ void fileCurvesImportKeySaveAndReopen(Context& context) {
   require(again.value("name") == "Drive" && again.value("copy") == "verified" &&
               reread->getValue(3) == 45 &&
               onlyFileKeyPath(reopened, reopenedPeg) != published &&
-              QDir::fromNativeSeparators(onlyFileKeyPath(reopened, reopenedPeg))
+              onlyFileKeyPath(reopened, reopenedPeg)
                   .endsWith("/assets/curves/" +
                             data.value("canonical_sha256").toString() + ".csv"),
           "A reopened file key was not rebased onto the private copy");

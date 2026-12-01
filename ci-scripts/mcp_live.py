@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import traceback
@@ -73,6 +74,86 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+MH_MAGIC_64 = 0xFEEDFACF
+LC_SEGMENT_64 = 0x19
+LC_CODE_SIGNATURE = 0x1D
+
+
+def _word(data: bytes, offset: int) -> int:
+    """A little-endian 32-bit word of the file, or 0 past its end."""
+    if offset < 0 or offset + 4 > len(data):
+        return 0
+    return int.from_bytes(data[offset : offset + 4], "little")
+
+
+def _load_commands(data: bytes) -> tuple[list[tuple[int, int, int]], int] | None:
+    """The (offset, kind, length) of each load command of a thin 64-bit Mach-O image and where
+    the commands end; None for any other file or a malformed command."""
+    if len(data) < 32 or _word(data, 0) != MH_MAGIC_64:
+        return None
+    command, end = 32, 32 + _word(data, 20)
+    if end > len(data):
+        return None
+    commands = []
+    for _ in range(_word(data, 16)):
+        if command + 8 > end:
+            break
+        kind, length = _word(data, command), _word(data, command + 4)
+        if length < 8 or command + length > end:
+            return None
+        commands.append((command, kind, length))
+        command += length
+    return commands, end
+
+
+def _signature_range(data: bytes) -> tuple[int, list[tuple[int, int]]] | None:
+    """Where a signed thin 64-bit Mach-O image's signature starts, and the header fields that
+    change with it, as automation_build_identity.cpp reads them; None for any other file."""
+    loaded = _load_commands(data)
+    if loaded is None:
+        return None
+    commands, end = loaded
+    begin, zeroed, found = 0, [], False
+    for command, kind, length in commands:
+        if kind == LC_CODE_SIGNATURE and length >= 16:
+            begin, found = _word(data, command + 8), True
+            zeroed.append((command + 8, 8))
+        elif (
+            kind == LC_SEGMENT_64
+            and length >= 72
+            and data[command + 8 : command + 19] == (b"__LINKEDIT\0")
+        ):
+            zeroed += [(command + 32, 8), (command + 48, 8)]
+    if not found or not end <= begin <= len(data):
+        return None
+    return begin, zeroed
+
+
+def identity_sha256(path: Path) -> str:
+    """Return the SHA-256 the build identity records for one file.
+
+    A signed thin 64-bit Mach-O image is hashed up to its code signature, with the signature's
+    offset and size and the __LINKEDIT sizes taken as zero: the release signs the bundle after
+    the identity is recorded. Every other file is hashed whole.
+
+    Args:
+        path: The file to hash.
+
+    Returns:
+        The lowercase hexadecimal digest.
+    """
+    data = path.read_bytes()
+    # Only the macOS build leaves the signature out (Q_OS_MACOS in the source).
+    signed = _signature_range(data) if sys.platform == "darwin" else None
+    if signed is None:
+        return hashlib.sha256(data).hexdigest()
+    begin, zeroed = signed
+    image = bytearray(data[:begin])
+    for offset, length in zeroed:
+        image[offset : offset + length] = bytes(length)
+    return hashlib.sha256(image).hexdigest()
+
+
 def build_manifest(executable: Path) -> dict[str, Any]:
     """Ask the application for the files its build identity covers.
 
@@ -107,7 +188,7 @@ def verified_build_digest(executable: Path) -> str:
         raise AssertionError("The build manifest does not start with the executable")
     if Path(files[0]["path"]).resolve() != executable.resolve():
         raise AssertionError("The build manifest names another executable")
-    lines = "".join(f"{entry['name']}\t{file_sha256(Path(entry['path']))}\n" for entry in files)
+    lines = "".join(f"{entry['name']}\t{identity_sha256(Path(entry['path']))}\n" for entry in files)
     digest = hashlib.sha256(lines.encode("utf-8")).hexdigest()
     if digest != manifest["build_digest"]:
         raise AssertionError("The build manifest's digest does not match its files")

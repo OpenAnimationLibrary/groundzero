@@ -31,7 +31,11 @@
 #include <iostream>
 #include <stdexcept>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <qt_windows.h>
+
+#include <winioctl.h>
+#else
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -421,8 +425,12 @@ void usersPathsAndVerification(Context& context, Dispatcher& dispatcher,
   requireInUse(dispatcher, document, row);
   packagePathsRebase(context, document, fx, copy, entry);
   verifyAutomationResources(document);
-#ifndef _WIN32
-  require(::chmod(QFile::encodeName(copy).constData(), 0644) == 0,
+  // The store copy is read-only (on Windows its read-only attribute).
+  const QFile::Permissions writable = QFile::WriteOwner | QFile::WriteUser |
+                                      QFile::WriteGroup | QFile::WriteOther;
+  require(!(QFile::permissions(copy) & writable), "A store copy is writable");
+  require(QFile::setPermissions(copy, QFile::ReadOwner | QFile::WriteOwner |
+                                          QFile::ReadGroup | QFile::ReadOther),
           "Cannot unlock the store copy");
   QByteArray changed = readFile(copy);
   changed.replace("0 0 0", "0 0 1");
@@ -430,12 +438,10 @@ void usersPathsAndVerification(Context& context, Dispatcher& dispatcher,
   require(refusedWith([&] { verifyAutomationResources(document); },
                       "fx_preflight_failed", "dependency_changed"),
           "A changed store copy passed the render check");
-#endif
   document.scene->getXsheet()->getFxDag()->getInternalFxs()->removeFx(
       fx.getPointer());
 }
 
-#ifndef _WIN32
 // ---------------------------------------------------------------------------
 // Retirement (W7CL-66): the sweep keeps what a holds file or a job manifest
 // lists, ignores dead workers, and names what it retires.
@@ -651,6 +657,253 @@ void retirementPlan(Context& context) {
   std::cerr << "automation-resources-test: retirement plan holds, ignores dead "
                "workers and fails closed\n";
 }
+
+#ifdef _WIN32
+// ---------------------------------------------------------------------------
+// Windows: the store's file primitives, and the refusal of a redirected name.
+
+// A junction at `path` to the folder `target`, made as mklink /J makes one
+// (an unprivileged process may make it, unlike a symbolic link).
+void makeJunction(const QString& path, const QString& target) {
+  require(QDir().mkpath(path), "Cannot create a junction fixture");
+  const QString substitute = "\\??\\" + QDir::toNativeSeparators(target);
+  const QString printable  = QDir::toNativeSeparators(target);
+  struct Header {
+    DWORD tag;
+    WORD length;
+    WORD reserved;
+    WORD substituteOffset;
+    WORD substituteLength;
+    WORD printOffset;
+    WORD printLength;
+  };
+  static_assert(sizeof(Header) == 16, "REPARSE_DATA_BUFFER mount point header");
+  const Header header{IO_REPARSE_TAG_MOUNT_POINT,
+                      WORD(8 + (substitute.size() + printable.size() + 2) * 2),
+                      0,
+                      0,
+                      WORD(substitute.size() * 2),
+                      WORD((substitute.size() + 1) * 2),
+                      WORD(printable.size() * 2)};
+  QByteArray data(reinterpret_cast<const char*>(&header), sizeof(header));
+  data.append(reinterpret_cast<const char*>(substitute.utf16()),
+              substitute.size() * 2);
+  data.append(2, '\0');
+  data.append(reinterpret_cast<const char*>(printable.utf16()),
+              printable.size() * 2);
+  data.append(2, '\0');
+  const QString native = QDir::toNativeSeparators(path);
+  const HANDLE folder  = CreateFileW(
+      reinterpret_cast<const wchar_t*>(native.utf16()), GENERIC_WRITE,
+      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+      FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  require(folder != INVALID_HANDLE_VALUE, "Cannot open a junction fixture");
+  DWORD returned  = 0;
+  const bool made = DeviceIoControl(folder, FSCTL_SET_REPARSE_POINT,
+                                    data.data(), DWORD(data.size()), nullptr, 0,
+                                    &returned, nullptr) != FALSE;
+  CloseHandle(folder);
+  require(made, "Cannot make a junction fixture");
+}
+
+// Remove a junction itself, never what it points at.
+void removeJunction(const QString& path) {
+  const QString native = QDir::toNativeSeparators(path);
+  RemoveDirectoryW(reinterpret_cast<const wchar_t*>(native.utf16()));
+}
+
+// A symbolic link to a file, where this process may make one (developer mode
+// or the privilege); false where it may not.
+bool makeFileLink(const QString& path, const QString& target) {
+  const QString link = QDir::toNativeSeparators(path);
+  const QString to   = QDir::toNativeSeparators(target);
+  return CreateSymbolicLinkW(reinterpret_cast<const wchar_t*>(link.utf16()),
+                             reinterpret_cast<const wchar_t*>(to.utf16()),
+                             SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != 0;
+}
+
+// The handle primitives: a read-only name and a junction are removed without
+// being followed, a copy is exclusive, hashed and read-only, a kind is
+// checked, and no folder is made or read through a junction.
+void storeFilesOnWindows(Context& context) {
+  const QString root   = QDir(context.workspace()).filePath("store-files");
+  const QString locked = writeFile(root + "/locked.cube", "locked");
+  require(QFile::setPermissions(locked, QFile::ReadOwner),
+          "Cannot make a fixture read-only");
+  require(StoreFiles::removeName(locked) && !QFileInfo::exists(locked),
+          "A read-only store name was not removed");
+  const QString target   = writeFile(root + "/target/kept.cube", "kept");
+  const QString junction = root + "/junction";
+  makeJunction(junction, QFileInfo(target).path());
+  StoreFiles::Identity identity;
+  require(StoreFiles::isLinkName(junction) &&
+              !StoreFiles::regularIdentity(junction + "/kept.cube", &identity),
+          "A file was read through a junction");
+  require(StoreFiles::removeName(junction) &&
+              !StoreFiles::nameTaken(junction) && QFileInfo::exists(target),
+          "Removing a junction touched the folder it names");
+  StoreFiles::Found found = StoreFiles::Found::Failed;
+  {
+    // The source stays open, sharing no deletion, until the copies are made.
+    const StoreFiles::Handle source = StoreFiles::openEntry(
+        target, StoreFiles::Want::File, &found, &identity);
+    require(source.valid() && found == StoreFiles::Found::Opened &&
+                identity.regular && identity.size == 4,
+            "Cannot open a store fixture");
+    const QString copy     = root + "/copy.cube";
+    const QString sha      = StoreFiles::copyHashed(source.get(), copy, true);
+    const QString expected = QString::fromLatin1(
+        QCryptographicHash::hash(QByteArray("kept"), QCryptographicHash::Sha256)
+            .toHex());
+    require(sha == expected && readFile(copy) == "kept" &&
+                StoreFiles::sha256Of(copy) == expected,
+            "A store copy differs from its source");
+    const QFile::Permissions writable = QFile::WriteOwner | QFile::WriteUser |
+                                        QFile::WriteGroup | QFile::WriteOther;
+    require(!(QFile::permissions(copy) & writable), "A store copy is writable");
+    require(
+        refusedWith([&] { StoreFiles::copyHashed(source.get(), copy, true); },
+                    "io_error", QString()),
+        "A store copy replaced an existing name");
+  }
+  StoreFiles::openEntry(QFileInfo(target).path(), StoreFiles::Want::File,
+                        &found);
+  require(found == StoreFiles::Found::WrongKind, "A folder opened as a file");
+  StoreFiles::openEntry(target, StoreFiles::Want::Folder, &found);
+  require(found == StoreFiles::Found::WrongKind, "A file opened as a folder");
+  StoreFiles::openEntry(root + "/none.cube", StoreFiles::Want::File, &found);
+  require(found == StoreFiles::Found::Missing, "A missing name opened");
+  require(
+      StoreFiles::makeFolders(root, "made/./deeper") == root + "/made/deeper",
+      "Cannot make store folders");
+  makeJunction(root + "/redirect", QFileInfo(target).path());
+  require(StoreFiles::makeFolders(root, "redirect/inner").isEmpty() &&
+              !QFileInfo::exists(QFileInfo(target).path() + "/inner"),
+          "A store folder was made through a junction");
+  removeJunction(root + "/redirect");
+  // A folder goes with everything under it: a read-only store copy, and a
+  // junction, which is removed itself and never followed.
+  const QString tree = root + "/tree";
+  require(!StoreFiles::makeFolders(root, "tree/frames").isEmpty(),
+          "Cannot make a store tree fixture");
+  {
+    const StoreFiles::Handle source =
+        StoreFiles::openEntry(target, StoreFiles::Want::File, &found);
+    require(source.valid(), "Cannot open a store fixture");
+    StoreFiles::copyHashed(source.get(), tree + "/frames/000001.pda", true);
+  }
+  makeJunction(tree + "/frames/link", QFileInfo(target).path());
+  require(StoreFiles::removeName(tree) && !StoreFiles::nameTaken(tree) &&
+              QFileInfo::exists(target),
+          "A store folder was kept, or a junction in it was followed");
+  require(removeApprovedTree(root), "Cannot remove the store-files fixture");
+  std::cerr << "automation-resources-test: Windows store names are removed, "
+               "copied and walked without following a link\n";
+}
+
+// The sweep on Windows. An unheld folder entry with a file open beneath it
+// cannot be renamed: it keeps its name and is named in `kept`, every other
+// unheld entry is retired all the same, and the next sweep retires it. A
+// retired folder whose names pass MAX_PATH, holding read-only store copies,
+// is removed.
+void retirementOnWindows(Context& context) {
+  const SweepFixture fixture(context);
+  const QString busy  = entryNamed(21).left(64);
+  const QString frame = writeFile(
+      QDir(fixture.store).filePath(busy + "/frames/000001.pda"), "frame");
+  const QString free = fixture.entry(22);
+  {
+    QFile reader(frame);
+    require(reader.open(QIODevice::ReadOnly), "Cannot hold a store fixture");
+    const StoreSweepResult result = sweepResourceStore(fixture.sweep({}));
+    require(result.incomplete == "rename_failed" &&
+                result.retired == QStringList{free} &&
+                result.kept.size() == 1 &&
+                result.kept.front().startsWith(busy + " (error ") &&
+                fixture.has(busy) && !fixture.has(free) &&
+                fixture.retiredFolders().isEmpty(),
+            "An entry in use kept the other unheld entries from retirement");
+  }
+  const QString leftover =
+      QDir(fixture.store).filePath(".retired-" + entryNamed(23) + '-' + uuid());
+  const QString deep =
+      leftover + '/' + QString(64, 'd') + '/' + QString(64, 'e');
+  require(QDir().mkpath(deep), "Cannot make a deep retired folder");
+  {
+    StoreFiles::Found found = StoreFiles::Found::Failed;
+    const StoreFiles::Handle source =
+        StoreFiles::openEntry(frame, StoreFiles::Want::File, &found);
+    require(source.valid(), "Cannot open a store fixture");
+    const QString copy = deep + "/000001.pda";
+    StoreFiles::copyHashed(source.get(), copy, true);
+    require(copy.size() > 259 && StoreFiles::nameTaken(copy),
+            "Cannot make a store copy past MAX_PATH");
+  }
+  const StoreSweepResult later = sweepResourceStore(fixture.sweep({}));
+  require(later.incomplete.isEmpty() && later.kept.isEmpty() &&
+              later.retired == QStringList{busy} && !fixture.has(busy) &&
+              fixture.retiredFolders().isEmpty(),
+          "An entry no longer in use, or a retired folder past MAX_PATH, was "
+          "kept");
+  std::cerr << "automation-resources-test: a Windows sweep retires past an "
+               "entry in use and removes names past MAX_PATH\n";
+}
+
+// resource.import on Windows: a junction or a file link in the path, a
+// respelled path, the wrong kind and a missing name are refused as on the
+// other platforms, and Windows' own separator is no alias.
+void importRefusesRedirectsOnWindows(Context& context, Dispatcher& dispatcher) {
+  const QJsonObject created =
+      succeeded(call(dispatcher, nullptr, "scene.create",
+                     {{"name", "Redirects"},
+                      {"width_px", 32},
+                      {"height_px", 32},
+                      {"frame_rate", 24}}));
+  Document& document =
+      context.document(created.value("document_id").toString());
+  const QString base   = QDir(context.workspace()).filePath("redirects");
+  const QString folder = base + "/real";
+  const QString file   = writeFile(folder + "/grade.cube", cube(true));
+  writeFile(base + "/dir.cube/x", "x");
+  makeJunction(base + "/link", folder);
+  const auto refused = [&](const QString& kind, const QString& path,
+                           const QString& code, const QString& reason) {
+    const QJsonObject error =
+        call(dispatcher, &document, "resource.import",
+             {{"kind", kind}, {"path", path}, {"name", "Redirected"}})
+            .value("error")
+            .toObject();
+    return error.value("code").toString() == code &&
+           (reason.isEmpty() ||
+            error.value("details").toObject().value("reason").toString() ==
+                reason);
+  };
+  require(refused("lut", base + "/link/grade.cube", "path_denied", "link"),
+          "A junction in a resource path was walked");
+  require(refused("lut", folder + "//grade.cube", "path_denied", "alias"),
+          "A respelled resource path was accepted");
+  require(refused("lut", base + "/dir.cube", "invalid_asset", "not_regular"),
+          "A folder was imported as a LUT");
+  require(refused("particle_cache", file, "invalid_asset", "not_directory"),
+          "A file was imported as a particle cache");
+  require(refused("lut", folder + "/none.cube", "not_found", QString()),
+          "A missing resource was not reported");
+  if (makeFileLink(folder + "/alias.cube", file))
+    require(refused("lut", folder + "/alias.cube", "path_denied", "link"),
+            "A file link was imported");
+  else
+    std::cerr << "automation-resources-test: this process may not make a "
+                 "symbolic link; the file link refusal is not checked\n";
+  const QJsonObject row = importResource(
+      dispatcher, document, "lut", QDir::toNativeSeparators(file), "Native");
+  require(row.value("frames").toInt() == 1,
+          "A path in Windows' own spelling did not import");
+  context.removeDocument(document.id);
+  retireUnheldResources(context);
+  removeJunction(base + "/link");
+  std::cerr << "automation-resources-test: Windows refuses junctions, links "
+               "and respelled resource paths\n";
+}
 #endif
 
 }  // namespace
@@ -677,8 +930,13 @@ void runAutomationResourceTests(Context& context) {
   storeCopiesRenderAsOriginals(context, dispatcher, document);
   usersPathsAndVerification(context, dispatcher, document);
   context.removeDocument(document.id);
-#ifndef _WIN32
+#ifdef _WIN32
+  storeFilesOnWindows(context);
+  importRefusesRedirectsOnWindows(context, dispatcher);
+#endif
   retirementPlan(context);
+#ifdef _WIN32
+  retirementOnWindows(context);
 #endif
   std::cerr << "automation-resources-test: PASS\n";
 }

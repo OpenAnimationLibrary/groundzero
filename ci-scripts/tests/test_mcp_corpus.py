@@ -568,12 +568,23 @@ class RenderTest(unittest.TestCase):
                     )
 
     def test_find_tcomposer_needs_an_executable_file(self) -> None:
+        name = "tcomposer.exe" if os.name == "nt" else "tcomposer"
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             self.assertIsNone(oracle.find_tcomposer(folder))
-            (folder / "tcomposer").write_bytes(b"x")
-            (folder / "tcomposer").chmod(0o755)
-            self.assertEqual(oracle.find_tcomposer(folder), folder / "tcomposer")
+            (folder / name).write_bytes(b"x")
+            (folder / name).chmod(0o755)
+            self.assertEqual(oracle.find_tcomposer(folder), folder / name)
+
+    def test_find_tcomposer_takes_the_windows_program_name(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for name in ("tcomposer", "tcomposer.exe"):
+                (folder / name).write_bytes(b"x")
+                (folder / name).chmod(0o755)
+            for system, name in (("nt", "tcomposer.exe"), ("posix", "tcomposer")):
+                with self.subTest(system=system), mock.patch.object(oracle.os, "name", system):
+                    self.assertEqual(oracle.find_tcomposer(folder), folder / name)
 
 
 if __name__ == "__main__":

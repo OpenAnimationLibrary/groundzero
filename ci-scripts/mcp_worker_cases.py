@@ -182,8 +182,13 @@ def private_bootstrap_ignores_launch_configuration(test: NativeAcceptance) -> No
                     f"TOONZROOT={synthetic_root}\nTOONZPROFILES={synthetic_root}/profiles\n"
                 )
         executable = str(test.executable)
+        program = None
         if mode == "relative-executable":
             executable = os.path.relpath(test.executable, launch)
+            # Windows resolves a relative program name against this process's folder, not
+            # cwd: start the file by its full path, with the relative name as its argv[0].
+            if os.name == "nt":
+                program = str(test.executable)
         requests = [
             {"id": "capabilities", "method": "automation.capabilities", "params": {}},
             {
@@ -202,18 +207,22 @@ def private_bootstrap_ignores_launch_configuration(test: NativeAcceptance) -> No
                 str(test.inputs),
                 *FULL_AUTHORITY,
             ],
-            input="".join(json.dumps(request) + "\n" for request in requests),
+            executable=program,
+            # Bytes, as the worker client sends them: a text pipe on Windows would end each
+            # request with CRLF.
+            input="".join(json.dumps(request) + "\n" for request in requests).encode(),
             cwd=launch,
             capture_output=True,
-            text=True,
             timeout=30,
             check=False,
         )
-        (launch / "stdout.ndjson").write_text(result.stdout)
-        (launch / "stderr.log").write_text(result.stderr)
-        test.assertEqual(result.returncode, 0, result.stderr)
-        test.assertEqual(result.stderr, "", mode)
-        responses = [json.loads(line) for line in result.stdout.splitlines()]
+        stdout = result.stdout.decode("utf-8", errors="replace")
+        stderr = result.stderr.decode("utf-8", errors="replace")
+        (launch / "stdout.ndjson").write_text(stdout, encoding="utf-8")
+        (launch / "stderr.log").write_text(stderr, encoding="utf-8")
+        test.assertEqual(result.returncode, 0, stderr)
+        test.assertEqual(stderr, "", mode)
+        responses = [json.loads(line) for line in stdout.splitlines()]
         test.assertEqual(len(responses), 2)
         test.assertEqual(responses[0]["result"]["workspace"], test.workspace.as_posix())
         test.assertEqual(responses[0]["result"]["tools"], expected["tools"])

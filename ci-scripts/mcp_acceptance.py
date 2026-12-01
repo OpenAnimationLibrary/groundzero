@@ -501,7 +501,10 @@ class NativeAcceptance(unittest.TestCase):
                 check=False,
                 env=environment,
             )
-        return result.returncode, log_path.read_bytes().decode("utf-8", errors="replace")
+        # The worker writes its error output in text mode, which on Windows ends each line
+        # with CRLF; the checks read lines.
+        text = log_path.read_bytes().decode("utf-8", errors="replace")
+        return result.returncode, text.replace("\r\n", "\n")
 
     @worker_only("runs the native domain tests, which only the worker's --test-domains flag starts")
     def test_native_domain_run_reports_each_test(self) -> None:

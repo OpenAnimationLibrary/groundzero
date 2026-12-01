@@ -27,6 +27,9 @@ EXISTS = frozenset({"already_exists", "ALREADY_EXISTS"})
 NO_PARENT = frozenset({"missing_parent", "MISSING_PARENT"})
 ADMIT, DENY, ALIAS = "admit", "deny", "alias"
 NAME_BYTES = 255
+# The longest absolute path, in UTF-16 units, the worker opens on Windows: it does not opt in
+# to long paths, so MAX_PATH less its NUL holds (MaxWindowsPathUnits in automation_context.cpp).
+WINDOWS_PATH_UNITS = 259
 PIPE_RELEASE_SECONDS = 20
 PIPE_BLOCK_LIMIT = 12
 
@@ -55,13 +58,29 @@ class Layout:
         return f"{self.marker}-{self.tag}-{stem}-{self.count}{self.tool.suffix}"
 
     def existing(self, path: Path) -> Path:
-        """Create a valid object of the tool at the path."""
+        """Create a valid object of the tool at the path.
+
+        A publication is made by the worker itself, which publishes only beneath its
+        workspace and, on Windows, only where Windows opens the publication and every file in
+        it: one elsewhere, or one whose folder or a file in it is longer, is made at a short
+        workspace path and moved into place, so the tool still faces a real publication there.
+        Which files a publication holds is known once it is made, so on Windows it is made at
+        the short path first and, when every file fits at the path, made again there.
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
-        if self.tool.mode == "published" and not path.is_relative_to(self.case.workspace):
-            made = self.case.workspace / f"{self.marker}-{self.tag}-made-{self.count}"
-            self.tool.place(self.case, self.state, made)
+        if self.tool.mode != "published":
+            self.tool.place(self.case, self.state, path)
+            return path
+        outside = not path.is_relative_to(self.case.workspace)
+        if not outside and os.name != "nt":
+            self.tool.place(self.case, self.state, path)
+            return path
+        made = self.case.workspace / f"{self.marker}-{self.tag}-made-{self.count}"
+        self.tool.place(self.case, self.state, made)
+        if outside or windows_overlong(path) or _holds_overlong(made, path):
             shutil.move(made, path)
         else:
+            shutil.rmtree(made)
             self.tool.place(self.case, self.state, path)
         return path
 
@@ -334,6 +353,29 @@ def windows_skip(label: str, creates: bool = False) -> str:
     if label in FIFOS:
         return "Windows has no FIFO a folder can hold; os.mkfifo does not exist there"
     return ""
+
+
+def windows_overlong(path: str | os.PathLike[str]) -> bool:
+    """Whether the worker refuses this path on Windows for its length alone.
+
+    The worker measures the cleaned absolute spelling of the path in UTF-16 units before it
+    looks at the file system, and refuses one over 259 with path_denied, reason length. How
+    long a path is depends on where the run keeps its cases, so an admissible scenario (a
+    name at the 255-byte limit, sixty folders deep) is long enough on one runner and not on
+    another: the expectation is taken from the real path, not from the scenario.
+
+    Args:
+        path: The path text handed to the tool, or the path an object is made at.
+    """
+    if os.name != "nt":
+        return False
+    absolute = os.path.normpath(os.path.abspath(path))
+    return len(absolute.encode("utf-16-le")) // 2 > WINDOWS_PATH_UNITS
+
+
+def _holds_overlong(made: Path, path: Path) -> bool:
+    """Whether a file of the publication made at `made` is too long for Windows at `path`."""
+    return any(windows_overlong(path / entry.relative_to(made)) for entry in made.rglob("*"))
 
 
 def locked_directory(layout: Layout) -> str:

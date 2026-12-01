@@ -543,7 +543,9 @@ Error stepError(const QString& code, const QString& message,
                 QJsonObject details, const SaveStep& step) {
   if (details.contains("stage")) return Error(code, message, details);
   details.insert("stage", step.stage);
-  details.insert("file", step.file.isEmpty() ? QJsonValue() : step.file);
+  // The error's own file (the one that could not be read) outranks the step's.
+  if (!details.contains("file"))
+    details.insert("file", step.file.isEmpty() ? QJsonValue() : step.file);
   details.insert("published", false);
   return Error(code, message, details);
 }
@@ -949,6 +951,18 @@ Package publishScene(Context& context, ToonzScene& scene,
                       "package_write_failed");
     return package;
   }
+#ifdef _WIN32
+  // resolvePath admitted the package folder; each file in it must open there
+  // too, or the package is published but cannot be read back. Refused before
+  // the publication starts, so nothing changes.
+  constexpr int MaxWindowsPathUnits = 259;  // MAX_PATH less its terminator
+  for (const StagedEntry& entry : stagedEntries(package))
+    if (QDir::cleanPath(target.absolute + '/' + entry.path).size() >
+        MaxWindowsPathUnits)
+      throw Error("path_denied",
+                  "The path is longer than Windows opens (259 characters).",
+                  {{"reason", "length"}, {"file", entry.path}});
+#endif
   publishStaged(context, staged.staging->path(), target.absolute,
                 "package_write_failed",
                 "Cannot publish the verified package directory.",

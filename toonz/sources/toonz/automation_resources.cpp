@@ -175,10 +175,16 @@ QString filePathOf(const QString& entry, const ResourceFile& file) {
   return file.path.isEmpty() ? entry : QDir(entry).filePath(file.path);
 }
 
-#ifndef _WIN32
+// What a store file is (device, inode, size, modification time, kind).
+#ifdef _WIN32
+using StoreIdentity = StoreFiles::Identity;
+#else
+using StoreIdentity = FileIdentity;
+#endif
+
 struct VerifiedEntry final {
   std::vector<ResourceFile> files;
-  std::vector<FileIdentity> identities;
+  std::vector<StoreIdentity> identities;
   QString kind;
   QJsonObject summary;
 };
@@ -190,7 +196,18 @@ QHash<QString, VerifiedEntry>& verifiedEntries() {
   return entries;
 }
 
-bool fileIdentity(const QString& path, FileIdentity* identity) {
+#ifdef _WIN32
+// The identity of the regular file at `path`, read without following a link
+// at its name and only where the path leads (no folder of it redirected).
+bool fileIdentity(const QString& path, StoreIdentity* identity) {
+  return StoreFiles::regularIdentity(path, identity);
+}
+
+// SHA-256 of the regular file at `path`, read without following a link;
+// empty when it cannot be read.
+QString fileSha(const QString& path) { return StoreFiles::sha256Of(path); }
+#else
+bool fileIdentity(const QString& path, StoreIdentity* identity) {
   const QFileInfo info(path);
   const int directory =
       ::open(QFile::encodeName(info.absolutePath()).constData(),
@@ -199,11 +216,6 @@ bool fileIdentity(const QString& path, FileIdentity* identity) {
   const bool found = identityAt(directory, info.fileName(), identity);
   ::close(directory);
   return found && identity->regular;
-}
-
-bool sameIdentity(const FileIdentity& a, const FileIdentity& b) {
-  return a.device == b.device && a.inode == b.inode && a.size == b.size &&
-         a.modified == b.modified;
 }
 
 // SHA-256 of the regular file at `path`, read without following a link;
@@ -226,6 +238,12 @@ QString fileSha(const QString& path) {
   ::close(descriptor);
   return QString::fromLatin1(hash.result().toHex());
 }
+#endif
+
+bool sameIdentity(const StoreIdentity& a, const StoreIdentity& b) {
+  return a.device == b.device && a.inode == b.inode && a.size == b.size &&
+         a.modified == b.modified;
+}
 
 // ok, changed or missing: the entry against the files it was admitted with.
 // `hash` re-reads every file; otherwise a file whose identity is the one this
@@ -238,7 +256,7 @@ QString entryState(const QString& entry, const std::vector<ResourceFile>& files,
   for (size_t index = 0; index < files.size(); ++index) {
     const ResourceFile& file = files[index];
     const QString path       = filePathOf(entry, file);
-    FileIdentity identity;
+    StoreIdentity identity;
     if (failedFile) *failedFile = file.path;
     if (!fileIdentity(path, &identity)) return "missing";
     if (identity.size != file.bytes) return "changed";
@@ -258,13 +276,12 @@ void recordVerified(const QString& entry,
   verified.kind    = kind;
   verified.summary = summary;
   for (const ResourceFile& file : files) {
-    FileIdentity identity;
+    StoreIdentity identity;
     fileIdentity(filePathOf(entry, file), &identity);
     verified.identities.push_back(identity);
   }
   verifiedEntries().insert(entry, verified);
 }
-#endif
 
 // The SHA-256 of a folder entry: of its sorted listing, one line per file
 // with its path, size and SHA-256.
@@ -324,7 +341,6 @@ WorkerHolds ownHolds(Context& context, const QSet<QString>& entries) {
   return holds;
 }
 
-#ifndef _WIN32
 // Holds `entry` for the running admission before it is published or read, so
 // that no sweep, of this worker or another, retires it before a document
 // lists it. The holds file is rewritten under the store lock.
@@ -351,7 +367,6 @@ void pinStoreEntry(Context& context, const QString& entry) {
               "try again.",
               {{"reason", "store_busy"}});
 }
-#endif
 
 // ---------------------------------------------------------------------------
 // Rows.
@@ -392,13 +407,8 @@ QJsonObject resourceRow(Document& document, const Resource& resource,
 QString resourceStatus(const ResourceRegistry& registry,
                        const Resource& resource, bool verify) {
   if (!verify) return "not_verified";
-#ifdef _WIN32
-  Q_UNUSED(registry);
-  return "not_verified";
-#else
   return entryState(QDir(registry.store).filePath(resource.entry),
                     resource.files, true, nullptr);
-#endif
 }
 
 }  // namespace
@@ -424,13 +434,16 @@ void retireUnheldResources(Context& context) {
     HoldState& state              = holdState();
     state.fresh                   = false;
     if (result.wroteHolds) state.written = held;
-#ifndef _WIN32
     for (const QString& entry : result.retired)
       verifiedEntries().remove(QDir(store).filePath(entry));
-#endif
     if (!result.incomplete.isEmpty())
-      std::cerr << "automation-worker: resource store sweep stopped: "
+      std::cerr << "automation-worker: resource store sweep incomplete: "
                 << result.incomplete.toStdString() << '\n';
+    // An entry kept by a failed rename is named, so that what holds it open
+    // can be found.
+    for (const QString& entry : result.kept)
+      std::cerr << "automation-worker: resource store entry kept: "
+                << entry.toStdString() << '\n';
   } catch (const std::exception& error) {
     std::cerr << "automation-worker: resource store sweep failed: "
               << error.what() << '\n';
@@ -733,7 +746,316 @@ namespace {
   throw Error("resource_limit", message, details);
 }
 
-#ifndef _WIN32
+const QHash<QString, QStringList>& kindSuffixes() {
+  static const QHash<QString, QStringList> suffixes{
+      {"lut", {"cube", "3dl"}},
+      {"exr_sequence", {"exr"}},
+      {"reference_image", {"png", "jpg", "jpeg", "tif", "tiff", "exr"}}};
+  return suffixes;
+}
+
+void requireSuffix(const QString& kind, const QString& suffix) {
+  if (!kindSuffixes().value(kind).contains(suffix))
+    throw Error(
+        "unsupported_format", "The file's suffix is not one the kind admits.",
+        {{"kind", kind},
+         {"suffixes", QJsonArray::fromStringList(kindSuffixes().value(kind))}});
+}
+
+qint64 singleFileBound(const QString& kind) {
+  if (kind == "lut") return MaxLutBytes;
+  if (kind == "reference_image") return MaxImageBytes;
+  return MaxExrFrameBytes;
+}
+
+// The `#` run of an EXR sequence pattern: its start and width, or -1.
+int patternRun(const QString& name, int* width) {
+  const int first = name.indexOf('#');
+  if (first < 0) return -1;
+  int last = first;
+  while (last < name.size() && name[last] == '#') ++last;
+  if (name.indexOf('#', last) >= 0)
+    throw Error("invalid_params", "An EXR pattern holds one run of '#'.",
+                {{"field", "path"}});
+  *width = last - first;
+  return first;
+}
+
+QString frameName(const QString& name, int first, int width, int frame) {
+  QString result = name;
+  return result.replace(first, width,
+                        QString::number(frame).rightJustified(width, '0'));
+}
+
+#ifdef _WIN32
+
+// One source file of an import, opened, with where its copy goes.
+struct SourceFile final {
+  StoreFiles::Handle handle;
+  QString path;  // inside the entry; empty for a single-file entry
+  qint64 bytes = 0;
+};
+
+struct ImportSource final {
+  std::vector<SourceFile> files;
+  QString suffix;   // of a single-file entry, lower case
+  QString pattern;  // of an EXR sequence entry
+  int firstFrame = 0;
+  int lastFrame  = 0;
+  bool folder    = false;
+};
+
+[[noreturn]] void deniedName(const QString& reason, const QString& message) {
+  throw Error("path_denied", message, {{"reason", reason}});
+}
+
+// The root of `roots` that holds `path`, or empty.
+QString rootHolding(const QString& path, const QStringList& roots) {
+  for (const QString& root : roots) {
+    const QString clean = QDir::cleanPath(root);
+    if (path == clean || path.startsWith(clean + '/')) return clean;
+  }
+  return {};
+}
+
+// A folder on the way to a named entry, opened without following a reparse
+// point and proven to lie at `path`.
+StoreFiles::Handle walkFolder(const QString& path) {
+  StoreFiles::Found found = StoreFiles::Found::Failed;
+  StoreFiles::Handle folder =
+      StoreFiles::openEntry(path, StoreFiles::Want::Folder, &found);
+  if (found == StoreFiles::Found::Missing)
+    throw Error("not_found", "The named path does not exist.");
+  if (found == StoreFiles::Found::Link)
+    deniedName("link", "A component of the path is a symbolic link.");
+  if (found == StoreFiles::Found::WrongKind)
+    throw Error("not_found", "A component of the path is not a directory.");
+  if (found == StoreFiles::Found::Denied)
+    throw Error("io_error", "A folder of the path cannot be read.");
+  if (!folder.valid() ||
+      !StoreFiles::sameLocation(StoreFiles::locationOf(folder.get()), path))
+    deniedName("changed",
+               "A component of the path changed while it was opened.");
+  return folder;
+}
+
+// The named entry at the end of the walk, of the kind asked for, checked as
+// walkFolder checks a folder.
+StoreFiles::Handle openWalkedName(const QString& path, bool directory,
+                                  StoreIdentity* identity) {
+  StoreFiles::Found found = StoreFiles::Found::Failed;
+  StoreIdentity opened;
+  StoreFiles::Handle entry = StoreFiles::openEntry(
+      path, directory ? StoreFiles::Want::Folder : StoreFiles::Want::File,
+      &found, &opened);
+  if (found == StoreFiles::Found::Missing)
+    throw Error("not_found", "The named path does not exist.");
+  if (found == StoreFiles::Found::Link)
+    deniedName("link", "The named path is a symbolic link.");
+  if (found == StoreFiles::Found::WrongKind)
+    throw Error("invalid_asset",
+                directory ? "The named path is not a directory."
+                          : "The named path is not a regular file.",
+                {{"reason", directory ? "not_directory" : "not_regular"}});
+  if (found == StoreFiles::Found::Denied)
+    throw Error("io_error", "The named path cannot be read.");
+  if (!entry.valid() ||
+      !StoreFiles::sameLocation(StoreFiles::locationOf(entry.get()), path))
+    deniedName("changed", "The named path changed while it was opened.");
+  if (identity) *identity = opened;
+  return entry;
+}
+
+// An entry a caller named for a content-addressed import (contract
+// w8-resources, section 2), opened so that no alias, ".." or link can redirect it, as
+// openUnaliasedEntry opens it on the other platforms. `given` must be
+// absolute and spelled as `approved` (Context::resolvePath's answer), with
+// either separator; below the root of `roots` that holds it every folder is
+// opened and held in turn (a held folder pins every folder above it), none
+// may be a reparse point, and each, the entry too, must lie where its path
+// says. Throws as openUnaliasedEntry.
+StoreFiles::Handle openUnaliasedHandle(const QString& given,
+                                       const QString& approved,
+                                       const QStringList& roots, bool directory,
+                                       StoreIdentity* identity) {
+  // A backslash is Windows' own separator, not an alias.
+  const QString spelled = QDir::fromNativeSeparators(given);
+  for (const QString& part : spelled.split('/'))
+    if (part == "..")
+      deniedName("parent_reference",
+                 "Name the file without a parent (..) component.");
+  const QString root = rootHolding(approved, roots);
+  if (root.isEmpty() || root == approved)
+    throw Error("path_denied", "The path is outside the allowed roots.");
+  const QStringList parts =
+      approved.mid(root.size() + 1).split('/', Qt::SkipEmptyParts);
+  if (parts.isEmpty())
+    throw Error("path_denied", "The path is outside the allowed roots.");
+  std::vector<StoreFiles::Handle> held;
+  held.push_back(StoreFiles::pinFolder(root));
+  if (!held.back().valid())
+    throw Error("path_denied",
+                "A component of the path changed after it was approved.",
+                {{"step", "open_root"},
+                 {"check", "location"},
+                 {"path", root.left(1024)}});
+  QString current = root;
+  for (int index = 0; index + 1 < parts.size(); ++index) {
+    current += '/' + parts.at(index);
+    held.push_back(walkFolder(current));
+  }
+#ifdef BUILD_UI_PORT_TESTS
+  firePathSwap("pinned", approved);
+#endif
+  StoreFiles::Handle entry =
+      openWalkedName(current + '/' + parts.last(), directory, identity);
+  if (!QDir::isAbsolutePath(spelled) || spelled.contains('$') ||
+      spelled != approved)
+    deniedName("alias",
+               "Name the file by its absolute path as it is stored, with no "
+               "alias, '.', repeated separator, link or case variant.");
+  return entry;
+}
+
+void openSingleFile(const QString& given, const QString& approved,
+                    const QStringList& roots, const QString& kind,
+                    ImportSource& source) {
+  source.suffix = QFileInfo(approved).suffix().toLower();
+  requireSuffix(kind, source.suffix);
+  StoreIdentity identity;
+  StoreFiles::Handle file =
+      openUnaliasedHandle(given, approved, roots, false, &identity);
+  const qint64 bytes = identity.size;
+  if (bytes < 0 || bytes > singleFileBound(kind))
+    limit("The file exceeds its kind's size bound.",
+          {{"limit", double(singleFileBound(kind))}, {"value", double(bytes)}});
+  source.files.push_back({std::move(file), QString(), bytes});
+}
+
+// A file of a held folder (an EXR frame, a particle cache file), opened
+// without following a link at its name; the held folder pins the path to it.
+StoreFiles::Handle openFrame(const QString& folder, const QString& name,
+                             qint64* bytes) {
+  StoreFiles::Found found = StoreFiles::Found::Failed;
+  StoreIdentity identity;
+  StoreFiles::Handle file = StoreFiles::openEntry(
+      folder + '/' + name, StoreFiles::Want::File, &found, &identity);
+  if (found == StoreFiles::Found::Missing)
+    throw Error("not_found", "A frame of the EXR sequence is missing.",
+                {{"file", name}});
+  if (found == StoreFiles::Found::Link)
+    throw Error("path_denied", "A frame of the sequence is a symbolic link.",
+                {{"reason", "link"}, {"file", name}});
+  if (!file.valid())
+    throw Error("invalid_asset",
+                "A frame of the sequence is not a regular "
+                "file.",
+                {{"reason", "not_regular"}, {"file", name}});
+  *bytes = identity.size;
+  return file;
+}
+
+void openExrSequence(const QString& given, const QString& approved,
+                     const QStringList& roots, const QJsonObject& params,
+                     ImportSource& source) {
+  const QString name = QFileInfo(approved).fileName();
+  int width          = 0;
+  const int first    = patternRun(name, &width);
+  source.suffix      = QFileInfo(approved).suffix().toLower();
+  requireSuffix("exr_sequence", source.suffix);
+  if (!params.contains("first_frame") || !params.contains("last_frame"))
+    throw Error("invalid_params",
+                "An EXR pattern needs first_frame and last_frame.",
+                {{"field", "first_frame"}});
+  source.firstFrame  = params.value("first_frame").toInt();
+  source.lastFrame   = params.value("last_frame").toInt();
+  const qint64 count = qint64(source.lastFrame) - source.firstFrame + 1;
+  if (count < 1)
+    throw Error("invalid_params", "last_frame must not precede first_frame.",
+                {{"field", "last_frame"}});
+  if (count > MaxExrFrames)
+    limit("An EXR sequence holds at most 240 frames.",
+          {{"limit", MaxExrFrames}, {"value", double(count)}});
+  const QString folder               = QFileInfo(approved).path();
+  const StoreFiles::Handle directory = openUnaliasedHandle(
+      QFileInfo(given).path(), folder, roots, true, nullptr);
+  source.folder  = true;
+  source.pattern = "frame." + QString(width, '#') + ".exr";
+  const int at   = QString("frame.").size();
+  qint64 total   = 0;
+  for (int frame = source.firstFrame; frame <= source.lastFrame; ++frame) {
+    qint64 bytes = 0;
+    StoreFiles::Handle file =
+        openFrame(folder, frameName(name, first, width, frame), &bytes);
+    source.files.push_back(
+        {std::move(file), frameName(source.pattern, at, width, frame), bytes});
+    total += bytes;
+    if (bytes > MaxExrFrameBytes || total > MaxSequenceBytes)
+      limit("The EXR sequence exceeds 256 MiB a frame or 2 GiB in all.",
+            {{"limit", double(MaxSequenceBytes)}, {"value", double(total)}});
+  }
+}
+
+// The regular files of a particle cache package: cache.otpc at the top, and
+// the files of its frames and artwork folders (the native bake writes both,
+// stdfx/particlebakeio.cpp). Anything else is refused. `folder` is held by the
+// caller.
+void collectCacheFolder(const QString& folder, const QString& prefix, int depth,
+                        ImportSource& source, qint64* total) {
+  QVector<EntryInfo> entries;
+  if (listApprovedDirectory(folder, entries) != ListResult::Listed)
+    throw Error("io_error", "Cannot list the particle cache.");
+  std::sort(entries.begin(), entries.end(),
+            [](const EntryInfo& a, const EntryInfo& b) {
+              return a.fileName() < b.fileName();
+            });
+  for (const EntryInfo& item : entries) {
+    const QString name = item.fileName();
+    const QString path = prefix.isEmpty() ? name : prefix + '/' + name;
+    if (item.isSymLink())
+      throw Error("path_denied", "The particle cache holds a symbolic link.",
+                  {{"reason", "link"}, {"file", path}});
+    const bool inner = depth == 0 && (name == "frames" || name == "artwork");
+    if (item.isDir() && inner) {
+      const QString child           = folder + '/' + name;
+      const StoreFiles::Handle held = StoreFiles::pinFolder(child);
+      if (!held.valid())
+        throw Error("io_error", "Cannot open the particle cache folder.");
+      collectCacheFolder(child, path, 1, source, total);
+      continue;
+    }
+    if (!item.isFile() || (depth == 0 && name != "cache.otpc"))
+      throw Error("invalid_asset",
+                  "A particle cache package holds cache.otpc and its frames "
+                  "and artwork folders only.",
+                  {{"reason", "unexpected_entry"}, {"file", path}});
+    qint64 bytes            = 0;
+    StoreFiles::Handle file = openFrame(folder, name, &bytes);
+    source.files.push_back({std::move(file), path, bytes});
+    *total += bytes;
+    if (int(source.files.size()) > MaxParticleCacheFiles ||
+        *total > MaxSequenceBytes)
+      limit("The particle cache exceeds 2048 files or 2 GiB.",
+            {{"limit", double(MaxSequenceBytes)}, {"value", double(*total)}});
+  }
+}
+
+void openCacheFolder(const QString& given, const QString& approved,
+                     const QStringList& roots, ImportSource& source) {
+  const StoreFiles::Handle directory =
+      openUnaliasedHandle(given, approved, roots, true, nullptr);
+  source.folder = true;
+  qint64 total  = 0;
+  collectCacheFolder(approved, QString(), 0, source, &total);
+  const bool manifest = std::any_of(
+      source.files.begin(), source.files.end(),
+      [](const SourceFile& file) { return file.path == "cache.otpc"; });
+  if (!manifest)
+    throw Error("invalid_asset", "The particle cache has no cache.otpc.",
+                {{"reason", "no_manifest"}});
+}
+
+#else
 
 class Descriptor final {
 public:
@@ -779,28 +1101,6 @@ qint64 descriptorSize(int descriptor) {
   return identityOf(descriptor, &identity) ? identity.size : -1;
 }
 
-const QHash<QString, QStringList>& kindSuffixes() {
-  static const QHash<QString, QStringList> suffixes{
-      {"lut", {"cube", "3dl"}},
-      {"exr_sequence", {"exr"}},
-      {"reference_image", {"png", "jpg", "jpeg", "tif", "tiff", "exr"}}};
-  return suffixes;
-}
-
-void requireSuffix(const QString& kind, const QString& suffix) {
-  if (!kindSuffixes().value(kind).contains(suffix))
-    throw Error(
-        "unsupported_format", "The file's suffix is not one the kind admits.",
-        {{"kind", kind},
-         {"suffixes", QJsonArray::fromStringList(kindSuffixes().value(kind))}});
-}
-
-qint64 singleFileBound(const QString& kind) {
-  if (kind == "lut") return MaxLutBytes;
-  if (kind == "reference_image") return MaxImageBytes;
-  return MaxExrFrameBytes;
-}
-
 void openSingleFile(const QString& given, const QString& approved,
                     const QStringList& roots, const QString& kind,
                     ImportSource& source) {
@@ -812,25 +1112,6 @@ void openSingleFile(const QString& given, const QString& approved,
     limit("The file exceeds its kind's size bound.",
           {{"limit", double(singleFileBound(kind))}, {"value", double(bytes)}});
   source.files.push_back({file.release(), QString(), bytes});
-}
-
-// The `#` run of an EXR sequence pattern: its start and width, or -1.
-int patternRun(const QString& name, int* width) {
-  const int first = name.indexOf('#');
-  if (first < 0) return -1;
-  int last = first;
-  while (last < name.size() && name[last] == '#') ++last;
-  if (name.indexOf('#', last) >= 0)
-    throw Error("invalid_params", "An EXR pattern holds one run of '#'.",
-                {{"field", "path"}});
-  *width = last - first;
-  return first;
-}
-
-QString frameName(const QString& name, int first, int width, int frame) {
-  QString result = name;
-  return result.replace(first, width,
-                        QString::number(frame).rightJustified(width, '0'));
 }
 
 int openFrame(int directory, const QString& name) {
@@ -1002,6 +1283,8 @@ int makeFolders(int root, const QString& path) {
   return current;
 }
 
+#endif
+
 // The staged copy of an import: a folder in the store holding `data` (a
 // file, or a folder of files) and the files it holds with their hashes.
 struct Staged final {
@@ -1010,6 +1293,52 @@ struct Staged final {
   QString sha256;
   qint64 bytes = 0;
 };
+
+#ifdef _WIN32
+
+Staged stageSource(const Context& context, const QString& store,
+                   const ImportSource& source) {
+  if (!QDir().mkpath(store))
+    throw Error("io_error", "Cannot create the resource store.");
+  Staged staged;
+  staged.folder = QDir(store).filePath(
+      storeStagingName(QFileInfo(context.runtimeDirectory).fileName()));
+  if (!QDir().mkdir(staged.folder) ||
+      !StoreFiles::pinFolder(staged.folder).valid())
+    throw Error("io_error", "Cannot create the resource staging folder.");
+  for (const SourceFile& file : source.files) {
+    const QString target =
+        source.folder ? "data/" + file.path : QString("data");
+    const QFileInfo place(target);
+    const QString parent = StoreFiles::makeFolders(staged.folder, place.path());
+    if (parent.isEmpty())
+      throw Error("io_error", "Cannot create the resource staging folder.");
+    // A store copy is read-only, as on the other platforms.
+    const QString sha = StoreFiles::copyHashed(
+        file.handle.get(), QDir(parent).filePath(place.fileName()), true);
+    staged.files.push_back({file.path, file.bytes, sha});
+    staged.bytes += file.bytes;
+  }
+  staged.sha256 =
+      source.folder ? listingSha(staged.files) : staged.files.front().sha256;
+  return staged;
+}
+
+// Moves the staged copy to its content address; an entry already there
+// that is intact is kept and the staged copy dropped. The caller pinned the
+// entry first, so no sweep retires it meanwhile. Whatever else has the name,
+// a damaged copy or a link, is removed without being followed.
+void publishEntry(const Staged& staged, const QString& entry) {
+  const QString data = QDir(staged.folder).filePath("data");
+  if (StoreFiles::nameTaken(entry)) {
+    if (entryState(entry, staged.files, true, nullptr) == "ok") return;
+    StoreFiles::removeName(entry);
+  }
+  if (publishApproved(data, entry) != PublishResult::Published)
+    throw Error("io_error", "Cannot publish the resource store entry.");
+}
+
+#else
 
 Staged stageSource(const Context& context, const QString& store,
                    const ImportSource& source) {
@@ -1053,11 +1382,11 @@ void publishEntry(const Staged& staged, const QString& entry) {
     throw Error("io_error", "Cannot publish the resource store entry.");
 }
 
+#endif
+
 QString entryName(const QString& sha, const ImportSource& source) {
   return source.folder ? sha : sha + '.' + source.suffix;
 }
-
-#endif
 
 QJsonObject sourceLocation(Context& context, const QString& resolved) {
   const auto inside = [&resolved](const QString& root) {
@@ -1098,6 +1427,22 @@ void requireNamedPath(const QString& given) {
     if (part == "..")
       throw Error("invalid_path", "Parent traversal is not allowed.");
   if (!QDir::isAbsolutePath(given)) return;
+#ifdef _WIN32
+  // The drive (C:) or share (//server/share) the path starts with is no name
+  // of it; below that no name may be a reparse point (a symbolic link, a
+  // junction), which Windows' canonical path would otherwise resolve.
+  const QString path      = QDir::fromNativeSeparators(given);
+  const QStringList parts = path.split('/', Qt::SkipEmptyParts);
+  const bool share        = path.startsWith("//");
+  QString prefix =
+      share ? "//" + parts.value(0) + '/' + parts.value(1) : parts.value(0);
+  for (int index = share ? 2 : 1; index < parts.size(); ++index) {
+    prefix += '/' + parts.at(index);
+    if (StoreFiles::isLinkName(prefix))
+      throw Error("path_denied", "A component of the path is a symbolic link.",
+                  {{"reason", "link"}});
+  }
+#else
   QString prefix;
   for (const QString& part : given.split('/', Qt::SkipEmptyParts)) {
     prefix += '/' + part;
@@ -1105,6 +1450,7 @@ void requireNamedPath(const QString& given) {
       throw Error("path_denied", "A component of the path is a symbolic link.",
                   {{"reason", "link"}});
   }
+#endif
 }
 
 void requireCapacity(const ResourceRegistry& registry, qint64 bytes) {
@@ -1144,7 +1490,6 @@ struct ImportRequest final {
   QString resolved;
 };
 
-#ifndef _WIN32
 void openSource(Context& context, const ImportRequest& request,
                 const QJsonObject& params, ImportSource& source) {
   QStringList roots{context.workspace()};
@@ -1210,7 +1555,6 @@ Resource admit(Context& context, ResourceRegistry& registry,
     resource.frames = resource.summary.value("frames").toInt();
   return resource;
 }
-#endif
 
 QJsonValue importResource(Context& context, const QJsonObject& params) {
   Document& document = context.document(requiredString(params, "document_id"));
@@ -1219,12 +1563,6 @@ QJsonValue importResource(Context& context, const QJsonObject& params) {
   request.name  = requiredString(params, "name");
   request.given = requiredString(params, "path");
   requireNamedPath(request.given);
-#ifdef _WIN32
-  // The store is not built for Windows: say so before any path is judged, so
-  // that the refusal names the area and not a rule of the store's.
-  Q_UNUSED(document);
-  throw areaUnavailable("unsupported_platform", "resource_store");
-#else
   request.resolved = context.resolvePath(request.given, false);
   const ResourceAdmission admission(context);
   ResourceRegistry& registry = registryOf(context, document);
@@ -1248,7 +1586,6 @@ QJsonValue importResource(Context& context, const QJsonObject& params) {
   registry.resources.push_back(resource);
   return QJsonObject{{"resource", resourceRow(document, resource, "ok")},
                      {"warnings", QJsonArray()}};
-#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -1443,12 +1780,34 @@ QJsonObject automationResourceFileDetails(const QJsonObject& manifest,
   return details;
 }
 
-#ifndef _WIN32
-
 namespace {
 
-// A file copy that checks the bytes against `sha` as it reads.
-bool copyChecked(const QString& from, const QString& to, const QString& sha) {
+#ifdef _WIN32
+// A file copy that checks the bytes against `sha` as it reads. A store copy
+// (`storeCopy`) is read-only; a package copy is not, since flushTree flushes
+// every file of a staged package through a handle opened for writing, which
+// Windows refuses for a read-only file.
+bool copyChecked(const QString& from, const QString& to, const QString& sha,
+                 bool storeCopy) {
+  StoreFiles::Found found = StoreFiles::Found::Failed;
+  const StoreFiles::Handle source =
+      StoreFiles::openEntry(from, StoreFiles::Want::File, &found);
+  if (!source.valid()) return false;
+  const QFileInfo target(to);
+  if (!QDir().mkpath(target.path())) return false;
+  const StoreFiles::Handle folder = StoreFiles::pinFolder(target.path());
+  return folder.valid() &&
+         StoreFiles::copyHashed(source.get(), to, storeCopy) == sha;
+}
+
+// Removes whatever has the name of a store entry that is not intact: a
+// damaged copy, or a link, which is not followed.
+void dropEntry(const QString& entry) { StoreFiles::removeName(entry); }
+#else
+// A file copy that checks the bytes against `sha` as it reads. Every copy is
+// read-only here, a package's too (flushTree reads a file to flush it).
+bool copyChecked(const QString& from, const QString& to, const QString& sha,
+                 bool /*storeCopy*/) {
   Descriptor source(::open(QFile::encodeName(from).constData(),
                            O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
   if (source.get() < 0) return false;
@@ -1460,15 +1819,22 @@ bool copyChecked(const QString& from, const QString& to, const QString& sha) {
          copyHashed(source.get(), folder.get(), target.fileName()) == sha;
 }
 
+// Removes whatever has the name of a store entry that is not intact.
+void dropEntry(const QString& entry) {
+  removeApprovedTree(entry);
+  QFile::remove(entry);
+}
+#endif
+
 void copyResource(const Resource& resource, const QString& from,
-                  const QString& to) {
+                  const QString& to, bool storeCopy) {
   for (const ResourceFile& file : resource.files) {
     const QString source = filePathOf(from, file);
-    FileIdentity identity;
+    StoreIdentity identity;
     if (!fileIdentity(source, &identity))
       invalidResource("A package resource file is missing.", resource.id,
                       file.path, "missing");
-    if (!copyChecked(source, filePathOf(to, file), file.sha256))
+    if (!copyChecked(source, filePathOf(to, file), file.sha256, storeCopy))
       invalidResource("A package resource file differs from its manifest.",
                       resource.id, file.path, "changed");
   }
@@ -1493,7 +1859,7 @@ void writeAutomationResources(const Context& context, ToonzScene& scene,
     const QString target = QDir(directory).filePath(
         QString(ResourcePackageFolder) + '/' + resource.entry);
     try {
-      copyResource(resource, entry, target);
+      copyResource(resource, entry, target, false);
     } catch (const Error& error) {
       throw Error("package_write_failed",
                   "Cannot copy a resource into the package: " + error.message,
@@ -1528,9 +1894,8 @@ void admitPackageCopy(Context& context, const Resource& resource,
     if (!QDir().mkdir(staging))
       throw Error("io_error", "Cannot create the resource staging folder.");
     const QString data = QDir(staging).filePath("data");
-    copyResource(resource, copy, data);
-    removeApprovedTree(entry);
-    QFile::remove(entry);
+    copyResource(resource, copy, data, true);
+    dropEntry(entry);
     if (publishApproved(data, entry) != PublishResult::Published)
       throw Error("io_error", "Cannot publish the resource store entry.");
   }
@@ -1621,24 +1986,6 @@ void verifyAutomationResources(Document& document) {
   }
 }
 
-#else
-
-void writeAutomationResources(const Context&, ToonzScene&,
-                              const QJsonArray& entries, const QString&) {
-  if (!entries.isEmpty())
-    throw areaUnavailable("package_write_failed", "resource_store");
-}
-
-void reopenAutomationResources(Context&, ToonzScene&,
-                               const QJsonObject& manifest, const QString&) {
-  if (!manifest.value("resources").toArray().isEmpty())
-    throw areaUnavailable("invalid_package", "resource_store");
-}
-
-void verifyAutomationResources(Document&) {}
-
-#endif
-
 struct AutomationResourcePaths::Saved final {
   TStringParam* param;
   std::wstring value;
@@ -1686,8 +2033,12 @@ QString decodedUse(ToonzScene& scene, const FileUse& use,
                    const QString& sceneFolder) {
   const QString value  = useValue(use);
   const QString prefix = "$scenefolder/";
-  if (value.startsWith(prefix))
-    return QDir::cleanPath(QDir(sceneFolder).filePath(value.mid(prefix.size())));
+  // TFilePath takes either separator on every platform, and a scene saved on
+  // Windows spells its paths with '\'.
+  const QString portable = QString(value).replace('\\', '/');
+  if (portable.startsWith(prefix))
+    return QDir::cleanPath(
+        QDir(sceneFolder).filePath(portable.mid(prefix.size())));
   const TFilePath decoded = scene.decodeFilePath(TFilePath(value.toStdWString()));
   return QDir::cleanPath(QString::fromStdWString(decoded.getWideString()));
 }
@@ -1728,40 +2079,29 @@ QString importName(const QString& path, int index) {
 QString automationImportResourceProblem(ToonzScene& scene, TFx* effect,
                                         const QStringList& roots,
                                         const QString& sceneFolder) {
-#ifdef _WIN32
-  Q_UNUSED(scene);
-  Q_UNUSED(effect);
-  Q_UNUSED(roots);
-  Q_UNUSED(sceneFolder);
-  return "unsupported_platform";
-#else
   for (const FileUse& use : fileUses(scene)) {
     if (use.effect != effect) continue;
     const QString path    = decodedUse(scene, use, sceneFolder);
     const bool pattern    = QFileInfo(path).fileName().contains('#');
     const QString checked = pattern ? QFileInfo(path).path() : path;
     try {
+#ifdef _WIN32
+      openUnaliasedHandle(checked, checked, roots, pattern, nullptr);
+#else
       ::close(openUnaliasedEntry(checked, checked, roots, pattern, nullptr));
+#endif
     } catch (const Error& error) {
       return error.details.value("reason").toString(error.code);
     }
     if (pattern && patternFrames(path).isEmpty()) return "not_found";
   }
   return {};
-#endif
 }
 
 QJsonArray admitImportResources(Context& context, ToonzScene& scene,
                                 const QString& sceneFolder,
                                 const std::function<void()>& checkpoint) {
   QJsonArray entries;
-#ifdef _WIN32
-  if (!fileUses(scene).empty())
-    throw areaUnavailable("forbidden_dependency", "resource_store");
-  Q_UNUSED(context);
-  Q_UNUSED(sceneFolder);
-  Q_UNUSED(checkpoint);
-#else
   ResourceRegistry registry;
   registry.store = storeDirectory(context);
   QSet<QString> listed;
@@ -1808,7 +2148,6 @@ QJsonArray admitImportResources(Context& context, ToonzScene& scene,
       entries.append(manifestEntry(resource, false));
     }
   }
-#endif
   return entries;
 }
 
@@ -1841,7 +2180,6 @@ QString automationResourcePath(const Document& document,
              : QString();
 }
 
-#ifndef _WIN32
 QJsonValue automationResourceReadBack(const QString& path) {
   if (path.isEmpty()) return QJsonValue::Null;
   const QString entry = entryOfPath(path);
@@ -1874,17 +2212,6 @@ std::vector<int> automationResourceFramesAt(const QString& path) {
   std::sort(frames.begin(), frames.end());
   return frames;
 }
-#else
-QJsonValue automationResourceReadBack(const QString& path) {
-  return path.isEmpty() ? QJsonValue(QJsonValue::Null)
-                        : QJsonValue(QJsonObject{{"path_not_admitted", true}});
-}
-bool automationResourcePathAdmitted(const QString&, const QString&) {
-  return false;
-}
-QJsonObject automationResourceSummaryAt(const QString&) { return {}; }
-std::vector<int> automationResourceFramesAt(const QString&) { return {}; }
-#endif
 
 // ---------------------------------------------------------------------------
 // Catalog

@@ -175,7 +175,9 @@ def _untimed(value: Any) -> Any:
 def _normalized(record: list[tuple[str, Any]], roots: dict[Path, str]) -> list[tuple[str, Any]]:
     text = json.dumps(_untimed(record))
     for root, name in roots.items():
-        text = text.replace(json.dumps(str(root))[1:-1], name)
+        # The worker reports paths with '/'; on Windows str(root) spells them with '\'.
+        for spelling in dict.fromkeys((root.as_posix(), str(root))):
+            text = text.replace(json.dumps(spelling)[1:-1], name)
     text = WORKER_PREFIX.sub(r"\1_<worker>_", text)
     handles: dict[str, str] = {}
     text = UUID.sub(lambda match: handles.setdefault(match[0], f"<id-{len(handles)}>"), text)

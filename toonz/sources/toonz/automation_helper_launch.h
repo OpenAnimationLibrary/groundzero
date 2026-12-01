@@ -122,7 +122,8 @@ struct HelperLaunch final {
   // configured program inherits nothing and takes none: it starts with the
   // fixed environment of R-PROG-8 (contract w7-audio §2), PATH of the system
   // directories, LC_ALL=C and, when the start has a staging directory, HOME
-  // and TMPDIR (Windows TEMP and TMP) set to it.
+  // and TMPDIR (Windows TEMP and TMP) set to it. Windows adds SystemRoot and
+  // LOCALAPPDATA, which the loader and an AppContainer start require.
   QHash<QString, QString> environment;
   // True: standard input is a pipe the caller writes; false: null device.
   bool standardInput = false;

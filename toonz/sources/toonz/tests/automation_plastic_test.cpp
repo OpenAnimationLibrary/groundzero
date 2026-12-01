@@ -1,5 +1,6 @@
 #include "automation.h"
 #include "automation_dispatch.h"
+#include "automation_files.h"
 #include "automation_plastic.h"
 #include "automation_runtime.h"
 
@@ -56,6 +57,15 @@ void plasticRenderIsCheckedOnTheApplicationThread(Context& context) {
   const InWorkerGraphicsCheck check = ensurePlasticRenderCheck(context);
   require(check.qualified() && check.reason.isEmpty(),
           "The worker did not render the Plastic check rig bent");
+#ifdef _WIN32
+  // The bend is solved by SuperLU through the BLAS, whose large-page
+  // allocator turned off every privilege of the process: the worker then
+  // could not normalize a final path and refused every approved folder
+  // (tnzext/tlin/tlin_blas_token.cpp).
+  require(processTraverseBypassEnabled(),
+          "The Plastic render left the worker without "
+          "SeChangeNotifyPrivilege");
+#endif
   const QJsonObject report =
       graphicsReport(context).value("plastic_render").toObject();
   require(

@@ -390,8 +390,7 @@ class Worker:
         assert self.process.stdin is not None
         if self.out_of_step:
             raise RuntimeError(f"Worker answers are out of step with the calls: {self.out_of_step}")
-        self.process.stdin.write(payload + b"\n")
-        self.process.stdin.flush()
+        self._write(payload)
         if not self.answered:
             timeout += self.startup_allowance
         try:
@@ -410,6 +409,30 @@ class Worker:
         if ("result" in result) == ("error" in result):
             raise AssertionError(f"Worker response must contain exactly one outcome: {result!r}")
         return result
+
+    def _write(self, payload: bytes) -> None:
+        """Write one request line, reporting a worker that no longer reads its input as gone.
+
+        A pipe whose reading end has closed refuses the write: POSIX raises BrokenPipeError,
+        Windows an OSError with EINVAL. Either way the failure is the worker's exit, so it is
+        raised as the transport failure a closed stdout gives, with the exit code and the log.
+        """
+        assert self.process.stdin is not None
+        try:
+            self.process.stdin.write(payload + b"\n")
+            self.process.stdin.flush()
+        except OSError as error:
+            raise RuntimeError(
+                "Worker transport failed: the native worker no longer reads its input "
+                f"({self._exit_text()}; {error}); {self._diagnostic_tail()}"
+            ) from error
+
+    def _exit_text(self) -> str:
+        """How the native process ended, waiting briefly for one that is still ending."""
+        try:
+            return f"exit code {self.process.wait(timeout=2)}"
+        except subprocess.TimeoutExpired:
+            return "the process is still running"
 
     def _diagnostic_tail(self) -> str:
         with self.log_path.open("rb") as log:
@@ -452,8 +475,7 @@ class Worker:
         self.sequence += 1
         identifier = f"acceptance-{self.sequence}"
         payload = json.dumps({"id": identifier, "method": method, "params": params}).encode()
-        self.process.stdin.write(payload + b"\n")
-        self.process.stdin.flush()
+        self._write(payload)
         return identifier
 
     def overlap(
@@ -465,8 +487,9 @@ class Worker:
         answered. A worker answers in the order of its requests unless a write finishes after
         its handler returned (a publication into an output root copies on a thread of its
         own); this call exists to observe that order and its timing. Each answer is checked
-        against the tool's published declarations, as `call` does; the shared-root guard is
-        not run, since another request is meant to overlap the publication's own file work.
+        against the tool's published declarations and a declared area's refusal skips the
+        case, as `call` does; the shared-root guard is not run, since another request is meant
+        to overlap the publication's own file work.
         """
         sent = time.monotonic()
         methods = {self.send(*slow): slow[0]}
@@ -501,6 +524,10 @@ class Worker:
             if tool is not None:
                 self._check_declared(tool, response)
             answers.append((method, elapsed, response))
+        # As `call` does, once every answer is read: a refusal of an area the build declares
+        # it lacks (output roots on Windows) skips the case instead of failing its timing.
+        for _method, _elapsed, response in answers:
+            skip_declared_refusal(response, self._unavailable_areas)
         return answers
 
     def knows(self, method: str) -> bool:
@@ -579,7 +606,13 @@ class Worker:
         allowance.
         """
         if self.process.stdin is not None:
-            self.process.stdin.close()
+            try:
+                self.process.stdin.close()
+            except OSError:
+                # Closing flushes what is still buffered, which a worker that already exited
+                # refuses (BrokenPipeError; EINVAL on Windows). The pipe is closed all the
+                # same; the exit is judged below and by the call that met it first.
+                pass
         deadline = self.exit_deadline + (0 if self.answered else self.startup_allowance)
         try:
             self.process.wait(timeout=deadline)

@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import mcp_processes
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -102,6 +103,20 @@ def settle(worker: Worker, baseline: set[int]) -> list[int]:
         if not extra or time.monotonic() > deadline:
             return extra
         time.sleep(0.05)
+
+
+def still_running(pids: list[int]) -> list[str]:
+    """A leak note for each process, naming its parent and what it runs, so a report says
+    which helper it is."""
+    if not pids:
+        return []
+    rows = {row.pid: row for row in mcp_processes.table()}
+    notes = []
+    for pid in pids:
+        row = rows.get(pid)
+        seen = f"under {row.parent}: {row.command[:240]}" if row else "(ended)"
+        notes.append(f"process {pid} still running {seen}")
+    return notes
 
 
 class SharedWorkers:
@@ -237,7 +252,7 @@ class SharedWorkers:
         problems += release_ended_jobs(worker, prefix)
         problems += [f"document {item} still open" for item in open_documents(worker)]
         problems += [f"job {item} still active" for item in active_jobs(worker)]
-        problems += [f"process {item} still running" for item in settle(worker, self.baseline)]
+        problems += still_running(settle(worker, self.baseline))
         return problems
 
     def close(self) -> None:

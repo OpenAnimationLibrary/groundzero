@@ -125,6 +125,52 @@ def readings(prefix: str = "a") -> dict[str, Any]:
     return {"summary": summary, "cells": cells, "graph": graph, "properties": properties}
 
 
+def with_a_trailing_column(prefix: str = "a") -> dict[str, Any]:
+    """The two-column scene whose second column shows a level of its own, with that column's
+    stage object, its column effect and an effect it feeds."""
+    raw = readings(prefix)
+    raw["summary"]["levels"].append(level(f"{prefix}_l3", "Gone"))
+    gone = {"level_id": f"{prefix}_l3", "drawing_id": {"number": 1, "suffix": ""}}
+    raw["cells"][1] = {"result": {"cells": [gone, gone, gone]}}
+    raw["summary"]["objects"].append(
+        {
+            "object_id": f"object_{prefix}_c2",
+            "kind": "column",
+            "name": "Col2",
+            "parent_id": f"{prefix}_o1",
+            "locked": False,
+        }
+    )
+    raw["graph"]["effects"] += [
+        {
+            "fx_id": f"{prefix}_f3",
+            "type": "columnFx",
+            "name": "Col2",
+            "column_id": f"{prefix}_c2",
+            "column_index": 1,
+            "enabled": True,
+            "terminal": True,
+            "ports": [],
+        },
+        {
+            "fx_id": f"{prefix}_f4",
+            "type": "glowFx",
+            "name": "Glow",
+            "enabled": True,
+            "terminal": False,
+            "ports": [
+                {
+                    "name": "Light",
+                    "type": "image",
+                    "connected": True,
+                    "source_fx_id": f"{prefix}_f3",
+                }
+            ],
+        },
+    ]
+    return raw
+
+
 def read(raw: dict[str, Any]) -> dict[str, Any]:
     return structure.structure_of(raw["summary"], raw["cells"], raw["graph"], raw["properties"])
 
@@ -199,6 +245,36 @@ class ExpectationTest(unittest.TestCase):
         found = structure.options_off(read(raw))
         self.assertEqual(len(found), 2, found)
         self.assertIn("preview", found[0])
+
+    def test_trailing_columns_the_save_drops_leave_with_their_objects_and_effects(self) -> None:
+        raw = with_a_trailing_column()
+        expected = structure.structure_of(
+            raw["summary"],
+            raw["cells"],
+            raw["graph"],
+            raw["properties"],
+            frozenset({"a_l3"}),
+            dropped=1,
+        )
+        saved = with_a_trailing_column("b")
+        saved["summary"]["columns"].pop()
+        saved["summary"]["columns"][0]["last_frame"] = 1
+        saved["summary"]["frame_count"] = 2
+        saved["summary"]["objects"].pop()
+        saved["cells"].pop()
+        saved["graph"]["effects"] = [
+            row for row in saved["graph"]["effects"] if row["fx_id"] != "b_f3"
+        ]
+        saved["graph"]["effects"][-1]["ports"][0] = {"name": "Light", "type": "image"}
+        self.assertEqual(structure.differences(expected, read(saved)), [])
+        self.assertEqual(expected["frame_count"], 2)
+
+    def test_a_dropped_column_that_still_shows_cells_is_a_failure(self) -> None:
+        raw = with_a_trailing_column()
+        with self.assertRaisesRegex(AssertionError, "'Col2', which is not empty"):
+            structure.structure_of(
+                raw["summary"], raw["cells"], raw["graph"], raw["properties"], dropped=1
+            )
 
     def test_unequal_lists_are_one_difference(self) -> None:
         before = copy.deepcopy(read(readings()))

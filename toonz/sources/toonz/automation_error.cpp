@@ -11,11 +11,9 @@ Error::Error(QString errorCode, QString errorMessage, QJsonObject errorDetails)
     , details(std::move(errorDetails)) {}
 
 QStringList unavailableAreas() {
-#ifdef _WIN32
-  return {"in_place_replace", "output_roots", "resource_store"};
-#else
+  // Every platform's build has every area now. A build that lacks one lists
+  // it here, and its tools refuse naming it (areaUnavailable).
   return {};
-#endif
 }
 
 Error areaUnavailable(const QString& code, const QString& area,
@@ -27,6 +25,12 @@ Error areaUnavailable(const QString& code, const QString& area,
                        "unavailable_areas.")
                    .arg(area),
                details);
+}
+
+void requireArea(const QString& code, const QString& area,
+                 QJsonObject details) {
+  if (unavailableAreas().contains(area))
+    throw areaUnavailable(code, area, std::move(details));
 }
 
 }  // namespace GroundzeroAutomation

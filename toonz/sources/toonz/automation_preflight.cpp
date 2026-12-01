@@ -29,7 +29,6 @@
 
 #ifdef _WIN32
 #include <QStorageInfo>
-#include <io.h>
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -70,7 +69,29 @@ const QStringList& checkNames() {
 
 #ifdef _WIN32
 
-void describeParent(int, const QString&, const Context&, DestinationFacts&) {}
+// NTFS and ReFS rename without replacing; other volumes are tried by the save.
+QString renameSupport(const HeldFolders::Folder& parent) {
+  qint64 volume      = -1;
+  const QString type = HeldFolders::fileSystem(parent, &volume);
+  if (type.isEmpty()) return "unknown";
+  if (exclusivePublicationRefused(volume)) return "failed_last_attempt";
+  return type == "NTFS" || type == "ReFS" ? "expected" : "unknown";
+}
+
+void describeParent(const HeldFolders::Folder& parent, const QString& name,
+                    const Context& context, DestinationFacts& facts) {
+  facts.parentFound = true;
+  facts.writable    = HeldFolders::writable(parent);
+  facts.exists      = HeldFolders::present(parent, name);
+  const QStorageInfo volume(parent.path());
+  if (volume.isValid()) {
+    facts.freeBytes = volume.bytesAvailable();
+    facts.sameVolume =
+        volume.rootPath() == QStorageInfo(context.workspace()).rootPath() ? 1
+                                                                          : 0;
+  }
+  facts.rename = renameSupport(parent);
+}
 
 DestinationFacts observeWorkspace(const Context& context,
                                   const PackageTarget& target) {
@@ -148,6 +169,33 @@ DestinationFacts observeWorkspace(const Context& context,
 
 }  // namespace
 
+#ifdef _WIN32
+
+DestinationFacts observeOutputDestination(const Context& context,
+                                          const PackageTarget& target) {
+  DestinationFacts facts;
+  try {
+    HeldFolders::openRoot(target.rootPath, QString());
+  } catch (const Error& error) {
+    facts.rootCode   = error.code;
+    facts.rootDetail = error.message;
+    facts.rootArea   = error.details.value("unavailable_area").toString();
+    return facts;
+  }
+  HeldFolders::Folder parent;
+  try {
+    parent = HeldFolders::openRoot(target.rootPath, target.parent);
+  } catch (const Error& error) {
+    facts.pathCode   = error.code;
+    facts.pathDetail = error.message;
+    return facts;
+  }
+  if (parent.valid()) describeParent(parent, target.name, context, facts);
+  return facts;
+}
+
+#else
+
 DestinationFacts observeOutputDestination(const Context& context,
                                           const PackageTarget& target) {
   DestinationFacts facts;
@@ -173,6 +221,8 @@ DestinationFacts observeOutputDestination(const Context& context,
   ::close(directory);
   return facts;
 }
+
+#endif
 
 PreflightChecks::PreflightChecks(QStringList names)
     : m_names(std::move(names)) {}

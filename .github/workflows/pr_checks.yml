@@ -12,30 +12,63 @@ concurrency:
 
 jobs:
   # A pull request runs the baseline of each platform: the build, the native UI lifecycle,
-  # packaging, the installed-package smoke, the static checks and the CI script tests. The
-  # extended steps (full native integration, neural host, artist workloads, SeExpr native
-  # integration, Cadmium) and the MCP acceptance suite run in nightly.yml and on manual runs.
+  # packaging, the installed-package smoke, the static checks and the CI script tests. A pull
+  # request that changes the MCP worker, its acceptance suite or the platform workflows runs
+  # each platform in full instead, with the MCP acceptance suite: the baseline never runs it,
+  # and the Windows worker once merged failing it. The others get the extended steps and the
+  # suite in nightly.yml and on manual runs.
+  scope:
+    name: Qualification scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # List the files the pull request changes.
+    outputs:
+      full: ${{ steps.files.outputs.full }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Decide whether the pull request needs the full qualification
+        id: files
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+          pattern='^(toonz/sources/toonz/(automation|tests/automation|tests/mcp_)'
+          pattern+='|toonz/sources/common/(trasterimage/tcodec|tvrender/qtofflinegl)'
+          pattern+='|ci-scripts/(mcp_|fixtures/corpus|run_windows_gl_test|windows_process|macos_bundle)'
+          pattern+='|tools/mcp/'
+          pattern+='|\.github/workflows/(pr_checks|workflow_linux|workflow_macos|workflow_windows)\.yml)'
+          if grep -Eq "$pattern" changed.txt; then full=true; else full=false; fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "Full qualification: $full ($(wc -l < changed.txt) changed paths)"
+
   linux:
     name: Linux Build
+    needs: scope
     uses: ./.github/workflows/workflow_linux.yml # zizmor: ignore[self-repository]
     with:
-      baseline_only: true
+      baseline_only: ${{ needs.scope.outputs.full != 'true' }}
 
   macos:
     name: macOS Build
+    needs: scope
     uses: ./.github/workflows/workflow_macos.yml # zizmor: ignore[self-repository]
     with:
-      baseline_only: true
+      baseline_only: ${{ needs.scope.outputs.full != 'true' }}
 
   windows:
     name: Windows Build
+    needs: scope
     uses: ./.github/workflows/workflow_windows.yml # zizmor: ignore[self-repository]
     with:
-      baseline_only: true
+      baseline_only: ${{ needs.scope.outputs.full != 'true' }}
 
   required:
     name: Required checks
-    needs: [linux, macos, windows]
+    needs: [scope, linux, macos, windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -111,12 +144,13 @@ jobs:
         if: always()
         env:
           SCAN: ${{ steps.scan.outcome }}
+          SCOPE: ${{ needs.scope.result }}
           LINUX: ${{ needs.linux.result }}
           MACOS: ${{ needs.macos.result }}
           WINDOWS: ${{ needs.windows.result }}
         run: |
           set -euo pipefail
-          printf 'No PII: %s\nLinux: %s\nmacOS: %s\nWindows: %s\n' \
-            "$SCAN" "$LINUX" "$MACOS" "$WINDOWS"
-          [[ "$SCAN" == success && "$LINUX" == success &&
+          printf 'No PII: %s\nScope: %s\nLinux: %s\nmacOS: %s\nWindows: %s\n' \
+            "$SCAN" "$SCOPE" "$LINUX" "$MACOS" "$WINDOWS"
+          [[ "$SCAN" == success && "$SCOPE" == success && "$LINUX" == success &&
              "$MACOS" == success && "$WINDOWS" == success ]]

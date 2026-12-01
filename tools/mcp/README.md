@@ -16,14 +16,14 @@ To install, connect and fix a problem, read [Install](#install),
 
 ## Install
 
-A release is one archive per system, unpacked into a folder you choose. It holds the editor,
-the MCP adapter, the Node.js that runs the adapter, and the licence notices (`NOTICES`) with a
-bill of materials (`sbom.json`). Nothing else is installed, and nothing is registered with
+A release is one archive per system: a disk image on macOS, a zip on Windows. It holds the
+editor, the MCP adapter, the Node.js that runs the adapter, and the licence notices (`NOTICES`)
+with a bill of materials (`sbom.json`). Nothing else is installed, and nothing is registered with
 Claude Code or Codex: you add the server to a client yourself.
 
 | System | Archive | Application inside |
 | --- | --- | --- |
-| macOS, Apple silicon | `GroundZero-<version>-macOS-arm64.zip` | `GroundZero.app` |
+| macOS, Apple silicon | `GroundZero-<version>-macOS-arm64.dmg` | `GroundZero.app`, beside a link to `Applications` |
 | Windows, 64-bit | `GroundZero-<version>-Windows-x64.zip` | `GroundZero\OpenToonz.exe` |
 
 Each archive has a file with the same name and `.sha256` added beside it. There is no archive
@@ -33,7 +33,7 @@ for Intel Macs or Linux, and the archives are neither signed nor notarized.
    file, which names the archive in the form `shasum` reads:
 
    ```sh
-   shasum -a 256 -c GroundZero-<version>-macOS-arm64.zip.sha256
+   shasum -a 256 -c GroundZero-<version>-macOS-arm64.dmg.sha256
    ```
 
    ```powershell
@@ -41,11 +41,13 @@ for Intel Macs or Linux, and the archives are neither signed nor notarized.
    ```
 
    On Windows, compare the printed value with the first word of the `.sha256` file.
-2. **macOS.** Unzip the archive and move `GroundZero.app` where you keep applications, for
-   example `/Applications`. Any folder works, including one you cannot write to: the
-   application never writes into its own folder. The archive is not notarized, so macOS blocks
-   the first start of a downloaded copy. Once, right-click `GroundZero.app`, choose Open and
-   confirm, or remove the quarantine mark:
+2. **macOS.** Open the disk image and drag `GroundZero.app` onto the `Applications` folder
+   beside it, then eject the disk image (drag it to the Trash or press its eject button in the
+   Finder). Another folder works too, including one you cannot write to: the application never
+   writes into its own folder. Do not start the application from the disk image itself. The
+   disk image is not notarized, so macOS blocks the first start of a downloaded copy. Once,
+   right-click `GroundZero.app` in `/Applications`, choose Open and confirm, or remove the
+   quarantine mark:
 
    ```sh
    xattr -dr com.apple.quarantine /Applications/GroundZero.app
@@ -82,12 +84,16 @@ same release. The archive records the application's version and build digest in
 movies and sound, which the editor and the server use unless you name others (see
 [Third-party programs and licences](#third-party-programs-and-licences)).
 
-**Update.** Close the editor, remove the old application folder and unpack the new archive in
-its place; never unpack over the old folder, since files of two releases in one folder are
-refused. Your stuff folder, workspace and logs stay as they are: template files you did not
-change are updated, those you changed are kept, and a file the new template no longer has is
-removed only if you never changed it. The lines you pasted into a client name absolute paths,
-so add the server again if the application's path changed.
+**Update.** Close the editor and install the new release in place of the old one. On macOS,
+drag `GroundZero.app` from the new disk image onto `Applications` and choose Replace, which
+swaps the whole application; the new copy carries the quarantine mark again, so open it once
+with a right click and Open, or run the `xattr` line above. On Windows, delete the old
+`GroundZero` folder and unzip the new archive in its place; never unpack over the old folder,
+since files of two releases in one folder are refused. Your stuff folder, workspace and logs
+stay as they are: template files you did not change are updated, those you changed are kept,
+and a file the new template no longer has is removed only if you never changed it. The lines
+you pasted into a client name absolute paths, so add the server again if the application's
+path changed.
 
 ## Connect from the editor
 
@@ -391,9 +397,10 @@ left after you delete the application is your own data, listed below.
 | Take the bridge out of the application | Delete the `mcp` folder inside the application (`GroundZero.app/Contents/Resources/mcp` on macOS, `<install folder>\mcp` on Windows). The editor still starts, with no live session and no listening socket, and the Live Automation panel says the copy has no adapter. |
 
 **Uninstall.** Quit the editor and remove the server from your clients (above). Delete the
-application: move `GroundZero.app` to the Trash on macOS, delete the unzipped `GroundZero`
-folder on Windows. The application folder never holds your work. Deleting the application does
-not touch your per-user data:
+application: move `GroundZero.app` from `/Applications` (or the folder you dragged it to) to
+the Trash on macOS, delete the unzipped `GroundZero` folder on Windows. The downloaded disk
+image is not needed after the install and can be deleted too. The application folder never
+holds your work. Deleting the application does not touch your per-user data:
 
 | System | Location | What it holds |
 | --- | --- | --- |
@@ -411,10 +418,11 @@ gave with `--folder`, scenes saved elsewhere and anything in your own projects o
 are never touched by the application or by this list. Reinstalling later makes a fresh copy of
 the stuff folder from the template.
 
-**Roll back to the previous release.** Keep the previous archive. Quit the editor and every
-client session that uses the server, delete the whole current application folder and unpack the
-previous archive in its place. Never copy single files between releases: a mixed folder is
-refused with `INCOMPATIBLE_WORKER`. Run `doctor` from the previous release and, if the
+**Roll back to the previous release.** Keep the previous disk image or zip. Quit the editor
+and every client session that uses the server, delete the whole current application and install
+the previous release in its place (drag `GroundZero.app` from the previous disk image on macOS,
+unzip the previous archive on Windows). Never copy single files between releases: a mixed
+folder is refused with `INCOMPATIBLE_WORKER`. Run `doctor` from the previous release and, if the
 application moved, add the server to your client again from the lines it prints or from the
 panel. A rollback leaves your own files in the stuff folder as they are, returns template files
 you did not change to the previous release's version, and keeps the files in the default
@@ -431,7 +439,7 @@ workspace. It does not decide three things for you:
 - **Client entries.** The lines you pasted name absolute paths; if the folder changed, replace
   them.
 
-To move forward again, unpack the newer archive the same way.
+To move forward again, install the newer release the same way.
 
 ## Compatibility refusals
 

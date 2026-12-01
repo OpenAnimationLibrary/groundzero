@@ -593,10 +593,51 @@ void clonesAreCanonicalAsTheFileReopens(Dispatcher& dispatcher,
           "A cloned META drawing was published with digits its file loses");
 }
 
+// An owner whose change callback reads its own data, as the assistant handlers
+// do with their points.
+class ReadingOwner final : public TVariantOwner {
+public:
+  TVariant data;
+  bool reading = false;
+  ReadingOwner() : data(*this) {}
+  void onVariantChanged(const TVariant&) override {
+    if (reading) return;
+    reading = true;
+    data["points"];
+    reading = false;
+  }
+};
+
+// Loading a META object assigns its stored map over data the handler already
+// touched. libc++ reuses a map's elements on assignment, and each element's
+// assignment called the owner back while the map was half rebuilt, so the
+// callback inserted a second, empty "points" (macOS "duplicate key: points").
+void assignedMapsKeepOneEntryPerKey() {
+  ReadingOwner owner;
+  owner.data["points"];
+  TVariant loaded;
+  loaded["enabled"].setBool(true);
+  loaded["points"]["a"]["x"].setDouble(1);
+  owner.data = loaded;
+  require(owner.data.getMap().size() == 2,
+          "An assigned map holds a key twice or lost one");
+  require(owner.data["points"].getType() == TVariant::Map &&
+              owner.data["points"].contains("a") &&
+              owner.data["points"]["a"]["x"].getDouble() == 1,
+          "The assigned points were replaced by the callback's empty entry");
+  // A variant assigned a part of itself keeps that part's value.
+  TVariant self;
+  self["inner"]["value"].setDouble(2);
+  self = self["inner"];
+  require(self.contains("value") && self["value"].getDouble() == 2,
+          "A variant assigned a part of itself lost it");
+}
+
 }  // namespace
 
 void runAutomationMetaTests(Context& context) {
   Dispatcher dispatcher(context);
+  assignedMapsKeepOneEntryPerKey();
   typesRegisterInTheWorker(dispatcher);
   tzmWriterReportsWriteFailure(context);
   metaDigestIsCanonical();

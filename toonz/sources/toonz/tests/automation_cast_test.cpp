@@ -146,11 +146,13 @@ QStringList savedFolders(TLevelSet& set, const QString& file) {
     std::vector<TFilePath> children;
     loaded.listFolders(children, parent);
     for (const TFilePath& child : children) {
-      names.append(child.getQString());
+      // TFilePath spells nesting with the platform's separator
+      names.append(QDir::fromNativeSeparators(child.getQString()));
       pending.push_back(child);
     }
   }
-  names.append("default=" + loaded.getDefaultFolder().getQString());
+  names.append("default=" + QDir::fromNativeSeparators(
+                                loaded.getDefaultFolder().getQString()));
   names.sort();
   return names;
 }

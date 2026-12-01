@@ -10,6 +10,8 @@ premultiplied pixels on the same grid; Toonz raster is refused by name.
 from __future__ import annotations
 
 import json
+import struct
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -249,16 +251,29 @@ def drawing_merge_vector_over_under_replace_keeps_identity(case: NativeAcceptanc
     case.assertEqual(_pixel(worker, 25, 15), tuple(ISLAND.values()), "merged source paint")
 
 
-def _over(bottom: Pixel, top: Pixel) -> Pixel:
-    """The native premultiplied over of two 8-bit rasters (do_overT2, common/trop/tover.cpp).
+def _float32(value: float) -> float:
+    """`value` rounded to the nearest single-precision float, as an SSE register holds it."""
+    return float(struct.unpack("<f", struct.pack("<f", value))[0])
 
-    Each channel, alpha included, is the top value plus the bottom value scaled by the
-    top's transparency in double precision, truncated; a transparent top keeps the bottom.
+
+def _over(bottom: Pixel, top: Pixel) -> Pixel:
+    """The native premultiplied over of two 8-bit rasters (TRop::over, common/trop/tover.cpp).
+
+    Each channel, alpha included, is the top value plus the bottom value scaled by the top's
+    transparency; a transparent top keeps the bottom. The build picks one of two native
+    loops: do_overT2 works in double precision and truncates, while a 64-bit Windows build
+    (USE_SSE2) runs do_over_SSE2, which works in single precision and rounds to nearest even
+    (_mm_cvtps_epi32). The worker runs on this machine, so the platform selects the loop.
     """
     if top[3] == 255:
         return top
     if top[3] == 0:
         return bottom
+    if sys.platform == "win32":
+        factor = _float32(_float32(255.0 - top[3]) / _float32(255.0))
+        scaled = [_float32(top[index] + _float32(bottom[index] * factor)) for index in range(4)]
+        out = [round(min(_float32(255.0), value)) for value in scaled]
+        return (out[0], out[1], out[2], out[3])
     rest = 255 - top[3]
     out = [min(255, int(top[index] + (bottom[index] * rest) / 255.0)) for index in range(3)]
     alpha = int(top[3] + (bottom[3] * rest) / 255.0)

@@ -737,17 +737,66 @@ jobs:
           # A short evidence root: a case's deepest files must stay under 260 characters.
           $evidence = Join-Path $env:RUNNER_TEMP "mcpa"
           $python = Join-Path $env:RUNNER_TEMP "mcp-python/Scripts/python.exe"
-          $package = (Resolve-Path "toonz/build/Opentoonz").Path
+          # The suite runs a copy of the package: the temporary Mesa files, anything a
+          # failed run leaves beside the program and the worker's grant on its folder
+          # never reach the package the later steps test and upload.
+          $package = Join-Path $env:RUNNER_TEMP "mcpp"
+          if (Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
+          Copy-Item -LiteralPath (Resolve-Path "toonz/build/Opentoonz").Path -Destination $package -Recurse
+          # The test-only programs are found in an mcp-fixtures folder above the program.
+          $fixtures = Join-Path $env:RUNNER_TEMP "mcp-fixtures"
+          if (Test-Path -LiteralPath $fixtures) { Remove-Item -LiteralPath $fixtures -Recurse -Force }
+          Copy-Item -LiteralPath (Resolve-Path "toonz/build/mcp-fixtures").Path -Destination $fixtures -Recurse
           $executable = Join-Path $package "OpenToonz.exe"
           $env:QT_QPA_PLATFORM = "windows"
           $env:QT_PLUGIN_PATH = $package
           $env:QT_QPA_PLATFORM_PLUGIN_PATH = Join-Path $package "platforms"
-          & $python ci-scripts/run_windows_gl_test.py `
-            --runtime "$env:NATIVE_UI_MESA_RUNTIME" --renderer-executable "$executable" `
-            --timeout 5940 -- $python ci-scripts/mcp_acceptance.py `
-            --executable "$executable" --output "$evidence" `
-            --media-tools "$env:MCP_MEDIA_TOOLS" --shards auto
-          exit $LASTEXITCODE
+          # A minidump of each worker or helper that crashes, read by the next step.
+          $dumps = Join-Path $evidence "dumps"
+          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\OpenToonz.exe'
+          New-Item -Path $wer -Force | Out-Null
+          New-ItemProperty -Path $wer -Name DumpFolder -PropertyType ExpandString -Value $dumps -Force | Out-Null
+          New-ItemProperty -Path $wer -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+          New-ItemProperty -Path $wer -Name DumpCount -PropertyType DWord -Value 25 -Force | Out-Null
+          try {
+            & $python ci-scripts/run_windows_gl_test.py `
+              --runtime "$env:NATIVE_UI_MESA_RUNTIME" --renderer-executable "$executable" `
+              --timeout 5940 -- $python ci-scripts/mcp_acceptance.py `
+              --executable "$executable" --output "$evidence" `
+              --media-tools "$env:MCP_MEDIA_TOOLS" --shards auto
+            $status = $LASTEXITCODE
+          } finally {
+            Remove-Item -Path $wer -Recurse -Force
+          }
+          exit $status
+
+      - name: Report native MCP crash dumps
+        if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
+        # Diagnostics only: the qualification step above decides the outcome.
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          $dumps = Join-Path $env:RUNNER_TEMP "mcpa/dumps"
+          $cdb = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Debuggers\x64\cdb.exe'
+          $files = @(Get-ChildItem -LiteralPath $dumps -Filter *.dmp -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -First 12)
+          Write-Output "$($files.Count) crash dump(s) of OpenToonz.exe"
+          if (-not $files.Count -or -not (Test-Path -LiteralPath $cdb)) { exit 0 }
+          $symbols = (Resolve-Path "toonz/build/RelWithDebInfo").Path
+          foreach ($file in $files) {
+            $report = "$($file.FullName).txt"
+            $debugger = Start-Process -FilePath $cdb -NoNewWindow -PassThru `
+              -RedirectStandardOutput $report -RedirectStandardError "$report.err" `
+              -ArgumentList @('-z', "`"$($file.FullName)`"", '-y', "`"$symbols`"", '-lines', '-c', '".ecxr;kn 24;q"')
+            if (-not $debugger.WaitForExit(120000)) { Stop-Process -Id $debugger.Id -Force; continue }
+            $text = Get-Content -LiteralPath $report -ErrorAction SilentlyContinue
+            $lines = @($text | Where-Object { $_ -match 'ExceptionCode|^\s*[0-9a-f]{2} [0-9a-f`]{8,} [0-9a-f`]{8,} ' } | Select-Object -First 14)
+            $summary = ($lines | ForEach-Object { $_.Trim() }) -join ' | '
+            if ($summary.Length -gt 1800) { $summary = $summary.Substring(0, 1800) }
+            $summary = $summary -replace '%', '%25'
+            Write-Output "::warning title=Native MCP crash dump $($file.Name)::$summary"
+          }
 
       - name: Retain native MCP acceptance evidence
         if: always()

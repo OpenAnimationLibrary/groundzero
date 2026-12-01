@@ -167,6 +167,17 @@ class GuardTest(unittest.TestCase):
         with self.assertRaisesRegex(guard.SharedFileViolation, r"removed \.gz-stage-abc123"):
             fresh.after(ticket, READ, {"result": {}})
 
+    def test_start_up_may_remove_staging_inside_a_folder_and_names_use_slashes(self) -> None:
+        staging = self.shared / "templates" / ".gz-stage-abc123"
+        staging.mkdir(parents=True)
+        (staging / "Hero.tnz").write_text("x")
+        fresh = guard.SharedGuard.from_arguments(["app", "--shared-root", f"library={self.shared}"])
+        assert fresh is not None
+        ticket = fresh.before("operation.status", READ)
+        self.assertIn("templates/.gz-stage-abc123/Hero.tnz", ticket.before[0])
+        shutil.rmtree(staging)
+        fresh.after(ticket, READ, {"result": {}})
+
     def test_a_named_pipe_is_listed_and_never_opened(self) -> None:
         os.mkfifo(self.shared / "pipe.tpl")
         self.call(READ, change=None)

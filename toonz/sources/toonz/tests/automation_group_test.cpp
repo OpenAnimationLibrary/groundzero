@@ -75,9 +75,12 @@ QJsonObject inspect(Context& context, const QJsonObject& target) {
 QJsonArray spans(const QJsonObject& structure) {
   QJsonArray result;
   for (const QJsonValue& value : structure.value("groups").toArray()) {
+    // Not take(): Qt 5.15.2's QJsonObject::take does not detach first, so it
+    // would empty the digest in `structure` too.
     QJsonObject span = value.toObject();
-    require(span.take("content_digest").toString().startsWith("sha256:"),
+    require(span.value("content_digest").toString().startsWith("sha256:"),
             "A group span has no content digest");
+    span.remove("content_digest");
     result.append(span);
   }
   return result;

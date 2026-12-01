@@ -30,6 +30,7 @@ from mcp_audio_model import Clip, Column, Mix, Source, mix_sample_count, offline
 from mcp_case import acceptance_case
 from mcp_delivery_verify import verify
 from mcp_output_root_cases import _flags, _roots
+from mcp_platform_areas import skip_preflight_of_declared_area
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -423,6 +424,7 @@ def delivery_lists_audio_items(case: NativeAcceptance) -> None:
     items = [{"job_id": movie, "folder": "movie"}, {"job_id": frames, "folder": "frames"}]
     request = {"destination": {"root": ROOT, "path": "shots/take1"}, "items": items}
     planned = case.success("delivery.preflight", request)
+    skip_preflight_of_declared_area(case, planned)
     case.assertEqual((planned["ready"], planned["first_failure"]), (True, None))
     rows = {row["path"]: row for row in planned["files"]}
     case.assertEqual(rows["movie/movie.mp4"]["role"], "movie")

@@ -39,8 +39,12 @@ def record(root: Path, manifest: dict[str, Any], altered: str | None = None) -> 
 
     A scene whose twin is not in the current corpus (the premultiply pair) gets the frames of
     png_pan, so the pair is recorded identically. `altered` names one scene whose first frame is
-    replaced by another scene's.
+    replaced by another scene's. The recording is made on the current corpus's reference
+    renderer, as the close's was, so a renderer-dependent twin's reference frames hold.
     """
+    current = corpus.load_manifest(corpus.CORPUS / "manifest.json")
+    if current.get("reference_identity"):
+        manifest["reference_identity"] = current["reference_identity"]
     reference = corpus.CORPUS / "baselines" / "png_pan"
     for name, scene in manifest["scenes"].items():
         twin = scene.get("twin")
@@ -156,6 +160,53 @@ class OldCorpusTest(unittest.TestCase):
         found = [line for line in corpus.check(self.root) if "twin" in line]
         self.assertTrue(found, "an altered baseline passed the twin check")
         self.assertTrue(all("vector_effects" in line for line in found), found)
+
+    def renderer_dependent_twin(self) -> str:
+        """Record the corpus and return a rewrite whose twin is renderer-dependent, if any."""
+        record(self.root, self.manifest)
+        current = corpus.load_manifest(corpus.CORPUS / "manifest.json")["scenes"]
+        for name, scene in self.manifest["scenes"].items():
+            twin = scene.get("twin")
+            if twin and twin["corpus"] == "current":
+                if current[twin["scene"]].get("renderer_dependent"):
+                    return name
+        self.skipTest("no twin in the current corpus is renderer-dependent")
+
+    def test_a_renderer_dependent_twin_of_another_reference_renderer_fails(self) -> None:
+        name = self.renderer_dependent_twin()
+        self.manifest["reference_identity"] = "linux-x86_64-some-other-renderer"
+        (self.root / "manifest.json").write_text(
+            corpus.dump_manifest(self.manifest), encoding="utf-8"
+        )
+        found = [line for line in corpus.check(self.root) if line.startswith(f"{name}:")]
+        self.assertTrue(any("reference renderer is not" in line for line in found), found)
+
+    def test_a_platform_set_that_differs_from_its_twins_set_fails(self) -> None:
+        name = self.renderer_dependent_twin()
+        twin = self.manifest["scenes"][name]["twin"]["scene"]
+        twin_scene = corpus.load_manifest(corpus.CORPUS / "manifest.json")["scenes"][twin]
+        identity = sorted(twin_scene["platform_baselines"])[0]
+        scene = self.manifest["scenes"][name]
+        scene["renderer_dependent"] = True
+        scene["cross_platform"] = twin_scene["cross_platform"]
+        folder = corpus.platform_folder(self.root, identity, name)
+        shutil.copytree(corpus.platform_folder(corpus.CORPUS, identity, twin), folder)
+        first = sorted(folder.glob("*.png"))[0]
+        shutil.copyfile(corpus.CORPUS / "baselines" / twin / first.name, first)
+        provenance = twin_scene["platform_baselines"][identity]
+        scene["platform_baselines"] = {
+            identity: {
+                **{key: provenance[key] for key in corpus.PLATFORM_FIELDS},
+                "files": corpus.platform_files(self.root, identity, name),
+                "rendered_from": scene["scene_sha256"],
+            }
+        }
+        self.manifest["history"][-1]["baseline_set_sha256"] = corpus.baseline_set(self.manifest)
+        (self.root / "manifest.json").write_text(
+            corpus.dump_manifest(self.manifest), encoding="utf-8"
+        )
+        found = [line for line in corpus.check(self.root) if f"on {identity}" in line]
+        self.assertTrue(any("against its twin" in line for line in found), found)
 
     def test_each_genuine_level_is_the_repositorys_file_byte_for_byte(self) -> None:
         for spec in old.GENUINE:

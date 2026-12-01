@@ -27,14 +27,16 @@ files open in both.
 ## Download and install
 
 Releases are on [GitHub Releases](https://github.com/OpenAnimationLibrary/groundzero/releases):
-one archive for macOS on Apple silicon and one for Windows x64, each with a `.sha256` file.
-Intel Macs are not supported. There are no archives for Linux; build from source there.
+a disk image (`.dmg`) for macOS on Apple silicon and a `.zip` archive for Windows x64, each with
+a `.sha256` file. Intel Macs are not supported. There are no downloads for Linux; build from
+source there.
 
-The archives are not signed or notarized.
+The downloads are not signed or notarized.
 
-- **macOS:** unzip the archive and move `GroundZero.app` to `/Applications` or another folder.
-  macOS blocks the first start of a downloaded copy: right-click `GroundZero.app`, choose Open
-  and confirm, or remove the quarantine mark once:
+- **macOS:** open the `.dmg` and drag `GroundZero.app` onto the `Applications` folder beside it
+  (or into another folder), then eject the disk image. macOS blocks the first start of a
+  downloaded copy: right-click `GroundZero.app` in `/Applications`, choose Open and confirm, or
+  remove the quarantine mark once:
 
   ```sh
   xattr -dr com.apple.quarantine /Applications/GroundZero.app
@@ -45,7 +47,7 @@ The archives are not signed or notarized.
 
 Your settings, layouts, library and projects go to a per-user folder
 (`~/Library/Application Support/GroundZero/stuff` on macOS, `%LOCALAPPDATA%\GroundZero\stuff` on
-Windows). Both archives carry an FFmpeg for movie formats; Preferences (FFmpeg Path) can name
+Windows). Both downloads carry an FFmpeg for movie formats; Preferences (FFmpeg Path) can name
 another. Checking a download, updating and uninstalling are described in
 [tools/mcp/README.md](tools/mcp/README.md#install).
 

@@ -195,7 +195,10 @@ void sidecarRoundTripAndNumbering(Context& context) {
   const QString sidecar = package + "/assets/level-0_hooks.pli.xml";
   require(QFile::exists(sidecar), "The package has no native hooks sidecar");
   const TFilePath level((package + "/assets/level-0.pli").toStdWString());
-  require(TXshSimpleLevel::getExistingHookFile(level).getQString() == sidecar,
+  // TFilePath spells the path with the platform's separator
+  require(QDir::fromNativeSeparators(
+              TXshSimpleLevel::getExistingHookFile(level).getQString()) ==
+              QDir::fromNativeSeparators(sidecar),
           "Native level loading selects another hooks file");
   const auto opened = result(dispatcher, "scene.open", {{"path", package}});
   auto& reopened    = context.document(opened.value("document_id").toString());

@@ -13,6 +13,8 @@
 #include "tfilepath_io.h"
 #include "tpixelutils.h"
 
+#include <memory>
+
 // boost includes
 #include <boost/range.hpp>
 
@@ -582,17 +584,46 @@ static void convertForWriting(TRasterP &ras, const TRasterP &rin, int bpp) {
 
 //-----------------------------------------------------------
 
+namespace {
+
+// The file a save writes, closed however the save ends: a writer that throws
+// (a full disk) must not leave it open, or on Windows it cannot be removed
+// while this process lives.
+struct FileCloser {
+  void operator()(FILE *file) const { fclose(file); }
+};
+using OwnedFile = std::unique_ptr<FILE, FileCloser>;
+
+// Unlocks a raster however the rows written from it end.
+class RasterLock {
+public:
+  explicit RasterLock(const TRasterP &raster) : m_raster(raster) {
+    m_raster->lock();
+  }
+  ~RasterLock() { m_raster->unlock(); }
+  RasterLock(const RasterLock &)            = delete;
+  RasterLock &operator=(const RasterLock &) = delete;
+
+private:
+  TRasterP m_raster;
+};
+
+}  // namespace
+
 void TImageWriter::save(const TImageP &img) {
   const std::string &type = toLower(m_path.getType());
 
-  Tiio::Writer *writer = Tiio::makeWriter(type);
+  // Declared before the writer, so the writer, which may still write to the
+  // file as it ends, goes first and the file is closed after it.
+  OwnedFile file;
+  std::unique_ptr<Tiio::Writer> writer(Tiio::makeWriter(type));
   if (!writer)
     throw TImageException(m_path, "unsupported format for raster images");
 
   writer->setProperties(m_properties);
 
-  FILE *file = fopen(m_path, "wb");
-  if (file == NULL) throw TImageException(m_path, "Can't write file");
+  file.reset(fopen(m_path, "wb"));
+  if (!file) throw TImageException(m_path, "Can't write file");
 
   if (TRasterImageP ri = img) {
     TImageInfo info;
@@ -654,7 +685,6 @@ void TImageWriter::save(const TImageP &img) {
       else
         convertForWriting(ras, rasF, bpp);
     } else {
-      fclose(file);
       throw TImageException(m_path, "unsupported raster type");
     }
 
@@ -666,7 +696,7 @@ void TImageWriter::save(const TImageP &img) {
     if (writer->getProperties() && m_properties)
       writer->getProperties()->setProperties(m_properties);
 
-    writer->open(file, info);
+    writer->open(file.get(), info);
 
     // add background colors for non alpha-enabled image types
     if ((ras32 || ras64 || rasF) && !writer->writeAlphaSupported() &&
@@ -686,7 +716,7 @@ void TImageWriter::save(const TImageP &img) {
       }  // for other bpp values, do nothing for now
     }
 
-    ras->lock();
+    const RasterLock locked(ras);
 
     if (writer->getRowOrder() == Tiio::BOTTOM2TOP) {
       if (bpp == 1 || bpp == 8 || bpp == 24 || bpp == 32 || bpp == 16)
@@ -710,27 +740,24 @@ void TImageWriter::save(const TImageP &img) {
           writer->writeLine((short *)ras->getRawData(0, i));
     }
 
-    ras->unlock();
-
     writer->flush();
-    delete writer;
   } else if (TVectorImageP vi = img) {
-    Tiio::VectorWriter *writer = Tiio::makeVectorWriter(type);
-    if (!writer) {
-      fclose(file);
+    std::unique_ptr<Tiio::VectorWriter> vectorWriter(
+        Tiio::makeVectorWriter(type));
+    if (!vectorWriter)
       throw TImageException(m_path, "unsupported format for vector images");
-    }
 
-    writer->open(file);
-    writer->write(vi.getPointer());
-
-    delete writer;
+    vectorWriter->open(file.get());
+    vectorWriter->write(vi.getPointer());
   } else {
-    fclose(file);
     throw TImageException(m_path, "Can't write file");
   }
 
-  fclose(file);
+  writer.reset();
+  // fclose writes what the stream still buffers: on a full disk that is
+  // where the save fails, and a file cut short must not count as saved.
+  if (fclose(file.release()) != 0)
+    throw TImageException(m_path, "Can't write file");
 }
 
 //-----------------------------------------------------------

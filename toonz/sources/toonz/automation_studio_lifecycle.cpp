@@ -19,7 +19,7 @@
 #include <QJsonDocument>
 #include <QSet>
 #include <QTemporaryDir>
-#include <QTemporaryFile>
+#include <QUuid>
 
 #include <algorithm>
 #include <typeinfo>
@@ -557,11 +557,24 @@ void replaceKeepingRecovery(Context& context, const Plan& plan,
         {{"stage", "publish"}, {"reason", "replace_unavailable"}});
   case ReplaceResult::Failed:
     context.markMutationStarted();
+    // details.system: the step of the replace and what the system said.
     throw Error("io_error", "Cannot replace the studio palette.",
                 {{"stage", "publish"},
-                 {"recovery_path", QDir(plan.root).relativeFilePath(kept)}});
+                 {"recovery_path", QDir(plan.root).relativeFilePath(kept)},
+                 {"system", lastReplaceFailure()}});
   }
 }
+
+// The staged palette beside its target, removed on every exit (after the
+// replace its name is gone). A plain file and not a QTemporaryFile: that
+// keeps its handle open after close(), without sharing deletion, and Windows
+// then refuses the replace its rename (a sharing violation).
+struct StagedPalette final {
+  QString path;
+  ~StagedPalette() {
+    if (!path.isEmpty()) QFile::remove(path);
+  }
+};
 
 // Replace the file with the planned bytes, keeping the previous bytes as a
 // recovery entry, then verify both (contract section 4, steps 3-8).
@@ -572,13 +585,16 @@ QJsonObject commitReplace(Context& context, const Plan& plan) {
   const QString directory = QFileInfo(plan.absolute).absolutePath();
   // replaceApproved swaps within one folder, so the staged file sits beside
   // the target under a hidden name that palette listings skip.
-  QTemporaryFile staged(QDir(directory).filePath(".gz-stage-XXXXXX.tpl"));
-  if (!staged.open())
+  QFile staged(QDir(directory).filePath(
+      ".gz-stage-" + QUuid::createUuid().toString(QUuid::Id128) + ".tpl"));
+  if (!staged.open(QIODevice::WriteOnly | QIODevice::NewOnly))
     throw Error("io_error", "Cannot stage the planned palette.");
+  const StagedPalette cleanup{staged.fileName()};
   recordSharedStage(context, plan.role, plan.root, staged.fileName());
-  if (staged.write(plan.planned) != plan.planned.size() || !staged.flush())
-    throw Error("io_error", "Cannot stage the planned palette.");
+  const bool written =
+      staged.write(plan.planned) == plan.planned.size() && staged.flush();
   staged.close();
+  if (!written) throw Error("io_error", "Cannot stage the planned palette.");
   const QJsonObject reloaded = parseSharedFile(
       context, "studio_palette", plan.planned, "unsupported_palette");
   if (reloaded.value("global_name") != plan.json.value("palette_id"))

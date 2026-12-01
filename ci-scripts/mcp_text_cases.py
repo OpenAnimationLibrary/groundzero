@@ -282,7 +282,7 @@ def markdown_on_application_layout(case: NativeAcceptance) -> None:
             format="markdown",
             text=text,
         )
-        case.assertEqual(error["details"]["reason"], "code_font")
+        case.assertEqual(error["details"].get("reason"), "code_font", (text, error))
     image = "![alt](missing.png)\n\ntext"
     error = _refused(
         case,

@@ -568,6 +568,8 @@ bool TProject::save(const TFilePath &projectPath) {
   }
 
   TOStream os(m_path);
+  // A file that did not open has no stream: writing to it would crash.
+  if (!os) return false;
   os.openChild("project");
   os.openChild("version");
   const VersionNumber version = currentVersionNumber();

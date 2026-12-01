@@ -407,6 +407,11 @@ std::unique_ptr<SharedRootLock> lockPresets(const Context& context,
 
 QString commitPreset(Context& context, const QString& root,
                      const PresetFile& file, const QByteArray& bytes) {
+  // A replacement needs the in-place replace, which some platforms' builds
+  // lack: refuse it before the lock, the staging and the intent, so nothing is
+  // left in the root and the refusal is not a failure after mutation.
+  if (!file.revision.isEmpty())
+    requireArea("io_error", "in_place_replace", {{"stage", "publish"}});
   QDir directory(root);
   const std::unique_ptr<SharedRootLock> lock = lockPresets(context, root);
   const QString staged =
@@ -543,6 +548,9 @@ QJsonObject importPresets(Context& context, const QJsonObject& params) {
   if (source.size() > kMaxPresetFileBytes)
     refuse("resource_limit", "The import source passes 4 MiB.");
   const QByteArray bytes = source.readAll();
+  // Closed before the write: on Windows an open read handle that does not
+  // share deletion makes the presets file's replace refuse it as changed.
+  source.close();
   const QJsonObject parsed =
       parseSharedFile(context, "brush_preset:" + requiredEngine(params), bytes,
                       "unsupported_preset");

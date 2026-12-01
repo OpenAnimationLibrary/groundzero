@@ -169,7 +169,7 @@ def compare_files(expected: Path, actual: Path, policy: Policy = Policy()) -> Di
 
 def find_tcomposer(app_directory: Path) -> Path | None:
     """The batch renderer built beside an application executable, or None."""
-    candidate = app_directory / "tcomposer"
+    candidate = app_directory / ("tcomposer.exe" if os.name == "nt" else "tcomposer")
     return candidate if candidate.is_file() and os.access(candidate, os.X_OK) else None
 
 
@@ -244,7 +244,7 @@ def render_with_tcomposer(
     environment = {
         **os.environ,
         "DYLD_LIBRARY_PATH": str(tcomposer.parent),
-        "QT_QPA_PLATFORM": "cocoa" if sys.platform == "darwin" else "xcb",
+        "QT_QPA_PLATFORM": {"darwin": "cocoa", "win32": "windows"}.get(sys.platform, "xcb"),
     }
     done = _run(command, output, environment, timeout, scene, extension)
     if done.returncode < 0:

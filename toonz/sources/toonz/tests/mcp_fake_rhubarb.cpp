@@ -21,7 +21,12 @@
 #include <thread>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <unistd.h>
 extern char** environ;
 #endif
@@ -40,11 +45,27 @@ std::string readFile(const fs::path& path) {
   return std::string(std::istreambuf_iterator<char>(file), {});
 }
 
+// The folder the program was started from, found as the real Rhubarb finds
+// its res/ (whereami). On Windows that is the loader's path of the module:
+// fs::canonical asks for the file's final path name, which a program in the
+// worker's AppContainer cannot get (it reads only its own tool folder, not
+// the folders above it or the volume's mount manager).
 fs::path programDirectory(const char* argv0) {
+#ifdef _WIN32
+  (void)argv0;
+  std::wstring buffer(32768, L'\0');
+  const DWORD length =
+      GetModuleFileNameW(nullptr, buffer.data(), DWORD(buffer.size()));
+  if (length == 0 || length >= buffer.size())
+    fail(5, "cannot resolve the program directory");
+  buffer.resize(length);
+  return fs::path(buffer).parent_path();
+#else
   std::error_code error;
   const fs::path program = fs::canonical(argv0, error);
   if (error) fail(5, "cannot resolve the program directory");
   return program.parent_path();
+#endif
 }
 
 // R-PROG-8: exactly PATH and LC_ALL, and for a run in a job directory HOME

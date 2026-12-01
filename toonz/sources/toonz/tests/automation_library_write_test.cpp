@@ -126,6 +126,20 @@ void templateScenesNameTheirFolder() {
               error.details.value("reason") == "unpackaged_reference";
   }
   require(refused, "a reference outside the package assets was rewritten");
+  // A scene saved on Windows escapes its '\' separators as "\\".
+  const QByteArray windows =
+      "<path>\n  \"$scenefolder\\\\assets\\\\level-0.pli\"\n</path>";
+  require(libraryTemplateScene(windows, "Hero_r2") ==
+              "<path>\n  \"$scenefolder/Hero_r2/level-0.pli\"\n</path>",
+          "a scene saved on Windows does not name its level folder");
+  refused = false;
+  try {
+    libraryTemplateScene(windows + "\"$scenefolder\\\\provenance\\\\x.tnz\"",
+                         "F_r1");
+  } catch (const Error& error) {
+    refused = error.code == "unsupported_level";
+  }
+  require(refused, "a Windows reference outside the assets was rewritten");
 }
 
 void iconsAreBoundedPngs() {

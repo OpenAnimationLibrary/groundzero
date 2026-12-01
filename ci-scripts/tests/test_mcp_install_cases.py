@@ -17,6 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_install_cases as cases
+import mcp_release_archive as release_archive
 from mcp_release_package import template_identifier
 
 
@@ -60,6 +61,20 @@ class TreeTests(unittest.TestCase):
             self.assertEqual(changes["added"], ["dir", "dir/added.txt"])
             self.assertEqual(changes["removed"], ["remove.txt"])
             self.assertEqual(changes["changed"], ["change.txt", "mode.txt"])
+
+    def test_the_owner_marker_is_described_without_being_read(self) -> None:
+        """A live worker's locked marker cannot be read on Windows; its size still counts."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            write(root / "frames" / "0001.png", "frame")
+            write(root / cases.OWNER_MARKER, "claim")
+            with mock.patch.object(cases, "sha256_file", wraps=cases.sha256_file) as digest:
+                before = cases.snapshot(root)
+            self.assertEqual([call.args[0].name for call in digest.call_args_list], ["0001.png"])
+            self.assertTrue(before[cases.OWNER_MARKER].startswith("marker:"))
+            (root / cases.OWNER_MARKER).unlink()
+            changes = cases.difference(before, cases.snapshot(root))
+            self.assertEqual(changes["removed"], [cases.OWNER_MARKER])
 
     def test_files_outside_the_documented_locations_are_named(self) -> None:
         """Only the per-user locations may hold files; anything else is reported."""
@@ -143,6 +158,41 @@ class NextReleaseTests(unittest.TestCase):
             self.assertNotEqual(
                 cases.installed_template_id(app), cases.installed_template_id(original)
             )
+
+    def test_the_macos_next_release_is_sealed_again_and_shipped_as_a_disk_image(self) -> None:
+        """The changed template breaks the bundle's seal; the next release is sealed as N is."""
+        calls: list[tuple[str, object]] = []
+        with (
+            mock.patch.object(cases, "MAC", True),
+            mock.patch.object(cases, "ARCHIVE", release_archive.MACOS),
+            mock.patch.object(cases, "seal_macos_bundle", lambda app: calls.append(("seal", app))),
+            mock.patch.object(
+                cases,
+                "make_archive_file",
+                lambda kind, app, result: calls.append(("make", (kind, app, result))),
+            ),
+        ):
+            cases.pack_application(Path("next/GroundZero.app"), Path("next-a.dmg"))
+        self.assertEqual(
+            calls,
+            [
+                ("seal", Path("next/GroundZero.app")),
+                ("make", (release_archive.MACOS, Path("next/GroundZero.app"), Path("next-a.dmg"))),
+            ],
+        )
+
+    def test_an_archive_that_does_not_install_fails_the_case_with_the_reason(self) -> None:
+        """A disk image where a zip is expected, or a folder already there, is a case failure."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            wrong = write(root / "GroundZero-1.8-macOS-arm64.dmg")
+            with mock.patch.object(cases, "ARCHIVE", release_archive.WINDOWS):
+                with self.assertRaisesRegex(cases.CaseFailure, "did not install.*is a .zip"):
+                    cases.extract(wrong, root / "installed")
+                archive = fake_archive(root)
+                cases.extract(archive, root / "twice")
+                with self.assertRaisesRegex(cases.CaseFailure, "exists"):
+                    cases.extract(archive, root / "twice")
 
 
 class RendererTests(unittest.TestCase):
@@ -329,6 +379,7 @@ class RegistryTests(unittest.TestCase):
             "location_spaces",
             "location_unicode",
             "location_read_only",
+            "long_workspace",
             "update_then_downgrade",
             "version_mismatch_refused",
             "uninstall_leaves_user_folder",
@@ -338,6 +389,17 @@ class RegistryTests(unittest.TestCase):
         ):
             self.assertIn(wanted, names)
         self.assertEqual(cases.UNICODE_FOLDER, "Ünïcødé 動画")
+
+    def test_the_long_workspace_is_exactly_as_long_as_asked(self) -> None:
+        """The folder's path has the length asked for and a name Windows can create."""
+        base = Path(tempfile.gettempdir()) / "home-long" / "Documents"
+        for units in (len(str(base)) + 2, cases.LONG_WORKSPACE_UNITS):
+            folder = cases.long_folder(base, units)
+            self.assertEqual(len(str(folder)), units)
+            self.assertEqual(folder.parent, base)
+            self.assertFalse(folder.name.endswith((" ", ".")))
+        with self.assertRaises(cases.CaseFailure):
+            cases.long_folder(base, len(str(base)))
 
     def test_stuff_readiness_follows_the_template_id(self) -> None:
         """The editor counts as seeded only once the record names this template."""

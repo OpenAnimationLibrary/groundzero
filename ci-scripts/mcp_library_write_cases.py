@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_rig_cases import _column, _keys, _level, _read, _refused, _scene
+from mcp_scene_access_cases import portable_scene_text
 from mcp_studio_palette_cases import call, refuse, shared_worker, tree_digest
 from mcp_worker import Worker
 
@@ -162,11 +163,13 @@ def _check_new(case: NativeAcceptance, root: Path, published: dict[str, Any]) ->
     )
     case.assertEqual(
         sorted(published["published_files"]),
-        sorted(str(path.relative_to(root)) for path in templates.rglob("*") if path.is_file()),
+        sorted(
+            path.relative_to(root).as_posix() for path in templates.rglob("*") if path.is_file()
+        ),
     )
     case.assertIn("unconfigured_projects", published["consumers"]["completeness"]["reasons"])
     case.assertEqual(published["consumers"]["completeness"]["status"], "partial")
-    scene = (templates / "Hero.tnz").read_text()
+    scene = portable_scene_text((templates / "Hero.tnz").read_text())
     case.assertIn('"$scenefolder/Hero_r1/level-0.pli"', scene)
     case.assertNotIn("assets/", scene)
 

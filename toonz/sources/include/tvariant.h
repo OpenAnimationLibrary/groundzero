@@ -266,10 +266,25 @@ public:
     { setType(Double); m_double = v; touch(); }
   inline void setString(const std::string &v)
     { setType(String); m_string = v; touch(); }
-  inline void setList(const TVariantList &v)
-    { setType(List); m_list = v; setParentForChilds(); touch(); }
-  inline void setMap(const TVariantMap &v)
-    { setType(Map); m_map = v; setParentForChilds(); touch(); }
+  // The copy is built apart and swapped in: assigning into the containers
+  // could reuse their elements (libc++ does), and each element's assignment
+  // would call the owner back while the container is half rebuilt, so a
+  // callback that reads this variant inserts into it. It also keeps `v` valid
+  // when it is part of this variant.
+  inline void setList(const TVariantList &v) {
+    TVariantList copy(v);
+    setType(List);
+    m_list.swap(copy);
+    setParentForChilds();
+    touch();
+  }
+  inline void setMap(const TVariantMap &v) {
+    TVariantMap copy(v);
+    setType(Map);
+    m_map.swap(copy);
+    setParentForChilds();
+    touch();
+  }
 
   // list methods
   void resize(int size);

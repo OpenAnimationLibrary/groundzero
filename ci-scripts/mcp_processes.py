@@ -123,9 +123,18 @@ def tree(rows: list[Process], root: int) -> list[int]:
     Args:
         rows: A process table.
         root: The identifier the tree starts at; it is listed even when it has ended.
+
+    A process that started before the process its parent identifier names is not that
+    process's child: Windows never re-parents an orphan, so the identifier of a parent that
+    ended stays on its children and can be taken by a later, unrelated process.
     """
+    started = {row.pid: row.started for row in rows}
     children: dict[int, list[int]] = {}
     for row in rows:
+        parent_started = started.get(row.parent)
+        if row.started is not None and parent_started is not None:
+            if row.started < parent_started:
+                continue
         children.setdefault(row.parent, []).append(row.pid)
     found, index = [root], 0
     while index < len(found):

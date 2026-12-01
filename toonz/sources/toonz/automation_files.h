@@ -7,6 +7,12 @@
 #include <QStringList>
 #include <QVector>
 
+#ifdef _WIN32
+#include <cstdint>
+#include <string>
+#include <utility>
+#endif
+
 class QFile;
 
 namespace GroundzeroAutomation {
@@ -39,7 +45,9 @@ enum class OpenResult { Opened, NotRegular, Failed };
 // blocking, so a named pipe or a device is reported as NotRegular.
 //
 // Throws:
-//   Error: path_denied when a component of the path was redirected.
+//   Error: path_denied when a component of the path was redirected; every
+//   such refusal of this module carries details.step, check and path. Where
+//   the open really arrived is written to the worker's error output only.
 OpenResult openApprovedFile(QFile& file, const QString& path);
 
 enum class PublishResult { Published, Exists, Unsupported, Failed };
@@ -64,6 +72,11 @@ enum class PublishResult { Published, Exists, Unsupported, Failed };
 PublishResult publishApproved(const QString& staged, const QString& path,
                               bool* flushed = nullptr);
 
+// Why the last publishApproved on this thread did not publish, for an error's
+// details: {step (pin_directory or move), system_error (errno, or the Win32
+// error of the move), system_message, path}; empty after a publication.
+QJsonObject lastPublishFailure();
+
 // Record the publication as started and publish, or throw: failureCode when
 // the destination exists or the move fails, publication_unsupported (with the
 // mutation mark taken back, since nothing was written) when the file system
@@ -71,7 +84,7 @@ PublishResult publishApproved(const QString& staged, const QString& path,
 // publication the staged tree is flushed to disk before the move and the
 // destination's folder after it, so a published name survives a power loss.
 // Every error names its stage (publish or flush) and whether the output was
-// published.
+// published; a failed move adds details.system (lastPublishFailure).
 // `intent` adds fields to the publication's journal intent, such as a
 // package's registration.
 void publishStaged(Context& context, const QString& staged, const QString& path,
@@ -191,13 +204,17 @@ private:
 // 1,024 characters and 16 components, forward slashes, no "." or "..", and a
 // component to be created matching [A-Za-z0-9][A-Za-z0-9._-]{0,127} and not
 // starting with ".groundzero-". `creating` is the number of trailing
-// components that will be created.
+// components that will be created. On Windows such a component also must not
+// end with a dot or be a device name (CON, nul.txt), which no Windows program
+// can open.
 QString rootPathProblem(const QString& relative, int creating);
 
 // The directory at a root-relative path, opened component by component from
 // the root's own descriptor without following any link, each existing
 // component named exactly as stored. Returns an open descriptor, or -1 when a
-// component is missing or not a directory.
+// component is missing or not a directory. On Windows the walk is
+// HeldFolders::openRoot and the descriptor a C runtime one (_open_osfhandle)
+// on the held folder's handle, closed by _close.
 //
 // Throws:
 //   Error: path_denied when a component is a link or a case or normalization
@@ -274,11 +291,167 @@ ListResult listApprovedDirectory(const QString& directory,
                                  QVector<EntryInfo>& entries, int maximum = 0);
 
 #ifdef _WIN32
+// Output roots on Windows: the folders of a walk are held open without sharing
+// deletion, so while one is held neither it nor any folder above it can be
+// renamed, removed or turned into a junction, and its path keeps naming it.
+// An entry in a held folder is then opened by its full path, never following
+// a reparse point in the last place, and proven by its handle to be what was
+// asked for. Paths are given to the system in their "\\?\" form, which it
+// takes literally and without the MAX_PATH limit. The names here are kept
+// apart from the descriptor functions above, which are POSIX only.
+namespace HeldFolders {
+
+inline void* invalidHandle() {
+  return reinterpret_cast<void*>(static_cast<std::intptr_t>(-1));
+}
+
+// A system handle, closed when it goes out of scope.
+class Held final {
+public:
+  explicit Held(void* handle = invalidHandle()) : m_handle(handle) {}
+  Held(Held&& other) noexcept : m_handle(other.take()) {}
+  Held& operator=(Held&& other) noexcept {
+    if (this != &other) {
+      release();
+      m_handle = other.take();
+    }
+    return *this;
+  }
+  Held(const Held&)            = delete;
+  Held& operator=(const Held&) = delete;
+  ~Held() { release(); }
+  void* get() const { return m_handle; }
+  bool valid() const { return m_handle != invalidHandle(); }
+  void* take() {
+    void* const handle = m_handle;
+    m_handle           = invalidHandle();
+    return handle;
+  }
+  void release();
+
+private:
+  void* m_handle;
+};
+
+// A held folder and its path: '/' separators, each name as the file system
+// stores it.
+class Folder final {
+public:
+  Folder() = default;
+  Folder(Held handle, const QString& path)
+      : m_handle(std::move(handle)), m_path(path) {}
+  bool valid() const { return m_handle.valid(); }
+  void* handle() const { return m_handle.get(); }
+  const QString& path() const { return m_path; }
+  QString pathOf(const QString& name) const {
+    return m_path.endsWith('/') ? m_path + name : m_path + '/' + name;
+  }
+  // Lets go of the folder; its path stays.
+  void release() { m_handle.release(); }
+  // Hands the handle over to the caller; the folder no longer holds it.
+  Held takeHandle() { return Held(m_handle.take()); }
+
+private:
+  Held m_handle;
+  QString m_path;
+};
+
+// The "\\?\" form of a path, made absolute and clean, with native separators.
+std::wstring systemName(const QString& path);
+
+// The folder at `relative` below the output root `root`, each component held
+// and checked in turn. Invalid when a component is missing or not a folder.
+//
+// Throws:
+//   Error: root_unavailable when the root cannot be opened as the granted
+//   directory; path_denied when a component is a reparse point, lies
+//   elsewhere than its path says or is a case or short-name variant of the
+//   stored name.
+Folder openRoot(const QString& root, const QString& relative);
+// One existing folder in a held one, checked as openRoot checks a component.
+Folder openChild(const Folder& parent, const QString& name);
+// A new folder in a held one, held. Invalid, with the system's error in
+// *error, when it cannot be created; throws as openChild when what was
+// created is replaced before it is held.
+Folder makeChild(const Folder& parent, const QString& name,
+                 unsigned long* error);
+// Another handle on the same held folder.
+Folder duplicate(const Folder& folder);
+
+// An entry of a held folder opened as itself, never through a reparse point:
+// `access` and FILE_READ_ATTRIBUTES with `share`. Invalid, with the system's
+// error in *error, when it is absent, cannot be opened or does not lie in the
+// folder.
+Held openEntry(const Folder& parent, const QString& name, unsigned long access,
+               unsigned long share, unsigned long* error);
+
+// What an open entry is: volume serial number, file index, link count, size,
+// last write time in nanoseconds since the epoch and kind.
+struct Identity final {
+  qint64 volume  = 0;
+  qint64 index   = 0;
+  qint64 links   = 0;
+  qint64 size    = 0;
+  qint64 modified = 0;
+  bool directory = false;
+  bool link      = false;  // any reparse point
+};
+bool identityOf(void* handle, Identity* identity);
+
+// Deletes the entry open at `handle` (opened with DELETE) once the handle
+// closes, even when it is read-only; a folder must be empty.
+bool removeOpened(void* handle);
+
+// Renames the entry open at `handle` (opened with DELETE) to `name` in the
+// held folder `to`, never replacing: Exists when the name is taken,
+// Unsupported when the volume has no such rename. A program that holds an
+// entry inside a folder for a moment (a scanner, an indexer) is waited for.
+// *error is the system's error of the last try.
+PublishResult renameOpened(void* handle, const Folder& to, const QString& name,
+                           unsigned long* error);
+// The plain rename of an open entry to a path, replacing or not, without the
+// waiting and the test faults of renameOpened: ERROR_SUCCESS or the error.
+unsigned long renameHandle(void* handle, const QString& path, bool replace);
+
+// The entries of a held folder, as listApprovedDirectory lists them.
+ListResult list(const Folder& folder, QVector<EntryInfo>& entries,
+                int maximum = 0);
+
+// Whether the folder admits new entries: its access control list grants it
+// and its volume is not read-only.
+bool writable(const Folder& folder);
+// Whether a file, a folder or a link holds `name` in the folder: 1, 0, or -1
+// when it cannot be told.
+int present(const Folder& folder, const QString& name);
+// The name of the folder's file system (NTFS, ReFS, exFAT...), and its
+// volume's serial number in *volume; empty when the system cannot tell.
+QString fileSystem(const Folder& folder, qint64* volume);
+
+}  // namespace HeldFolders
+
 // MoveFileExW with the given flags, tried again for a short while when
 // another program (a scanner, an indexer) holds the new file for a moment.
 // Returns ERROR_SUCCESS or the error of the last try.
 unsigned long moveFileSettled(const QString& from, const QString& to,
                               unsigned long flags);
+
+// Whether this process's token has SeChangeNotifyPrivilege (bypass traverse
+// checking) enabled, as every token has it at start. A library that disables
+// it (the BLAS once did: tnzext/tlin/tlin_blas_token.cpp) leaves the process,
+// and every process it starts later, unable to normalize a final path.
+// True when the token cannot be read.
+bool processTraverseBypassEnabled();
+
+#ifdef BUILD_UI_PORT_TESTS
+// Test-only: while armed, the approvals of this process act as in an
+// AppContainer that refuses every drive letter name of an open file and the
+// drive's device: they prove an approved path by walking it (no reparse
+// point, each folder held, the entry found again by the path) instead of
+// comparing names. DeviceName leaves the name with its device path, as the
+// CI runners' AppContainer does; NoName refuses that too.
+enum class ContainedNames { Off = 0, DeviceName = 1, NoName = 2 };
+void armContainedNames(ContainedNames names);
+#endif
 #endif
 
 enum class ReplaceResult {
@@ -294,20 +467,38 @@ enum class ReplaceResult {
 // path (N-F1 of the drawing-tools contract).
 //
 // Both folders are pinned as for openApprovedFile. The target is opened
-// without following a link, locked (flock, exclusive, not waiting) and
-// hashed: a lock held elsewhere or a hash other than `expectedSha256`
-// ("sha256:<hex>") is TargetChanged, an absent target Missing, and nothing
-// is changed. The recovery name is then created, never replaced, as a hard
-// link to the target or, across volumes, as a flushed copy; the staged file
-// is renamed over the target and the folder flushed. Unsupported where the
-// platform has no such replace (Windows, for now); Failed for every other
-// failure, with the target unchanged unless the final rename happened.
+// without following a link, locked (flock, exclusive, not waiting; on Windows
+// the handle's share mode, which admits readers but no writer and is refused
+// while another program writes to the file or holds it without sharing its
+// deletion) and hashed: a lock held elsewhere or a hash other than
+// `expectedSha256` ("sha256:<hex>") is TargetChanged, an absent target
+// Missing, and nothing is changed. The recovery name is then created, never
+// replaced, as a hard link to the target or, across volumes or without hard
+// links, as a flushed copy; the staged file is renamed over the target and the
+// folder flushed. On Windows the staged file is flushed before the rename and
+// renamed through its handle with POSIX semantics while the target is still
+// held; a volume without them (FAT, exFAT) gets an ordinary replacing rename
+// right after the hold ends, and a read-only target is Failed before any
+// effect. Unsupported where the platform has no such replace (no build lacks
+// it now); Failed for every other failure, with the target unchanged unless
+// the final rename happened.
 //
 // Throws:
 //   Error: path_denied when a component of either path was redirected.
 ReplaceResult replaceApproved(const QString& staged, const QString& path,
                               const QString& recovery,
                               const QString& expectedSha256);
+
+// Why the last replaceApproved on this thread did not replace, for an error's
+// details, in the form of lastPublishFailure: {step, system_error (errno, or
+// the Win32 error of that step; null when the step is a check, such as
+// read_only_target), system_message, path}; empty after a replace. Steps:
+// same_folder, pin_directory, pin_recovery_directory, open_target,
+// target_not_regular, lock_target, hash_target, read_only_target,
+// open_staged (on Windows, a sharing violation: a handle of this or another
+// process still holds the staged file without sharing its deletion),
+// flush_staged, recovery_link, recovery_copy, recheck_target, rename, flush.
+QJsonObject lastReplaceFailure();
 
 #ifdef BUILD_UI_PORT_TESTS
 // Test-only: the next time `stage` is reached with a path at or below `path`
@@ -318,8 +509,10 @@ void armPathSwap(const QString& path, const QString& target,
                  const QString& stage);
 void firePathSwap(const QString& stage, const QString& path);
 // Test-only publication faults, any of: exclusive_rename_refused (the kernel
-// refuses the exclusive rename), hard_link_refused, racing_destination (another
-// party creates the destination right before the move).
+// refuses the exclusive rename), hard_link_refused (also the recovery link of
+// replaceApproved), racing_destination (another party creates the destination
+// right before the move), posix_replace_refused (Windows: replaceApproved
+// finds no POSIX rename on the volume).
 void armPublishFaults(const QStringList& faults);
 // Native domain test of this module.
 class Context;

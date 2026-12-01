@@ -188,7 +188,11 @@ QJsonArray automationParticleResults(QJsonArray& rows, bool preview) {
   for (int index = 0; index < rows.size(); ++index) {
     QJsonObject row = rows.at(index).toObject();
     if (!row.contains("particles")) continue;
-    QJsonObject block = row.take("particles").toObject();
+    // Not take(): Qt 5.15.2's QJsonObject::take moves the value out before it
+    // detaches, so it empties the block in every copy sharing the row (the
+    // job's provenance), and the next record would show an empty block.
+    QJsonObject block = row.value("particles").toObject();
+    row.remove("particles");
     if (!preview && block.value("replay_mode").toString() == "sequential")
       block.insert("history", "warm_from_job_start");
     results.append(block);

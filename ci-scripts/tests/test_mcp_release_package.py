@@ -14,6 +14,7 @@ import tempfile
 import unittest
 import zipfile
 from collections.abc import Callable, Mapping
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -219,6 +220,70 @@ class ReleaseTests(unittest.TestCase):
             line = archive.with_name(archive.name + ".sha256").read_bytes()
             wanted = f"{package.sha256_file(archive)}  {archive.name}\n"
             self.assertEqual(line, wanted.encode("ascii"))
+
+    def test_the_macos_archive_is_a_disk_image_made_from_a_copy_of_the_sealed_bundle(
+        self,
+    ) -> None:
+        """ditto copies the bundle into a staging folder; hdiutil images that, never the bundle."""
+        with tempfile.TemporaryDirectory() as name:
+            layout = package.macos_layout(Path(name))
+            write(layout.executable, b"program")
+            commands: list[list[str]] = []
+
+            def tool(argv: list[str], **_: object) -> package.subprocess.CompletedProcess[str]:
+                commands.append(argv)
+                if argv[1] == "create":
+                    Path(argv[-1]).write_bytes(b"disk image")
+                return package.subprocess.CompletedProcess(argv, 0, "", "")
+
+            with (
+                patch("mcp_release_archive.subprocess.run", side_effect=tool),
+                patch("mcp_release_archive.os.symlink") as link,
+            ):
+                archive = package.make_archive(layout, "1.8", Path(name))
+            self.assertEqual(archive.name, "GroundZero-1.8-macOS-arm64.dmg")
+            copy, create = commands
+            self.assertEqual(copy[0], "/usr/bin/ditto")
+            self.assertEqual(copy[1], str(layout.root))
+            self.assertEqual(Path(copy[2]).name, "GroundZero.app")
+            self.assertNotEqual(Path(copy[2]).parent, layout.root.parent)
+            self.assertEqual(create[:2], ["/usr/bin/hdiutil", "create"])
+            self.assertEqual(create[create.index("-format") + 1], "UDZO")
+            # HFS+ decomposes names, so stuff/doc/español fell out of the bundle's seal.
+            self.assertEqual(create[create.index("-fs") + 1], "APFS")
+            self.assertEqual(create[create.index("-volname") + 1], "GroundZero")
+            self.assertEqual(Path(create[create.index("-srcfolder") + 1]), Path(copy[2]).parent)
+            self.assertEqual(create[-1], str(archive))
+            self.assertNotIn(str(layout.root), create, "hdiutil reads the copy, not the bundle")
+            self.assertEqual(link.call_args.args[0], "/Applications")
+            self.assertEqual(Path(link.call_args.args[1]).name, "Applications")
+            self.assertEqual(Path(link.call_args.args[1]).parent, Path(copy[2]).parent)
+            line = archive.with_name(archive.name + ".sha256").read_bytes()
+            self.assertEqual(line, f"{package.sha256_file(archive)}  {archive.name}\n".encode())
+            self.assertEqual(layout.executable.read_bytes(), b"program")
+
+    def test_a_disk_image_that_cannot_be_made_stops_the_package(self) -> None:
+        """hdiutil create is tried as often as the macOS workflow tries it, then packaging stops."""
+        with tempfile.TemporaryDirectory() as name:
+            layout = package.macos_layout(Path(name))
+            write(layout.executable, b"program")
+
+            def tool(argv: list[str], **_: object) -> package.subprocess.CompletedProcess[str]:
+                code = 1 if argv[1] == "create" else 0
+                return package.subprocess.CompletedProcess(argv, code, "", "Resource busy")
+
+            with (
+                patch("mcp_release_archive.subprocess.run", side_effect=tool) as run,
+                patch("mcp_release_archive.os.symlink"),
+                patch("mcp_release_archive.time.sleep") as sleep,
+                redirect_stderr(io.StringIO()),
+                self.assertRaisesRegex(package.PackageError, "hdiutil create.*Resource busy"),
+            ):
+                package.make_archive(layout, "1.8", Path(name))
+            creates = [c for c in run.call_args_list if c.args[0][1] == "create"]
+            self.assertEqual(len(creates), 10)
+            self.assertEqual(sleep.call_count, 9)
+            self.assertFalse((Path(name) / "GroundZero-1.8-macOS-arm64.dmg.sha256").exists())
 
 
 class LinkTests(unittest.TestCase):

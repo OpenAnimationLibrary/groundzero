@@ -1362,9 +1362,12 @@ public:
     try {
       const TFilePath path =
           outputPath().withFrame(TFrameId(nextVerification + 1));
+      // Forward slashes, as for the movie above: the frame's path is compared
+      // with the one resolvePath stores when the artifact is read.
       Artifact artifact = verifyOutput(
-          QString::fromStdWString(path.getWideString()), nextVerification,
-          request, jobRegistry(*context).newArtifactId());
+          QDir::fromNativeSeparators(
+              QString::fromStdWString(path.getWideString())),
+          nextVerification, request, jobRegistry(*context).newArtifactId());
       artifact.relativePath = QDir(workspace).relativeFilePath(artifact.path);
       artifact.fidelity     = frameFidelity();
       bytes += artifact.bytes;
