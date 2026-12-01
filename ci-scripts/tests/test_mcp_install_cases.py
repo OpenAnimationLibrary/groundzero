@@ -365,6 +365,7 @@ class RegistryTests(unittest.TestCase):
             "location_spaces",
             "location_unicode",
             "location_read_only",
+            "long_workspace",
             "update_then_downgrade",
             "version_mismatch_refused",
             "uninstall_leaves_user_folder",
@@ -374,6 +375,17 @@ class RegistryTests(unittest.TestCase):
         ):
             self.assertIn(wanted, names)
         self.assertEqual(cases.UNICODE_FOLDER, "Ünïcødé 動画")
+
+    def test_the_long_workspace_is_exactly_as_long_as_asked(self) -> None:
+        """The folder's path has the length asked for and a name Windows can create."""
+        base = Path(tempfile.gettempdir()) / "home-long" / "Documents"
+        for units in (len(str(base)) + 2, cases.LONG_WORKSPACE_UNITS):
+            folder = cases.long_folder(base, units)
+            self.assertEqual(len(str(folder)), units)
+            self.assertEqual(folder.parent, base)
+            self.assertFalse(folder.name.endswith((" ", ".")))
+        with self.assertRaises(cases.CaseFailure):
+            cases.long_folder(base, len(str(base)))
 
     def test_stuff_readiness_follows_the_template_id(self) -> None:
         """The editor counts as seeded only once the record names this template."""

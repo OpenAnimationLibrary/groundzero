@@ -28,7 +28,9 @@ Cases (each is named in report.json with what it proved):
                                seeded in the per-user folder. The Unicode folder is
                                "Ünïcødé 動画"; the read-only one has every write permission
                                removed (macOS chmod, Windows icacls) after unpacking
-  update_then_downgrade        user state kept, template files updated, then the older archive
+  long_workspace               doctor exits 0, its render included, with --folder naming a
+                               workspace whose path is LONG_WORKSPACE_UNITS characters long
+  update_then_downgrade       user state kept, template files updated, then the older archive
                                installed again: user files byte-identical, doctor still exits 0
   version_mismatch_refused     an adapter whose release.json names another version or digest is
                                refused with INCOMPATIBLE_WORKER; no release.json or a damaged one
@@ -157,6 +159,12 @@ RENDERER_ENVIRONMENT = {
     "QT_OPENGL": "desktop",
     "QT_OPENGL_DLL": "opengl32.dll",
 }
+# A workspace path this long still renders. A helper's private folders lie below the worker's
+# runtime in the workspace, and on Windows each of their paths must stay within the 259
+# characters the native code opens: with three 36-character ids among them, the graphics
+# probe's helper refused to start under a workspace of 112 characters (a deep Documents or
+# OneDrive folder), and doctor reported no usable OpenGL. 130 leaves that well behind.
+LONG_WORKSPACE_UNITS = 130
 # What a read-only folder denies its user on Windows: new files and folders, changed data and
 # attributes, and removal. Not icacls' W: that simple right includes SYNCHRONIZE, without which
 # no file of the folder opens at all, not even to be read or run.
@@ -1251,6 +1259,33 @@ def case_location_read_only(context: Context) -> dict[str, Any]:
     return case_location(context, "readonly", SPACE_FOLDER + " read-only", True)
 
 
+def long_folder(base: Path, units: int) -> Path:
+    """Return a folder below `base` whose absolute path is `units` characters long.
+
+    Args:
+        base: Where the folder goes.
+        units: The length of the folder's path.
+    """
+    left = units - len(str(base)) - 1
+    require(left > 0, f"{base} is already {len(str(base))} characters, not under {units}")
+    name = ("An animation project kept in a folder with a long name " * 8)[:left].rstrip(" .")
+    return base / name.ljust(left, "x")
+
+
+def case_long_workspace(context: Context) -> dict[str, Any]:
+    """doctor renders in a workspace whose path is LONG_WORKSPACE_UNITS characters long."""
+    person = new_person(context.work, "long", SPACE_FOLDER)
+    app = unpack(context.archive, person.parent)
+    workspace = long_folder(person.home / "Documents", LONG_WORKSPACE_UNITS)
+    workspace.mkdir(parents=True)
+    result = run_doctor(app, person.home, ("--folder", str(workspace)))
+    require_doctor_passes(result)
+    used = "named by --folder" in result.stdout
+    require(used, f"doctor did not use the folder:\n{result.stdout}")
+    remove(person.parent.parent)
+    return {"workspace_units": len(str(workspace))}
+
+
 def make_user_state(person: Person) -> dict[str, str]:
     """Edit one template file and add files of the user's own; return their digests."""
     (person.stuff / EDITED).write_text("# my brushes\n", encoding="utf-8")
@@ -1536,6 +1571,7 @@ CASES: tuple[tuple[str, Callable[[Context], dict[str, Any]]], ...] = (
     ("location_spaces", case_location_spaces),
     ("location_unicode", case_location_unicode),
     ("location_read_only", case_location_read_only),
+    ("long_workspace", case_long_workspace),
     ("update_then_downgrade", case_update_then_downgrade),
     ("version_mismatch_refused", case_version_mismatch),
     ("uninstall_leaves_user_folder", case_uninstall),

@@ -389,8 +389,14 @@ Context::Context(QString workspacePath, QStringList inputRoots,
     , m_helpersContained(helpersContained) {
   for (const QString& root : inputRoots)
     m_inputRoots.append(canonicalDirectory(root));
-  const QString projectDirectory =
-      resolvePath(privateDirectory(opaqueId("project")), true);
+  // A private root is this process's own runtime, which holds one project:
+  // a fixed name keeps the paths below it short (a helper's project lies
+  // three private folders below the workspace). A context without one keeps
+  // its project in the workspace, beside other processes', under its own id.
+  const QString projectDirectory = resolvePath(
+      privateDirectory(privateRoot.isEmpty() ? opaqueId("project")
+                                             : QString("project")),
+      true);
   createDirectory(projectDirectory);
   const std::vector<std::string> folders = {
       TProject::Inputs,  TProject::Drawings, TProject::Scenes,

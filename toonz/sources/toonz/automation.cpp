@@ -662,9 +662,16 @@ int reserveProtocolOutput() {
   return descriptor;
 }
 
-QString createRuntimeDirectory(const QString& workspace) {
+// A worker's runtime is runtime_<uuid> in the workspace, which its workers
+// share. A helper or scene host is started in a staging folder made for it
+// alone, so its runtime is plain "runtime": the folders it makes there lie
+// deeper than the worker's own runtime, and on Windows every path of them
+// must stay within the 259 characters the native code opens.
+QString createRuntimeDirectory(const QString& workspace, bool ownStaging) {
   const QString path = QDir(workspace).filePath(
-      "runtime_" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+      ownStaging
+          ? QString("runtime")
+          : "runtime_" + QUuid::createUuid().toString(QUuid::WithoutBraces));
   if (!QDir().mkpath(path))
     throw Error("io_error",
                 "Could not create the private worker runtime directory.");
@@ -1533,7 +1540,8 @@ int runWorker(int argc, char* argv[]) {
     if (!output.open(reserveProtocolOutput(), QIODevice::WriteOnly,
                      QFileDevice::AutoCloseHandle))
       throw Error("io_error", "Could not open the worker protocol stream.");
-    const QString runtime = createRuntimeDirectory(options.workspace);
+    const QString runtime = createRuntimeDirectory(
+        options.workspace, helper || !options.sceneHost.isEmpty());
     // Held until the process ends and left marked afterwards, so a later
     // worker can tell this directory from one that is still in use.
     static OwnershipClaim runtimeClaim(true);
