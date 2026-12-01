@@ -662,16 +662,31 @@ int reserveProtocolOutput() {
   return descriptor;
 }
 
+// A helper's or scene host's runtime: a new folder runtime-<8 hex> in its
+// staging folder. The folders a helper makes there lie deeper than the
+// worker's own runtime, and on Windows every path of them must stay within
+// the 259 characters the native code opens, so the name is short; it is made
+// new, never reused, because one staging folder can serve several helpers in
+// turn (a conversion's convert and verify helpers).
+QString createHelperRuntime(const QString& staging) {
+  const QDir parent(staging);
+  for (int attempt = 0; attempt < 16; ++attempt) {
+    const QString name =
+        "runtime-" + QUuid::createUuid().toString(QUuid::Id128).left(8);
+    if (parent.mkdir(name)) return parent.filePath(name);
+  }
+  throw Error("io_error",
+              "Could not create the private worker runtime directory.");
+}
+
 // A worker's runtime is runtime_<uuid> in the workspace, which its workers
-// share. A helper or scene host is started in a staging folder made for it
-// alone, so its runtime is plain "runtime": the folders it makes there lie
-// deeper than the worker's own runtime, and on Windows every path of them
-// must stay within the 259 characters the native code opens.
+// share; a helper's or scene host's is createHelperRuntime's.
 QString createRuntimeDirectory(const QString& workspace, bool ownStaging) {
-  const QString path = QDir(workspace).filePath(
-      ownStaging
-          ? QString("runtime")
-          : "runtime_" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+  const QString path =
+      ownStaging ? createHelperRuntime(workspace)
+                 : QDir(workspace).filePath(
+                       "runtime_" +
+                       QUuid::createUuid().toString(QUuid::WithoutBraces));
   if (!QDir().mkpath(path))
     throw Error("io_error",
                 "Could not create the private worker runtime directory.");
