@@ -15,6 +15,23 @@ void prepareHeadlessProcess() {
   // needs the bundle as it is. Children (scene hosts, helpers) inherit this.
   qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
   QCoreApplication::setAttribute(Qt::AA_PluginApplication);
+  // Making NSApplication checks the process in with LaunchServices as the
+  // kind of application the main bundle's information names. The bundle has
+  // no LSUIElement (the editor is a regular application), so the process was
+  // checked in as a regular application and made prohibited only afterwards:
+  // other processes could see it as regular for that moment (issue #200).
+  // Naming it a UI element in this process's copy of the information first
+  // checks it in as one. A copy that cannot be changed leaves it as before,
+  // and the policy below still applies.
+  @try {
+    id info = [[NSBundle mainBundle] infoDictionary];
+    if ([info isKindOfClass:[NSMutableDictionary class]]) {
+      NSMutableDictionary* writable = info;
+      [writable setObject:@YES forKey:@"LSUIElement"];
+    }
+  } @catch (NSException* refused) {
+    (void)refused;
+  }
   [[NSApplication sharedApplication]
       setActivationPolicy:NSApplicationActivationPolicyProhibited];
   // The registration domain lasts for this process only and changes nothing
