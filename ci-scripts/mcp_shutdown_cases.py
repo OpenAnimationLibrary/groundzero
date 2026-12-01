@@ -236,6 +236,63 @@ def _applications() -> tuple[dict[int, int], int]:
     return {int(pid): int(policy) for pid, policy in pairs.items()}, front
 
 
+# Samples every application's activation policy until the seconds given pass, spinning the run
+# loop so that NSWorkspace sees each launch and policy change, and returns each process's first
+# sighting under each policy as "pid policy milliseconds". "ready" is written once it samples.
+WATCH = """
+ObjC.import('AppKit');
+function run(argv) {
+  var seconds = parseFloat(argv[0]);
+  var workspace = $.NSWorkspace.sharedWorkspace, seen = {}, rows = [];
+  $.NSFileHandle.fileHandleWithStandardOutput.writeData(
+    $('ready\\n').dataUsingEncoding($.NSUTF8StringEncoding));
+  var start = $.NSDate.date;
+  while (-start.timeIntervalSinceNow < seconds) {
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.002));
+    var apps = workspace.runningApplications;
+    for (var i = 0; i < apps.count; i++) {
+      var app = apps.objectAtIndex(i);
+      var row = app.processIdentifier + ' ' + app.activationPolicy;
+      if (!seen[row]) {
+        seen[row] = true;
+        rows.push(row + ' ' + Math.round(-start.timeIntervalSinceNow * 1000));
+      }
+    }
+  }
+  return rows.join('\\n');
+}
+"""
+WATCH_SECONDS = 15
+
+
+def _watch() -> subprocess.Popen[str]:
+    """Start sampling activation policies, and return once the sampling has begun."""
+    watcher = subprocess.Popen(
+        ["osascript", "-l", "JavaScript", "-e", WATCH, str(WATCH_SECONDS)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert watcher.stdout is not None
+    if watcher.stdout.readline().strip() != "ready":
+        watcher.kill()
+        raise AssertionError(f"The policy watcher did not start: {watcher.communicate()[1]}")
+    return watcher
+
+
+def _sightings(watcher: subprocess.Popen[str]) -> dict[int, list[tuple[int, int]]]:
+    """Each process's activation policies the watcher saw, with when, in milliseconds."""
+    output, errors = watcher.communicate(timeout=WATCH_SECONDS + 60)
+    if watcher.returncode != 0:
+        raise AssertionError(f"The policy watcher failed: {errors}")
+    sightings: dict[int, list[tuple[int, int]]] = {}
+    for line in output.split("\n"):
+        if line.strip():
+            pid, policy, milliseconds = (int(field) for field in line.split())
+            sightings.setdefault(pid, []).append((policy, milliseconds))
+    return sightings
+
+
 def _command(pid: int) -> str:
     """The executable path of a running process, or an empty string once it has ended."""
     listing = subprocess.run(
@@ -270,6 +327,11 @@ def automation_processes_stay_in_the_background(case: NativeAcceptance) -> None:
     )
     hosts = host_processes(case.worker)
     case.assertEqual(len(hosts), 1)
+    # Watched from before the probe worker starts until after its helper has: a process that
+    # checked in as a regular application and turned prohibited only afterwards was regular
+    # for a moment, which one sample in twenty caught (issue #200).
+    watcher = _watch()
+    case.addCleanup(watcher.kill)
     prober = fault_worker(case, "hang", "background")
     assert prober.process.stdin is not None
     request = {"id": "probe", "method": "runtime.inspect", "params": {"probes": ["graphics"]}}
@@ -285,6 +347,16 @@ def automation_processes_stay_in_the_background(case: NativeAcceptance) -> None:
     }
     for name, pid in automation.items():
         case.assertNotEqual(policies.get(pid, 2), 0, f"The {name} is a regular application")
+    sightings = _sightings(watcher)
+    for name in ("probe worker", "probe helper"):
+        seen = sightings.get(automation[name], [])
+        case.assertTrue(seen, f"The policy watcher never saw the {name}, so it cannot tell")
+        regular = [milliseconds for policy, milliseconds in seen if policy == 0]
+        if regular:
+            case.fail(
+                f"The {name} was a regular application {regular[0]} ms into the watch "
+                f"(policies seen, with the ms: {seen})"
+            )
     if now_front != front:
         # Someone else's application may come to the front meanwhile (Safari did, in a full
         # run); no automation process of this or another test may be it.
