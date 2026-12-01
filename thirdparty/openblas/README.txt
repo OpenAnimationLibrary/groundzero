@@ -1,3 +1,18 @@
+NOTE (GroundZero)
+
+The Windows build no longer uses the prebuilt libopenblas_64.lib described below. CI builds
+OpenBLAS 0.3.34 from its official source archive, checked against its SHA-256, with the
+build's own MSVC (static, single-threaded with locking, no Fortran, LAPACK or large pages)
+and puts it at thirdparty/openblas/libopenblas_64.lib before CMake runs; see
+ci-scripts/install_openblas_windows.ps1. To build it by hand, run that script from a shell
+where CMake and Visual Studio are available:
+
+    ci-scripts/install_openblas_windows.ps1 -Cache <a folder> -Destination thirdparty/openblas/libopenblas_64.lib
+
+The text below describes how the 2013 library was made and is kept for its history.
+
+--------------------------------------------------------------------------------------------
+
 
 This library was apparently intended for UNIX architectures, meaning that most of the trouble
 is for Windows systems. The other problem is the CPU architecture we'll compile against.

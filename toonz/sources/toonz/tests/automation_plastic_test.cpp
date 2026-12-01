@@ -58,10 +58,12 @@ void plasticRenderIsCheckedOnTheApplicationThread(Context& context) {
   require(check.qualified() && check.reason.isEmpty(),
           "The worker did not render the Plastic check rig bent");
 #ifdef _WIN32
-  // The bend is solved by SuperLU through the BLAS, whose large-page
-  // allocator turned off every privilege of the process: the worker then
-  // could not normalize a final path and refused every approved folder
-  // (tnzext/tlin/tlin_blas_token.cpp).
+  // The bend is solved by SuperLU through the BLAS. The prebuilt 2013
+  // OpenBLAS's large-page allocator turned off every privilege of the
+  // process, and the worker then could not normalize a final path and
+  // refused every approved folder; the library is now built without large
+  // pages (ci-scripts/install_openblas_windows.ps1), which also refuses one
+  // that imports the token functions. This holds the process to it.
   require(processTraverseBypassEnabled(),
           "The Plastic render left the worker without "
           "SeChangeNotifyPrivilege");

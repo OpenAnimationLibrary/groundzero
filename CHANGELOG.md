@@ -229,3 +229,7 @@ Everything below is in GroundZero and was not in OpenToonz at the base commit na
 - CI builds and tests on Linux, macOS and Windows for every pull request, with nightly
   sanitizer and compatibility runs.
 - An experimental Qt 6 build (`-DOT_QT_MAJOR_VERSION=6`).
+- Windows: OpenBLAS is built from its pinned 0.3.34 source with the build's own MSVC
+  (`ci-scripts/install_openblas_windows.ps1`), in place of a prebuilt 2013 library whose large-page
+  allocator turned off every privilege of the process. The prebuilt third-party archive the
+  Windows build downloads is checked against its SHA-256.

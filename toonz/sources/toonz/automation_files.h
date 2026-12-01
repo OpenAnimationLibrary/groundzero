@@ -437,8 +437,9 @@ unsigned long moveFileSettled(const QString& from, const QString& to,
 
 // Whether this process's token has SeChangeNotifyPrivilege (bypass traverse
 // checking) enabled, as every token has it at start. A library that disables
-// it (the BLAS once did: tnzext/tlin/tlin_blas_token.cpp) leaves the process,
-// and every process it starts later, unable to normalize a final path.
+// it (the 2013 OpenBLAS did; see ci-scripts/install_openblas_windows.ps1) leaves
+// the process, and every process it starts later, unable to normalize a final
+// path.
 // True when the token cannot be read.
 bool processTraverseBypassEnabled();
 

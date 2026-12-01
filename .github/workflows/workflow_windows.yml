@@ -279,13 +279,22 @@ jobs:
           }
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "NATIVE_UI_MESA_RUNTIME=$runtime" -Encoding utf8
 
+      # The archive comes from another project's release, so it is held to the digest it had
+      # when it was reviewed. Its OpenBLAS is replaced below, after the MSVC toolchain is found.
       - name: Install third-party prebuilt libs (LFS workaround)
+        shell: pwsh
+        env:
+          THIRDPARTY_LIBS_SHA256: "a98a17a79da7b3e1c76eb299b087c949df6902e74e625350f2df9a9d4d68d53b"
         run: |
-          @echo on
-          curl -fsSL -o thirdparty-libs.zip https://github.com/andeon/opentoonz-thirdparty-libs/releases/download/prebuilt-libs-v1/thirdparty-libs.zip || exit /b 1
-          7z x -y thirdparty-libs.zip || exit /b 1
-        # Preserve cmd logging and exit handling; fixed paths and environment only.
-        shell: cmd # zizmor: ignore[misfeature]
+          $ErrorActionPreference = "Stop"
+          curl.exe -fsSL --retry 4 --retry-connrefused --connect-timeout 20 --max-time 300 -o thirdparty-libs.zip https://github.com/andeon/opentoonz-thirdparty-libs/releases/download/prebuilt-libs-v1/thirdparty-libs.zip
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the third-party libraries" }
+          $digest = (Get-FileHash -LiteralPath thirdparty-libs.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne $env:THIRDPARTY_LIBS_SHA256) {
+            throw "thirdparty-libs.zip has SHA-256 $digest, not the pinned $env:THIRDPARTY_LIBS_SHA256"
+          }
+          7z x -y thirdparty-libs.zip
+          if ($LASTEXITCODE -ne 0) { throw "Could not unpack the third-party libraries" }
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -373,6 +382,26 @@ jobs:
           $defaultVersion = Join-Path $install "VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt"
           $version = (Get-Content -LiteralPath $defaultVersion -TotalCount 1).Trim()
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      # OpenBLAS is built from its pinned source with this toolchain and replaces the prebuilt
+      # copy the archive above holds (ci-scripts/install_openblas_windows.ps1 says why). The build
+      # is kept per MSVC version and script; the script checks a kept library before using it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: openblas-cache
+        with:
+          path: ${{ runner.temp }}\openblas
+          key: ${{ runner.os }}-openblas-msvc-${{ steps.msvc.outputs.version }}-${{ hashFiles('ci-scripts/install_openblas_windows.ps1') }}
+
+      - name: Build OpenBLAS from its pinned source
+        shell: pwsh
+        run: ./ci-scripts/install_openblas_windows.ps1 -Cache (Join-Path $env:RUNNER_TEMP "openblas") -Destination thirdparty/openblas/libopenblas_64.lib -Generator $env:MSVCVERSION
+
+      - name: Keep the OpenBLAS build
+        if: ${{ steps.openblas-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\openblas
+          key: ${{ steps.openblas-cache.outputs.cache-primary-key }}
 
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-cache
