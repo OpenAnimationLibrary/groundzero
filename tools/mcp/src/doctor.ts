@@ -94,6 +94,19 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** At most this many characters of a refusal's details are printed. */
+const DETAILS_LIMIT = 1200;
+
+/** A refusal's details as one line, so a failed check says what the worker saw (a render
+ * that could not start names the graphics probe's result and how its helper ended), not
+ * only that it failed. */
+export function detailsNote(details: unknown): string {
+  if (!isObject(details) || Object.keys(details).length === 0) return "";
+  const text = JSON.stringify(details);
+  const shown = text.length > DETAILS_LIMIT ? `${text.slice(0, DETAILS_LIMIT)}…` : text;
+  return `\n        details: ${shown}`;
+}
+
 /** A minimal MCP client over the server's stdio, so the check runs exactly what a client runs. */
 export class StdioSession {
   private readonly child: ChildProcessWithoutNullStreams;
@@ -178,7 +191,10 @@ export class StdioSession {
     if (!isObject(data)) throw new Error(`${name} returned no structured result`);
     if (result["isError"] === true) {
       const error = isObject(data["error"]) ? data["error"] : {};
-      throw new Error(`${name}: ${String(error["code"])}: ${String(error["message"])}`);
+      throw new Error(
+        `${name}: ${String(error["code"])}: ${String(error["message"])}` +
+          detailsNote(error["details"]),
+      );
     }
     return data;
   }

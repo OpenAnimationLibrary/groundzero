@@ -8,6 +8,7 @@ import {
   RUNTIME_TIMEOUT_MS,
   StdioSession,
   collectRuntime,
+  detailsNote,
   runDoctor,
   setupLines,
 } from "#mcp/doctor";
@@ -206,3 +207,14 @@ posix(
     expect(evidence.runtime).toEqual({ worker: { build: {} }, platform: {}, graphics: {} });
   },
 );
+
+test("a refusal's details are printed on one capped line, and empty details add nothing", () => {
+  expect(detailsNote(undefined)).toBe("");
+  expect(detailsNote({})).toBe("");
+  expect(detailsNote(["not", "an", "object"])).toBe("");
+  const probe = { probe_result: "no_context", probe_endings: [] };
+  expect(detailsNote(probe)).toBe(`\n        details: ${JSON.stringify(probe)}`);
+  const long = detailsNote({ text: "x".repeat(5000) });
+  expect(long.endsWith("…")).toBe(true);
+  expect(long.length).toBeLessThan(1300);
+});
