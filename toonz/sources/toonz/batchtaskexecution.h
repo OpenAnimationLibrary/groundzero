@@ -3,6 +3,7 @@
 #include "tthread.h"
 
 #include <QDateTime>
+#include <QProcessEnvironment>
 #include <QSemaphore>
 #include <QStringList>
 #include <atomic>
@@ -24,12 +25,15 @@ struct Command {
   QString taskId;
   QString program;
   QStringList arguments;
+  bool customRenderer = false;
+  QProcessEnvironment environment;
 };
 
 struct ProcessResult {
   int exitCode  = 0;
   bool failed   = false;
   bool canceled = false;
+  QString message;
 };
 
 #ifdef BUILD_UI_PORT_TESTS

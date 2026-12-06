@@ -95,6 +95,7 @@ enum PreferencesItemId {
   otlutPath,
   ffmpegTimeout,
   fastRenderPath,
+  tcomposerPath,
   ffmpegMultiThread,
   quickTimeBackend,
   rhubarbPath,

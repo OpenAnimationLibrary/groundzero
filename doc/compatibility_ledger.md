@@ -37,6 +37,12 @@ upstream:
 | Qt APIs | Qt 5.15 is the documented release build; Qt 6 is experimental and has a nightly build/test job. `qtcompat.h` bridges event, pointer, native-event-result, menu, and key-sequence API differences. | Keep Qt 5 CI green and pass the Qt 6 CI build/tests before claiming support. Qt 6 is not a release qualification today. |
 | Native plugins | GroundZero FX `.plugin` libraries are enabled at startup and require restart ([Plugin Manager](plugin_manager.md)). The SeExpr SDK preserves a C++ source/registration API, not a cross-toolchain C ABI; private layout changes make upstream-built binaries unqualified ([SDK](seexpr_sdk.md)). | Test plugins built against the exact host headers, compiler/runtime, architecture, and Qt major. No general stock-OpenToonz binary-plugin ABI guarantee or safe hot-unload behavior is established. |
 
+## Related-fork adoption records
+
+| Feature | Pinned source | Groundzero disposition and limits |
+| --- | --- | --- |
+| Optional local batch renderer selector | [OT-Dev #257](https://github.com/OpenAnimationLibrary/opentoonz-dev/pull/257), `f0b8df48a0ae6394159447543135aa556f3152b0` | Adapted to Groundzero's immutable task plans and cancellable runner. The main renderer remains the standard `tcomposer.exe`; overrides affect local Tasks only. No renderer algorithm, scene format, or binary is replaced. [Usage and limits](batch-renderer.md). Native CI and manual application validation pending; this record does not assert renderer interchangeability or pixel parity. |
+
 ## Conversion rule and follow-up
 
 Never silently convert, overwrite, or imply lossless interchange. A conversion, when explicitly

@@ -1,7 +1,11 @@
 #include "batchtaskexecution.h"
 
 #include "tsystem.h"
+#include "toonz/tcomposerrenderer.h"
+#include "toonz/tlog.h"
+#include "tenv.h"
 
+#include <QCoreApplication>
 #include <QProcess>
 #include <stdexcept>
 
@@ -57,6 +61,12 @@ ProcessResult executeProcess(const Command& command,
                              const std::function<bool()>& canceled,
                              const Plan& plan) {
   if (canceled()) return {0, false, true};
+  if (command.customRenderer &&
+      !TComposerRenderer::isExecutable(command.program))
+    return {-1, true, false,
+            QCoreApplication::translate("BatchesController",
+                                        "Renderer not found: %1")
+                .arg(command.program)};
   bool ioFailed = false;
   QProcess process;
   QObject::connect(
@@ -67,8 +77,19 @@ ProcessResult executeProcess(const Command& command,
       });
   process.setProgram(command.program);
   process.setArguments(command.arguments);
+  if (command.customRenderer) {
+    process.setProcessEnvironment(command.environment);
+    TUserLogAppend log(TEnv::getStuffDir() + "toonzfarm" + "tcomposer.log");
+    log.info("Batch renderer: " + command.program.toStdString());
+  }
   process.start();
   bool stopped = false;
+  QByteArray stderrTail;
+  const auto drainOutput = [&] {
+    if (!command.customRenderer) return;
+    stderrTail = (stderrTail + process.readAllStandardError()).right(2048);
+    process.readAllStandardOutput();
+  };
 #ifdef BUILD_UI_PORT_TESTS
   bool reportedStarted = false;
 #else
@@ -83,16 +104,31 @@ ProcessResult executeProcess(const Command& command,
       process.kill();
     }
     if (process.waitForFinished(50)) break;
+    drainOutput();
 #ifdef BUILD_UI_PORT_TESTS
     reportProcessTimeout(plan, process);
 #endif
   }
   // A polling timeout is not a failed command after the process has exited.
   const bool failed = processFailed(process, ioFailed);
+  drainOutput();
+  QString message;
+  if (command.customRenderer && !stopped &&
+      (failed || process.exitCode() != 0)) {
+    const QString reason = failed ? process.errorString()
+                                  : QCoreApplication::translate(
+                                        "BatchesController", "Exit code: %1")
+                                        .arg(process.exitCode());
+    message              = QCoreApplication::translate("BatchesController",
+                                                       "Renderer failed: %1\n%2")
+                  .arg(command.program, reason);
+    if (!stderrTail.trimmed().isEmpty())
+      message += "\n" + QString::fromUtf8(stderrTail).trimmed();
+  }
 #ifdef BUILD_UI_PORT_TESTS
   reportProcessStopped(plan, process);
 #endif
-  return {process.exitCode(), failed, stopped};
+  return {process.exitCode(), failed, stopped, message};
 }
 
 class Runner final : public TThread::Runnable {

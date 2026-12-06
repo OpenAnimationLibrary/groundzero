@@ -22,6 +22,8 @@
 #include "toonz/toonzscene.h"
 #include "toonz/sceneproperties.h"
 #include "toonz/preferences.h"
+#include "toonz/tcomposerrenderer.h"
+#include "toonz/tlog.h"
 
 #include "toonzqt/gutil.h"
 
@@ -265,6 +267,14 @@ class PlanBuilder {
         arguments << "-allowexternalprograms";
       m_plan->nodes[index].command = {task->m_id, task->getCommandLinePrgName(),
                                       arguments};
+      auto& command                = m_plan->nodes[index].command;
+      const QString selected = Preferences::instance()->getTComposerPath();
+      if (task->m_isComposerTask && !selected.isEmpty()) {
+        command.program        = TComposerRenderer::executable(selected);
+        command.customRenderer = true;
+        command.environment = TComposerRenderer::environment(command.program);
+        command.arguments << "-TOONZROOT" << TEnv::getStuffDir().getQString();
+      }
     }
   }
 
@@ -551,7 +561,8 @@ bool successfulOutcome(BatchesController& controller, const TFarmTask& task,
   const Node& node = plan.nodes[outcome.node];
   if (outcome.kind == Outcome::ProcessFinished)
     return outcome.process.exitCode == 0 ||
-           task.m_successfullSteps == node.stepCount;
+           (!node.command.customRenderer &&
+            task.m_successfullSteps == node.stepCount);
   for (size_t child : node.children) {
     auto* childTask = controller.getTask(plan.nodes[child].identity.id);
     if (childTask && childTask->m_status == Aborted) return false;
@@ -688,7 +699,15 @@ void BatchesController::applyTaskOutcome(TFarmTask& task,
     break;
   case Outcome::ProcessFinished:
   case Outcome::GroupFinished:
+    const bool reportError =
+        task.m_status == Running || task.m_status == Waiting;
     finishTask(*this, task, *record.plan, outcome);
+    if (reportError && !outcome.process.canceled &&
+        !outcome.process.message.isEmpty()) {
+      TUserLogAppend log(TEnv::getStuffDir() + "toonzfarm" + "tcomposer.log");
+      log.error(outcome.process.message.toStdString());
+      DVGui::error(outcome.process.message);
+    }
     break;
   }
 }
