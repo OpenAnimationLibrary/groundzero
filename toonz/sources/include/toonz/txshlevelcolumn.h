@@ -4,6 +4,11 @@
 #define TXSHLEVELCOLUMN_INCLUDED
 
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevel.h"
+#include "timage.h"
+
+#include <cstdint>
+#include <memory>
 
 #undef DVAPI
 #undef DVVAR
@@ -20,6 +25,28 @@ class TLevelColumnFx;
 class TXshCell;
 class TXshLevel;
 class TDoubleParam;
+class TSceneHandle;
+class TXsheetHandle;
+struct VectorAction;
+struct VectorActionPreview;
+
+struct VectorActionBinding {
+  TXshLevelP level;
+  TFrameId fid;
+  TFilePath path{};
+  int startRow =
+      0;  // Scene/output row; content time-remap does not retime keys.
+  std::shared_ptr<const VectorAction> action;
+  std::uint64_t revision = 0;
+
+  DVAPI bool matches(const TXshCell &cell) const;
+};
+
+DVAPI void changeVectorActionBinding(TXshLevelColumn *column,
+                                     const VectorActionBinding &binding,
+                                     TSceneHandle *sceneHandle,
+                                     TXsheetHandle *xsheetHandle,
+                                     const QString &label);
 
 //=============================================================================
 //! The TXshLevelColumn class provides a column of levels in xsheet and allows
@@ -40,6 +67,8 @@ class DVAPI TXshLevelColumn final : public TXshCellColumn {
 
   TLevelColumnFx *m_fx;
   bool m_iconVisible;
+  std::shared_ptr<const VectorActionBinding> m_vectorAction;
+  std::shared_ptr<const VectorActionPreview> m_vectorActionPreview;
 
 public:
   // Icon visibility management
@@ -58,6 +87,15 @@ public:
 
   // Column type casting
   TXshLevelColumn *getLevelColumn() override { return this; }
+
+  VectorActionBinding getVectorAction() const;
+  void setVectorAction(const VectorActionBinding &binding);
+  TImageP vectorActionPose(const TXshCell &cell, const TImageP &image,
+                           double frame) const;
+  void setVectorActionPreview(std::uint64_t revision, int row,
+                              const TImageP &image);
+  TImageP vectorActionPreview(const VectorActionBinding &binding,
+                              int row) const;
 
   // Cloning
   TXshColumn *clone() const override;
