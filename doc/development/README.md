@@ -9,6 +9,7 @@ Published planning snapshot: 6 December 2026. These plans describe proposed work
 | 3 | [Native storyboard alignment with Ztoryc](native-storyboarding.md) | Extend Groundzero's Xsheet/Timeline-based storyboarding through a shared native scene model and explicit interchange. |
 | 4 | [Compatible OT-Dev and OT3D ports](related-forks.md) | Add missing common 2D and optional 3D capabilities without duplicating shared code or replacing Groundzero's Qt/scene contracts. |
 | 5 | [Active OpenToonz PR ports](active-opentoonz-prs.md) | Bring useful still-unmerged proposals into Groundzero experimentally, starting with Hide Line Tool. |
+| 6 | [Vector Actions, then live Shape Tweens](vector-animation.md) | Follow Hide Line with OT3D control point Actions; add konero's #7315 next while retaining Groundzero's vector data and timing. |
 
 ## Direction
 
@@ -44,8 +45,8 @@ Refresh the inventory against later source revisions before each implementation 
 ## First implementation queue
 
 1. Finish review of the existing [macOS arm64 Qt 6 foundation, PR #210](https://github.com/OpenAnimationLibrary/groundzero/pull/210). It is an opt-in candidate, currently unqualified, not a second implementation to recreate.
-2. Review [the Timeline redo/Linux SVN batch, PR #212](https://github.com/OpenAnimationLibrary/groundzero/pull/212), then continue folder rename consistency and MyPaint responsiveness.
-3. Start [Hide Line's experimental port](active-opentoonz-prs.md#first-pilot-hide-line-tool) alongside small OT-Dev/active-PR fixes. Specialized 3D pieces remain optional; they do not block common 2D work.
+2. [The Timeline redo/Linux SVN batch, PR #212](https://github.com/OpenAnimationLibrary/groundzero/pull/212) is merged; continue folder rename consistency and MyPaint responsiveness.
+3. Follow [Hide Line's experimental port, PR #214](https://github.com/OpenAnimationLibrary/groundzero/pull/214) with [Vector Actions](../vector_actions.md), then **OpenToonz #7315 Shape Tweens as the next vector addition**, under the [dedicated integration plan](vector-animation.md). Small independent fixes may proceed alongside this sequence. Specialized 3D pieces remain optional.
 4. Adapt fractional DPI as one coherent Qt 5/6 coordinate-system change; reconcile already-shared FX features instead of importing them twice.
 5. Establish normal packaged-startup measurements and workflow activation boundaries.
 6. Repair existing native storyboard data/undo reliability, then build the shared storyboard adapter before adding richer Ztoryc-style editing.
