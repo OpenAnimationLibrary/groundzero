@@ -20,6 +20,10 @@ updates:
         patterns: ["*"]
   - package-ecosystem: npm
     directory: /tools/mcp
+    # Match the Node.js 22 runtime shipped and tested with the adapter.
+    ignore:
+      - dependency-name: "@types/node"
+        versions: [">=23"]
     schedule:
       interval: weekly
     cooldown:

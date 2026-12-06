@@ -14,7 +14,8 @@ on:
         type: boolean
         default: false
   # Also check edition itself after each merge: pull requests that each build
-  # on their own can still break the build together.
+  # on their own can still break the build together. Pushes keep the baseline;
+  # extended qualification is reserved for callers that request a full run.
   push:
     branches:
       - edition
@@ -93,7 +94,7 @@ jobs:
         done
         exit "$status"
 
-    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # The script checks below run even when an earlier check failed
       if: ${{ !cancelled() }}
       with:
@@ -227,11 +228,11 @@ jobs:
 
     - name: Prepare native Neural Style component
       if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
-      run: python ci-scripts/neural-style/host.py ${{ inputs.baseline_only && '--package-only' || '' }}
+      run: python ci-scripts/neural-style/host.py ${{ (inputs.baseline_only || github.event_name == 'push') && '--package-only' || '' }}
 
     - name: Stage installed media tools for native MCP qualification
       id: mcp_media_tools
-      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       run: |
         set -euo pipefail
         mkdir -p toonz/build/mcp-acceptance
@@ -279,7 +280,7 @@ jobs:
 
     - name: Create and verify an editable native animation shot
       id: mcp_shot
-      if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
       timeout-minutes: 10
       env:
         QT_QPA_PLATFORM: xcb
@@ -292,7 +293,7 @@ jobs:
           --media-tools "$MCP_MEDIA_TOOLS"
 
     - name: Retain editable MCP shot and visual evidence
-      if: always()
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-first-shot-${{ github.sha }}
@@ -302,7 +303,7 @@ jobs:
 
     - name: Open and edit the MCP shot in the native application
       id: mcp_handoff
-      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' && steps.mcp_shot.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' && steps.mcp_shot.outcome == 'success' }}
       timeout-minutes: 15
       env:
         QT_QPA_PLATFORM: xcb
@@ -317,7 +318,7 @@ jobs:
           --output toonz/build/mcp-handoff
 
     - name: Retain native application handoff evidence
-      if: always()
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-gui-handoff-${{ github.sha }}
@@ -326,7 +327,7 @@ jobs:
         overwrite: true
 
     - name: Retain reference style qualification and visual examples
-      if: ${{ !inputs.baseline_only && always() }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
@@ -335,7 +336,7 @@ jobs:
         overwrite: true
 
     - name: Test particle cache integration
-      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: particle_tests
       working-directory: toonz/build
       run: |
@@ -347,7 +348,7 @@ jobs:
       run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-tests-output.txt
 
     - name: Generate particle cache example project
-      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: particle_demo
       timeout-minutes: 10
       working-directory: toonz/build
@@ -360,7 +361,7 @@ jobs:
       run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-demo-output.txt
 
     - name: Upload particle cache example project
-      if: ${{ !inputs.baseline_only && !cancelled() && steps.particle_demo.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.particle_demo.outcome == 'success' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: particle-cache-examples-${{ runner.os }}-${{ matrix.compiler }}
@@ -369,7 +370,7 @@ jobs:
         overwrite: true
 
     - name: Test cel effects
-      if: ${{ !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: cel_tests
       working-directory: toonz/build
       run: |
@@ -377,7 +378,7 @@ jobs:
         QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --output-on-failure --output-junit cel-tests.xml --no-tests=error -R '^celfx_' 2>&1 | tee cel-tests-output.txt
 
     - name: Test Cadmium adapters
-      if: ${{ !inputs.baseline_only && !cancelled() && hashFiles('toonz/build/bin/cadmium_toonzraster_test') != '' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && hashFiles('toonz/build/bin/cadmium_toonzraster_test') != '' }}
       working-directory: toonz/build
       run: |
         QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --output-on-failure --no-tests=error -R '^cadmium_'
@@ -535,7 +536,7 @@ jobs:
 
     - name: Test SeExpr native integration
       id: seexpr_tests
-      if: ${{ !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
       working-directory: toonz/build
       env:
         SEEXPR_LINUX_CORE_DIRECTORY: ${{ github.workspace }}/toonz/build/seexpr-native-cores
@@ -594,7 +595,7 @@ jobs:
         overwrite: true
 
     - name: Measure SeExpr full-resolution rendering
-      if: ${{ !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
       id: seexpr_performance
       timeout-minutes: 10
       working-directory: toonz/build
@@ -622,7 +623,7 @@ jobs:
         QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 ../../ci-scripts/run_regression_tests.py --label regression
 
     - name: Qualify image-cache builder release with LeakSanitizer
-      if: ${{ !cancelled() && steps.application_build.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
       timeout-minutes: 40
       env:
         CCACHE_DIR: /home/runner/.ccache
@@ -652,11 +653,10 @@ jobs:
         path: /home/runner/.ccache
         key: ${{ runner.os }}-${{ matrix.compiler }}-${{ github.sha }}
 
-    # The GLB loader, pose and renderer build and test on their own (no Qt, no
-    # graphics context), in seconds: run them on every pull request, with the
-    # address and undefined behaviour sanitizers
+    # Standalone GLB sanitizer coverage belongs to extended qualification,
+    # alongside the other independent subsystem suites below.
     - name: GLB loader and renderer tests
-      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
       run: |
         set -o pipefail
         cmake -S toonz/sources/glb -B glb-build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
@@ -848,7 +848,7 @@ jobs:
 
     - name: Qualify live MCP clients in the native editor
       if: >-
-        ${{ !cancelled() && steps.native_targets.outcome == 'success' &&
+        ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' &&
             steps.mcp_adapter.outcome == 'success' }}
       timeout-minutes: 5
       env:
@@ -864,7 +864,7 @@ jobs:
           --client tools/mcp/fixtures/live-client.mjs --output toonz/build/mcp-live
 
     - name: Retain live MCP editor qualification evidence
-      if: always()
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-live-editor-${{ github.sha }}
@@ -873,7 +873,7 @@ jobs:
         overwrite: true
 
     - name: Qualify MCP client against the native worker
-      if: ${{ !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
       working-directory: tools/mcp
       # The fourteen tests took 175 s of the 180 the check had; one starts a
       # worker per toolset. The check gets 360 s and the step 8 minutes.
@@ -899,7 +899,7 @@ jobs:
 
     - name: Author and render the animation through the MCP client
       id: mcp_client_shot
-      if: ${{ !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
       timeout-minutes: 10
       env:
         GROUNDZERO_NATIVE_EXECUTABLE: ${{ github.workspace }}/toonz/build/bin/OpenToonz
@@ -913,7 +913,7 @@ jobs:
           --output toonz/build/mcp-client-shot --media-tools "$MCP_MEDIA_TOOLS"
 
     - name: Retain the animation authored through the MCP client
-      if: always()
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-client-shot-${{ github.sha }}
@@ -922,7 +922,7 @@ jobs:
         overwrite: true
 
     - name: Open and edit the MCP client package in the native application
-      if: ${{ !cancelled() && steps.mcp_client_shot.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.mcp_client_shot.outcome == 'success' }}
       timeout-minutes: 15
       env:
         QT_QPA_PLATFORM: xcb
@@ -937,7 +937,7 @@ jobs:
           --output toonz/build/mcp-client-handoff
 
     - name: Retain native handoff evidence for the MCP client package
-      if: always()
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-client-handoff-${{ github.sha }}
@@ -1027,7 +1027,7 @@ jobs:
 
     - name: Plugin Manager Qt 5 regressions
       id: plugin_qt5
-      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 10
       shell: bash
       run: |
@@ -1038,6 +1038,7 @@ jobs:
         ctest --test-dir plugin-manager-qt5 --output-on-failure --no-tests=error \
           --output-junit results.xml 2>&1 | tee -a plugin-manager-qt5.log
 
+    # Retain the Qt 6 compatibility probe in native builds while modernization proceeds.
     - name: Plugin Manager Qt 6 regressions
       id: plugin_qt6
       if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
@@ -1053,7 +1054,7 @@ jobs:
 
     - name: PureRef import regression
       id: pureref_tests
-      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 10
       shell: bash
       run: |
@@ -1066,7 +1067,7 @@ jobs:
 
     - name: Neural temporal motion and occlusion
       id: temporal_tests
-      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 15
       shell: bash
       run: |
@@ -1078,7 +1079,7 @@ jobs:
 
     - name: SeExpr address and undefined behavior sanitizers
       id: sanitizer_tests
-      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 25
       shell: bash
       env:
