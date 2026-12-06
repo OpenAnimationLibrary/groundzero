@@ -74,4 +74,4 @@ Describe evidence as source-reviewed, builds, operation tried, known failure or 
 
 Use focused existing checks when they help the next implementation decision. Do not require a full platform/feature matrix, repeated artist/MCP runs or proof of complete functionality before a port can land. Keep ordinary launch and native scene behavior isolated from optional experimental services, preserve source data, and document exceptions rather than concealing them.
 
-Next action: open a dedicated Groundzero Hide Line implementation branch at the pinned source delta, followed by the small TabBar and drag-lifetime fixes as independent topics. This plan publishes the queue; it does not claim those feature ports have already landed.
+Initial Hide Line implementation is published on the feature/hide-line-experimental branch, using the pinned source delta and the local adaptations above. See the [experimental user guide](../hide_line.md) for controls and known limitations. Native runtime, conversion and Qt 6/arm64 behavior remain unqualified; this records an experimental port, not complete functionality. The next independent topics are the small TabBar and drag-lifetime fixes.
