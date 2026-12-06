@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <cstdint>
 #include <cstring>
@@ -34,6 +35,11 @@ TNZ_LITTLE_ENDIAN undefined !!
 
     static const int c_majorVersionNumber = 150;
 static const int c_minorVersionNumber     = 1;
+
+// Hide Line stores normalized stroke parameters at 1e-5 precision. Bound the
+// expanded segment vector independently of the file's packed dynamic width.
+static const TUINT32 c_maxHideLineSegments    = 1000000;
+static const TUINT32 c_hideLineParameterScale = 100000;
 
 /*=====================================================================*/
 /*=====================================================================*/
@@ -372,6 +378,7 @@ public:
   PliTag *readBitmapTag();
   PliTag *readIntersectionDataTag();
   PliTag *readOutlineOptionsTag();
+  PliTag *readHideLineSegmentsTag();
   PliTag *readPrecisionScaleTag();
   PliTag *readAutoCloseToleranceTag();
 
@@ -398,6 +405,7 @@ public:
   TUINT32 writeBitmapTag(BitmapTag *tag);
   TUINT32 writeIntersectionDataTag(IntersectionDataTag *tag);
   TUINT32 writeOutlineOptionsTag(StrokeOutlineOptionsTag *tag);
+  TUINT32 writeHideLineSegmentsTag(HideLineSegmentsTag *tag);
   TUINT32 writePrecisionScaleTag(PrecisionScaleTag *tag);
   TUINT32 writeAutoCloseToleranceTag(AutoCloseToleranceTag *tag);
 
@@ -991,6 +999,13 @@ TagElem *ParsedPliImp::readTagOnce(bool &isControlTag) {
     assert(false);
   }
 
+  // Hide Line has a bounded expanded representation as well as a bounded
+  // packed payload. Reject an oversized tag before allocating its byte buffer.
+  if (tagType == PliTag::HIDE_LINE_SEGMENTS_GOBJ &&
+      m_tagLength > 4ULL + 9ULL * c_maxHideLineSegments)
+    throw TImageException(m_filePath,
+                          "PLI Hide Line segment payload is too large");
+
   // do not allocate a buffer larger than the rest of the file
   if (m_tagLength > 0x10000) m_iChan.require(m_tagLength);
 
@@ -1056,6 +1071,9 @@ TagElem *ParsedPliImp::readTagOnce(bool &isControlTag) {
     break;
   case PliTag::OUTLINE_OPTIONS_GOBJ:
     newTag = readOutlineOptionsTag();
+    break;
+  case PliTag::HIDE_LINE_SEGMENTS_GOBJ:
+    newTag = readHideLineSegmentsTag();
     break;
   case PliTag::PRECISION_SCALE_GOBJ:
     newTag = readPrecisionScaleTag();
@@ -1390,6 +1408,7 @@ PliTag *ParsedPliImp::readGroupTag() {
       throw TException("corrupted pli file: invalid palette group child");
     if (type == GroupTag::STROKE && child->m_type != PliTag::COLOR_NGOBJ &&
         child->m_type != PliTag::OUTLINE_OPTIONS_GOBJ &&
+        child->m_type != PliTag::HIDE_LINE_SEGMENTS_GOBJ &&
         child->m_type != PliTag::GROUP_GOBJ &&
         child->m_type != PliTag::THICK_QUADRATIC_CHAIN_GOBJ)
       throw TException("corrupted pli file: invalid stroke group child");
@@ -1597,6 +1616,57 @@ PliTag *ParsedPliImp::readOutlineOptionsTag() {
   }
 
   return new StrokeOutlineOptionsTag(options);
+}
+
+/*=====================================================================*/
+
+PliTag *ParsedPliImp::readHideLineSegmentsTag() {
+  const TUINT32 dataBytes = m_currDynamicTypeBytesNum;
+  if (dataBytes != 1 && dataBytes != 2 && dataBytes != 4)
+    throw TImageException(m_filePath, "Invalid PLI Hide Line data width");
+  requireTagLength(dataBytes);
+
+  TUINT32 bufOffs = 0;
+  // All values in this tag are nonnegative sign-magnitude integers. Decode
+  // through unsigned shifts so even a corrupt sign byte cannot overflow int.
+  const auto readValue = [&]() {
+    TUINT32 value = 0;
+    for (TUINT32 byte = 0; byte < dataBytes; ++byte) {
+      const TUINT32 shift = 8 * (m_isIrixEndian ? dataBytes - byte - 1 : byte);
+      value |= static_cast<TUINT32>(m_buf[bufOffs++]) << shift;
+    }
+    if (value & (TUINT32(1) << (8 * dataBytes - 1)))
+      throw TImageException(m_filePath, "Negative PLI Hide Line value");
+    return value;
+  };
+
+  const TUINT32 count = readValue();
+  if (count > c_maxHideLineSegments ||
+      static_cast<unsigned long long>(dataBytes) +
+              static_cast<unsigned long long>(count) * (2 * dataBytes + 1) !=
+          m_tagLength)
+    throw TImageException(m_filePath, "Invalid PLI Hide Line segment length");
+
+  const auto readSegment = [&]() {
+    const TUINT32 w0 = readValue(), w1 = readValue();
+    const UCHAR mode = m_buf[bufOffs++];
+    if (w0 > w1 || w1 > c_hideLineParameterScale || mode > 1)
+      throw TImageException(m_filePath, "Invalid PLI Hide Line segment");
+    const double scale = 0.00001;
+    return THideLineSegment(
+        scale * w0, scale * w1,
+        mode == 1 ? THideLineMode::Hidden : THideLineMode::Invisible);
+  };
+
+  // Validate the complete payload before allocating its expanded form. Equal
+  // endpoints remain readable: the upstream writer quantizes short ranges.
+  for (TUINT32 i = 0; i < count; ++i) readSegment();
+  bufOffs = dataBytes;
+  std::unique_ptr<HideLineSegmentsTag> tag(new HideLineSegmentsTag());
+  tag->m_segments.reserve(count);
+  for (TUINT32 i = 0; i < count; ++i) tag->m_segments.push_back(readSegment());
+
+  return tag.release();
 }
 
 /*=====================================================================*/
@@ -2088,6 +2158,10 @@ void ParsedPliImp::writeTag(TagElem *elem) {
   case PliTag::OUTLINE_OPTIONS_GOBJ:
     elem->m_offset =
         writeOutlineOptionsTag((StrokeOutlineOptionsTag *)elem->m_tag);
+    break;
+  case PliTag::HIDE_LINE_SEGMENTS_GOBJ:
+    elem->m_offset =
+        writeHideLineSegmentsTag((HideLineSegmentsTag *)elem->m_tag);
     break;
   case PliTag::PRECISION_SCALE_GOBJ:
     elem->m_offset = writePrecisionScaleTag((PrecisionScaleTag *)elem->m_tag);
@@ -2677,6 +2751,48 @@ TUINT32 ParsedPliImp::writeOutlineOptionsTag(StrokeOutlineOptionsTag *tag) {
       *m_oChan << static_cast<TUINT32>(bits >> 32) << static_cast<TUINT32>(bits);
     };
     for (const auto &knot : profile) { writeDouble(knot.x); writeDouble(knot.y); }
+  }
+
+  return offset;
+}
+
+/*=====================================================================*/
+
+TUINT32 ParsedPliImp::writeHideLineSegmentsTag(HideLineSegmentsTag *tag) {
+  assert(m_oChan);
+
+  if (tag->m_segments.size() > c_maxHideLineSegments)
+    throw TImageException(m_filePath, "Too many PLI Hide Line segments");
+  const double scale  = c_hideLineParameterScale;
+  const TUINT32 count = static_cast<TUINT32>(tag->m_segments.size());
+
+  TINT32 maxValue = static_cast<TINT32>(count);
+  for (const THideLineSegment &seg : tag->m_segments) {
+    if (!std::isfinite(seg.m_w0) || !std::isfinite(seg.m_w1) ||
+        seg.m_w0 < 0.0 || seg.m_w0 > seg.m_w1 || seg.m_w1 > 1.0 ||
+        (seg.m_mode != THideLineMode::Invisible &&
+         seg.m_mode != THideLineMode::Hidden))
+      throw TImageException(m_filePath,
+                            "Cannot save an invalid Hide Line segment");
+    const TINT32 w0 = static_cast<TINT32>(scale * seg.m_w0);
+    const TINT32 w1 = static_cast<TINT32>(scale * seg.m_w1);
+    if (w0 > maxValue) maxValue = w0;
+    if (w1 > maxValue) maxValue = w1;
+  }
+
+  // Keep the upstream correction: choose the dynamic width before calculating
+  // the payload length, since preceding tags can have selected another width.
+  setDynamicTypeBytesNum(0, maxValue);
+  const UINT dataBytes = m_currDynamicTypeBytesNum;
+  const UINT tagLength = dataBytes + count * (2 * dataBytes + 1);
+  const TUINT32 offset =
+      writeTagHeader((UCHAR)PliTag::HIDE_LINE_SEGMENTS_GOBJ, tagLength);
+
+  writeDynamicData((TINT32)count);
+  for (const THideLineSegment &seg : tag->m_segments) {
+    writeDynamicData((TINT32)(scale * seg.m_w0));
+    writeDynamicData((TINT32)(scale * seg.m_w1));
+    *m_oChan << (UCHAR)(seg.m_mode == THideLineMode::Hidden ? 1 : 0);
   }
 
   return offset;

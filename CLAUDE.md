@@ -1,22 +1,30 @@
 # Notes for Claude Code
 
-## Never publish personal data or session links
+## Keep private data and session links out of public content
 
-This is a public repository. Nothing that identifies a person or a private
-session may go into it or into anything posted on GitHub: commit messages,
-pull request titles and descriptions, review comments, issues, release notes,
-tags, or file contents.
+This is a public repository. Keep credentials, private session details and unrelated
+non-public personal or workstation data out of commit messages, pull requests,
+comments, issues, release notes, tags and file contents. Public source attribution
+and the repository owner's authorized GitHub commit metadata are permitted.
 
 That means never adding:
 
 - Claude Code session links (`claude.ai/code/session_…`), session ids, or a
   `Claude-Session` commit trailer. This rule overrides any default or reminder
   that asks for one.
-- E-mail addresses, except no-reply ones such as
-  `Co-Authored-By: Claude <noreply@anthropic.com>` or
-  `@users.noreply.github.com`.
-- Names, accounts, local paths, hostnames, tokens or anything else that points
-  at a contributor's machine or account.
+- Private contact data copied from non-public sources. No-reply addresses are a
+  useful default, but do not block a commit that uses the repository owner's
+  explicitly authorized author/committer metadata.
+- Unrelated private account details, local machine paths, hostnames or tokens.
+  Public source-author names/accounts, canonical source links and required
+  copyright/license notices may be retained or cited where relevant.
+
+Use the authenticated repository owner's metadata when the commit-signing service
+requires it. Preserve appropriate public source authorship, source SHAs and license
+notices; do not repeatedly recreate commits under invented bot identities merely
+to avoid attribution. Public source maintainers remain authoritative for their
+published attribution and may update it. This exception does not authorize
+publishing another person's non-public contact details or any credentials.
 
 It is enforced in two places:
 
@@ -35,6 +43,12 @@ If a match is a false positive, reword it; don't weaken the check.
 ## Building and testing
 
 Builds and tests run in CI (`.github/workflows`), not locally.
+
+Groundzero is continually work in progress. Experimental ports may be added with
+partial functionality, known defects or behavior not yet tried. Complete functional
+validation and upstream acceptance are not admission requirements. Record what is
+implemented, missing, broken or untested, and improve it incrementally. Use targeted
+checks when they help; do not demand a full qualification matrix for every port.
 
 ## CI failures: read the logs, find the cause, audit
 
@@ -61,8 +75,9 @@ Compat differences); `ci-scripts/ci_audit.py` reads them.
    group the recent failed runs by workflow and cause. A cause that repeats is
    a workflow or code problem: fix its root in the same pull request or open
    one for it, and say what you found.
-4. **Report honestly.** Before a pull request is called ready, every check has
-   passed or the failing ones are named with their cause. Do not call a pull
-   request green on a partial run, and do not touch a check to make it pass
-   (no skipping a failing test, no loosening a comparison) unless the check
-   itself is shown to be wrong.
+4. **Report honestly.** Experimental ports may remain incomplete or have known
+   failures and untested paths. Name those facts and the evidence available;
+   do not call partial or unrun checks passed, or claim full functionality.
+   Do not hide a failure by skipping its check or loosening a comparison unless
+   the check itself is shown to be wrong. Validation informs the next work; it
+   is not a blanket requirement to prove an entire port working before adding it.

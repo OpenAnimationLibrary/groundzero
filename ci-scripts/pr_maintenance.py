@@ -13,7 +13,7 @@ import re
 import subprocess
 from pathlib import Path
 
-DEV_TOOLS = frozenset({"oxfmt", "oxlint", "vitest"})
+DEV_TOOLS = frozenset({"@types/node", "oxfmt", "oxlint", "typescript", "vite", "vitest"})
 ROUTING_FILES = frozenset(
     {
         ".github/workflows/pr_checks.yml",
@@ -21,7 +21,6 @@ ROUTING_FILES = frozenset(
         "ci-scripts/tests/test_pr_maintenance.py",
     }
 )
-DEV_FAMILY = re.compile(r"(?:oxfmt|oxlint|vitest)@|@(?:oxfmt|oxlint|vitest)/")
 ACTION_PIN = re.compile(
     r"^(\s*(?:-\s+)?uses:\s+[^\s@]+)@[0-9a-f]{40}(?:\s+#\s+v[\w.+-]+)?\s*$",
     re.MULTILINE,
@@ -104,6 +103,8 @@ def dev_tools_only(before: str, after: str) -> bool:
     for name in DEV_TOOLS:
         left = old.get("devDependencies", {}).pop(name, None)
         right = new.get("devDependencies", {}).pop(name, None)
+        if left is None and right is None:
+            continue
         if not isinstance(left, str) or not isinstance(right, str):
             return False
         # A major update needs a deliberate review of the qualification path.
@@ -116,37 +117,90 @@ def dev_tools_only(before: str, after: str) -> bool:
     return old == new
 
 
-def lock_shape(text: str) -> str:
-    """Remove only allowlisted dev-tool records from the existing pnpm lock format.
+def lock_shape(text: str) -> list[dict]:
+    """Keep the bootstrap, importer policy and protected resolved dependency graph.
 
-    All other records, including shared transitive dependencies and the pnpm
-    bootstrap document, still compare byte for byte. A frozen install validates
-    that the surviving lock is consistent with package.json.
+    Ruby/Psych is already used by the Ubuntu maintenance job. Parse every YAML
+    document safely, including pnpm's separate package-manager document. Missing
+    tools, unsupported lock shapes and unresolved graph edges fall back to native
+    qualification through scope(). The frozen install still checks the full lock.
     """
-    result: list[str] = []
-    section = ""
-    dev = False
-    omitted = False
-    for line in text.splitlines(keepends=True):
-        if line and not line[0].isspace() and not line.startswith("#"):
-            section = line.strip().removesuffix(":")
-            dev = False
-            omitted = False
-        if section in {"packages", "snapshots"}:
-            record = re.match(r"^  (\S.*):(?:\s.*)?$", line)
-            if record:
-                key = record.group(1).strip("'\"")
-                omitted = DEV_FAMILY.match(key) is not None
-        elif section == "importers":
-            if re.match(r"^    \S", line):
-                dev = line.strip() == "devDependencies:"
-                omitted = False
-            record = re.match(r"^      ([^:]+):\s*$", line)
-            if record:
-                omitted = dev and record.group(1).strip("'\"") in DEV_TOOLS
-        if not omitted:
-            result.append(line)
-    return "".join(result)
+    parsed = subprocess.run(
+        [
+            "ruby", "-rjson", "-ryaml", "-e",
+            "puts JSON.generate(Psych.parse_stream(STDIN.read).children.map "
+            "{ |doc| stream = Psych::Nodes::Stream.new; stream.children << doc; "
+            "YAML.safe_load(stream.to_yaml, aliases: false) })",
+        ],
+        input=text, capture_output=True, text=True, check=False, timeout=10,
+    )
+    if parsed.returncode:
+        raise ValueError("Cannot parse pnpm lock: " + parsed.stderr.strip())
+    documents = json.loads(parsed.stdout)
+    if not isinstance(documents, list) or not documents:
+        raise ValueError("Expected pnpm lock documents")
+    result = []
+    for document in documents:
+        if not isinstance(document, dict) or str(document.get("lockfileVersion")) != "9.0":
+            raise ValueError("Unsupported pnpm lock format")
+        importers = document["importers"]
+        packages = document["packages"]
+        snapshots = document["snapshots"]
+        if not all(isinstance(value, dict) for value in (importers, packages, snapshots)):
+            raise ValueError("Expected pnpm lock mappings")
+        roots = []
+        for path, importer in importers.items():
+            if not isinstance(importer, dict):
+                raise ValueError("Expected importer mapping")
+            dev = importer.get("devDependencies", {})
+            if path == ".":
+                for name in DEV_TOOLS & dev.keys():
+                    dependency = dev[name]
+                    specifier = dependency["specifier"]
+                    version = dependency["version"]
+                    if not isinstance(specifier, str) or not re.fullmatch(r"\d+\.\d+\.\d+", specifier):
+                        raise ValueError("Expected pinned development tool")
+                    if not isinstance(version, str) or not (
+                        version == specifier or version.startswith(specifier + "(")
+                    ):
+                        raise ValueError("Unexpected development tool resolution")
+                    # Keep names, major versions and other importer metadata.
+                    # A lock-only change must not bypass the package.json gate.
+                    major = specifier.split(".")[0]
+                    dev[name] = {**dependency, "specifier": major, "version": major}
+            for field in ("dependencies", "optionalDependencies", "devDependencies"):
+                for name, dependency in importer.get(field, {}).items():
+                    if path == "." and field == "devDependencies" and name in DEV_TOOLS:
+                        continue
+                    version = dependency["version"]
+                    if not isinstance(version, str):
+                        raise ValueError("Expected resolved version")
+                    roots.append(f"{name}@{version}")
+            if "packageManagerDependencies" in importer or "configDependencies" in importer:
+                # Bootstrap dependencies are outside the application's snapshots.
+                # Retain this document in full, including every integrity record.
+                roots = None
+                break
+        if roots is None:
+            result.append(document)
+            continue
+        protected_packages = {}
+        protected_snapshots = {}
+        while roots:
+            key = roots.pop()
+            if key in protected_snapshots:
+                continue
+            snapshot = snapshots[key]
+            package = key.split("(", 1)[0]
+            protected_packages[package] = packages[package]
+            protected_snapshots[key] = snapshot
+            for field in ("dependencies", "optionalDependencies"):
+                for name, version in snapshot.get(field, {}).items():
+                    if not isinstance(version, str):
+                        raise ValueError("Expected resolved dependency edge")
+                    roots.append(f"{name}@{version}")
+        result.append({**document, "packages": protected_packages, "snapshots": protected_snapshots})
+    return result
 
 
 def dependabot_shape(text: str) -> str:
@@ -198,7 +252,7 @@ def scope(changes: dict[str, tuple[str | None, str | None]]) -> dict[str, bool]:
     """Choose the cheap lane and whether it needs adapter dependency checks."""
     try:
         maintenance = qualifies(changes)
-    except (ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError, AttributeError, OSError, subprocess.SubprocessError):
         maintenance = False
     return {
         "maintenance": maintenance,

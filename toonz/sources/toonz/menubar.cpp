@@ -15,6 +15,7 @@
 #include "mainwindow.h"
 #include "menubarpopup.h"
 #include "rigeasecommand.h"
+#include "sceneviewercontextmenu.h"
 
 // TnzQt includes
 #include "toonzqt/tselectionhandle.h"
@@ -583,6 +584,7 @@ QMenuBar *StackedMenuBar::loadMenuBar(const TFilePath &fp) {
     return 0;
   }
   installQuickThemeMenu(menuBar);
+  HideLineStrokeGui::ensureViewMenuEntry(menuBar);
   return menuBar;
 }
 
@@ -2027,6 +2029,9 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   addMenuItem(viewMenu, MI_ResetShift);
   viewMenu->addSeparator();
   addMenuItem(viewMenu, MI_VectorGuidedDrawing);
+  addMenuItem(viewMenu, MI_ShowHideLineStrokes);
+  connect(viewMenu, &QMenu::aboutToShow,
+          []() { HideLineStrokeGui::syncCommandActionLabel(); });
   viewMenu->addSeparator();
   addMenuItem(viewMenu, MI_RasterizePli);
 

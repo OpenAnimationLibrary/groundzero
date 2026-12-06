@@ -1858,6 +1858,10 @@ void RasterPainter::onVectorImage(TVectorImage *vi,
   rd.m_ink1CheckColor        = Preferences::instance()->getInk1CheckColor();
   rd.m_paintCheckColor       = Preferences::instance()->getPaintCheckColor();
   rd.m_show0ThickStrokes     = prefs.getShow0ThickLines();
+  // RasterPainter also serves offscreen scene snapshots. This is an editor
+  // overlay, so only the interactive viewer may request it.
+  rd.m_showHideLineStrokes =
+      m_checkFlags && !m_vs.m_forSceneIcon && prefs.getShowHideLineStrokes();
   rd.m_regionAntialias       = prefs.getRegionAntialias();
   rd.m_animatedGuidedDrawing = prefs.getAnimatedGuidedDrawing();
   if (player.m_isCurrentColumn &&

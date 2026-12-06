@@ -9,6 +9,8 @@ which files open in both. The MCP server and Live Automation are described in
 
 ## Drawing and painting
 
+- [Hide Line Tool](hide_line.md): experimental non-destructive vector visibility masks.
+
 - [Brush Paint modes](vector_brush_painting.md): Normal, Paint Fills, Paint Behind, Paint Inside
   and Paint Selection for the vector Brush.
 - [Fluid Width](animate_fluid_brush.md): speed-sensitive width for the vector Brush.
@@ -87,6 +89,15 @@ which files open in both. The MCP server and Live Automation are described in
 - [Plugin Manager](plugin_manager.md).
 - [Scripting API additions](script_api.md) for JavaScript and Python.
 
+## Development plans
+
+- [Development sequence and pinned sources](development/README.md).
+- [Selective OpenToonz-master synchronization](development/opentoonz-sync.md).
+- [Ztoryc improvements with separate workflows and fast launch](development/ztoryc-workflows.md).
+- [Native Xsheet/Timeline storyboarding aligned with Ztoryc](development/native-storyboarding.md).
+- [Compatible OT-Dev and OT3D ports](development/related-forks.md).
+- [Experimental ports of active OpenToonz PRs, starting with Hide Line](development/active-opentoonz-prs.md).
+
 ## Building and testing
 
 - Build guides: [Windows](how_to_build_win.md), [macOS](how_to_build_macosx.md),
@@ -95,6 +106,7 @@ which files open in both. The MCP server and Live Automation are described in
 - [Testing pull requests](how_to_test_prs.md) with the CI artifacts.
 - [Releases](build_releases.md): the release archives and their draft release.
 - [Compatibility regression check](compat_regression.md).
+- [OpenToonz compatibility and completion ledger](compatibility_ledger.md).
 - [Paired benchmarks](paired_benchmarks.md) and the
   [scene save and load benchmark](scene_io_profile.md).
 - [Native UI integration test](native_ui_integration.md).

@@ -398,6 +398,8 @@ void ToolOptionCombo::loadEntries() {
                       }");
       }
     }
+    if (!items[i].tooltip.isEmpty())
+      setItemData(i, items[i].tooltip, Qt::ToolTipRole);
     int tmpWidth = fontMetrics().horizontalAdvance(items[i].UIName);
     if (tmpWidth > maxWidth) maxWidth = tmpWidth;
   }
@@ -415,6 +417,16 @@ void ToolOptionCombo::updateStatus() {
   QString value = QString::fromStdWString(m_property->getValue());
   int index     = findData(value);
   if (index >= 0 && index != currentIndex()) setCurrentIndex(index);
+  const QString itemTip =
+      (index >= 0) ? itemData(index, Qt::ToolTipRole).toString() : QString();
+  // Leave the existing control tooltip intact for properties that do not
+  // supply item tooltips (for example, guided painting's Paint selector).
+  for (const auto &item : m_property->getItems()) {
+    if (!item.tooltip.isEmpty()) {
+      setToolTip(itemTip);
+      break;
+    }
+  }
 }
 
 //-----------------------------------------------------------------------------

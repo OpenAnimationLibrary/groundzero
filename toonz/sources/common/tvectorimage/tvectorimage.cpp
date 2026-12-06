@@ -4,6 +4,7 @@
 // #include "tpalette.h"
 #include "tvectorimage.h"
 #include "tvectorimageP.h"
+#include "thidelinesegment.h"
 #include "tstroke.h"
 // #include "tgl.h"
 #include "tvectorrenderdata.h"
@@ -637,6 +638,72 @@ TStroke *TVectorImage::getStroke(UINT index) const {
 VIStroke *TVectorImage::getVIStroke(UINT index) const {
   assert(index < m_imp->m_strokes.size());
   return m_imp->m_strokes[index];
+}
+
+//-----------------------------------------------------------------------------
+
+const std::vector<THideLineSegment> &TVectorImage::getHideLineSegments(
+    UINT index) const {
+  assert(index < m_imp->m_strokes.size());
+  return m_imp->m_strokes[index]->m_hideLineSegments;
+}
+
+void TVectorImage::setHideLineSegments(
+    UINT index, const std::vector<THideLineSegment> &segments) {
+  assert(index < m_imp->m_strokes.size());
+  m_imp->m_strokes[index]->m_hideLineSegments = segments;
+  notifyHideLineFillChanged({static_cast<int>(index)});
+}
+
+void TVectorImage::appendHideLineSegments(UINT index,
+                                          const std::vector<DoublePair> &ranges,
+                                          THideLineMode mode) {
+  assert(index < m_imp->m_strokes.size());
+  addHideLineSegments(m_imp->m_strokes[index], ranges, mode);
+  notifyHideLineFillChanged({static_cast<int>(index)});
+}
+
+void TVectorImage::removeHideLineSegments(
+    UINT index, const std::vector<DoublePair> &ranges) {
+  assert(index < m_imp->m_strokes.size());
+  ::removeHideLineSegments(m_imp->m_strokes[index], ranges);
+  notifyHideLineFillChanged({static_cast<int>(index)});
+}
+
+void TVectorImage::appendHideLineSegmentsDuringEdit(
+    UINT index, const std::vector<DoublePair> &ranges, THideLineMode mode) {
+  assert(index < m_imp->m_strokes.size());
+  addHideLineSegments(m_imp->m_strokes[index], ranges, mode);
+}
+
+void TVectorImage::removeHideLineSegmentsDuringEdit(
+    UINT index, const std::vector<DoublePair> &ranges) {
+  assert(index < m_imp->m_strokes.size());
+  ::removeHideLineSegments(m_imp->m_strokes[index], ranges);
+}
+
+void TVectorImage::notifyHideLineFillChanged(
+    const std::vector<int> &strokeIndices) {
+  if (strokeIndices.empty()) return;
+  m_imp->m_areValidRegions = false;
+  std::vector<int> changed;
+  changed.reserve(strokeIndices.size());
+  for (int index : strokeIndices) {
+    if (index < 0 || static_cast<UINT>(index) >= m_imp->m_strokes.size())
+      continue;
+    m_imp->m_strokes[index]->m_isNewForFill = true;
+    changed.push_back(index);
+  }
+  // Existing links can cross a newly hidden interval. Rebuild them using the
+  // native changed-stroke path, which also transfers the old region colours.
+  // During loading no intersection graph has been computed yet.
+  if (m_imp->m_computedAlmostOnce && !changed.empty())
+    m_imp->notifyChangedStrokes(changed, std::vector<TStroke *>(), false);
+}
+
+bool TVectorImage::hasHideLineSegments(UINT index) const {
+  if (index >= m_imp->m_strokes.size()) return false;
+  return !m_imp->m_strokes[index]->m_hideLineSegments.empty();
 }
 
 //-----------------------------------------------------------------------------
@@ -1365,7 +1432,8 @@ VIStroke::VIStroke(const VIStroke &s, bool sameId)
     : m_isPoint(s.m_isPoint)
     , m_isDuplicate(s.m_isDuplicate)
     , m_isNewForFill(s.m_isNewForFill)
-    , m_groupId(s.m_groupId) {
+    , m_groupId(s.m_groupId)
+    , m_hideLineSegments(s.m_hideLineSegments) {
   m_s                                     = new TStroke(*s.m_s);
   std::list<TEdge *>::const_iterator it   = s.m_edgeList.begin(),
                                      it_e = s.m_edgeList.end();
@@ -2001,6 +2069,25 @@ void TVectorImage::Imp::splitStroke(
   // All envelope slicing, concatenation and bounds checks precede the first
   // live change. A rejected closed-curve cut must leave the drawing intact.
   PreparedStrokeSplit prepared = prepareStrokeSplit(*vs->m_s, sortedWRanges);
+  // Prepare mask remapping while the original VIStroke still owns its data.
+  // removeStroke below releases that VIStroke, and the prepared pieces already
+  // carry their sliced opacity envelopes and other outline options.
+  std::vector<std::vector<THideLineSegment>> pieceMasks;
+  pieceMasks.reserve(sortedWRanges.size());
+  for (size_t range = 0; range < sortedWRanges.size(); ++range)
+    pieceMasks.push_back(remapHideLineSegments(
+        vs->m_hideLineSegments, *vs->m_s, *prepared.pieces[range],
+        sortedWRanges[range].first, sortedWRanges[range].second));
+  std::vector<THideLineSegment> joinedMasks;
+  if (prepared.joined) {
+    joinedMasks = remapHideLineSegments(
+        pieceMasks.back(), *prepared.pieces.back(), *prepared.joined, 0.0, 1.0);
+    auto firstMasks = remapHideLineSegments(
+        pieceMasks.front(), *prepared.pieces.front(), *prepared.joined, 0.0,
+        1.0, prepared.pieces.back()->getLength());
+    joinedMasks.insert(joinedMasks.end(), firstMasks.begin(), firstMasks.end());
+    mergeHideLineSegments(joinedMasks);
+  }
 
   // se e' un self loop, alla fine non lo sara', e deve stare insieme
   // alle stroke non loopate. sposto lo stroke se serve
@@ -2103,6 +2190,7 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
     subV->m_edgeList.clear();
     insertStrokeAt(subV, strokeIndex);
     subV->m_s->setStyle(styleId);
+    subV->m_hideLineSegments = std::move(pieceMasks[i]);
   }
 
   clearPointerContainer(origEdgeList);
@@ -2124,6 +2212,7 @@ assert(m_strokes[strokeIndex-wSize+1]->m_edgeList.empty());*/
 
     VIStroke *s = new VIStroke(prepared.joined.release(), groupId);
     insertStrokeAt(s, strokeIndex);
+    s->m_hideLineSegments = std::move(joinedMasks);
 
     std::list<TEdge *>::iterator it = l0.begin(), it_e = l0.end();
     for (; it != it_e; ++it) {
@@ -2319,11 +2408,15 @@ VIStroke *TVectorImage::Imp::extendStrokeSmoothly(int index,
   computeEdgeList(newStroke, m_strokes[index]->m_edgeList, cpIndex == 0, false,
                   emptyList, 0, oldEdgeList);
 
+  std::vector<THideLineSegment> joinedHide = remapHideLineSegmentsByGeometry(
+      m_strokes[index]->m_hideLineSegments, *stroke, *newStroke);
+
   std::vector<int> toBeDeleted;
   toBeDeleted.push_back(index);
   removeStrokes(toBeDeleted, true, false);
 
   insertStrokeAt(new VIStroke(newStroke, groupId), index, false);
+  m_strokes[index]->m_hideLineSegments = joinedHide;
   computeRegions();
   transferColors(oldEdgeList, m_strokes[index]->m_edgeList, true, false, true);
 
@@ -2369,6 +2462,9 @@ VIStroke *TVectorImage::Imp::extendStroke(int index, const TThickPoint &p,
     computeEdgeList(newStroke, m_strokes[index]->m_edgeList, cpIndex == 0,
                     false, emptyList, false, oldEdgeList);
 
+  std::vector<THideLineSegment> joinedHide = remapHideLineSegmentsByGeometry(
+      m_strokes[index]->m_hideLineSegments, *stroke, *newStroke);
+
   std::vector<int> toBeDeleted;
   toBeDeleted.push_back(index);
   removeStrokes(toBeDeleted, true, false);
@@ -2376,6 +2472,7 @@ VIStroke *TVectorImage::Imp::extendStroke(int index, const TThickPoint &p,
   // removeStroke(index, false);
 
   insertStrokeAt(new VIStroke(newStroke, groupId), index, false);
+  m_strokes[index]->m_hideLineSegments = joinedHide;
 
   if (m_computedAlmostOnce) {
     computeRegions();
@@ -2448,12 +2545,22 @@ VIStroke *TVectorImage::Imp::joinStroke(int index1, int index2, int cpIndex1,
       (index1 != index2) ? m_strokes[index2]->m_edgeList : emptyList,
       cpIndex2 == 0, oldEdgeList);
 
+  std::vector<THideLineSegment> joinedHide = remapHideLineSegmentsByGeometry(
+      m_strokes[index1]->m_hideLineSegments, *stroke1, *newStroke);
+  if (index1 != index2) {
+    std::vector<THideLineSegment> from2 = remapHideLineSegmentsByGeometry(
+        m_strokes[index2]->m_hideLineSegments, *stroke2, *newStroke);
+    joinedHide.insert(joinedHide.end(), from2.begin(), from2.end());
+    mergeHideLineSegments(joinedHide);
+  }
+
   std::vector<int> toBeDeleted;
   toBeDeleted.push_back(index1);
   if (index1 != index2) toBeDeleted.push_back(index2);
   removeStrokes(toBeDeleted, true, false);
 
   insertStrokeAt(new VIStroke(newStroke, groupId), index1, false);
+  m_strokes[index1]->m_hideLineSegments = joinedHide;
   computeRegions();
   transferColors(oldEdgeList, m_strokes[index1]->m_edgeList, true, false, true);
   return m_strokes[index1];
@@ -2589,12 +2696,20 @@ VIStroke *TVectorImage::Imp::joinStrokeSmoothly(int index1, int index2,
                   oldEdgeList);
   // printEdges(os, "****edgelist", getPalette(), oldEdgeList);
 
+  std::vector<THideLineSegment> joinedHide = remapHideLineSegmentsByGeometry(
+      m_strokes[index1]->m_hideLineSegments, *stroke1, *newStroke);
+  std::vector<THideLineSegment> from2 = remapHideLineSegmentsByGeometry(
+      m_strokes[index2]->m_hideLineSegments, *stroke2, *newStroke);
+  joinedHide.insert(joinedHide.end(), from2.begin(), from2.end());
+  mergeHideLineSegments(joinedHide);
+
   std::vector<int> toBeDeleted;
   toBeDeleted.push_back(index1);
   toBeDeleted.push_back(index2);
   removeStrokes(toBeDeleted, true, false);
 
   insertStrokeAt(new VIStroke(newStroke, groupId), index1);
+  m_strokes[index1]->m_hideLineSegments = joinedHide;
   computeRegions();
   transferColors(oldEdgeList, m_strokes[index1]->m_edgeList, true, false, true);
 

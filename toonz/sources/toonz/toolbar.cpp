@@ -45,6 +45,7 @@ const struct {
                     {T_PaintBrush, false},
                     {"Separator_2", false},
                     {T_Eraser, false},
+                    {T_HideLine, true},
                     {T_Tape, false},
                     {T_Finger, false},
                     {T_GradientTransform, true},
