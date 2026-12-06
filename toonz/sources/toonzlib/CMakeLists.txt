@@ -194,6 +194,7 @@ set(HEADERS
     ../include/toonz/txshzeraryfxcolumn.h
     ../include/toonz/txshzeraryfxlevel.h
     ../include/toonz/vectorizerparameters.h
+    ../include/toonz/vectoraction.h
     ../include/toutputproperties.h
     ../include/toonz/preferencesitemids.h
     ../include/toonz/txsheetcolumnchange.h
@@ -338,6 +339,7 @@ set(SOURCES
     txsheetexpr.cpp
     txshlevel.cpp
     txshlevelcolumn.cpp
+    vectoraction.cpp
     txshnoteset.cpp
     txshpalettecolumn.cpp
     txshpalettelevel.cpp

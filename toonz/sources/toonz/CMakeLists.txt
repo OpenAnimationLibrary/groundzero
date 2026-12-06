@@ -324,6 +324,8 @@ set(HEADERS
     cadmiumsession.h
     cadmiumdestination.h
     ${MOC_HEADERS}
+    vectoractionmenu.h
+    functioneditorvectoraction.h
     celldata.h
     cellkeyframedata.h
     cellkeyframeselection.h
@@ -653,6 +655,8 @@ set(SOURCES
     cadmiumtoonzraster.cpp
     cadmiumvector.cpp
     cadmiumfullcolor.cpp
+    vectoractionmenu.cpp
+    functioneditorvectoraction.cpp
     floatingpanelcommand.cpp
     canvassizepopup.cpp
     commandbar.cpp

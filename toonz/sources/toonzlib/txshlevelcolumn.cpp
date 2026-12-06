@@ -1,6 +1,11 @@
 
 
 #include "toonz/txshlevelcolumn.h"
+#include "historytypes.h"
+#include "tundo.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/txsheethandle.h"
+#include "toonz/vectoraction.h"
 
 // TnzLib includes
 #include "toonz/txshsimplelevel.h"
@@ -21,6 +26,10 @@
 
 // Qt includes
 #include <QRegularExpression>
+
+#include <atomic>
+#include <cmath>
+#include <utility>
 
 //-----------------------------------------------------------------------------
 
@@ -180,6 +189,138 @@ TXshCell TXshLevelColumn::getRemappedCell(int row) const {
 
 //-----------------------------------------------------------------------------
 
+struct VectorActionPreview {
+  std::uint64_t revision;
+  int row;
+  TImageP image;
+};
+
+bool VectorActionBinding::matches(const TXshCell &cell) const {
+  return action && level == cell.m_level && fid == cell.m_frameId;
+}
+
+VectorActionBinding TXshLevelColumn::getVectorAction() const {
+  const auto binding = std::atomic_load(&m_vectorAction);
+  return binding ? *binding : VectorActionBinding{};
+}
+
+void TXshLevelColumn::setVectorAction(const VectorActionBinding &binding) {
+  static std::atomic<std::uint64_t> nextRevision{1};
+  std::shared_ptr<const VectorActionBinding> replacement;
+  if (binding.action) {
+    if (!binding.level || binding.level->getType() != PLI_XSHLEVEL ||
+        binding.fid.getNumber() < 0 || binding.startRow < 0 ||
+        binding.startRow >= TXsheet::maxRowCount)
+      throw TException("Invalid vector Action attachment.");
+    auto revised     = binding;
+    revised.revision = nextRevision++;
+    replacement =
+        std::make_shared<const VectorActionBinding>(std::move(revised));
+  }
+  std::atomic_store(&m_vectorAction, std::move(replacement));
+  // A preview belongs to one binding revision and must never outlive it.
+  std::atomic_store(&m_vectorActionPreview,
+                    std::shared_ptr<const VectorActionPreview>());
+}
+
+TImageP TXshLevelColumn::vectorActionPose(const TXshCell &cell,
+                                          const TImageP &image,
+                                          double frame) const {
+  const auto binding = getVectorAction();
+  if (!binding.matches(cell) || !std::isfinite(frame) ||
+      frame < binding.startRow || !TVectorImageP(image))
+    return image;
+  const double time = vectorActionTime(getXsheet(), binding.startRow, frame);
+  return binding.action->pose(TVectorImageP(image), time);
+}
+
+void TXshLevelColumn::setVectorActionPreview(std::uint64_t revision, int row,
+                                             const TImageP &image) {
+  std::shared_ptr<const VectorActionPreview> preview;
+  if (image)
+    preview = std::make_shared<const VectorActionPreview>(
+        VectorActionPreview{revision, row, image});
+  std::atomic_store(&m_vectorActionPreview, std::move(preview));
+}
+
+TImageP TXshLevelColumn::vectorActionPreview(const VectorActionBinding &binding,
+                                             int row) const {
+  const auto preview = std::atomic_load(&m_vectorActionPreview);
+  const auto current = std::atomic_load(&m_vectorAction);
+  return preview && current && current->revision == binding.revision &&
+                 preview->revision == binding.revision && preview->row == row
+             ? preview->image
+             : TImageP();
+}
+
+namespace {
+class VectorActionUndo final : public TUndo {
+  TXshLevelColumnP m_column;
+  TSceneHandle *m_sceneHandle;
+  TXsheetHandle *m_xsheetHandle;
+  ToonzScene *m_scene;
+  std::uint64_t m_sceneGeneration;
+  VectorActionBinding m_before, m_after;
+  QString m_label;
+
+  void apply(const VectorActionBinding &binding) const {
+    const int index = m_column->getIndex();
+    auto *sheet     = m_column->getXsheet();
+    if (m_sceneHandle->getScene() != m_scene ||
+        m_sceneHandle->bindingGeneration() != m_sceneGeneration || !sheet ||
+        index < 0 || sheet->getColumn(index) != m_column.getPointer())
+      return;
+    m_column->setVectorAction(binding);
+    m_sceneHandle->notifySceneChanged();
+    m_xsheetHandle->notifyXsheetChanged();
+  }
+
+public:
+  VectorActionUndo(TXshLevelColumn *column, const VectorActionBinding &binding,
+                   TSceneHandle *sceneHandle, TXsheetHandle *xsheetHandle,
+                   const QString &label)
+      : m_column(column)
+      , m_sceneHandle(sceneHandle)
+      , m_xsheetHandle(xsheetHandle)
+      , m_scene(sceneHandle->getScene())
+      , m_sceneGeneration(sceneHandle->bindingGeneration())
+      , m_before(column->getVectorAction())
+      , m_after(binding)
+      , m_label(label) {}
+
+  void undo() const override { apply(m_before); }
+  void redo() const override { apply(m_after); }
+  int getSize() const override {
+    std::size_t bytes = sizeof(*this);
+    for (const auto &binding : {m_before, m_after}) {
+      if (!binding.action) continue;
+      bytes += binding.action->topology.size() * sizeof(int);
+      for (const auto &track : binding.action->channels)
+        bytes += sizeof(track) + 4 * sizeof(void *) +
+                 track.second.size() * (sizeof(VectorAction::Keys::value_type) +
+                                        4 * sizeof(void *));
+    }
+    return TUndo::clampSize(bytes);
+  }
+  QString getHistoryString() override { return m_label; }
+  int getHistoryType() override { return HistoryType::Xsheet; }
+};
+}  // namespace
+
+void changeVectorActionBinding(TXshLevelColumn *column,
+                               const VectorActionBinding &binding,
+                               TSceneHandle *sceneHandle,
+                               TXsheetHandle *xsheetHandle,
+                               const QString &label) {
+  if (!column || !sceneHandle || !xsheetHandle) return;
+  auto undo = std::make_unique<VectorActionUndo>(column, binding, sceneHandle,
+                                                 xsheetHandle, label);
+  undo->redo();
+  TUndoManager::manager()->add(undo.release());
+}
+
+//-----------------------------------------------------------------------------
+
 TXshColumn *TXshLevelColumn::clone() const {
   TXshLevelColumn *column = new TXshLevelColumn;
   column->setStatusWord(getStatusWord());
@@ -190,6 +331,7 @@ TXshColumn *TXshLevelColumn::clone() const {
   column->setColorFilterId(getColorFilterId());
   if (isTimeRemapUsed() || isColorEffectUsed())
     column->m_fx->getParams()->copy(m_fx->getParams());
+  column->setVectorAction(getVectorAction());
 
   return column;
 }
@@ -245,6 +387,23 @@ void TXshLevelColumn::loadData(TIStream &is) {
         }
         is.closeChild();
       }
+    } else if (tagName == "vectorAction") {
+      if (getVectorAction().action)
+        throw TException("Duplicate vector Action attachment.");
+      TPersist *persist = nullptr;
+      VectorActionBinding binding;
+      std::string fid, encoded;
+      is >> persist >> fid >> binding.path >> binding.startRow >> encoded;
+      if (encoded.size() > (VectorAction::MaxBytes + 2) / 3 * 4)
+        throw TException("Vector Action exceeds the file size limit.");
+      binding.level = dynamic_cast<TXshLevel *>(persist);
+      binding.fid   = qstringToFrameId(QString::fromStdString(fid));
+      const auto bytes =
+          QByteArray::fromBase64(QByteArray::fromStdString(encoded),
+                                 QByteArray::AbortOnBase64DecodingErrors);
+      binding.action =
+          std::make_shared<const VectorAction>(VectorAction::read(bytes));
+      setVectorAction(binding);
     } else if (tagName == "fx") {
       TPersist *p = nullptr;
       is >> p;
@@ -326,6 +485,14 @@ void TXshLevelColumn::saveData(TOStream &os) {
       r += n - 1;
     }
     os.closeChild();
+  }
+
+  const auto vectorBinding = getVectorAction();
+  if (vectorBinding.action) {
+    os.child("vectorAction")
+        << vectorBinding.level.getPointer() << vectorBinding.fid.expand()
+        << vectorBinding.path << vectorBinding.startRow
+        << vectorBinding.action->write().toBase64().toStdString();
   }
 
   os.child("fx") << m_fx;

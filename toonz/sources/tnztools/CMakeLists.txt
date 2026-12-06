@@ -22,6 +22,8 @@ set(MOC_HEADERS
 
 set(HEADERS
     ${MOC_HEADERS}
+    actionpointselection.h
+    vectoractioneditor.h
     autofill.h
     typetooltext.h
     typetoolvector.h
@@ -98,7 +100,9 @@ set(SOURCES
     toolutils.cpp
     bendertool.cpp
     bluredbrush.cpp
+    actionpointselection.cpp
     controlpointeditortool.cpp
+    vectoractioneditor.cpp
     cuttertool.cpp
     edittool.cpp
     weightpainter.cpp
