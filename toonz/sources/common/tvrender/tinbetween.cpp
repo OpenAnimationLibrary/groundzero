@@ -18,6 +18,7 @@
 #include <cmath>
 
 #include "../tvectorimage/tvectorimageP.h"
+#include "thidelinesegment.h"
 
 //#include "tdebugmessage.h"
 //--------------------------------------------------------------------------------------
@@ -1795,6 +1796,9 @@ TVectorImageP TInbetween::Imp::tween(double t) const {
     }
     VIStroke *firstVs = m_firstImage->getVIStroke(m_strokePairs[i].first);
     VIStroke *vs      = new VIStroke(stroke, firstVs->m_groupId);
+    vs->m_hideLineSegments = interpolateHideLineSegments(
+        m_firstImage->getHideLineSegments(m_strokePairs[i].first),
+        m_lastImage->getHideLineSegments(m_strokePairs[i].second), t);
     vi->m_imp->m_strokes.push_back(vs);
     colorSources.emplace_back(m_strokePairs[i].first, -1);
     stackOrder.push_back(m_strokePairs[i].first);
@@ -1827,7 +1831,9 @@ TVectorImageP TInbetween::Imp::tween(double t) const {
           else if (id < 0) id -= m_firstImage->m_imp->m_maxGhostGroupId;
         }
       }
-      vi->m_imp->m_strokes.push_back(new VIStroke(copy, group));
+      VIStroke *vs           = new VIStroke(copy, group);
+      vs->m_hideLineSegments = source->getHideLineSegments(index);
+      vi->m_imp->m_strokes.push_back(vs);
       colorSources.emplace_back(fromFirst ? index : -1, fromFirst ? -1 : index);
       stackOrder.push_back(fromFirst ? index : int(m_firstImage->getStrokeCount()) + index);
     }

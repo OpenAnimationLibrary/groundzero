@@ -7,6 +7,7 @@
 #include "tstrokeutil.h"
 #include "tvectorrenderdata.h"
 #include "tvectorimage.h"
+#include "thidelinesegment.h"
 #include "tpalette.h"
 #include "tcolorfunctions.h"
 #include "tsimplecolorstyles.h"
@@ -15,6 +16,7 @@
 #include "tstrokeopacityfield.h"
 #include "tstrokeopacitybounds.h"
 #include "tstencilcontrol.h"
+#include "drawutil.h"
 
 #include "tconvert.h"
 #include "tcurves.h"
@@ -1526,6 +1528,43 @@ static bool tglDoDraw(const TVectorRenderData &rd, const TStroke *s) {
 
 namespace {
 
+void drawHideLineSegmentsOverlay(
+    const TVectorRenderData &rd, const TStroke *stroke,
+    const std::vector<THideLineSegment> &segments) {
+  if (!stroke || segments.empty() || !rd.m_showHideLineStrokes ||
+      rd.m_isOfflineRender || rd.m_isIcon || rd.m_isImagePattern)
+    return;
+
+  glPushAttrib(GL_ENABLE_BIT | GL_LINE_BIT | GL_CURRENT_BIT |
+               GL_COLOR_BUFFER_BIT);
+  glDisable(GL_DEPTH_TEST);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+  glPushMatrix();
+  tglMultMatrix(rd.m_aff);
+
+  const double pixelSize = std::max(0.1, sqrt(tglGetPixelSize2()));
+
+  for (const THideLineSegment &seg : segments) {
+    if (seg.m_mode == THideLineMode::Hidden) {
+      glLineWidth(1.5f);
+      glColor4f(80.0f / 255.0f, 200.0f / 255.0f, 100.0f / 255.0f, 0.95f);
+      glEnable(GL_LINE_STIPPLE);
+      glLineStipple(1, 0x00FF);
+      drawStrokeCenterline(*stroke, pixelSize, seg.m_w0, seg.m_w1);
+      glDisable(GL_LINE_STIPPLE);
+    } else {
+      glLineWidth(1.25f);
+      glColor4f(255.0f / 255.0f, 140.0f / 255.0f, 50.0f / 255.0f, 0.9f);
+      drawStrokeCenterline(*stroke, pixelSize, seg.m_w0, seg.m_w1);
+    }
+  }
+
+  glPopMatrix();
+  glPopAttrib();
+}
+
 void doDraw(const TVectorImage *vim, const TVectorRenderData &_rd,
             bool drawEnteredGroup, TStroke **guidedStroke = 0) {
   static TOnionFader *fade = new TOnionFader(TPixel::White, 0.5);
@@ -1607,14 +1646,34 @@ rdRegions.m_alphaChannel = rdRegions.m_antiAliasing = false;*/
           continue;
         }
       }
-      bool isGuided;
-      if ((rd.m_fadeThickStrokes || rd.m_fade0ThickStrokes) &&
-          (isOThick(stroke) ? rd.m_fade0ThickStrokes : rd.m_fadeThickStrokes)) {
-        TVectorRenderData rdFaded(rd);
-        rdFaded.m_cf = fade;
-        isGuided     = tglDoDraw(rdFaded, stroke);
+      const bool faded =
+          (rd.m_fadeThickStrokes || rd.m_fade0ThickStrokes) &&
+          (isOThick(stroke) ? rd.m_fade0ThickStrokes : rd.m_fadeThickStrokes);
+      auto drawStroke = [&](const TStroke *piece) {
+        if (faded) {
+          TVectorRenderData rdFaded(rd);
+          rdFaded.m_cf = fade;
+          return tglDoDraw(rdFaded, piece);
+        }
+        return tglDoDraw(rd, piece);
+      };
+
+      bool isGuided = false;
+      if (vim->hasHideLineSegments(strokeIndex)) {
+        const std::vector<DoublePair> visible =
+            getVisibleStrokeRanges(vim->getHideLineSegments(strokeIndex));
+        for (const DoublePair &range : visible) {
+          // TStroke::split preserves scalar opacity and slices its envelope
+          // by arc length. Keep the normal alpha/opacity rendering path for
+          // each visible piece, including the Art Layer viewer fade.
+          TStroke portion =
+              extractStrokePortion(*stroke, range.first, range.second);
+          if (drawStroke(&portion)) isGuided = true;
+        }
+        drawHideLineSegmentsOverlay(rd, stroke,
+                                    vim->getHideLineSegments(strokeIndex));
       } else
-        isGuided = tglDoDraw(rd, stroke);
+        isGuided = drawStroke(stroke);
       if (isGuided && guidedStroke) *guidedStroke = vim->getStroke(strokeIndex);
       strokeIndex++;
     }

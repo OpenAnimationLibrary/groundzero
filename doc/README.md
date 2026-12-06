@@ -9,6 +9,8 @@ which files open in both. The MCP server and Live Automation are described in
 
 ## Drawing and painting
 
+- [Hide Line Tool](hide_line.md): experimental non-destructive vector visibility masks.
+
 - [Brush Paint modes](vector_brush_painting.md): Normal, Paint Fills, Paint Behind, Paint Inside
   and Paint Selection for the vector Brush.
 - [Fluid Width](animate_fluid_brush.md): speed-sensitive width for the vector Brush.
