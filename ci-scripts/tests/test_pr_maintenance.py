@@ -3,10 +3,42 @@
 import json
 import sys
 import unittest
+from copy import deepcopy
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pr_maintenance import qualifies, scope
+from pr_maintenance import DEV_TOOLS, qualifies, scope
+
+
+def lock_fixture():
+    """A tool shares a transitive dependency with the production server."""
+    return {
+        "lockfileVersion": "9.0",
+        "settings": {"autoInstallPeers": True},
+        "importers": {".": {
+            "dependencies": {"server": {"specifier": "1.0.0", "version": "1.0.0"}},
+            "devDependencies": {
+                "vite": {"specifier": "8.3.8", "version": "8.3.8"},
+                "@modelcontextprotocol/client": {"specifier": "2.4.0", "version": "2.4.0"},
+            },
+        }},
+        "packages": {key: {"resolution": {"integrity": "original"}} for key in (
+            "server@1.0.0", "shared@1.0.0", "vite@8.3.8", "rolldown@1.2.19",
+            "optional@1.0.0", "@modelcontextprotocol/client@2.4.0",
+        )},
+        "snapshots": {
+            "server@1.0.0": {
+                "dependencies": {"shared": "1.0.0"},
+                "optionalDependencies": {"optional": "1.0.0"},
+            },
+            "shared@1.0.0": {},
+            "optional@1.0.0": {},
+            "@modelcontextprotocol/client@2.4.0": {},
+            "vite@8.3.8": {"dependencies": {"rolldown": "1.2.19", "shared": "1.0.0"}},
+            "rolldown@1.2.19": {},
+        },
+    }
 
 
 class MaintenanceScope(unittest.TestCase):
@@ -33,11 +65,109 @@ class MaintenanceScope(unittest.TestCase):
         self.assertFalse(qualifies({path: (old, pin + "- run: changed-command\n")}))
 
     def test_lock_changes_cannot_hide_shared_runtime_updates(self):
-        old = "packages:\n\n  vitest@5.1.0:\n    resolution: old\n\n  cross-spawn@7.1.2:\n    resolution: safe\n"
-        new = old.replace("vitest@5.1.0", "vitest@5.1.1").replace("resolution: old", "resolution: new")
+        old = json.dumps(lock_fixture())
+        new = old.replace("8.3.8", "8.4.0").replace("1.2.19", "1.3.4")
         path = "tools/mcp/pnpm-lock.yaml"
         self.assertTrue(qualifies({path: (old, new)}))
-        self.assertFalse(qualifies({path: (old, new.replace("7.1.2", "7.0.6"))}))
+        changed = json.loads(new)
+        changed["packages"]["windows-helper@0.1.0"] = {"os": ["win32"]}
+        changed["snapshots"]["windows-helper@0.1.0"] = {"optional": True}
+        changed["snapshots"]["vite@8.4.0"]["optionalDependencies"] = {"windows-helper": "0.1.0"}
+        self.assertTrue(qualifies({path: (old, json.dumps(changed))}))
+        shared_update = new.replace("shared@1.0.0", "shared@1.0.1").replace(
+            '"shared": "1.0.0"', '"shared": "1.0.1"'
+        )
+        self.assertFalse(qualifies({path: (old, shared_update)}))
+        for name in ("server", "shared", "optional", "@modelcontextprotocol/client"):
+            with self.subTest(name=name):
+                changed = json.loads(new)
+                key = next(key for key in changed["packages"] if key.startswith(name + "@"))
+                changed["packages"][key]["resolution"]["integrity"] = "changed"
+                self.assertFalse(qualifies({path: (old, json.dumps(changed))}))
+
+    def test_all_known_tools_allow_only_pinned_same_major_updates(self):
+        for name in DEV_TOOLS:
+            with self.subTest(name=name):
+                old = json.dumps({"devDependencies": {name: "22.1.0"}})
+                for version, expected in (("22.2.0", True), ("23.0.0", False), ("^22.2.0", False)):
+                    new = json.dumps({"devDependencies": {name: version}})
+                    self.assertEqual(qualifies({"tools/mcp/package.json": (old, new)}), expected)
+                self.assertFalse(qualifies({"tools/mcp/package.json": (old, "{}")}))
+        for name in ("@modelcontextprotocol/client", "new-tool"):
+            old = json.dumps({"devDependencies": {name: "1.0.0"}})
+            new = old.replace("1.0.0", "1.0.1")
+            self.assertFalse(qualifies({"tools/mcp/package.json": (old, new)}))
+
+    def test_real_repository_grouped_tool_update_uses_focused_checks(self):
+        root = Path(__file__).resolve().parents[2]
+        package = json.loads((root / "tools/mcp/package.json").read_text())
+        lock = (root / "tools/mcp/pnpm-lock.yaml").read_text()
+        updated = deepcopy(package)
+        new_lock = lock
+        for name in DEV_TOOLS:
+            old = package["devDependencies"][name]
+            major, minor, patch_version = map(int, old.split("."))
+            new = f"{major}.{minor}.{patch_version + 1}"
+            updated["devDependencies"][name] = new
+            new_lock = new_lock.replace(old, new)
+        changes = {
+            "tools/mcp/package.json": (json.dumps(package), json.dumps(updated)),
+            "tools/mcp/pnpm-lock.yaml": (lock, new_lock),
+        }
+        self.assertEqual(scope(changes), {"maintenance": True, "docs": False, "tooling": True})
+        self.assertFalse(scope({**changes, "tools/mcp/src/server.ts": ("old", "new")})["maintenance"])
+
+    def test_runtime_edges_bootstrap_and_lock_policy_stay_protected(self):
+        original = lock_fixture()
+        old = json.dumps(original)
+        path = "tools/mcp/pnpm-lock.yaml"
+        for edit in ("edge", "settings", "runtime-importer", "major", "remove-tool", "other-importer"):
+            with self.subTest(edit=edit):
+                changed = deepcopy(original)
+                if edit == "edge":
+                    changed["snapshots"]["server@1.0.0"]["dependencies"] = {}
+                elif edit == "settings":
+                    changed["settings"]["autoInstallPeers"] = False
+                elif edit == "runtime-importer":
+                    changed["importers"]["."]["dependencies"]["server"]["specifier"] = "^1.0.0"
+                elif edit == "major":
+                    tool = changed["importers"]["."]["devDependencies"]["vite"]
+                    tool.update(specifier="9.0.0", version="9.0.0")
+                elif edit == "remove-tool":
+                    del changed["importers"]["."]["devDependencies"]["vite"]
+                else:
+                    changed["importers"]["other"] = {"devDependencies": {"vite": {"specifier": "8.3.8", "version": "8.3.8"}}}
+                self.assertFalse(scope({path: (old, json.dumps(changed))})["maintenance"])
+        bootstrap = {
+            "lockfileVersion": "9.0",
+            "importers": {".": {"packageManagerDependencies": {"pnpm": {"version": "12.21.0"}}}},
+            "packages": {"pnpm@12.21.0": {"resolution": {"integrity": "original"}}},
+            "snapshots": {},
+        }
+        stream = json.dumps(bootstrap) + "\n---\n" + old
+        self.assertTrue(qualifies({path: (stream, stream.replace("8.3.8", "8.4.0"))}))
+        self.assertFalse(qualifies({path: (stream, stream.replace("12.21.0", "12.22.0"))}))
+        self.assertFalse(qualifies({path: (stream, stream.replace('"integrity": "original"', '"integrity": "changed"', 1))}))
+
+    def test_peer_resolutions_cycles_and_missing_graph_edges(self):
+        document = lock_fixture()
+        document["importers"]["."]["dependencies"]["server"]["version"] = "1.0.0(shared@1.0.0)"
+        snapshot = document["snapshots"].pop("server@1.0.0")
+        document["snapshots"]["server@1.0.0(shared@1.0.0)"] = snapshot
+        document["snapshots"]["shared@1.0.0"]["dependencies"] = {"shared": "1.0.0"}
+        old = json.dumps(document)
+        path = "tools/mcp/pnpm-lock.yaml"
+        self.assertTrue(qualifies({path: (old, old.replace("8.3.8", "8.4.0"))}))
+        del document["snapshots"]["shared@1.0.0"]
+        self.assertFalse(scope({path: (old, json.dumps(document))})["maintenance"])
+
+    def test_unreadable_locks_or_unavailable_yaml_parser_fall_back(self):
+        path = "tools/mcp/pnpm-lock.yaml"
+        old = json.dumps(lock_fixture())
+        for invalid in ("not: [valid", "null", "{}", old.replace('"9.0"', '"10.0"')):
+            self.assertFalse(scope({path: (old, invalid)})["maintenance"])
+        with patch("pr_maintenance.subprocess.run", side_effect=FileNotFoundError):
+            self.assertFalse(scope({path: (old, old)})["maintenance"])
 
     def test_native_source_mixed_with_a_pin_still_needs_native_checks(self):
         self.assertFalse(qualifies({"toonz/sources/toonz/automation.cpp": ("old", "new")}))
