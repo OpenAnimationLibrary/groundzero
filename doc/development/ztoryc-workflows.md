@@ -8,7 +8,44 @@ Status: proposed follow-up to [selective OpenToonz synchronization](opentoonz-sy
 
 Bring useful Ztoryc improvements into Groundzero without turning ordinary drawing, animation, cutout or stop-motion use into a storyboard application. Workflow selection remains available through the Workflow menu. Fresh launch stays simple and prompt; users who never choose storyboarding should not encounter its controls, prompts or background work.
 
-This is a selective behavior port, not wholesale adoption of Ztoryc's application model, startup sequence or production-management system.
+Adopt the shared implementation as directly as possible and retain its source/update history. Use focused adaption where Groundzero's scene model, startup or optional production/workflow boundaries require different integration.
+
+## Next track: Tahoma2D and Ztoryc adoption
+
+After the current sync/vector plans are moving forward, concentrate on adopting useful Tahoma2D and Ztoryc code with maximum practical compatibility and simple future updates. Follow the shared [adoption, adaption and continuing sync](README.md#adoption-adaption-and-continuing-sync) policy.
+
+Source checkpoints reviewed on 6 December 2026:
+
+| Source | Revision | Role |
+| --- | --- | --- |
+| [Tahoma2D master](https://github.com/tahoma2d/tahoma2d/commit/0ca33cb8af95d8b1648889d336e50e23dd9cfb2b) | 0ca33cb8af95d8b1648889d336e50e23dd9cfb2b | Common animation/editor source stream. |
+| [Ztoryc master](https://github.com/matitanimata/ztoryc/commit/eb8b93a2b556e88c8b2b776aadd97d46bb65c40f) | eb8b93a2b556e88c8b2b776aadd97d46bb65c40f | Tahoma-derived improvements and Ztoryc-specific workflows/storyboarding. |
+| [Groundzero edition](https://github.com/OpenAnimationLibrary/groundzero/commit/143da52a2daae528c01c1114f0245728de192783) | 143da52a2daae528c01c1114f0245728de192783 | Destination snapshot for this planning addendum. |
+
+GitHub identifies Tahoma2D as Ztoryc's parent, and Ztoryc's README describes that relationship. These checkpoints establish source identity, not a completed common-ancestor or feature audit. Determine the actual inherited range before each adoption batch; refresh the checkpoints explicitly when taking later source changes.
+
+### Keep the shared implementation easy to update
+
+| Source relationship | Preferred action | Local boundary |
+| --- | --- | --- |
+| Tahoma behavior also inherited by Ztoryc | Adopt the missing common implementation from its original source; record both paths. | Reconcile existing OT-master/Groundzero equivalents before adding code. |
+| Ztoryc-only general editor improvement | Adopt independently when useful outside storyboarding. | Common selection, commands, clipboard and undo remain usable without a ZtoryModel. |
+| Ztoryc workflow or storyboard behavior | Adopt progressively through the existing workflow factories and Plan 3's native adapter. | Native Xsheet timing stays authoritative; activation remains optional and lazy. |
+| Groundzero compatibility difference | Keep a small, documented adaption alongside the adopted source. | Reuse Qt compatibility, scene-ID and resource/command abstractions; retain Qt 6 and native arm64 foundations. |
+| Later source update | Review from the recorded source head and adopt the new delta. | Reconcile local changes without overwriting them or duplicating a feature adopted through another fork. |
+
+Avoid gratuitous renaming, file movement or reformatting of adopted code. Follow source interfaces where they fit, and keep local mappings at the boundary where contracts diverge. Introduce an adapter only for a concrete mismatch; a general porting framework is not a prerequisite for the first adoption.
+
+Do not replace established serialized IDs, enum/channel ordering, effect IDs/defaults, shortcut persistence or resource aliases merely to make a patch apply. Preserve unknown metadata and source originals during explicit interchange. Record what can be read, edited, saved/reopened or rendered in each application separately, using the existing [compatibility ledger](../compatibility_ledger.md). Rebuilding source against the target host remains separate from any binary-plugin compatibility claim.
+
+### First adoption batches and update records
+
+1. Inventory Tahoma-derived versus Ztoryc-specific changes in the existing workflow/menu, selection/clipboard and command paths. Record useful candidates as missing, equivalent, partial or conflicting; do not delay a small useful adoption for an exhaustive fork audit.
+2. Choose one bounded general 2D/editor behavior for the first implementation PR, with its source commit range and a short compatibility note. The Save and Render title in the shared policy is illustrative until its actual source and Groundzero equivalent are inspected.
+3. Adopt later room/workflow safeguards and independent common commands, then richer storyboard work through the shared native adapter. Production integration remains separately activated.
+4. For each topic retain the source base/head, last-reviewed source revision, Groundzero PR/result, inherited equivalents, local adaption commits, known gaps and next upstream delta to review. Extend the existing records before introducing another tracking system.
+
+An implementation PR should lead with the behavior and source, such as **Adopt Tahoma2D's Save and Render option**. Its body identifies what is adopted, the necessary adaption, compatibility consequences and evidence still missing. Partial work is described plainly and can continue in follow-up PRs.
 
 ## Starting point
 
