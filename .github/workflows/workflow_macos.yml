@@ -202,7 +202,7 @@ jobs:
             -DCMAKE_POLICY_DEFAULT_CMP0169=OLD \
             -DOT_QT_MAJOR_VERSION="$QT_MAJOR" \
             -DQT_PATH="$QT_PREFIX/lib" \
-            -DQt${QT_MAJOR}_DIR="$QT_PREFIX/lib/cmake/Qt${QT_MAJOR}" \
+            "-DQt${QT_MAJOR}_DIR=$QT_PREFIX/lib/cmake/Qt${QT_MAJOR}" \
             -DCMAKE_PREFIX_PATH="$QT_PREFIX/lib/cmake" \
             -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
             -DTIFF_INCLUDE_DIR="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff" \
