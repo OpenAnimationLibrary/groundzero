@@ -10,14 +10,12 @@ or a claim of complete compatibility.
 
 ## Provenance and path classes
 
-`CHANGELOG.md` names OpenToonz `fd1dd94f5969aab3c98ce80879e671d532db068e` as the last upstream
-commit merged into `edition`. That is the documented import boundary, not the current upstream
-head. This checkout is shallow: its visible `edition` commit is grafted and has no usable parent
-history. The changelog supports the presence of that upstream commit, but this checkout cannot
-establish whether its whole ancestry arrived as a full merge, identify individual cherry-picks, or
-audit later provenance. Keep those classifications unverified rather than treating a cherry-pick
-as a merge (or vice versa). The existing [comparison](comparison_with_opentoonz.md) describes the
-older `fd1dd94` baseline, not parity with the pinned current `master`.
+`CHANGELOG.md` names OpenToonz `fd1dd94f5969aab3c98ce80879e671d532db068e` as an older upstream baseline, not the pinned current head. Later public import records establish selective synchronization:
+
+- [#54](https://github.com/OpenAnimationLibrary/groundzero/pull/54) records upstream commits cherry-picked with source trailers through `b2ebe16b6`, following rewritten LFS history. This is not a full upstream-history merge.
+- [#130](https://github.com/OpenAnimationLibrary/groundzero/pull/130) imports OpenToonz #7226, #7228 and #7222 while comparing through `572d59ac5`; #7229, #7210 and #7169 were excluded then because of conflicts.
+
+The source audit used a shallow checkout, but the public records above establish these batches. A complete patch-by-patch provenance inventory remains follow-up work; compare current implementations before inferring that a formerly excluded feature is still absent. The existing [comparison](comparison_with_opentoonz.md) describes the older `fd1dd94` baseline, not parity with pinned current `master`.
 
 These labels describe the compatibility role of selected current paths, not source identity with
 upstream:
@@ -34,7 +32,7 @@ upstream:
 | --- | --- | --- |
 | File readability | GroundZero opens stock scenes, levels, and palettes. Some PSD alpha, BMP, and malformed-input behavior intentionally differs; see [comparison](comparison_with_opentoonz.md). | Open a fixture set containing `.tnz`, `.pli`, `.tlv`, and `.tpl` from both builds and report unsupported or changed fields. Current regression coverage does not prove all raster, palette, and legacy variants. |
 | Editable roundtrip | The documented no-GroundZero-feature scene uses stock scene version 71.1; the compat tool has `--resave` and the old-GUI corpus. Unknown top-level data preservation is listed in the [changelog](../CHANGELOG.md). | Open, edit, save, reopen, and compare scene structure, timing, levels, palettes, and unknown data in both builds. Existing checks do not cover every GroundZero feature, raster level, sub-xsheet, or third-party effect. |
-| Render parity | `compat_regression` covers repository PLI levels and a synthetic FX scene rendered at rows 1, 6, and 12 with required OpenGL in CI. | Compare the same representative vector, raster, and FX fixtures across builds with the existing pixel diagnostics. This is not full-scene parity; never waive or loosen a difference without evidence that the comparator is wrong. |
+| Render parity | `compat_regression` compares GroundZero `edition` with a candidate using repository PLI levels and a synthetic FX scene at rows 1, 6, and 12. Scheduled runs compare `edition` with itself. It does not currently establish parity with pinned stock OpenToonz. | Compare the same representative vector, raster, and FX fixtures across builds with the existing pixel diagnostics. This is not full-scene parity; never waive or loosen a difference without evidence that the comparator is wrong. |
 | Workflow behavior | [Workflow documentation](workflows.md) says room switching preserves scene, frame, column, dirty state, and undo history. Native UI integration and nightly workflows exercise selected interaction sequences. | Exercise those invariants in a fresh UI fixture, including rejected switches and active capture. Other application workflows are not covered by the compatibility render test. |
 | Qt APIs | Qt 5.15 is the documented release build; Qt 6 is experimental and has a nightly build/test job. `qtcompat.h` bridges event, pointer, native-event-result, menu, and key-sequence API differences. | Keep Qt 5 CI green and pass the Qt 6 CI build/tests before claiming support. Qt 6 is not a release qualification today. |
 | Native plugins | GroundZero FX `.plugin` libraries are enabled at startup and require restart ([Plugin Manager](plugin_manager.md)). The SeExpr SDK preserves a C++ source/registration API, not a cross-toolchain C ABI; private layout changes make upstream-built binaries unqualified ([SDK](seexpr_sdk.md)). | Test plugins built against the exact host headers, compiler/runtime, architecture, and Qt major. No general stock-OpenToonz binary-plugin ABI guarantee or safe hot-unload behavior is established. |
