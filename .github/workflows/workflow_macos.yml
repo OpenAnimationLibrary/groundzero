@@ -11,21 +11,35 @@ on:
         description: Prepare an immutable scene benchmark bundle after validation
         type: boolean
         default: false
+      qt_major:
+        description: Qt major version for this Apple silicon candidate
+        type: choice
+        options:
+          - '5'
+          - '6'
+        default: '5'
   workflow_call:
     inputs:
       baseline_only:
         description: Run the build and core application checks without extended qualification
         type: boolean
         default: false
+      qt_major:
+        description: Qt major version for this Apple silicon candidate
+        type: string
+        default: '5'
 
 permissions:
   contents: read
+
+env:
+  QT_MAJOR: ${{ inputs.qt_major || '5' }}
 
 # Reusable workflows inherit the caller's name, so include the platform.
 # Only superseded pull request builds may cancel an in-progress build. Outside pull requests
 # the group holds the commit, so a build of another commit neither waits for nor replaces it.
 concurrency:
-  group: ${{ github.workflow }}-macos-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  group: ${{ github.workflow }}-macos-qt${{ inputs.qt_major || '5' }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -69,11 +83,34 @@ jobs:
 
           checkPkgAndInstall bison flex pkg-config glew lz4 libjpeg libpng lzo boost libusb libmypaint ccache jpeg-turbo ninja opencv@4 ffmpeg
 
-          brew list --formula | grep '^qt' | grep -v '@5' | xargs -n1 brew unlink || true
+          case "$QT_MAJOR" in
+            5) qt_formula=qt@5 ;;
+            6) qt_formula=qt ;;
+            *) echo "::error::Unsupported Qt major version: $QT_MAJOR"; exit 1 ;;
+          esac
 
-          brew install qt@5
-          brew unlink qt@5 || true
-          brew link qt@5 || true
+          while IFS= read -r formula; do
+            if [[ "$formula" == qt* && "$formula" != "$qt_formula" ]]; then
+              brew unlink "$formula" || true
+            fi
+          done < <(brew list --formula)
+
+          brew install "$qt_formula"
+          brew unlink "$qt_formula" || true
+          brew link "$qt_formula" || true
+          qt_prefix="$(brew --prefix "$qt_formula")"
+          qt_version="$("$qt_prefix/bin/qmake" -query QT_VERSION)"
+          if [[ "$qt_version" != "$QT_MAJOR".* ]]; then
+            echo "::error::Selected Qt $QT_MAJOR, but $qt_formula reports $qt_version"
+            exit 1
+          fi
+          test -x "$qt_prefix/bin/macdeployqt"
+          test -f "$qt_prefix/plugins/platforms/libqoffscreen.dylib"
+          {
+            echo "QT_FORMULA=$qt_formula"
+            echo "QT_PREFIX=$qt_prefix"
+            echo "QT_VERSION=$qt_version"
+          } >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -114,8 +151,8 @@ jobs:
         id: compiler_cache
         with:
           path: /Users/runner/.ccache
-          key: ${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-
+          key: ${{ runner.os }}-${{ runner.arch }}-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-Qt${{ env.QT_MAJOR }}-
 
       # The libraries the repository keeps for this platform are Intel builds (libsuperlu_4.1.a
       # holds i386 and x86_64 only), and libtiff 4.0.3 is built from its source for the machine.
@@ -159,9 +196,10 @@ jobs:
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_POLICY_DEFAULT_CMP0144=NEW \
             -DCMAKE_POLICY_DEFAULT_CMP0169=OLD \
-            -DQT_PATH="$(brew --prefix qt@5)/lib" \
-            -DQt5_DIR="$(brew --prefix qt@5)/lib/cmake/Qt5" \
-            -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5)/lib/cmake/Qt5" \
+            -DOT_QT_MAJOR_VERSION="$QT_MAJOR" \
+            -DQT_PATH="$QT_PREFIX/lib" \
+            -DQt${QT_MAJOR}_DIR="$QT_PREFIX/lib/cmake/Qt${QT_MAJOR}" \
+            -DCMAKE_PREFIX_PATH="$QT_PREFIX/lib/cmake" \
             -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
             -DTIFF_INCLUDE_DIR="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff" \
             -DTIFF_LIBRARY="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
@@ -196,7 +234,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /Users/runner/.ccache
-          key: ${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ runner.arch }}-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
 
       - name: Prepare native Neural Style component
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -206,7 +244,7 @@ jobs:
         if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
+          name: ReferenceStyle-${{ runner.os }}-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
           path: neural-evaluation/report
           if-no-files-found: warn
           overwrite: true
@@ -311,7 +349,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         with:
-          name: artist-workflow-macos
+          name: artist-workflow-macos-Qt${{ env.QT_MAJOR }}
           path: |
             toonz/build/artist-workload-output.*
             toonz/build/ui-integration-output*.txt
@@ -328,7 +366,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         with:
-          name: artist-workflow-macos
+          name: artist-workflow-macos-Qt${{ env.QT_MAJOR }}
           path: |
             toonz/build/artist-workload-output.*
             toonz/build/ui-integration-output*.txt
@@ -343,7 +381,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 5
         with:
-          name: artist-workflow-macos
+          name: artist-workflow-macos-Qt${{ env.QT_MAJOR }}
           path: |
             toonz/build/artist-workload-output.*
             toonz/build/ui-integration-output*.txt
@@ -381,7 +419,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         with:
-          name: macos-reliability-results
+          name: macos-reliability-results-Qt${{ env.QT_MAJOR }}
           path: |
             toonz/build/reliability-tests.xml
             toonz/build/cast-workflow-metrics.json
@@ -400,7 +438,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         with:
-          name: macos-reliability-results
+          name: macos-reliability-results-Qt${{ env.QT_MAJOR }}
           path: |
             toonz/build/reliability-tests.xml
             toonz/build/cast-workflow-metrics.json
@@ -417,7 +455,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 5
         with:
-          name: macos-reliability-results
+          name: macos-reliability-results-Qt${{ env.QT_MAJOR }}
           path: |
             toonz/build/reliability-tests.xml
             toonz/build/cast-workflow-metrics.json
@@ -462,7 +500,7 @@ jobs:
           cp ../../../stuff/doc/LICENSE/LICENSE_seexpr.txt OpenToonz.app/Contents/Resources/sdk/python/LICENSE_seexpr.txt
           mkdir -p OpenToonz.app/Contents/Resources/licenses
           cp ../licenses/Partio-LICENSE.txt OpenToonz.app/Contents/Resources/licenses/
-          "$(brew --prefix qt@5)/bin/macdeployqt" OpenToonz.app -verbose=0 -always-overwrite \
+          "$QT_PREFIX/bin/macdeployqt" OpenToonz.app -verbose=0 -always-overwrite \
             -executable=OpenToonz.app/Contents/MacOS/lzocompress \
             -executable=OpenToonz.app/Contents/MacOS/lzodecompress \
             -executable=OpenToonz.app/Contents/MacOS/tcleanup \
@@ -473,7 +511,7 @@ jobs:
           # macdeployqt deploys only the cocoa platform plugin. Three acceptance cases start the
           # worker on Qt's offscreen platform, which has no OpenGL on macOS, to check that a worker
           # without graphics says so. The closure step below links the plugin to the bundled Qt.
-          install -m 755 "$(brew --prefix qt@5)/plugins/platforms/libqoffscreen.dylib" \
+          install -m 755 "$QT_PREFIX/plugins/platforms/libqoffscreen.dylib" \
             OpenToonz.app/Contents/PlugIns/platforms/
       - name: Complete and verify the application dependency closure
         id: deployed_runtime
@@ -482,7 +520,7 @@ jobs:
           application="$GITHUB_WORKSPACE/toonz/build/toonz/OpenToonz.app"
           library_roots=(
             --library-root "$(brew --prefix)/lib"
-            --library-root "$(brew --prefix qt@5)/lib"
+            --library-root "$QT_PREFIX/lib"
           )
           gcc_runtime="$(brew --prefix)/lib/gcc/current"
           if [[ -d "$gcc_runtime" ]]; then
@@ -497,6 +535,28 @@ jobs:
           # The helper repairs individual Mach-O signatures after rewriting paths.
           # Existing portablestuff layout is not a sealed/notarized application bundle.
           python3 ci-scripts/macos_bundle.py --verify "$application"
+      - name: Record packaged Qt metadata
+        if: ${{ !cancelled() && steps.deployed_runtime.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 - "$QT_MAJOR" "$QT_VERSION" "$QT_FORMULA" \
+            toonz/build/toonz/OpenToonz.app/Contents/Resources/qt-build.json <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          major, version, formula, destination = sys.argv[1:]
+          if version.split(".", 1)[0] != major:
+              raise SystemExit(f"Qt {major} selection does not match Qt {version}")
+          Path(destination).write_text(
+              json.dumps(
+                  {"qt_major": int(major), "qt_version": version, "homebrew_formula": formula},
+                  indent=2,
+              )
+              + "\n",
+              encoding="utf-8",
+          )
+          PY
       # The acceptance suite runs in nightly.yml, not in pull requests.
       - name: Prepare native MCP qualification runtime
         id: mcp_runtime
@@ -548,7 +608,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: MCP-native-acceptance-macos-${{ github.sha }}
+          name: MCP-native-acceptance-macos-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
           path: toonz/build/mcp-acceptance
           if-no-files-found: ignore
           overwrite: true
@@ -557,8 +617,8 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.benchmark_bundle }}
         run: |
           python3 ci-scripts/benchmark_bundle.py --build toonz/build --platform macos \
-            --qt-version "$("$(brew --prefix qt@5)/bin/qmake" -query QT_VERSION)" \
-            --macdeployqt "$(brew --prefix qt@5)/bin/macdeployqt" \
+            --qt-version "$QT_VERSION" \
+            --macdeployqt "$QT_PREFIX/bin/macdeployqt" \
             --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT" --output benchmark-input.tar.gz
 
@@ -566,7 +626,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.benchmark_bundle }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: benchmark-input-macos
+          name: benchmark-input-macos-Qt${{ env.QT_MAJOR }}
           path: benchmark-input.tar.gz
           compression-level: 0
           if-no-files-found: error
@@ -608,7 +668,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         with:
-          name: Opentoonz-${{ runner.os }}-${{ github.sha }}
+          name: Opentoonz-${{ runner.os }}-arm64-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
           path: toonz/build/toonz/OpenToonz.dmg
           if-no-files-found: error
           compression-level: 0
@@ -623,7 +683,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         with:
-          name: Opentoonz-${{ runner.os }}-${{ github.sha }}
+          name: Opentoonz-${{ runner.os }}-arm64-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
           path: toonz/build/toonz/OpenToonz.dmg
           if-no-files-found: error
           compression-level: 0
@@ -636,7 +696,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 5
         with:
-          name: Opentoonz-${{ runner.os }}-${{ github.sha }}
+          name: Opentoonz-${{ runner.os }}-arm64-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
           path: toonz/build/toonz/OpenToonz.dmg
           if-no-files-found: error
           compression-level: 0
@@ -663,5 +723,5 @@ jobs:
     uses: ./.github/workflows/seexpr-package-smoke.yml # zizmor: ignore[self-repository]
     with:
       platform: macos
-      artifact_name: Opentoonz-macOS-${{ github.sha }}
+      artifact_name: Opentoonz-macOS-arm64-Qt${{ inputs.qt_major || '5' }}-${{ github.sha }}
 
