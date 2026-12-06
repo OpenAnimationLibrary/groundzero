@@ -1038,9 +1038,10 @@ jobs:
         ctest --test-dir plugin-manager-qt5 --output-on-failure --no-tests=error \
           --output-junit results.xml 2>&1 | tee -a plugin-manager-qt5.log
 
+    # Retain the Qt 6 compatibility probe in native builds while modernization proceeds.
     - name: Plugin Manager Qt 6 regressions
       id: plugin_qt6
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 10
       shell: bash
       run: |

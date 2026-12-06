@@ -214,7 +214,8 @@ def git(*args: str) -> str:
 
 def source(ref: str, path: str) -> str | None:
     result = subprocess.run(
-        ["git", "show", f"{ref}:{path}"], capture_output=True, text=True, check=False
+        ["git", "show", f"{ref}:{path}"], capture_output=True, text=True,
+        encoding="utf-8", errors="replace", check=False
     )
     return result.stdout if result.returncode == 0 else None
 
