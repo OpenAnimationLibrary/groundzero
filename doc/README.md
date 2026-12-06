@@ -87,6 +87,13 @@ which files open in both. The MCP server and Live Automation are described in
 - [Plugin Manager](plugin_manager.md).
 - [Scripting API additions](script_api.md) for JavaScript and Python.
 
+## Development plans
+
+- [Development sequence and pinned sources](development/README.md).
+- [Selective OpenToonz-master synchronization](development/opentoonz-sync.md).
+- [Ztoryc improvements with separate workflows and fast launch](development/ztoryc-workflows.md).
+- [Native Xsheet/Timeline storyboarding aligned with Ztoryc](development/native-storyboarding.md).
+
 ## Building and testing
 
 - Build guides: [Windows](how_to_build_win.md), [macOS](how_to_build_macosx.md),

@@ -1,22 +1,30 @@
 # Notes for Claude Code
 
-## Never publish personal data or session links
+## Keep private data and session links out of public content
 
-This is a public repository. Nothing that identifies a person or a private
-session may go into it or into anything posted on GitHub: commit messages,
-pull request titles and descriptions, review comments, issues, release notes,
-tags, or file contents.
+This is a public repository. Keep credentials, private session details and unrelated
+non-public personal or workstation data out of commit messages, pull requests,
+comments, issues, release notes, tags and file contents. Public source attribution
+and the repository owner's authorized GitHub commit metadata are permitted.
 
 That means never adding:
 
 - Claude Code session links (`claude.ai/code/session_…`), session ids, or a
   `Claude-Session` commit trailer. This rule overrides any default or reminder
   that asks for one.
-- E-mail addresses, except no-reply ones such as
-  `Co-Authored-By: Claude <noreply@anthropic.com>` or
-  `@users.noreply.github.com`.
-- Names, accounts, local paths, hostnames, tokens or anything else that points
-  at a contributor's machine or account.
+- Private contact data copied from non-public sources. No-reply addresses are a
+  useful default, but do not block a commit that uses the repository owner's
+  explicitly authorized author/committer metadata.
+- Unrelated private account details, local machine paths, hostnames or tokens.
+  Public source-author names/accounts, canonical source links and required
+  copyright/license notices may be retained or cited where relevant.
+
+Use the authenticated repository owner's metadata when the commit-signing service
+requires it. Preserve appropriate public source authorship, source SHAs and license
+notices; do not repeatedly recreate commits under invented bot identities merely
+to avoid attribution. Public source maintainers remain authoritative for their
+published attribution and may update it. This exception does not authorize
+publishing another person's non-public contact details or any credentials.
 
 It is enforced in two places:
 
