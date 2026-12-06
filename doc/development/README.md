@@ -27,6 +27,24 @@ The checks and completion targets in these plans guide ongoing improvement and l
 
 Accepted-master fixes, OT-Dev/OT3D ports and active upstream proposals are parallel source streams with one shared duplicate/provenance ledger. Hide Line is the first active-PR pilot and need not wait for the entire accepted-master backlog or Ztoryc work.
 
+## Adoption, adaption and continuing sync
+
+The goal is to keep Groundzero in sync as far as practical with OT-master, Tahoma2D, Ztoryc, OT-Dev and OT3D. Prefer adopting shared implementation and subsequent fixes directly. Use adaption for demonstrated differences in Groundzero's Qt 5/6 support, native Apple silicon, scene contracts or optional workflows, and keep those adjustments small and explicit.
+
+Use source history where available and preserve source authorship. A shared fix may reach several forks under different commit IDs; record the original source and semantic equivalents once, then reconcile the missing delta. Do not treat a shared ancestor as proof that current behavior or file formats are interchangeable.
+
+For each adopted topic:
+
+1. Record the source repository, PR/commit range, source base/head, dependencies and Groundzero result. Classify it as adopted unchanged, adopted with adaption, already present, partial or deferred.
+2. Keep the source change and local adaption in separate commits where practical. Reuse existing compatibility helpers and shared commands instead of scattering fork-specific conditions through copied code.
+3. Retain a last-reviewed source revision. On the next sync, inspect the source range/diff, bring forward relevant fixes and new behavior, then reapply only the necessary local adjustments. Keep local hardening and credit intact.
+4. Record source compatibility, editable interchange, rendering and binary/plugin compatibility separately. Mark evidence as reviewed, tried, failing or untried; source adoption alone proves none of them.
+5. Use focused checks for the affected behavior. Incomplete experimental adoption may land with documented gaps; broad qualification remains a later integration/release activity.
+
+Use **Adopt** in a PR title when bringing another project's feature or fix into Groundzero. For example: **Adopt Tahoma2D's Save and Render option**. That is a naming example, not a claim that this feature has been audited or adopted. Explain any required adaption, omissions and follow-up source fixes in the body. Reserve **Sync** for an actual synchronization batch and **Adapt** for a change whose primary purpose is compatibility work.
+
+Once the current implementation batch is moving, the next concentrated adoption track is Tahoma2D and Ztoryc through [Plan 2](ztoryc-workflows.md#next-track-tahoma2d-and-ztoryc-adoption). Plans 1, 4 and 5 continue to share the same provenance/update discipline.
+
 ## Pinned sources
 
 | Source | Planning revision |
@@ -34,10 +52,13 @@ Accepted-master fixes, OT-Dev/OT3D ports and active upstream proposals are paral
 | [Groundzero edition](https://github.com/OpenAnimationLibrary/groundzero/commit/24af19dac20d595c2b850b399b4854f6b34466d5) | 24af19dac20d595c2b850b399b4854f6b34466d5 |
 | [OpenToonz master](https://github.com/opentoonz/opentoonz/commit/c0366e92a5704ac27f57ac7b500110193b74c78b) | c0366e92a5704ac27f57ac7b500110193b74c78b |
 | [Ztoryc master](https://github.com/matitanimata/ztoryc/commit/eb8b93a2b556e88c8b2b776aadd97d46bb65c40f) | eb8b93a2b556e88c8b2b776aadd97d46bb65c40f |
+| [Tahoma2D master](https://github.com/tahoma2d/tahoma2d/commit/0ca33cb8af95d8b1648889d336e50e23dd9cfb2b) | 0ca33cb8af95d8b1648889d336e50e23dd9cfb2b |
 | [OT-Dev edition](https://github.com/OpenAnimationLibrary/opentoonz-dev/commit/959a941bd47530767aef186a9c91d7ac2833d05f) | 959a941bd47530767aef186a9c91d7ac2833d05f |
 | [OT3D main](https://github.com/OpenAnimationLibrary/ot3d/commit/e0a91b25472d3edd66c87727dd65fe580244db31) | e0a91b25472d3edd66c87727dd65fe580244db31 |
 
 Plans 1–3 retain source anchors from cd5390d7; the intervening edition change through 24af19da contains the plans/policy documentation, not new product code. Plans 4–5 use the later edition snapshot.
+
+The Tahoma2D checkpoint was added for Plan 2's adoption/sync addendum; the earlier planning baselines remain unchanged.
 
 Refresh the inventory against later source revisions before each implementation batch; do not silently move these planning baselines.
 
