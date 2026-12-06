@@ -93,6 +93,8 @@ which files open in both. The MCP server and Live Automation are described in
 - [Selective OpenToonz-master synchronization](development/opentoonz-sync.md).
 - [Ztoryc improvements with separate workflows and fast launch](development/ztoryc-workflows.md).
 - [Native Xsheet/Timeline storyboarding aligned with Ztoryc](development/native-storyboarding.md).
+- [Compatible OT-Dev and OT3D ports](development/related-forks.md).
+- [Experimental ports of active OpenToonz PRs, starting with Hide Line](development/active-opentoonz-prs.md).
 
 ## Building and testing
 

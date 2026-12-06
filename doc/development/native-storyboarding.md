@@ -2,6 +2,8 @@
 
 Status: dedicated proposed plan. The [general Ztoryc workflow plan](ztoryc-workflows.md) owns activation and fast launch; this plan owns storyboard data, editing and interchange. Use the [pinned source revisions](README.md#pinned-sources).
 
+> Groundzero is continually work in progress. Experimental ports may land with incomplete or untested behavior and documented defects. The validation and completion targets below guide subsequent work; they are not prerequisites for adding a port or requirements for a full qualification campaign.
+
 ## Outcome and invariant
 
 Extend Groundzero's native storyboarding toward Ztoryc's broader Board, Animatic and Shot Editor capabilities while keeping a single scene-editing system.
@@ -73,7 +75,7 @@ Groundzero choosing Storyboard must not classify a scene, rename columns, conver
 
 ## Implementation milestones
 
-| Milestone | Deliverable | Completion gate |
+| Milestone | Deliverable | Evidence and follow-up target |
 | --- | --- | --- |
 | SB0 — native reliability | Finish the existing Remove Frame full-tag undo work; preserve caption, notes, original color and default-color preference. Add stale-editor/scene-switch checks where warranted. | Remove → undo → redo → undo with tagged/untagged frames, neighbors and save/reopen; no duplicate/sentinel tags or changes to the user's color preference. |
 | SB1 — read-only adapter | Native interval/shot-binding projection independent of all storyboard widgets. | Native cards, adapter and Timeline agree after ordinary edits, nested-scene navigation and undo. Opening legacy content writes nothing. |

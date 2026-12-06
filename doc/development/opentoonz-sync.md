@@ -2,6 +2,8 @@
 
 Status: proposed implementation plan, based on the [pinned revisions](README.md#pinned-sources) reviewed on 6 December 2026.
 
+> Groundzero is continually work in progress. Experimental ports may land with incomplete or untested behavior and documented defects. The validation and completion targets below guide subsequent work; they are not prerequisites for adding a port or requirements for a full qualification campaign.
+
 ## Outcome and boundary
 
 Bring Groundzero into reasonable functional sync with useful accepted OpenToonz-master changes, preserving Groundzero features while advancing Qt 6 and native Apple silicon. Reasonable sync means every reviewed upstream topic has a recorded disposition; it does not mean identical commit history, identical infrastructure or removal of fork-specific behavior.
@@ -72,7 +74,7 @@ Route Qt-version event differences through existing compatibility helpers. Prese
 
 Audit shared FX deltas, then isolate the vector-region work. Preserve Groundzero opacity/envelope behavior and group notifications. Remove shared mutable scratch state where required before parallel execution; verify deterministic output and nested concurrency. A visual match alone does not prove editable scene preservation.
 
-## Validation that decides completion
+## Validation and follow-up evidence
 
 | Change family | Deciding gate |
 | --- | --- |
