@@ -7,6 +7,8 @@ Published planning snapshot: 6 December 2026. These plans describe proposed work
 | 1 | [Selective OpenToonz-master synchronization](opentoonz-sync.md) | Bring useful current OpenToonz fixes into Groundzero while advancing Qt 6 and native Apple silicon. |
 | 2 | [Ztoryc improvements and separate workflows](ztoryc-workflows.md) | Port useful workspace improvements without putting storyboard UI or services into ordinary drawing startup. |
 | 3 | [Native storyboard alignment with Ztoryc](native-storyboarding.md) | Extend Groundzero's Xsheet/Timeline-based storyboarding through a shared native scene model and explicit interchange. |
+| 4 | [Compatible OT-Dev and OT3D ports](related-forks.md) | Add missing common 2D and optional 3D capabilities without duplicating shared code or replacing Groundzero's Qt/scene contracts. |
+| 5 | [Active OpenToonz PR ports](active-opentoonz-prs.md) | Bring useful still-unmerged proposals into Groundzero experimentally, starting with Hide Line Tool. |
 
 ## Direction
 
@@ -17,23 +19,36 @@ Published planning snapshot: 6 December 2026. These plans describe proposed work
 - Preserve native scenes and edits. A workspace selection never converts a scene, changes its role or rewrites its timing.
 - Use small, reviewable implementation batches with explicit completion criteria. Run the deciding checks once; expand only for a failure or a newly affected surface.
 
+## Experimental integration policy
+
+Groundzero is continually work in progress. Ports may land with incomplete functionality, known defects or paths not yet tried. Full validation, complete feature parity and upstream acceptance are not prerequisites to adding useful code. Record the implemented subset, known gaps and next work; do not describe unrun behavior as working.
+
+The checks and completion targets in these plans guide ongoing improvement and later release decisions. They are not a requirement to finish every function or execute a full matrix before an experimental port can land. Use targeted evidence where it helps; avoid repeated or unrelated testing.
+
+Accepted-master fixes, OT-Dev/OT3D ports and active upstream proposals are parallel source streams with one shared duplicate/provenance ledger. Hide Line is the first active-PR pilot and need not wait for the entire accepted-master backlog or Ztoryc work.
+
 ## Pinned sources
 
 | Source | Planning revision |
 | --- | --- |
-| [Groundzero edition](https://github.com/OpenAnimationLibrary/groundzero/commit/cd5390d7af7a7111d2346a498d7e7a53ee7befb0) | cd5390d7af7a7111d2346a498d7e7a53ee7befb0 |
+| [Groundzero edition](https://github.com/OpenAnimationLibrary/groundzero/commit/24af19dac20d595c2b850b399b4854f6b34466d5) | 24af19dac20d595c2b850b399b4854f6b34466d5 |
 | [OpenToonz master](https://github.com/opentoonz/opentoonz/commit/c0366e92a5704ac27f57ac7b500110193b74c78b) | c0366e92a5704ac27f57ac7b500110193b74c78b |
 | [Ztoryc master](https://github.com/matitanimata/ztoryc/commit/eb8b93a2b556e88c8b2b776aadd97d46bb65c40f) | eb8b93a2b556e88c8b2b776aadd97d46bb65c40f |
+| [OT-Dev edition](https://github.com/OpenAnimationLibrary/opentoonz-dev/commit/959a941bd47530767aef186a9c91d7ac2833d05f) | 959a941bd47530767aef186a9c91d7ac2833d05f |
+| [OT3D main](https://github.com/OpenAnimationLibrary/ot3d/commit/e0a91b25472d3edd66c87727dd65fe580244db31) | e0a91b25472d3edd66c87727dd65fe580244db31 |
+
+Plans 1–3 retain source anchors from cd5390d7; the intervening edition change through 24af19da contains the plans/policy documentation, not new product code. Plans 4–5 use the later edition snapshot.
 
 Refresh the inventory against later source revisions before each implementation batch; do not silently move these planning baselines.
 
 ## First implementation queue
 
 1. Finish review of the existing [macOS arm64 Qt 6 foundation, PR #210](https://github.com/OpenAnimationLibrary/groundzero/pull/210). It is an opt-in candidate, currently unqualified, not a second implementation to recreate.
-2. Port the small upstream Timeline redo and Linux SVN fixes, followed by folder rename consistency and MyPaint responsiveness.
-3. Adapt fractional DPI as one coherent Qt 5/6 coordinate-system change; reconcile already-shared FX features instead of importing them twice.
-4. Establish normal packaged-startup measurements and workflow activation boundaries.
-5. Repair existing native storyboard data/undo reliability, then build the shared storyboard adapter before adding richer Ztoryc-style editing.
+2. Review [the Timeline redo/Linux SVN batch, PR #212](https://github.com/OpenAnimationLibrary/groundzero/pull/212), then continue folder rename consistency and MyPaint responsiveness.
+3. Start [Hide Line's experimental port](active-opentoonz-prs.md#first-pilot-hide-line-tool) alongside small OT-Dev/active-PR fixes. Specialized 3D pieces remain optional; they do not block common 2D work.
+4. Adapt fractional DPI as one coherent Qt 5/6 coordinate-system change; reconcile already-shared FX features instead of importing them twice.
+5. Establish normal packaged-startup measurements and workflow activation boundaries.
+6. Repair existing native storyboard data/undo reliability, then build the shared storyboard adapter before adding richer Ztoryc-style editing.
 
 Plans 2 and 3 may be designed alongside synchronization. Large Ztoryc imports should wait for stable Qt 6/build and scene-data boundaries.
 

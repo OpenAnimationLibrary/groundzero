@@ -2,6 +2,8 @@
 
 Status: proposed follow-up to [selective OpenToonz synchronization](opentoonz-sync.md). Rich storyboard data/editing belongs to the separate [native storyboard alignment plan](native-storyboarding.md).
 
+> Groundzero is continually work in progress. Experimental ports may land with incomplete or untested behavior and documented defects. The validation and completion targets below guide subsequent work; they are not prerequisites for adding a port or requirements for a full qualification campaign.
+
 ## Outcome
 
 Bring useful Ztoryc improvements into Groundzero without turning ordinary drawing, animation, cutout or stop-motion use into a storyboard application. Workflow selection remains available through the Workflow menu. Fresh launch stays simple and prompt; users who never choose storyboarding should not encounter its controls, prompts or background work.
@@ -65,7 +67,7 @@ Review common UI/selection/command changes against the current source and shared
 
 ### W3 — connect the optional Storyboard workflow
 
-Only after Plan 3's native adapter exists, attach richer views to it. Do not introduce an independent timing model merely to display imported panels. Document entry latency and cancellation; load visible thumbnails first and cancel obsolete requests.
+Attach richer views progressively to Plan 3's native adapter; incomplete prototypes may land while that adapter develops. Do not introduce an independent timing model merely to display imported panels. Document entry latency and cancellation; load visible thumbnails first and cancel obsolete requests.
 
 ### W4 — optional production and external tools
 
