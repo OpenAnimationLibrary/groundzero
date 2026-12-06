@@ -5,7 +5,7 @@ or a claim of complete compatibility.
 
 | Revision | Pinned source |
 | --- | --- |
-| GroundZero `edition` | `788a2590f6af76ad4dbe1c2f09e1b1b1d72367f9` |
+| GroundZero `edition` | `cd5390d7af7a7111d2346a498d7e7a53ee7befb0` |
 | `opentoonz/opentoonz` `master` | `c0366e92a5704ac27f57ac7b500110193b74c78b` |
 
 ## Provenance and path classes
