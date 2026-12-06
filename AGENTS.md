@@ -1,0 +1,1 @@
+Read [CLAUDE.md](CLAUDE.md) and [CONTRIBUTING.md](CONTRIBUTING.md) before changing this repository. They govern privacy, CI-only builds and tests, contribution scope, and upstream work; this file does not replace or override them.
