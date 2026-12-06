@@ -2,6 +2,8 @@
 
 Published planning snapshot: 6 December 2026. These plans describe proposed work, not completed ports or a promise of release readiness.
 
+Current execution sequence: [next phase — common 2D improvements and continuing fork adoption](next-phase.md). It records landed work, the pending Vector Actions integration, Screen Recorder menu recovery, Shape Tweens and the next Tahoma2D/Ztoryc inventory. The source checkpoints below remain the original planning baselines.
+
 | Order | Plan | Result |
 | --- | --- | --- |
 | 1 | [Selective OpenToonz-master synchronization](opentoonz-sync.md) | Bring useful current OpenToonz fixes into Groundzero while advancing Qt 6 and native Apple silicon. |
@@ -63,7 +65,9 @@ The Tahoma2D checkpoint was added for Plan 2's adoption/sync addendum; the earli
 
 Refresh the inventory against later source revisions before each implementation batch; do not silently move these planning baselines.
 
-## First implementation queue
+## Initial implementation queue (historical)
+
+Timeline redo/Linux SVN (#212) and Hide Line (#214) have since merged into edition. Vector Actions requires the integration tracked in #219; #218 adds the optional batch renderer selector. Follow [the next-phase sequence](next-phase.md) for current priorities rather than repeating these initial imports.
 
 1. Finish review of the existing [macOS arm64 Qt 6 foundation, PR #210](https://github.com/OpenAnimationLibrary/groundzero/pull/210). It is an opt-in candidate, currently unqualified, not a second implementation to recreate.
 2. [The Timeline redo/Linux SVN batch, PR #212](https://github.com/OpenAnimationLibrary/groundzero/pull/212) is merged; continue folder rename consistency and MyPaint responsiveness.
