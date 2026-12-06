@@ -6,6 +6,8 @@
 #include "texception.h"
 #include "tfarmtask.h"
 #include "tstream.h"
+#include "toonz/preferences.h"
+#include "toonz/tcomposerrenderer.h"
 
 #include <QApplication>
 #include <QByteArray>
@@ -155,6 +157,7 @@ class Fixture final {
   const bool m_dirty;
   TFarmController* const m_farmController;
   const int m_maxActive;
+  const QString m_rendererPath;
   std::vector<std::shared_ptr<Gate>> m_gates;
 
 public:
@@ -171,10 +174,12 @@ public:
       , m_maxActive(BatchesController::instance()
                         ->executionTestExecutor()
                         .maxActiveTasks())
+      , m_rendererPath(Preferences::instance()->getTComposerPath())
       , root(testRoot) {
     require(controller->getTaskCount() == 0 &&
                 controller->pendingExecutionCount() == 0,
             "batch lifetime fixture requires an empty task list");
+    Preferences::instance()->setValue(tcomposerPath, QString(), false);
     controller->setController(nullptr);
     controller->executionTestExecutor().setMaxActiveTasks(1);
     auto state     = observed;
@@ -212,6 +217,7 @@ public:
     controller->executionTestExecutor().setMaxActiveTasks(m_maxActive);
     controller->setController(m_farmController);
     controller->setDirtyFlag(m_dirty);
+    Preferences::instance()->setValue(tcomposerPath, m_rendererPath, false);
   }
 
   std::shared_ptr<Gate> gate() {
@@ -883,6 +889,76 @@ void exerciseCapturedCommands(const QString& root) {
   checkpoint("batch composer and cleanup command preservation passed");
 }
 
+void exerciseRendererSelection(const QString& root) {
+  Fixture fixture(root);
+  auto* controller          = fixture.controller;
+  auto* preferences         = Preferences::instance();
+  const QString selected    = root + "/renderer dated 20261206.exe";
+  auto gate                 = fixture.gate();
+  fixture.hooks->runEntered = [gate] { gate->block(); };
+  auto state                = fixture.observed;
+  fixture.hooks->execute    = [state](const Command& command,
+                                   const std::function<bool()>&) {
+    state->launched(command);
+    return ProcessResult{command.customRenderer ? 7 : 0};
+  };
+  auto* composer                = fixture.task("batch-custom-composer", true);
+  composer->m_stepCount         = 0;
+  composer->m_callerMachineName = QHostInfo::localHostName();
+  auto* cleanup                 = fixture.task("batch-standard-cleanup");
+  const QStringList originalArguments = composer->getCommandLineArgumentsList();
+  preferences->setValue(tcomposerPath, selected, false);
+  controller->start(composer->m_id);
+  gate->await();
+  preferences->setValue(tcomposerPath, root + "/other renderer.exe", false);
+  gate->open();
+  fixture.drained(1);
+  require(composer->m_status == Aborted,
+          "custom renderer nonzero exit used the completed-step fallback");
+  controller->start(cleanup->m_id);
+  fixture.drained(2);
+  preferences->setValue(tcomposerPath, QString(), false);
+  controller->start(composer->m_id);
+  fixture.drained(3);
+  require(composer->m_status == Completed,
+          "resetting the renderer did not restore the standard command");
+  std::lock_guard<std::mutex> lock(state->mutex);
+  const auto& commands = state->commands;
+  require(commands.size() == 3 && commands[0].customRenderer &&
+              commands[0].program == selected &&
+              commands[0].arguments.mid(0, originalArguments.size()) ==
+                  originalArguments &&
+              commands[0].arguments.size() == originalArguments.size() + 2 &&
+              commands[0].arguments[originalArguments.size()] == "-TOONZROOT" &&
+              !commands[0].environment.contains("QT_PLUGIN_PATH") &&
+              !commands[0].environment.contains("DYLD_LIBRARY_PATH") &&
+              commands[0].environment.value("PATH").startsWith(
+                  QDir::toNativeSeparators(QFileInfo(selected).absolutePath()) +
+                  QDir::listSeparator()) &&
+              !commands[1].customRenderer &&
+              commands[1].program == cleanup->getCommandLinePrgName() &&
+              commands[1].arguments == cleanup->getCommandLineArgumentsList() &&
+              !commands[2].customRenderer &&
+              commands[2].program == composer->getCommandLinePrgName() &&
+              commands[2].arguments == originalArguments,
+          "renderer selection changed an accepted command, cleanup, or reset "
+          "behavior");
+  checkpoint("batch optional renderer capture, failure and reset passed");
+}
+
+void exerciseMissingRenderer(const QString& root) {
+  Fixture fixture(root);
+  fixture.hooks->execute = {};
+  auto* task             = fixture.task("batch-missing-renderer", true);
+  Preferences::instance()->setValue(tcomposerPath,
+                                    root + "/missing renderer.exe", false);
+  fixture.controller->start(task->m_id);
+  fixture.drained(1);
+  require(task->m_status == Aborted,
+          "missing selected renderer silently used the standard renderer");
+  checkpoint("batch missing renderer abort without fallback passed");
+}
+
 void exerciseDependencyOrder(const QString& root) {
   Fixture fixture(root);
   auto* controller = fixture.controller;
@@ -1123,6 +1199,8 @@ void exerciseBatchTaskLifetime(const QString& testRoot) {
   exerciseSharedDependencyCancellation(testRoot);
   exerciseChildCancellation(testRoot);
   exerciseCapturedCommands(testRoot);
+  exerciseRendererSelection(testRoot);
+  exerciseMissingRenderer(testRoot);
   exerciseDependencyOrder(testRoot);
   exerciseGroupCardinality(testRoot);
   exerciseStartAllEligibility(testRoot);
