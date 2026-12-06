@@ -10,6 +10,7 @@ which files open in both. The MCP server and Live Automation are described in
 ## Drawing and painting
 
 - [Hide Line Tool](hide_line.md): experimental non-destructive vector visibility masks.
+- [Vector Actions](vector_actions.md): experimental control point animation on held vector drawings.
 
 - [Brush Paint modes](vector_brush_painting.md): Normal, Paint Fills, Paint Behind, Paint Inside
   and Paint Selection for the vector Brush.
@@ -97,6 +98,7 @@ which files open in both. The MCP server and Live Automation are described in
 - [Native Xsheet/Timeline storyboarding aligned with Ztoryc](development/native-storyboarding.md).
 - [Compatible OT-Dev and OT3D ports](development/related-forks.md).
 - [Experimental ports of active OpenToonz PRs, starting with Hide Line](development/active-opentoonz-prs.md).
+- [Vector Actions followed by live Shape Tweens](development/vector-animation.md).
 
 ## Building and testing
 

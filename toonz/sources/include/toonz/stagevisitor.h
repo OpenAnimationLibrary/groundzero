@@ -297,7 +297,9 @@ private:
   // show the overrides of the Colour Override Fx that follow the columns
   bool m_colourOverrides;
 
-  std::vector<TStroke *> m_guidedStrokes;
+  // Action poses can be temporary images: retain their bounds, never pointers
+  // to strokes owned by an image released after onVectorImage().
+  TRectD m_guidedStrokeBBox;
 
 public:
   RasterPainter(const TDimension &dim, const TAffine &viewAff,
@@ -345,7 +347,7 @@ public:
 
   void setRasterDarkenBlendedView(bool on) { m_doRasterDarkenBlendedView = on; }
   void setCurrentImageId(std::string id) { m_currentImageId = id; }
-  std::vector<TStroke *> &getGuidedStrokes() { return m_guidedStrokes; }
+  const TRectD &getGuidedStrokeBBox() const { return m_guidedStrokeBBox; }
 
 private:
   void flushRasterImagesCpu(bool drawBBox);
