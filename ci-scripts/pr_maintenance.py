@@ -129,10 +129,13 @@ def lock_shape(text: str) -> list[dict]:
         [
             "ruby", "-rjson", "-ryaml", "-e",
             "puts JSON.generate(Psych.parse_stream(STDIN.read).children.map "
-            "{ |doc| YAML.safe_load(doc.to_yaml, aliases: false) })",
+            "{ |doc| stream = Psych::Nodes::Stream.new; stream.children << doc; "
+            "YAML.safe_load(stream.to_yaml, aliases: false) })",
         ],
-        input=text, capture_output=True, text=True, check=True, timeout=10,
+        input=text, capture_output=True, text=True, check=False, timeout=10,
     )
+    if parsed.returncode:
+        raise ValueError("Cannot parse pnpm lock: " + parsed.stderr.strip())
     documents = json.loads(parsed.stdout)
     if not isinstance(documents, list) or not documents:
         raise ValueError("Expected pnpm lock documents")
