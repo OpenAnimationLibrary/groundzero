@@ -95,6 +95,7 @@ which files open in both. The MCP server and Live Automation are described in
 - [Testing pull requests](how_to_test_prs.md) with the CI artifacts.
 - [Releases](build_releases.md): the release archives and their draft release.
 - [Compatibility regression check](compat_regression.md).
+- [OpenToonz compatibility and completion ledger](compatibility_ledger.md).
 - [Paired benchmarks](paired_benchmarks.md) and the
   [scene save and load benchmark](scene_io_profile.md).
 - [Native UI integration test](native_ui_integration.md).
