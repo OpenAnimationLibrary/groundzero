@@ -32,9 +32,6 @@ on:
 permissions:
   contents: read
 
-env:
-  QT_MAJOR: ${{ inputs.qt_major || '5' }}
-
 # Reusable workflows inherit the caller's name, so include the platform.
 # Only superseded pull request builds may cancel an in-progress build. Outside pull requests
 # the group holds the commit, so a build of another commit neither waits for nor replaces it.
@@ -44,6 +41,8 @@ concurrency:
 
 jobs:
   macOS:
+    env:
+      QT_MAJOR: ${{ inputs.qt_major || '5' }}
     # Direct integration pushes keep the baseline. Nightly and explicit full callers
     # also run the integration (45 minutes) and MCP qualification (100) steps.
     timeout-minutes: ${{ (inputs.baseline_only || github.event_name == 'push') && 150 || 300 }}
@@ -99,7 +98,12 @@ jobs:
           brew unlink "$qt_formula" || true
           brew link "$qt_formula" || true
           qt_prefix="$(brew --prefix "$qt_formula")"
-          qt_version="$("$qt_prefix/bin/qmake" -query QT_VERSION)"
+          qmake="$qt_prefix/bin/qmake"
+          if [[ ! -x "$qmake" ]]; then
+            qmake="$qt_prefix/bin/qmake6"
+          fi
+          test -x "$qmake"
+          qt_version="$("$qmake" -query QT_VERSION)"
           if [[ "$qt_version" != "$QT_MAJOR".* ]]; then
             echo "::error::Selected Qt $QT_MAJOR, but $qt_formula reports $qt_version"
             exit 1
