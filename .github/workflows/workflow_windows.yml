@@ -40,8 +40,10 @@ permissions:
   contents: read
 
 jobs:
+  # Direct integration pushes keep the baseline; nightly and explicit full callers
+  # qualify the optional worker and the extended native suites.
   CadmiumRuntime:
-    if: ${{ !inputs.baseline_only }}
+    if: ${{ github.event_name != 'push' && !inputs.baseline_only }}
     # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
     uses: ./.github/workflows/cadmium_runtime.yml # zizmor: ignore[self-repository]
 
@@ -52,7 +54,7 @@ jobs:
     if: ${{ !cancelled() && github.repository == 'OpenAnimationLibrary/groundzero' }}
     runs-on: windows-2025
     # A cold build takes about 80 minutes; the step limits after it add up to the rest.
-    timeout-minutes: ${{ inputs.baseline_only && 240 || 330 }}
+    timeout-minutes: ${{ (inputs.baseline_only || github.event_name == 'push') && 240 || 330 }}
     env:
       # QT related variable
       QT_PATH: ${{ github.workspace }}\thirdparty\qt\5.15.2_wintab\msvc2019_64  # Path to custom Qt
@@ -347,7 +349,7 @@ jobs:
 
       # Only the acceptance suite draws with it, and that runs in nightly.yml.
       - name: Install the acceptance test font
-        if: ${{ !inputs.baseline_only && !cancelled() }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() }}
         run: python ci-scripts/install_test_font.py
 
       - name: Install SeExpr parser tools
@@ -355,7 +357,7 @@ jobs:
         run: ./ci-scripts/seexpr/install_parser_windows.ps1
 
       - name: Prepare software OpenGL for native SeExpr acceptance
-        if: ${{ !inputs.baseline_only }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only }}
         timeout-minutes: 5
         shell: pwsh
         run: ./ci-scripts/seexpr/install_mesa_windows.ps1
@@ -642,7 +644,7 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Install optional Cadmium worker
-        if: ${{ !inputs.baseline_only && needs.CadmiumRuntime.result == 'success' && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && needs.CadmiumRuntime.result == 'success' && !cancelled() && steps.package.outcome == 'success' }}
         id: install_worker
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -658,10 +660,10 @@ jobs:
           set "QT_PLUGIN_PATH=%QT_PATH%\plugins"
           set "QT_QPA_PLATFORM_PLUGIN_PATH=%QT_PATH%\plugins\platforms"
           set "QT_QPA_FONTDIR=%WINDIR%\Fonts"
-          python ci-scripts/neural-style/host.py ${{ inputs.baseline_only && '--package-only' || '' }}
+          python ci-scripts/neural-style/host.py ${{ (inputs.baseline_only || github.event_name == 'push') && '--package-only' || '' }}
 
       - name: Retain reference style qualification and visual examples
-        if: ${{ !inputs.baseline_only && always() }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
@@ -670,7 +672,7 @@ jobs:
           overwrite: true
 
       - name: Test particle cache integration
-        if: ${{ !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
         id: particle_tests
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
@@ -690,7 +692,7 @@ jobs:
 
       - name: Test cel effects
         id: cel_tests
-        if: ${{ !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -706,7 +708,7 @@ jobs:
 
       - name: Test Cadmium adapters
         id: cadmium_tests
-        if: ${{ !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -722,7 +724,7 @@ jobs:
       # The acceptance suite runs in nightly.yml, not in pull requests.
       - name: Prepare native MCP qualification runtime
         id: mcp_runtime
-        if: ${{ !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: '0.13.8'
@@ -932,7 +934,7 @@ jobs:
 
       - name: Measure native artist workloads
         id: artist_benchmark
-        if: ${{ !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
         timeout-minutes: 8
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
@@ -1022,7 +1024,7 @@ jobs:
 
       - name: Test SeExpr native integration
         id: seexpr_tests
-        if: ${{ !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |

@@ -11,12 +11,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request runs the baseline of each platform: the build, the native UI lifecycle,
-  # packaging, the installed-package smoke, the static checks and the CI script tests. A pull
-  # request that changes the MCP worker, its acceptance suite or the platform workflows runs
-  # each platform in full instead, with the MCP acceptance suite: the baseline never runs it,
-  # and the Windows worker once merged failing it. The others get the extended steps and the
-  # suite in nightly.yml and on manual runs.
+  # Documentation and recognised tooling/CI maintenance need lightweight checks.
+  # Unknown changes retain native builds; MCP/native changes retain full qualification.
   scope:
     name: Qualification scope
     runs-on: ubuntu-24.04
@@ -26,10 +22,24 @@ jobs:
       pull-requests: read # List the files the pull request changes.
     outputs:
       full: ${{ steps.files.outputs.full }}
+      maintenance: ${{ steps.maintenance.outputs.maintenance }}
+      docs: ${{ steps.maintenance.outputs.docs }}
+      tooling: ${{ steps.maintenance.outputs.tooling }}
     env:
       GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Recognise documentation and maintenance changes
+        id: maintenance
+        run: python3 ci-scripts/pr_maintenance.py "$BASE_SHA" "$HEAD_SHA" --output "$GITHUB_OUTPUT"
+
       - name: Decide whether the pull request needs the full qualification
         id: files
         run: |
@@ -45,7 +55,94 @@ jobs:
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "Full qualification: $full ($(wc -l < changed.txt) changed paths)"
 
+  maintenance:
+    name: Maintenance checks
+    needs: scope
+    if: ${{ needs.scope.outputs.maintenance == 'true' && needs.scope.outputs.docs != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check CI routing and budget
+        run: |
+          python3 -m unittest discover -s ci-scripts/tests -p test_pr_maintenance.py -v
+          ruby ci-scripts/check_ci_budget.rb
+
+      - name: Lint GitHub Actions workflows
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          audit_tools="$RUNNER_TEMP/groundzero-workflow-actionlint"
+          mkdir -p "$audit_tools"
+          release="https://github.com/rhysd/actionlint/releases/download/v1.7.12"
+          curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+            "$release/actionlint_1.7.12_linux_amd64.tar.gz" \
+            --output "$audit_tools/actionlint.tar.gz"
+          printf '%s  %s\n' \
+            '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8' \
+            "$audit_tools/actionlint.tar.gz" | sha256sum --check --strict
+          tar -xzf "$audit_tools/actionlint.tar.gz" -C "$audit_tools" actionlint
+          command -v shellcheck >/dev/null
+          if ! "$audit_tools/actionlint" -color=false \
+            2>&1 | tee workflow-actionlint.log; then
+            echo '::error title=Workflow lint::actionlint or ShellCheck reported a workflow error'
+            exit 1
+          fi
+
+      - name: Audit GitHub Actions security
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          audit_tools="$RUNNER_TEMP/groundzero-workflow-zizmor"
+          mkdir -p "$audit_tools"
+          release="https://github.com/zizmorcore/zizmor/releases/download/v1.32.0"
+          curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+            "$release/zizmor-x86_64-unknown-linux-gnu.tar.gz" \
+            --output "$audit_tools/zizmor.tar.gz"
+          printf '%s  %s\n' \
+            'bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b' \
+            "$audit_tools/zizmor.tar.gz" | sha256sum --check --strict
+          tar -xzf "$audit_tools/zizmor.tar.gz" -C "$audit_tools" zizmor
+          if ! "$audit_tools/zizmor" --offline .github/workflows .github/dependabot.yml \
+            2>&1 | tee workflow-zizmor.log; then
+            echo '::error title=Workflow security::zizmor reported an unsuppressed security finding'
+            exit 1
+          fi
+
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() && needs.scope.outputs.tooling == 'true' }}
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+
+      - name: Install frozen MCP tooling
+        id: dependencies
+        if: ${{ !cancelled() && needs.scope.outputs.tooling == 'true' }}
+        working-directory: tools/mcp
+        run: |
+          corepack prepare pnpm@12.21.0 --activate
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Check the changed MCP tooling
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        working-directory: tools/mcp
+        run: |
+          set -euo pipefail
+          failed=0
+          corepack pnpm audit --audit-level=moderate || failed=1
+          for check in lint format:check typecheck build test; do
+            corepack pnpm "$check" || failed=1
+          done
+          exit "$failed"
+
   linux:
+    if: ${{ needs.scope.outputs.maintenance != 'true' }}
     name: Linux Build
     needs: scope
     uses: ./.github/workflows/workflow_linux.yml # zizmor: ignore[self-repository]
@@ -53,6 +150,7 @@ jobs:
       baseline_only: ${{ needs.scope.outputs.full != 'true' }}
 
   macos:
+    if: ${{ needs.scope.outputs.maintenance != 'true' }}
     name: macOS Build
     needs: scope
     uses: ./.github/workflows/workflow_macos.yml # zizmor: ignore[self-repository]
@@ -60,6 +158,7 @@ jobs:
       baseline_only: ${{ needs.scope.outputs.full != 'true' }}
 
   windows:
+    if: ${{ needs.scope.outputs.maintenance != 'true' }}
     name: Windows Build
     needs: scope
     uses: ./.github/workflows/workflow_windows.yml # zizmor: ignore[self-repository]
@@ -68,7 +167,7 @@ jobs:
 
   required:
     name: Required checks
-    needs: [scope, linux, macos, windows]
+    needs: [scope, maintenance, linux, macos, windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -140,17 +239,30 @@ jobs:
             exit 1
           fi
 
-      - name: Verify privacy and platform checks passed
+      - name: Verify the selected checks passed
         if: always()
         env:
           SCAN: ${{ steps.scan.outcome }}
           SCOPE: ${{ needs.scope.result }}
+          MAINTENANCE_SCOPE: ${{ needs.scope.outputs.maintenance }}
+          DOCS: ${{ needs.scope.outputs.docs }}
+          MAINTENANCE: ${{ needs.maintenance.result }}
           LINUX: ${{ needs.linux.result }}
           MACOS: ${{ needs.macos.result }}
           WINDOWS: ${{ needs.windows.result }}
         run: |
           set -euo pipefail
-          printf 'No PII: %s\nScope: %s\nLinux: %s\nmacOS: %s\nWindows: %s\n' \
-            "$SCAN" "$SCOPE" "$LINUX" "$MACOS" "$WINDOWS"
-          [[ "$SCAN" == success && "$SCOPE" == success && "$LINUX" == success &&
-             "$MACOS" == success && "$WINDOWS" == success ]]
+          printf 'No PII: %s\nScope: %s\nMaintenance: %s\nLinux: %s\nmacOS: %s\nWindows: %s\n' \
+            "$SCAN" "$SCOPE" "$MAINTENANCE" "$LINUX" "$MACOS" "$WINDOWS"
+          [[ "$SCAN" == success && "$SCOPE" == success ]]
+          if [[ "$MAINTENANCE_SCOPE" == true ]]; then
+            [[ "$LINUX" == skipped && "$MACOS" == skipped && "$WINDOWS" == skipped ]]
+            if [[ "$DOCS" == true ]]; then
+              [[ "$MAINTENANCE" == skipped ]]
+            else
+              [[ "$MAINTENANCE" == success ]]
+            fi
+          else
+            [[ "$MAINTENANCE" == skipped && "$LINUX" == success &&
+               "$MACOS" == success && "$WINDOWS" == success ]]
+          fi
