@@ -38,6 +38,23 @@ The next phase can begin before every experimental feature is fully qualified.
 A known defect or untried path is recorded honestly and improved in a follow-up;
 it does not trigger a mandatory full product qualification campaign.
 
+## Published immediate queue
+
+The first implementation queue now has separate code proposals against edition:
+
+| Queue item | Proposal | State |
+| --- | --- | --- |
+| Shape Tweens initial slice | [#224](https://github.com/OpenAnimationLibrary/groundzero/pull/224) | Open; initial live ranges with documented follow-ups. |
+| TabBar pixmap guard | [#225](https://github.com/OpenAnimationLibrary/groundzero/pull/225) | Open; independent small correctness port. |
+| Folder rename consistency | [#226](https://github.com/OpenAnimationLibrary/groundzero/pull/226) | Open; model/view/child-creation changes kept together. |
+| MyPaint selection responsiveness | [#227](https://github.com/OpenAnimationLibrary/groundzero/pull/227) | Open; lazy parameter pages and palette-churn correction together. |
+| First common Tahoma2D/Ztoryc improvement | [Structured custom-panel command drops](adoptions/tahoma-custom-panel-command-drops.md) | Proposed in this branch, with a bounded missing/equivalent/partial inventory. |
+
+These are proposed implementations, not completed merges or runtime qualification.
+Use the topic records under `adoptions/` for pinned sources and untried behavior.
+The larger workflow/storyboard, Viewer Scrub, Preview, Type and DPI topics below
+remain follow-on work; opening this batch does not claim they are implemented.
+
 ## First implementation batches
 
 Each row is a bounded topic. The order is a priority queue, not a requirement to
