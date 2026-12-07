@@ -579,8 +579,9 @@ void groundzeroCacheAndActionContracts() {
   auto drawings       = movingSquares(2);
   TXshSimpleLevelP sl = makeLevel(drawings);
   TXsheetP xsh        = new TXsheet;
-  for (int r = 0; r < 4; ++r) xsh->setCell(r, 0, TXshCell(sl, TFrameId(1)));
-  xsh->setCell(4, 0, TXshCell(sl, TFrameId(2)));
+  for (int r = 0; r < 4; ++r)
+    xsh->setCell(r, 0, TXshCell(sl.getPointer(), TFrameId(1)));
+  xsh->setCell(4, 0, TXshCell(sl.getPointer(), TFrameId(2)));
   auto *column = xsh->getColumn(0)->getLevelColumn();
   column->addShapeTween(TShapeTween(0, 4));
   auto alias = ShapeTweens::getFrameAlias(column, 1);
@@ -606,7 +607,7 @@ void groundzeroCacheAndActionContracts() {
   auto action = VectorAction::forDrawing(drawings[0]);
   action.setKeys(0., {{{0, 0}, TPointD(80, 0)}});
   VectorActionBinding binding;
-  binding.level  = sl;
+  binding.level  = sl.getPointer();
   binding.fid    = TFrameId(1);
   binding.action = std::make_shared<const VectorAction>(action);
   column->setVectorAction(binding);
@@ -630,8 +631,9 @@ void realColumnPersistenceAndBounds() {
   TXshSimpleLevelP level = makeLevel(movingSquares(2));
   level->setPath(TFilePath("+drawings/tween.pli"), true);
   TXshLevelColumnP column = new TXshLevelColumn;
-  for (int r = 0; r < 4; ++r) column->setCell(r, TXshCell(level, TFrameId(1)));
-  column->setCell(4, TXshCell(level, TFrameId(2)));
+  for (int r = 0; r < 4; ++r)
+    column->setCell(r, TXshCell(level.getPointer(), TFrameId(1)));
+  column->setCell(4, TXshCell(level.getPointer(), TFrameId(2)));
   TShapeTween tween(0, 4);
   tween.m_holds  = {1, 3};
   tween.m_easing = TInbetween::EaseInOutInterpolation;
