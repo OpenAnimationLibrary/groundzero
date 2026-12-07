@@ -371,6 +371,10 @@ void TApp::updateXshLevel() {
         m_paletteController->getCurrentPalette()->getPalette();
     const bool editingCleanup =
         currentPalette && currentPalette->isCleanupPalette();
+    // setLevel() releases the old level before notifying tool listeners. Keep
+    // its palette alive until the raw palette handle gets its replacement.
+    const TPaletteP previousLevelPalette =
+        m_paletteController->getCurrentLevelPalette()->getPalette();
     // The palette is set below: don't let onXshLevelSwitched() clear it first,
     // or an empty cell after a raster level switches the palette to none and
     // back.

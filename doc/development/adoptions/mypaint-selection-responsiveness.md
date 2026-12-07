@@ -13,6 +13,11 @@ TrailStyles controls and Groundzero's empty-raster-cell palette selection.
 Local adaption uses scoped rollback for palette/style refresh flags and drops
 parameter writes during refresh/hide/show signals, including switches between
 styles with the same schema. Pages remain owned by the Settings widget.
+The previous level palette is retained through updateXshLevel(): setLevel()
+can release its last owning level before tool listeners read the palette handle.
+This fixes the Linux native application's raster-paste/New Scene SIGSEGV
+reported by PR #227's initial CI run; the existing integration check covers
+that transition. The fix still requires a new CI run.
 No Groundzero speedup is claimed. Native compilation, repeated brush/style
 changes, parameter retention, Save As/Revert and late focus-out signals remain
 for CI/application testing.
