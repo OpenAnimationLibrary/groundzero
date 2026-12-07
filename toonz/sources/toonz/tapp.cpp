@@ -1,5 +1,6 @@
 
 
+#include <QScopedValueRollback>
 #include "tapp.h"
 
 // Tnz6 includes
@@ -111,7 +112,8 @@ TApp::TApp()
     , m_autosaveSuspended(false)
     , m_saveInProgress(false)
     , m_isStarting(false)
-    , m_isPenCloseToTablet(false) {
+    , m_isPenCloseToTablet(false)
+    , m_updatingXshLevel(false) {
   m_currentScene         = new TSceneHandle();
   m_currentXsheet        = new TXsheetHandle();
   m_currentFrame         = new TFrameHandle();
@@ -369,7 +371,17 @@ void TApp::updateXshLevel() {
         m_paletteController->getCurrentPalette()->getPalette();
     const bool editingCleanup =
         currentPalette && currentPalette->isCleanupPalette();
-    m_currentLevel->setLevel(xl);
+    // setLevel() releases the old level before notifying tool listeners. Keep
+    // its palette alive until the raw palette handle gets its replacement.
+    const TPaletteP previousLevelPalette =
+        m_paletteController->getCurrentLevelPalette()->getPalette();
+    // The palette is set below: don't let onXshLevelSwitched() clear it first,
+    // or an empty cell after a raster level switches the palette to none and
+    // back.
+    {
+      QScopedValueRollback<bool> updating(m_updatingXshLevel, true);
+      m_currentLevel->setLevel(xl);
+    }
 
     // level could be the same, but palette could have changed
     if (xl && xl->getSimpleLevel()) {
@@ -608,7 +620,8 @@ void TApp::onXshLevelSwitched(TXshLevel *) {
     }
   }
 
-  m_paletteController->getCurrentLevelPalette()->setPalette(0);
+  if (!m_updatingXshLevel)
+    m_paletteController->getCurrentLevelPalette()->setPalette(0);
 }
 
 //-----------------------------------------------------------------------------
