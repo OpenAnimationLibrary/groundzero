@@ -39,6 +39,7 @@
 #include <QDomDocument>
 #include <QTextStream>
 #include <QBuffer>
+#include <QDataStream>
 #include <QToolButton>
 #include <QRegularExpression>
 #include <QInputDialog>
@@ -52,6 +53,35 @@
 #include <algorithm>
 
 namespace {
+// Adopt Tahoma2D's first-command list handling while retaining Groundzero's
+// text drags. Bound the stream before QString deserialization.
+QString droppedCommand(const QMimeData* mime) {
+  const auto fallback    = [&] { return mime->text(); };
+  const QByteArray bytes = mime->data("application/vnd.toonz.commandlist");
+  if (bytes.isEmpty() || bytes.size() > 65536) return fallback();
+  QDataStream stream(bytes);
+  qint32 count = 0;
+  stream >> count;
+  if (stream.status() != QDataStream::Ok || count < 1 || count > 256)
+    return fallback();
+  QString first;
+  for (int i = 0; i < count; ++i) {
+    const auto position = stream.device()->pos();
+    quint32 length      = 0;
+    stream >> length;
+    if (stream.status() != QDataStream::Ok ||
+        (length != 0xffffffffu && (length > 512 || length % 2 ||
+                                   length > stream.device()->bytesAvailable())))
+      return fallback();
+    if (!stream.device()->seek(position)) return fallback();
+    QString command;
+    stream >> command;
+    if (stream.status() != QDataStream::Ok) return fallback();
+    if (i == 0) first = command;
+  }
+  return first.isEmpty() ? fallback() : first;
+}
+
 const TFilePath CustomPanelTemplateFolderName("custom panel templates");
 
 TFilePath customPaneTemplateFolderPath() {
@@ -290,7 +320,7 @@ void CustomPanelUIField::leaveEvent(QEvent* event) {
 }
 
 void CustomPanelUIField::dragEnterEvent(QDragEnterEvent* event) {
-  QString txt = event->mimeData()->text();
+  QString txt = droppedCommand(event->mimeData());
   if (CommandManager::instance()->getAction(txt.toStdString().c_str())) {
     event->setDropAction(Qt::CopyAction);
     event->accept();
@@ -305,7 +335,7 @@ void CustomPanelUIField::dragLeaveEvent(QDragLeaveEvent* event) {
 
 void CustomPanelUIField::dropEvent(QDropEvent* event) {
   QString oldCommandId = m_commandId;
-  QString commandId    = event->mimeData()->text();
+  QString commandId    = droppedCommand(event->mimeData());
 
   if (setCommand(commandId)) {
     // If dragged from the command tree, command can be duplicated
@@ -417,7 +447,7 @@ void UiPreviewWidget::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void UiPreviewWidget::dragEnterEvent(QDragEnterEvent* event) {
-  QString txt = event->mimeData()->text();
+  QString txt = droppedCommand(event->mimeData());
   if (CommandManager::instance()->getAction(txt.toStdString().c_str())) {
     event->setDropAction(Qt::MoveAction);
     event->accept();
@@ -432,7 +462,7 @@ void UiPreviewWidget::dragMoveEvent(QDragMoveEvent* event) {
     return;
   }
 
-  QString txt = event->mimeData()->text();
+  QString txt = droppedCommand(event->mimeData());
   if (CommandManager::instance()->getAction(txt.toStdString().c_str())) {
     event->setDropAction(Qt::MoveAction);
     event->accept();
@@ -440,7 +470,7 @@ void UiPreviewWidget::dragMoveEvent(QDragMoveEvent* event) {
 }
 
 void UiPreviewWidget::dropEvent(QDropEvent* event) {
-  QString commandId      = event->mimeData()->text();
+  QString commandId      = droppedCommand(event->mimeData());
   bool isDraggedFromTree = (event->dropAction() == Qt::CopyAction);
 
   emit dropped(m_highlightUiId, commandId, isDraggedFromTree);
