@@ -314,6 +314,8 @@ void persistence(const QTemporaryDir &dir) {
   require(!MorphHints::decode(MorphHints::encode({corrupt}), records), "incomplete stroke identity accepted");
 }
 }
+int runShapeTweenTests();
+
 int main(int argc, char **argv) {
   QCoreApplication application(argc, argv);
   try {
@@ -328,6 +330,7 @@ int main(int argc, char **argv) {
     TImageCache::instance()->setRootDir(TFilePath(dir.filePath("cache")));
     correspondence(); unmatchedAndFills(); nestedFadeBoundaries(); fadeBirthDeath(dir);
     opacityEnvelopes(); persistence(dir);
+    require(runShapeTweenTests() == 0, "live shape tween regressions failed");
     std::cout << "Native morph workflow contracts passed\n";
     return 0;
   } catch (const TException &e) {

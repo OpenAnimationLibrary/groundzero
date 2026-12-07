@@ -67,6 +67,7 @@
 #include "toonz/cleanupparameters.h"
 #include "toonz/toonzimageutils.h"
 #include "toonz/txshleveltypes.h"
+#include "toonz/tshapetween.h"
 #include "subcameramanager.h"
 #include "toutputproperties.h"
 
@@ -2148,6 +2149,8 @@ void SceneViewer::paintGL() {
 
     return;
   }
+
+  ShapeTweens::KeyScope shapeTweenKeys;
 
   drawBuildVars();
 

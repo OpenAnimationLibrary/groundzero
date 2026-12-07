@@ -12,6 +12,7 @@
 #include "toonz/tobjecthandle.h"
 #include "toonz/txshcell.h"
 #include "toonz/txsheet.h"
+#include "toonz/tshapetween.h"
 #include "toonz/txsheethandle.h"
 
 #include <QCoreApplication>
@@ -69,7 +70,8 @@ bool VectorActionEditor::refresh(bool sourceChanged) {
   // Groundzero's current (editable) column uses the raw cell. Time remapping
   // applies to other preview columns; action keys use the scene/output row.
   const auto cell = owner ? owner->getCell(row) : TXshCell();
-  if (!binding.action || !binding.matches(cell)) {
+  if (!binding.action || !binding.matches(cell) ||
+      ShapeTweens::isActive(owner, row)) {
     reset();
     return false;
   }
@@ -247,6 +249,7 @@ bool VectorActionEditor::canKey() const {
          !frame->isEditingLevel() && !app->getCurrentObject()->isSpline() &&
          frame->getFrame() == m_row && m_row >= m_binding.startRow &&
          !m_column->isLocked() && !frame->isPlaying() &&
+         !ShapeTweens::isActive(m_column.getPointer(), m_row) &&
          m_column->getVectorAction().revision == m_binding.revision &&
          m_binding.matches(cell) &&
          source.getPointer() == m_source.getPointer() &&
