@@ -11,6 +11,7 @@
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/vectoraction.h"
+#include "toonz/tshapetween.h"
 #include "toonzqt/dvdialog.h"
 
 #include <QFile>
@@ -195,6 +196,13 @@ void addVectorActionMenu(QMenu &menu, TXsheet *xsheet, int row, int index) {
   const Target target{xsheet, TXshLevelColumnP(column), cell, row};
   auto *actions = menu.addMenu(QObject::tr("Action"));
   actions->setEnabled(!column->isLocked());
+  if (ShapeTweens::isActive(column, row)) {
+    actions
+        ->addAction(QObject::tr(
+            "Convert the tween frame to a drawing to use an Action"))
+        ->setEnabled(false);
+    return;
+  }
   auto *parent = menu.parentWidget();
 
   const auto attach = [target](const QString &path,

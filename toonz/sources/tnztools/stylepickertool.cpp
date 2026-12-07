@@ -14,6 +14,8 @@
 
 // TnzLib includes
 #include "toonz/txshsimplelevel.h"
+#include "toonz/txshlevelcolumn.h"
+#include "toonz/tshapetween.h"
 #include "toonz/txshlevelhandle.h"
 #include "toonz/tpalettehandle.h"
 #include "toonz/stage2.h"
@@ -118,7 +120,11 @@ void StylePickerTool::pick(const TPointD& pos, const TMouseEvent& e,
       TXshCell pickedCell =
           getApplication()->getCurrentXsheet()->getXsheet()->getCell(
               currentFrame, superPickedColumnId);
-      TImageP pickedImage           = pickedCell.getImage(false).getPointer();
+      auto* xsh           = getApplication()->getCurrentXsheet()->getXsheet();
+      auto* column        = xsh->getColumn(superPickedColumnId);
+      TImageP pickedImage = ShapeTweens::resolveImage(
+          column ? column->getLevelColumn() : nullptr, currentFrame,
+          currentFrame, pickedCell.getImage(false));
       TToonzImageP picked_ti        = pickedImage;
       TVectorImageP picked_vi       = pickedImage;
       TXshSimpleLevel* picked_level = pickedCell.getSimpleLevel();

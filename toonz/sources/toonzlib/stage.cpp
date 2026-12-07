@@ -51,6 +51,7 @@
 #include <QTransform>
 
 #include "toonz/stage.h"
+#include "toonz/tshapetween.h"
 
 // #define  NUOVO_ONION
 
@@ -398,15 +399,18 @@ void StageBuilder::addCell(PlayerSet &players, ToonzScene *scene, TXsheet *xsh,
   double columnZ        = pegbar->getZ(row);
   double columnNoScaleZ = pegbar->getGlobalNoScaleZ();
 
-  TXshCell cell = xsh->getCell(row, col);
+  int sourceRow = row;
+  TXshCell cell = xsh->getCell(sourceRow, col);
   // The time remap of a level column retimes what is shown, as in the render.
   // The current column is always shown as it is in the xsheet, so that what is
   // drawn is what is seen. The columns of a sub-xsheet are not edited from its
   // column: they stay remapped when that column is current.
   if (TXshLevelColumn *levelColumn = column->getLevelColumn()) {
     bool isCurrentColumn = subSheetColIndex < 0 && col == m_currentColumnIndex;
-    if (!isCurrentColumn && levelColumn->isTimeRemapActive())
-      cell = levelColumn->getRemappedCell(row);
+    if (!isCurrentColumn && levelColumn->isTimeRemapActive()) {
+      sourceRow = levelColumn->getRemappedRow(row);
+      cell      = levelColumn->getCell(sourceRow);
+    }
   }
   TXshLevel *xl = cell.m_level.getPointer();
 
@@ -473,8 +477,14 @@ void StageBuilder::addCell(PlayerSet &players, ToonzScene *scene, TXsheet *xsh,
                              Stage::inch / cameraDpi.y)
                     : getDpiAffine(sl, cell.m_frameId))
              : TAffine();
-    } else  
-    player.m_dpiAff = sl ? getDpiAffine(sl, cell.m_frameId) : TAffine();
+    } else
+      player.m_dpiAff = sl ? getDpiAffine(sl, cell.m_frameId) : TAffine();
+
+    // A shape tween draws a generated vector image instead of the drawing
+    if (sl && ShapeTweens::isActive(column->getLevelColumn(), sourceRow))
+      player.m_tweenImage = ShapeTweens::resolveImage(
+          column->getLevelColumn(), sourceRow, row, cell.getImage(false));
+    if (player.m_tweenImage) player.m_dpiAff = getDpiAffine(sl, cell.m_frameId);
 
     player.m_onionSkinDistance = m_onionSkinDistance;
     player.m_onionSkinOpacity  = m_onionSkinOpacity;
@@ -642,10 +652,8 @@ static bool alreadyAdded(TXsheet *xsh, int row, int index,
                          const std::vector<int> &rows, int col) {
   int i;
   for (i = 0; i < index; i++)
-    if (xsh->getCell(rows[i], col) == xsh->getCell(rows[index], col))
-      return true;
-  if (xsh->getCell(rows[index], col) == xsh->getCell(row, col)) return true;
-  return false;
+    if (ShapeTweens::showSameImage(xsh, rows[i], rows[index], col)) return true;
+  return ShapeTweens::showSameImage(xsh, rows[index], row, col);
 }
 
 //-----------------------------------------------------------------------------
@@ -689,7 +697,7 @@ void StageBuilder::addCellWithOnionSkin(PlayerSet &players, ToonzScene *scene,
       // First Ghost
       int r;
       r = row + m_onionSkinMask.getShiftTraceGhostFrameOffset(0);
-      if (r >= 0 && xsh->getCell(r, col) != cell &&
+      if (r >= 0 && !ShapeTweens::showSameImage(xsh, r, row, col) &&
           (cell.getSimpleLevel() == 0 ||
            xsh->getCell(r, col).getSimpleLevel() == cell.getSimpleLevel())) {
         m_shiftTraceGhostId = FIRST_GHOST;
@@ -697,7 +705,7 @@ void StageBuilder::addCellWithOnionSkin(PlayerSet &players, ToonzScene *scene,
       }
 
       r = row + m_onionSkinMask.getShiftTraceGhostFrameOffset(1);
-      if (r >= 0 && xsh->getCell(r, col) != cell &&
+      if (r >= 0 && !ShapeTweens::showSameImage(xsh, r, row, col) &&
           (cell.getSimpleLevel() == 0 ||
            xsh->getCell(r, col).getSimpleLevel() == cell.getSimpleLevel())) {
         m_shiftTraceGhostId = SECOND_GHOST;
