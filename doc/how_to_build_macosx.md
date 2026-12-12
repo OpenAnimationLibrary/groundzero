@@ -16,8 +16,10 @@ Ninja. Intel Macs are not supported. The application target and the bundle are n
 - OpenCV 4.1 or later (CI uses Homebrew's `opencv@4`)
 - Python 3.10 or later, Bison 3.8.2 and Flex 2.6.4 (SeExpr is always built)
 
-Qt 5.15 is what builds and releases use. `-DOT_QT_MAJOR_VERSION=6` is experimental: only the
-`qt6` job of `nightly.yml` builds it, and no release uses it.
+Qt 5.15 remains the default for builds and releases. `-DOT_QT_MAJOR_VERSION=6` is experimental.
+The macOS arm64 workflow can be manually dispatched with `qt_major: 6` to build and package a
+candidate with translations enabled; the release workflow remains on Qt 5 until that candidate
+is qualified.
 
 ## Building on macOS
 
