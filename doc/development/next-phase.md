@@ -38,6 +38,15 @@ The next phase can begin before every experimental feature is fully qualified.
 A known defect or untried path is recorded honestly and improved in a follow-up;
 it does not trigger a mandatory full product qualification campaign.
 
+## Current implementation
+
+The initial Shape Tween ST1/ST2 slice is proposed on `adopt/shape-tweens`.
+It includes live ranges, UI/timing, conversion, cell metadata and write guards,
+with default index matching. Action composition, range-specific advanced
+matching and connection retention are follow-ups. See the
+[guide and qualification limits](../shape_tweens.md). The rows below remain
+the ordered follow-up queue; unrelated platform/tooling work is separate.
+
 ## First implementation batches
 
 Each row is a bounded topic. The order is a priority queue, not a requirement to

@@ -1,8 +1,10 @@
 # Vector animation: Vector Actions, then live Shape Tweens
 
-Status: integration plan. Vector Actions are the current experimental port;
-OpenToonz **#7315 Shape Tweens is the next vector addition**. This document does
-not claim that Shape Tweens have been ported. Useful partial implementations may
+Status: the initial experimental Shape Tween ST1/ST2 port is proposed on
+`adopt/shape-tweens`, based on edition `29c4bf607639e6516bea441fcbde518794b18fc6`.
+Vector Actions and Hide Line are already integrated. See the
+[implemented subset and limits](../shape_tweens.md#groundzero-integration-and-follow-ups).
+This branch has not yet been qualified in CI or the application. Useful partial implementations may
 land with known defects or untried behavior; upstream acceptance and complete
 functional validation are not admission requirements.
 
