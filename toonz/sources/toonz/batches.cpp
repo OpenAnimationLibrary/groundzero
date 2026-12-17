@@ -706,6 +706,13 @@ void BatchesController::applyTaskOutcome(TFarmTask& task,
         !outcome.process.message.isEmpty()) {
       TUserLogAppend log(TEnv::getStuffDir() + "toonzfarm" + "tcomposer.log");
       log.error(outcome.process.message.toStdString());
+#ifdef BUILD_UI_PORT_TESTS
+      // A modal warning can block the native test in Cocoa's nested event loop.
+      if (record.plan->hooks && record.plan->hooks->reportProcessError) {
+        record.plan->hooks->reportProcessError(outcome.process.message);
+        break;
+      }
+#endif
       DVGui::error(outcome.process.message);
     }
     break;
