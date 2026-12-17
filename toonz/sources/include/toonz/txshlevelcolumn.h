@@ -4,6 +4,12 @@
 #define TXSHLEVELCOLUMN_INCLUDED
 
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevel.h"
+#include "timage.h"
+
+#include <cstdint>
+#include <memory>
+#include "toonz/tshapetween.h"
 
 #undef DVAPI
 #undef DVVAR
@@ -20,6 +26,28 @@ class TLevelColumnFx;
 class TXshCell;
 class TXshLevel;
 class TDoubleParam;
+class TSceneHandle;
+class TXsheetHandle;
+struct VectorAction;
+struct VectorActionPreview;
+
+struct VectorActionBinding {
+  TXshLevelP level;
+  TFrameId fid;
+  TFilePath path{};
+  int startRow =
+      0;  // Scene/output row; content time-remap does not retime keys.
+  std::shared_ptr<const VectorAction> action;
+  std::uint64_t revision = 0;
+
+  DVAPI bool matches(const TXshCell &cell) const;
+};
+
+DVAPI void changeVectorActionBinding(TXshLevelColumn *column,
+                                     const VectorActionBinding &binding,
+                                     TSceneHandle *sceneHandle,
+                                     TXsheetHandle *xsheetHandle,
+                                     const QString &label);
 
 //=============================================================================
 //! The TXshLevelColumn class provides a column of levels in xsheet and allows
@@ -40,8 +68,39 @@ class DVAPI TXshLevelColumn final : public TXshCellColumn {
 
   TLevelColumnFx *m_fx;
   bool m_iconVisible;
+  std::shared_ptr<const VectorActionBinding> m_vectorAction;
+  std::shared_ptr<const VectorActionPreview> m_vectorActionPreview;
+  //! Sorted by start row; the ranges don't overlap.
+  std::vector<TShapeTween> m_shapeTweens;
+  //! Removals of cells which lost tween data, so that inserting the cells back
+  //! (undo) restores it.
+  struct TweenRemoval {
+    int row, rowCount;
+    std::vector<TShapeTween> before, after;
+  };
+  std::vector<TweenRemoval> m_tweenRemovals;
 
 public:
+  // Shape tweens
+  const std::vector<TShapeTween> &getShapeTweens() const {
+    return m_shapeTweens;
+  }
+  //! The tween whose range holds \b row, or null.
+  const TShapeTween *getShapeTween(int row) const;
+  void setShapeTweens(const std::vector<TShapeTween> &tweens);
+  //! Adds a tween, replacing those whose ranges it overlaps.
+  void addShapeTween(const TShapeTween &tween);
+  //! The tweens whose ranges lie within the \b rowCount rows from \b row, with
+  //! rows counted from \b row. They travel with those cells.
+  std::vector<TShapeTween> getShapeTweensWithin(int row, int rowCount) const;
+  //! Removes the tweens whose ranges lie within those rows.
+  void removeShapeTweensWithin(int row, int rowCount);
+  //! Adds tweens whose rows are counted from \b row.
+  void addShapeTweensAt(int row, const std::vector<TShapeTween> &tweens);
+
+  // Tweens follow the cells which are inserted and removed
+  void insertEmptyCells(int row, int rowCount = 1) override;
+  void removeCells(int row, int rowCount = 1) override;
   // Icon visibility management
   bool isIconVisible() const { return m_iconVisible; }
   void setIconVisible(bool visible) { m_iconVisible = visible; }
@@ -58,6 +117,15 @@ public:
 
   // Column type casting
   TXshLevelColumn *getLevelColumn() override { return this; }
+
+  VectorActionBinding getVectorAction() const;
+  void setVectorAction(const VectorActionBinding &binding);
+  TImageP vectorActionPose(const TXshCell &cell, const TImageP &image,
+                           double frame) const;
+  void setVectorActionPreview(std::uint64_t revision, int row,
+                              const TImageP &image);
+  TImageP vectorActionPreview(const VectorActionBinding &binding,
+                              int row) const;
 
   // Cloning
   TXshColumn *clone() const override;

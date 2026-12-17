@@ -10,7 +10,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mcp_acceptance import NativeAcceptance, domain_failures
+import mcp_acceptance
+from mcp_acceptance import domain_failures
 
 PASSING = "automation-worker: domain test passed: AutomationFxTests\n"
 PROGRESS = "automation-jobs-test: lanes PASS\nprobe P-2: two runs give drawing digest sha256:ab\n"
@@ -61,7 +62,7 @@ class DomainFailuresTest(unittest.TestCase):
 
     def test_a_domain_timeout_reports_the_child_log(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            case = NativeAcceptance("test_native_domain_regressions")
+            case = mcp_acceptance.NativeAcceptance("test_native_domain_regressions")
             case.directory = Path(directory)
             case.inputs = case.directory / "inputs"
             case.executable = case.directory / "OpenToonz"

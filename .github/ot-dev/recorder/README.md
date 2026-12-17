@@ -48,8 +48,13 @@ transport until finalization finishes; **Saved** leaves the Record button
 available for the next recording. Detailed pause reasons are available in
 Recorder Settings; recording failures retain the existing error dialog.
 
-**Preferences > Interface > Show Session Recording Panel** controls visibility and
-is on by default. The panel initially docks at the bottom. Drag its title bar to
+**Windows > Screen Recorder** reopens the panel after closing it. The checked
+menu item reflects panel visibility; selecting it again hides the panel. Opening
+the panel does not start or resume recording. The entry is also available in saved
+room menus when the recorder is included in the Windows build.
+
+**Preferences > Interface > Show Session Recording Panel** also controls visibility
+and is on by default. The panel initially docks at the bottom. Drag its title bar to
 another dock edge or double-click it to float it anywhere on screen. Its title-bar
 close button hides it. Visibility, dock area and floating geometry are remembered
 in the active portable `preferences.ini`; reopening a panel does not start capture.
@@ -58,8 +63,9 @@ Closing or hiding the panel pauses an active recording without ending the clip.
 Starting or resuming through a shortcut shows the controls again. Minimizing or
 hiding the application does not change the visibility preference.
 
-Use **Configure Shortcuts** to assign keys. **Toggle Session Recording Panel** is
-under **Menu Commands > Windows**; these commands are under **Misc**:
+Use **Configure Shortcuts** to assign keys. **Screen Recorder** is
+under **Menu Commands > Windows** (the existing
+`MI_ToggleSessionRecordingPanel` shortcut ID is retained); these commands are under **Misc**:
 
 - Start Session Recording; Stop Session Recording.
 - Pause / Resume Session Recording; Pause Session Recording; Resume Session Recording.

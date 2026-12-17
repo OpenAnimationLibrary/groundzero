@@ -324,7 +324,10 @@ set(HEADERS
     cadmiumsession.h
     cadmiumdestination.h
     ${MOC_HEADERS}
+    vectoractionmenu.h
+    functioneditorvectoraction.h
     celldata.h
+    shapetweencommand.h
     cellkeyframedata.h
     cellkeyframeselection.h
     cellselection.h
@@ -653,6 +656,8 @@ set(SOURCES
     cadmiumtoonzraster.cpp
     cadmiumvector.cpp
     cadmiumfullcolor.cpp
+    vectoractionmenu.cpp
+    functioneditorvectoraction.cpp
     floatingpanelcommand.cpp
     canvassizepopup.cpp
     commandbar.cpp
@@ -817,6 +822,7 @@ set(SOURCES
     svnpurgedialog.cpp
     vcrcommand.cpp
     xsheetcmd.cpp
+    shapetweencommand.cpp
     celldata.cpp
     drawingdata.cpp
     filedata.cpp

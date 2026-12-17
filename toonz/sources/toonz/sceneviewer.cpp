@@ -67,6 +67,7 @@
 #include "toonz/cleanupparameters.h"
 #include "toonz/toonzimageutils.h"
 #include "toonz/txshleveltypes.h"
+#include "toonz/tshapetween.h"
 #include "subcameramanager.h"
 #include "toutputproperties.h"
 
@@ -2149,6 +2150,8 @@ void SceneViewer::paintGL() {
     return;
   }
 
+  ShapeTweens::KeyScope shapeTweenKeys;
+
   drawBuildVars();
 
   // This seems not to be necessary for now.
@@ -2409,10 +2412,7 @@ void SceneViewer::drawScene() {
 
     // gather animated guide strokes' bounding boxes
     // it is used for updating viewer next time
-    std::vector<TStroke *> guidedStrokes = painter.getGuidedStrokes();
-    for (auto stroke : guidedStrokes) {
-      m_guidedDrawingBBox += stroke->getBBox();
-    }
+    m_guidedDrawingBBox += painter.getGuidedStrokeBBox();
   }
 }
 

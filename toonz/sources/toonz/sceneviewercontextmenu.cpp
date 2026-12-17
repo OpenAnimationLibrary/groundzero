@@ -4,6 +4,8 @@
 #include "sceneviewer.h"
 #include "sceneviewercontextmenu.h"
 
+#include "vectoractionmenu.h"
+
 // Toonz includes
 #include "tapp.h"
 #include "menubarcommandids.h"
@@ -69,6 +71,13 @@ SceneViewerContextMenu::SceneViewerContextMenu(SceneViewer *parent)
       addAction(commandManager->getAction(MI_ConvertSelectionToSymbol));
       addSeparator();
     }
+  }
+
+  if (!isEditingLevel && !app->getCurrentObject()->isSpline()) {
+    auto *xsheet     = app->getCurrentXsheet()->getXsheet();
+    const int row    = app->getCurrentFrame()->getFrame();
+    const int column = app->getCurrentColumn()->getColumnIndex();
+    addVectorActionMenu(*this, xsheet, row, column);
   }
 
   // fullscreen

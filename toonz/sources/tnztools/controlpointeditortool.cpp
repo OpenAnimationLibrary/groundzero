@@ -182,6 +182,7 @@ void ControlPointEditorTool::resetSnap() { m_foundSnap = false; }
 
 ControlPointEditorTool::ControlPointEditorTool()
     : TTool("T_ControlPointEditor")
+    , m_vectorActionEditor(*this)
     , m_draw(false)
     , m_lastPointSelected(-1)
     , m_isImageChanged(false)
@@ -407,7 +408,27 @@ void ControlPointEditorTool::drawControlPoint() {
 
 //---------------------------------------------------------------------------
 
+bool ControlPointEditorTool::useVectorActionEditor(bool sourceChanged) {
+  m_vectorActionEditor.setReviewFills(m_reviewFills.getValue());
+  if (!m_vectorActionEditor.refresh(sourceChanged)) return false;
+  if (m_undo) {
+    cancelUndo();
+    m_vectorActionEditor.refresh(true);
+  }
+  if (m_controlPointEditorStroke.getStrokeIndex() != -1) {
+    m_selection.selectNone();
+    m_controlPointEditorStroke.setStroke(TVectorImageP(), -1);
+  }
+  m_action         = NONE;
+  m_isImageChanged = false;
+  return true;
+}
+
 void ControlPointEditorTool::draw() {
+  if (m_draw && useVectorActionEditor()) {
+    m_vectorActionEditor.draw();
+    return;
+  }
   TVectorImageP vi(getImage(false));
   if (!m_draw) return;
 
@@ -452,6 +473,11 @@ void ControlPointEditorTool::draw() {
 
 void ControlPointEditorTool::mouseMove(const TPointD &pos,
                                        const TMouseEvent &e) {
+  if (useVectorActionEditor()) {
+    m_cursorType = NORMAL;
+    m_vectorActionEditor.mouseMove(pos);
+    return;
+  }
   // Scelgo il cursore in base alla distanza del mouse dalla curva e dai punti
   // di controllo
   TVectorImageP vi(getImage(false));
@@ -489,6 +515,13 @@ void ControlPointEditorTool::leftButtonDown(const TPointD &pos,
                                             const TMouseEvent &e) {
   if (getViewer() && getViewer()->getGuidedStrokePickerMode()) {
     getViewer()->doPickGuideStroke(pos);
+    return;
+  }
+
+  if (useVectorActionEditor()) {
+    m_isMenuViewed = false;
+    m_vectorActionEditor.press(pos, e,
+                               m_selectType.getValue() == FREEHAND_WSTR);
     return;
   }
 
@@ -657,6 +690,7 @@ void ControlPointEditorTool::leftButtonDown(const TPointD &pos,
 
 void ControlPointEditorTool::rightButtonDown(const TPointD &pos,
                                              const TMouseEvent &) {
+  if (useVectorActionEditor()) return;
   TVectorImageP vi = getImage(true);
   if (!vi) return;
   double maxDist  = 5 * getPixelSize();
@@ -722,6 +756,10 @@ void ControlPointEditorTool::moveSegment(const TPointD &delta, bool dragging,
 
 void ControlPointEditorTool::leftButtonDrag(const TPointD &pos,
                                             const TMouseEvent &e) {
+  if (useVectorActionEditor()) {
+    m_vectorActionEditor.drag(pos, e.isShiftPressed());
+    return;
+  }
   TVectorImageP vi(getImage(true));
   int currentStroke = m_controlPointEditorStroke.getStrokeIndex();
   if (!vi || currentStroke == -1 || m_action == NONE) return;
@@ -809,6 +847,10 @@ void ControlPointEditorTool::selectRegion(TStroke *stroke) {
 
 void ControlPointEditorTool::leftButtonUp(const TPointD &realPos,
                                           const TMouseEvent &e) {
+  if (useVectorActionEditor()) {
+    m_vectorActionEditor.release(realPos, e.isShiftPressed());
+    return;
+  }
   TVectorImageP vi(getImage(true));
   int currentStroke = m_controlPointEditorStroke.getStrokeIndex();
   if (!vi || currentStroke == -1) return;
@@ -863,7 +905,7 @@ void ControlPointEditorTool::leftButtonUp(const TPointD &realPos,
 
 void ControlPointEditorTool::addContextMenuItems(QMenu *menu) {
   m_isMenuViewed = true;
-  m_selection.addMenuItems(menu);
+  if (!useVectorActionEditor()) m_selection.addMenuItems(menu);
 }
 
 //---------------------------------------------------------------------------
@@ -889,10 +931,12 @@ void ControlPointEditorTool::unlinkSpeedInOut(int pointIndex) {
 //---------------------------------------------------------------------------
 
 bool ControlPointEditorTool::keyDown(QKeyEvent *event) {
+  if (!event) return false;
   if (event->key() == Qt::Key_Escape && m_undo) {
     cancelUndo();
     return true;
   }
+  if (useVectorActionEditor()) return m_vectorActionEditor.keyDown(*event);
   TVectorImageP vi(getImage(true));
   if (!vi || (vi && m_selection.isEmpty())) return false;
 
@@ -977,6 +1021,7 @@ bool ControlPointEditorTool::onPropertyChanged(std::string propertyName) {
 //---------------------------------------------------------------------------
 
 void ControlPointEditorTool::onActivate() {
+  m_vectorActionEditor.reset();
   // TODO: getApplication()->editImageOrSpline();
   m_selectType.setValue(::to_wstring(CPSelectionType.getValue()));
   m_autoSelectDrawing.setValue(AutoSelectDrawing ? 1 : 0);
@@ -1005,6 +1050,7 @@ void ControlPointEditorTool::onActivate() {
 
 void ControlPointEditorTool::onDeactivate() {
   if (m_undo) cancelUndo();
+  m_vectorActionEditor.reset();
   m_draw = false;
   if (TTool::getApplication()->getCurrentSelection()->getSelection() ==
       &m_selection)
@@ -1014,6 +1060,7 @@ void ControlPointEditorTool::onDeactivate() {
 //---------------------------------------------------------------------------
 
 void ControlPointEditorTool::onImageChanged() {
+  if (useVectorActionEditor(true)) return;
   TVectorImageP vi(getImage(false));
   if (!vi) return;
 
@@ -1056,8 +1103,12 @@ int ControlPointEditorTool::getCursorId() const {
 // returns true if the pressed key is recognized and processed in the tool
 // instead of triggering the shortcut command.
 bool ControlPointEditorTool::isEventAcceptable(QEvent *e) {
-  if (!isEnabled()) return false;
+  if (!isEnabled() || !e ||
+      (e->type() != QEvent::KeyPress && e->type() != QEvent::ShortcutOverride))
+    return false;
   if (m_undo && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape) return true;
+  if (useVectorActionEditor())
+    return m_vectorActionEditor.acceptsKey(*static_cast<QKeyEvent *>(e));
   TVectorImageP vi(getImage(false));
   if (!vi || (vi && m_selection.isEmpty())) return false;
   // arrow keys will be used for moving the selected points
