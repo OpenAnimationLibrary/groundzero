@@ -44,6 +44,28 @@ def hook(command, cwd):
     return result.returncode, result.stderr
 
 
+class DependabotSignoffTests(unittest.TestCase):
+    def test_only_exact_bot_trailer_in_commit_messages_is_allowed(self):
+        address = "@".join(("support", "github.com"))
+        trailer = f"Signed-off-by: dependabot[bot] <{address}>"
+        with tempfile.TemporaryDirectory() as directory:
+            for name, body, expected in (
+                ("commit-messages", f"Update actions\n\n{trailer}\n", 0),
+                ("commit-messages", trailer.replace("dependabot", "other"), 1),
+                ("commit-messages", f"{trailer}\n{ADDRESS}", 1),
+                ("commit-messages", address, 1),
+                ("added-lines", trailer, 1),
+                ("description", trailer, 1),
+            ):
+                with self.subTest(name=name, body=body):
+                    Path(directory, name).write_text(body, encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), "scan", name],
+                        cwd=directory, capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, expected, result.stderr)
+
+
 class CommitTargetTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
