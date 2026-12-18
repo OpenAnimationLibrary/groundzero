@@ -701,6 +701,12 @@ void BatchesController::applyTaskOutcome(TFarmTask& task,
   case Outcome::GroupFinished:
     const bool reportError =
         task.m_status == Running || task.m_status == Waiting;
+#ifdef BUILD_UI_PORT_TESTS
+    // Finishing can retire this record, so retain the test callback first.
+    const auto testErrorReporter =
+        record.plan->hooks ? record.plan->hooks->reportProcessError
+                           : std::function<void(const QString&)>();
+#endif
     finishTask(*this, task, *record.plan, outcome);
     if (reportError && !outcome.process.canceled &&
         !outcome.process.message.isEmpty()) {
@@ -708,8 +714,8 @@ void BatchesController::applyTaskOutcome(TFarmTask& task,
       log.error(outcome.process.message.toStdString());
 #ifdef BUILD_UI_PORT_TESTS
       // A modal warning can block the native test in Cocoa's nested event loop.
-      if (record.plan->hooks && record.plan->hooks->reportProcessError) {
-        record.plan->hooks->reportProcessError(outcome.process.message);
+      if (testErrorReporter) {
+        testErrorReporter(outcome.process.message);
         break;
       }
 #endif
