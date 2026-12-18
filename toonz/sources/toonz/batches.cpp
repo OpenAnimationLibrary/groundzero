@@ -710,15 +710,16 @@ void BatchesController::applyTaskOutcome(TFarmTask& task,
     finishTask(*this, task, *record.plan, outcome);
     if (reportError && !outcome.process.canceled &&
         !outcome.process.message.isEmpty()) {
-      TUserLogAppend log(TEnv::getStuffDir() + "toonzfarm" + "tcomposer.log");
-      log.error(outcome.process.message.toStdString());
 #ifdef BUILD_UI_PORT_TESTS
-      // A modal warning can block the native test in Cocoa's nested event loop.
+      // The user log also opens a modal dialog via TMsgCore. Capture the
+      // expected test failure before either UI reporting path runs.
       if (testErrorReporter) {
         testErrorReporter(outcome.process.message);
         break;
       }
 #endif
+      TUserLogAppend log(TEnv::getStuffDir() + "toonzfarm" + "tcomposer.log");
+      log.error(outcome.process.message.toStdString());
       DVGui::error(outcome.process.message);
     }
     break;
