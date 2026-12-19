@@ -106,7 +106,7 @@ public:
       bool drawFirstStroke = true, bool drawLastStroke = true,
       bool withUndo                  = true,
       BrushPaintMode::Mode paintMode = BrushPaintMode::MODE_NORMAL,
-      bool validateOnly = false);
+      bool validateOnly = false, bool sceneRange = false);
   bool doGuidedAutoInbetween(TFrameId cFid, const TVectorImageP &cvi,
                              TStroke *cStroke, bool breakAngles,
                              bool autoGroup = false, bool autoFill = false,

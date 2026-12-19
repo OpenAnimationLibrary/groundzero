@@ -440,7 +440,7 @@ void runStrokeOpacityEditNativeChecks() {
   enumProperty(tool, "Type:", L"Normal");
   boolProperty(tool, "Selective", false);
   boolProperty(tool, "Invert", false);
-  boolProperty(tool, "Frame Range", false);
+  enumProperty(tool, "Frame Range:", L"Off");
   auto *size = dynamic_cast<TDoubleProperty *>(tool->getProperties(0)->getProperty("Size:"));
   require(size, "native Eraser size property missing");
   size->setValue(10.); tool->onPropertyChanged("Size:");
