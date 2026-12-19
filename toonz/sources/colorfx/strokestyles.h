@@ -676,6 +676,50 @@ public:
 
 //-------------------------------------------------------------------
 
+class TGrainStrokeStyle final : public TOptimizedStrokeStyleT<Doubles> {
+  enum { Density, ScaleMin, ScaleMax, AngleMin, AngleMax, Scatter,
+         BorderFade, FadeIn, FadeOut, Count };
+  TPixel32 m_color = TPixel32::Black;
+  double m_values[Count] = {4, 0.08, 0.32, -45, 45, 1, 0.3, 0, 0};
+
+public:
+  TColorStyle *clone() const override { return new TGrainStrokeStyle(*this); }
+  int getTagId() const override { return 202; }
+  std::string getBrushIdName() const override { return "GrainStrokeStyle"; }
+  QString getDescription() const override {
+    return QCoreApplication::translate("TGrainStrokeStyle", "Grain");
+  }
+  bool hasMainColor() const override { return true; }
+  TPixel32 getMainColor() const override { return m_color; }
+  void setMainColor(const TPixel32 &color) override { m_color = color; }
+
+  int getParamCount() const override { return Count; }
+  ParamType getParamType(int) const override { return TColorStyle::DOUBLE; }
+  QString getParamNames(int index) const override;
+  void getParamRange(int index, double &lo, double &hi) const override;
+  double getParamValue(double_tag, int index) const override {
+    return m_values[index];
+  }
+  void setParamValue(int index, double value) override;
+  void loadData(TInputStreamInterface &is) override {
+    is >> m_color;
+    for (int i = 0; i < Count; ++i) {
+      double value = 0;
+      is >> value;
+      setParamValue(i, value);
+    }
+  }
+  void saveData(TOutputStreamInterface &os) const override {
+    os << m_color;
+    for (double value : m_values) os << value;
+  }
+
+  void computeData(Doubles &data, const TStroke *stroke,
+                   const TColorFunction *cf) const override;
+  void drawStroke(const TColorFunction *cf, Doubles &data,
+                  const TStroke *stroke) const override;
+};
+
 class TChalkStrokeStyle2 final : public TOptimizedStrokeStyleT<Doubles> {
   TPixel32 m_color;
   double m_blend, m_intensity, m_in, m_out, m_noise;
