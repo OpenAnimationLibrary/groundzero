@@ -24,6 +24,9 @@ def writable_studio(case: NativeAcceptance, *, write: bool = True) -> Path:
     root = case.directory / "studio"
     (root / GLOBAL).mkdir(parents=True)
     (root / WARM).write_bytes(studio_text(PALETTE_ID, WARM_STYLES))
+    # Retire the default worker before the replacement opens the same journal.
+    # Explicit concurrent readers in the individual cases remain independent.
+    case.worker.close()
     case.worker = shared_worker(
         case, {"studio_palettes": root}, ("studio_palettes",) if write else ()
     )

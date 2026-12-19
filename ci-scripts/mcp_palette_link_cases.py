@@ -48,6 +48,8 @@ def studio(case: NativeAcceptance) -> Path:
     root = case.directory / "studio"
     (root / "Global Palettes").mkdir(parents=True)
     (root / WARM).write_bytes(studio_text(PALETTE_ID, WARM_STYLES))
+    # The replacement uses the same workspace journal as the default worker.
+    case.worker.close()
     case.worker = shared_worker(case, {"studio_palettes": root})
     return root
 
