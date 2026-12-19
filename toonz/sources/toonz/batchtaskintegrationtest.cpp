@@ -5,6 +5,7 @@
 #include "batchtaskviewintegrationtest.h"
 #include "texception.h"
 #include "tfarmtask.h"
+#include "tmsgcore.h"
 #include "tstream.h"
 #include "toonz/preferences.h"
 #include "toonz/tcomposerrenderer.h"
@@ -19,6 +20,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QProcess>
+#include <QSignalBlocker>
 #include <QThread>
 #include <QTimer>
 #include <QWaitCondition>
@@ -953,7 +955,13 @@ void exerciseMissingRenderer(const QString& root) {
   Preferences::instance()->setValue(tcomposerPath,
                                     root + "/missing renderer.exe", false);
   fixture.controller->start(task->m_id);
-  fixture.drained(1);
+  {
+    // This launch must fail. Cocoa can enter a nested modal event loop
+    // before the fixture timer can dismiss the error. Keep the real process
+    // and outcome checks, but prevent this expected error opening a dialog.
+    const QSignalBlocker expectedError(TMsgCore::instance());
+    fixture.drained(1);
+  }
   require(task->m_status == Aborted,
           "missing selected renderer silently used the standard renderer");
   checkpoint("batch missing renderer abort without fallback passed");
@@ -1096,7 +1104,13 @@ void exerciseRealProcessStartFailure(const QString& root) {
   };
   auto* task = fixture.task("batch-process-start-failure");
   controller->start(task->m_id);
-  fixture.drained(1);
+  {
+    // This launch must fail. Cocoa can enter a nested modal event loop
+    // before the fixture timer can dismiss the error. Keep the real process
+    // and outcome checks, but prevent this expected error opening a dialog.
+    const QSignalBlocker expectedError(TMsgCore::instance());
+    fixture.drained(1);
+  }
   require(
       task->m_status == Aborted && stopped->load() == 1 &&
           controller->canEditTask(task->m_id),
