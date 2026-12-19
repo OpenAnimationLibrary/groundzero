@@ -701,9 +701,23 @@ void BatchesController::applyTaskOutcome(TFarmTask& task,
   case Outcome::GroupFinished:
     const bool reportError =
         task.m_status == Running || task.m_status == Waiting;
+#ifdef BUILD_UI_PORT_TESTS
+    // Finishing can retire this record, so retain the test callback first.
+    const auto testErrorReporter =
+        record.plan->hooks ? record.plan->hooks->reportProcessError
+                           : std::function<void(const QString&)>();
+#endif
     finishTask(*this, task, *record.plan, outcome);
     if (reportError && !outcome.process.canceled &&
         !outcome.process.message.isEmpty()) {
+#ifdef BUILD_UI_PORT_TESTS
+      // The user log also opens a modal dialog via TMsgCore. Capture the
+      // expected test failure before either UI reporting path runs.
+      if (testErrorReporter) {
+        testErrorReporter(outcome.process.message);
+        break;
+      }
+#endif
       TUserLogAppend log(TEnv::getStuffDir() + "toonzfarm" + "tcomposer.log");
       log.error(outcome.process.message.toStdString());
       DVGui::error(outcome.process.message);
