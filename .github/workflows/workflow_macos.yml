@@ -484,10 +484,16 @@ jobs:
             --library-root "$(brew --prefix)/lib"
             --library-root "$(brew --prefix qt@5)/lib"
           )
-          gcc_runtime="$(brew --prefix)/lib/gcc/current"
-          if [[ -d "$gcc_runtime" ]]; then
-            library_roots+=(--library-root "$gcc_runtime")
-          fi
+          # Homebrew may leave GCC runtimes under the formula's opt prefix.
+          brew_prefix="$(brew --prefix)"
+          for gcc_runtime in "$brew_prefix/lib/gcc/current" \
+                             "$brew_prefix/opt/gcc/lib/gcc/current" \
+                             "$brew_prefix"/opt/gcc@*/lib/gcc/current \
+                             "$brew_prefix"/opt/gcc*/lib/gcc/[0-9]*; do
+            if [[ -d "$gcc_runtime" ]]; then
+              library_roots+=(--library-root "$gcc_runtime")
+            fi
+          done
           python3 ci-scripts/macos_bundle.py "$application" "${library_roots[@]}"
           webp_notice="$(brew --prefix webp)/COPYING"
           test -s "$webp_notice"
