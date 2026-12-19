@@ -189,6 +189,47 @@ void ensureHelpActions(QMenu *helpMenu) {
   enableQuicklinkEditing(helpMenu);
 }
 
+// Saved room menus predate new commands. Locate Cells recursively using the
+// same Qt 5/6 submenu helper as other dynamically maintained menus.
+void ensureShapeTweenMenu(QMenuBar *menuBar) {
+  const auto findCells = [](auto &&self, QMenu *menu) -> QMenu * {
+    QString title = menu->title();
+    title.remove('&');
+    if (title == QCoreApplication::translate("StackedMenuBar", "Cells") ||
+        title == QStringLiteral("Cells"))
+      return menu;
+    for (auto *action : menu->actions())
+      if (auto *child = menuOfAction(action))
+        if (auto *found = self(self, child)) return found;
+    return nullptr;
+  };
+  const auto contains = [](auto &&self, QMenu *menu, QAction *command) -> bool {
+    if (menu->actions().contains(command)) return true;
+    for (auto *action : menu->actions())
+      if (auto *child = menuOfAction(action))
+        if (self(self, child, command)) return true;
+    return false;
+  };
+  auto *manager = CommandManager::instance();
+  auto *create  = manager->getAction(MI_CreateShapeTween);
+  if (!create) return;
+  for (auto *action : menuBar->actions()) {
+    auto *menu = menuOfAction(action);
+    if (!menu) continue;
+    auto *cells = findCells(findCells, menu);
+    if (!cells || contains(contains, cells, create)) continue;
+    auto *tween = cells->addMenu(
+        QCoreApplication::translate("StackedMenuBar", "Shape Tween"));
+    UiTranslations::bind(tween, "title", "StackedMenuBar",
+                         QStringLiteral("Shape Tween"));
+    for (const char *id :
+         {MI_CreateShapeTween, MI_RemoveShapeTween, MI_SetInbetweenFrame,
+          MI_SetHoldFrame, MI_ShapeTweenSettings, MI_ConvertInbetweenToDrawing,
+          MI_PasteAsDrawings})
+      if (auto *command = manager->getAction(id)) tween->addAction(command);
+  }
+}
+
 bool ensureAnimatedSvgAction(QMenu *menu) {
   QAction *svgAction =
       CommandManager::instance()->getAction(MI_ExportAnimatedSVG);
@@ -490,6 +531,7 @@ void StackedMenuBar::createMenuBarByName(const QString &roomName) {
   // Legacy room menus also need the panel when no saved menu is available.
   QMenuBar *menuBar = qobject_cast<QMenuBar *>(widget(count() - 1));
   if (menuBar) {
+    ensureShapeTweenMenu(menuBar);
     for (QAction *action : menuBar->actions()) {
       QMenu *subMenu = menuOfAction(action);
       if (subMenu && subMenu->title() == tr("Windows"))
@@ -584,6 +626,7 @@ QMenuBar *StackedMenuBar::loadMenuBar(const TFilePath &fp) {
     return 0;
   }
   installQuickThemeMenu(menuBar);
+  ensureShapeTweenMenu(menuBar);
   HideLineStrokeGui::ensureViewMenuEntry(menuBar);
   return menuBar;
 }
@@ -1360,6 +1403,20 @@ QMenuBar *StackedMenuBar::createXsheetMenuBar() {
   }
   addMenuItem(cellsMenu, MI_RigIncludeChildren);
   addMenuItem(cellsMenu, MI_RigMapping);
+  QMenu *shapeTweenMenu = cellsMenu->addMenu(tr("Shape Tween"));
+  UiTranslations::bind(shapeTweenMenu, "title", "StackedMenuBar",
+                       QStringLiteral("Shape Tween"));
+  {
+    addMenuItem(shapeTweenMenu, MI_CreateShapeTween);
+    addMenuItem(shapeTweenMenu, MI_RemoveShapeTween);
+    shapeTweenMenu->addSeparator();
+    addMenuItem(shapeTweenMenu, MI_SetInbetweenFrame);
+    addMenuItem(shapeTweenMenu, MI_SetHoldFrame);
+    shapeTweenMenu->addSeparator();
+    addMenuItem(shapeTweenMenu, MI_ShapeTweenSettings);
+    addMenuItem(shapeTweenMenu, MI_ConvertInbetweenToDrawing);
+    addMenuItem(shapeTweenMenu, MI_PasteAsDrawings);
+  }
 
   //----Edit Menu
   QMenu *editMenu = addMenu(tr("Edit"), xsheetMenuBar);
@@ -1849,6 +1906,8 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   addMenuItem(xsheetMenu, MI_NewOutputFx);
   addMenuItem(xsheetMenu, MI_ToneHighlightSetup);
   xsheetMenu->addSeparator();
+  addMenuItem(xsheetMenu, MI_CreateShapeTween);
+  xsheetMenu->addSeparator();
   addMenuItem(xsheetMenu, MI_InsertSceneFrame);
   addMenuItem(xsheetMenu, MI_RemoveSceneFrame);
   addMenuItem(xsheetMenu, MI_InsertGlobalKeyframe);
@@ -1912,6 +1971,21 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   addMenuItem(cellsMenu, MI_Rolldown);
   addMenuItem(cellsMenu, MI_TimeStretch);
   addMenuItem(cellsMenu, MI_AutoInputCellNumber);
+  cellsMenu->addSeparator();
+  QMenu *tweenMenu = cellsMenu->addMenu(tr("Shape Tween"));
+  UiTranslations::bind(tweenMenu, "title", "StackedMenuBar",
+                       QStringLiteral("Shape Tween"));
+  {
+    addMenuItem(tweenMenu, MI_CreateShapeTween);
+    addMenuItem(tweenMenu, MI_RemoveShapeTween);
+    tweenMenu->addSeparator();
+    addMenuItem(tweenMenu, MI_SetInbetweenFrame);
+    addMenuItem(tweenMenu, MI_SetHoldFrame);
+    tweenMenu->addSeparator();
+    addMenuItem(tweenMenu, MI_ShapeTweenSettings);
+    addMenuItem(tweenMenu, MI_ConvertInbetweenToDrawing);
+    addMenuItem(tweenMenu, MI_PasteAsDrawings);
+  }
   cellsMenu->addSeparator();
   QMenu *drawingSubMenu = cellsMenu->addMenu(tr("Drawing Substitution"));
   UiTranslations::bind(drawingSubMenu, "title", "StackedMenuBar",
