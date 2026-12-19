@@ -53,8 +53,7 @@
 // Qt includes
 #include <QCoreApplication>  // Qt translation support
 #include <algorithm>
-#include <QDir>
-#include <QDirIterator>
+#include "brushtiplibrary.h"
 
 //----------------------------------------------------------------------------------
 
@@ -81,13 +80,6 @@ TEnv::StringVar FullcolorBrushTip("FullcolorBrushTip", "<round>");
 
 namespace {
 
-// Images of the brush tips: <library>/brushtips/[<folder>/]<name>.png, the
-// folders being made by the import of Photoshop brushes (.abr).
-QString brushTipsFolder() {
-  return ToonzFolder::getLibraryFolder().getQString() + "/brushtips";
-}
-
-const int c_maxTips = 2000;
 
 class FullColorBrushUndo final : public ToolUtils::TFullColorRasterUndo {
   TPoint m_offset;
@@ -720,40 +712,10 @@ void FullColorBrushTool::initPresets() {
 // Lists the tip images of the library into the "Tip:" property. The tip of
 // the last session is selected the first time.
 void FullColorBrushTool::initTips() {
-  QString folder = brushTipsFolder();
-  QStringList files;
-  QDirIterator it(folder, QStringList() << "*.png", QDir::Files,
-                  QDirIterator::Subdirectories);
-  while (it.hasNext() && files.size() < c_maxTips) {
-    it.next();
-    files << QDir(folder).relativeFilePath(it.filePath());
-  }
-  files.sort(Qt::CaseInsensitive);
-
-  bool first   = !m_tipsLoaded;
-  m_tipsLoaded = true;
-  // Compared item by item: QList::operator== of Qt 5.15 uses
-  // stdext::make_checked_array_iterator on MSVC, which recent MSVC removed
-  if (!first && files.size() == m_tipFiles.size() &&
-      std::equal(files.begin(), files.end(), m_tipFiles.begin()))
+  const bool first = !m_tipsLoaded;
+  if (!BrushTipLibrary::refresh(m_tip, m_tipsLoaded, m_tipFiles,
+                                FullcolorBrushTip.getValue()))
     return;
-  m_tipFiles = files;
-
-  std::wstring current =
-      first
-          ? QString::fromStdString(FullcolorBrushTip.getValue()).toStdWString()
-          : m_tip.getValue();
-
-  m_tip.deleteAllValues();
-  m_tip.addValue(ROUND_TIP_WSTR);
-  m_tip.setItemUIName(ROUND_TIP_WSTR, tr("Round"));
-  for (const QString &file : files) {
-    QString name = file;
-    if (name.endsWith(".png", Qt::CaseInsensitive)) name.chop(4);
-    m_tip.addValueWithUIName(file.toStdWString(), name);
-  }
-  if (!m_tip.isValue(current)) current = ROUND_TIP_WSTR;
-  m_tip.setValue(current);
   updateTip();
 
   if (!first && getApplication() && getApplication()->getCurrentTool())
@@ -768,7 +730,7 @@ void FullColorBrushTool::updateTip() {
   std::wstring id = m_tip.getValue();
   if (id.empty() || id == ROUND_TIP_WSTR) return;
   m_tipImage =
-      MyPaintTip::load(brushTipsFolder() + "/" + QString::fromStdWString(id));
+      MyPaintTip::load(BrushTipLibrary::folderPath() + "/" + QString::fromStdWString(id));
 }
 
 //----------------------------------------------------------------------------------------------------------

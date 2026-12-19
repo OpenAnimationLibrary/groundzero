@@ -30,6 +30,7 @@
 #define DVVAR DV_IMPORT_VAR
 #endif
 
+class MyPaintTip;
 class TTileSetCM32;
 class TTool;
 
@@ -37,7 +38,7 @@ namespace ToonzRasterBrush {
 
 //! The three ways the Brush paints a Toonz raster drawing.
 enum Engine {
-  MyPaintEngine,  //!< the current style is a MyPaint brush
+  MyPaintEngine,  //!< a MyPaint style or a sampled tip
   PencilEngine,   //!< the Pencil option, or Hardness 100
   BlurredEngine   //!< any other Hardness
 };
@@ -65,6 +66,9 @@ struct Start {
   EraserMode eraserMode            = EraseLines;
   //! PencilEngine: the Pencil option is on (off: Hardness 100, antialiased).
   bool realPencil = false;
+  // A gesture owns its mask even when the tool selection changes.
+  std::shared_ptr<const MyPaintTip> tip;
+  double tipMinSize = 1, tipMaxSize = 5, tipHardness = 100;
 };
 
 //! What the tool read at every point of a gesture.
