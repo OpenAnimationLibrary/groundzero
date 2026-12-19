@@ -63,6 +63,7 @@ add_test(NAME fluidwidth COMMAND fluidwidth_test)
 
 add_executable(tlvtipink_test tlvtipink_test.cpp)
 add_test(NAME tlvtipink COMMAND tlvtipink_test)
+set_tests_properties(tlvtipink PROPERTIES LABELS regression)
 
 add_executable(brushpaintmode_test brushpaintmode_test.cpp)
 target_include_directories(brushpaintmode_test PRIVATE ../../include)

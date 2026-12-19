@@ -104,7 +104,7 @@ def case_folder_prefix(test_name: str, windows: bool = os.name == "nt") -> str:
     return f"{test_name[:WINDOWS_CASE_PREFIX]}-{digest}-"
 
 
-def worker_only(reason: str) -> Callable[[CaseMethod], CaseMethod]:
+def worker_only(reason: str, *, timed: str = "") -> Callable[[CaseMethod], CaseMethod]:
     """Mark a case that qualifies the native worker process itself rather than its tools.
 
     No MCP client can express such a case, so through the SDK client it is skipped and the
@@ -119,6 +119,7 @@ def worker_only(reason: str) -> Callable[[CaseMethod], CaseMethod]:
             test(case)
 
         setattr(run, "worker_only_reason", reason)
+        setattr(run, "timed_reason", timed)
         return run
 
     return mark
@@ -482,25 +483,29 @@ class NativeAcceptance(unittest.TestCase):
         if only:
             environment["GROUNDZERO_DOMAIN_TESTS"] = only
         log_path = self.directory / f"{name}.log"
-        with log_path.open("wb") as log:
-            result = subprocess.run(
-                [
-                    str(self.executable),
-                    "--automation-worker",
-                    "--workspace",
-                    str(domain_workspace),
-                    "--input-root",
-                    str(self.inputs),
-                    *FULL_AUTHORITY,
-                    "--test-domains",
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                timeout=300,
-                check=False,
-                env=environment,
-            )
+        try:
+            with log_path.open("wb") as log:
+                result = subprocess.run(
+                    [
+                        str(self.executable),
+                        "--automation-worker",
+                        "--workspace",
+                        str(domain_workspace),
+                        "--input-root",
+                        str(self.inputs),
+                        *FULL_AUTHORITY,
+                        "--test-domains",
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    timeout=300,
+                    check=False,
+                    env=environment,
+                )
+        except subprocess.TimeoutExpired as error:
+            text = log_path.read_bytes().decode("utf-8", errors="replace")
+            self.fail(f"Native domain tests exceeded {error.timeout} seconds.\n{text[-8192:]}")
         # The worker writes its error output in text mode, which on Windows ends each line
         # with CRLF; the checks read lines.
         text = log_path.read_bytes().decode("utf-8", errors="replace")
@@ -522,7 +527,10 @@ class NativeAcceptance(unittest.TestCase):
         self.assertNotIn("domain test passed: NoSuchDomainTest", text)
         self.assertIn("domain tests: 1 of 3 failed\n", text)
 
-    @worker_only("runs the native domain tests, which only the worker's --test-domains flag starts")
+    @worker_only(
+        "runs the native domain tests, which only the worker's --test-domains flag starts",
+        timed="Native domain timing assertions and the suite deadline need an idle machine",
+    )
     def test_native_domain_regressions(self) -> None:
         code, text = self.run_domain_tests("native-domain-tests")
         domain_workspace = self.directory / "native-domain-tests-workspace"
