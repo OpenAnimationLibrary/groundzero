@@ -79,6 +79,47 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check OpenCV runtime before compiling Groundzero
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$(brew --prefix opencv@4)"
+          # A successful CMake lookup cannot detect missing symbols in the
+          # Homebrew videoio bottle. Load it with immediate binding, like dyld.
+          cat > "$RUNNER_TEMP/check-opencv.py" <<'PY'
+          import ctypes
+          import os
+          import sys
+          from pathlib import Path
+
+          library = Path(sys.argv[1]) / "lib/libopencv_videoio.dylib"
+          ctypes.CDLL(str(library), mode=os.RTLD_NOW)
+          print(f"Loaded {library}")
+          PY
+          if ! python3 "$RUNNER_TEMP/check-opencv.py" "$prefix"; then
+            echo "::warning::Homebrew OpenCV failed to load. Building native AVFoundation video I/O."
+            # OpenCV 4.14.0. Keep the application's separate ffmpeg CLI installed.
+            revision=0654a42e19215ef25b1d367d822f3c630447e7c7
+            src="$RUNNER_TEMP/opencv-source"
+            build="$RUNNER_TEMP/opencv-build"
+            prefix="$RUNNER_TEMP/opencv-native"
+            git init -q "$src"
+            git -C "$src" fetch --depth=1 https://github.com/opencv/opencv.git "$revision"
+            git -C "$src" checkout --detach "$revision"
+            cmake -S "$src" -B "$build" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+              -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_NAME_DIR="$prefix/lib" \
+              -DCMAKE_INSTALL_RPATH="$prefix/lib" -DBUILD_SHARED_LIBS=ON \
+              -DBUILD_LIST=core,imgproc,imgcodecs,video,videoio,calib3d \
+              -DWITH_AVFOUNDATION=ON -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF \
+              -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF
+            cmake --build "$build" --parallel "$(sysctl -n hw.ncpu)"
+            cmake --install "$build"
+            python3 "$RUNNER_TEMP/check-opencv.py" "$prefix"
+          fi
+          test -f "$prefix/lib/cmake/opencv4/OpenCVConfig.cmake"
+          echo "OPENCV_PREFIX=$prefix" >> "$GITHUB_ENV"
+
       # The two contract tests below do not stop the build: each fails the job in
       # "Fail if a contract test failed" at the end, so one run shows every failure.
       # The staging step below keeps this report with the acceptance evidence.
@@ -162,7 +203,7 @@ jobs:
             -DQT_PATH="$(brew --prefix qt@5)/lib" \
             -DQt5_DIR="$(brew --prefix qt@5)/lib/cmake/Qt5" \
             -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5)/lib/cmake/Qt5" \
-            -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
+            -DOpenCV_DIR="$OPENCV_PREFIX/lib/cmake/opencv4" \
             -DTIFF_INCLUDE_DIR="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff" \
             -DTIFF_LIBRARY="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
             -DSUPERLU_INCLUDE_DIR="$RUNNER_TEMP/superlu/include" \
@@ -484,10 +525,16 @@ jobs:
             --library-root "$(brew --prefix)/lib"
             --library-root "$(brew --prefix qt@5)/lib"
           )
-          gcc_runtime="$(brew --prefix)/lib/gcc/current"
-          if [[ -d "$gcc_runtime" ]]; then
-            library_roots+=(--library-root "$gcc_runtime")
-          fi
+          # Homebrew may leave GCC runtimes under the formula's opt prefix.
+          brew_prefix="$(brew --prefix)"
+          for gcc_runtime in "$brew_prefix/lib/gcc/current" \
+                             "$brew_prefix/opt/gcc/lib/gcc/current" \
+                             "$brew_prefix"/opt/gcc@*/lib/gcc/current \
+                             "$brew_prefix"/opt/gcc*/lib/gcc/[0-9]*; do
+            if [[ -d "$gcc_runtime" ]]; then
+              library_roots+=(--library-root "$gcc_runtime")
+            fi
+          done
           python3 ci-scripts/macos_bundle.py "$application" "${library_roots[@]}"
           webp_notice="$(brew --prefix webp)/COPYING"
           test -s "$webp_notice"

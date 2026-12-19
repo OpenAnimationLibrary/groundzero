@@ -39,6 +39,7 @@
 #include "toonz/mypaintbrushstyle.h"
 #include "toonz/imagestyles.h"
 #include "toonz/toonzfolders.h"
+#include "brushtiplibrary.h"
 
 // TnzCore includes
 #include "tstream.h"
@@ -68,6 +69,7 @@ TEnv::DoubleVar RasterBrushHardness("RasterBrushHardness", 100);
 TEnv::DoubleVar RasterBrushModifierSize("RasterBrushModifierSize", 0);
 TEnv::IntVar RasterBrushModifierEraser("RasterBrushModifierEraser", 0);
 TEnv::IntVar RasterBrushEraserMode("RasterBrushEraserMode", 0);
+TEnv::StringVar TlvBrushTip("TlvBrushTip", "<round>");
 TEnv::StringVar RasterBrushPreset("RasterBrushPreset", "<custom>");
 TEnv::IntVar BrushLockAlpha("InknpaintBrushLockAlpha", 0);
 TEnv::IntVar RasterBrushAssistants("RasterBrushAssistants", 1);
@@ -146,6 +148,7 @@ ToonzRasterBrushTool::ToonzRasterBrushTool(std::string name, int targetType)
     , m_rasThickness("Size", 1, 1000, 1, 5)
     , m_smooth("Smooth:", 0, 500, 0)
     , m_hardness("Hardness:", 0, 100, 100)
+    , m_tip("Tip:")
     , m_preset("Preset:")
     , m_drawOrder("Draw Order:")
     , m_pencil("Pencil", false)
@@ -193,6 +196,9 @@ ToonzRasterBrushTool::ToonzRasterBrushTool(std::string name, int targetType)
 
   m_prop[0].bind(m_pressure);
 
+  m_tip.addValue(L"<round>");
+  m_tip.setItemUIName(L"<round>", tr("Round"));
+  m_prop[0].bind(m_tip);
   m_prop[0].bind(m_preset);
   m_preset.setId("BrushPreset");
   m_preset.addValue(CUSTOM_WSTR);
@@ -401,6 +407,7 @@ void ToonzRasterBrushTool::updateTranslation() {
   m_modifierSize.setQStringName(tr("Size"));
 
   // m_filled.setQStringName(tr("Filled"));
+  m_tip.setQStringName(tr("Tip:"));
   m_preset.setQStringName(tr("Preset:"));
   m_preset.setItemUIName(CUSTOM_WSTR, tr("<custom>"));
   m_pencil.setQStringName(tr("Pencil"));
@@ -416,7 +423,27 @@ void ToonzRasterBrushTool::updateTranslation() {
 
 //---------------------------------------------------------------------------------------------------
 
+void ToonzRasterBrushTool::initTips() {
+  const bool first = !m_tipsLoaded;
+  if (!BrushTipLibrary::refresh(m_tip, m_tipsLoaded, m_tipFiles,
+                                TlvBrushTip.getValue()))
+    return;
+  updateTip();
+  if (!first && getApplication() && getApplication()->getCurrentTool())
+    getApplication()->getCurrentTool()->notifyToolComboBoxListChanged("Tip:");
+}
+
+void ToonzRasterBrushTool::updateTip() {
+  m_tipImage.reset();
+  const std::wstring id = m_tip.getValue();
+  if (id.empty() || id == L"<round>") return;
+  m_tipImage = MyPaintTip::load(BrushTipLibrary::folderPath() + "/" +
+                                QString::fromStdWString(id));
+  if (!m_tipImage) m_tip.setValue(L"<round>");
+}
+
 void ToonzRasterBrushTool::onActivate() {
+  initTips();
   if (!m_notifier) m_notifier = new ToonzRasterBrushToolNotifier(this);
 
   if (m_firstTime) {
@@ -600,6 +627,7 @@ void ToonzRasterBrushTool::gestureBusy(bool busy) {
 
     setWorkAndBackupImages();
 
+    start.tip = m_tipImage;
     if (m_isMyPaintStyleSelected) {
       start.engine = ToonzRasterBrush::MyPaintEngine;
       if (TMyPaintBrushStyle *mypaintStyle =
@@ -609,6 +637,12 @@ void ToonzRasterBrushTool::gestureBusy(bool busy) {
       start.modifierEraser = m_modifierEraser.getValue();
       start.eraserMode =
           static_cast<ToonzRasterBrush::EraserMode>(m_eraserMode.getIndex());
+    } else if (start.tip) {
+      start.engine = ToonzRasterBrush::MyPaintEngine;
+      start.tipMinSize = m_rasThickness.getValue().first;
+      start.tipMaxSize = m_rasThickness.getValue().second;
+      start.tipHardness = m_hardness.getValue();
+      start.realPencil = m_pencil.getValue();
     } else if (m_hardness.getValue() == 100 || m_pencil.getValue()) {
       start.engine     = ToonzRasterBrush::PencilEngine;
       start.realPencil = m_pencil.getValue();
@@ -821,6 +855,7 @@ void ToonzRasterBrushTool::onLeave() {
 //----------------------------------------------------------------------------------------------------------
 
 TPropertyGroup *ToonzRasterBrushTool::getProperties(int idx) {
+  if (!m_tipsLoaded) initTips();
   if (!m_presetsLoaded) initPresets();
 
   return &m_prop[idx];
@@ -885,6 +920,12 @@ void ToonzRasterBrushTool::setWorkAndBackupImages() {
 
 bool ToonzRasterBrushTool::onPropertyChanged(std::string propertyName) {
   if (m_propertyUpdating) return true;
+
+  if (propertyName == m_tip.getName()) {
+    updateTip();
+    TlvBrushTip = QString::fromStdWString(m_tip.getValue()).toStdString();
+    return true;
+  }
 
   if (propertyName == m_preset.getName()) {
     if (m_preset.getValue() != CUSTOM_WSTR)
