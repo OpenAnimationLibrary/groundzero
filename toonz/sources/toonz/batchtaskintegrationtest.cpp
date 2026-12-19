@@ -5,7 +5,6 @@
 #include "batchtaskviewintegrationtest.h"
 #include "texception.h"
 #include "tfarmtask.h"
-#include "tmsgcore.h"
 #include "tstream.h"
 #include "toonz/preferences.h"
 #include "toonz/tcomposerrenderer.h"
@@ -20,7 +19,6 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QProcess>
-#include <QSignalBlocker>
 #include <QThread>
 #include <QTimer>
 #include <QWaitCondition>
@@ -93,6 +91,7 @@ struct Observations final {
   std::vector<quint64> retired;
   std::vector<quint64> destroyed;
   std::vector<std::function<void()>> terminalReplays;
+  QString processError;
   std::atomic<int> tasksDestroyed{0};
 
   void launched(const Command& command) {
@@ -184,7 +183,10 @@ public:
     Preferences::instance()->setValue(tcomposerPath, QString(), false);
     controller->setController(nullptr);
     controller->executionTestExecutor().setMaxActiveTasks(1);
-    auto state     = observed;
+    auto state = observed;
+    hooks->reportProcessError = [state](const QString& message) {
+      state->processError = message;
+    };
     hooks->execute = [state](const Command& command,
                              const std::function<bool()>&) {
       state->launched(command);
@@ -955,15 +957,11 @@ void exerciseMissingRenderer(const QString& root) {
   Preferences::instance()->setValue(tcomposerPath,
                                     root + "/missing renderer.exe", false);
   fixture.controller->start(task->m_id);
-  {
-    // This launch must fail. Cocoa can enter a nested modal event loop
-    // before the fixture timer can dismiss the error. Keep the real process
-    // and outcome checks, but prevent this expected error opening a dialog.
-    const QSignalBlocker expectedError(TMsgCore::instance());
-    fixture.drained(1);
-  }
+  fixture.drained(1);
   require(task->m_status == Aborted,
           "missing selected renderer silently used the standard renderer");
+  require(!fixture.observed->processError.isEmpty(),
+          "missing renderer did not report a process error");
   checkpoint("batch missing renderer abort without fallback passed");
 }
 
@@ -1104,13 +1102,7 @@ void exerciseRealProcessStartFailure(const QString& root) {
   };
   auto* task = fixture.task("batch-process-start-failure");
   controller->start(task->m_id);
-  {
-    // This launch must fail. Cocoa can enter a nested modal event loop
-    // before the fixture timer can dismiss the error. Keep the real process
-    // and outcome checks, but prevent this expected error opening a dialog.
-    const QSignalBlocker expectedError(TMsgCore::instance());
-    fixture.drained(1);
-  }
+  fixture.drained(1);
   require(
       task->m_status == Aborted && stopped->load() == 1 &&
           controller->canEditTask(task->m_id),
