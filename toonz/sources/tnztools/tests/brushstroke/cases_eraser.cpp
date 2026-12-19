@@ -52,7 +52,7 @@ void vectorEraser(Fixture& f) {
   f.setEnumValue("Type:", L"Normal");
   f.setBool("Selective", false);
   f.setBool("Invert", false);
-  f.setBool("Frame Range", false);
+  f.setEnumValue("Frame Range:", L"Off");
   f.setEnum("Art Layer:", 0);
   f.setStyle(1);
   f.tool()->onEnter();
@@ -139,7 +139,7 @@ void toonzEraser(Fixture& f) {
   f.setEnumValue("Mode:", L"Lines & Areas");
   f.setBool("Selective", false);
   f.setBool("Invert", false);
-  f.setBool("Frame Range", false);
+  f.setEnumValue("Frame Range:", L"Off");
   f.setBool("Pencil Mode", false);
   f.setStyle(1);
   f.tool()->onEnter();
@@ -220,7 +220,7 @@ void fullColorEraser(Fixture& f) {
   f.setNumber("Opacity:", 100);
   f.setEnumValue("Type:", L"Normal");
   f.setBool("Invert", false);
-  f.setBool("Frame Range", false);
+  f.setEnumValue("Frame Range:", L"Off");
   f.tool()->onEnter();
 }
 
