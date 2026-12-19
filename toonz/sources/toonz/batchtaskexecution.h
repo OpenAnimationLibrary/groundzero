@@ -44,6 +44,7 @@ struct TestHooks {
   std::function<void(Command&)> prepareCommand;
   std::function<void(qint64)> processStarted;
   std::function<void(bool)> processStopped;
+  std::function<void(const QString&)> reportProcessError;
   std::function<void(QProcess&)> processPollTimedOut;
   std::function<ProcessResult(const Command&, const std::function<bool()>&)>
       execute;
