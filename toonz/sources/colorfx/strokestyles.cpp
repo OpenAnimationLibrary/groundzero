@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 
 
 // TnzCore includes
@@ -4641,4 +4643,94 @@ void TMatrioskaStrokeStyle::saveData(TOutputStreamInterface &os) const {
   TSolidColorStyle::saveData(os);
   os << m_parameter;
   os << m_color2;
+}
+
+//=============================================================================
+// Grain
+
+QString TGrainStrokeStyle::getParamNames(int index) const {
+  static const char *const names[] = {
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Density"),
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Minimum Scale"),
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Maximum Scale"),
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Minimum Rotation"),
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Maximum Rotation"),
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Scatter"),
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Border Fade"),
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Fade In"),
+      QT_TRANSLATE_NOOP("TGrainStrokeStyle", "Fade Out")};
+  return QCoreApplication::translate("TGrainStrokeStyle", names[index]);
+}
+
+void TGrainStrokeStyle::getParamRange(int index, double &lo, double &hi) const {
+  lo = 0;
+  hi = 1;
+  if (index == Density) hi = 16;
+  if (index == AngleMin || index == AngleMax) {
+    lo = -180;
+    hi = 180;
+  }
+}
+
+void TGrainStrokeStyle::setParamValue(int index, double value) {
+  double lo, hi;
+  getParamRange(index, lo, hi);
+  m_values[index] = std::max(lo, std::min(hi, value));
+  updateVersionNumber();
+}
+
+void TGrainStrokeStyle::computeData(Doubles &data, const TStroke *stroke,
+                                    const TColorFunction *) const {
+  data.clear();
+  const double length = stroke->getLength();
+  if (!(length > 0) || !std::isfinite(length) || !m_values[Density]) return;
+
+  // Stratify over the whole path even when the work limit is reached.
+  const int count = int(std::min(65536.0, std::ceil(length * m_values[Density])));
+  TRandom random(7334);
+  auto fade = [](double distance, double width) {
+    return width > 0 ? std::min(1.0, distance / width) : 1.0;
+  };
+  auto range = [&](int a, int b) {
+    return m_values[a] + random.getFloat() * (m_values[b] - m_values[a]);
+  };
+  for (int i = 0; i < count; ++i) {
+    const double t = (i + random.getFloat()) / count;
+    const double offset = (2 * random.getFloat() - 1) * m_values[Scatter];
+    const double scale = range(ScaleMin, ScaleMax);
+    const double angle = range(AngleMin, AngleMax) * (3.141592653589793 / 180);
+    const double w = stroke->getParameterAtLength(t * length);
+    if (!(w >= 0 && w <= 1)) continue;
+    const TThickPoint p = stroke->getThickPoint(w);
+    const TPointD speed = stroke->getSpeed(w);
+    if (!(p.thick > 0 && norm2(speed) > 1e-12 && scale > 0)) continue;
+    const TPointD u = normalize(speed);
+    const TPointD v = rotate90(u);
+    const double radius = p.thick * scale;
+    const double shift = offset * (p.thick - radius);
+    const double opacity = fade(t, m_values[FadeIn]) *
+                           fade(1 - t, m_values[FadeOut]) *
+                           fade(1 - std::abs(offset), m_values[BorderFade]);
+    // Center, rotated long half-axis and coverage. Keep color out of the cache.
+    data.insert(data.end(), {p.x + shift * v.x, p.y + shift * v.y,
+                             radius * (u.x * cos(angle) + v.x * sin(angle)),
+                             radius * (u.y * cos(angle) + v.y * sin(angle)),
+                             opacity});
+  }
+}
+
+void TGrainStrokeStyle::drawStroke(const TColorFunction *cf, Doubles &data,
+                                   const TStroke *) const {
+  const TPixel32 color = cf ? (*cf)(m_color) : m_color;
+  glBegin(GL_QUADS);
+  for (size_t i = 0; i < data.size(); i += 5) {
+    const double x = data[i], y = data[i + 1];
+    const double dx = data[i + 2], dy = data[i + 3];
+    glColor4ub(color.r, color.g, color.b, GLubyte(color.m * data[i + 4]));
+    glVertex2d(x + dx, y + dy);
+    glVertex2d(x - dy * 0.45, y + dx * 0.45);
+    glVertex2d(x - dx, y - dy);
+    glVertex2d(x + dy * 0.45, y - dx * 0.45);
+  }
+  glEnd();
 }
