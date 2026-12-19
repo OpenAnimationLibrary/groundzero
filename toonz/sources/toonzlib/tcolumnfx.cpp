@@ -1226,8 +1226,8 @@ void TLevelColumnFx::doDryCompute(TRectD &rect, double frame,
                                   const TRenderSettings &info) {
   if (!m_levelColumn) return;
 
-  int row       = (int)frame;
-  TXshCell cell = m_levelColumn->getRemappedCell(row);
+  int row       = m_levelColumn->getRemappedRow((int)frame);
+  TXshCell cell = m_levelColumn->getCell(row);
   if (cell.isEmpty()) return;
 
   TXshSimpleLevel *sl = cell.m_level->getSimpleLevel();
@@ -1286,8 +1286,8 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
   const TRenderSettings &info = keepColours ? keptSettings : settings;
 
   // Ensure that a corresponding cell and level exists
-  int row       = (int)frame;
-  TXshCell cell = m_levelColumn->getRemappedCell(row);
+  int row       = m_levelColumn->getRemappedRow((int)frame);
+  TXshCell cell = m_levelColumn->getCell(row);
 
   if (cell.isEmpty()) return;
 
@@ -1342,7 +1342,7 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
     }
     // Remap selects the exposure; Action keys use scene/output time. Pose the
     // drawing before the existing stroke deformer stack, as in doGetBBox().
-    img = m_levelColumn->vectorActionPose(cell, img, frame);
+    img = ShapeTweens::resolveImage(m_levelColumn, row, frame, img);
   }
 
   // Extract the required geometry
@@ -1794,8 +1794,8 @@ bool TLevelColumnFx::doGetBBox(double frame, TRectD &bBox,
   // Usual preliminaries (make sure a level/cell exists, etc...)
   if (!m_levelColumn) return false;
 
-  int row              = (int)frame;
-  const TXshCell &cell = m_levelColumn->getRemappedCell(row);
+  int row              = m_levelColumn->getRemappedRow((int)frame);
+  const TXshCell &cell = m_levelColumn->getCell(row);
   if (cell.isEmpty()) return false;
 
   TXshLevelP xshl = cell.m_level;
@@ -1827,8 +1827,8 @@ bool TLevelColumnFx::doGetBBox(double frame, TRectD &bBox,
     }
     dpi = imageInfo.m_dpix / Stage::inch;
   } else {
-    TImageP img =
-        m_levelColumn->vectorActionPose(cell, cell.getImage(false), frame);
+    TImageP img = ShapeTweens::resolveImage(m_levelColumn, row, frame,
+                                            cell.getImage(false));
     if (!img) return false;
 
     // The drawing is read under its lock, as this can run on a render thread
@@ -1912,7 +1912,8 @@ std::string TLevelColumnFx::getAlias(double frame,
   if (!m_levelColumn || m_levelColumn->getRemappedCell((int)frame).isEmpty())
     return std::string();
 
-  const TXshCell &cell = m_levelColumn->getRemappedCell((int)frame);
+  const int row        = m_levelColumn->getRemappedRow((int)frame);
+  const TXshCell &cell = m_levelColumn->getCell(row);
 
   TFilePath fp;
   TXshSimpleLevel *sl = cell.getSimpleLevel();
@@ -1958,6 +1959,8 @@ std::string TLevelColumnFx::getAlias(double frame,
     rdata += ",vectorAction:" + std::to_string(binding.revision) + ':' +
              std::to_string(vectorActionTime(m_levelColumn->getXsheet(),
                                              binding.startRow, frame));
+  // Shape tween cells hold a key drawing but show an in-between
+  rdata += ShapeTweens::getFrameAlias(m_levelColumn, row);
 
   if (Preferences::instance()->isIgnoreAlphaonColumn1Enabled()) {
     TXsheet *xsh  = m_levelColumn->getLevelColumn()->getXsheet();

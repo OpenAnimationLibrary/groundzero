@@ -474,11 +474,16 @@ def delivery_lists_audio_items(case: NativeAcceptance) -> None:
 # The audio of a movie must equal the scene's sound within what the codec changes. AAC is
 # lossy, so the decoded samples are compared per frame by signal-to-error ratio, with the
 # bounds the editor's own movie audio test measured (FFmpeg 8.1: 25 dB or more per frame, a
-# hard first onset 13.9 dB): 15 dB per frame, 10 dB for the first.
+# hard first onset 13.9 dB): 15 dB per frame, 10 dB for the first. FFmpeg 9.1 on macOS
+# returns 9.2 dB at the abrupt 25 fps / 48 kHz onset. If only that boundary misses the
+# historical floor, compare it with an independent encode of the verified PCM by the
+# configured codec. This distinguishes codec priming from a changed scene soundtrack;
+# it does not lower the model bounds for the remaining frames or change the renderer.
 SINE_HZ = 440
 SINE_AMPLITUDE = 12000
 FRAME_SNR_DB = 15
 FIRST_FRAME_SNR_DB = 10
+CODEC_REFERENCE_SNR_DB = 40
 LAG_SEARCH = 16
 WAVEFORM_RATES = ((23.976, 44100), (29.97, 48000), (25, 48000))
 
@@ -520,8 +525,37 @@ def _best_lag(expected: Sequence[float], decoded: Sequence[float]) -> int:
     return min(range(-LAG_SEARCH, LAG_SEARCH + 1), key=error)
 
 
+def _codec_reference(case: NativeAcceptance, audio: Path) -> list[int]:
+    """Encode the verified source WAV directly with the configured MP4 audio codec."""
+    reference = audio.with_name("codec-reference.mp4")
+    mcp_movie_cases._run_tool(
+        case,
+        "ffmpeg",
+        [
+            "-v",
+            "error",
+            "-i",
+            str(audio),
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-f",
+            "mp4",
+            "-y",
+            str(reference),
+        ],
+    )
+    return _decode_audio(case, reference)
+
+
 def _check_waveform(
-    case: NativeAcceptance, decoded: list[int], mix: Mix, fps: float, name: str
+    case: NativeAcceptance,
+    decoded: list[int],
+    mix: Mix,
+    fps: float,
+    name: str,
+    *,
+    audio_path: Path | None = None,
 ) -> None:
     """Every frame of the range, the last one included, decodes close to the model's mix."""
     expected = [frame[0] for frame in mix.frames]
@@ -537,7 +571,23 @@ def _check_waveform(
         ratio = _snr_db(expected[first:last], decoded[first + lag : last + lag])
         floor = FIRST_FRAME_SNR_DB if frame == 0 else FRAME_SNR_DB
         label = "last frame" if frame == FRAMES - 1 else f"frame {frame}"
-        case.assertGreaterEqual(ratio, floor, f"{name}: {label} decodes at {ratio:.1f} dB")
+        if frame == 0 and ratio < floor and audio_path is not None:
+            reference = _codec_reference(case, audio_path)
+            case.assertGreaterEqual(len(reference), last, f"{name}: codec reference length")
+            reference_lag = _best_lag(expected, [*reference, *([0] * (2 * LAG_SEARCH))])
+            case.assertLessEqual(abs(reference_lag), MEDIAN_LAG_SAMPLES, name)
+            baseline = reference[first + reference_lag : last + reference_lag]
+            direct_ratio = _snr_db(expected[first:last], baseline)
+            case.assertLess(direct_ratio, floor, "Direct encoding does not explain the failure")
+            agreement = _snr_db(baseline, decoded[first + lag : last + lag])
+            case.assertGreaterEqual(
+                agreement,
+                CODEC_REFERENCE_SNR_DB,
+                f"{name}: first frame differs from the codec reference ({agreement:.1f} dB); "
+                f"scene/model {ratio:.1f} dB, direct encoder/model {direct_ratio:.1f} dB",
+            )
+        else:
+            case.assertGreaterEqual(ratio, floor, f"{name}: {label} decodes at {ratio:.1f} dB")
 
 
 @acceptance_case
@@ -577,4 +627,6 @@ def movie_audio_waveform_matches_the_scene_sound(case: NativeAcceptance) -> None
                 Fraction(video["avg_frame_rate"]),
             )
             case.assertEqual(movie["fidelity"]["frame_count"], FRAMES)
-            _check_waveform(case, _decode_audio(case, path), mix, fps, name)
+            _check_waveform(
+                case, _decode_audio(case, path), mix, fps, name, audio_path=_owned(case, audio)
+            )
