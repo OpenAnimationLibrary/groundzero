@@ -14,6 +14,8 @@
 #include "tconvert.h"
 
 #include <QString>
+#include <QProcess>
+#include <QFileInfo>
 
 #include <atomic>
 #include <cctype>
@@ -56,6 +58,7 @@ struct Declaration {
   };
   TFilePath executable;
   std::string arguments;
+  bool direct = false;
   std::vector<Port> ports;
   std::vector<std::string> params;
 };
@@ -73,6 +76,11 @@ bool readDeclaration(const std::string& name, Declaration& declaration) {
       if (tagName == "executable") {
         declaration.executable = TFilePath(is.getTagAttribute("path"));
         declaration.arguments  = is.getTagAttribute("args");
+        const auto launch = is.getTagAttribute("launch");
+        if (!launch.empty() && launch != "direct") return false;
+        declaration.direct = launch == "direct";
+        if (declaration.direct && !declaration.executable.isAbsolute())
+          return false;
         if (declaration.executable == TFilePath() ||
             declaration.arguments.empty())
           return false;
@@ -187,6 +195,41 @@ std::string runExternalProgram(const std::string& executable,
   return std::string();
 }
 
+// Direct declarations split the installed template before substituting files.
+// A path with spaces remains a single argument. No shell or environment expansion.
+std::string runDirect(const TFilePath& executable, const std::string& command,
+                      const std::map<std::string, TFilePath>& paths) {
+  const QString program = QString::fromStdWString(executable.getWideString());
+  const QFileInfo file(program);
+  if (!file.isAbsolute() || !file.isFile() || !file.isExecutable())
+    return "External FX: missing executable " + ::to_string(executable);
+  // Direct templates contain whitespace-separated literal tokens. No shell
+  // quotes are needed for either the program or the substituted file paths.
+  QStringList args = QString::fromStdString(command).simplified().split(' ');
+  for (auto& arg : args) {
+    const int marker = arg.indexOf('$');
+    if (marker < 0) continue;
+    const auto it = paths.find(arg.mid(marker + 1).toStdString());
+    if (it == paths.end()) return "External FX: unknown direct file placeholder";
+    arg = arg.left(marker) + QString::fromStdWString(it->second.getWideString());
+  }
+  QProcess child;
+  child.setStandardInputFile(QProcess::nullDevice());
+  child.setStandardOutputFile(QProcess::nullDevice());
+  child.setStandardErrorFile(QProcess::nullDevice());
+  child.start(program, args);
+  if (!child.waitForStarted()) return "External FX: " + child.errorString().toStdString();
+  if (!child.waitForFinished(60000)) {
+    child.kill();
+    child.waitForFinished();
+    return "External FX: program timed out";
+  }
+  if (child.exitStatus() != QProcess::NormalExit || child.exitCode() != 0)
+    return "External FX: " + ::to_string(executable) + " failed (exit " +
+           std::to_string(child.exitCode()) + ")";
+  return {};
+}
+
 std::string readExternalOutput(const TFilePath& path, const TRaster32P& destination,
                                const std::string& executable) {
   const std::string context = "External effect program \"" + executable + "\" ";
@@ -260,6 +303,7 @@ void TExternalProgramFx::initialize(std::string name) {
   Declaration declaration;
   if (!readDeclaration(name, declaration)) return;
   setExecutable(declaration.executable, declaration.arguments);
+  m_direct = declaration.direct;
   for (const Declaration::Port& port : declaration.ports)
     addPort(port.name, port.ext, port.isInput);
   for (const std::string& paramName : declaration.params) {
@@ -296,23 +340,31 @@ void TExternalProgramFx::addPort(std::string portName, std::string ext,
 //------------------------------------------------------------------
 
 TFx *TExternalProgramFx::clone(bool recursive) const {
-  TExternalProgramFx *fx =
-      dynamic_cast<TExternalProgramFx *>(TExternFx::create(m_externFxName));
-  assert(fx);
-  // new TExternalProgramFx();
-  // fx->setExecutable(m_executablePath, m_args);
-
-  // copia della time region
+  // Reopening a definition by scene name could turn a blocked FX into an
+  // enabled one. Preserve the loaded schema even when no definition exists.
+  auto *fx = new TExternalProgramFx();
+  fx->m_externFxName   = m_externFxName;
+  fx->m_executablePath = m_executablePath;
+  fx->m_args           = m_args;
+  fx->m_direct         = m_direct;
   fx->setActiveTimeRegion(getActiveTimeRegion());
-  // fx->m_imp->m_activeTimeRegion = m_imp->m_activeTimeRegion;
-
+  for (int i = 0; i < getInputPortCount(); ++i) {
+    const auto name = getInputPortName(i);
+    fx->addPort(name, m_ports.at(name).m_ext, true);
+  }
+  for (const auto &entry : m_ports)
+    if (!entry.second.m_port)
+      fx->addPort(entry.first, entry.second.m_ext, false);
+  for (const auto &source : m_params) {
+    TDoubleParamP param = new TDoubleParam();
+    param->setName(source->getName());
+    fx->m_params.push_back(param);
+  }
+  // bindParam stores the address of the smart pointer. Bind only after
+  // the vector stops growing, never to a temporary local variable.
+  for (auto &param : fx->m_params)
+    bindParam(fx, param->getName(), param);
   fx->getParams()->copy(getParams());
-
-  assert(getInputPortCount() == fx->getInputPortCount());
-
-  // std::map<std::string, Port>::const_iterator j;
-  // for(j=m_ports.begin(); j!=m_ports.end(); ++j)
-  //  fx->addPort(j->first, j->second.m_ext, j->second.m_port != 0);
 
   // copia ricorsiva sulle porte
   if (recursive) {
@@ -412,45 +464,50 @@ void TExternalProgramFx::doCompute(TTile &tile, double frame,
     }
   }
 
-  // args e' della forma "$src $ctrl -o $out -v $value"
-  // sostituisco le variabili
-  int i = 0;
-  for (;;) {
-    i = args.find('$', i);
-    if (i == (int)std::string::npos) break;
-    int j   = i + 1;
-    int len = args.length();
-    while (j < len && isalnum(args[j])) j++;
-    // un '$' non seguito da caratteri alfanumerici va ignorato
-    if (j == i + 1) {
-      // la sequenza '$$' diventa '$'
-      if (j < len && args[j] == '$') args.replace(i, 2, "$");
-      i++;
-      continue;
-    }
-    // ho trovato una variabile
-    int m            = j - i - 1;
-    std::string name = args.substr(i + 1, m);
-    // calcolo il valore.
-    std::string value;
+  std::string processError;
+  if (m_direct) {
+    processError = runDirect(m_executablePath, m_args, tmpFiles);
+  } else {
+    // args e' della forma "$src $ctrl -o $out -v $value"
+    // sostituisco le variabili
+    int i = 0;
+    for (;;) {
+      i = args.find('$', i);
+      if (i == (int)std::string::npos) break;
+      int j   = i + 1;
+      int len = args.length();
+      while (j < len && isalnum(args[j])) j++;
+      // un '$' non seguito da caratteri alfanumerici va ignorato
+      if (j == i + 1) {
+        // la sequenza '$$' diventa '$'
+        if (j < len && args[j] == '$') args.replace(i, 2, "$");
+        i++;
+        continue;
+      }
+      // ho trovato una variabile
+      int m            = j - i - 1;
+      std::string name = args.substr(i + 1, m);
+      // calcolo il valore.
+      std::string value;
 
-    std::map<std::string, TFilePath>::const_iterator it;
-    it = tmpFiles.find(name);
-    if (it != tmpFiles.end()) {
-      // e' una porta. il valore e' il nome del
-      // file temporaneo
-      value = "\"" + ::to_string(it->second.getWideString()) + "\"";
-    } else {
-      // e' un parametro
-      // se il nome non viene riconosciuto sostituisco la stringa nulla
-      TDoubleParamP param = TParamP(getParams()->getParam(name));
-      if (param) value    = std::to_string(param->getValue(frame));
-    }
+      std::map<std::string, TFilePath>::const_iterator it;
+      it = tmpFiles.find(name);
+      if (it != tmpFiles.end()) {
+        // e' una porta. il valore e' il nome del
+        // file temporaneo
+        value = "\"" + ::to_string(it->second.getWideString()) + "\"";
+      } else {
+        // e' un parametro
+        // se il nome non viene riconosciuto sostituisco la stringa nulla
+        TDoubleParamP param = TParamP(getParams()->getParam(name));
+        if (param) value    = std::to_string(param->getValue(frame));
+      }
 
-    args.replace(i, m + 1, value);
+      args.replace(i, m + 1, value);
+    }
+    args                     = " " + args;
+    processError = runExternalProgram(executablePath, args);
   }
-  args                     = " " + args;
-  std::string processError = runExternalProgram(executablePath, args);
 
   if (processError.empty())
     processError = readExternalOutput(outputTmpFile, ras, executablePath);
@@ -518,10 +575,21 @@ void TExternalProgramFx::loadData(TIStream &is) {
     is.closeChild();
   }
   Declaration declaration;
-  if (readDeclaration(m_externFxName, declaration))
-    setExecutable(declaration.executable, declaration.arguments);
-  else
-    setExecutable(TFilePath(), std::string());
+  setExecutable(TFilePath(), std::string());
+  if (!readDeclaration(m_externFxName, declaration)) return;
+  if (declaration.direct) {
+    if (m_ports.size() != declaration.ports.size() ||
+        m_params.size() != declaration.params.size()) return;
+    for (const auto& port : declaration.ports) {
+      auto it = m_ports.find(port.name);
+      if (it == m_ports.end() || it->second.m_ext != port.ext ||
+          bool(it->second.m_port) != port.isInput) return;
+    }
+    for (size_t i = 0; i < m_params.size(); ++i)
+      if (m_params[i]->getName() != declaration.params[i]) return;
+  }
+  setExecutable(declaration.executable, declaration.arguments);
+  m_direct = declaration.direct;
 }
 
 void TExternalProgramFx::saveData(TOStream &os) {
