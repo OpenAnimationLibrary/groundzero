@@ -35,7 +35,13 @@ class StylePixels(unittest.TestCase):
         for alpha in (127, 143, 191):
             low, high = (0, 0, 0, alpha), (0, 0, 0, alpha + 1)
             _check_reopened_pixels(self, "overlap-order", [low, high], [high, low])
+        for red, green, blue in [(52, 10, 15), (157, 30, 45)]:
+            a, b = (red, green, blue, 255), (red + 1, green, blue, 255)
+            _check_reopened_pixels(self, "overlap-order", [a, b], [b, a])
         for old, new in [
+            ((52, 10, 15, 255), (54, 10, 15, 255)),
+            ((52, 10, 15, 255), (53, 11, 15, 255)),
+            ((210, 40, 60, 255), (209, 40, 60, 255)),
             ((0, 0, 0, 127), (0, 0, 0, 129)),
             ((0, 0, 0, 127), (1, 0, 0, 128)),
             ((1, 0, 0, 127), (1, 0, 0, 128)),
