@@ -1025,6 +1025,19 @@ jobs:
         retention-days: 7
         overwrite: true
 
+    - name: Repeat command regressions on Qt 5 and 6
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
+      timeout-minutes: 10
+      shell: bash
+      run: |
+        set -euo pipefail
+        for qt in 5 6; do
+          build="repeat-command-qt$qt"
+          cmake -S toonz/sources/toonzqt/tests -B "$build" -G Ninja -DOT_QT_MAJOR_VERSION="$qt"
+          cmake --build "$build"
+          ctest --test-dir "$build" --output-on-failure --no-tests=error
+        done
+
     - name: Plugin Manager Qt 5 regressions
       id: plugin_qt5
       if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}

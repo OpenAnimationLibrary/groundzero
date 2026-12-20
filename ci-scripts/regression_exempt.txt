@@ -63,6 +63,7 @@ processprogress run by the full ctest of nightly.yml only
 purerefboard run by the pure reference board step of workflow_linux.yml (standalone build)
 pythonengine run by the full ctest of nightly.yml only
 referencecolormatch run by the particle cache steps of the three build workflows (ctest -R ^referencecolormatch$)
+repeatcommand run by the dedicated Qt 5 and Qt 6 CTest builds in workflow_linux.yml
 rigmapping run by the full ctest of nightly.yml only
 scenechecker run by the full ctest of nightly.yml only
 scriptengine run by the full ctest of nightly.yml only
