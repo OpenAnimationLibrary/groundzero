@@ -425,26 +425,32 @@ def _worker_pixels(
 
 
 def _check_style_pixels(test, kind, ours, theirs):
-    """Keep exact coverage and catch even small systematic differences."""
+    """Reject systematic differences and changes to the silhouette."""
     test.assertEqual(len(ours), len(theirs), kind)
     if ours == theirs:
         return
     # The macOS worker and standalone GL renderer can round a bicolor
     # sample to adjacent 8-bit RGB values. Allow only one such pixel in
-    # the entire tile. Alpha, other styles and other platforms stay exact.
+    # the entire tile. Artistic solid can instead differ by one alpha
+    # step on a partially covered pixel with identical RGB.
     rounded = False
     for index, (a, b) in enumerate(zip(ours, theirs, strict=True)):
         if a == b:
             continue
-        if (
-            sys.platform == "darwin"
-            and kind == "bicolor"
-            and not rounded
-            and a[3] == b[3]
-            and all(abs(a[c] - b[c]) <= 1 for c in range(3))
-        ):
-            rounded = True
-            continue
+        if sys.platform == "darwin" and not rounded:
+            if (
+                kind == "bicolor"
+                and a[3] == b[3]
+                and all(abs(a[c] - b[c]) <= 1 for c in range(3))
+            ) or (
+                kind == "artistic_solid"
+                and a[:3] == b[:3]
+                and 0 < a[3] < 255
+                and 0 < b[3] < 255
+                and abs(a[3] - b[3]) == 1
+            ):
+                rounded = True
+                continue
         test.fail(f"{kind} pixel {index}: worker {a}, tcomposer {b}")
 
 

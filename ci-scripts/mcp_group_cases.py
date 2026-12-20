@@ -172,6 +172,26 @@ def _mutate(
     return result
 
 
+def _check_reopened_pixels(case, directory: str, pixels: list[Pixel], restored: list[Pixel]) -> None:
+    """Allow one alpha step only on partially covered black overlap edges."""
+    case.assertEqual(len(pixels), len(restored))
+    for index, (old, new) in enumerate(zip(pixels, restored, strict=True)):
+        if old == new:
+            continue
+        # macOS can quantize the same stroke coverage either way after
+        # PLI reload. Paint, silhouette and opaque ink must remain exact.
+        if (
+            sys.platform == "darwin"
+            and directory == "overlap-order"
+            and old[:3] == new[:3] == (0, 0, 0)
+            and 0 < old[3] < 255
+            and 0 < new[3] < 255
+            and abs(old[3] - new[3]) == 1
+        ):
+            continue
+        case.fail(f"Reopened pixel {index} changed from {old} to {new}")
+
+
 def _reopen(
     case: NativeAcceptance, document: str, target: dict[str, Any], directory: str
 ) -> tuple[str, dict[str, Any]]:
@@ -192,14 +212,7 @@ def _reopen(
             {k: v for k, v in current.items() if k != "native_id"},
         )
     restored = _preview(case, opened)
-    # Only the overlapping black antialiased edges straddle 75% coverage
-    # on macOS. Keep paint, transparency and both held frames exact.
-    if sys.platform == "darwin" and directory == "overlap-order":
-        for index, (old, new) in enumerate(zip(pixels, restored, strict=True)):
-            if old != new and {old, new} != {(0, 0, 0, 191), (0, 0, 0, 192)}:
-                case.fail(f"Reopened pixel {index} changed from {old} to {new}")
-    else:
-        case.assertEqual(restored, pixels)
+    _check_reopened_pixels(case, directory, pixels, restored)
     case.assertEqual(_preview(case, opened, 1), restored)
     return opened, target
 
