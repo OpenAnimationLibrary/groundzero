@@ -91,6 +91,7 @@ struct Observations final {
   std::vector<quint64> retired;
   std::vector<quint64> destroyed;
   std::vector<std::function<void()>> terminalReplays;
+  QString processError;
   std::atomic<int> tasksDestroyed{0};
 
   void launched(const Command& command) {
@@ -182,7 +183,10 @@ public:
     Preferences::instance()->setValue(tcomposerPath, QString(), false);
     controller->setController(nullptr);
     controller->executionTestExecutor().setMaxActiveTasks(1);
-    auto state     = observed;
+    auto state = observed;
+    hooks->reportProcessError = [state](const QString& message) {
+      state->processError = message;
+    };
     hooks->execute = [state](const Command& command,
                              const std::function<bool()>&) {
       state->launched(command);
@@ -956,6 +960,8 @@ void exerciseMissingRenderer(const QString& root) {
   fixture.drained(1);
   require(task->m_status == Aborted,
           "missing selected renderer silently used the standard renderer");
+  require(!fixture.observed->processError.isEmpty(),
+          "missing renderer did not report a process error");
   checkpoint("batch missing renderer abort without fallback passed");
 }
 

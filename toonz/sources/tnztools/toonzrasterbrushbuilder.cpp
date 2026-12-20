@@ -3,6 +3,8 @@
 #include "tools/toonzrasterbrushbuilder.h"
 
 #include "tools/toolutils.h"
+#include "tools/fullcolorbrushbuilder.h"
+#include "tlvtipink.h"
 #include "tools/modifiers/modifierline.h"
 #include "tools/modifiers/modifiertangents.h"
 #include "tools/modifiers/modifierassistants.h"
@@ -112,6 +114,9 @@ struct ToonzRasterBrush::Gesture::State final : public RasterController {
   bool eraser                       = false;
   MyPaintToonzEraserMode eraserMode = MyPaintToonzEraserMode::Lines;
   mypaint::Brush baseBrush;
+  FullColorBrush::Tip tip;
+  bool indexedTip = false;
+  QSet<int> protectedInks;
   TRect strokeSegmentRect;
 
   TRasterCM32P backupRas;
@@ -157,7 +162,7 @@ void ToonzRasterBrush::Gesture::State::updateWorkAndBackupRasters(
     enlargedRect *= ras->getBounds();
     if (enlargedRect.isEmpty()) return;
 
-    if (myPaintActive && eraser)
+    if (myPaintActive && (eraser || indexedTip))
       workRas->extract(enlargedRect)->clear();
     else
       workRas->extract(enlargedRect)->copy(ras->extract(enlargedRect));
@@ -174,7 +179,7 @@ void ToonzRasterBrush::Gesture::State::updateWorkAndBackupRasters(
     TRect lastRect     = workBackupRect * ras->getBounds();
     QList<TRect> rects = ToolUtils::splitRect(enlargedRect, lastRect);
     for (int i = 0; i < rects.size(); i++) {
-      if (myPaintActive && eraser)
+      if (myPaintActive && (eraser || indexedTip))
         workRas->extract(rects[i])->clear();
       else
         workRas->extract(rects[i])->copy(ras->extract(rects[i]));
@@ -284,6 +289,9 @@ void ToonzRasterBrush::Gesture::begin(const Start& start) {
   State& s         = *m_state;
   TRasterCM32P ras = start.image->getRaster();
 
+  s.tip = start.tip;
+  s.indexedTip = s.tip && !start.styleBrush && start.engine == MyPaintEngine;
+  s.protectedInks.clear();
   s.styleId   = start.styleId;
   s.tileSet   = new TTileSetCM32(ras->getSize());
   s.tileSaver = new TTileSaverCM32(ras, s.tileSet);
@@ -296,7 +304,18 @@ void ToonzRasterBrush::Gesture::begin(const Start& start) {
     s.workRas->lock();
 
     // prepare base brush
-    if (start.styleBrush)
+    if (s.indexedTip) {
+      // Generate coverage only. Never bake the palette's current RGBA into TLV.
+      FullColorBrush::BrushSettings mask;
+      mask.tip = s.tip;
+      mask.minSize = start.tipMinSize;
+      mask.maxSize = start.tipMaxSize;
+      mask.hardness = start.tipHardness;
+      FullColorBrush::makeBrush(mask, s.baseBrush);
+      s.realPencil = start.realPencil;
+      if (s.owner.gestureSettings().drawOrder == PaletteOrder)
+        aboveStyleIds(s.styleId, start.image->getPalette(), s.protectedInks);
+    } else if (start.styleBrush)
       s.baseBrush.fromBrush(*start.styleBrush);
     else
       s.baseBrush.fromDefaults();
@@ -348,6 +367,8 @@ TTileSetCM32* ToonzRasterBrush::Gesture::takeTiles(TRect& affected) {
 
 void ToonzRasterBrush::Gesture::end() {
   State& s        = *m_state;
+  s.tip.reset();
+  s.indexedTip = false;
   s.myPaintActive = false;
   s.pencilActive  = false;
   s.bluredActive  = false;
@@ -399,7 +420,7 @@ void ToonzRasterBrush::Gesture::inputPaintTrackPoint(const TTrackPoint& point,
   assert(firstPoint == !track.handler);
   if (firstPoint != !track.handler) return;
 
-  double defPressure = s.myPaintActive ? 0.5 : 1.0;
+  double defPressure = s.myPaintActive && !s.indexedTip ? 0.5 : 1.0;
   double pressure    = settings.pressure ? point.pressure : defPressure;
 
   if (s.myPaintActive) {
@@ -409,6 +430,7 @@ void ToonzRasterBrush::Gesture::inputPaintTrackPoint(const TTrackPoint& point,
     MyPaintStroke* handler;
     if (firstPoint) {
       handler = new MyPaintStroke(s.workRas, s, s.baseBrush, false);
+      handler->brush.setTip(s.tip);
       handler->brush.beginStroke();
       track.handler = handler;
     }
@@ -424,7 +446,21 @@ void ToonzRasterBrush::Gesture::inputPaintTrackPoint(const TTrackPoint& point,
     // update affected area
     TRect updateRect = s.strokeSegmentRect * ras->getBounds();
     s.affectedRect += updateRect;
-    if (!updateRect.isEmpty())
+    if (s.indexedTip && !updateRect.isEmpty()) {
+      // Reapply the accumulated mask to the pre-stroke pixels exactly once.
+      for (int y = updateRect.y0; y <= updateRect.y1; ++y) {
+        const auto *mask = s.workRas->pixels(y);
+        const auto *before = s.backupRas->pixels(y);
+        auto *out = ras->pixels(y);
+        for (int x = updateRect.x0; x <= updateRect.x1; ++x) {
+          const bool behind = settings.drawOrder == UnderAll ||
+              (settings.drawOrder == PaletteOrder &&
+               s.protectedInks.contains(before[x].getInk()));
+          out[x] = TlvTipInk::apply(before[x], s.styleId, mask[x].m,
+                                    s.realPencil, settings.lockAlpha, behind);
+        }
+      }
+    } else if (!updateRect.isEmpty())
       handler->brush.updateDrawing(ras, s.backupRas, s.strokeSegmentRect,
                                    s.styleId, settings.lockAlpha, s.eraser,
                                    s.eraserMode);

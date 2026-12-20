@@ -26,6 +26,7 @@
 // Qt includes
 #include <QPainter>
 #include <QPixmap>
+#include <QPointer>
 #include <QMouseEvent>
 #include <QHeaderView>
 #include <QHBoxLayout>
@@ -635,6 +636,14 @@ DvDirModelNode *DvDirTreeView::getCurrentNode() const {
 
 void DvDirTreeView::enableCommands() {
   enableCommand(this, MI_Clear, &DvDirTreeView::deleteFolder);
+}
+
+void DvDirTreeView::commitCurrentEdit() {
+  if (state() != QAbstractItemView::EditingState) return;
+  QPointer<QWidget> editor = indexWidget(currentIndex());
+  if (!editor) return;
+  commitData(editor);
+  if (editor) closeEditor(editor, QAbstractItemDelegate::NoHint);
 }
 
 //-----------------------------------------------------------------------------
