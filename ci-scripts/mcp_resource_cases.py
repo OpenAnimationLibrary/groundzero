@@ -297,9 +297,12 @@ def resource_helper_refuses_malformed_files(case: NativeAcceptance) -> None:
 
 
 def _fault_worker(case: NativeAcceptance, fault: str) -> Worker:
+    # Each live worker needs exclusive ownership of its workspace.
+    workspace = case.directory / f"workspace-{fault}"
+    workspace.mkdir()
     worker = Worker(
         case.executable,
-        case.workspace,
+        workspace,
         case.inputs,
         case.directory / f"resource-{fault}.stderr.log",
         test_arguments=("--test-child-fault", fault),
@@ -314,7 +317,7 @@ def resource_helper_crash_and_hang_are_contained(case: NativeAcceptance) -> None
     source = _write(case.inputs / "fault.cube", cube_text(2))
     for fault, cause in (("crash", "crashed"), ("hang", "timeout")):
         worker = _fault_worker(case, fault)
-        created = worker.call(
+        response = worker.call(
             "scene.create",
             {
                 "name": "Fault",
@@ -323,7 +326,9 @@ def resource_helper_crash_and_hang_are_contained(case: NativeAcceptance) -> None
                 "frame_rate": 24,
                 "operation_id": f"{fault}-create",
             },
-        )["result"]
+        )
+        case.assertIn("result", response, response)
+        created = response["result"]
         params = {
             "document_id": created["document_id"],
             "expected_revision": created["revision"],

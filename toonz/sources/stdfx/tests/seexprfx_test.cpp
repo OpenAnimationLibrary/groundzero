@@ -931,6 +931,7 @@ void editWhileRendering() {
     }
   } join{done, worker};
   while (renders.load() == 0 && !done.load()) std::this_thread::yield();
+  const int beforeEdits = renders.load();
   for (int edit = 0; edit < 100 && !done.load(); ++edit) {
     const QString id = QString("ramp_%1").arg(edit);
     QJsonObject ramp{
@@ -941,11 +942,18 @@ void editWhileRendering() {
     document(fx, QString("[%1(0.25)+$c-1,0,0]").arg(id), "1",
              {scalar("c", 1), ramp});
     document(fx, "[$c-0.5,0,0]", "1", {scalar("c", 1)});
+    // Give the renderer a turn halfway through the edits even on a
+    // saturated runner. A failed worker signals done and rethrows below.
+    if (edit == 49) {
+      const auto checkpoint = renders.load();
+      while (renders.load() == checkpoint && !done.load())
+        std::this_thread::yield();
+    }
   }
   const int concurrent = renders.load();
   done                 = true;
   worker.get();
-  require(concurrent > 1, "the render did not run during the edits");
+  require(concurrent > beforeEdits, "the render did not run during the edits");
 }
 // Removed controls stay archived, but only active ones count against the
 // 128-control limit, so replacing controls never locks an effect.
