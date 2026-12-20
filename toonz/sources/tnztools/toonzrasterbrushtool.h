@@ -29,6 +29,7 @@
 #include <QRadialGradient>
 #include <QElapsedTimer>
 #include <vector>
+#include <QStringList>
 #include <utility>
 
 //--------------------------------------------------------------
@@ -135,6 +136,12 @@ protected:
   TDoublePairProperty m_rasThickness;
   TIntProperty m_smooth;
   TDoubleProperty m_hardness;
+  void initTips();
+  void updateTip();
+  bool m_tipsLoaded = false;
+  QStringList m_tipFiles;
+  std::shared_ptr<const MyPaintTip> m_tipImage;
+  TEnumProperty m_tip;
   TEnumProperty m_preset;
   TEnumProperty m_drawOrder;
   TBoolProperty m_pencil;

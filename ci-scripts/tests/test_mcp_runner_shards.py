@@ -154,6 +154,7 @@ class TimedShard(unittest.TestCase):
         )
         timed = mcp_acceptance.timed_test_names()
         self.assertGreaterEqual(len(timed), 4)
+        self.assertIn("test_native_domain_regressions", timed)
         shared, alone = shards.split_timed(names, timed)
         self.assertEqual(set(alone), timed)
         self.assertEqual(sorted(shared + alone), names)
