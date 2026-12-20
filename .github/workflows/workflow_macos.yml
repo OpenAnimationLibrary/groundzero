@@ -104,7 +104,16 @@ jobs:
             build="$RUNNER_TEMP/opencv-build"
             prefix="$RUNNER_TEMP/opencv-native"
             git init -q "$src"
-            git -C "$src" fetch --depth=1 https://github.com/opencv/opencv.git "$revision"
+            for attempt in 1 2 3; do
+              if GIT_TERMINAL_PROMPT=0 git -C "$src" fetch --depth=1 https://github.com/opencv/opencv.git "$revision"; then
+                break
+              fi
+              if [[ "$attempt" == 3 ]]; then
+                echo "::error::Failed to fetch pinned OpenCV revision $revision"
+                exit 1
+              fi
+              sleep $((attempt * 5))
+            done
             git -C "$src" checkout --detach "$revision"
             cmake -S "$src" -B "$build" -G Ninja \
               -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
