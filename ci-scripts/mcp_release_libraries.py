@@ -854,6 +854,42 @@ def _macos_place(top: str, below: str) -> str:
     return top if top in {"Frameworks", "PlugIns"} else ""
 
 
+OPENCV_REVISION = "0654a42e19215ef25b1d367d822f3c630447e7c7"
+
+
+def _source_opencv(libraries: list[Path]) -> Path | None:
+    """Find the pinned AVFoundation build installed by the release workflow."""
+    for folder in libraries:
+        marker = folder.parent / "opencv-revision"
+        if marker.is_file() and marker.read_text().strip() == OPENCV_REVISION:
+            return folder
+    return None
+
+
+def _add_native_libraries(
+    scan: Scan,
+    opencv: Path | None,
+    native_files: list[str],
+    groups: dict[Keg, list[str]],
+    problems: Problems,
+) -> None:
+    """Record UUID-matched source builds separately from Homebrew kegs."""
+    if native_files and opencv:
+        scan.components.append(
+            Component(
+                name="OpenCV",
+                version="4.14.0",
+                license="Apache-2.0",
+                source=f"https://github.com/opencv/opencv/archive/{OPENCV_REVISION}.tar.gz",
+                files=tuple(native_files),
+                texts=load_texts([opencv.parent / "LICENSE"]),
+                linkage="dynamic",
+            )
+        )
+    for keg, files in groups.items():
+        scan.components.append(keg_component(keg, files, problems))
+
+
 def macos_scan(
     application: Path,
     library_roots: Iterable[Path],
@@ -875,6 +911,8 @@ def macos_scan(
     contents = application / "Contents"
     scan = Scan()
     groups: dict[Keg, list[str]] = {}
+    opencv = _source_opencv(libraries)
+    native_files: list[str] = []
     for path in (p for p in sorted(contents.rglob("*")) if is_macho(p)):
         relative = path.relative_to(application).as_posix()
         top, _, below = path.relative_to(contents).as_posix().partition("/")
@@ -886,13 +924,21 @@ def macos_scan(
         elif place:
             roots = {"PlugIns": plugins, "ffmpeg": programs}.get(place, libraries)
             name = Path(below).name if place == "ffmpeg" else below
+            if (
+                opencv
+                and place == "Frameworks"
+                and name.startswith("libopencv_")
+                and (opencv / name).is_file()
+                and uuid_of(path) & uuid_of(opencv / name)
+            ):
+                native_files.append(relative)
+                continue
             keg = _origin_or_problem(relative, name, roots, uuid_of(path), uuid_of, problems)
             if keg is not None:
                 groups.setdefault(keg, []).append(relative)
         else:
             problems.add(f"{relative}: a Mach-O file in a place the bill of materials omits")
-    for keg, files in groups.items():
-        scan.components.append(keg_component(keg, files, problems))
+    _add_native_libraries(scan, opencv, native_files, groups, problems)
     if scan.lzo and (found := lzo_component("macos", scan.lzo, build_tree, problems)):
         scan.components.append(found)
     scan.components.extend(static_components("macos", build_tree, problems))
@@ -982,8 +1028,36 @@ def windows_scan(
         scan.components.append(found)
     if found := windows_ffmpeg_component(application, ffmpeg, problems):
         scan.components.append(found)
+    scan.components.extend(_recorder_components(application))
     scan.components.extend(static_components("windows", build_tree, problems))
     return scan
+
+
+def _recorder_components(application: Path) -> list[Component]:
+    """Inventory the separate recorder executable and its statically linked codec."""
+    folder = application / "otdev-recorder"
+    if not (folder / "ffmpeg.exe").is_file():
+        return []
+    recipe = (folder / "build-ffmpeg.sh").read_text(encoding="utf-8").splitlines()
+    files = ("otdev-recorder/ffmpeg.exe",)
+    items = []
+    for key, repo, name, licence in (
+        ("revision", "FFmpeg/FFmpeg", "Recorder FFmpeg", "COPYING.GPLv2"),
+        ("x264_revision", "mirror/x264", "Recorder x264", "COPYING.x264"),
+    ):
+        revision = next(line.split("=")[1] for line in recipe if line.startswith(key + "="))
+        items.append(
+            Component(
+                name=name,
+                version=revision,
+                license="GPL-2.0-or-later",
+                source=f"https://github.com/{repo}/archive/{revision}.tar.gz",
+                files=files,
+                texts=load_texts([folder / licence], application),
+                notes=("The separate recorder encoder ships with both sources in otdev-recorder.",),
+            )
+        )
+    return items
 
 
 def windows_ffmpeg_component(

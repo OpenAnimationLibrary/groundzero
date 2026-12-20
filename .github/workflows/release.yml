@@ -31,6 +31,7 @@ on:
         options:
           - macos-and-windows
           - macos
+          - windows
         default: macos-and-windows
 
 permissions:
@@ -64,6 +65,7 @@ jobs:
 
   macos:
     name: macOS arm64 archive
+    if: ${{ inputs.platforms != 'windows' }}
     needs: check
     runs-on: macos-15
     timeout-minutes: 240
@@ -192,6 +194,8 @@ jobs:
               -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF
             cmake --build "$build" --parallel "$(sysctl -n hw.ncpu)"
             cmake --install "$build"
+            cp "$src/LICENSE" "$prefix/LICENSE"
+            git -C "$src" rev-parse HEAD > "$prefix/opencv-revision"
             python3 "$RUNNER_TEMP/check-opencv.py" "$prefix"
           fi
           test -f "$prefix/lib/cmake/opencv4/OpenCVConfig.cmake"
@@ -692,7 +696,9 @@ jobs:
     # Every archive that was asked for must have been built and qualified. A run for macOS
     # alone skips the Windows job, and a skipped job would otherwise skip this one too.
     if: >-
-      ${{ !cancelled() && needs.macos.result == 'success' &&
+      ${{ !cancelled() &&
+          (needs.macos.result == 'success' ||
+           (inputs.platforms == 'windows' && needs.macos.result == 'skipped')) &&
           (needs.windows.result == 'success' ||
            (inputs.platforms == 'macos' && needs.windows.result == 'skipped')) }}
     runs-on: ubuntu-24.04
@@ -726,7 +732,8 @@ jobs:
           set -euo pipefail
           cd out
           # macOS ships a disk image, Windows a zip (ci-scripts/mcp_release_archive.py).
-          kinds=(macOS-arm64.dmg)
+          kinds=()
+          if [ "$PLATFORMS" != windows ]; then kinds+=(macOS-arm64.dmg); fi
           if [ "$PLATFORMS" != macos ]; then kinds+=(Windows-x64.zip); fi
           for kind in "${kinds[@]}"; do
             archives=(GroundZero-*-"$kind")
@@ -775,7 +782,9 @@ jobs:
             {
               echo "GroundZero ${RELEASE_TAG}, built from commit ${BUILD_SHA}."
               echo
-              if [ "$PLATFORMS" = macos ]; then
+              if [ "$PLATFORMS" = windows ]; then
+                echo "Unsigned Windows x64 ZIP and SHA-256 checksum. Screen Recorder is available from the Windows menu. Recording starts only after consent."
+              elif [ "$PLATFORMS" = macos ]; then
                 echo "Unsigned disk image for macOS (Apple silicon, arm64), with its .sha256 file. The Windows x64 archive is not part of this release yet."
               else
                 echo "Unsigned disk image for macOS (Apple silicon, arm64) and zip archive for Windows x64, each with its .sha256 file."
