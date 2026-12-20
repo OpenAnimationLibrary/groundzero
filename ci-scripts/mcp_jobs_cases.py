@@ -290,13 +290,18 @@ def movie_cancel_while_encoding_is_forced(case: NativeAcceptance) -> None:
     """Cancelling an MP4 job while its encoder runs reports the encoder as killed."""
     _start_configured_worker(case, _media_directory(case))
     document, _effect = _fixture(case)
-    job = case.mutate("render.submit", document, **{**_options(), "end_frame": 129})["job_id"]
+    # Small frames can finish encoding between polls and leave only ffprobe
+    # to cancel. Keep the frame count and give the real encoder more work.
+    options = {**_options(), "end_frame": 129, "width": 960, "height": 720}
+    job = case.mutate("render.submit", document, **options)["job_id"]
     deadline = time.monotonic() + 60
     status = case.success("job.status", {"job_id": job})
     while status["completed_frames"] < 3 and time.monotonic() < deadline:
         time.sleep(0.02)
         status = case.success("job.status", {"job_id": job})
     case.assertFalse(status["terminal"], status)
+    case.assertGreaterEqual(status["completed_frames"], 3, status)
+    case.assertLess(status["completed_frames"], 120, status)
     case.success("job.cancel", case.write_params(None, {"job_id": job}))
     ended = case.wait_job(job)
     case.assertEqual(ended["status"], "canceled", ended)
