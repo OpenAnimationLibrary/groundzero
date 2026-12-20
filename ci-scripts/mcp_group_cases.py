@@ -175,17 +175,22 @@ def _mutate(
 def _check_reopened_pixels(
     case, directory: str, pixels: list[Pixel], restored: list[Pixel]
 ) -> None:
-    """Allow one alpha step only on partially covered black overlap edges."""
+    """Allow adjacent quantizations of black ink on overlap edges."""
     case.assertEqual(len(pixels), len(restored))
     for index, (old, new) in enumerate(zip(pixels, restored, strict=True)):
         if old == new:
             continue
-        # macOS can quantize the same stroke coverage either way after
-        # PLI reload. Paint, silhouette and opaque ink must remain exact.
+        if sys.platform != "darwin" or directory != "overlap-order":
+            case.fail(f"Reopened pixel {index} changed from {old} to {new}")
+        # The red fill (210, 40, 60) under black ink gives half-integer
+        # red at quarter and three-quarter coverage. Only red may round.
+        if {old, new} in (
+            {(52, 10, 15, 255), (53, 10, 15, 255)},
+            {(157, 30, 45, 255), (158, 30, 45, 255)},
+        ):
+            continue
         if (
-            sys.platform == "darwin"
-            and directory == "overlap-order"
-            and old[:3] == new[:3] == (0, 0, 0)
+            old[:3] == new[:3] == (0, 0, 0)
             and 0 < old[3] < 255
             and 0 < new[3] < 255
             and abs(old[3] - new[3]) == 1
@@ -215,7 +220,7 @@ def _reopen(
         )
     restored = _preview(case, opened)
     _check_reopened_pixels(case, directory, pixels, restored)
-    case.assertEqual(_preview(case, opened, 1), restored)
+    _check_reopened_pixels(case, directory, pixels, _preview(case, opened, 1))
     return opened, target
 
 

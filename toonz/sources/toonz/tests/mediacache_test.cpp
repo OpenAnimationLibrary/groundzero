@@ -97,13 +97,15 @@ int main(int argc, char **argv) {
             "canceled cleanup removed pending generations");
     // Cancellation can arrive after the outer loop check while registration
     // owns the management gate. It must be observed before atomic retirement.
-    QSemaphore cancelInventory, allowRetirement, retirementGate;
+    QSemaphore cancelInventory, allowRetirement, retirementGate, gateReleased;
     MediaCache::testHooks().afterInventory = [&]() {
       cancelInventory.release();
       allowRetirement.acquire();
     };
     MediaCache::testHooks().onManagementGateContention = [&]() {
       retirementGate.release();
+      // Resume the lock retry only after cancellation and unlock are complete.
+      gateReleased.acquire();
     };
     cancel.store(false);
     MediaCache::Report canceledAtGate;
@@ -116,6 +118,7 @@ int main(int argc, char **argv) {
     const bool reachedRetirementGate = registrationHeld && retirementGate.tryAcquire(1, 5000);
     cancel.store(true);
     if (registrationHeld) registration.unlock();
+    gateReleased.release();
     blockedCleaner.join();
     MediaCache::testHooks().afterInventory = {};
     MediaCache::testHooks().onManagementGateContention = {};
