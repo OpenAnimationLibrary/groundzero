@@ -1,8 +1,12 @@
 # Groundzero Windows session recorder (experimental)
 
-Only the OpenAnimationLibrary/groundzero Windows CI workflow injects this
-feature. Normal source builds and upstream source files are unchanged. This is
-not an OpenToonz movie renderer or a desktop recorder.
+All Groundzero Windows builds include **Windows > Screen Recorder**.
+Recording captures the application window only. Windows packages include the
+dedicated encoder. For local builds, run the build-ffmpeg.sh script in this
+directory from the repository root using MSYS2 UCRT64 before configuring CMake,
+or set GROUNDZERO_RECORDER_DIR to an existing recorder-encoder directory.
+CMake copies that directory to otdev-recorder beside the executable.
+Keep the sources, build recipe and licenses together with the encoder.
 
 Every session starts with recording off and **Ready** on the **Screen Recorder**
 panel, without a startup prompt. Click the round button with the red circle to
@@ -14,7 +18,8 @@ for future launches; old `[OtDevRecorder]` choices are ignored.
 automatic or command-line start.
 
 After opt-in, continuous capture saves clips under
-`<OpenToonz executable directory>/portablestuff/recordings/`. The recording
+`recordings` beside the user preferences in release builds and under
+`portablestuff/recordings` in portable CI builds. The recording
 panel shows the current recording state and duration. Stopping finishes the
 current clip; Start is unavailable while the clip is prepared for playback.
 Starting again creates a separate clip. The gear opens **Recorder Settings**,
@@ -57,7 +62,7 @@ room menus when the recorder is included in the Windows build.
 and is on by default. The panel initially docks at the bottom. Drag its title bar to
 another dock edge or double-click it to float it anywhere on screen. Its title-bar
 close button hides it. Visibility, dock area and floating geometry are remembered
-in the active portable `preferences.ini`; reopening a panel does not start capture.
+in the active `preferences.ini`; reopening a panel does not start capture.
 
 Closing or hiding the panel pauses an active recording without ending the clip.
 Starting or resuming through a shortcut shows the controls again. Minimizing or
@@ -149,7 +154,7 @@ application shortcuts remain suppressed until selection finishes.
 ## Validation
 
 Repository policy places builds and tests in CI; see `CLAUDE.md`. The Python
-injection test entry point is:
+source integration test entry point is:
 
 `python -m unittest discover -s .github/ot-dev/recorder -p 'test_*.py' -v`
 

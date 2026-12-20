@@ -138,11 +138,6 @@ jobs:
           path: recorder-test-decoder
           overwrite: true
 
-      - name: Inject Groundzero recorder (Windows CI only)
-        shell: pwsh
-        env:
-          OTDEV_BUILD_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-        run: python .github/ot-dev/recorder/enable.py --build-id $env:OTDEV_BUILD_ID
 
       # Cache OpenCV and Boost libraries. Restored and saved in separate steps: the combined
       # action saves only when the whole job succeeds, so a job that failed a later test

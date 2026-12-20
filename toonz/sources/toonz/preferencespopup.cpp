@@ -1,6 +1,9 @@
 
 
 #include "preferencespopup.h"
+#ifdef _WIN32
+#include "recorder/otdevrecorder.h"
+#endif
 #include "cadmiumsettingswidget.h"
 #include "diagnosticssettingswidget.h"
 #include "pluginmanagerpopup.h"
@@ -2094,6 +2097,9 @@ QWidget* PreferencesPopup::createInterfacePage() {
   insertUI(showIconsInMenu, lay);
   insertUI(showRoomBindButtons, lay);
   insertUI(togglePanelWithShortcut, lay);
+#ifdef _WIN32
+  OtDevRecorder::addInterfacePreference(lay);
+#endif
   insertUI(RestoreStyleEditorTab, lay);
   insertUI(EnablePaletteKeyColorSpaceInterpolation, lay);
   insertUI(customHelpLink, lay);

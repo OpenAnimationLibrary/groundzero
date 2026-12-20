@@ -779,7 +779,7 @@ void OtDevRecorder::requestRecording() {
            .startsWith(root, Qt::CaseInsensitive)) {
     fail(
         tr("Recording requires preferences.ini inside this build's "
-           "portablestuff."));
+           "the recording data folder."));
     return;
   }
   m_prompting = true;
@@ -816,7 +816,7 @@ void OtDevRecorder::requestRecording() {
 void OtDevRecorder::begin() {
   m_errorReported = false;
   if (!QFileInfo(m_portableRoot).isDir()) {
-    fail(tr("Portable data folder not found: %1").arg(m_portableRoot));
+    fail(tr("Recording data folder not found: %1").arg(m_portableRoot));
     return;
   }
   const QString root  = QFileInfo(m_portableRoot).canonicalFilePath() + "/";
@@ -824,7 +824,7 @@ void OtDevRecorder::begin() {
   if (!prefs.startsWith(root, Qt::CaseInsensitive)) {
     fail(
         tr("Recording requires preferences.ini inside this build's "
-           "portablestuff."));
+           "the recording data folder."));
     return;
   }
   if (!QFileInfo(m_encoderPath).isFile()) {
@@ -838,7 +838,7 @@ void OtDevRecorder::begin() {
   if (!QFileInfo(m_outputDir)
            .canonicalFilePath()
            .startsWith(root, Qt::CaseInsensitive)) {
-    fail(tr("Recordings folder must stay inside portablestuff."));
+    fail(tr("Recordings folder must stay inside the recording data folder."));
     return;
   }
   QTemporaryFile probe(QDir(m_outputDir).filePath("write-test-XXXXXX"));

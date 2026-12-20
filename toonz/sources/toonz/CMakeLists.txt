@@ -1940,3 +1940,21 @@ if(BUILD_SEEXPR_TESTS)
             --windows-crash-debugger)
     set_tests_properties(seexpr_native_application PROPERTIES TIMEOUT 360)
 endif()
+
+if(WIN32)
+    target_sources(OpenToonz PRIVATE
+        recorder/otdevrecorder.cpp
+        recorder/otdevrecorder.h
+        recorder/otdevrecorderapp.cpp)
+    target_link_libraries(OpenToonz user32 gdi32)
+    set(GROUNDZERO_RECORDER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../recorder-encoder"
+        CACHE PATH "Directory containing the standalone Screen Recorder encoder and notices")
+    if(EXISTS "${GROUNDZERO_RECORDER_DIR}/ffmpeg.exe")
+        add_custom_command(TARGET OpenToonz POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${GROUNDZERO_RECORDER_DIR}" "$<TARGET_FILE_DIR:OpenToonz>/otdev-recorder"
+            VERBATIM)
+    else()
+        message(STATUS "Screen Recorder needs otdev-recorder/ffmpeg.exe beside the application to record")
+    endif()
+endif()

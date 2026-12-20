@@ -5,8 +5,7 @@ in the title bar, and the opt-in session recorder. This infrastructure belongs
 to `OpenAnimationLibrary/groundzero` and stays out of upstream proposals.
 
 The application display name is **OAL Groundzero**. Local and non-Windows builds
-use the compiled Groundzero splash and About text; the live build overlay and
-session recorder apply only to Windows CI packages.
+use the compiled Groundzero splash and About text; the live build overlay is specific to CI. Screen Recorder is part of every Windows build.
 
 ## Replace the artwork
 
@@ -77,7 +76,7 @@ actionlint .github/workflows/workflow_windows.yml .github/workflows/otdev_brandi
 ```
 
 Checks cover SVG rendering and replaceable artwork, source identity, package
-completeness, and recorder injection. Windows CI compiles the recorder into the
+completeness, and recorder source integration. Windows CI compiles the recorder into the
 application and packages its encoder; it does not run these checks or the
 recorder's CTest suite (`recorder/README.md`), so run them locally. Application
 workflow testing and a real Windows package remain necessary before release

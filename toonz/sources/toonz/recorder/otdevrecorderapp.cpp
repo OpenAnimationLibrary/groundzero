@@ -19,7 +19,7 @@ bool containsAction(QMenu *menu, QAction *target) {
   return false;
 }
 
-// Menus already exist when the CI-only recorder registers its commands.
+// Menus already exist when the recorder registers its commands.
 // Populate on show so saved menus and later room/menu changes work too.
 class RecorderPanelMenu final : public QObject {
   QPointer<QAction> m_action;
@@ -79,7 +79,7 @@ void OtDevRecorder::registerCommands() {
   m_togglePanel->setText(tr("Screen Recorder"));
   QCoreApplication::instance()->installEventFilter(
       new RecorderPanelMenu(m_togglePanel));
-  // MainWindow loads shortcuts before the CI-only recorder is constructed.
+  // MainWindow loads shortcuts before the recorder is constructed.
   manager->loadShortcuts();
   updateStatus(tr("Recording off"));
 }
