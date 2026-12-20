@@ -527,9 +527,9 @@ class FillToolOptionsBox final : public ToolOptionsBox {
 
   int m_targetType;
   QLabel *m_fillDepthLabel;
-  ToolOptionCombo *m_colorMode, *m_toolType;
+  ToolOptionCombo *m_colorMode, *m_toolType, *m_multiFrameMode;
   ToolOptionCheckbox *m_emptyOnly, *m_segmentMode, *m_onionMode,
-      *m_multiFrameMode, *m_autopaintMode, *m_referFill, *m_closeGap,
+      *m_autopaintMode, *m_referFill, *m_closeGap,
       *m_extendFill;
   ToolOptionPairSlider *m_fillDepthField;
   ToolOptionIntSlider *m_gapCloseDistance;
@@ -544,7 +544,7 @@ protected slots:
   void onColorModeChanged(int);
   void onToolTypeChanged(int);
   void onOnionModeToggled(bool);
-  void onMultiFrameModeToggled(bool);
+  void onMultiFrameModeChanged(int);
 };
 
 //=============================================================================
@@ -605,9 +605,9 @@ protected slots:
 class EraserToolOptionsBox final : public ToolOptionsBox {
   Q_OBJECT
 
-  ToolOptionCheckbox *m_pencilMode, *m_invertMode, *m_multiFrameMode,
+  ToolOptionCheckbox *m_pencilMode, *m_invertMode,
       *m_eraseOnlySavebox;
-  ToolOptionCombo *m_toolType, *m_colorMode;
+  ToolOptionCombo *m_toolType, *m_colorMode, *m_multiFrameMode;
   QLabel *m_hardnessLabel, *m_colorModeLabel;
   ToolOptionSlider *m_hardnessField;
 
@@ -689,7 +689,7 @@ class TapeToolOptionsBox final : public ToolOptionsBox {
   Q_OBJECT
 
   ToolOptionCheckbox *m_smoothMode, *m_joinStrokesMode;
-  ToolOptionCombo *m_toolMode, *m_typeMode;
+  ToolOptionCombo *m_toolMode, *m_typeMode, *m_multiFrameMode;
   QLabel *m_autocloseLabel;
   ToolOptionSlider *m_autocloseField;
 

@@ -242,7 +242,7 @@ struct RangeRequest {
   const TStroke* firstStroke = nullptr;
   const TStroke* lastStroke  = nullptr;
   bool drawFirst = true, drawLast = true;
-  //! The drawings of the level, in level order.
+  //! Level order, or the selected scene exposures in gesture order.
   std::vector<TFrameId> levelFids;
   //! The Range option: 1 linear, 2 ease in, 3 ease out, 4 ease in/out.
   int interpolation = 1;
@@ -252,6 +252,7 @@ struct RangeRequest {
   std::function<TVectorImageP(const TFrameId& fid)> image;
   //! Paint Selection's mask in a destination drawing.
   std::function<QPainterPath(const TVectorImageP& image)> selectionArea;
+  bool exposureOrder = false;
 };
 
 //! Why a Frame Range stroke was not planned.
