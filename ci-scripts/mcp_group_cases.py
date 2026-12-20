@@ -172,7 +172,9 @@ def _mutate(
     return result
 
 
-def _check_reopened_pixels(case, directory: str, pixels: list[Pixel], restored: list[Pixel]) -> None:
+def _check_reopened_pixels(
+    case, directory: str, pixels: list[Pixel], restored: list[Pixel]
+) -> None:
     """Allow one alpha step only on partially covered black overlap edges."""
     case.assertEqual(len(pixels), len(restored))
     for index, (old, new) in enumerate(zip(pixels, restored, strict=True)):

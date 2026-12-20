@@ -438,17 +438,16 @@ def _check_style_pixels(test, kind, ours, theirs):
         if a == b:
             continue
         if sys.platform == "darwin" and not rounded:
-            if (
-                kind == "bicolor"
-                and a[3] == b[3]
-                and all(abs(a[c] - b[c]) <= 1 for c in range(3))
-            ) or (
+            rgb_close = all(abs(a[c] - b[c]) <= 1 for c in range(3))
+            bicolor = kind == "bicolor" and a[3] == b[3] and rgb_close
+            artistic = (
                 kind == "artistic_solid"
                 and a[:3] == b[:3]
                 and 0 < a[3] < 255
                 and 0 < b[3] < 255
                 and abs(a[3] - b[3]) == 1
-            ):
+            )
+            if bicolor or artistic:
                 rounded = True
                 continue
         test.fail(f"{kind} pixel {index}: worker {a}, tcomposer {b}")
