@@ -8,6 +8,7 @@ import platform
 import random
 import struct
 import subprocess
+import time
 import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -427,16 +428,24 @@ def _image_root(case: NativeAcceptance, name: str, size: str, fs: str = "APFS") 
     """A disk image of its own volume, mounted as a canonical directory for an output root."""
     if platform.system() != "Darwin":
         return None
-    image = case.directory / f"{name}.dmg"
     mount = case.directory / name
     mount.mkdir()
     # FAT names are at most 11 upper-case characters.
     volume = name.replace("-", "").upper()[:11]
-    subprocess.run(
-        ["hdiutil", "create", "-size", size, "-fs", fs, "-volname", volume, str(image)],
-        check=True,
-        capture_output=True,
-    )
+    # A busy image service may reject creation while other shards mount
+    # volumes. Retry only creation and preserve hdiutil diagnostics.
+    for attempt in range(3):
+        image = case.directory / f"{name}-{attempt}.dmg"
+        result = subprocess.run(
+            ["hdiutil", "create", "-size", size, "-fs", fs, "-volname", volume, str(image)],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            break
+        if attempt == 2:
+            case.fail(f"hdiutil create failed ({result.returncode}): {result.stderr}")
+        time.sleep(attempt + 1)
     subprocess.run(
         ["hdiutil", "attach", str(image), "-mountpoint", str(mount), "-nobrowse"],
         check=True,
