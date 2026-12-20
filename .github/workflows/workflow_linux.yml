@@ -161,6 +161,7 @@ jobs:
       env:
         C_COMPILER: ${{ matrix.cc }}
         CXX_COMPILER: ${{ matrix.cxx }}
+        FX_BASE: ${{ github.event.pull_request.base.sha }}
       run: |
         export CCACHE_DIR=/home/runner/.ccache
         export CC="ccache $C_COMPILER"
@@ -169,9 +170,23 @@ jobs:
         mkdir -p build
         cd build
         set -o pipefail
+        # Use real CLIs only when a PR touches the external-program integration.
+        check_external=false
+        if [ -n "$FX_BASE" ] && ! git diff --quiet "$FX_BASE" HEAD -- \
+            ../sources/tnzbase/texternfx.cpp ../sources/include/texternfx.h \
+            ../sources/tnzbase/tests/external_image_test.cpp; then
+          check_external=true
+          sudo apt-get install -y --no-install-recommends imagemagick gmic
+        fi
         cmake ../sources -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER="$CXX_COMPILER" -DCMAKE_C_COMPILER="$C_COMPILER" -DWITH_TRANSLATION=ON -DBUILD_UI_PORT_TESTS=ON -DBUILD_CELFX_TESTS=ON -DBUILD_CADMIUM_TESTS=ON -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON -DBUILD_STREAM_TESTS=ON -DBUILD_SCENEBENCH_TESTS=ON -DBUILD_FXRENDER_TESTS=ON -DBUILD_FFMPEG_TESTS=ON -DBUILD_PSD_TESTS=ON -DBUILD_EXR_TESTS=ON -DBUILD_SEEXPR_TESTS=ON -DBUILD_SEEXPR_PYTHON=ON -DPython3_EXECUTABLE="$(command -v python)" -DCMAKE_CXX_FLAGS=-Werror=return-type 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+        if [ "$check_external" = true ]; then
+          ninja external_image_test 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+          for tool in imagemagick gmic; do
+            QT_QPA_PLATFORM=offscreen ctest --output-on-failure --no-tests=error -R "^external_image_${tool}$"
+          done
+        fi
         # -k 0: keep going, so one run reports every file that fails
-        ninja -k 0 OpenToonz tconverter celfx_tests cadmium_tests ui_port_tests particlecache_tests referencecolormatch_test neuralstyle_host_test neuralstyle_test neuralstyle_editor_test externfx_process_test plugin_probe_test 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+        ninja -k 0 OpenToonz external_image_test tconverter celfx_tests cadmium_tests ui_port_tests particlecache_tests referencecolormatch_test neuralstyle_host_test neuralstyle_test neuralstyle_editor_test externfx_process_test plugin_probe_test 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
 
     # Show the errors on the pull request (summary and annotations) without
     # having to open the full log
