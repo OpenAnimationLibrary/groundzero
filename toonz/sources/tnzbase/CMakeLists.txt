@@ -250,7 +250,11 @@ if(BUILD_RELIABILITY_TESTS)
             add_test(NAME external_image_${recipe}
                 COMMAND external_image_test ${recipe} "${EXTERNAL_FX_${tool}}")
             set_tests_properties(external_image_${recipe} PROPERTIES
-                TIMEOUT 90 LABELS integration)
+                TIMEOUT 90 LABELS "regression;integration")
+            if(UNIX AND NOT APPLE)
+                set_tests_properties(external_image_${recipe} PROPERTIES
+                    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+            endif()
         endif()
     endforeach()
 
