@@ -1,5 +1,8 @@
 // Groundzero portable integration check. Use a trusted executable.
 #include "texternfx.h"
+#include "tdoubleparam.h"
+#include "tparamcontainer.h"
+#include <algorithm>
 #include "texception.h"
 #include "trenderer.h"
 #include "tnzimage.h"
@@ -30,52 +33,55 @@ public:
 };
 FX_IDENTIFIER(ExternalImageFixture, "groundzeroExternalImageFixture")
 
-void publicCompute(TRasterFx& effect, TTile& tile) {
+void publicCompute(TRasterFx& effect, TTile& tile, int frame) {
   TRenderer renderer(1);
   renderer.enablePrecomputing(false);
   const auto id = TRenderer::buildRenderId();
   renderer.install(id);
   renderer.declareRenderStart(id);
-  renderer.declareFrameStart(0);
+  renderer.declareFrameStart(frame);
   try {
-    effect.compute(tile, 0, TRenderSettings());
+    effect.compute(tile, frame, TRenderSettings());
   } catch (...) {
-    renderer.declareFrameEnd(0);
+    renderer.declareFrameEnd(frame);
     renderer.declareRenderEnd(id);
     renderer.uninstall();
     throw;
   }
-  renderer.declareFrameEnd(0);
+  renderer.declareFrameEnd(frame);
   renderer.declareRenderEnd(id);
   renderer.uninstall();
 }
 
-bool checkPixels(TExternalProgramFx *fx, bool gmic) {
+bool checkPixels(TExternalProgramFx *fx, bool gmic, int gain = 0) {
   TFxP source = new ExternalImageFixture();
   if (!fx || !fx->getInputPort("src")) return false;
   fx->connect("src", source.getPointer());
   TRaster32P raster(8, 8);
   TTile tile(raster);
-  publicCompute(*fx, tile);
+  publicCompute(*fx, tile, gain == 2 ? 9 : 0);
   for (int y = 0; y < 8; ++y)
     for (int x = 0; x < 8; ++x) {
       const auto pixel = raster->pixels(y)[x];
-      if (pixel.r != (gmic ? 86 : 237) || pixel.g != (gmic ? 52 : 203) ||
-          pixel.b != (gmic ? 18 : 169) || pixel.m != 255)
+      if (pixel.r != (gain ? 18 * gain : gmic ? 86 : 237) || pixel.g != (gain ? 52 * gain : gmic ? 52 : 203) ||
+          pixel.b != (gain ? 86 * gain : gmic ? 18 : 169) || pixel.m != 255)
         return false;
     }
   fx->disconnect("src");
   return true;
 }
 
-int run(const QString &program, bool gmic, bool install) {
+int run(const QString &program, bool gmic, bool install, bool gain) {
   QFileInfo exe(program);
   if (!exe.isAbsolute() || !exe.isFile() || !exe.isExecutable()) return 2;
   const QString folder = QGuiApplication::applicationDirPath() + "/plugins/externFxs";
   if (!QDir().mkpath(folder)) return 3;
-  const QString id = gmic ? "GmicSwapRB" : "ImageMagickNegate";
+  const QString id = gain ? (gmic ? "GmicGain" : "MagickGain") : gmic ? "GmicSwapRB" : "ImageMagickNegate";
   const QString name = install ? id : id + "Test";
-  const QString recipe = gmic ? "$src -split c -reverse[0-2] -append c -o $out"
+  const QString recipe = gain
+      ? (gmic ? "$src -split c -mul[0-2] $Gain -append c -o $out"
+              : "$src -channel RGB -evaluate Multiply $Gain +channel PNG32:$out")
+      : gmic ? "$src -split c -reverse[0-2] -append c -o $out"
                               : "$src -channel RGB -negate +channel PNG32:$out";
   QFile xml(folder + "/" + name + ".xml");
   if (!xml.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return 4;
@@ -84,17 +90,36 @@ int run(const QString &program, bool gmic, bool install) {
     bool keep;
     ~Cleanup() { if (!keep) file.remove(); }
   } cleanup{xml, false};
-  const auto data = QString(
+  auto data = QString(
       "<externFx>\n"
       "  <executable path=\"%1\" launch=\"direct\" args=\"%2\"/>\n"
       "  <inport name=\"src\" ext=\"png\"/>\n"
       "  <outport name=\"out\" ext=\"png\"/>\n"
       "</externFx>\n").arg(QDir::fromNativeSeparators(exe.absoluteFilePath()).toHtmlEscaped(), recipe).toUtf8();
+  if (gain) {
+    data.replace("<externFx>", "<externFx menu=\"true\">");
+    data.replace("</externFx>", "<param name=\"Gain\" type=\"double\" default=\"1\" min=\"0\" max=\"3\" step=\"0.1\"/>\n</externFx>");
+  }
   if (xml.write(data) != data.size() || !xml.flush()) return 5;
   xml.close();
   TFxP fx = TExternFx::create(name.toStdString());
   auto *node = dynamic_cast<TExternalProgramFx *>(fx.getPointer());
-  if (!checkPixels(node, gmic)) return 6;
+  if (!node) return 20;
+  if (gain) {
+    std::vector<std::string> names;
+    TExternFx::getNames(names);
+    if (std::find(names.begin(), names.end(), name.toStdString()) == names.end())
+      return 21;
+    auto *param = dynamic_cast<TDoubleParam *>(node->getParams()->getParam("Gain"));
+    if (!param || param->getDefaultValue() != 1) return 22;
+    param->setValue(0, 1);
+    param->setValue(9, 2);
+  }
+  auto verify = [=](TExternalProgramFx *fx) {
+    if (!gain) return checkPixels(fx, gmic);
+    return checkPixels(fx, gmic, 1) && checkPixels(fx, gmic, 2);
+  };
+  if (!verify(node)) return 6;
   std::printf("PASS %s: 64 transformed pixels\n", qPrintable(id));
   QTemporaryDir tmp;
   if (!tmp.isValid()) return 7;
@@ -115,9 +140,9 @@ int run(const QString &program, bool gmic, bool install) {
     copy->loadData(in);
     in.closeChild();
   }
-  if (!checkPixels(copy, gmic)) return 10;
+  if (!verify(copy)) return 10;
   TFxP clone = copy->clone(false);
-  if (!checkPixels(dynamic_cast<TExternalProgramFx *>(clone.getPointer()), gmic)) return 11;
+  if (!verify(dynamic_cast<TExternalProgramFx *>(clone.getPointer()))) return 11;
   std::puts("PASS saveData/loadData and clone");
   if (install) {
     // Opt-in for the portable test copy only. Do not touch global profiles.
@@ -159,7 +184,10 @@ int main(int argc, char **argv) {
     TRenderer::initialize();
     // The explicit CLI invocation authorizes only this process, never the editor.
     TExternalProgramPolicy::setAllowed(true);
-    return run(args.at(2), args.at(1) == "gmic", args.size() == 4);
+    const bool gmic = args.at(1) == "gmic";
+    const int status = run(args.at(2), gmic, false, true);
+    if (status) return status;
+    return run(args.at(2), gmic, args.size() == 4, false);
   } catch (const TException &e) {
     std::fprintf(stderr, "External FX: %s\n", qPrintable(QString::fromStdWString(e.getMessage())));
   } catch (...) {

@@ -37,7 +37,7 @@ public:
   TExternFx() { setName(L"ExternFx"); }
 
   static TExternFx *create(std::string name);
-  void getNames(std::vector<std::string> &names);
+  static void getNames(std::vector<std::string> &names);
 };
 
 //---------------------------------------------------------
@@ -74,6 +74,7 @@ public:
 
   TFx *clone(bool recursive = true) const override;
 
+  std::string getAlias(double frame, const TRenderSettings &info) const override;
   bool doGetBBox(double frame, TRectD &bBox,
                  const TRenderSettings &info) override;
   void doCompute(TTile &tile, double frame, const TRenderSettings &ri) override;
