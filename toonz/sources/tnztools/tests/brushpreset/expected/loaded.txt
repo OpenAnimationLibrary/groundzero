@@ -156,6 +156,7 @@ preset <custom>$
   Pencil = 0$
   Assistants = 1$
   Pressure = 1$
+  Tip: = <round>$
   Preset: = <custom>$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
 preset Editor plain$
@@ -170,6 +171,7 @@ preset Editor plain$
   Pencil = 1$
   Assistants = 0$
   Pressure = 0$
+  Tip: = <round>$
   Preset: = Editor plain$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
 preset Editor texture$
@@ -184,6 +186,7 @@ preset Editor texture$
   Pencil = 1$
   Assistants = 0$
   Pressure = 0$
+  Tip: = <round>$
   Preset: = Editor texture$
   style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 1 0 0 0 1 ? 0 1 $
 preset Editor texture two$
@@ -198,6 +201,7 @@ preset Editor texture two$
   Pencil = 1$
   Assistants = 0$
   Pressure = 0$
+  Tip: = <round>$
   Preset: = Editor texture two$
   style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 2.5 0 0 0 1 ? 0 1 $
 preset Older$
@@ -212,6 +216,7 @@ preset Older$
   Pencil = 1$
   Assistants = 0$
   Pressure = 0$
+  Tip: = <round>$
   Preset: = Older$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
 preset Remove me$
@@ -226,6 +231,7 @@ preset Remove me$
   Pencil = 1$
   Assistants = 0$
   Pressure = 0$
+  Tip: = <round>$
   Preset: = Remove me$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
 brush raster$
