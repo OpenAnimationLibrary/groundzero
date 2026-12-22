@@ -74,6 +74,8 @@ public:
   void setWorkspaceId(const std::string &id);
   bool isEditorLocked() const;
   void setEditorLocked(bool locked);
+  // Copy keys and cycling while retaining this channel's identity and units.
+  void copyCurve(const TDoubleParam &src);
 
   std::string getMeasureName() const;
   void setMeasureName(std::string name);

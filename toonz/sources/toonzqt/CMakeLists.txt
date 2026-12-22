@@ -158,6 +158,7 @@ set(SOURCES
     paletteviewergui.cpp
     paramfield.cpp
     fontstyletranslation.cpp
+    amcageeditor.cpp amcageeditor.h
     planeviewer.cpp
     popupbutton.cpp
     rasterimagedata.cpp
@@ -278,7 +279,7 @@ elseif(BUILD_ENV_UNIXLIKE)
     endif()
 endif()
 
-target_link_libraries(toonzqt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} Qt${QT_VERSION_MAJOR}::Svg ${EXTRA_LIBS} ${GL_LIB})
+target_link_libraries(toonzqt otam Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} Qt${QT_VERSION_MAJOR}::Svg ${EXTRA_LIBS} ${GL_LIB})
 
 if(BUILD_UI_PORT_TESTS)
     # Preserve Style Editor and theme/icon source lines in native crash

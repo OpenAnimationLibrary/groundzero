@@ -63,6 +63,7 @@ set(MOC_HEADERS
     histogrampopup.h
     historypane.h
     liveautomationpanel.h
+    hybridsceneviewer.h
     imageviewer.h
     layerfooterpanel.h
     layerheaderpanel.h
@@ -101,6 +102,7 @@ set(MOC_HEADERS
     scenebrowser.h
     scenesettingspopup.h
     scenecheckpane.h
+    liverendercontroller.h
     sceneviewer.h
     sceneviewercontextmenu.h
     scriptconsolepanel.h
@@ -324,6 +326,8 @@ set(HEADERS
     cadmiumsession.h
     cadmiumdestination.h
     ${MOC_HEADERS}
+    amactionmenu.h
+    functioneditortracks.h
     vectoractionmenu.h
     functioneditorvectoraction.h
     celldata.h
@@ -658,6 +662,8 @@ set(SOURCES
     cadmiumfullcolor.cpp
     vectoractionmenu.cpp
     functioneditorvectoraction.cpp
+    amactionmenu.cpp
+    functioneditortracks.cpp
     floatingpanelcommand.cpp
     canvassizepopup.cpp
     commandbar.cpp
@@ -675,6 +681,7 @@ set(SOURCES
     moviegenerator.cpp
     pane.cpp
     previewer.cpp
+    primitivelibrary.cpp
     previewfxmanager.cpp
     ruler.cpp
     scanlist.cpp
@@ -708,6 +715,9 @@ set(SOURCES
     xshnoteviewer.cpp
     xshrowviewer.cpp
     xshtoolbar.cpp
+    liverendercontroller.cpp
+    ../glb/livegpu.cpp
+    hybridsceneviewer.cpp
     sceneviewer.cpp
     sceneviewerevents.cpp
     viewerdraw.cpp
@@ -717,6 +727,7 @@ set(SOURCES
     viewerpane.cpp
     castselection.cpp
     cellselection.cpp
+    columnalignment.cpp
     columnselection.cpp
     fileselection.cpp
     filmstripselection.cpp
@@ -1958,3 +1969,6 @@ if(WIN32)
         message(STATUS "Screen Recorder needs otdev-recorder/ffmpeg.exe beside the application to record")
     endif()
 endif()
+# The application directly consumes both geometry services. Explicit targets
+# also propagate their headers when macOS links toonzlib by its file path.
+target_link_libraries(OpenToonz otglb otam)

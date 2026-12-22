@@ -34,6 +34,7 @@
 #include "../toonz/menubarcommandids.h"
 
 // TnzLib includes
+#include "toonz/tcolumnhandle.h"
 #include "toonz/tobjecthandle.h"
 #include "toonz/tstageobject.h"
 #include "toonz/txsheethandle.h"
@@ -70,6 +71,11 @@
 #include <QStackedWidget>
 #include <QDoubleSpinBox>
 #include <QSignalBlocker>
+#include <QMenu>
+#include <QWidgetAction>
+#include "toonz/txshcell.h"
+#include "toonz/txshleveltypes.h"
+#include "toonz/txshcolumn.h"
 
 TEnv::IntVar ArrowGlobalKeyFrame("EditToolGlobalKeyFrame", 0);
 
@@ -538,6 +544,85 @@ ArrowToolOptionsBox::ArrowToolOptionsBox(
   m_rotYLabel->setToolTip(
       tr("Tilt around the vertical axis (orthographic, no perspective)"));
 
+  m_amRotationXLabel = new ClickableLabel(tr("Rx:"), this);
+  m_amRotationXField =
+      new PegbarChannelField(m_tool, TStageObject::T_RotationX, "m_amRotationX",
+                             frameHandle, objHandle, xshHandle, this);
+  m_amRotationXField->setToolTip(tr(
+      "Object local X rotation (degrees). Rotation order: X, then Y, then Z."));
+  m_amRotationXField->setVisible(false);
+  m_amRotationXLabel->setVisible(false);
+  m_amRotationYLabel = new ClickableLabel(tr("Ry:"), this);
+  m_amRotationYField =
+      new PegbarChannelField(m_tool, TStageObject::T_RotationY, "m_amRotationY",
+                             frameHandle, objHandle, xshHandle, this);
+  m_amRotationYField->setToolTip(tr("Object local Y rotation (degrees)."));
+  m_amRotationYField->setVisible(false);
+  m_amRotationYLabel->setVisible(false);
+  m_amScaleZLabel = new ClickableLabel(tr("Z:"), this);
+  m_amScaleZField =
+      new PegbarChannelField(m_tool, TStageObject::T_ScaleZ, "m_amScaleZ",
+                             frameHandle, objHandle, xshHandle, this);
+  m_amScaleZField->setToolTip(tr(
+      "Model Z scale includes Global scale; camera Z scale is independent."));
+  m_amScaleZField->setVisible(false);
+  m_amScaleZLabel->setVisible(false);
+  m_amCenterZLabel = new ClickableLabel(tr("Z:"), this);
+  m_amCenterZField =
+      new PegbarChannelField(m_tool, TStageObject::T_CenterZ, "m_amCenterZ",
+                             frameHandle, objHandle, xshHandle, this);
+  m_amCenterZField->setToolTip(tr(
+      "Object local pivot Z. X/Y pivot keeps the existing Center behavior."));
+  m_amCenterZField->setVisible(false);
+  m_amCenterZLabel->setVisible(false);
+
+  m_amRotationButton = new QToolButton(this);
+  m_amRotationButton->setText(tr("3D Rotation"));
+  m_amRotationButton->setToolTip(
+      tr("Edit the X, Y and Z rotation values. In Animate Rotation mode, "
+         "drag the canvas axis handles or drag the center to tilt. Hold "
+         "Shift to lock the tilt to one axis."));
+  m_amRotationButton->setPopupMode(QToolButton::InstantPopup);
+  auto *rotationMenu   = new QMenu(m_amRotationButton);
+  auto *rotationPanel  = new QWidget(rotationMenu);
+  auto *rotationLayout = new QGridLayout(rotationPanel);
+  auto *rotationAction = new QWidgetAction(rotationMenu);
+  rotationAction->setDefaultWidget(rotationPanel);
+  rotationMenu->addAction(rotationAction);
+  m_amRotationButton->setMenu(rotationMenu);
+  const TStageObject::Channel rotationChannels[] = {TStageObject::T_RotationX,
+                                                    TStageObject::T_RotationY,
+                                                    TStageObject::T_Angle};
+  const char *rotationNames[]                    = {"X", "Y", "Z"};
+  for (int axis = 0; axis != 3; ++axis) {
+    auto *label = new ClickableLabel(
+        tr("%1 (degrees):").arg(rotationNames[axis]), rotationPanel);
+    auto *field = new PegbarChannelField(m_tool, rotationChannels[axis],
+                                         "field", frameHandle, objHandle,
+                                         xshHandle, rotationPanel);
+    field->setMinimumWidth(90);
+    rotationLayout->addWidget(label, axis, 0);
+    rotationLayout->addWidget(field, axis, 1);
+    connectLabelAndField(label, field);
+    connect(rotationMenu, &QMenu::aboutToShow, field,
+            [field]() { field->updateStatus(); });
+  }
+  m_amRotationButton->hide();
+
+  m_amBonesButton = new QToolButton(this);
+  m_amBonesButton->setText(tr("A:M Bones"));
+  m_amBonesButton->setToolTip(
+      tr("Switch to the A:M Bones Tool for this model."));
+  m_amBonesButton->hide();
+  connect(m_amBonesButton, &QToolButton::clicked, this, [this] {
+    if (!canPoseAMBones()) return;
+    auto *action = CommandManager::instance()->getAction(T_AMBones);
+    if (!action) return;
+    const int column = m_objHandle->getObjectId().getIndex();
+    TTool::getApplication()->getCurrentColumn()->setColumnIndex(column);
+    action->trigger();
+  });
+
   /* --- Scale --- */
   m_globalScaleField =
       new PegbarChannelField(m_tool, TStageObject::T_Scale, "field",
@@ -703,6 +788,8 @@ ArrowToolOptionsBox::ArrowToolOptionsBox(
   QHBoxLayout *mainLay = m_layout;
   {
     mainLay->addWidget(m_currentStageObjectCombo, 0);
+    mainLay->addWidget(m_amRotationButton, 0);
+    mainLay->addWidget(m_amBonesButton, 0);
     mainLay->addWidget(m_chooseActiveAxisCombo, 0);
 
     // Pick combobox only available on "All" axis mode
@@ -780,6 +867,10 @@ ArrowToolOptionsBox::ArrowToolOptionsBox(
             new SimpleIconViewField("edit_rotation", tr("Rotation"), this);
         rotLay->addWidget(m_axisIcons[Rotation], 0);
         rotLay->addSpacing(LABEL_SPACING * 2);
+        rotLay->addWidget(m_amRotationXLabel);
+        rotLay->addWidget(m_amRotationXField);
+        rotLay->addWidget(m_amRotationYLabel);
+        rotLay->addWidget(m_amRotationYField);
         rotLay->addWidget(m_rotationLabel, 0);
         rotLay->addSpacing(LABEL_SPACING);
         rotLay->addWidget(m_rotationField, 10);
@@ -837,6 +928,8 @@ ArrowToolOptionsBox::ArrowToolOptionsBox(
         scaleLay->addWidget(m_scaleVField, 10);
         scaleLay->addWidget(m_vFlipButton);
         scaleLay->addWidget(m_lockScaleVCheckbox, 0);
+        scaleLay->addWidget(m_amScaleZLabel);
+        scaleLay->addWidget(m_amScaleZField);
 
         scaleLay->addSpacing(ITEM_SPACING);
 
@@ -908,6 +1001,8 @@ ArrowToolOptionsBox::ArrowToolOptionsBox(
         centerPosLay->addSpacing(LABEL_SPACING);
         centerPosLay->addWidget(m_nsCenterField, 10);
         centerPosLay->addWidget(m_lockNSCenterCheckbox, 0);
+        centerPosLay->addWidget(m_amCenterZLabel);
+        centerPosLay->addWidget(m_amCenterZField);
 
         centerPosLay->addSpacing(ITEM_SPACING);
         centerPosLay->addWidget(new DVGui::Separator("", this, false));
@@ -964,6 +1059,11 @@ ArrowToolOptionsBox::ArrowToolOptionsBox(
   connectLabelAndField(m_rotationLabel, m_rotationField);
   connectLabelAndField(m_rotXLabel, m_rotXField);
   connectLabelAndField(m_rotYLabel, m_rotYField);
+  connectLabelAndField(m_amRotationXLabel, m_amRotationXField);
+  connectLabelAndField(m_amRotationYLabel, m_amRotationYField);
+  connectLabelAndField(m_amScaleZLabel, m_amScaleZField);
+  connectLabelAndField(m_amCenterZLabel, m_amCenterZField);
+
   connectLabelAndField(m_globalScaleLabel, m_globalScaleField);
   connectLabelAndField(m_scaleHLabel, m_scaleHField);
   connectLabelAndField(m_scaleVLabel, m_scaleVField);
@@ -1055,7 +1155,53 @@ bool ArrowToolOptionsBox::isCurrentObjectSplined() const {
 
 //-----------------------------------------------------------------------------
 
+bool ArrowToolOptionsBox::canPoseAMBones() const {
+  const auto id = m_objHandle->getObjectId();
+  if (!id.isColumn() || !m_frameHandle->isEditingScene()) return false;
+  auto *tool = TTool::getTool(T_AMBones, TTool::AMModel);
+  if (!tool || tool->getName() != T_AMBones) return false;
+  tool->updateEnabled(m_frameHandle->getFrame(), id.getIndex());
+  return tool->isEnabled();
+}
+
 void ArrowToolOptionsBox::updateStatus() {
+  auto *object =
+      m_xshHandle->getXsheet()->getStageObject(m_objHandle->getObjectId());
+  // Derive the capability from the actual column as well as the stored flag.
+  // Undo/column restoration can replace a stage object after cells were loaded.
+  const auto objectId = m_objHandle->getObjectId();
+  auto *column        = objectId.isColumn()
+                            ? m_xshHandle->getXsheet()->getColumn(objectId.getIndex())
+                            : nullptr;
+  auto *cells         = column ? column->getCellColumn() : nullptr;
+  int first = 0, last = -1;
+  const bool model =
+      cells && cells->getRange(first, last) > 0 &&
+      !cells->getCell(first).isEmpty() &&
+      isNativeModelLevel(cells->getCell(first).m_level->getType());
+  if (object && objectId.isColumn()) object->enableAMTransform(model);
+  const bool spatial = model || objectId.isCamera();
+  m_amRotationButton->setVisible(spatial);
+  m_amBonesButton->setVisible(model && canPoseAMBones());
+  m_amRotationXLabel->setVisible(spatial);
+  m_amRotationXField->setVisible(spatial);
+  m_amRotationXField->setEnabled(spatial);
+  m_amRotationXField->updateStatus();
+  m_amRotationYLabel->setVisible(spatial);
+  m_amRotationYField->setVisible(spatial);
+  m_amRotationYField->setEnabled(spatial);
+  m_amRotationYField->updateStatus();
+  m_amScaleZLabel->setVisible(spatial);
+  m_amScaleZField->setVisible(spatial);
+  m_amScaleZField->setEnabled(spatial);
+  m_amScaleZField->updateStatus();
+  m_amCenterZLabel->setVisible(spatial);
+  m_amCenterZField->setVisible(spatial);
+  m_amCenterZField->setEnabled(spatial);
+  m_amCenterZField->updateStatus();
+  m_rotationLabel->setText(spatial ? tr("Rz:") : tr("Rotation:"));
+  m_scaleHLabel->setText(spatial ? tr("X:") : tr("H:"));
+  m_scaleVLabel->setText(spatial ? tr("Y:") : tr("V:"));
   // General
   m_chooseActiveAxisCombo->updateStatus();
   m_pickCombo->updateStatus();
@@ -1149,6 +1295,7 @@ void ArrowToolOptionsBox::updateStageObjectComboItems() {
 /*! synchronize the current item in the combobox to the selected stage object
  */
 void ArrowToolOptionsBox::syncCurrentStageObjectComboItem() {
+  updateStatus();
   TStageObjectId curObjId = m_objHandle->getObjectId();
 
   int index = m_currentStageObjectCombo->findData((int)curObjId.getCode());

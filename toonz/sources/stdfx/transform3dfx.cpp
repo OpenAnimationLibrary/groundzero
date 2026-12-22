@@ -17,16 +17,17 @@ void copy3DTransformPixels(TRasterPT<PIXEL> raster,
                            int yOffset) {
   using Channel        = typename PIXEL::Channel;
   const double maximum = PIXEL::maxChannelValue;
-  const double round   = std::is_floating_point<Channel>::value ? 0.0 : 0.5;
   raster->lock();
   const int rows = int(pixels.size() / raster->getLx());
   for (int y = 0; y < rows; ++y) {
     auto *row = raster->pixels(y + yOffset);
     for (int x = 0; x < raster->getLx(); ++x) {
-      const auto &p = pixels[std::size_t(y) * raster->getLx() + x];
-      row[x]        = PIXEL(
-                 Channel(p.r * maximum + round), Channel(p.g * maximum + round),
-                 Channel(p.b * maximum + round), Channel(p.alpha * maximum + round));
+      const auto p = otglb::outputPixel(
+          pixels[std::size_t(y) * raster->getLx() + x], raster->isLinear());
+      row[x] = PIXEL(otglb::displayChannel<Channel>(p.r, maximum),
+                     otglb::displayChannel<Channel>(p.g, maximum),
+                     otglb::displayChannel<Channel>(p.b, maximum),
+                     otglb::displayChannel<Channel>(p.alpha, maximum));
     }
   }
   raster->unlock();
@@ -43,10 +44,11 @@ class Transform3DFx final : public TStandardRasterFx, public T3DRenderSource {
   TDoubleParamP m_positionX, m_positionY, m_positionZ;
   TDoubleParamP m_rotationX, m_rotationY, m_rotationZ;
   TDoubleParamP m_scaleX, m_scaleY, m_scaleZ;
-  TIntEnumParamP m_gizmoMode;
+  TIntEnumParamP m_gizmoMode, m_target;
 
   otglb::ModelTransform modelTransform(double frame) const {
     otglb::ModelTransform result;
+    result.camera   = m_target->getValue() == 1;
     result.position = {{m_positionX->getValue(frame),
                         m_positionY->getValue(frame),
                         m_positionZ->getValue(frame)}};
@@ -63,7 +65,10 @@ class Transform3DFx final : public TStandardRasterFx, public T3DRenderSource {
       double frame, const int *canceled,
       const otglb::LightingRig *lighting                   = nullptr,
       const std::vector<otglb::ModelTransform> *downstream = nullptr,
-      const TRenderSettings *renderSettings = nullptr,
+      const TRenderSettings *renderSettings                = nullptr,
+      const otam::MaterialBindings *materials              = nullptr,
+      const otam::InkBindings *ink                         = nullptr,
+      const otam::NormalSmoothingStack *smoothing          = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const {
     if (!m_source.isConnected()) return {};
     auto *source = m_source.source();
@@ -78,7 +83,7 @@ class Transform3DFx final : public TStandardRasterFx, public T3DRenderSource {
       transforms.insert(transforms.end(), downstream->begin(),
                         downstream->end());
     return source->get3DRenderScene(frame, canceled, lighting, &transforms,
-                                    renderSettings, surface);
+                                    renderSettings, materials, ink, smoothing, surface);
   }
 
 public:
@@ -99,7 +104,8 @@ public:
       , m_scaleX(100.0)
       , m_scaleY(100.0)
       , m_scaleZ(100.0)
-      , m_gizmoMode(new TIntEnumParam(0, "Translate")) {
+      , m_gizmoMode(new TIntEnumParam(0, "Translate"))
+      , m_target(new TIntEnumParam(0, "Geometry")) {
     addInputPort("Source", m_source);
 
     bindParam(this, "positionX", m_positionX);
@@ -112,6 +118,8 @@ public:
     bindParam(this, "scaleY", m_scaleY);
     bindParam(this, "scaleZ", m_scaleZ);
     bindParam(this, "gizmoMode", m_gizmoMode);
+    bindParam(this, "target", m_target);
+    m_target->addItem(1, "Camera");
 
     m_gizmoMode->addItem(1, "Rotate");
     m_gizmoMode->addItem(2, "Scale");
@@ -125,35 +133,43 @@ public:
 
   std::shared_ptr<const otglb::RenderScene> get3DRenderScene(
       double frame, const int *canceled,
-      const otglb::LightingRig *lighting = nullptr,
-      const std::vector<otglb::ModelTransform> *transforms =
-          nullptr,
-      const TRenderSettings *renderSettings = nullptr,
+      const otglb::LightingRig *lighting                   = nullptr,
+      const std::vector<otglb::ModelTransform> *transforms = nullptr,
+      const TRenderSettings *renderSettings                = nullptr,
+      const otam::MaterialBindings *materials              = nullptr,
+      const otam::InkBindings *ink                         = nullptr,
+      const otam::NormalSmoothingStack *smoothing = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const override {
-    return scene(frame, canceled, lighting, transforms, renderSettings, surface);
+    return scene(frame, canceled, lighting, transforms, renderSettings,
+                 materials, ink, smoothing, surface);
   }
 
   std::shared_ptr<const otglb::RenderScene> get3DRenderGeometry(
       double frame, const int *canceled,
       const std::vector<otglb::ModelTransform> *downstream = nullptr,
-      const TRenderSettings *renderSettings = nullptr,
+      const TRenderSettings *renderSettings                = nullptr,
+      const otam::InkBindings *ink = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const override {
     if (!m_source.isConnected()) return {};
     std::vector<otglb::ModelTransform> transforms;
     transforms.push_back(modelTransform(frame));
     if (downstream)
-      transforms.insert(transforms.end(), downstream->begin(), downstream->end());
-    return m_source.source()->get3DRenderGeometry(frame, canceled,
-                                                  &transforms, renderSettings, surface);
+      transforms.insert(transforms.end(), downstream->begin(),
+                        downstream->end());
+    return m_source.source()->get3DRenderGeometry(frame, canceled, &transforms,
+                                                  renderSettings, ink, surface);
   }
 
   void getParamUIs(TParamUIConcept *&concepts, int &length) override {
+    // Keep a stable concept and pass the live target. The gadget observes it
+    // so Camera/Geometry toggles and Undo update visibility without
+    // reselection.
     concepts             = new TParamUIConcept[length = 1];
     concepts[0].m_type   = TParamUIConcept::TRANSFORM_3D;
     concepts[0].m_label  = "3D Transform";
     concepts[0].m_params = {m_positionX, m_positionY, m_positionZ, m_rotationX,
                             m_rotationY, m_rotationZ, m_scaleX,    m_scaleY,
-                            m_scaleZ,    m_gizmoMode};
+                            m_scaleZ,    m_gizmoMode, m_target};
   }
 
   bool doGetBBox(double frame, TRectD &bbox,
@@ -161,9 +177,9 @@ public:
     bbox = TRectD();
     if (!m_source.isConnected()) return false;
     try {
-      const auto transformed = get3DRenderGeometry(frame, info.m_isCanceled,
-                                                    nullptr, &info);
-      if (!transformed || transformed->triangles.empty()) return false;
+      const auto transformed =
+          get3DRenderGeometry(frame, info.m_isCanceled, nullptr, &info);
+      if (!transformed || transformed->empty()) return false;
       const auto &bounds = transformed->bounds;
       bbox               = TRectD(bounds[0], bounds[1], bounds[2], bounds[3]);
       return true;
@@ -189,8 +205,8 @@ public:
                         std::ceil(megabytes)));
   }
 
-  bool toBeComputedInLinearColorSpace(bool, bool) const override {
-    return false;
+  bool toBeComputedInLinearColorSpace(bool, bool tileIsLinear) const override {
+    return tileIsLinear;
   }
 
   void doCompute(TTile &tile, double frame,
@@ -198,8 +214,9 @@ public:
     tile.getRaster()->clear();
     if (!m_source.isConnected()) return;
     try {
-      const auto transformed = scene(frame, info.m_isCanceled, nullptr, nullptr, &info);
-      if (!transformed || transformed->triangles.empty()) return;
+      const auto transformed =
+          scene(frame, info.m_isCanceled, nullptr, nullptr, &info);
+      if (!transformed || transformed->empty()) return;
 
       otglb::RenderTile request;
       request.width  = tile.getRaster()->getLx();

@@ -68,6 +68,7 @@ class PaletteController;
 class ClickableLabel;
 
 class QLabel;
+class QToolButton;
 class QPushButton;
 class QPropertyAnimation;
 class QFrame;
@@ -203,6 +204,7 @@ class ArrowToolOptionsBox final : public ToolOptionsBox {
   ToolOptionCombo *m_pickCombo;
   // enable to choose the target pegbar from the combobox
   QComboBox *m_currentStageObjectCombo;
+  QToolButton *m_amBonesButton;
 
   // Position
   PegbarChannelField *m_motionPathPosField;
@@ -228,6 +230,15 @@ class ArrowToolOptionsBox final : public ToolOptionsBox {
   // 3D tilt (rotation around the object's horizontal / vertical axis)
   ClickableLabel *m_rotXLabel, *m_rotYLabel;
   PegbarChannelField *m_rotXField, *m_rotYField;
+  QToolButton *m_amRotationButton;
+  ClickableLabel *m_amRotationXLabel;
+  PegbarChannelField *m_amRotationXField;
+  ClickableLabel *m_amRotationYLabel;
+  PegbarChannelField *m_amRotationYField;
+  ClickableLabel *m_amScaleZLabel;
+  PegbarChannelField *m_amScaleZField;
+  ClickableLabel *m_amCenterZLabel;
+  PegbarChannelField *m_amCenterZField;
 
   // Scale
   ClickableLabel *m_globalScaleLabel;
@@ -285,6 +296,7 @@ protected:
 
   void setSplined(bool on);
   bool isCurrentObjectSplined() const;
+  bool canPoseAMBones() const;
 
 protected slots:
   void onFrameSwitched() { updateStatus(); }

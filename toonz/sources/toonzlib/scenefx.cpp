@@ -1,4 +1,5 @@
-
+#include "toonz/amlevelrender.h"
+#include "toonz/t3drendersource.h"
 
 // TnzBase includes
 #include "tfxattributes.h"
@@ -612,6 +613,7 @@ public:
   int m_whichLevels;
   bool m_isPreview;
   bool m_expandXSheet;
+  TRenderSettings m_renderSettings;
 
   // in the makePF() methods m_particleDescendentCount>0 iff the TFx* is an
   // ancestor
@@ -627,7 +629,8 @@ public:
 
 public:
   FxBuilder(ToonzScene *scene, TXsheet *xsh, double frame, int whichLevels,
-            bool isPreview = false, bool expandXSheet = true);
+            bool isPreview = false, bool expandXSheet = true,
+            const TRenderSettings *settings = nullptr);
 
   TFxP buildFx();
   TFxP buildFx(const TFxP &root, BSFX_Transforms_Enum transforms);
@@ -649,13 +652,19 @@ public:
 //===================================================================
 
 FxBuilder::FxBuilder(ToonzScene *scene, TXsheet *xsh, double frame,
-                     int whichLevels, bool isPreview, bool expandXSheet)
+                     int whichLevels, bool isPreview, bool expandXSheet,
+                     const TRenderSettings *settings)
     : m_scene(scene)
     , m_xsh(xsh)
     , m_frame(frame)
     , m_whichLevels(whichLevels)
     , m_isPreview(isPreview)
     , m_expandXSheet(expandXSheet)
+    , m_renderSettings(
+          settings ? *settings
+                   : (isPreview ? scene->getProperties()->getPreviewProperties()
+                                : scene->getProperties()->getOutputProperties())
+                         ->getRenderSettings())
     , m_particleDescendentCount(0) {
   TStageObjectId cameraId;
   if (m_isPreview)
@@ -677,14 +686,16 @@ TFxP FxBuilder::buildFx() {
   FxDag* fxDag = m_xsh->getFxDag();
   if (fxDag->getOutputFxCount() == 0) return TFxP();
   TFx* outputFx = fxDag->getOutputFx(0);
-  if (!outputFx || outputFx->getInputPortCount() != 1 ||
-      outputFx->getInputPort(0)->getFx() == 0)
+  if (!m_renderSettings.m_flatRender && (!outputFx || outputFx->getInputPortCount() != 1 ||
+      outputFx->getInputPort(0)->getFx() == 0))
     return TFxP();
 
-  outputFx->setName(L"OutputFx");
+  if (outputFx) outputFx->setName(L"OutputFx");
 
   assert(m_particleDescendentCount == 0);
-  PlacedFx pf = makePF(outputFx->getInputPort(0)->getFx());
+  PlacedFx pf = m_renderSettings.m_flatRender
+                    ? makePF(m_xsh->getFxDag()->getXsheetFx())
+                    : makePF(outputFx->getInputPort(0)->getFx());
   assert(m_particleDescendentCount == 0);
 
   TAffine cameraFullAff = m_cameraAff * TScale((1000 + m_cameraZ) / 1000);
@@ -815,7 +826,12 @@ PlacedFx FxBuilder::makePF(TFx *fx) {
   // first optional port must not turn them into an empty unary filter.
   else if (fx->isZerary() && dynamic_cast<SceneFxResource *>(fx))
     return makePFfromGenericFx(fx);
-  else if (fx->getInputPortCount() == 1)
+  else if (m_renderSettings.m_flatRender && fx->getInputPortCount() > 0) {
+    const int preferred = fx->getPreferredInputPort();
+    return preferred >= 0 && preferred < fx->getInputPortCount()
+               ? makePF(fx->getInputPort(preferred)->getFx())
+               : PlacedFx();
+  } else if (fx->getInputPortCount() == 1)
     return makePFfromUnaryFx(fx);
   else
     return makePFfromGenericFx(fx);
@@ -832,9 +848,19 @@ PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
     return ret;
   }
 
-  // Expand the render-tree from terminal fxs
+  // Flat rendering composes exposed source columns independently of the FX DAG.
+  std::vector<TFx *> sources;
   TFxSet *fxs = m_xsh->getFxDag()->getTerminalFxs();
-  int m       = fxs->getFxCount();
+  if (m_renderSettings.m_flatRender) {
+    for (int column = 0; column < m_xsh->getColumnCount(); ++column) {
+      auto *source = m_xsh->getColumn(column);
+      if (source && source->getFx()) sources.push_back(source->getFx());
+    }
+  } else {
+    for (int i = 0; i < fxs->getFxCount(); ++i)
+      sources.push_back(fxs->getFx(i));
+  }
+  int m = int(sources.size());
   if (m == 0) {
     PlacedFx ret;
     ret.m_isPostXsheetNode = true;
@@ -848,7 +874,7 @@ PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
   const std::vector<TFx*> terminals = fxs->orderedFxs();
   for (i = 0; i < m; i++) {
     // Expand each terminal fx
-    TFx* fx = terminals[i];
+    TFx *fx = sources[i];
     assert(fx);
     pfs[i] = makePF(fx);  // Builds the sub-render-trees here
   }
@@ -942,13 +968,15 @@ PlacedFx FxBuilder::makePF(TLevelColumnFx *lcfx) {
     if (m_particleDescendentCount == 0) {
       if (!xl ||
           (xl->getType() != PLI_XSHLEVEL && xl->getType() != TZP_XSHLEVEL &&
-           xl->getType() != CHILD_XSHLEVEL))
+           xl->getType() != CHILD_XSHLEVEL &&
+           !isNativeModelLevel(xl->getType())))
         return PlacedFx();
     }
     /*-- ParticleFxのTextureポートに繋がっている場合 --*/
     else {
       if (xl && xl->getType() != PLI_XSHLEVEL &&
-          xl->getType() != TZP_XSHLEVEL && xl->getType() != CHILD_XSHLEVEL)
+          xl->getType() != TZP_XSHLEVEL && xl->getType() != CHILD_XSHLEVEL &&
+          !isNativeModelLevel(xl->getType()))
         return PlacedFx();
     }
   }
@@ -966,6 +994,19 @@ PlacedFx FxBuilder::makePF(TLevelColumnFx *lcfx) {
 
   pf.m_fx = lcfx;
 
+  const bool nativeModel =
+      !cell.isEmpty() && isNativeModelLevel(cell.m_level->getType());
+  if (nativeModel) {
+    // The shared snapshot already includes the model's full 3D placement and
+    // per-vertex camera perspective. Do not apply the old planar column affine
+    // a second time. FxBuilder applies the camera's final affine once later.
+    pf.m_fx =
+        makeNativeModelRenderFx(m_xsh, pf.m_columnIndex, m_frame, m_isPreview);
+    pf.m_aff = TAffine();
+    columnVisible =
+        true;  // Near-plane clipping is per triangle, not per origin.
+  }
+
   /*-- subXsheetのとき、その中身もBuildFxを実行 --*/
   if (!cell.isEmpty() && cell.m_level->getChildLevel()) {
     // Treat the sub-xsheet case - build the sub-render-tree and reassign stuff
@@ -973,7 +1014,8 @@ PlacedFx FxBuilder::makePF(TLevelColumnFx *lcfx) {
     TXsheet *xsh = cell.m_level->getChildLevel()->getXsheet();
 
     // Build the sub-render-tree
-    FxBuilder builder(m_scene, xsh, levelFrame, m_whichLevels, m_isPreview);
+    FxBuilder builder(m_scene, xsh, levelFrame, m_whichLevels, m_isPreview,
+                      true, &m_renderSettings);
 
     // Then, add the TimeShuffleFx
     pf.m_fx = timeShuffle(builder.buildFx(), levelFrame, lcfx->getTimeRegion(),
@@ -987,6 +1029,11 @@ PlacedFx FxBuilder::makePF(TLevelColumnFx *lcfx) {
     addPlasticDeformerFx(pf);
   }
 
+  const bool spatialDrawing =
+      !nativeModel && !cell.isEmpty() && cell.m_level->getSimpleLevel() &&
+      m_xsh->getStageObject(TStageObjectId::ColumnId(pf.m_columnIndex))
+          ->hasSpatialOrientation();
+  if (spatialDrawing) columnVisible = true;  // Clip the plane, not its origin.
   if (columnVisible) {
     // Column is visible, alright
     TXshSimpleLevel *sl = cell.isEmpty() ? 0 : cell.m_level->getSimpleLevel();
@@ -1001,7 +1048,7 @@ PlacedFx FxBuilder::makePF(TLevelColumnFx *lcfx) {
         pf.m_fx = TFxUtil::makeAffine(pf.m_fx, dpiAff);
         if (pf.m_fx) pf.m_fx->setName(L"LevelColumn AffineFx");
       }
-    } else {
+    } else if (!nativeModel) {
       // Okay, weird code ensues. This is what happens on non-common image
       // cases, which should be:
 
@@ -1031,6 +1078,19 @@ PlacedFx FxBuilder::makePF(TLevelColumnFx *lcfx) {
       }
     }
 
+    if (spatialDrawing) {
+      auto *object =
+          m_xsh->getStageObject(TStageObjectId::ColumnId(pf.m_columnIndex));
+      const double depthScale = 1 - object->getGlobalNoScaleZ() / 1000;
+      const auto placement =
+          otam::multiply(object->getAMPlacement(m_frame),
+                         otam::scaling(depthScale, depthScale, depthScale));
+      pf.m_fx = makeSpatialDrawingFx(
+          dynamic_cast<TRasterFx *>(pf.m_fx.getPointer()), placement,
+          amModelCamera(m_xsh, m_frame, m_isPreview));
+      pf.m_aff = TAffine();
+    }
+
     // Apply column's color filter and semi-transparency for rendering
     TXshLevelColumn *column = lcfx->getColumn();
     if (m_scene->getProperties()->isColumnColorFilterOnRenderEnabled() &&
@@ -1042,7 +1102,12 @@ PlacedFx FxBuilder::makePF(TLevelColumnFx *lcfx) {
         colorScale.m = (typename TPixel32::Channel)((int)colorScale.m *
                                                     (int)column->getOpacity() /
                                                     TPixel32::maxChannelValue);
-        pf.m_fx      = TFxUtil::makeColumnColorFilter(pf.m_fx, colorScale);
+        // Keep model geometry available to downstream 3D FX; a raster-only
+        // wrapper here would discard the native source contract.
+        if (!nativeModel ||
+            !setAMLevelColorFilter(
+                dynamic_cast<TRasterFx *>(pf.m_fx.getPointer()), colorScale))
+          pf.m_fx = TFxUtil::makeColumnColorFilter(pf.m_fx, colorScale);
       }
     }
 
@@ -1317,6 +1382,26 @@ PlacedFx FxBuilder::makePFfromGenericFx(TFx *fx) {
   pf.m_fx = fx->clone(false);
   resolveSceneFxResources(pf.m_fx.getPointer(), m_scene);
 
+  if (auto *group = dynamic_cast<T3DRenderGroup *>(pf.m_fx.getPointer())) {
+    // Preserve each input's placement without inserting raster-only affine
+    // wrappers into typed 3D ports. No single column owns the merged placement.
+    bool first = true;
+    for (int i = 0; i < fx->getInputPortCount(); ++i) {
+      pf.m_fx->getInputPort(i)->setFx(nullptr);
+      auto input = makePF(fx->getInputPort(i)->getFx());
+      group->set3DInputAffine(i, input.m_aff);
+      if (input.m_columnIndex < 0 && !input.m_isPostXsheetNode) continue;
+      if (first) {
+        first   = false;
+        pf.m_z  = input.m_z;
+        pf.m_so = input.m_so;
+      }
+      pf.m_fx->getInputPort(i)->setFx(input.m_fx.getPointer());
+    }
+    pf.m_isPostXsheetNode = true;
+    return pf;
+  }
+
   bool firstInput = true;
 
   int m = fx->getInputPortCount();
@@ -1404,7 +1489,19 @@ PlacedFx FxBuilder::makePFfromGenericFx(TFx *fx) {
 TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int whichLevels,
                   int shrink, bool isPreview,
                   const TRenderCheckSettings *checks) {
-  FxBuilder builder(scene, xsh, row, whichLevels, isPreview);
+  const auto *properties = isPreview
+                               ? scene->getProperties()->getPreviewProperties()
+                               : scene->getProperties()->getOutputProperties();
+  auto settings = properties->getRenderSettings();
+  if (checks) settings.m_activeChecks = *checks;
+  return buildSceneFx(scene, xsh, row, whichLevels, shrink, isPreview,
+                      settings);
+}
+
+TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int whichLevels,
+                  int shrink, bool isPreview, const TRenderSettings &settings) {
+  FxBuilder builder(scene, xsh, row, whichLevels, isPreview, true, &settings);
+  const auto *checks = &settings.m_activeChecks;
   TFxP fx = builder.buildFx();
   TStageObjectId cameraId;
   if (isPreview)

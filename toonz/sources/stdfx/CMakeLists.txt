@@ -221,7 +221,18 @@ set(SOURCES
     stdfx.cpp
     targetspotfx.cpp
     texturefx.cpp
+    ammaterialfx.cpp
+    amdistortioncagefx.cpp
+    inklinefx.cpp
+    toonlinefx.cpp
+    imagebasedlightingfx.cpp
+    environmentreflectionfx.cpp
+    environmentfx.h
+    surfacesmoothing3dfx.cpp
+    pointlightfx.cpp
     threepointlightfx.cpp
+    merge3dfx.cpp
+    multiplemodelsfx.cpp
     tilefx.cpp
     tonecurvefx.cpp
     transform3dfx.cpp
@@ -394,7 +405,7 @@ include_directories(
 
 _find_toonz_library(TNZLIBS "tnzcore;tnzbase;toonzlib")
 
-target_link_libraries(tnzstdfx otglb OpenEXR::OpenEXR Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} ${GL_LIB} ${GLEW_LIB} ${TNZLIBS} ${PTHREAD_LIBRARY})
+target_link_libraries(tnzstdfx otam otglb OpenEXR::OpenEXR Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} ${GL_LIB} ${GLEW_LIB} ${TNZLIBS} ${PTHREAD_LIBRARY})
 
 if(BUILD_SEEXPR_TESTS)
     find_package(Threads REQUIRED)

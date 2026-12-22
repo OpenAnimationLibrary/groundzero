@@ -15,7 +15,9 @@
 #include "toonzqt/selectioncommandids.h"
 
 // TnzLib includes
+#include "toonz/amlevelrender.h"
 #include "toonz/tframehandle.h"
+#include "toonz/stage.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/tobjecthandle.h"
@@ -23,8 +25,10 @@
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txsheet.h"
+#include "toonz/tscenehandle.h"
 #include "toonz/doubleparamcmd.h"
 #include "toonz/palettecontroller.h"
+#include "toonz/txshamlevel.h"
 #include "toonz/txshsimplelevel.h"
 #include "tools/toolhandle.h"
 
@@ -44,6 +48,10 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QClipboard>
+#include <QStandardItemModel>
+
+#include <cmath>
+#include <stdexcept>
 
 // tcg includes
 #include "tcg/tcg_macros.h"
@@ -58,6 +66,10 @@
 namespace {
 
 static const double l_dmax = (std::numeric_limits<double>::max)();
+
+otam::Vec3 rigPoint(const T3DPointD &p) { return {p.x, p.y, p.z}; }
+
+T3DPointD rigPoint(const otam::Vec3 &p) { return {p[0], p[1], p[2]}; }
 
 }  // namespace
 
@@ -165,7 +177,7 @@ void setKeyframe(SkVD *vd, double frame) {
 
   // Traverse vd's parameters. In case they don't have a keyframe at current
   // frame, add one.
-  for (int p = 0; p < SkVD::PARAMS_COUNT; ++p)
+  for (int p = 0; p < vd->paramCount(); ++p)
     setKeyframe(vd->m_params[p], frame);
 }
 
@@ -439,7 +451,7 @@ PlasticToolOptionsBox::PlasticToolOptionsBox(QWidget *parent, TTool *tool,
   };
   setObjectName("toolOptionsPanel");
   // Create Mesh button
-  QPushButton *meshifyButton = new QPushButton(tr("Create Mesh"));
+  m_meshifyButton = new QPushButton(tr("Create Mesh"));
 
   // Add skeleton id-related widgets
   QLabel *skelIdLabel = new QLabel(tr("Skeleton:"));
@@ -451,12 +463,13 @@ PlasticToolOptionsBox::PlasticToolOptionsBox(QWidget *parent, TTool *tool,
     m_subToolbars[m] =
         new GenericToolOptionsBox(0, tool, pltHandle, m, toolHandle, false);
 
-  meshifyButton->setFixedHeight(20);
-  int buttonWidth = fontMetrics().horizontalAdvance(meshifyButton->text()) + 20;
-  meshifyButton->setFixedWidth(buttonWidth);
+  m_meshifyButton->setFixedHeight(20);
+  int buttonWidth =
+      fontMetrics().horizontalAdvance(m_meshifyButton->text()) + 20;
+  m_meshifyButton->setFixedWidth(buttonWidth);
   QAction *meshifyAction =
       CommandManager::instance()->getAction("A_ToolOption_Meshify");
-  meshifyButton->addAction(meshifyAction);
+  m_meshifyButton->addAction(meshifyAction);
 
   skelIdLabel->setFixedHeight(20);
   m_skelIdComboBox->setFixedWidth(50);
@@ -473,7 +486,7 @@ PlasticToolOptionsBox::PlasticToolOptionsBox(QWidget *parent, TTool *tool,
   m_layout->insertWidget(0, m_skelIdComboBox);
   m_layout->insertWidget(0, skelIdLabel);
   m_layout->insertWidget(0, locals::newSpace(this));
-  m_layout->insertWidget(0, meshifyButton);
+  m_layout->insertWidget(0, m_meshifyButton);
   m_layout->insertWidget(0, locals::newSpace(this));
 
   for (int m = 0; m != PlasticTool::MODES_COUNT; ++m)
@@ -529,8 +542,33 @@ PlasticToolOptionsBox::PlasticToolOptionsBox(QWidget *parent, TTool *tool,
 
   ClickableLabel *soLabel = new ClickableLabel(tr("SO"));
   soLabel->setFixedHeight(20);
+  m_soField = soField;
+  m_soLabel = soLabel;
 
   QHBoxLayout *animateLayout = animateOptionsBox->hLayout();
+  const auto addSpatialField =
+      [&](const QString &name, TDoubleParamRelayProperty &relay,
+          QWidget *&fieldWidget, QWidget *&labelWidget) {
+        auto *field = new ToolOptionParamRelayField(&l_plasticTool, &relay);
+        field->setGlobalKey(&l_plasticTool.m_globalKey,
+                            &l_plasticTool.m_relayGroup);
+        auto *label = new ClickableLabel(name);
+        label->setFixedHeight(20);
+        connect(label, SIGNAL(onMousePress(QMouseEvent *)), field,
+                SLOT(receiveMousePress(QMouseEvent *)));
+        connect(label, SIGNAL(onMouseMove(QMouseEvent *)), field,
+                SLOT(receiveMouseMove(QMouseEvent *)));
+        connect(label, SIGNAL(onMouseRelease(QMouseEvent *)), field,
+                SLOT(receiveMouseRelease(QMouseEvent *)));
+        fieldWidget = field;
+        labelWidget = label;
+        animateLayout->insertWidget(0, field);
+        animateLayout->insertWidget(0, label);
+      };
+  addSpatialField(tr("Twist"), l_plasticTool.m_twistRelay, m_twistField,
+                  m_twistLabel);
+  addSpatialField(tr("Elevation"), l_plasticTool.m_elevationRelay,
+                  m_elevationField, m_elevationLabel);
   animateLayout->insertWidget(0, soField);
   animateLayout->insertWidget(0, soLabel);
   animateLayout->insertWidget(0, angleField);
@@ -580,6 +618,7 @@ void PlasticToolOptionsBox::showEvent(QShowEvent *se) {
   assert(ret);
 
   m_skelIdComboBox->updateSkeletonsList();
+  updateTargetControls();
 }
 
 //------------------------------------------------------------------------
@@ -611,8 +650,40 @@ void PlasticToolOptionsBox::onPropertyChanged() {
 
 //------------------------------------------------------------------------
 
+void PlasticToolOptionsBox::updateTargetControls() {
+  const bool native = l_plasticTool.isAMTarget();
+  m_meshifyButton->setVisible(!native);
+  m_soField->setVisible(!native);
+  m_soLabel->setVisible(!native);
+  for (auto *widget :
+       {m_elevationField, m_elevationLabel, m_twistField, m_twistLabel})
+    widget->setVisible(native);
+  if (auto *label = m_labels.value("amDragAxis", nullptr))
+    label->setVisible(native);
+  if (auto *axis = dynamic_cast<ToolOptionCombo *>(control("amDragAxis"))) {
+    axis->setVisible(native);
+    axis->setToolTip(
+        tr("Drag in the view plane or along a model axis. "
+           "Alt-drag moves along Z."));
+  }
+  if (auto *combo = dynamic_cast<ToolOptionCombo *>(control("mode"))) {
+    if (auto *model = qobject_cast<QStandardItemModel *>(combo->model())) {
+      for (int index : {PlasticTool::MESH_IDX, PlasticTool::RIGIDITY_IDX})
+        if (auto *item = model->item(index)) item->setEnabled(!native);
+    }
+  }
+  if (auto *snap = dynamic_cast<ToolOptionCheckbox *>(
+          m_subToolbars[PlasticTool::BUILD_IDX]->control("snapToMesh"))) {
+    snap->setText(native ? tr("Snap To Control Points") : tr("Snap To Mesh"));
+  }
+  if (auto *interpolate = dynamic_cast<ToolOptionCheckbox *>(
+          m_subToolbars[PlasticTool::BUILD_IDX]->control("interpolate")))
+    interpolate->setVisible(!native);
+}
+
 void PlasticToolOptionsBox::onSkelIdsListChanged() {
   m_skelIdComboBox->updateSkeletonsList();
+  updateTargetControls();
 }
 
 //------------------------------------------------------------------------
@@ -654,6 +725,7 @@ PlasticTool::PlasticTool()
     : TTool(T_Plastic)
     , m_skelId(-(std::numeric_limits<int>::max)())
     , m_propGroup(new TPropertyGroup[MODES_COUNT + 1])
+    , m_amDragAxis("amDragAxis")
     , m_mode("mode")
     , m_vertexName("vertexName", L"")
     , m_interpolate("interpolate", false)
@@ -668,6 +740,8 @@ PlasticTool::PlasticTool()
     , m_curveBending("curveBending", false)
     , m_distanceRelay("distanceRelay")
     , m_angleRelay("angleRelay")
+    , m_elevationRelay("elevationRelay")
+    , m_twistRelay("twistRelay")
     , m_soRelay("soRelay")
     , m_skelIdRelay("skelIdRelay")
     , m_pressedPos(TConsts::napd)
@@ -680,9 +754,8 @@ PlasticTool::PlasticTool()
     , m_showSkeletonOS(true)
     , m_recompileOnMouseRelease(false) {
   // And now, a little trick about tool binding
-  bind(TTool::AllImages |
-       TTool::EmptyTarget);  // Attach the tool to all types :)
-  bind(TTool::MeshLevels);   // But disable it for all but meshes :0
+  bind(TTool::AllImages | TTool::EmptyTarget);   // Attach the tool to all types :)
+  bind(TTool::MeshLevels | TTool::AMModel);
 
   // This little trick is needed to associate the tool to common levels (the
   // toolbar must appear), in
@@ -692,6 +765,7 @@ PlasticTool::PlasticTool()
   // toolbar builder)
   m_propGroup[MODES_COUNT].bind(m_mode);
   m_propGroup[MODES_COUNT].bind(m_vertexName);
+  m_propGroup[MODES_COUNT].bind(m_amDragAxis);
 
   m_propGroup[RIGIDITY_IDX].bind(m_thickness);
   m_propGroup[RIGIDITY_IDX].bind(m_rigidValue);
@@ -709,6 +783,8 @@ PlasticTool::PlasticTool()
   m_relayGroup.bind(m_distanceRelay);
   m_relayGroup.bind(m_angleRelay);
   m_relayGroup.bind(m_soRelay);
+  m_relayGroup.bind(m_elevationRelay);
+  m_relayGroup.bind(m_twistRelay);
 
   m_mode.setId("SkeletonMode");
   m_vertexName.setId("VertexName");
@@ -770,6 +846,121 @@ void PlasticTool::keyframePlasticRelays(
 
 //------------------------------------------------------------------------
 
+bool PlasticTool::isAMTarget() const {
+  const auto cell = getImageCell();
+  return cell.m_level && cell.m_level->getAMLevel();
+}
+
+QString PlasticTool::updateEnabled(int row, int column) {
+  auto *app   = getApplication();
+  auto *sheet = app->getCurrentXsheet()->getXsheet();
+  if (sheet && column >= 0 && row >= 0 &&
+      !app->getCurrentFrame()->isEditingLevel()) {
+    const auto cell = sheet->getCell(row, column);
+    if (auto *model = cell.m_level ? cell.m_level->getAMLevel() : nullptr) {
+      const auto *target = sheet->getColumn(column);
+      const bool editable =
+          target && !target->isLocked() && target->isCamstandVisible() &&
+          !app->getCurrentFrame()->isPlaying() &&
+          !app->getCurrentObject()->isSpline() && model->editableModel();
+      enable(editable);
+      return editable ? QString() : tr("Select an editable A:M model cell.");
+    }
+  }
+  return TTool::updateEnabled(row, column);
+}
+
+void PlasticTool::updateMatrix() {
+  if (isAMTarget())
+    setMatrix(TAffine());
+  else
+    TTool::updateMatrix();
+}
+
+std::optional<TPointD> PlasticTool::rigPosition(
+    const TPointD &pos, const TMouseEvent &event) const {
+  if (!isAMTarget()) return pos;
+  if (!m_amProjection || m_amRigViewer != getViewer()) return {};
+  return event.m_pos;
+}
+
+std::optional<TPointD> PlasticTool::drawPosition(const T3DPointD &point) const {
+  if (!isAMTarget()) return TPointD(point.x, point.y);
+  if (m_amProjection)
+    if (auto screen = m_amProjection->project(rigPoint(point)))
+      return TPointD((*screen)[0], (*screen)[1]);
+  return {};
+}
+
+std::optional<T3DPointD> PlasticTool::amPointAt(const TPointD &pixel,
+                                                double depth) const {
+  const auto model = m_amProjection->unproject(pixel, depth);
+  if (std::all_of(model.begin(), model.end(),
+                  [](double value) { return std::isfinite(value); }))
+    return rigPoint(model);
+  return {};
+}
+
+std::optional<T3DPointD> PlasticTool::amDragTarget(
+    const TMouseEvent &event) const {
+  if (!m_amDragAnchor || !m_amProjection) return {};
+  const auto start = m_amProjection->project(rigPoint(*m_amDragAnchor));
+  if (!start) return {};
+  const TPointD pixel((*start)[0], (*start)[1]);
+  const auto delta = event.m_pos - m_amMouseStart;
+  const int axis   = event.isAltPressed() ? 3 : m_amDragAxis.getIndex();
+  if (axis == 0) return amPointAt(pixel + delta, (*start)[2]);
+
+  // Project the selected local axis to a screen direction. When an axis
+  // points straight at the viewer, vertical motion still changes its value.
+  const T3DPointD axes[] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+  const auto direction   = axes[axis - 1];
+  const auto along       = drawPosition(*m_amDragAnchor + direction);
+  const auto onScreen    = along ? *along - pixel : TPointD();
+  const auto x           = amPointAt(pixel + TPointD(1, 0), (*start)[2]);
+  const auto y           = amPointAt(pixel + TPointD(0, 1), (*start)[2]);
+  if (!x || !y) return {};
+  const double units    = std::max(std::sqrt(tdistance2(*x, *m_amDragAnchor)),
+                                   std::sqrt(tdistance2(*y, *m_amDragAnchor)));
+  const double pixels   = std::sqrt(norm2(onScreen));
+  const double movement = pixels * units > 0.15
+                              ? (delta * onScreen) / norm2(onScreen)
+                              : units * delta.y;
+  return *m_amDragAnchor + movement * direction;
+}
+
+int PlasticTool::closestRigJoint(const PlasticSkeleton &skel,
+                                 const TPointD &pos) const {
+  const double radius = HIGHLIGHT_DISTANCE * getPixelSize();
+  if (!isAMTarget()) {
+    double distance;
+    const int joint = skel.closestVertex(pos, &distance);
+    return joint >= 0 && distance < radius ? joint : -1;
+  }
+
+  int closest  = -1;
+  double best  = radius * radius;
+  double front = -std::numeric_limits<double>::infinity();
+  for (auto joint = skel.vertices().begin(); joint != skel.vertices().end();
+       ++joint) {
+    const auto screen = m_amProjection->project(rigPoint(joint->position3D()));
+    if (!screen) continue;
+    const double distance = norm2(TPointD((*screen)[0], (*screen)[1]) - pos);
+    if (distance < best ||
+        (distance == best && closest >= 0 && (*screen)[2] > front)) {
+      best    = distance;
+      closest = joint.m_idx;
+      front   = (*screen)[2];
+    }
+  }
+  return closest;
+}
+
+double PlasticTool::getPixelSize() const {
+  return isAMTarget() && getViewer() ? getViewer()->getDevPixRatio()
+                                     : TTool::getPixelSize();
+}
+
 TTool::ToolType PlasticTool::getToolType() const {
   switch (m_mode.getIndex()) {
   case MESH_IDX:
@@ -800,6 +991,14 @@ void PlasticTool::updateTranslation() {
     m_mode.setIndex(modeIndex);
   else
     m_mode.setIndex(BUILD_IDX);
+
+  m_amDragAxis.setQStringName(tr("Drag Axis"));
+  m_amDragAxis.deleteAllValues();
+  m_amDragAxis.addValue(tr("View").toStdWString());
+  m_amDragAxis.addValue(L"X");
+  m_amDragAxis.addValue(L"Y");
+  m_amDragAxis.addValue(L"Z");
+  m_amDragAxis.setIndex(0);
 
   m_vertexName.setQStringName(tr("Vertex Name:"));
   m_interpolate.setQStringName(tr("Allow Stretching"));
@@ -901,6 +1100,7 @@ void PlasticTool::storeDeformation() {
     m_curveBending.notifyListeners();
   }
 
+  if (m_sd && isAMTarget()) m_sd->enableSpatial();
   storeSkeletonId();
   if (m_mode.getIndex() == ANIMATE_IDX)
     m_deformedSkeleton.invalidate();  // Store the deformed skeleton too
@@ -924,7 +1124,9 @@ void PlasticTool::storeSkeletonId() {
 //------------------------------------------------------------------------
 
 void PlasticTool::updateDeformedSkeleton(PlasticSkeleton &deformedSkeleton) {
-  if (m_sd)
+  if (m_sd && isAMTarget())
+    m_sd->storeSpatialSkeleton(::skeletonId(), ::sdFrame(), deformedSkeleton);
+  else if (m_sd)
     m_sd->storeDeformedSkeleton(::skeletonId(), ::sdFrame(), deformedSkeleton);
   else
     deformedSkeleton.clear();
@@ -933,6 +1135,10 @@ void PlasticTool::updateDeformedSkeleton(PlasticSkeleton &deformedSkeleton) {
 //------------------------------------------------------------------------
 
 void PlasticTool::onFrameSwitched() {
+  m_amProjection.reset();
+  m_amBuildPoint.reset();
+  m_amDragAnchor.reset();
+  if (m_sd && isAMTarget()) m_sd->enableSpatial();
   storeSkeletonId();
   storeMeshImage();
 
@@ -947,26 +1153,42 @@ void PlasticTool::onFrameSwitched() {
   m_distanceRelay.frame() = frame;
   m_angleRelay.frame()    = frame;
   m_soRelay.frame()       = frame;
+  m_elevationRelay.frame() = frame;
+  m_twistRelay.frame()     = frame;
   m_skelIdRelay.frame()   = frame;
 
   m_distanceRelay.notifyListeners();
   m_angleRelay.notifyListeners();
   m_soRelay.notifyListeners();
+  m_elevationRelay.notifyListeners();
+  m_twistRelay.notifyListeners();
   m_skelIdRelay.notifyListeners();
 }
 
 //------------------------------------------------------------------------
 
 void PlasticTool::onColumnSwitched() {
+  m_amProjection.reset();
+  m_amBuildPoint.reset();
+  m_amDragAnchor.reset();
+  if (isAMTarget() && m_mode.getIndex() < BUILD_IDX) {
+    m_mode.setIndex(BUILD_IDX);
+    m_mode.notifyListeners();
+  }
   switch (m_mode.getIndex()) {
   case MESH_IDX:
   case BUILD_IDX:
   case RIGIDITY_IDX:
     m_pvs.m_showOriginalColumn = xshColumn();
+    break;
+  case ANIMATE_IDX:
+    m_pvs.m_showOriginalColumn = nullptr;
+    break;
   }
 
   storeDeformation();
   storeMeshImage();
+  onSetViewer();
 }
 
 //------------------------------------------------------------------------
@@ -1068,6 +1290,8 @@ void PlasticTool::onActivate() {
 
 void PlasticTool::onDeactivate() {
   setActive(false);
+  m_amProjection.reset();
+  m_amRigViewer = nullptr;
 
   bool ret;
   ret = disconnect(TTool::m_application->getCurrentFrame(),
@@ -1103,6 +1327,7 @@ void PlasticTool::onEnter() {}
 
 void PlasticTool::onLeave() {
   // Clear visualization vars
+  m_amBuildPoint.reset();
   m_pos    = TConsts::napd;
   m_svHigh = m_seHigh = -1;
   m_mvHigh = m_meHigh = MeshIndex();
@@ -1138,12 +1363,19 @@ void PlasticTool::onSelectionChanged() {
   }
 
   // Attach or detach relays depending on selected vertex's parameters
-  m_soRelay.setParam(vd ? vd->m_params[SkVD::SO] : TDoubleParamP());
+  m_soRelay.setParam(vd && !isAMTarget() ? vd->m_params[SkVD::SO]
+                                         : TDoubleParamP());
 
   if (vd && m_svSel.hasSingleObject() && m_svSel.objects().front() > 0) {
+    m_elevationRelay.setParam(isAMTarget() ? vd->m_params[SkVD::ELEVATION]
+                                           : TDoubleParamP());
+    m_twistRelay.setParam(isAMTarget() ? vd->m_params[SkVD::TWIST]
+                                       : TDoubleParamP());
     m_distanceRelay.setParam(vd->m_params[SkVD::DISTANCE]);
     m_angleRelay.setParam(vd->m_params[SkVD::ANGLE]);
   } else {
+    m_elevationRelay.setParam(TDoubleParamP());
+    m_twistRelay.setParam(TDoubleParamP());
     m_distanceRelay.setParam(TDoubleParamP());
     m_angleRelay.setParam(TDoubleParamP());
   }
@@ -1159,6 +1391,8 @@ void PlasticTool::onSelectionChanged() {
 
   if (ToolHandle *th = TTool::getApplication()->getCurrentTool())
     th->notifyToolChanged();
+  m_elevationRelay.notifyListeners();
+  m_twistRelay.notifyListeners();
 }
 
 //------------------------------------------------------------------------
@@ -1353,7 +1587,7 @@ void PlasticTool::setKey() {
   assert(m_svSel.hasSingleObject());
 
   SkVD *vd     = m_sd->vertexDeformation(::skeletonId(), m_svSel);
-  double frame = ::frame();
+  double frame = ::sdFrame();
 
   if (vd->isFullKeyframe(frame))
     vd->deleteKeyframe(frame);
@@ -1376,7 +1610,7 @@ void PlasticTool::setGlobalKey() {
     }
   };
 
-  double frame = ::frame();
+  double frame = ::sdFrame();
 
   if (locals::isFullKeyframe(m_sd, frame))
     m_sd->deleteKeyframe(frame);
@@ -1390,16 +1624,16 @@ void PlasticTool::setRestKey() {
   assert(m_svSel.hasSingleObject());
 
   SkVD *vd     = m_sd->vertexDeformation(::skeletonId(), m_svSel);
-  double frame = ::frame();
+  double frame = ::sdFrame();
 
-  for (int p = 0; p != SkVD::PARAMS_COUNT; ++p)
+  for (int p = 0; p != vd->paramCount(); ++p)
     vd->m_params[p]->setValue(frame, vd->m_params[p]->getDefaultValue());
 }
 
 //------------------------------------------------------------------------
 
 void PlasticTool::setGlobalRestKey() {
-  double frame = ::frame();
+  double frame = ::sdFrame();
 
   SkD::vd_iterator vdt, vdEnd;
   m_sd->vertexDeformations(vdt, vdEnd);
@@ -1407,7 +1641,7 @@ void PlasticTool::setGlobalRestKey() {
   for (; vdt != vdEnd; ++vdt) {
     SkVD *vd = (*vdt).second;
 
-    for (int p = 0; p != SkVD::PARAMS_COUNT; ++p)
+    for (int p = 0; p != vd->paramCount(); ++p)
       vd->m_params[p]->setValue(frame, vd->m_params[p]->getDefaultValue());
   }
 }
@@ -1488,19 +1722,23 @@ void PlasticTool::setVertexName(QString &name) {
 //------------------------------------------------------------------------
 
 void PlasticTool::mouseMove(const TPointD &pos, const TMouseEvent &me) {
+  const auto local = rigPosition(pos, me);
+  if (!local) return;
+  const TPointD rigPos = *local;
+
   // Discriminate mode
   switch (m_mode.getIndex()) {
   case MESH_IDX:
-    mouseMove_mesh(pos, me);
+    mouseMove_mesh(rigPos, me);
     break;
   case BUILD_IDX:
-    mouseMove_build(pos, me);
+    mouseMove_build(rigPos, me);
     break;
   case RIGIDITY_IDX:
-    mouseMove_rigidity(pos, me);
+    mouseMove_rigidity(rigPos, me);
     break;
   case ANIMATE_IDX:
-    mouseMove_animate(pos, me);
+    mouseMove_animate(rigPos, me);
     break;
   }
 }
@@ -1508,18 +1746,22 @@ void PlasticTool::mouseMove(const TPointD &pos, const TMouseEvent &me) {
 //------------------------------------------------------------------------
 
 void PlasticTool::leftButtonDown(const TPointD &pos, const TMouseEvent &me) {
+  const auto local = rigPosition(pos, me);
+  if (!local) return;
+  const TPointD rigPos = *local;
+
   switch (m_mode.getIndex()) {
   case MESH_IDX:
-    leftButtonDown_mesh(pos, me);
+    leftButtonDown_mesh(rigPos, me);
     break;
   case BUILD_IDX:
-    leftButtonDown_build(pos, me);
+    leftButtonDown_build(rigPos, me);
     break;
   case RIGIDITY_IDX:
-    leftButtonDown_rigidity(pos, me);
+    leftButtonDown_rigidity(rigPos, me);
     break;
   case ANIMATE_IDX:
-    leftButtonDown_animate(pos, me);
+    leftButtonDown_animate(rigPos, me);
     break;
   }
 }
@@ -1527,21 +1769,25 @@ void PlasticTool::leftButtonDown(const TPointD &pos, const TMouseEvent &me) {
 //------------------------------------------------------------------------
 
 void PlasticTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &me) {
+  const auto local = rigPosition(pos, me);
+  if (!local) return;
+  const TPointD rigPos = *local;
+
   // Track dragging status
   m_dragged = true;
 
   switch (m_mode.getIndex()) {
   case MESH_IDX:
-    leftButtonDrag_mesh(pos, me);
+    leftButtonDrag_mesh(rigPos, me);
     break;
   case BUILD_IDX:
-    leftButtonDrag_build(pos, me);
+    leftButtonDrag_build(rigPos, me);
     break;
   case RIGIDITY_IDX:
-    leftButtonDrag_rigidity(pos, me);
+    leftButtonDrag_rigidity(rigPos, me);
     break;
   case ANIMATE_IDX:
-    leftButtonDrag_animate(pos, me);
+    leftButtonDrag_animate(rigPos, me);
     break;
   }
 }
@@ -1549,23 +1795,28 @@ void PlasticTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &me) {
 //------------------------------------------------------------------------
 
 void PlasticTool::leftButtonUp(const TPointD &pos, const TMouseEvent &me) {
+  const auto local     = rigPosition(pos, me);
+  const TPointD rigPos = local.value_or(m_pos);
+
   switch (m_mode.getIndex()) {
   case MESH_IDX:
-    leftButtonUp_mesh(pos, me);
+    leftButtonUp_mesh(rigPos, me);
     break;
   case BUILD_IDX:
-    leftButtonUp_build(pos, me);
+    leftButtonUp_build(rigPos, me);
     break;
   case RIGIDITY_IDX:
-    leftButtonUp_rigidity(pos, me);
+    leftButtonUp_rigidity(rigPos, me);
     break;
   case ANIMATE_IDX:
-    leftButtonUp_animate(pos, me);
+    leftButtonUp_animate(rigPos, me);
     break;
   }
 
   m_pressedPos = TConsts::napd;
   m_pressedVxsPos.clear();
+  m_pressedRestPositions.clear();
+  m_amDragAnchor.reset();
   m_dragged = false;
 }
 
@@ -1668,6 +1919,8 @@ bool PlasticTool::onPropertyChanged(std::string propertyName) {
   };  // locals
 
   if (propertyName == "mode") {
+    if (isAMTarget() && m_mode.getIndex() < BUILD_IDX)
+      m_mode.setIndex(BUILD_IDX);
     switch (m_mode.getIndex()) {
     case MESH_IDX:
     case BUILD_IDX:
@@ -1926,6 +2179,8 @@ void PlasticTool::drawHighlights(const SkDP &sd,
 
     const PlasticSkeleton::vertex_type &vx = skeleton->vertex(m_svHigh);
 
+    const auto pos = drawPosition(vx.position3D());
+    if (!pos) return;
     int hookNumber = sd->hookNumber(vx.name());
     assert(hookNumber >= 0);
 
@@ -1935,18 +2190,22 @@ void PlasticTool::drawHighlights(const SkDP &sd,
       glEnable(GL_LINE_STIPPLE);
       glLineStipple(1, 0xCCCC);
 
-      drawSquare(vx.P(), handleRadius);
+      drawSquare(*pos, handleRadius);
 
       glPopAttrib();
     }
 
-    drawText(vx.P() + TPointD(2.0 * handleRadius, 2.0 * handleRadius),
+    drawText(*pos + TPointD(2.0 * handleRadius, 2.0 * handleRadius),
              QString("(%1) ").arg(hookNumber) + vx.name(), 1.7);
   } else if (m_seHigh >= 0) {
     // Draw a handle at the projection of current mouse position towards the
     // highlighted edge
     double handleRadius = HANDLE_SIZE * pixelSize;
-    drawSquare(projection(*skeleton, m_seHigh, m_pos), handleRadius);
+    if (!isAMTarget())
+      drawSquare(projection(*skeleton, m_seHigh, m_pos), handleRadius);
+    else if (m_amBuildPoint)
+      if (const auto pos = drawPosition(*m_amBuildPoint))
+        drawSquare(*pos, handleRadius);
   }
 }
 
@@ -1967,18 +2226,25 @@ void PlasticTool::drawSelections(const SkDP &sd,
     // Draw a handle square for each selected vertex
     objects_container::const_iterator vst, vsEnd = vIdxs.end();
     for (vst = vIdxs.begin(); vst != vsEnd; ++vst)
-      drawSquare(skeleton.vertex(*vst).P(), handleRadius);
+      if (const auto pos = drawPosition(skeleton.vertex(*vst).position3D()))
+        drawSquare(*pos, handleRadius);
 
     // Draw vertex descriptions (only in the single selection case - to avoid
     // text pollution)
     if (vIdxs.size() == 1) {
       const PlasticSkeleton::vertex_type &vx = skeleton.vertex(m_svSel);
 
+      const auto pos = drawPosition(vx.position3D());
+      if (!pos) return;
       int hookNumber = sd->hookNumber(vx.name());
       assert(hookNumber >= 0);
 
-      drawText(vx.P() + TPointD(2.0 * handleRadius, 2.0 * handleRadius),
-               QString("(%1) ").arg(hookNumber) + vx.name(), 1.7);
+      QString label = QString("(%1) ").arg(hookNumber) + vx.name();
+      if (isAMTarget())
+        label +=
+            tr("  Z %1 cm").arg(vx.m_depth * 2.54 / Stage::inch, 0, 'f', 2);
+      drawText(*pos + TPointD(2.0 * handleRadius, 2.0 * handleRadius), label,
+               1.7);
     }
   }
 }
@@ -1987,12 +2253,13 @@ void PlasticTool::drawSelections(const SkDP &sd,
 
 void PlasticTool::drawSkeleton(const PlasticSkeleton &skel, double pixelSize,
                                UCHAR alpha) {
-  struct locals {
-    inline static void drawLine(const TPointD &p0, const TPointD &p1) {
-      glVertex2d(p0.x, p0.y);
-      glVertex2d(p1.x, p1.y);
-    }
-  };  // locals
+  const auto drawEdge = [&](const PlasticSkeleton::edge_type &edge) {
+    const auto a = drawPosition(skel.vertex(edge.vertex(0)).position3D());
+    const auto b = drawPosition(skel.vertex(edge.vertex(1)).position3D());
+    if (!a || !b) return;
+    glVertex2d(a->x, a->y);
+    glVertex2d(b->x, b->y);
+  };
 
   const tcg::list<PlasticSkeleton::vertex_type> &vertices = skel.vertices();
   if (vertices.size() > 0) {
@@ -2008,9 +2275,7 @@ void PlasticTool::drawSkeleton(const PlasticSkeleton &skel, double pixelSize,
 
       glBegin(GL_LINES);
       {
-        for (et = edges.begin(); et != eEnd; ++et)
-          locals::drawLine(skel.vertex(et->vertex(0)).P(),
-                           skel.vertex(et->vertex(1)).P());
+        for (et = edges.begin(); et != eEnd; ++et) drawEdge(*et);
       }
       glEnd();
 
@@ -2019,9 +2284,7 @@ void PlasticTool::drawSkeleton(const PlasticSkeleton &skel, double pixelSize,
 
       glBegin(GL_LINES);
       {
-        for (et = edges.begin(); et != eEnd; ++et)
-          locals::drawLine(skel.vertex(et->vertex(0)).P(),
-                           skel.vertex(et->vertex(1)).P());
+        for (et = edges.begin(); et != eEnd; ++et) drawEdge(*et);
       }
       glEnd();
     }
@@ -2032,10 +2295,10 @@ void PlasticTool::drawSkeleton(const PlasticSkeleton &skel, double pixelSize,
       const TPixel32 yellow(255, 255, 0, alpha);
 
       double handleRadius  = HANDLE_SIZE * pixelSize;
-      float intHandleThick = 2.0f, extHandleThick = 4.0f;
 
       // Draw root
-      drawFilledHandle(vertices.begin()->P(), handleRadius, pixelSize, magenta);
+      if (const auto pos = drawPosition(vertices.begin()->position3D()))
+        drawFilledHandle(*pos, handleRadius, pixelSize, magenta);
 
       // Draw remaining vertices
       tcg::list<PlasticSkeleton::vertex_type>::const_iterator vt(
@@ -2043,8 +2306,9 @@ void PlasticTool::drawSkeleton(const PlasticSkeleton &skel, double pixelSize,
           vEnd(vertices.end());
       if (vt != vEnd) {
         for (vt = ++vertices.begin(); vt != vEnd; ++vt)
-          drawHandle(vt->P(), handleRadius,
-                     vt->m_interpolate ? magenta : yellow);
+          if (const auto pos = drawPosition(vt->position3D()))
+            drawHandle(*pos, handleRadius,
+                       vt->m_interpolate ? magenta : yellow);
       }
     }
   }
@@ -2086,7 +2350,7 @@ void PlasticTool::drawOnionSkinSkeletons_build(double pixelSize) {
   std::map<int, UCHAR>::iterator st, sEnd(skelAlphas.end());
   for (st = skelAlphas.begin(); st != sEnd; ++st) {
     const PlasticSkeletonP &skel = m_sd->skeleton(st->first);
-    drawSkeleton(*skel, pixelSize, st->second);
+    if (skel) drawSkeleton(*skel, pixelSize, st->second);
   }
 }
 
@@ -2112,7 +2376,11 @@ void PlasticTool::drawOnionSkinSkeletons_animate(double pixelSize) {
     double sdFrame = obj->paramsTime(double(osRows[r] - 1));
 
     PlasticSkeleton skel;
-    m_sd->storeDeformedSkeleton(m_sd->skeletonId(sdFrame), sdFrame, skel);
+    const int id = m_sd->skeletonId(sdFrame);
+    if (isAMTarget())
+      m_sd->storeSpatialSkeleton(id, sdFrame, skel);
+    else
+      m_sd->storeDeformedSkeleton(id, sdFrame, skel);
 
     UCHAR alpha = 255 - 255.0 * OnionSkinMask::getOnionSkinFade(
                                     abs(osRows[r] - currentRow));
@@ -2251,6 +2519,22 @@ void PlasticTool::drawAngleLimits(const SkDP &sd, int skelId, int v,
 //------------------------------------------------------------------------
 
 void PlasticTool::draw() {
+  const bool native = isAMTarget();
+  if (native) {
+    m_amRigViewer = getViewer();
+    m_amProjection.reset();
+    if (!m_amRigViewer) return;
+    try {
+      auto *sheet    = getXsheet();
+      m_amProjection = amToolProjection(
+          sheet, ::frame(), amPlasticPlacement(sheet, ::column(), ::frame()),
+          m_amRigViewer->is3DView());
+    } catch (const std::runtime_error &) {
+      return;
+    }
+    glPushMatrix();
+    glLoadIdentity();
+  }
   glPushAttrib(GL_LINE_BIT | GL_COLOR_BUFFER_BIT | GL_ENABLE_BIT);
 
   glEnable(GL_BLEND);
@@ -2273,4 +2557,5 @@ void PlasticTool::draw() {
   };
 
   glPopAttrib();
+  if (native) glPopMatrix();
 }

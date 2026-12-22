@@ -1,4 +1,5 @@
-
+#include "ammodel.h"
+#include <stdexcept>
 
 #include "toonz/tstageobject.h"
 
@@ -166,8 +167,12 @@ TDoubleParam *cloneCurve(const TDoubleParam *src) {
 //    TStageObjectParams  implementation
 //************************************************************************************************
 
-TStageObjectParams::TStageObjectParams()
-    : m_spline(0), m_noScaleZ(0), m_controllerWidget(-1) {}
+TStageObjectParams::TStageObjectParams() : m_spline(0), m_noScaleZ(0), m_controllerWidget(-1) {
+  m_amRotationX = new TDoubleParam(0.0);
+  m_amRotationY = new TDoubleParam(0.0);
+  m_amScaleZ    = new TDoubleParam(1.0);
+  m_amCenterZ   = new TDoubleParam(0.0);
+}
 
 //-----------------------------------------------------------------------------
 
@@ -175,6 +180,8 @@ TStageObjectParams::TStageObjectParams(TStageObjectParams *data)
     : m_id(data->m_id)
     , m_parentId(data->m_parentId)
     , m_children(data->m_children)
+    , m_constraints(data->m_constraints)
+    , m_constraintIdentity(data->m_constraintIdentity)
     , m_keyframes(data->m_keyframes)
     , m_cycleEnabled(data->m_cycleEnabled)
     , m_spline(data->m_spline)
@@ -196,6 +203,11 @@ TStageObjectParams::TStageObjectParams(TStageObjectParams *data)
     , m_roty(data->m_roty)
     , m_focusz(data->m_focusz)
     , m_aperture(data->m_aperture)
+    , m_amRotationX(data->m_amRotationX)
+    , m_amRotationY(data->m_amRotationY)
+    , m_amScaleZ(data->m_amScaleZ)
+    , m_amCenterZ(data->m_amCenterZ)
+    , m_amTransformEnabled(data->m_amTransformEnabled)
     , m_skeletonDeformation(data->m_skeletonDeformation)
     , m_offsetLayers(data->m_offsetLayers)
     , m_publishedChannels(data->m_publishedChannels)
@@ -506,6 +518,10 @@ TStageObject::TStageObject(TStageObjectTree *tree, TStageObjectId id)
     , m_roty(new TDoubleParam())
     , m_focusz(new TDoubleParam())
     , m_aperture(new TDoubleParam())
+    , m_amRotationX(new TDoubleParam(0.0))
+    , m_amRotationY(new TDoubleParam(0.0))
+    , m_amScaleZ(new TDoubleParam(1.0))
+    , m_amCenterZ(new TDoubleParam(0.0))
     , m_center()
     , m_offset()
     , m_cycleEnabled(false)
@@ -574,6 +590,25 @@ TStageObject::TStageObject(TStageObjectTree *tree, TStageObjectId id)
 
   m_aperture->setName("W_Aperture");
   m_aperture->addObserver(this);
+  m_amRotationX->setName("Rotation X");
+  m_amRotationX->setMeasureName("angle");
+  m_amRotationX->addObserver(this);
+  m_tree->setGrammar(m_amRotationX);
+
+  m_amRotationY->setName("Rotation Y");
+  m_amRotationY->setMeasureName("angle");
+  m_amRotationY->addObserver(this);
+  m_tree->setGrammar(m_amRotationY);
+
+  m_amScaleZ->setName("Scale Z");
+  m_amScaleZ->setMeasureName("scale");
+  m_amScaleZ->addObserver(this);
+  m_tree->setGrammar(m_amScaleZ);
+
+  m_amCenterZ->setName("Pivot Z");
+  m_amCenterZ->setMeasureName("length");
+  m_amCenterZ->addObserver(this);
+  m_tree->setGrammar(m_amCenterZ);
 
   m_posPath->setName("posPath");
   m_posPath->setMeasureName("percentage2");
@@ -622,6 +657,10 @@ TStageObject::~TStageObject() {
   if (m_roty) m_roty->removeObserver(this);
   if (m_focusz) m_focusz->removeObserver(this);
   if (m_aperture) m_aperture->removeObserver(this);
+  if (m_amRotationX) m_amRotationX->removeObserver(this);
+  if (m_amRotationY) m_amRotationY->removeObserver(this);
+  if (m_amScaleZ) m_amScaleZ->removeObserver(this);
+  if (m_amCenterZ) m_amCenterZ->removeObserver(this);
   if (m_posPath) m_posPath->removeObserver(this);
 
   for (OffsetLayer &layer : m_offsets->m_layers) detachOffsetLayer(layer);
@@ -1032,6 +1071,10 @@ bool TStageObject::is52FullKeyframe(int frame) const {
 //-----------------------------------------------------------------------------
 
 bool TStageObject::isFullKeyframe(int frame) const {
+  if (is3DTransformEnabled() &&
+      !(m_amRotationX->isKeyframe(frame) && m_amRotationY->isKeyframe(frame) &&
+        m_amScaleZ->isKeyframe(frame) && m_amCenterZ->isKeyframe(frame)))
+    return false;
   return m_rot->isKeyframe(frame) && m_x->isKeyframe(frame) &&
          m_y->isKeyframe(frame) && m_z->isKeyframe(frame) &&
          m_so->isKeyframe(frame) && m_posPath->isKeyframe(frame) &&
@@ -1047,6 +1090,7 @@ bool TStageObject::isFullKeyframe(int frame) const {
 //-----------------------------------------------------------------------------
 
 bool TStageObject::isFullKeyframeChannel(Channel channel) const {
+  if (isAMChannel(channel)) return channel < T_ChannelCount && is3DTransformEnabled();
   switch (channel) {
   case T_RotX:
     return !m_rotx->isDefault();
@@ -1085,6 +1129,10 @@ TStageObject::Keyframe TStageObject::getKeyframe(int frame) const {
     k.m_channels[TStageObject::T_RotY]   = m_roty->getValue(frame);
     k.m_channels[TStageObject::T_FocusZ]   = m_focusz->getValue(frame);
     k.m_channels[TStageObject::T_Aperture] = m_aperture->getValue(frame);
+    k.m_channels[TStageObject::T_RotationX] = m_amRotationX->getValue(frame);
+    k.m_channels[TStageObject::T_RotationY] = m_amRotationY->getValue(frame);
+    k.m_channels[TStageObject::T_ScaleZ]    = m_amScaleZ->getValue(frame);
+    k.m_channels[TStageObject::T_CenterZ]   = m_amCenterZ->getValue(frame);
 
     if (m_skeletonDeformation)
       m_skeletonDeformation->getKeyframeAt(frame, k.m_skeletonKeyframe);
@@ -1148,6 +1196,21 @@ void TStageObject::setKeyframeWithoutUndo(int frame,
                             frame, k.m_easeIn, k.m_easeOut) ||
               keyWasSet;
 
+  keyWasSet =
+      ::setKeyframe(m_amRotationX, k.m_channels[TStageObject::T_RotationX],
+                    frame, k.m_easeIn, k.m_easeOut) ||
+      keyWasSet;
+  keyWasSet =
+      ::setKeyframe(m_amRotationY, k.m_channels[TStageObject::T_RotationY],
+                    frame, k.m_easeIn, k.m_easeOut) ||
+      keyWasSet;
+  keyWasSet = ::setKeyframe(m_amScaleZ, k.m_channels[TStageObject::T_ScaleZ],
+                            frame, k.m_easeIn, k.m_easeOut) ||
+              keyWasSet;
+  keyWasSet = ::setKeyframe(m_amCenterZ, k.m_channels[TStageObject::T_CenterZ],
+                            frame, k.m_easeIn, k.m_easeOut) ||
+              keyWasSet;
+
   if (m_skeletonDeformation)
     keyWasSet = m_skeletonDeformation->setKeyframe(k.m_skeletonKeyframe, frame,
                                                    k.m_easeIn, k.m_easeOut) ||
@@ -1179,6 +1242,12 @@ void TStageObject::setKeyframeWithoutUndo(int frame) {
   if (isFullKeyframeChannel(T_RotY)) setkey(m_roty, frame);
   if (isFullKeyframeChannel(T_FocusZ)) setkey(m_focusz, frame);
   if (isFullKeyframeChannel(T_Aperture)) setkey(m_aperture, frame);
+  if (is3DTransformEnabled()) {
+    setkey(m_amRotationX, frame);
+    setkey(m_amRotationY, frame);
+    setkey(m_amScaleZ, frame);
+    setkey(m_amCenterZ, frame);
+  }
 
   // Plastic keys are currently not *created* by xsheet commands.
 
@@ -1224,6 +1293,10 @@ void TStageObject::removeKeyframeWithoutUndo(int frame) {
   m_roty->deleteKeyframe(frame);
   m_focusz->deleteKeyframe(frame);
   m_aperture->deleteKeyframe(frame);
+  m_amRotationX->deleteKeyframe(frame);
+  m_amRotationY->deleteKeyframe(frame);
+  m_amScaleZ->deleteKeyframe(frame);
+  m_amCenterZ->deleteKeyframe(frame);
 
   if (m_skeletonDeformation) m_skeletonDeformation->deleteKeyframe(frame);
 
@@ -1378,6 +1451,14 @@ TDoubleParam *TStageObject::getParam(Channel channel) const {
     return m_focusz.getPointer();
   case T_Aperture:
     return m_aperture.getPointer();
+  case T_RotationX:
+    return m_amRotationX.getPointer();
+  case T_RotationY:
+    return m_amRotationY.getPointer();
+  case T_ScaleZ:
+    return m_amScaleZ.getPointer();
+  case T_CenterZ:
+    return m_amCenterZ.getPointer();
   default:
     return 0;
   }
@@ -1717,6 +1798,7 @@ TStageObject *TStageObject::clone() {
   cloned->m_localPlacement  = m_localPlacement;
   cloned->m_absPlacement    = m_absPlacement;
   cloned->m_status          = m_status;
+  cloned->m_constraints     = m_constraints;
   cloned->doSetSpline(m_spline);
 
   cloned->m_x       = static_cast<TDoubleParam *>(m_x->clone());
@@ -1738,6 +1820,11 @@ TStageObject *TStageObject::clone() {
   for (const OffsetLayer &layer : m_offsets->m_layers)
     cloned->insertOffsetLayer(-1, cloneOffsetLayer(layer));
   cloned->m_published = m_published;
+  cloned->m_amRotationX->copy(m_amRotationX.getPointer());
+  cloned->m_amRotationY->copy(m_amRotationY.getPointer());
+  cloned->m_amScaleZ->copy(m_amScaleZ.getPointer());
+  cloned->m_amCenterZ->copy(m_amCenterZ.getPointer());
+  cloned->m_amTransformEnabled = m_amTransformEnabled;
 
   if (m_skeletonDeformation)
     cloned->m_skeletonDeformation =
@@ -1926,6 +2013,12 @@ TAffine TStageObject::computeLocalPlacement(double frame) {
 //-----------------------------------------------------------------------------
 
 TAffine TStageObject::getPlacement(double t) {
+  if (hasOrientationConstraints()) {
+    // The editing view uses the planar part; Preview/Render projects the full
+    // image plane. Never cache links against parent-only invalidation.
+    const auto m = getAMPlacement(t);
+    return TAffine(m[0], m[1], m[3], m[4], m[5], m[7]);
+  }
   double &time = lazyData().m_time;
 
   if (time == t) return m_absPlacement;
@@ -1953,6 +2046,10 @@ TAffine TStageObject::getPlacement(double t) {
 //-----------------------------------------------------------------------------
 
 double TStageObject::getZ(double t) {
+  if (!is3DTransformEnabled() && hasSpatialOrientation()) {
+    const auto c = getCenter(t) * Stage::inch;
+    return otam::transform(getAMPlacement(t), {{c.x, c.y, 0}})[2];
+  }
   double tt = paramsTime(t);
   if (m_parent)
     return m_parent->getZ(t) + getValueWithOffsets(m_z, T_Z, tt);
@@ -2056,6 +2153,12 @@ void TStageObject::updateKeyframes(LazyData &ld) const {
   params.push_back(m_roty.getPointer());
   params.push_back(m_focusz.getPointer());
   params.push_back(m_aperture.getPointer());
+  if (is3DTransformEnabled()) {
+    params.push_back(m_amRotationX.getPointer());
+    params.push_back(m_amRotationY.getPointer());
+    params.push_back(m_amScaleZ.getPointer());
+    params.push_back(m_amCenterZ.getPointer());
+  }
 
   if (m_skeletonDeformation) {
     params.push_back(m_skeletonDeformation->skeletonIdsParam().getPointer());
@@ -2109,6 +2212,12 @@ void TStageObject::updateKeyframes(LazyData &ld) const {
     stageKf.m_channels[TStageObject::T_RotY]   = m_roty->getKeyframeAt(f);
     stageKf.m_channels[TStageObject::T_FocusZ]   = m_focusz->getKeyframeAt(f);
     stageKf.m_channels[TStageObject::T_Aperture] = m_aperture->getKeyframeAt(f);
+    stageKf.m_channels[TStageObject::T_RotationX] =
+        m_amRotationX->getKeyframeAt(f);
+    stageKf.m_channels[TStageObject::T_RotationY] =
+        m_amRotationY->getKeyframeAt(f);
+    stageKf.m_channels[TStageObject::T_ScaleZ]  = m_amScaleZ->getKeyframeAt(f);
+    stageKf.m_channels[TStageObject::T_CenterZ] = m_amCenterZ->getKeyframeAt(f);
 
     if (m_skeletonDeformation)
       m_skeletonDeformation->getKeyframeAt(f, stageKf.m_skeletonKeyframe);
@@ -2180,6 +2289,18 @@ void TStageObject::saveData(TOStream &os) {
 
   os.child("center") << m_center.x << m_center.y << -m_offset.x << -m_offset.y;
   os.child("status") << (int)m_status;
+  if (!m_constraintIdentity.empty())
+    os.child("constraintIdentity") << m_constraintIdentity;
+  for (const auto &link : m_constraints) {
+    std::map<std::string, std::string> attrs;
+    attrs["target"]   = getConstraintTargetId(link).toString();
+    attrs["identity"] = link.targetIdentity;
+    os.openChild("orientationConstraint", attrs);
+    os << int(link.type) << int(link.scope) << int(link.enabled)
+       << link.influence;
+    for (double v : link.offset) os << v;
+    os.closeChild();
+  }
   if (m_noScaleZ != 0) os.child("noScaleZ") << m_noScaleZ;
 
   if (m_spline) os.child("splinep") << m_spline;
@@ -2199,6 +2320,11 @@ void TStageObject::saveData(TOStream &os) {
   if (m_roty->hasDataToSave()) os.child("roty") << *m_roty;
   if (m_focusz->hasDataToSave()) os.child("focus") << *m_focusz;
   if (m_aperture->hasDataToSave()) os.child("aperture") << *m_aperture;
+  if (m_amTransformEnabled) os.child("amTransform") << 1;
+  if (!m_amRotationX->isDefault()) os.child("amRx") << *m_amRotationX;
+  if (!m_amRotationY->isDefault()) os.child("amRy") << *m_amRotationY;
+  if (!m_amScaleZ->isDefault()) os.child("amSz") << *m_amScaleZ;
+  if (!m_amCenterZ->isDefault()) os.child("amCz") << *m_amCenterZ;
   if (m_cycleEnabled) os.child("cycle") << 1;
 
   // The widget of a master controller, written only once one is chosen in
@@ -2268,6 +2394,8 @@ os.child("xPrevalence") << (int)isXPrevalence;*/
 //-----------------------------------------------------------------------------
 
 void TStageObject::loadData(TIStream &is) {
+  m_constraints.clear();
+  m_constraintIdentity.clear();
   VersionNumber tnzVersion = is.getVersion();
   string tagName;
   QList<int> groupIds;
@@ -2300,6 +2428,37 @@ void TStageObject::loadData(TIStream &is) {
     } else if (tagName == "center") {
       is >> m_center.x >> m_center.y >> m_offset.x >> m_offset.y;
       m_offset = -m_offset;
+    } else if (tagName == "constraintIdentity") {
+      is >> m_constraintIdentity;
+    } else if (tagName == "orientationConstraint") {
+      Constraint link;
+      int type = 0, scope = 0, enabled = 0;
+      link.target         = toStageObjectId(is.getTagAttribute("target"));
+      link.targetIdentity = is.getTagAttribute("identity");
+      is >> type >> scope >> enabled >> link.influence;
+      for (double &v : link.offset) is >> v;
+      if (type >= Constraint::AimAt && type <= Constraint::OrientLike &&
+          scope >= Constraint::Self && scope <= Constraint::Children) {
+        link.type    = static_cast<Constraint::Type>(type);
+        link.scope   = static_cast<Constraint::Scope>(scope);
+        link.enabled = enabled != 0;
+        m_constraints.push_back(link);
+      }
+    } else if (tagName == "constraint") {
+      // Read Aim At records from OT-Dev's original constraints branch.
+      Constraint link;
+      int type = 0, enabled = 0;
+      double radius = 0, strength = 0, angle = 0;
+      link.target = toStageObjectId(is.getTagAttribute("target"));
+      link.scope  = is.getTagAttribute("scope") == "children"
+                        ? Constraint::Children
+                        : Constraint::Self;
+      is >> type >> enabled >> link.influence >> radius >> strength >> angle;
+      if (type == 0) {
+        link.enabled = enabled != 0;
+        link.offset  = otam::rotation(0, 0, angle);
+        m_constraints.push_back(link);
+      }
     } else if (tagName == "name")
       is >> m_name;
     else if (tagName == "x")
@@ -2322,7 +2481,19 @@ void TStageObject::loadData(TIStream &is) {
       is >> *m_shearx;
     else if (tagName == "shy")
       is >> *m_sheary;
-    else if (tagName == "rotx")
+    else if (tagName == "amRx")
+      is >> *m_amRotationX;
+    else if (tagName == "amRy")
+      is >> *m_amRotationY;
+    else if (tagName == "amSz")
+      is >> *m_amScaleZ;
+    else if (tagName == "amCz")
+      is >> *m_amCenterZ;
+    else if (tagName == "amTransform") {
+      int enabled = 0;
+      is >> enabled;
+      m_amTransformEnabled = enabled != 0;
+    }     else if (tagName == "rotx")
       is >> *m_rotx;
     else if (tagName == "roty")
       is >> *m_roty;
@@ -2529,6 +2700,8 @@ TStageObjectParams *TStageObject::getParams() const {
   data->m_parentId = getParent();
   data->m_offset   = m_offset;
   data->m_status   = m_status;
+  data->m_constraints        = m_constraints;
+  data->m_constraintIdentity = m_constraintIdentity;
 
   data->m_x       = m_x;
   data->m_y       = m_y;
@@ -2545,6 +2718,11 @@ TStageObjectParams *TStageObject::getParams() const {
   data->m_roty    = m_roty;
   data->m_focusz   = m_focusz;
   data->m_aperture = m_aperture;
+  data->m_amRotationX        = m_amRotationX;
+  data->m_amRotationY        = m_amRotationY;
+  data->m_amScaleZ           = m_amScaleZ;
+  data->m_amCenterZ          = m_amCenterZ;
+  data->m_amTransformEnabled = m_amTransformEnabled;
 
   data->m_skeletonDeformation = m_skeletonDeformation;
   data->m_offsetLayers        = m_offsets->m_layers;
@@ -2572,6 +2750,20 @@ void TStageObject::assignParams(const TStageObjectParams *src,
   m_noScaleZ = src->m_noScaleZ;
   m_offset   = src->m_offset;
   m_status   = src->m_status;
+  m_constraints        = src->m_constraints;
+  m_constraintIdentity = src->m_constraintIdentity;
+  // A pasted object gets a fresh identity when the original is still present.
+  // Undo restoration keeps the stored identity when the original is absent.
+  if (!m_constraintIdentity.empty())
+    for (int i = 0; i < m_tree->getStageObjectCount(); ++i) {
+      auto *other = m_tree->getStageObject(i);
+      if (other != this &&
+          other->m_constraintIdentity == m_constraintIdentity) {
+        m_constraintIdentity.clear();
+        break;
+      }
+    }
+  m_amTransformEnabled = src->m_amTransformEnabled;
   if (m_spline) m_spline->release();
   m_spline = src->m_spline;
   if (m_spline) m_spline->addRef();
@@ -2592,6 +2784,10 @@ void TStageObject::assignParams(const TStageObjectParams *src,
     m_roty->copy(src->m_roty.getPointer());
     m_focusz->copy(src->m_focusz.getPointer());
     m_aperture->copy(src->m_aperture.getPointer());
+    m_amRotationX->copy(src->m_amRotationX.getPointer());
+    m_amRotationY->copy(src->m_amRotationY.getPointer());
+    m_amScaleZ->copy(src->m_amScaleZ.getPointer());
+    m_amCenterZ->copy(src->m_amCenterZ.getPointer());
 
     if (src->m_skeletonDeformation)
       setPlasticSkeletonDeformation(
@@ -2627,6 +2823,18 @@ void TStageObject::assignParams(const TStageObjectParams *src,
     m_focusz->addObserver(this);
     m_aperture = src->m_aperture.getPointer();
     m_aperture->addObserver(this);
+    m_amRotationX->removeObserver(this);
+    m_amRotationX = src->m_amRotationX.getPointer();
+    m_amRotationX->addObserver(this);
+    m_amRotationY->removeObserver(this);
+    m_amRotationY = src->m_amRotationY.getPointer();
+    m_amRotationY->addObserver(this);
+    m_amScaleZ->removeObserver(this);
+    m_amScaleZ = src->m_amScaleZ.getPointer();
+    m_amScaleZ->addObserver(this);
+    m_amCenterZ->removeObserver(this);
+    m_amCenterZ = src->m_amCenterZ.getPointer();
+    m_amCenterZ->addObserver(this);
 
     m_skeletonDeformation = src->m_skeletonDeformation;
     if (m_skeletonDeformation) m_skeletonDeformation->addObserver(this);
@@ -2857,4 +3065,72 @@ int TStageObject::getEditingGroupId() {
 wstring TStageObject::getEditingGroupName() {
   if (!isGrouped() || m_groupSelector + 1 >= m_groupName.size()) return L"";
   return m_groupName[m_groupSelector + 1];
+}
+
+void TStageObject::enableAMTransform(bool enabled) {
+  enabled = enabled && m_id.isColumn();
+  if (enabled == m_amTransformEnabled) return;
+  m_amTransformEnabled = enabled;
+  m_lazyData.invalidate();
+}
+
+std::array<double, 16> TStageObject::getAMPlacement(double t) {
+  // Scene files or later reparenting may introduce a cycle. Pointer keys also
+  // distinguish identical column IDs in separate nested xsheets.
+  static thread_local std::set<const TStageObject *> evaluating;
+  if (!evaluating.insert(this).second) return otam::identity();
+  struct Guard {
+    std::set<const TStageObject *> &active;
+    const TStageObject *object;
+    ~Guard() { active.erase(object); }
+  } guard{evaluating, this};
+  const double frame = paramsTime(t);
+  otam::Matrix local;
+  if (!is3DTransformEnabled()) {
+    // Existing 2D ancestors keep their exact planar placement, with separate Z.
+    const TAffine a = getLocalPlacement(frame);
+    local           = {{a.a11, a.a12, 0, a.a13, a.a21, a.a22, 0, a.a23, 0, 0, 1,
+                        m_z->getValue(frame), 0, 0, 0, 1}};
+  } else {
+    if ((m_status & STATUS_MASK) == IK)
+      throw std::runtime_error(
+          "Spatial objects do not support the legacy 2D IK placement");
+    const double sc = m_scale->getValue(frame);
+    double angle    = m_rot->getValue(frame);
+    TPointD position(m_x->getValue(frame) * Stage::inch,
+                     m_y->getValue(frame) * Stage::inch);
+    if (isPathEnabled() && m_spline && m_spline->getStroke()) {
+      const double distance = m_spline->getStroke()->getLength() *
+                              m_posPath->getValue(frame) * 0.01;
+      position = m_spline->getStroke()->getPointAtLength(distance);
+      if (isAimEnabled() && m_spline->getStroke()->getLength() > 1e-5)
+        angle +=
+            rad2degree(atan(m_spline->getStroke()->getSpeedAtLength(distance)));
+    }
+    TPointD center =
+        (m_center + getHandlePos(m_handle, int(frame))) * Stage::inch;
+    TPointD offset = m_offset;
+    if (m_parent) offset += m_parent->getHandlePos(m_parentHandle, int(frame));
+    position += offset * Stage::inch;
+    auto shear = otam::identity();
+    shear[1]   = m_shearx->getValue(frame);
+    shear[4]   = m_sheary->getValue(frame);
+    local      = otam::multiply(
+             otam::translation(position.x, position.y, m_z->getValue(frame)),
+             otam::multiply(
+                 otam::rotation(m_amRotationX->getValue(frame),
+                                m_amRotationY->getValue(frame), angle),
+                 otam::multiply(
+                     shear,
+                     otam::multiply(otam::scaling(sc * m_scalex->getValue(frame),
+                                                  sc * m_scaley->getValue(frame),
+                                                  (m_id.isCamera() ? 1.0 : sc) *
+                                                      m_amScaleZ->getValue(frame)),
+                                    otam::translation(-center.x, -center.y,
+                                                      -m_amCenterZ->getValue(frame) *
+                                                          Stage::inch)))));
+  }
+  const auto world =
+      m_parent ? otam::multiply(m_parent->getAMPlacement(t), local) : local;
+  return applyOrientationConstraints(world, t);
 }
