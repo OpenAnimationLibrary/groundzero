@@ -140,7 +140,7 @@ void BoardView::paintEvent(QPaintEvent* event) {
   }
 
   if (!m_valid) {
-    int shrinkX          = outProp->getRenderSettings().m_shrinkX,
+    double shrinkX          = outProp->getRenderSettings().m_shrinkX,
         shrinkY          = outProp->getRenderSettings().m_shrinkY;
     TDimension frameSize = scene->getCurrentCamera()->getRes();
     TDimension cameraRes(TRenderScale::pixels(frameSize.lx, shrinkX),
@@ -173,7 +173,7 @@ void BoardView::resizeEvent(QResizeEvent* event) {
   } else {
     ToonzScene* scene = TApp::instance()->getCurrentScene()->getScene();
     TOutputProperties* outProp = scene->getProperties()->getOutputProperties();
-    int shrinkX                = outProp->getRenderSettings().m_shrinkX,
+    double shrinkX                = outProp->getRenderSettings().m_shrinkX,
         shrinkY                = outProp->getRenderSettings().m_shrinkY;
     TDimension frameSize       = scene->getCurrentCamera()->getRes();
     boardRes = QSize(TRenderScale::pixels(frameSize.lx, shrinkX),

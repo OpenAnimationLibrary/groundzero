@@ -356,7 +356,7 @@ void TaskSheet::update(TFarmTask *task) {
       m_from->setText(QString::number(task->m_from));
       m_to->setText(QString::number(task->m_to));
       m_step->setText(QString::number(task->m_step));
-      m_shrink->setText(QString::number(TRenderScale::convertScaleSign(task->m_shrink)));
+      m_shrink->setText(QString::number(TRenderScale::convertScaleSign(task->m_shrink), 'f', 3));
       m_multimedia->setCurrentIndex(task->m_multimedia);
       m_threadsCombo->setCurrentIndex(task->m_threadsIndex);
       m_rasterGranularityCombo->setCurrentIndex(task->m_maxTileSizeIndex);
@@ -627,8 +627,11 @@ void TaskSheet::setTo() {
 void TaskSheet::setShrink() {
   if (!canEditCurrentTask()) return;
 
-  int val = TRenderScale::convertScaleSign(m_shrink->text().toInt());
-  m_shrink->setText(QString::number(TRenderScale::convertScaleSign(val)));
+  bool valid = false;
+  double scale = m_shrink->text().toDouble(&valid);
+  double val = valid ? TRenderScale::convertScaleSign(TRenderScale::normalize(scale))
+                     : m_task->m_shrink;
+  m_shrink->setText(QString::number(TRenderScale::convertScaleSign(val), 'f', 3));
   if (m_task->m_shrink != val) {
     m_task->m_shrink = val;
     m_commandLine->setText(m_task->getCommandLine());

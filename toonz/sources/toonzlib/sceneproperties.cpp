@@ -651,7 +651,7 @@ void TSceneProperties::loadData(TIStream &is, bool isLoadingProject) {
               out.getRange(from, to, dummy);
               out.setRange(from, to, step);
             } else if (tagName == "shrink") {
-              int shrink;
+              double shrink;
               is >> shrink;
               renderSettings.m_shrinkX = renderSettings.m_shrinkY = shrink;
             } else if (tagName == "applyShrinkToViewer") {

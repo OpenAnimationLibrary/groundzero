@@ -850,7 +850,7 @@ void BatchesController::addComposerTask(const TFilePath &_taskFilePath) {
     r1 = sceneFrameCount - 1;
 
   r0++, r1++;
-  int shrink = rs.m_shrinkX;
+  double shrink = rs.m_shrinkX;
 
   int multimedia       = out.getMultimediaRendering();
   int threadsIndex     = out.getThreadIndex();

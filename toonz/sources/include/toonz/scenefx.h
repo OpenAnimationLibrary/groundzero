@@ -26,12 +26,12 @@ struct TRenderCheckSettings;
 */
 
 DVAPI TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row,
-                        int whichLevels, int shrink, bool isPreview,
+                        int whichLevels, double shrink, bool isPreview,
                         const TRenderCheckSettings *checks = nullptr);
-DVAPI TFxP buildSceneFx(ToonzScene *scene, double row, int shrink,
+DVAPI TFxP buildSceneFx(ToonzScene *scene, double row, double shrink,
                         bool isPreview,
                         const TRenderCheckSettings *checks = nullptr);
-DVAPI TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int shrink,
+DVAPI TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, double shrink,
                         bool isPreview,
                         const TRenderCheckSettings *checks = nullptr);
 DVAPI TFxP buildSceneFx(ToonzScene *scene, double row, const TFxP &root,
@@ -39,16 +39,16 @@ DVAPI TFxP buildSceneFx(ToonzScene *scene, double row, const TFxP &root,
 DVAPI TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row,
                         const TFxP &root, bool isPreview);
 DVAPI TFxP buildPartialSceneFx(ToonzScene *scene, double row, const TFxP &root,
-                               int shrink, bool isPreview,
+                               double shrink, bool isPreview,
                                const TRenderCheckSettings *checks = nullptr);
 DVAPI TFxP buildPartialSceneFx(ToonzScene *scene, TXsheet *xsh, double row,
-                               const TFxP &root, int shrink, bool isPreview,
+                               const TFxP &root, double shrink, bool isPreview,
                                const TRenderCheckSettings *checks = nullptr);
-DVAPI TFxP buildPostSceneFx(ToonzScene *scene, double row, int shrink,
+DVAPI TFxP buildPostSceneFx(ToonzScene *scene, double row, double shrink,
                             bool isPreview);
 //! As above, for the given xsheet instead of the scene's top xsheet
 DVAPI TFxP buildPostSceneFx(ToonzScene *scene, TXsheet *xsh, double row,
-                            int shrink, bool isPreview);
+                            double shrink, bool isPreview);
 
 //-------------------------------------------------------------------------------------------------------------------------
 
@@ -82,7 +82,7 @@ DVAPI TFxP buildSceneFx(ToonzScene *scene, double frame, TXsheet *xsh = 0,
                         const TFxP &root                = TFxP(),
                         BSFX_Transforms_Enum transforms = BSFX_DEFAULT_TR,
                         bool isPreview = false, int whichLevels = -1,
-                        int shrink = 1);
+                        double shrink = 1);
 
 // temo non debba andare qui
 // in ogni caso gestisce anche lo zdepth

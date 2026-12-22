@@ -461,7 +461,7 @@ bool MyMultimediaRenderListener::onFrameFailed(int frame, int column,
 //==================================================================================
 
 static std::pair<int, int> generateMovie(ToonzScene *scene, const TFilePath &fp,
-                                         int r0, int r1, int step, int shrink,
+                                         int r0, int r1, int step, double shrink,
                                          int threadCount, int maxTileSize) {
   QWaitCondition renderCompleted;
 
@@ -647,7 +647,7 @@ int main(int argc, char *argv[]) {
   FilePathQualifier dstName("-o dstName", "Target file");
   RangeQualifier range;
   IntQualifier stepOpt("-step n", "Step");
-  IntQualifier shrinkOpt(
+  DoubleQualifier shrinkOpt(
       "-shrink n", "Render scale: positive n reduces; negative n enlarges");
   IntQualifier multimedia("-multimedia n", "Multimedia rendering mode");
   StringQualifier farmData("-farm data", "TFarm Controller");
@@ -951,12 +951,13 @@ int main(int argc, char *argv[]) {
     } catch (...) {
     }
 
-    int r0 = -1, r1 = -1, step = 1, shrink = 1;
+    int r0 = -1, r1 = -1, step = 1;
+    double shrink = 1;
     TOutputProperties *outProp = scene->getProperties()->getOutputProperties();
     int scene_from, scene_to, scene_step;
 
     outProp->getRange(scene_from, scene_to, scene_step);
-    int scene_shrink = outProp->getRenderSettings().m_shrinkX;
+    double scene_shrink = outProp->getRenderSettings().m_shrinkX;
 
     if (scene_from == 0 && scene_to == -1) {
       scene_from = 1;
