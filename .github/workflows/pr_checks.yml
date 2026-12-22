@@ -241,10 +241,13 @@ jobs:
             exit 1
           fi
 
+      - name: Reject a cancelled workflow
+        if: ${{ cancelled() }}
+        run: exit 1
+
       - name: Verify the selected checks passed
         if: always()
         env:
-          CANCELLED: ${{ cancelled() }}
           SCAN: ${{ steps.scan.outcome }}
           SCOPE: ${{ needs.scope.result }}
           MAINTENANCE_SCOPE: ${{ needs.scope.outputs.maintenance }}
@@ -257,7 +260,7 @@ jobs:
           set -euo pipefail
           printf 'No PII: %s\nScope: %s\nMaintenance: %s\nLinux: %s\nmacOS: %s\nWindows: %s\n' \
             "$SCAN" "$SCOPE" "$MAINTENANCE" "$LINUX" "$MACOS" "$WINDOWS"
-          [[ "$CANCELLED" == false && "$SCAN" == success && "$SCOPE" == success ]]
+          [[ "$SCAN" == success && "$SCOPE" == success ]]
           if [[ "$MAINTENANCE_SCOPE" == true ]]; then
             [[ "$LINUX" == skipped && "$MACOS" == skipped && "$WINDOWS" == skipped ]]
             if [[ "$DOCS" == true ]]; then
