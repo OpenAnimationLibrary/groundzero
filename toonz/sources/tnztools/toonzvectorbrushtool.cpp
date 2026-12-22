@@ -104,9 +104,9 @@ TEnv::StringVar V_VectorBrushPreset("VectorBrushPreset", "<custom>");
 #define CUSTOM_WSTR L"<custom>"
 
 #define LINEAR_WSTR L"Linear"
-#define EASEIN_WSTR L"In"
-#define EASEOUT_WSTR L"Out"
-#define EASEINOUT_WSTR L"In&Out"
+#define EASEIN_WSTR L"Ease In"
+#define EASEOUT_WSTR L"Ease Out"
+#define EASEINOUT_WSTR L"Ease In/Out"
 
 #define LOW_WSTR L"Low"
 #define MEDIUM_WSTR L"Med"
@@ -426,9 +426,9 @@ void ToonzVectorBrushTool::updateTranslation() {
   m_autoFill.setQStringName(tr("Auto Fill"));
   m_frameRange.setItemUIName(L"Off", tr("Off"));
   m_frameRange.setItemUIName(LINEAR_WSTR, tr("Linear"));
-  m_frameRange.setItemUIName(EASEIN_WSTR, tr("In"));
-  m_frameRange.setItemUIName(EASEOUT_WSTR, tr("Out"));
-  m_frameRange.setItemUIName(EASEINOUT_WSTR, tr("In&Out"));
+  m_frameRange.setItemUIName(EASEIN_WSTR, tr("Ease In"));
+  m_frameRange.setItemUIName(EASEOUT_WSTR, tr("Ease Out"));
+  m_frameRange.setItemUIName(EASEINOUT_WSTR, tr("Ease In/Out"));
   m_snapSensitivity.setItemUIName(LOW_WSTR, tr("Low"));
   m_snapSensitivity.setItemUIName(MEDIUM_WSTR, tr("Med"));
   m_snapSensitivity.setItemUIName(HIGH_WSTR, tr("High"));
@@ -748,8 +748,8 @@ void ToonzVectorBrushTool::gestureBusy(bool busy) {
         m_veryFirstFrame   = m_firstFrame;
         m_veryFirstFrameId = m_firstFrameId;
       }
-    } else
-    if (m_firstFrameId == getFrameId()) {
+    } else if (m_firstFrameId == getFrameId() &&
+               app->getCurrentFrame()->isEditingLevel()) {
       // painted of first frame again, so
       // just replace the remembered strokes for first frame
       copyStrokes(m_firstStrokes, strokes);
@@ -766,7 +766,7 @@ void ToonzVectorBrushTool::gestureBusy(bool busy) {
           valid = doFrameRangeStrokes(m_firstFrameId, m_firstStrokes[i], getFrameId(),
               strokes[i], m_frameRange.getIndex(), m_breakAngles.getValue(),
               m_autoGroup.getValue(), m_autoFill.getValue() && !m_bypassAutoClose,
-              m_firstFrameRange, true, false, currentPaintMode(), true);
+              m_firstFrameRange, true, false, currentPaintMode(), true, true);
         TUndoManager::manager()->beginBlock();
         for(size_t i = 0; valid && i < count; ++i)
           doFrameRangeStrokes(m_firstFrameId, m_firstStrokes[i], getFrameId(),
@@ -774,7 +774,7 @@ void ToonzVectorBrushTool::gestureBusy(bool busy) {
                               m_breakAngles.getValue(), m_autoGroup.getValue(),
                               m_autoFill.getValue() && !m_bypassAutoClose,
                               m_firstFrameRange, true, true,
-                              currentPaintMode());
+                              currentPaintMode(), false, true);
         TUndoManager::manager()->endBlock();
       }
 
@@ -792,6 +792,7 @@ void ToonzVectorBrushTool::gestureBusy(bool busy) {
         copyStrokes(m_firstStrokes, strokes);
         m_rangeTracks     = tracks;
         m_firstFrameId    = currentId;
+        m_firstFrame      = curFrame;
         m_firstFrameRange = false;
       } else {
         if (app) {
@@ -1040,7 +1041,7 @@ bool ToonzVectorBrushTool::doFrameRangeStrokes(
     TFrameId firstFrameId, TStroke *firstStroke, TFrameId lastFrameId,
     TStroke *lastStroke, int interpolationType, bool breakAngles,
     bool autoGroup, bool autoFill, bool drawFirstStroke, bool drawLastStroke,
-    bool withUndo, BrushPaintMode::Mode paintMode, bool validateOnly) {
+    bool withUndo, BrushPaintMode::Mode paintMode, bool validateOnly, bool sceneRange) {
   PaintWarningScope warningScope;
   auto *app = getApplication();
   auto *sl = app ? app->getCurrentLevel()->getSimpleLevel() : nullptr;
@@ -1054,7 +1055,21 @@ bool ToonzVectorBrushTool::doFrameRangeStrokes(
   request.lastStroke  = lastStroke;
   request.drawFirst   = drawFirstStroke;
   request.drawLast    = drawLastStroke;
-  sl->getFids(request.levelFids);
+  if (sceneRange && app->getCurrentFrame()->isEditingScene()) {
+    if (m_col != app->getCurrentColumn()->getColumnIndex()) return false;
+    request.exposureOrder = true;
+    auto *sheet = app->getCurrentXsheet()->getXsheet();
+    const int last = app->getCurrentFrame()->getFrame();
+    const int step = m_firstFrame <= last ? 1 : -1;
+    for (int row = m_firstFrame; row != last + step; row += step) {
+      TXshCell cell = sheet->getCell(row, m_col);
+      if (cell.getSimpleLevel() != sl) continue;
+      if (request.levelFids.empty() || request.levelFids.back() != cell.getFrameId())
+        request.levelFids.push_back(cell.getFrameId());
+    }
+  } else {
+    sl->getFids(request.levelFids);
+  }
   request.interpolation = interpolationType;
   request.autoClose     = autoCloseEnabled();
   request.paintMode     = paintMode;
@@ -1111,6 +1126,7 @@ bool ToonzVectorBrushTool::doFrameRangeStrokes(
 }
 
 //--------------------------------------------------------------------------------------------------
+
 bool ToonzVectorBrushTool::doGuidedAutoInbetween(
     TFrameId cFid, const TVectorImageP &cvi, TStroke *cStroke, bool breakAngles,
     bool autoGroup, bool autoFill, bool drawStroke,

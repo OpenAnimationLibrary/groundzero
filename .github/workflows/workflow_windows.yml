@@ -138,11 +138,6 @@ jobs:
           path: recorder-test-decoder
           overwrite: true
 
-      - name: Inject Groundzero recorder (Windows CI only)
-        shell: pwsh
-        env:
-          OTDEV_BUILD_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-        run: python .github/ot-dev/recorder/enable.py --build-id $env:OTDEV_BUILD_ID
 
       # Cache OpenCV and Boost libraries. Restored and saved in separate steps: the combined
       # action saves only when the whole job succeeds, so a job that failed a later test
@@ -725,7 +720,7 @@ jobs:
       - name: Prepare native MCP qualification runtime
         id: mcp_runtime
         if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.8'
           enable-cache: false

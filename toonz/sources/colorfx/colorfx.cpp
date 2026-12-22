@@ -49,6 +49,7 @@ void initColorFx() {
   // add(new TNormalStrokeStyle);
   // add(new TLongBlendStrokeStyle);
   add(new TChalkStrokeStyle2);
+  add(new TGrainStrokeStyle);
   // add(new TDualColorStrokeStyle);
 
   add(new TBlendStrokeStyle2);

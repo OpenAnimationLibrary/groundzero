@@ -19,7 +19,7 @@ Copy the XML to a new filename such as `Red Gain.xml`. Change `-channel RGB` to 
 
 ```xml
 <externFx menu="true">
-  <executable path="C:/Program Files/ImageMagick-7.x/magick.exe" args="$src -channel RGB -evaluate Multiply $Gain +channel PNG32:$out"/>
+  <executable launch="direct" path="C:/Program Files/ImageMagick-7.x/magick.exe" args="$src -channel RGB -evaluate Multiply $Gain +channel PNG32:$out"/>
   <inport name="src" ext="png"/>
   <outport name="out" ext="png"/>
   <param name="Gain" type="double" default="1" min="0" max="3" step="0.1"/>

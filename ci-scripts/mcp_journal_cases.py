@@ -240,10 +240,13 @@ def _held_admission(case: NativeAcceptance, params: dict[str, Any]) -> Worker:
         ),
     )
     case.addCleanup(holder.close)
+    # Start both processes before the ten-second fault window begins.
+    case.assertEqual(status(case, params["operation_id"])["state"], "not_found")
+    ready = holder.call("journal.status", {})
+    case.assertIn("result", ready, ready)
     sent = threading.Thread(target=_ignore_failure, args=(holder, params), daemon=True)
     sent.start()
-    # The holder admits only once it has started, which may take its start-up allowance
-    deadline = time.monotonic() + holder.startup_allowance + 10
+    deadline = time.monotonic() + 10
     while status(case, params["operation_id"])["state"] != "in_progress":
         case.assertLess(time.monotonic(), deadline, "the holder never admitted the operation")
         time.sleep(0.05)

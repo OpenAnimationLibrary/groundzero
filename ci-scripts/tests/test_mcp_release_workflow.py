@@ -50,7 +50,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_the_application_is_built_without_any_test_target(self) -> None:
         for name, job in self.archive_jobs().items():
-            self.assertNotIn("-DBUILD_", job, name)
+            # OpenCV has its own BUILD_LIST and BUILD_TESTS=OFF flags.
+            application = job.split("- name: Build the application", 1)[1]
+            self.assertNotIn("-DBUILD_", application, name)
             self.assertIn("cmake", job, name)
 
     def test_each_job_packages_then_qualifies_then_keeps_the_archive(self) -> None:
@@ -151,11 +153,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("default: macos-and-windows", text)
         jobs = self.jobs()
         self.assertIn("if: ${{ inputs.platforms != 'macos' }}", jobs["windows"])
-        self.assertNotIn("inputs.platforms", jobs["macos"])
+        self.assertIn("if: ${{ inputs.platforms != 'windows' }}", jobs["macos"])
         publish = jobs["publish"]
         self.assertIn("needs.macos.result == 'success'", publish)
         self.assertIn("(inputs.platforms == 'macos' && needs.windows.result == 'skipped')", publish)
-        self.assertIn("kinds=(macOS-arm64.dmg)", publish)
+        self.assertIn("(inputs.platforms == 'windows' && needs.macos.result == 'skipped')", publish)
+        self.assertIn('if [ "$PLATFORMS" != windows ]; then kinds+=(macOS-arm64.dmg); fi', publish)
         self.assertIn('if [ "$PLATFORMS" != macos ]; then kinds+=(Windows-x64.zip); fi', publish)
         self.assertIn("The Windows x64 archive is not part of this release yet.", publish)
 

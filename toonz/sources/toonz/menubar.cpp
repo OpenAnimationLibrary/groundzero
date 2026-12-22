@@ -684,6 +684,12 @@ bool StackedMenuBar::readMenuRecursive(QXmlStreamReader &reader, QMenu *menu) {
   QAction *safeArea  = CommandManager::instance()->getAction(MI_SafeArea);
   QAction *guide     = CommandManager::instance()->getAction(MI_CenterCutGuide);
   const auto actions = menu->actions();
+  QAction *redo   = CommandManager::instance()->getAction(MI_Redo);
+  QAction *repeat = CommandManager::instance()->getAction(MI_Repeat);
+  const int redoIndex = actions.indexOf(redo);
+  if (repeat && redoIndex >= 0 && !actions.contains(repeat))
+    menu->insertAction(actions.value(redoIndex + 1), repeat);
+
   const int index    = actions.indexOf(safeArea);
   if (guide && index >= 0 && !actions.contains(guide))
     menu->insertMenu(
@@ -756,6 +762,7 @@ QMenuBar *StackedMenuBar::createCleanupMenuBar() {
                        QStringLiteral("Edit"));
   addMenuItem(editMenu, MI_Undo);
   addMenuItem(editMenu, MI_Redo);
+  addMenuItem(editMenu, MI_Repeat);
   editMenu->addSeparator();
   addMenuItem(editMenu, MI_NextFrame);
   addMenuItem(editMenu, MI_PrevFrame);
@@ -939,6 +946,7 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
                        QStringLiteral("Edit"));
   addMenuItem(editMenu, MI_Undo);
   addMenuItem(editMenu, MI_Redo);
+  addMenuItem(editMenu, MI_Repeat);
   editMenu->addSeparator();
   addMenuItem(editMenu, MI_NextFrame);
   addMenuItem(editMenu, MI_PrevFrame);
@@ -1162,6 +1170,7 @@ QMenuBar *StackedMenuBar::createInknPaintMenuBar() {
                        QStringLiteral("Edit"));
   addMenuItem(editMenu, MI_Undo);
   addMenuItem(editMenu, MI_Redo);
+  addMenuItem(editMenu, MI_Repeat);
   editMenu->addSeparator();
   addMenuItem(editMenu, MI_NextFrame);
   addMenuItem(editMenu, MI_PrevFrame);
@@ -1424,6 +1433,7 @@ QMenuBar *StackedMenuBar::createXsheetMenuBar() {
                        QStringLiteral("Edit"));
   addMenuItem(editMenu, MI_Undo);
   addMenuItem(editMenu, MI_Redo);
+  addMenuItem(editMenu, MI_Repeat);
   editMenu->addSeparator();
   addMenuItem(editMenu, MI_Copy);
   addMenuItem(editMenu, MI_Cut);
@@ -1730,6 +1740,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
                        QStringLiteral("Edit"));
   addMenuItem(editMenu, MI_Undo);
   addMenuItem(editMenu, MI_Redo);
+  addMenuItem(editMenu, MI_Repeat);
   editMenu->addSeparator();
   addMenuItem(editMenu, MI_Cut);
   addMenuItem(editMenu, MI_Copy);

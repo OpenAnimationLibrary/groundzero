@@ -9,7 +9,7 @@ name: Release
 #
 # Manual only: the archives are built for a release, not for every change. The macOS
 # application is built for Apple silicon without the test targets, and the Windows application
-# without the test targets and without the CI-only recorder.
+# with the opt-in recorder and no test targets.
 #
 # The release is created as a draft when it does not exist, with the changelog since the
 # previous published release. It stays a draft: publishing it is a decision of the person who
@@ -31,6 +31,7 @@ on:
         options:
           - macos-and-windows
           - macos
+          - windows
         default: macos-and-windows
 
 permissions:
@@ -64,6 +65,7 @@ jobs:
 
   macos:
     name: macOS arm64 archive
+    if: ${{ inputs.platforms != 'windows' }}
     needs: check
     runs-on: macos-15
     timeout-minutes: 240
@@ -147,6 +149,58 @@ jobs:
           lipo -archs "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" | grep -qx arm64
           lipo -archs "$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" | grep -qx arm64
 
+      - name: Check OpenCV runtime before compiling Groundzero
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$(brew --prefix opencv@4)"
+          # A successful CMake lookup cannot detect missing symbols in the
+          # Homebrew videoio bottle. Load it with immediate binding, like dyld.
+          cat > "$RUNNER_TEMP/check-opencv.py" <<'PY'
+          import ctypes
+          import os
+          import sys
+          from pathlib import Path
+
+          library = Path(sys.argv[1]) / "lib/libopencv_videoio.dylib"
+          ctypes.CDLL(str(library), mode=os.RTLD_NOW)
+          print(f"Loaded {library}")
+          PY
+          if ! python3 "$RUNNER_TEMP/check-opencv.py" "$prefix"; then
+            echo "::warning::Homebrew OpenCV failed to load. Building native AVFoundation video I/O."
+            # OpenCV 4.14.0. Keep the application's separate ffmpeg CLI installed.
+            revision=0654a42e19215ef25b1d367d822f3c630447e7c7
+            src="$RUNNER_TEMP/opencv-source"
+            build="$RUNNER_TEMP/opencv-build"
+            prefix="$RUNNER_TEMP/opencv-native"
+            git init -q "$src"
+            for attempt in 1 2 3; do
+              if GIT_TERMINAL_PROMPT=0 git -C "$src" fetch --depth=1 https://github.com/opencv/opencv.git "$revision"; then
+                break
+              fi
+              if [[ "$attempt" == 3 ]]; then
+                echo "::error::Failed to fetch pinned OpenCV revision $revision"
+                exit 1
+              fi
+              sleep $((attempt * 5))
+            done
+            git -C "$src" checkout --detach "$revision"
+            cmake -S "$src" -B "$build" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+              -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_NAME_DIR="$prefix/lib" \
+              -DCMAKE_INSTALL_RPATH="$prefix/lib" -DBUILD_SHARED_LIBS=ON \
+              -DBUILD_LIST=core,imgproc,imgcodecs,video,videoio,calib3d \
+              -DWITH_AVFOUNDATION=ON -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF \
+              -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF
+            cmake --build "$build" --parallel "$(sysctl -n hw.ncpu)"
+            cmake --install "$build"
+            cp "$src/LICENSE" "$prefix/LICENSE"
+            git -C "$src" rev-parse HEAD > "$prefix/opencv-revision"
+            python3 "$RUNNER_TEMP/check-opencv.py" "$prefix"
+          fi
+          test -f "$prefix/lib/cmake/opencv4/OpenCVConfig.cmake"
+          echo "OPENCV_PREFIX=$prefix" >> "$GITHUB_ENV"
+
       - name: Build the application without the test targets
         id: build
         run: |
@@ -162,7 +216,7 @@ jobs:
             -DQT_PATH="$(brew --prefix qt@5)/lib" \
             -DQt5_DIR="$(brew --prefix qt@5)/lib/cmake/Qt5" \
             -DCMAKE_PREFIX_PATH="$(brew --prefix qt@5)/lib/cmake/Qt5" \
-            -DOpenCV_DIR="$(brew --prefix opencv@4)/lib/cmake/opencv4" \
+            -DOpenCV_DIR="$OPENCV_PREFIX/lib/cmake/opencv4" \
             -DTIFF_INCLUDE_DIR="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff" \
             -DTIFF_LIBRARY="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
             -DSUPERLU_INCLUDE_DIR="$RUNNER_TEMP/superlu/include" \
@@ -189,7 +243,7 @@ jobs:
           done
 
       - name: Prepare the packaging runtime
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.8'
           enable-cache: false
@@ -198,7 +252,13 @@ jobs:
         run: |
           set -euo pipefail
           uv venv --python 3.13 "$RUNNER_TEMP/release-python"
-          "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_release_package.py \
+          brew_prefix="$(brew --prefix)"
+          roots=()
+          for dir in "$OPENCV_PREFIX/lib" "$brew_prefix/lib" "$brew_prefix/opt/qt@5/lib" \
+                     "$brew_prefix/lib/gcc/current" "$brew_prefix"/opt/gcc*/lib/gcc/{current,[0-9]*}; do
+            if [[ -d "$dir" ]]; then roots+=(--library-root "$dir"); fi
+          done
+          "$RUNNER_TEMP/release-python/bin/python" ci-scripts/mcp_release_package.py "${roots[@]}" \
             --build-tree toonz/build-release --output "$RUNNER_TEMP/release"
 
       - name: Run the install cases on the archive
@@ -267,6 +327,52 @@ jobs:
         with:
           persist-credentials: false
           lfs: false
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: recorder-cache
+        with:
+          path: |
+            recorder-encoder
+            recorder-test-decoder
+          key: otdev-recorder-windows-2025-x64-msys2-2.34.0-${{ hashFiles('.github/ot-dev/recorder/build-ffmpeg.sh') }}
+      - name: Save recorder shell environment
+        id: recorder_environment
+        if: steps.recorder-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "msystem=$env:MSYSTEM"
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        if: steps.recorder-cache.outputs.cache-hit != 'true'
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-nasm
+            make
+            diffutils
+            tar
+            curl
+      - name: Build input-restricted recorder encoder
+        id: recorder_build
+        if: steps.recorder-cache.outputs.cache-hit != 'true'
+        # setup-msys2 supplies the UCRT64 environment required by the recorder build.
+        shell: msys2 {0} # zizmor: ignore[misfeature]
+        run: bash .github/ot-dev/recorder/build-ffmpeg.sh
+      - name: Save the completed recorder toolchain
+        if: ${{ !cancelled() && steps.recorder_build.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            recorder-encoder
+            recorder-test-decoder
+          key: ${{ steps.recorder-cache.outputs.cache-primary-key }}
+      - name: Restore application shell environment
+        if: ${{ !cancelled() && steps.recorder_environment.outcome == 'success' }}
+        shell: pwsh
+        env:
+          RECORDER_MSYSTEM: ${{ steps.recorder_environment.outputs.msystem }}
+        run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "MSYSTEM=$env:RECORDER_MSYSTEM"
 
       - name: Install OpenCV and Boost
         run: |
@@ -419,7 +525,7 @@ jobs:
           grep -E -A5 'CMake Error|Could NOT find|lrelease error|: (fatal )?error ' combined-build-errors.log | head -120 > errors.txt || true
           head -40 errors.txt | while IFS= read -r line; do echo "::error title=Windows release build::${line}"; done
 
-      # The same folder the Windows workflow packages, without the recorder, the portable stuff
+      # The same folder the Windows workflow packages, without the portable stuff
       # and the test drivers: mcp_release_package.py takes it from here.
       - name: Create the application folder
         run: |
@@ -445,6 +551,15 @@ jobs:
           exit /b 0
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
+
+      - name: Stage the recorder with its sources and notices
+        shell: pwsh
+        run: |
+          $folder = "toonz/build/Opentoonz/otdev-recorder"
+          Copy-Item recorder-encoder $folder -Recurse -ErrorAction Stop
+          Copy-Item .github/ot-dev/recorder/README.md $folder -ErrorAction Stop
+          & "$folder/ffmpeg.exe" -version
+          if ($LASTEXITCODE -ne 0) { throw "Recorder encoder could not start" }
 
       # The archive carries ffmpeg.exe, ffprobe.exe and the build's LICENSE in its ffmpeg folder.
       # The pinned archive is checked against its SHA-256 whichever source it comes from, and
@@ -500,7 +615,7 @@ jobs:
           key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
 
       - name: Prepare the packaging runtime
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.8'
           enable-cache: false
@@ -522,6 +637,14 @@ jobs:
           $python = Join-Path $env:RUNNER_TEMP "release-python"
           $archive = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release") -Filter "GroundZero-*-Windows-x64.zip" | Select-Object -First 1
           if (-not $archive) { throw "The package step left no archive" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($archive.FullName)
+          try {
+            foreach ($file in @("ffmpeg.exe", "COPYING.x264", "COPYING.GPLv2", "ffmpeg-source.tar.gz", "x264-source.tar.gz", "README.md")) {
+              $match = @($zip.Entries | Where-Object { $_.FullName -like "*otdev-recorder/$file" })
+              if ($match.Count -ne 1 -or $match[0].Length -eq 0) { throw "Invalid recorder payload $file" }
+            }
+          } finally { $zip.Dispose() }
           & (Join-Path $python "Scripts/python.exe") ci-scripts/mcp_install_cases.py `
             --archive $archive.FullName --output (Join-Path $env:RUNNER_TEMP "install-cases") `
             --windows-mesa (Join-Path $env:RUNNER_TEMP "release-mesa/x64")
@@ -573,7 +696,9 @@ jobs:
     # Every archive that was asked for must have been built and qualified. A run for macOS
     # alone skips the Windows job, and a skipped job would otherwise skip this one too.
     if: >-
-      ${{ !cancelled() && needs.macos.result == 'success' &&
+      ${{ !cancelled() &&
+          (needs.macos.result == 'success' ||
+           (inputs.platforms == 'windows' && needs.macos.result == 'skipped')) &&
           (needs.windows.result == 'success' ||
            (inputs.platforms == 'macos' && needs.windows.result == 'skipped')) }}
     runs-on: ubuntu-24.04
@@ -607,7 +732,8 @@ jobs:
           set -euo pipefail
           cd out
           # macOS ships a disk image, Windows a zip (ci-scripts/mcp_release_archive.py).
-          kinds=(macOS-arm64.dmg)
+          kinds=()
+          if [ "$PLATFORMS" != windows ]; then kinds+=(macOS-arm64.dmg); fi
           if [ "$PLATFORMS" != macos ]; then kinds+=(Windows-x64.zip); fi
           for kind in "${kinds[@]}"; do
             archives=(GroundZero-*-"$kind")
@@ -656,7 +782,9 @@ jobs:
             {
               echo "GroundZero ${RELEASE_TAG}, built from commit ${BUILD_SHA}."
               echo
-              if [ "$PLATFORMS" = macos ]; then
+              if [ "$PLATFORMS" = windows ]; then
+                echo "Unsigned Windows x64 ZIP and SHA-256 checksum. Screen Recorder is available from the Windows menu. Recording starts only after consent."
+              elif [ "$PLATFORMS" = macos ]; then
                 echo "Unsigned disk image for macOS (Apple silicon, arm64), with its .sha256 file. The Windows x64 archive is not part of this release yet."
               else
                 echo "Unsigned disk image for macOS (Apple silicon, arm64) and zip archive for Windows x64, each with its .sha256 file."

@@ -9,6 +9,9 @@
 #include "automation_sandbox.h"
 #include "autosaverecovery.h"
 #include "mainwindow.h"
+#ifdef _WIN32
+#include "recorder/otdevrecorder.h"
+#endif
 #include "flipbook.h"
 #include "tapp.h"
 #ifdef BUILD_SEEXPR_TESTS
@@ -1098,6 +1101,17 @@ int main(int argc, char *argv[]) {
     QTimer::singleShot(0, &a, [&a, &w] {
       a.exit(runSeExprNativeIntegrationTest(&w));
     });
+#endif
+#ifdef _WIN32
+  // Register commands only. Capture requires explicit consent each session.
+  const QDir appDir(QCoreApplication::applicationDirPath());
+  const QString portable = appDir.filePath("portablestuff");
+  const QString userDir = ToonzFolder::getMyModuleDir().getQString();
+  auto *recorder = new OtDevRecorder(
+      &w, QDir(userDir).filePath("preferences.ini"),
+      QDir(portable).exists() ? portable : userDir,
+      appDir.filePath("otdev-recorder/ffmpeg.exe"));
+  recorder->registerCommands();
 #endif
   int ret = a.exec();
   if (liveUi) liveUi->stop();

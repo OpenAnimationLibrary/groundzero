@@ -1062,7 +1062,7 @@ VectorBrush::RangeProblem VectorBrush::planFrameRange(
   const TStroke *firstStroke = request.firstStroke,
                 *lastStroke  = request.lastStroke;
   bool drawFirstStroke = request.drawFirst, drawLastStroke = request.drawLast;
-  if (firstFrameId > lastFrameId) {
+  if (!request.exposureOrder && firstFrameId > lastFrameId) {
     std::swap(firstFrameId, lastFrameId);
     std::swap(firstStroke, lastStroke);
     std::swap(drawFirstStroke, drawLastStroke);
@@ -1075,8 +1075,8 @@ VectorBrush::RangeProblem VectorBrush::planFrameRange(
     closeOpenStroke(lastImage->getStroke(0));
   }
   const std::vector<TFrameId>& allFids = request.levelFids;
-  auto begin = std::lower_bound(allFids.begin(), allFids.end(), firstFrameId);
-  auto end   = std::upper_bound(begin, allFids.end(), lastFrameId);
+  auto begin = request.exposureOrder ? allFids.begin() : std::lower_bound(allFids.begin(), allFids.end(), firstFrameId);
+  auto end   = request.exposureOrder ? allFids.end() : std::upper_bound(begin, allFids.end(), lastFrameId);
   if (begin == end || *begin != firstFrameId || *(end - 1) != lastFrameId) {
     problem.kind = RangeProblem::Unplannable;
     return problem;
@@ -1094,18 +1094,11 @@ VectorBrush::RangeProblem VectorBrush::planFrameRange(
           (fid == lastFrameId && !drawLastStroke))
         continue;
       const double t = count > 1 ? double(i) / (count - 1) : 0.;
-      double amount  = t;
-      switch (request.interpolation) {
-      case 2:
-        amount = t * (2 - t);
-        break;
-      case 3:
-        amount = t * t;
-        break;
-      case 4:
-        amount = t * t * (3 - 2 * t);
-        break;
-      }
+      auto mode = TInbetween::LinearInterpolation;
+      if (request.interpolation == 2) mode = TInbetween::EaseInInterpolation;
+      if (request.interpolation == 3) mode = TInbetween::EaseOutInterpolation;
+      if (request.interpolation == 4) mode = TInbetween::EaseInOutInterpolation;
+      const double amount = TInbetween::interpolation(t, mode);
       TVectorImageP tween =
           t == 0   ? firstImage
           : t == 1 ? lastImage
