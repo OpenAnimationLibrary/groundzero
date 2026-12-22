@@ -173,6 +173,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read # Inspect only this attempt when macOS is abandoned.
+      checks: read # Verify the hosted runner acquisition annotation.
       pull-requests: write # Remove private session links before scanning the description.
     concurrency:
       group: no-pii-${{ github.event.pull_request.number }}
@@ -242,6 +244,7 @@ jobs:
       - name: Verify the selected checks passed
         if: always()
         env:
+          CANCELLED: ${{ cancelled() }}
           SCAN: ${{ steps.scan.outcome }}
           SCOPE: ${{ needs.scope.result }}
           MAINTENANCE_SCOPE: ${{ needs.scope.outputs.maintenance }}
@@ -254,7 +257,7 @@ jobs:
           set -euo pipefail
           printf 'No PII: %s\nScope: %s\nMaintenance: %s\nLinux: %s\nmacOS: %s\nWindows: %s\n' \
             "$SCAN" "$SCOPE" "$MAINTENANCE" "$LINUX" "$MACOS" "$WINDOWS"
-          [[ "$SCAN" == success && "$SCOPE" == success ]]
+          [[ "$CANCELLED" == false && "$SCAN" == success && "$SCOPE" == success ]]
           if [[ "$MAINTENANCE_SCOPE" == true ]]; then
             [[ "$LINUX" == skipped && "$MACOS" == skipped && "$WINDOWS" == skipped ]]
             if [[ "$DOCS" == true ]]; then
@@ -264,5 +267,13 @@ jobs:
             fi
           else
             [[ "$MAINTENANCE" == skipped && "$LINUX" == success &&
-               "$MACOS" == success && "$WINDOWS" == success ]]
+               "$WINDOWS" == success ]]
+            if [[ "$MACOS" != success ]]; then
+              python3 - <<'PYCODE'
+          import os, sys
+          sys.path.insert(0, "ci-scripts")
+          from pr_maintenance import verify_macos_shortage
+          verify_macos_shortage(os.environ)
+          PYCODE
+            fi
           fi
