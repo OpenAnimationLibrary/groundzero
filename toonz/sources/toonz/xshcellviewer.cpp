@@ -450,7 +450,7 @@ bool isGlobalKeyFrameWithSameTypeDiffFromLinear(TStageObject *stageObject,
         type != stageObject->getParam(channel)->getKeyframeAt(frame).m_type)
       return false;
   }
-  if (stageObject->is3DTransformEnabled())
+  if (stageObject->hasSpatialChannelsInUse())
     for (int i = TStageObject::T_RotationX; i < TStageObject::T_ChannelCount;
          ++i)
       if (type != stageObject->getParam(static_cast<TStageObject::Channel>(i))
@@ -518,7 +518,7 @@ bool isGlobalKeyFrameWithSamePrevTypeDiffFromLinear(TStageObject *stageObject,
         type != stageObject->getParam(channel)->getKeyframeAt(frame).m_prevType)
       return false;
   }
-  if (stageObject->is3DTransformEnabled())
+  if (stageObject->hasSpatialChannelsInUse())
     for (int i = TStageObject::T_RotationX; i < TStageObject::T_ChannelCount;
          ++i)
       if (type != stageObject->getParam(static_cast<TStageObject::Channel>(i))
@@ -4583,7 +4583,7 @@ void CellArea::onStepChanged(QAction *act) {
       setParamStep(keyFrameIndex, step, param);
   }
 
-  if (stageObject->is3DTransformEnabled()) {
+  if (stageObject->hasSpatialChannelsInUse()) {
     for (int i = TStageObject::T_RotationX; i < TStageObject::T_ChannelCount;
          ++i) {
       param = stageObject->getParam(static_cast<TStageObject::Channel>(i));

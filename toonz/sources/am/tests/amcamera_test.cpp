@@ -322,6 +322,20 @@ int main(int argc, char **argv) {
   try {
     QTemporaryDir temp;
     check(temp.isValid(), "temporary directory");
+    // A legacy 2D camera has spatial controls available, but ordinary global
+    // keys must not author a set of native model channels.
+    {
+      ToonzScene drawingScene;
+      auto *sheet = drawingScene.getXsheet();
+      auto *camera = sheet->getStageObject(
+          sheet->getStageObjectTree()->getCurrentCameraId());
+      check(!camera->hasSpatialChannelsInUse(), "default camera is spatial");
+      camera->setKeyframeWithoutUndo(0);
+      check(camera->isFullKeyframe(0) && !camera->hasSpatialChannelsInUse(),
+            "2D global key activated spatial camera channels");
+      set(camera, TStageObject::T_ScaleZ, 0.5, 1);
+      check(camera->hasSpatialChannelsInUse(), "authored camera Z scale lost");
+    }
     viewerRoll();
     orientationConstraints(temp.path());
     const auto path = temp.filePath("model.mdl");

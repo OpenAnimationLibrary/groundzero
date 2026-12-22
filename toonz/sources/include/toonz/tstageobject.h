@@ -589,6 +589,7 @@ with the frame.
 
   // Native model columns opt in; cameras always expose spatial channels.
   // The ordinary TAffine path and ordinary drawing columns are unchanged.
+  bool hasSpatialChannelsInUse() const;
   bool isAMTransformEnabled() const { return m_amTransformEnabled; }
   bool is3DTransformEnabled() const {
     return m_amTransformEnabled || m_id.isCamera();

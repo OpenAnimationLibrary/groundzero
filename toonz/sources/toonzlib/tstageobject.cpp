@@ -1070,8 +1070,17 @@ bool TStageObject::is52FullKeyframe(int frame) const {
 
 //-----------------------------------------------------------------------------
 
+bool TStageObject::hasSpatialChannelsInUse() const {
+  // Camera controls are available before any spatial keys have been authored.
+  // Keep untouched 2D cameras out of global spatial keying and serialization.
+  return m_amTransformEnabled || m_amRotationX->hasDataToSave() ||
+         m_amRotationY->hasDataToSave() || m_amCenterZ->hasDataToSave() ||
+         m_amScaleZ->hasKeyframes() || m_amScaleZ->getDefaultValue() != 1.0 ||
+         !m_amScaleZ->getWorkspaceId().empty();
+}
+
 bool TStageObject::isFullKeyframe(int frame) const {
-  if (is3DTransformEnabled() &&
+  if (hasSpatialChannelsInUse() &&
       !(m_amRotationX->isKeyframe(frame) && m_amRotationY->isKeyframe(frame) &&
         m_amScaleZ->isKeyframe(frame) && m_amCenterZ->isKeyframe(frame)))
     return false;
@@ -1090,7 +1099,7 @@ bool TStageObject::isFullKeyframe(int frame) const {
 //-----------------------------------------------------------------------------
 
 bool TStageObject::isFullKeyframeChannel(Channel channel) const {
-  if (isAMChannel(channel)) return channel < T_ChannelCount && is3DTransformEnabled();
+  if (isAMChannel(channel)) return hasSpatialChannelsInUse();
   switch (channel) {
   case T_RotX:
     return !m_rotx->isDefault();
@@ -1242,7 +1251,7 @@ void TStageObject::setKeyframeWithoutUndo(int frame) {
   if (isFullKeyframeChannel(T_RotY)) setkey(m_roty, frame);
   if (isFullKeyframeChannel(T_FocusZ)) setkey(m_focusz, frame);
   if (isFullKeyframeChannel(T_Aperture)) setkey(m_aperture, frame);
-  if (is3DTransformEnabled()) {
+  if (hasSpatialChannelsInUse()) {
     setkey(m_amRotationX, frame);
     setkey(m_amRotationY, frame);
     setkey(m_amScaleZ, frame);
@@ -2321,10 +2330,12 @@ void TStageObject::saveData(TOStream &os) {
   if (m_focusz->hasDataToSave()) os.child("focus") << *m_focusz;
   if (m_aperture->hasDataToSave()) os.child("aperture") << *m_aperture;
   if (m_amTransformEnabled) os.child("amTransform") << 1;
-  if (!m_amRotationX->isDefault()) os.child("amRx") << *m_amRotationX;
-  if (!m_amRotationY->isDefault()) os.child("amRy") << *m_amRotationY;
-  if (!m_amScaleZ->isDefault()) os.child("amSz") << *m_amScaleZ;
-  if (!m_amCenterZ->isDefault()) os.child("amCz") << *m_amCenterZ;
+  if (m_amRotationX->hasDataToSave()) os.child("amRx") << *m_amRotationX;
+  if (m_amRotationY->hasDataToSave()) os.child("amRy") << *m_amRotationY;
+  if (m_amScaleZ->hasKeyframes() || m_amScaleZ->getDefaultValue() != 1.0 ||
+      !m_amScaleZ->getWorkspaceId().empty())
+    os.child("amSz") << *m_amScaleZ;
+  if (m_amCenterZ->hasDataToSave()) os.child("amCz") << *m_amCenterZ;
   if (m_cycleEnabled) os.child("cycle") << 1;
 
   // The widget of a master controller, written only once one is chosen in
@@ -2493,7 +2504,7 @@ void TStageObject::loadData(TIStream &is) {
       int enabled = 0;
       is >> enabled;
       m_amTransformEnabled = enabled != 0;
-    }     else if (tagName == "rotx")
+    } else if (tagName == "rotx")
       is >> *m_rotx;
     else if (tagName == "roty")
       is >> *m_roty;

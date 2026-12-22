@@ -857,8 +857,8 @@ PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
       if (source && source->getFx()) sources.push_back(source->getFx());
     }
   } else {
-    for (int i = 0; i < fxs->getFxCount(); ++i)
-      sources.push_back(fxs->getFx(i));
+    // Preserve the deterministic stacking order of coincident 2D effects.
+    sources = fxs->orderedFxs();
   }
   int m = int(sources.size());
   if (m == 0) {
@@ -869,9 +869,6 @@ PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
 
   std::vector<PlacedFx> pfs(m);
   int i;
-  // Terminals with the same Z/SO/Column index (effects fed by one column) keep
-  // this order, so it must not depend on where the effects sit in memory.
-  const std::vector<TFx*> terminals = fxs->orderedFxs();
   for (i = 0; i < m; i++) {
     // Expand each terminal fx
     TFx *fx = sources[i];
