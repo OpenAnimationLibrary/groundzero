@@ -63,6 +63,8 @@
 #include <QLineEdit>
 #include <QTimer>
 #include <QMenu>
+#include <QMessageBox>
+#include <QUuid>
 #include <QGraphicsSceneContextMenuEvent>
 #include <QGraphicsSceneMouseEvent>
 #include <QFileDialog>
@@ -1846,8 +1848,112 @@ void StageSchematicScene::editPublishedChannel(const TStageObjectId &id,
 
 //------------------------------------------------------------------
 
+namespace {
+class GlueEditUndo final : public TUndo {
+  TXsheetHandle *m_xsheet;
+  TSceneHandle *m_scene;
+  std::vector<std::pair<TStageObjectId, TStageObject::Glue>> m_before;
+  TStageObject::Glue m_after;
+
+  void apply(bool restore) const {
+    auto *tree = m_xsheet->getXsheet()->getStageObjectTree();
+    for (const auto &entry : m_before)
+      if (auto *obj = tree->getStageObject(entry.first, false))
+        obj->setGlue(restore ? entry.second : m_after);
+    m_scene->setDirtyFlag(true);
+    m_xsheet->notifyXsheetChanged();
+  }
+
+public:
+  GlueEditUndo(TXsheetHandle *xsheet, TSceneHandle *scene,
+               const std::vector<TStageObject *> &members,
+               const TStageObject::Glue &after)
+      : m_xsheet(xsheet), m_scene(scene), m_after(after) {
+    for (auto *obj : members)
+      m_before.emplace_back(obj->getId(), obj->getGlue());
+  }
+  void undo() const override { apply(true); }
+  void redo() const override { apply(false); }
+  int getSize() const override {
+    return sizeof(*this) + m_before.size() * sizeof(m_before.front());
+  }
+  QString getHistoryString() override { return QObject::tr("Change Glue"); }
+  int getHistoryType() override { return HistoryType::Schematic; }
+};
+
+void addGlueActions(QMenu &menu, const TStageObjectId &id,
+                    const QList<TStageObjectId> &selection,
+                    TXsheetHandle *xsheet, TSceneHandle *scene) {
+  if (!scene || !xsheet || !xsheet->getXsheet() ||
+      !(id.isColumn() || id.isPegbar()))
+    return;
+  auto *tree = xsheet->getXsheet()->getStageObjectTree();
+  auto *object = tree->getStageObject(id, false);
+  if (!object) return;
+  const auto glue = object->getGlue();
+  const bool create = glue.id.empty();
+  if (create && (selection.size() < 2 || !selection.contains(id))) return;
+
+  // Reuse the Aim At submenu when that port is present.
+  const auto title = QObject::tr("Constraints");
+  QMenu *constraints = nullptr;
+  for (auto *action : menu.actions())
+    if (action->menu() && action->text() == title) {
+      constraints = action->menu();
+      break;
+    }
+  if (!constraints) constraints = menu.addMenu(title);
+  auto edit = [=](bool remove) {
+    std::vector<TStageObject *> members;
+    if (create) {
+      for (const auto &key : selection) {
+        auto *member = tree->getStageObject(key, false);
+        if (!member || !(key.isPegbar() || key.isColumn()) ||
+            !member->getGlue().id.empty()) {
+          QMessageBox::information(nullptr, QObject::tr("Glue"),
+              QObject::tr("Select only columns or pegbars without Glue."));
+          return;
+        }
+        members.push_back(member);
+      }
+      if (tree->hasNestedGlueMembers(members)) {
+        QMessageBox::information(nullptr, QObject::tr("Glue"),
+            QObject::tr("Select independent objects. Children already move "
+                        "with their parents."));
+        return;
+      }
+    } else {
+      members = tree->getGlueMembers(glue.id);
+    }
+    TStageObject::Glue next;
+    if (!remove) {
+      bool ok = false;
+      next.strength = QInputDialog::getInt(
+          nullptr, QObject::tr("Glue"),
+          QObject::tr("Strength (%) for %1 objects").arg(int(members.size())),
+          glue.strength, 0, 100, 1, &ok);
+      if (!ok || (!create && next.strength == glue.strength)) return;
+      next.id = create ? QUuid::createUuid().toString().toStdString() : glue.id;
+    }
+    auto *undo = new GlueEditUndo(xsheet, scene, members, next);
+    undo->redo();
+    TUndoManager::manager()->add(undo);
+  };
+  auto *action = constraints->addAction(
+      create ? QObject::tr("Glue Selected Objects...")
+             : QObject::tr("Edit Glue Strength..."));
+  QObject::connect(action, &QAction::triggered, constraints,
+                   [edit] { edit(false); });
+  if (!create)
+    QObject::connect(constraints->addAction(QObject::tr("Remove Glue from Group")),
+                     &QAction::triggered, constraints, [edit] { edit(true); });
+}
+}  // namespace
+
 void StageSchematicScene::addRigMenuActions(QMenu &menu,
                                             const TStageObjectId &id) {
+  // Glue is available even when Rig View is hidden.
+  addGlueActions(menu, id, m_selection->getObjects(), m_xshHandle, m_sceneHandle);
   if (!m_rigViewEnabled) return;
   TXsheet *xsh = m_xshHandle ? m_xshHandle->getXsheet() : 0;
   TStageObject *obj =
