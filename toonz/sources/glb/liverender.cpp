@@ -90,7 +90,7 @@ void append(LiveFrame &out, const RenderScene &scene,
       auto &v       = triangle.v[j];
       std::array<double, 3> bary{};
       bary[j] = 1;
-      SurfaceSample s;
+      LightingSample s;
       const bool surface = scene.surfaceShader && i < scene.surfaceCount;
       if (surface)
         s = scene.surfaceShader(i, bary);

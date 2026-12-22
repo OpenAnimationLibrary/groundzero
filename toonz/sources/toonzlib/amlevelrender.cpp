@@ -936,7 +936,7 @@ public:
         const auto &sample = samples.at(index);
         if (sample.binding < 0 && rig.environments.empty() && !sampleLights &&
             !smoothLighting)
-          return otglb::SurfaceSample{{{otglb::srgbToLinear(sample.color[0]),
+          return otglb::LightingSample{{{otglb::srgbToLinear(sample.color[0]),
                                         otglb::srgbToLinear(sample.color[1]),
                                         otglb::srgbToLinear(sample.color[2])}}};
         auto weights        = bary;
@@ -971,7 +971,7 @@ public:
         const double nl = std::sqrt(dot(normal, normal));
         const double vl = std::sqrt(dot(view, view));
         if (nl < 1e-15 || vl < 1e-15) {
-          otglb::SurfaceSample empty;
+          otglb::LightingSample empty;
           empty.alpha = 0;
           return empty;
         }
@@ -1000,7 +1000,7 @@ public:
               channel = otglb::linearToSrgb(
                    float(otglb::srgbToLinear(channel) * headlight));
           }
-          otglb::SurfaceSample result;
+          otglb::LightingSample result;
           result.local        = {{otglb::srgbToLinear(color[0]),
                                   otglb::srgbToLinear(color[1]),
                                   otglb::srgbToLinear(color[2])}};
@@ -1045,7 +1045,7 @@ public:
         for (int k = 0; k < 3; ++k)
           albedo[k] = float(otglb::srgbToLinear(diffuse[k]) *
                             (1 - surface.ambiance * surface.ambianceBlend));
-        otglb::SurfaceSample result;
+        otglb::LightingSample result;
         result.local   = color;
         result.diffuse = albedo;
         result.normal  = normal;

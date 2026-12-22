@@ -514,7 +514,7 @@ std::array<float, 3> materialColor(const Asset &asset, std::size_t index) {
   return {{linearToSrgb(c[0]), linearToSrgb(c[1]), linearToSrgb(c[2])}};
 }
 
-ColorPixel shadeSurfaceSample(const SurfaceSample &s,
+ColorPixel shadeSurfaceSample(const LightingSample &s,
                               const std::vector<EnvironmentLayer> &layers) {
   auto view           = s.view;
   const double length = std::hypot(view[0], view[1], view[2]);
@@ -977,7 +977,7 @@ RenderScene prepareRender(const Asset &asset, const RenderOptions &o,
           }
           const double l = std::hypot(v[0], v[1], v[2]);
           if (!(l > 0)) {
-            SurfaceSample empty;
+            LightingSample empty;
             empty.alpha = 0;
             return empty;
           }
@@ -1019,7 +1019,7 @@ RenderScene prepareRender(const Asset &asset, const RenderOptions &o,
             for (int k = 0; k < 3; ++k)
               color[k] = float(s.albedo[k] * energy[k] * rig.master);
           }
-          SurfaceSample result;
+          LightingSample result;
           result.local  = color;
           result.illumination = lineIllumination;
           result.normal = n;

@@ -196,14 +196,14 @@ struct ColorPixel {
 };
 // Linear-light surface evaluation shared by the software and live GPU paths.
 // Environment reflections remain unevaluated so the GPU can sample per pixel.
-struct SurfaceSample {
+struct LightingSample {
   EnvironmentColor local{}, diffuse{{1, 1, 1}};
   EnvironmentDirection normal{{0, 0, 1}}, view{{0, 0, 1}};
   double reflectivity = 0, blend = 0, distanceFalloff = 0, diffuseFalloff = 1;
   float alpha = 1;
   float illumination = -1;
 };
-ColorPixel shadeSurfaceSample(const SurfaceSample &sample,
+ColorPixel shadeSurfaceSample(const LightingSample &sample,
                               const std::vector<EnvironmentLayer> &layers);
 
 inline float lightLuminance(double r, double g, double b) {
@@ -248,7 +248,7 @@ struct RenderScene {
   std::function<ColorPixel(std::size_t, const std::array<double, 3> &)>
       sampleShader;
   using SurfaceShader =
-      std::function<SurfaceSample(std::size_t, const std::array<double, 3> &)>;
+      std::function<LightingSample(std::size_t, const std::array<double, 3> &)>;
   SurfaceShader surfaceShader;
   // Bind both evaluators to a single immutable payload so copying a render
   // scene for visible lights does not duplicate the per-triangle shader data.

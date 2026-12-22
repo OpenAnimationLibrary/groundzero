@@ -19,7 +19,7 @@ int main() {
     scene->surfaceCount       = 1;
     scene->surfacePerspective = true;
     scene->surfaceShader      = [](std::size_t, const std::array<double, 3> &) {
-      SurfaceSample s;
+      LightingSample s;
       s.local        = {{.1f, .2f, .3f}};
       s.view         = {{0, 0, 100}};
       s.reflectivity = .5;

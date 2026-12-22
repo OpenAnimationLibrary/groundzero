@@ -28,7 +28,7 @@ otglb::RenderScene fixture(otglb::EnvironmentLayer layer) {
   scene.surfaceCount  = 1;
   scene.environments  = {layer};
   scene.surfaceShader = [](std::size_t, const std::array<double, 3> &) {
-    SurfaceSample s;
+    LightingSample s;
     s.local        = {{.1f, .2f, .3f}};
     s.reflectivity = .6;
     s.blend        = .8;
@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
     scene.environments.insert(scene.environments.begin(), ibl);
     test(scene);
     scene.surfaceShader = [](std::size_t, const std::array<double, 3> &) {
-      otglb::SurfaceSample s;
+      otglb::LightingSample s;
       s.local = {{.2f, .3f, .4f}};
       s.alpha = .4f;
       return s;
@@ -194,7 +194,7 @@ int main(int argc, char **argv) {
       sphere->surfaceCount  = sphere->triangles.size();
       sphere->surfaceShader = [normals](std::size_t i,
                                         const std::array<double, 3> &b) {
-        SurfaceSample s;
+        LightingSample s;
         s.normal = {{0, 0, 0}};
         for (int k = 0; k < 3; ++k)
           for (int j = 0; j < 3; ++j) s.normal[k] += b[j] * normals[i][j][k];
