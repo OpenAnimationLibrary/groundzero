@@ -63,6 +63,7 @@ class DVAPI TExternalProgramFx final : public TExternFx {
   TFilePath m_executablePath;
   std::string m_args;
   std::string m_externFxName;
+  bool m_direct = false;  // Local declaration only. Never read from a scene.
 
 public:
   TExternalProgramFx(std::string name);
@@ -84,6 +85,7 @@ public:
   void setExecutable(TFilePath fp, std::string args) {
     m_executablePath = fp;
     m_args           = args;
+    m_direct         = false;
   }
 
   void addPort(std::string portName, std::string ext, bool isInput);

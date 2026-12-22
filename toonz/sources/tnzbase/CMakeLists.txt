@@ -232,6 +232,32 @@ if(BUILD_SEEXPR_TESTS)
 endif()
 
 if(BUILD_RELIABILITY_TESTS)
+    add_executable(external_image_test tests/external_image_test.cpp)
+    target_link_libraries(external_image_test PRIVATE tnzbase tnzcore image
+        Qt${QT_VERSION_MAJOR}::Gui)
+    find_program(EXTERNAL_FX_MAGICK NAMES magick)
+    if(UNIX AND NOT EXTERNAL_FX_MAGICK)
+        find_program(EXTERNAL_FX_MAGICK NAMES convert)
+    endif()
+    find_program(EXTERNAL_FX_GMIC NAMES gmic)
+    foreach(tool IN ITEMS MAGICK GMIC)
+        if(EXTERNAL_FX_${tool})
+            if(tool STREQUAL "MAGICK")
+                set(recipe imagemagick)
+            else()
+                set(recipe gmic)
+            endif()
+            add_test(NAME external_image_${recipe}
+                COMMAND external_image_test ${recipe} "${EXTERNAL_FX_${tool}}")
+            set_tests_properties(external_image_${recipe} PROPERTIES
+                TIMEOUT 90 LABELS "regression;integration")
+            if(UNIX AND NOT APPLE)
+                set_tests_properties(external_image_${recipe} PROPERTIES
+                    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+            endif()
+        endif()
+    endforeach()
+
     add_executable(externfx_process_test tests/externfx_process_test.cpp)
     target_link_libraries(externfx_process_test PRIVATE tnzbase tnzcore image
         Qt${QT_VERSION_MAJOR}::Gui)
