@@ -28,6 +28,7 @@
 
 // Qt includes
 #include <QMetaObject>
+#include <QUuid>
 
 // STD includes
 #include <algorithm>
@@ -2201,6 +2202,9 @@ void TStageObject::saveData(TOStream &os) {
   if (m_aperture->hasDataToSave()) os.child("aperture") << *m_aperture;
   if (m_cycleEnabled) os.child("cycle") << 1;
 
+  if (!m_glue.id.empty())
+    os.child("glue") << m_glue.id << m_glue.strength;
+
   // The widget of a master controller, written only once one is chosen in
   // the Master Controllers panel: builds without it refuse the tag
   // ("unexpected tag"), as with offsetLayers below.
@@ -2363,6 +2367,13 @@ void TStageObject::loadData(TIStream &is) {
       int dummy;
       is >> dummy;
       m_cycleEnabled = true;
+    } else if (tagName == "glue") {
+      Glue glue;
+      is >> glue.id >> glue.strength;
+      if (QUuid(QString::fromStdString(glue.id)).isNull() ||
+          glue.strength < 0 || glue.strength > 100)
+        throw TException("Invalid Glue assignment");
+      if (m_id.isColumn() || m_id.isPegbar()) m_glue = glue;
     } else if (tagName == "controllerWidget") {
       while (is.matchTag(tagName)) {
         if (tagName == "mode")
@@ -2811,6 +2822,7 @@ TStageObject::SchematicState TStageObject::getSchematicState() const {
   state.m_isOpened      = m_isOpened;
   state.m_dagNodePos    = m_dagNodePos;
   state.m_locked        = m_locked;
+  state.m_glue          = m_glue;
   return state;
 }
 
@@ -2823,6 +2835,7 @@ void TStageObject::setSchematicState(const SchematicState &state) {
   m_isOpened      = state.m_isOpened;
   m_dagNodePos    = state.m_dagNodePos;
   m_locked        = state.m_locked;
+  m_glue          = state.m_glue;
 }
 
 //-----------------------------------------------------------------------------
