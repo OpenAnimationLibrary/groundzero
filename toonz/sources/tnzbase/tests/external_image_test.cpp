@@ -100,6 +100,22 @@ int run(const QString &program, bool gmic, bool install, bool gain) {
     data.replace("<externFx>", "<externFx menu=\"true\">");
     data.replace("</externFx>", "<param name=\"Gain\" type=\"double\" default=\"1\" min=\"0\" max=\"3\" step=\"0.1\"/>\n</externFx>");
   }
+  // Use the same temporary declaration without launching another program.
+  if (gain && !install && !gmic) {
+    auto rejected = [&](const QByteArray &bad) {
+      if (xml.write(bad) != bad.size()) return false;
+      xml.close();
+      std::vector<std::string> names;
+      TExternFx::getNames(names);
+      return std::find(names.begin(), names.end(), name.toStdString()) ==
+                 names.end() &&
+             xml.open(QIODevice::WriteOnly | QIODevice::Truncate);
+    };
+    if (!rejected(QByteArray(data).replace("$Gain", "$Typo")) ||
+        !rejected(QByteArray(data).replace("<outport ", "<inport ")) ||
+        !rejected(QByteArray(data).replace("<param ", "<outport ext=\"png\" ")))
+      return 23;
+  }
   if (xml.write(data) != data.size() || !xml.flush()) return 5;
   xml.close();
   TFxP fx = TExternFx::create(name.toStdString());

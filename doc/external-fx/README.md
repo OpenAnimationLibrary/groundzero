@@ -27,10 +27,14 @@ Copy the XML to a new filename such as `Red Gain.xml`. Change `-channel RGB` to 
 ```
 
 - Use `menu="true"` to opt into automatic discovery. Existing manually listed definitions may omit it to avoid duplicate entries.
-- Use distinct alphanumeric port and parameter names. Each dollar placeholder refers to a port file or a numeric value evaluated at the current frame. Provide one output and keep the same pixel dimensions.
-- Use double parameters for adjustable controls. Set a default and optional minimum, maximum and positive step. XML-sensitive characters in attributes must be escaped.
+- Use distinct alphanumeric port and parameter names. Each dollar placeholder refers to a port file or a numeric value evaluated at the current frame. For direct effects, reference every port and control in the arguments. Provide at least one input and exactly one output and keep the same pixel dimensions.
+- Use double parameters for adjustable controls. For menu effects, omit bounds or supply both minimum and maximum. A positive step requires bounds. XML-sensitive characters in attributes must be escaped.
 - Use only trusted local definitions. The application launches an executable directly. Do not use shell operators. This is not a sandbox. Each tile can start a process with a 60-second timeout. Start with a small 8-bit scene and pointwise operations. Filters that sample neighboring pixels can show tile seams.
 
 ## Move a scene
+
+If an effect is missing from the menus, check the Message Center for its XML file name. Groundzero reports each distinct problem once per session. Check the executable path and permissions, then confirm each placeholder matches a declared name exactly.
+
+Legacy effects without direct launch keep the old scene layout. Direct effects with controls save a curves block that older Groundzero and stock OpenToonz readers may reject. Existing curves survive resaving on a machine without the definition.
 
 Install a reviewed copy of the same definition on the second computer. Keep its file name, port names, directions, formats and ordered parameter names. Update the local executable path as needed. A scene cannot authorize a program or override its arguments. A missing or incompatible definition blocks computation. Reopen scenes after changing definitions.

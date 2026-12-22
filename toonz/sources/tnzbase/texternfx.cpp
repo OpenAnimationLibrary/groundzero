@@ -76,7 +76,9 @@ struct Declaration {
 
 // Reads the declaration installed as <bin>/plugins/externFxs/<name>.xml: the
 // only place an external effect's program and arguments come from.
-bool readDeclaration(const std::string& name, Declaration& declaration) {
+bool parseDeclaration(const std::string& name, Declaration& declaration,
+                      std::string& problem) {
+  problem = "Check the XML tags, unique names and numeric settings.";
   if (!isDeclarationName(name)) return false;
   try {
     TIStream is(getExternFxPath() + (name + ".xml"));
@@ -87,13 +89,19 @@ bool readDeclaration(const std::string& name, Declaration& declaration) {
     std::set<std::string> identifiers;
     while (is.matchTag(tagName)) {
       if (tagName == "executable") {
+        if (declaration.executable != TFilePath()) {
+          problem = "Specify only one executable.";
+          return false;
+        }
         declaration.executable = TFilePath(is.getTagAttribute("path"));
         declaration.arguments  = is.getTagAttribute("args");
         const auto launch = is.getTagAttribute("launch");
         if (!launch.empty() && launch != "direct") return false;
         declaration.direct = launch == "direct";
-        if (declaration.direct && !declaration.executable.isAbsolute())
+        if (declaration.direct && !declaration.executable.isAbsolute()) {
+          problem = "Use an absolute path for the executable.";
           return false;
+        }
         if (declaration.executable == TFilePath() ||
             declaration.arguments.empty())
           return false;
@@ -121,6 +129,13 @@ bool readDeclaration(const std::string& name, Declaration& declaration) {
         control.initial = number("default", 0);
         control.bounded = !is.getTagAttribute("min").empty() ||
                           !is.getTagAttribute("max").empty();
+        if (declaration.menu &&
+            (is.getTagAttribute("min").empty() !=
+                 is.getTagAttribute("max").empty() ||
+             (!control.bounded && !is.getTagAttribute("step").empty()))) {
+          problem = "Provide both min and max when specifying bounds or step.";
+          return false;
+        }
         if (control.bounded) {
           control.low = number("min", control.initial);
           control.high = number("max", control.initial);
@@ -133,10 +148,62 @@ bool readDeclaration(const std::string& name, Declaration& declaration) {
         return false;
     }
     is.closeChild();
+    if (declaration.menu && !declaration.direct) {
+      problem = "Menu effects require one executable with launch=direct.";
+      return false;
+    }
+    if (!declaration.direct) return declaration.executable != TFilePath();
+
+    std::set<std::string> used;
+    const auto tokens =
+        QString::fromStdString(declaration.arguments).simplified().split(' ');
+    for (const auto& token : tokens) {
+      const int marker = token.indexOf('$');
+      if (marker < 0) continue;
+      const auto key = token.mid(marker + 1).toStdString();
+      if (key.find('$') != std::string::npos || !identifiers.count(key)) {
+        problem = "Unknown placeholder $" + key + ". Check the args attribute.";
+        return false;
+      }
+      used.insert(key);
+    }
+    size_t outputs = 0;
+    for (const auto& port : declaration.ports)
+      if (!port.isInput) ++outputs;
+    if (outputs != 1 || declaration.ports.size() < 2) {
+      problem = "Provide at least one input and exactly one output.";
+      return false;
+    }
+    for (const auto& key : identifiers)
+      if (!used.count(key)) {
+        problem = "Missing $" + key + " in the args attribute.";
+        return false;
+      }
   } catch (...) {
     return false;
   }
-  return !declaration.menu || declaration.direct;
+  return true;
+}
+
+// Both FX menus scan the same directory. Avoid repeated popups on every scan.
+void reportDefinition(const std::string& name, const std::string& problem) {
+  const auto message = "External FX " + name + ".xml - " + problem;
+  static std::mutex mutex;
+  static std::set<std::string> reported;
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!reported.insert(message).second) return;
+  }
+  DVGui::info(QString::fromStdString(message));
+}
+
+bool readDeclaration(const std::string& name, Declaration& declaration) {
+  std::string problem;
+  if (parseDeclaration(name, declaration, problem)) return true;
+  if (isDeclarationName(name) &&
+      QFileInfo::exists((getExternFxPath() + (name + ".xml")).getQString()))
+    reportDefinition(name, problem);
+  return false;
 }
 
 std::string nodeLabel(const TFx& fx) {
@@ -316,7 +383,6 @@ bool TExternalProgramPolicy::isAllowed() { return externalProgramsAllowed; }
 
 //=========================================================
 
-// not implemented yet
 void TExternFx::getNames(std::vector<std::string> &names) {
   names.clear();
   const QDir dir(QString::fromStdWString(getExternFxPath().getWideString()));
@@ -324,8 +390,17 @@ void TExternFx::getNames(std::vector<std::string> &names) {
                                            QDir::Files | QDir::NoSymLinks)) {
     Declaration declaration;
     const auto id = file.completeBaseName().toStdString();
-    if (readDeclaration(id, declaration) && declaration.menu)
-      names.push_back(id);
+    if (!isDeclarationName(id)) {
+      reportDefinition(id, "Use a simple file name without special characters.");
+      continue;
+    }
+    if (!readDeclaration(id, declaration) || !declaration.menu) continue;
+    const QFileInfo program(declaration.executable.getQString());
+    if (!program.isFile() || !program.isExecutable()) {
+      reportDefinition(id, "Missing or non-executable program. Check the path.");
+      continue;
+    }
+    names.push_back(id);
   }
 }
 
@@ -407,6 +482,7 @@ TFx *TExternalProgramFx::clone(bool recursive) const {
   fx->m_executablePath = m_executablePath;
   fx->m_args           = m_args;
   fx->m_direct         = m_direct;
+  fx->m_loadedCurves   = m_loadedCurves;
   fx->setActiveTimeRegion(getActiveTimeRegion());
   for (int i = 0; i < getInputPortCount(); ++i) {
     const auto name = getInputPortName(i);
@@ -589,7 +665,10 @@ void TExternalProgramFx::doCompute(TTile &tile, double frame,
       TSystem::deleteFile(outputTmpFile);
     } catch (...) {
     }
-  if (!processError.empty()) throw TException(processError);
+  if (!processError.empty()) {
+    if (m_direct) reportDefinition(m_externFxName, processError);
+    throw TException(processError);
+  }
 }
 
 //------------------------------------------------------------------
@@ -628,6 +707,9 @@ void TExternalProgramFx::loadData(TIStream &is) {
         m_params[index++]->loadData(is);
         is.closeChild();
       }
+      if (index != m_params.size())
+        throw TException("incomplete External FX curves");
+      m_loadedCurves = true;
     } else if (tagName == "ports") {
       while (is.matchTag(tagName)) {
         if (tagName == "port") {
@@ -679,7 +761,7 @@ void TExternalProgramFx::saveData(TOStream &os) {
     os.openCloseChild("param", attr);
   }
   os.closeChild();
-  if (!m_params.empty()) {
+  if ((m_direct || m_loadedCurves) && !m_params.empty()) {
     os.openChild("curves");
     for (auto &param : m_params) {
       os.openChild("curve");
