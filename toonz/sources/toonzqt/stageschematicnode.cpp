@@ -7,6 +7,7 @@
 #include "tvectorimage.h"
 #include "tundo.h"
 #include "tconst.h"
+#include "historytypes.h"
 
 // TnzLib includes
 #include "toonz/tstageobjectid.h"
@@ -44,6 +45,14 @@
 #include <QFocusEvent>
 #include <QTimer>
 #include <QMenu>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QMessageBox>
+#include <utility>
+#include "toonz/tscenehandle.h"
 #include <QTextCursor>
 #include <QSet>
 #include <QFontMetrics>
@@ -54,6 +63,138 @@
 #include "toonzqt/stageschematicnode.h"
 
 namespace {
+class ConstraintEditUndo final : public TUndo {
+  TStageObjectP m_object;
+  std::vector<TStageObject::Constraint> m_before, m_after;
+  TXsheetHandle *m_xsheet;
+  TSceneHandle *m_scene;
+
+  void notify() const {
+    m_scene->setDirtyFlag(true);
+    m_xsheet->notifyXsheetChanged();
+  }
+
+public:
+  ConstraintEditUndo(StageSchematicScene *scene, TStageObject *object,
+                     std::vector<TStageObject::Constraint> before)
+      : m_object(object)
+      , m_before(std::move(before))
+      , m_after(object->getConstraints())
+      , m_xsheet(scene->getXsheetHandle())
+      , m_scene(scene->getSceneHandle()) {}
+  void undo() const override {
+    m_object->setConstraints(m_before);
+    notify();
+  }
+  void redo() const override {
+    m_object->setConstraints(m_after);
+    notify();
+  }
+  int getSize() const override {
+    return sizeof(*this) + (m_before.size() + m_after.size()) *
+                               sizeof(TStageObject::Constraint);
+  }
+  QString getHistoryString() override {
+    return QObject::tr("Change Constraints");
+  }
+  int getHistoryType() override { return HistoryType::Schematic; }
+};
+
+void recordConstraintEdit(StageSchematicScene *scene, TStageObject *object,
+                          std::vector<TStageObject::Constraint> before) {
+  auto *undo = new ConstraintEditUndo(scene, object, std::move(before));
+  undo->redo();
+  TUndoManager::manager()->add(undo);
+}
+
+void addConstraintMenu(QMenu &menu, StageSchematicScene *scene,
+                       TStageObject *object) {
+  QMenu *constraints = menu.addMenu(QObject::tr("Constraints"));
+  QObject::connect(constraints->addAction(QObject::tr("Aim At...")),
+                   &QAction::triggered, constraints, [scene, object, constraints] {
+    auto *tree = scene->getXsheet()->getStageObjectTree();
+    QDialog dialog(constraints);
+    dialog.setWindowTitle(QObject::tr("Aim At"));
+    QFormLayout form(&dialog);
+    QComboBox targets, scope;
+    std::vector<TStageObjectId> ids;
+    for (int i = 0; i < tree->getStageObjectCount(); ++i) {
+      auto *candidate = tree->getStageObject(i);
+      if (candidate == object || candidate->getId().isTable()) continue;
+      ids.push_back(candidate->getId());
+      targets.addItem(QString::fromStdString(ids.back().toString() + " - " +
+                                             candidate->getName()));
+    }
+    if (ids.empty()) {
+      QMessageBox::information(constraints,
+                               QObject::tr("Aim At"),
+                               QObject::tr("No target objects are available."));
+      return;
+    }
+    scope.addItem(QObject::tr("This Object"));
+    scope.addItem(QObject::tr("Child Objects (automatic)"));
+    QDoubleSpinBox influence, offset;
+    influence.setRange(0, 100);
+    influence.setSuffix("%");
+    offset.setRange(-360, 360);
+    offset.setSuffix(QObject::tr(" degrees"));
+    auto refresh = [&](int index) {
+      influence.setValue(100);
+      offset.setValue(0);
+      for (const auto &link : object->getConstraints()) {
+        if ((int)link.scope != index) continue;
+        for (int i = 0; i < (int)ids.size(); ++i)
+          if (ids[i] == link.target) targets.setCurrentIndex(i);
+        influence.setValue(100 * link.influence);
+        offset.setValue(link.angleOffset);
+      }
+    };
+    QObject::connect(&scope, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                     &dialog, refresh);
+    refresh(0);
+    form.addRow(QObject::tr("Apply to"), &scope);
+    form.addRow(QObject::tr("Target"), &targets);
+    form.addRow(QObject::tr("Influence"), &influence);
+    form.addRow(QObject::tr("Angle Offset"), &offset);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog,
+                     &QDialog::accept);
+    QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog,
+                     &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) return;
+    TStageObject::Constraint link;
+    link.target = ids[targets.currentIndex()];
+    link.scope = scope.currentIndex() ? TStageObject::Constraint::Children
+                                      : TStageObject::Constraint::Self;
+    link.influence = influence.value() / 100.0;
+    link.angleOffset = offset.value();
+    auto before = object->getConstraints();
+    if (!object->addConstraint(link)) {
+      QMessageBox::warning(nullptr, QObject::tr("Aim At"),
+                           QObject::tr("Choose a target that does not depend "
+                                       "on the affected object."));
+      return;
+    }
+    recordConstraintEdit(scene, object, std::move(before));
+  });
+  int index = 0;
+  for (const auto &link : object->getConstraints()) {
+    const auto label = link.scope == TStageObject::Constraint::Self
+                           ? QObject::tr("Remove Aim At (%1)")
+                           : QObject::tr("Remove Child Aim At (%1)");
+    auto *action = constraints->addAction(
+        label.arg(QString::fromStdString(link.target.toString())));
+    QObject::connect(action, &QAction::triggered, constraints,
+                     [scene, object, index] {
+      auto before = object->getConstraints();
+      if (object->removeConstraint(index))
+        recordConstraintEdit(scene, object, std::move(before));
+    });
+    ++index;
+  }
+}
+
 void drawCamera(QPainter *painter, const QColor &color, const QPen &pen,
                 double width, double height) {
   QPointF points[3];
@@ -248,6 +389,7 @@ void ColumnPainter::contextMenuEvent(QGraphicsSceneContextMenuEvent *cme) {
   menu.addSeparator();
 
   menu.addAction(group);
+  addConstraintMenu(menu, stageScene, m_parent->getStageObject());
   stageScene->addRigMenuActions(menu, m_parent->getStageObject()->getId());
   menu.exec(cme->screenPos());
 }
@@ -443,6 +585,7 @@ void PegbarPainter::contextMenuEvent(QGraphicsSceneContextMenuEvent *cme) {
   menu.addAction(paste);
   menu.addSeparator();
   menu.addAction(group);
+  addConstraintMenu(menu, stageScene, m_parent->getStageObject());
   stageScene->addRigMenuActions(menu, m_parent->getStageObject()->getId());
   menu.exec(cme->screenPos());
 }

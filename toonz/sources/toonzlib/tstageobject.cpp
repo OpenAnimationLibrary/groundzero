@@ -31,6 +31,7 @@
 
 // STD includes
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <set>
 #include <stdexcept>
@@ -175,6 +176,7 @@ TStageObjectParams::TStageObjectParams(TStageObjectParams *data)
     : m_id(data->m_id)
     , m_parentId(data->m_parentId)
     , m_children(data->m_children)
+    , m_constraints(data->m_constraints)
     , m_keyframes(data->m_keyframes)
     , m_cycleEnabled(data->m_cycleEnabled)
     , m_spline(data->m_spline)
@@ -683,6 +685,57 @@ void TStageObject::onChange(const class TParamChange &c) {
 //-----------------------------------------------------------------------------
 
 TStageObjectId TStageObject::getId() const { return m_id; }
+
+bool TStageObject::addConstraint(const Constraint &constraint) {
+  if (constraint.target == m_id || constraint.target.isTable()) return false;
+  if (!m_tree || !m_tree->getStageObject(constraint.target, false))
+    return false;
+
+  // A target must not depend on an affected object through parenting or links.
+  std::set<TStageObjectId> affected;
+  if (constraint.scope == Constraint::Self)
+    affected.insert(m_id);
+  else
+    for (TStageObject *child : m_children) affected.insert(child->m_id);
+  std::set<TStageObjectId> visited;
+  std::vector<TStageObjectId> pending(1, constraint.target);
+  while (!pending.empty()) {
+    TStageObjectId id = pending.back();
+    pending.pop_back();
+    if (affected.count(id)) return false;
+    if (!visited.insert(id).second) continue;
+    TStageObject *object = m_tree->getStageObject(id, false);
+    if (!object) continue;
+    if (object->m_parent) pending.push_back(object->m_parent->m_id);
+    for (const auto &link : object->m_constraints)
+      if (link.enabled && link.scope == Constraint::Self)
+        pending.push_back(link.target);
+    if (object->m_parent)
+      for (const auto &link : object->m_parent->m_constraints)
+        if (link.enabled && link.scope == Constraint::Children)
+          pending.push_back(link.target);
+  }
+  // Reassigning the same scope edits its target instead of stacking rotations.
+  m_constraints.erase(
+      std::remove_if(m_constraints.begin(), m_constraints.end(),
+                     [&](const Constraint &c) { return c.scope == constraint.scope; }),
+      m_constraints.end());
+  m_constraints.push_back(constraint);
+  invalidate();
+  return true;
+}
+
+void TStageObject::setConstraints(const std::vector<Constraint> &constraints) {
+  m_constraints = constraints;
+  invalidate();
+}
+
+bool TStageObject::removeConstraint(int index) {
+  if (index < 0 || index >= (int)m_constraints.size()) return false;
+  m_constraints.erase(m_constraints.begin() + index);
+  invalidate();
+  return true;
+}
 
 //-----------------------------------------------------------------------------
 
@@ -1717,6 +1770,7 @@ TStageObject *TStageObject::clone() {
   cloned->m_localPlacement  = m_localPlacement;
   cloned->m_absPlacement    = m_absPlacement;
   cloned->m_status          = m_status;
+  cloned->m_constraints     = m_constraints;
   cloned->doSetSpline(m_spline);
 
   cloned->m_x       = static_cast<TDoubleParam *>(m_x->clone());
@@ -1927,9 +1981,14 @@ TAffine TStageObject::computeLocalPlacement(double frame) {
 
 TAffine TStageObject::getPlacement(double t) {
   double &time = lazyData().m_time;
+  // An independent target can move while the current frame stays the same.
+  if (time == t) {
+    const TStageObject *owner = this;
+    while (owner && owner->m_constraints.empty()) owner = owner->m_parent;
+    if (!owner) return m_absPlacement;
+  }
 
-  if (time == t) return m_absPlacement;
-  if (time != -1) {
+  if (time != -1 && time != t) {
     if (!m_parent)
       invalidate();
     else
@@ -1945,6 +2004,50 @@ TAffine TStageObject::getPlacement(double t) {
     place = m_parent->getPlacement(t) * computeLocalPlacement(tt);
   else
     place = computeLocalPlacement(tt);
+
+  // A local assignment overrides an inherited aim. Only direct children
+  // receive a new rotation. Their descendants inherit it normally.
+  const Constraint *aim = nullptr;
+  if (m_parent)
+    for (const auto &link : m_parent->m_constraints)
+      if (link.enabled && link.scope == Constraint::Children) aim = &link;
+  for (const auto &link : m_constraints)
+    if (link.enabled && link.scope == Constraint::Self) aim = &link;
+
+  if (aim && m_tree && aim->influence > 0.0) {
+    auto *target = m_tree->getStageObject(aim->target, false);
+    // Reparenting or a hand-edited scene may introduce a cycle after setup.
+    static thread_local std::set<const TStageObject *> active;
+    for (auto *ancestor = target; ancestor; ancestor = ancestor->m_parent)
+      if (ancestor == this || active.count(ancestor)) {
+        target = nullptr;
+        break;
+      }
+    if (target) {
+      struct Guard {
+        std::set<const TStageObject *> &objects;
+        const TStageObject *object;
+        ~Guard() { objects.erase(object); }
+      } guard{active, this};
+      active.insert(this);
+      const TPointD pivot = place * (getCenter(tt) * Stage::inch);
+      const TPointD destination =
+          target->getPlacement(t) *
+          (target->getCenter(target->paramsTime(t)) * Stage::inch);
+      const TPointD d = destination - pivot;
+      if (std::hypot(d.x, d.y) > 1e-8 &&
+          std::hypot(place.a21, place.a11) > 1e-8) {
+        const double angle =
+            (std::atan2(d.y, d.x) - std::atan2(place.a21, place.a11)) *
+                (180.0 / 3.141592653589793) +
+            aim->angleOffset;
+        const double delta = std::remainder(angle, 360.0) *
+                             (std::min)(1.0, aim->influence);
+        place = TTranslation(pivot) * TRotation(delta) * TTranslation(-pivot) *
+                place;
+      }
+    }
+  }
   m_absPlacement = place;
   time           = t;
   return place;
@@ -2180,6 +2283,16 @@ void TStageObject::saveData(TOStream &os) {
 
   os.child("center") << m_center.x << m_center.y << -m_offset.x << -m_offset.y;
   os.child("status") << (int)m_status;
+  for (const Constraint &link : m_constraints) {
+    std::map<std::string, std::string> attrs;
+    attrs["target"] = link.target.toString();
+    attrs["scope"]  = link.scope == Constraint::Children ? "children" : "self";
+    os.openChild("constraint", attrs);
+    // Match OT-Dev's Aim At record, including the two reserved fields.
+    os << 0 << (int)link.enabled << link.influence << 100.0 << 0.0
+       << link.angleOffset;
+    os.closeChild();
+  }
   if (m_noScaleZ != 0) os.child("noScaleZ") << m_noScaleZ;
 
   if (m_spline) os.child("splinep") << m_spline;
@@ -2268,6 +2381,7 @@ os.child("xPrevalence") << (int)isXPrevalence;*/
 //-----------------------------------------------------------------------------
 
 void TStageObject::loadData(TIStream &is) {
+  m_constraints.clear();
   VersionNumber tnzVersion = is.getVersion();
   string tagName;
   QList<int> groupIds;
@@ -2300,6 +2414,21 @@ void TStageObject::loadData(TIStream &is) {
     } else if (tagName == "center") {
       is >> m_center.x >> m_center.y >> m_offset.x >> m_offset.y;
       m_offset = -m_offset;
+    } else if (tagName == "constraint") {
+      Constraint link;
+      link.target = toStageObjectId(is.getTagAttribute("target"));
+      link.scope  = is.getTagAttribute("scope") == "children"
+                        ? Constraint::Children
+                        : Constraint::Self;
+      int type = 0, enabled = 0;
+      double reserved1, reserved2;
+      is >> type >> enabled >> link.influence >> reserved1 >> reserved2 >>
+          link.angleOffset;
+      link.enabled = enabled != 0;
+      if (type == 0 && link.target != m_id &&
+          link.target != TStageObjectId::NoneId &&
+          std::isfinite(link.influence) && std::isfinite(link.angleOffset))
+        m_constraints.push_back(link);
     } else if (tagName == "name")
       is >> m_name;
     else if (tagName == "x")
@@ -2525,10 +2654,11 @@ TStageObjectParams *TStageObject::getParams() const {
   data->m_center           = m_center;
   data->m_noScaleZ         = m_noScaleZ;
 
-  data->m_id       = m_id;
-  data->m_parentId = getParent();
-  data->m_offset   = m_offset;
-  data->m_status   = m_status;
+  data->m_id          = m_id;
+  data->m_parentId    = getParent();
+  data->m_offset      = m_offset;
+  data->m_status      = m_status;
+  data->m_constraints = m_constraints;
 
   data->m_x       = m_x;
   data->m_y       = m_y;
@@ -2567,11 +2697,12 @@ TStageObjectParams *TStageObject::getParams() const {
 
 void TStageObject::assignParams(const TStageObjectParams *src,
                                 bool doParametersClone) {
-  m_name     = src->m_name;
-  m_center   = src->m_center;
-  m_noScaleZ = src->m_noScaleZ;
-  m_offset   = src->m_offset;
-  m_status   = src->m_status;
+  m_name        = src->m_name;
+  m_center      = src->m_center;
+  m_noScaleZ    = src->m_noScaleZ;
+  m_offset      = src->m_offset;
+  m_status      = src->m_status;
+  m_constraints = src->m_constraints;
   if (m_spline) m_spline->release();
   m_spline = src->m_spline;
   if (m_spline) m_spline->addRef();
