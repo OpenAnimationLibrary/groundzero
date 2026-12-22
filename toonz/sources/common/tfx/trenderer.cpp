@@ -1,5 +1,6 @@
 
 
+#include "trenderscale.h"
 #include "trenderer.h"
 #include "trendererP.h"
 #include "renderoutputbudget.h"
@@ -1828,7 +1829,8 @@ bool TRendererImp::startRendering(
       m_outputRasterBudget, frameSize.lx, frameSize.ly, info.m_bpp,
       stereo, field);
 
-  TRectD camBox(TPointD(pos.x / info.m_shrinkX, pos.y / info.m_shrinkY),
+  TRectD camBox(TPointD(pos.x / TRenderScale::divisor(info.m_shrinkX),
+                        pos.y / TRenderScale::divisor(info.m_shrinkY)),
                 TDimensionD(frameSize.lx, frameSize.ly));
 
   // Refresh the raster pool specs
