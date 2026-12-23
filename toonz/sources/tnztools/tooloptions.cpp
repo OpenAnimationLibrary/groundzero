@@ -621,6 +621,18 @@ ArrowToolOptionsBox::ArrowToolOptionsBox(
       showTrajectoryProp
           ? new ToolOptionCheckbox(m_tool, showTrajectoryProp, toolHandle, this)
           : nullptr;
+  TBoolProperty *skipGlueOnceProp =
+      dynamic_cast<TBoolProperty *>(m_pg->getProperty("Skip Glue Once"));
+  m_skipGlueOnce =
+      skipGlueOnceProp
+          ? new ToolOptionCheckbox(m_tool, skipGlueOnceProp, toolHandle, this)
+          : nullptr;
+  TBoolProperty *showBubblesProp =
+      dynamic_cast<TBoolProperty *>(m_pg->getProperty("Bubble Clusters"));
+  m_showBubbles =
+      showBubblesProp
+          ? new ToolOptionCheckbox(m_tool, showBubblesProp, toolHandle, this)
+          : nullptr;
 
   // Paint Weights of the Deformer Stack FX
   TBoolProperty *paintWeightsProp =
@@ -923,6 +935,14 @@ ArrowToolOptionsBox::ArrowToolOptionsBox(
       mainLay->addSpacing(ITEM_SPACING);
       mainLay->addWidget(m_showTrajectory, 0);
     }
+    if (m_skipGlueOnce) {
+      mainLay->addSpacing(ITEM_SPACING);
+      mainLay->addWidget(m_skipGlueOnce, 0);
+    }
+    if (m_showBubbles) {
+      mainLay->addSpacing(ITEM_SPACING);
+      mainLay->addWidget(m_showBubbles, 0);
+    }
     if (m_paintWeights) {
       mainLay->addSpacing(ITEM_SPACING);
       mainLay->addWidget(m_paintWeights, 0);
@@ -1103,6 +1123,8 @@ void ArrowToolOptionsBox::updateStatus() {
 
   m_globalKey->updateStatus();
   if (m_showTrajectory) m_showTrajectory->updateStatus();
+  if (m_skipGlueOnce) m_skipGlueOnce->updateStatus();
+  if (m_showBubbles) m_showBubbles->updateStatus();
   if (m_paintWeights) m_paintWeights->updateStatus();
   if (m_weightLayerCombo) m_weightLayerCombo->updateStatus();
   if (m_weightBrushField) m_weightBrushField->updateStatus();

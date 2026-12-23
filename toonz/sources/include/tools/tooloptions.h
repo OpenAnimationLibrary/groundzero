@@ -258,6 +258,8 @@ class ArrowToolOptionsBox final : public ToolOptionsBox {
 
   ToolOptionCheckbox *m_globalKey;
   ToolOptionCheckbox *m_showTrajectory;
+  ToolOptionCheckbox *m_skipGlueOnce;
+  ToolOptionCheckbox *m_showBubbles;
   // Paint Weights of the Deformer Stack FX
   ToolOptionCheckbox *m_paintWeights;
   ToolOptionCombo *m_weightLayerCombo;
