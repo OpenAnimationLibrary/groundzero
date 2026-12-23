@@ -9,6 +9,10 @@ on:
         default: true
   workflow_call:
     inputs:
+      suites:
+        description: Comma-delimited PR test plan from pr_suites.py
+        type: string
+        default: ''
       baseline_only:
         description: Run the build and core application checks without extended qualification
         type: boolean
@@ -65,6 +69,7 @@ jobs:
         python-version: '3.12'
 
     - name: Check MCP implementation proposal scope
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
       id: mcp_guardrails
       continue-on-error: true
       env:
@@ -74,6 +79,7 @@ jobs:
         python3 ci-scripts/mcp_guardrails.py --base "$MCP_BASE"
 
     - name: Check the MCP capability census and revision coverage
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
       id: mcp_census
       continue-on-error: true
       run: |
@@ -103,6 +109,7 @@ jobs:
 
     # The staging step below keeps this report with the native MCP evidence.
     - name: Verify media staging contracts
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,') || contains(inputs.suites, ',package,')) }}
       id: media_staging
       continue-on-error: true
       run: |
@@ -129,10 +136,11 @@ jobs:
         [ "$ok" = 1 ]
 
     # Every test of ci-scripts/tests, on the Python the MCP scripts target; each failing test is
-    # reported as an annotation by run_unittests.py. The pull request and the nightly run both
+    # reported as an annotation by run_unittests.py. CI changes and full runs both
     # reach this step through the Linux build. A failure is recorded here and fails the job in
     # "Fail if the CI script tests failed", so the build and the native checks still run.
     - name: Run the CI script tests
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ci,')) }}
       id: script_tests
       run: |
         status=0
@@ -156,12 +164,17 @@ jobs:
         CFLAGS='-fPIC' CXXFLAGS='-fPIC' ./configure --disable-jbig
         make -j "$(nproc)"
 
-    - name: Build cel regression targets
+    - name: Select CMake test targets
+      env:
+        PR_SUITES: ${{ inputs.suites }}
+      run: python ci-scripts/pr_suites.py configure linux
+
+    - name: Build application and selected test targets
       id: native_targets
       env:
         C_COMPILER: ${{ matrix.cc }}
         CXX_COMPILER: ${{ matrix.cxx }}
-        FX_BASE: ${{ github.event.pull_request.base.sha }}
+        CHECK_EXTERNAL: ${{ contains(inputs.suites, ',external,') || (github.event_name != 'push' && !inputs.baseline_only) }}
       run: |
         export CCACHE_DIR=/home/runner/.ccache
         export CC="ccache $C_COMPILER"
@@ -170,23 +183,19 @@ jobs:
         mkdir -p build
         cd build
         set -o pipefail
-        # Use real CLIs only when a PR touches the external-program integration.
-        check_external=false
-        if [ -n "$FX_BASE" ] && ! git diff --quiet "$FX_BASE" HEAD -- \
-            ../sources/tnzbase/texternfx.cpp ../sources/include/texternfx.h \
-            ../sources/tnzbase/tests/external_image_test.cpp; then
-          check_external=true
+        if [ "$CHECK_EXTERNAL" = true ]; then
           sudo apt-get install -y --no-install-recommends imagemagick gmic
         fi
-        cmake ../sources -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER="$CXX_COMPILER" -DCMAKE_C_COMPILER="$C_COMPILER" -DWITH_TRANSLATION=ON -DBUILD_UI_PORT_TESTS=ON -DBUILD_CELFX_TESTS=ON -DBUILD_CADMIUM_TESTS=ON -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON -DBUILD_STREAM_TESTS=ON -DBUILD_SCENEBENCH_TESTS=ON -DBUILD_FXRENDER_TESTS=ON -DBUILD_FFMPEG_TESTS=ON -DBUILD_PSD_TESTS=ON -DBUILD_EXR_TESTS=ON -DBUILD_SEEXPR_TESTS=ON -DBUILD_SEEXPR_PYTHON=ON -DPython3_EXECUTABLE="$(command -v python)" -DCMAKE_CXX_FLAGS=-Werror=return-type 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
-        if [ "$check_external" = true ]; then
+        read -r -a test_flags <<< "$TEST_FLAGS"
+        cmake ../sources -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER="$CXX_COMPILER" -DCMAKE_C_COMPILER="$C_COMPILER" -DWITH_TRANSLATION=ON "${test_flags[@]}" -DBUILD_SEEXPR_PYTHON=ON -DPython3_EXECUTABLE="$(command -v python)" -DCMAKE_CXX_FLAGS=-Werror=return-type 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+        if [ "$CHECK_EXTERNAL" = true ]; then
           ninja external_image_test 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
           for tool in imagemagick gmic; do
             QT_QPA_PLATFORM=offscreen ctest --output-on-failure --no-tests=error -R "^external_image_${tool}$"
           done
         fi
         # -k 0: keep going, so one run reports every file that fails
-        ninja -k 0 OpenToonz external_image_test tconverter celfx_tests cadmium_tests ui_port_tests particlecache_tests referencecolormatch_test neuralstyle_host_test neuralstyle_test neuralstyle_editor_test externfx_process_test plugin_probe_test 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+        ninja -k 0 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
 
     # Show the errors on the pull request (summary and annotations) without
     # having to open the full log
@@ -231,7 +240,7 @@ jobs:
         overwrite: true
 
     - name: Test native MCP path authority
-      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       timeout-minutes: 2
       run: |
         set -euo pipefail
@@ -243,11 +252,11 @@ jobs:
 
     - name: Prepare native Neural Style component
       if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
-      run: python ci-scripts/neural-style/host.py ${{ (inputs.baseline_only || github.event_name == 'push') && '--package-only' || '' }}
+      run: python ci-scripts/neural-style/host.py ${{ ((inputs.baseline_only && !contains(inputs.suites, ',neural,')) || github.event_name == 'push') && '--package-only' || '' }}
 
     - name: Stage installed media tools for native MCP qualification
       id: mcp_media_tools
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       run: |
         set -euo pipefail
         mkdir -p toonz/build/mcp-acceptance
@@ -265,7 +274,7 @@ jobs:
           --github-env "$GITHUB_ENV"
 
     - name: Check the MCP CI scripts
-      if: ${{ !cancelled() }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() }}
       run: |
         set -uo pipefail
         # Every finding is printed as an annotation; all three checks run.
@@ -279,13 +288,13 @@ jobs:
         exit "$status"
 
     # Linux keeps only the path authority and media staging evidence here; the MCP
-    # acceptance suite runs on macOS and Windows in nightly.yml.
+    # acceptance suite runs on macOS and Windows.
     - name: Give MCP evidence names the upload accepts
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
       run: python3 ci-scripts/mcp_evidence_names.py toonz/build/mcp-acceptance
 
     - name: Retain native MCP path authority and media staging evidence
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: MCP-native-acceptance-${{ github.sha }}
@@ -295,7 +304,7 @@ jobs:
 
     - name: Create and verify an editable native animation shot
       id: mcp_shot
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
       timeout-minutes: 10
       env:
         QT_QPA_PLATFORM: xcb
@@ -308,7 +317,7 @@ jobs:
           --media-tools "$MCP_MEDIA_TOOLS"
 
     - name: Retain editable MCP shot and visual evidence
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-first-shot-${{ github.sha }}
@@ -318,7 +327,7 @@ jobs:
 
     - name: Open and edit the MCP shot in the native application
       id: mcp_handoff
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' && steps.mcp_shot.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.native_targets.outcome == 'success' && steps.mcp_shot.outcome == 'success' }}
       timeout-minutes: 15
       env:
         QT_QPA_PLATFORM: xcb
@@ -333,7 +342,7 @@ jobs:
           --output toonz/build/mcp-handoff
 
     - name: Retain native application handoff evidence
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-gui-handoff-${{ github.sha }}
@@ -342,7 +351,7 @@ jobs:
         overwrite: true
 
     - name: Retain reference style qualification and visual examples
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',neural,')) && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
@@ -351,7 +360,7 @@ jobs:
         overwrite: true
 
     - name: Test particle cache integration
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',particle,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: particle_tests
       working-directory: toonz/build
       run: |
@@ -363,7 +372,7 @@ jobs:
       run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-tests-output.txt
 
     - name: Generate particle cache example project
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',particle,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: particle_demo
       timeout-minutes: 10
       working-directory: toonz/build
@@ -376,7 +385,7 @@ jobs:
       run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-demo-output.txt
 
     - name: Upload particle cache example project
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.particle_demo.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',particle,')) && !cancelled() && steps.particle_demo.outcome == 'success' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: particle-cache-examples-${{ runner.os }}-${{ matrix.compiler }}
@@ -385,7 +394,7 @@ jobs:
         overwrite: true
 
     - name: Test cel effects
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',cel,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: cel_tests
       working-directory: toonz/build
       run: |
@@ -393,14 +402,14 @@ jobs:
         QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --output-on-failure --output-junit cel-tests.xml --no-tests=error -R '^celfx_' 2>&1 | tee cel-tests-output.txt
 
     - name: Test Cadmium adapters
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && hashFiles('toonz/build/bin/cadmium_toonzraster_test') != '' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',cadmium,')) && !cancelled() && hashFiles('toonz/build/bin/cadmium_toonzraster_test') != '' }}
       working-directory: toonz/build
       run: |
         QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --output-on-failure --no-tests=error -R '^cadmium_'
 
     - name: Test native UI features
       id: ui_tests
-      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ui,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       working-directory: toonz/build
       run: |
         set -o pipefail
@@ -408,7 +417,7 @@ jobs:
 
     - name: Test native application integration
       id: ui_integration
-      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',native,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       # Full run, required reviewed-clear run, six isolated/debugger pairs and
       # original crash diagnostics; subprocess/cleanup deadlines stay unchanged.
       timeout-minutes: 45
@@ -454,7 +463,7 @@ jobs:
         QT_QPA_PLATFORM=xcb xvfb-run -a python3 ci-scripts/run_native_ui_test.py toonz/build/bin/OpenToonz stuff --require-function-workflow --require-offline-gl-workflow --require-vector-workflows --require-combined-workflows --linux-crash-debugger --linux-original-core-directory "$native_core_directory" --output toonz/build/ui-integration-output.txt
 
     - name: Upload artist workflow evidence
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',native,')) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: artist-workflow-linux-${{ matrix.cxx }}
@@ -479,7 +488,7 @@ jobs:
         fi
 
     - name: Upload native animation workflow diagnostics
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',native,')) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: animation-workflow-linux
@@ -510,7 +519,7 @@ jobs:
       run: python3 ci-scripts/report_ui_tests.py toonz/build/function-workflow-debugger.txt 'Function Editor crash stack'
 
     - name: Retain native UI diagnostics
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',ui,')) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: Native-UI-${{ runner.os }}-${{ matrix.compiler }}-${{ github.sha }}
@@ -540,18 +549,13 @@ jobs:
         python3 ci-scripts/report_cel_tests.py toonz/build/cel-tests-output.txt
         --outcome "$CEL_TEST_OUTCOME"
 
-    - name: Build application
-      id: application_build
-      if: ${{ !cancelled() && steps.native_targets.outcome == 'success' }}
-      working-directory: toonz/build
-      run: |
-        export CCACHE_DIR=/home/runner/.ccache
-        set -o pipefail
-        ninja -k 0 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+    - name: Test LUT parser and raster effect
+      if: ${{ contains(inputs.suites, ',lut,') && !cancelled() && steps.native_targets.outcome == 'success' }}
+      run: ctest --test-dir toonz/build --output-on-failure --no-tests=error -R '^lut3dbake$'
 
     - name: Test SeExpr native integration
       id: seexpr_tests
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',seexpr,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       working-directory: toonz/build
       env:
         SEEXPR_LINUX_CORE_DIRECTORY: ${{ github.workspace }}/toonz/build/seexpr-native-cores
@@ -596,7 +600,7 @@ jobs:
         fi
 
     - name: Retain SeExpr native diagnostics
-      if: ${{ always() && steps.seexpr_tests.outcome != 'skipped' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',seexpr,')) && always() && steps.seexpr_tests.outcome != 'skipped' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: SeExpr-native-diagnostics-${{ github.sha }}
@@ -610,7 +614,7 @@ jobs:
         overwrite: true
 
     - name: Measure SeExpr full-resolution rendering
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       id: seexpr_performance
       timeout-minutes: 10
       working-directory: toonz/build
@@ -632,13 +636,13 @@ jobs:
         overwrite: true
 
     - name: Test reliability and performance invariants
-      if: ${{ !cancelled() && steps.application_build.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
       working-directory: toonz/build
       run: |
         QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 ../../ci-scripts/run_regression_tests.py --label regression
 
     - name: Qualify image-cache builder release with LeakSanitizer
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.application_build.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' }}
       timeout-minutes: 40
       env:
         CCACHE_DIR: /home/runner/.ccache
@@ -647,7 +651,7 @@ jobs:
         --root . --build toonz/build --output toonz/build/image-cache-lsan
 
     - name: Upload reliability diagnostics
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: linux-reliability-results
@@ -671,7 +675,7 @@ jobs:
     # Standalone GLB sanitizer coverage belongs to extended qualification,
     # alongside the other independent subsystem suites below.
     - name: GLB loader and renderer tests
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',glb,')) && !cancelled() && steps.libraries.outcome == 'success' }}
       run: |
         set -o pipefail
         cmake -S toonz/sources/glb -B glb-build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
@@ -742,7 +746,7 @@ jobs:
     # Independent suites run after native packaging and also after unrelated
     # failures. Consolidation must not prevent their diagnostics from running.
     - name: Lint GitHub Actions workflows
-      if: ${{ !cancelled() }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ci,')) && !cancelled() }}
       timeout-minutes: 5
       run: |
         set -euo pipefail
@@ -764,7 +768,7 @@ jobs:
         fi
 
     - name: Audit GitHub Actions security
-      if: ${{ !cancelled() }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ci,')) && !cancelled() }}
       timeout-minutes: 5
       run: |
         set -euo pipefail
@@ -786,14 +790,14 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       id: node_runtime
-      if: ${{ !cancelled() }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,') || contains(inputs.suites, ',wiki,') || contains(inputs.suites, ',style,')) && !cancelled() }}
       with:
         node-version: '22.23.5'
         package-manager-cache: false
 
     - name: Install MCP adapter dependencies
       id: mcp_dependencies
-      if: ${{ !cancelled() && steps.node_runtime.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.node_runtime.outcome == 'success' }}
       working-directory: tools/mcp
       run: |
         set -euo pipefail
@@ -806,14 +810,14 @@ jobs:
     # After the install, so a newly published advisory fails this step alone and
     # the adapter checks, build and tests after it still run.
     - name: Audit MCP adapter dependencies
-      if: ${{ !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
       working-directory: tools/mcp
       run: |
         set -euo pipefail
         corepack pnpm audit --audit-level=moderate
 
     - name: Retain MCP dependency lock
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: MCP-dependency-lock-${{ github.sha }}
@@ -822,7 +826,7 @@ jobs:
         overwrite: true
 
     - name: Check MCP adapter sources
-      if: ${{ !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
       working-directory: tools/mcp
       run: |
         set -euo pipefail
@@ -836,7 +840,7 @@ jobs:
         exit "$failed"
 
     - name: Retain MCP adapter check diagnostics
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: MCP-adapter-checks-${{ github.sha }}
@@ -846,7 +850,7 @@ jobs:
 
     - name: Build MCP adapter
       id: mcp_adapter
-      if: ${{ !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
       working-directory: tools/mcp
       run: |
         set -euo pipefail
@@ -854,7 +858,7 @@ jobs:
           --output runtime-checks/build.txt corepack pnpm build
 
     - name: Test MCP adapter contracts
-      if: ${{ !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_dependencies.outcome == 'success' }}
       working-directory: tools/mcp
       run: |
         set -euo pipefail
@@ -863,7 +867,7 @@ jobs:
 
     - name: Qualify live MCP clients in the native editor
       if: >-
-        ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.native_targets.outcome == 'success' &&
+        ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.native_targets.outcome == 'success' &&
             steps.mcp_adapter.outcome == 'success' }}
       timeout-minutes: 5
       env:
@@ -879,7 +883,7 @@ jobs:
           --client tools/mcp/fixtures/live-client.mjs --output toonz/build/mcp-live
 
     - name: Retain live MCP editor qualification evidence
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-live-editor-${{ github.sha }}
@@ -888,7 +892,7 @@ jobs:
         overwrite: true
 
     - name: Qualify MCP client against the native worker
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
       working-directory: tools/mcp
       # The fourteen tests took 175 s of the 180 the check had; one starts a
       # worker per toolset. The check gets 360 s and the step 8 minutes.
@@ -904,7 +908,7 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x1024x24' corepack pnpm test:native
 
     - name: Retain MCP runtime qualification diagnostics
-      if: always()
+      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: MCP-runtime-checks-${{ github.sha }}
@@ -914,7 +918,7 @@ jobs:
 
     - name: Author and render the animation through the MCP client
       id: mcp_client_shot
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_adapter.outcome == 'success' && steps.mcp_media_tools.outcome == 'success' }}
       timeout-minutes: 10
       env:
         GROUNDZERO_NATIVE_EXECUTABLE: ${{ github.workspace }}/toonz/build/bin/OpenToonz
@@ -928,7 +932,7 @@ jobs:
           --output toonz/build/mcp-client-shot --media-tools "$MCP_MEDIA_TOOLS"
 
     - name: Retain the animation authored through the MCP client
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-client-shot-${{ github.sha }}
@@ -937,7 +941,7 @@ jobs:
         overwrite: true
 
     - name: Open and edit the MCP client package in the native application
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.mcp_client_shot.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_client_shot.outcome == 'success' }}
       timeout-minutes: 15
       env:
         QT_QPA_PLATFORM: xcb
@@ -952,7 +956,7 @@ jobs:
           --output toonz/build/mcp-client-handoff
 
     - name: Retain native handoff evidence for the MCP client package
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && always() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-client-handoff-${{ github.sha }}
@@ -961,7 +965,7 @@ jobs:
         overwrite: true
 
     - name: Retain compiled MCP adapter and dependency resolution
-      if: ${{ !cancelled() && steps.mcp_adapter.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_adapter.outcome == 'success' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: groundzero-mcp-adapter
@@ -976,7 +980,7 @@ jobs:
 
     - name: Install locked stylesheet and wiki tools
       id: style_toolchain
-      if: ${{ !cancelled() && steps.node_runtime.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',style,') || contains(inputs.suites, ',wiki,')) && !cancelled() && steps.node_runtime.outcome == 'success' }}
       run: |
         set -euo pipefail
         npm ci --prefix ci-scripts/style-toolchain --ignore-scripts --no-fund
@@ -984,7 +988,7 @@ jobs:
 
     - name: Test release notes
       id: release_notes
-      if: ${{ !cancelled() }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',notes,')) && !cancelled() }}
       run: |
         set -euo pipefail
         python3 ci-scripts/run_unittests.py -s .github/scripts -p test_release_notes.py -v \
@@ -992,7 +996,7 @@ jobs:
 
     - name: Validate and build the reference wiki
       id: reference_wiki
-      if: ${{ !cancelled() && steps.style_toolchain.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',wiki,')) && !cancelled() && steps.style_toolchain.outcome == 'success' }}
       run: |
         set -euo pipefail
         node doc/production-journal/validate-reference-pack.mjs 2>&1 | tee reference-wiki.log
@@ -1003,7 +1007,7 @@ jobs:
     # stale committed output and turn the gate green.
     - name: Check committed stylesheets
       id: qss_check
-      if: ${{ !cancelled() && steps.style_toolchain.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',style,')) && !cancelled() && steps.style_toolchain.outcome == 'success' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -1025,11 +1029,11 @@ jobs:
         } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Generate stylesheet review artifacts
-      if: ${{ !cancelled() && steps.qss_check.outcome != 'skipped' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',style,')) && !cancelled() && steps.qss_check.outcome != 'skipped' }}
       run: python3 ci-scripts/compile_qss.py
 
     - name: Retain stylesheet review artifacts
-      if: ${{ !cancelled() && steps.qss_check.outcome != 'skipped' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',style,')) && !cancelled() && steps.qss_check.outcome != 'skipped' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: generated-native-stylesheets
@@ -1041,7 +1045,7 @@ jobs:
         overwrite: true
 
     - name: Repeat command regressions on Qt 5 and 6
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',repeat,')) && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 10
       shell: bash
       run: |
@@ -1055,7 +1059,7 @@ jobs:
 
     - name: Plugin Manager Qt 5 regressions
       id: plugin_qt5
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',plugin,')) && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 10
       shell: bash
       run: |
@@ -1069,7 +1073,7 @@ jobs:
     # Retain the Qt 6 compatibility probe in native builds while modernization proceeds.
     - name: Plugin Manager Qt 6 regressions
       id: plugin_qt6
-      if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',plugin,')) && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 10
       shell: bash
       run: |
@@ -1082,7 +1086,7 @@ jobs:
 
     - name: PureRef import regression
       id: pureref_tests
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',pureref,')) && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 10
       shell: bash
       run: |
@@ -1095,7 +1099,7 @@ jobs:
 
     - name: Neural temporal motion and occlusion
       id: temporal_tests
-      if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.libraries.outcome == 'success' }}
+      if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',neural,')) && !cancelled() && steps.libraries.outcome == 'success' }}
       timeout-minutes: 15
       shell: bash
       run: |
