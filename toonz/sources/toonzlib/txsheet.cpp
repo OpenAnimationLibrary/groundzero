@@ -1280,13 +1280,16 @@ void TXsheet::loadData(TIStream &is) {
     is.closeChild();
   }
   for (int c = 0; c < getColumnCount(); ++c) {
-    auto *column = getColumn(c) ? getColumn(c)->getCellColumn() : nullptr;
-    if (!column || column->isEmpty()) continue;
+    // Only level columns can expose native models. Sound and annotation
+    // columns may have a range before their backing levels are loaded.
+    auto *column = getColumn(c);
+    auto *levels = column ? column->getLevelColumn() : nullptr;
     int first, last;
-    column->getRange(first, last);
+    if (!levels || levels->getRange(first, last) <= 0) continue;
+    const auto &cell = levels->getCell(first);
+    if (cell.isEmpty()) continue;
     getStageObject(TStageObjectId::ColumnId(c))
-        ->enableAMTransform(
-            isNativeModelLevel(column->getCell(first).m_level->getType()));
+        ->enableAMTransform(isNativeModelLevel(cell.m_level->getType()));
   }
   updateFrameCount();
 }
