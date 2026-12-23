@@ -1,5 +1,6 @@
 
 
+#include "trenderscale.h"
 #include "toonzqt/uitranslations.h"
 #include "outputsettingspopup.h"
 
@@ -432,6 +433,11 @@ QFrame *OutputSettingsPopup::createCameraSettingsBox(bool isPreview) {
   // Step-Shrink
   m_stepFld   = new DVGui::IntLineEdit(this);
   m_shrinkFld = new DVGui::IntLineEdit(this);
+  m_shrinkFld->setToolTip(tr(
+      "Scale 2 doubles width and height. Scale -2 halves both (formerly Shrink 2).\n"
+      "1 is camera resolution. Both 0 and -1 reset to 1.\n"
+      "Raster enlargement uses Resample Balance; try Lanczos window, rad = 3.\n"
+      "Doubling width and height uses four times as many pixels."));
 
   QFrame *cameraParametersBox = nullptr;
   if (!isPreview) {
@@ -444,7 +450,7 @@ QFrame *OutputSettingsPopup::createCameraSettingsBox(bool isPreview) {
     // Subcamera checkbox
     m_subcameraChk = new DVGui::CheckBox(tr("Use Sub-Camera"));
     m_applyShrinkChk =
-        new DVGui::CheckBox(tr("Apply Shrink to Main Viewer"), this);
+        new DVGui::CheckBox(tr("Apply Scale to Main Viewer"), this);
   }
   m_outputCameraOm->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
@@ -497,7 +503,7 @@ QFrame *OutputSettingsPopup::createCameraSettingsBox(bool isPreview) {
                                 Qt::AlignRight | Qt::AlignVCenter);
       frameShrinkLay->addWidget(m_stepFld, 0, 7);
 
-      frameShrinkLay->addWidget(new QLabel(tr("Shrink:"), this), 1, 0,
+      frameShrinkLay->addWidget(new QLabel(tr("Scale:"), this), 1, 0,
                                 Qt::AlignRight | Qt::AlignVCenter);
       frameShrinkLay->addWidget(m_shrinkFld, 1, 1);
 
@@ -1157,7 +1163,7 @@ void OutputSettingsPopup::updateField() {
   m_startFld->setValue(r0 + 1);
   m_endFld->setValue(r1 + 1);
   m_stepFld->setValue(step);
-  m_shrinkFld->setValue(renderSettings.m_shrinkX);
+  m_shrinkFld->setValue(TRenderScale::convertScaleSign(renderSettings.m_shrinkX));
   if (m_applyShrinkChk)
     m_applyShrinkChk->setCheckState(
         renderSettings.m_applyShrinkToViewer ? Qt::Checked : Qt::Unchecked);
@@ -1507,7 +1513,7 @@ void OutputSettingsPopup::onFrameFldEditFinished() {
   int r0     = (int)m_startFld->getValue() - 1;
   int r1     = (int)m_endFld->getValue() - 1;
   int step   = (int)m_stepFld->getValue();
-  int shrink = (int)m_shrinkFld->getValue();
+  int shrink = TRenderScale::convertScaleSign(m_shrinkFld->getValue());
 
   bool error            = false;
   bool somethingChanged = false;
@@ -1536,10 +1542,7 @@ void OutputSettingsPopup::onFrameFldEditFinished() {
     step = 1;
     m_stepFld->setValue(step);
   }
-  if (shrink < 1) {
-    shrink = 1;
-    m_shrinkFld->setValue(shrink);
-  }
+  m_shrinkFld->setValue(TRenderScale::convertScaleSign(shrink));
   if (r0 == 0 && r1 == maxR0) {
     r0 = 0;
     r1 = -1;

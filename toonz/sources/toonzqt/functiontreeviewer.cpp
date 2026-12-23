@@ -2055,23 +2055,16 @@ void FunctionTreeView::openContextMenu(FunctionTreeModel::Channel *channel,
   TDoubleParamP curveRef(channel->getParam());
   auto *curve = curveRef.getPointer();
   auto *model = static_cast<FunctionTreeModel *>(this->model());
-  if (auto track = model->keyTrack(curve)) {
-    track->addInterpolationActions(menu, m_viewer->currentFrame());
-    if (!menu.isEmpty()) menu.exec(globalPos);
-    return;
-  }
+  auto track = model->keyTrack(curve);
+  if (track) track->addInterpolationActions(menu, m_viewer->currentFrame());
 
   QAction saveCurveAction(tr("Save Curve"), 0);
   QAction loadCurveAction(tr("Load Curve"), 0);
   QAction exportDataAction(tr("Export Data"), 0);
   QAction applyCurveAction(tr("Apply Open Curve…"), 0);
   QAction reloadCurveAction(tr("Reload from Source…"), 0);
-  TDoubleParamP curveRef(channel->getParam());
-  auto *curve     = curveRef.getPointer();
   const auto name = channel->getLongName().toStdString();
   menu.addAction(&saveCurveAction);
-  auto *model          = static_cast<FunctionTreeModel *>(this->model());
-  auto track           = model->keyTrack(curve);
   const bool curveFile = m_viewer->isCurveFile(curve);
   if (!track && !curveFile) {
     menu.addAction(&loadCurveAction);

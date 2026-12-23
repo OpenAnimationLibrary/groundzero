@@ -133,9 +133,15 @@ std::array<double, 16> TStageObject::applyOrientationConstraints(
   std::vector<const Constraint *> links;
   for (const auto &link : m_constraints)
     if (link.scope == Constraint::Self) links.push_back(&link);
+  // An explicit local aim takes precedence over automatic child aiming.
+  const bool localAim = std::any_of(links.begin(), links.end(), [](const Constraint *c) {
+    return active(*c) && c->type == Constraint::AimAt;
+  });
   if (m_parent)
     for (const auto &link : m_parent->m_constraints)
-      if (link.scope == Constraint::Children) links.push_back(&link);
+      if (link.scope == Constraint::Children &&
+          !(localAim && link.type == Constraint::AimAt))
+        links.push_back(&link);
   if (links.empty()) return world;
   const bool spatial = is3DTransformEnabled() || hasSpatialOrientation();
   const auto center  = getCenter(frame) * Stage::inch;

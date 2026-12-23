@@ -5,6 +5,7 @@
 #include "tools/tool.h"
 #include "tools/cursors.h"
 #include "tproperty.h"
+#include "tdoublekeyframe.h"
 #include "toonz/stageobjectutil.h"
 #include "tstroke.h"
 #include "tgl.h"
@@ -320,7 +321,70 @@ class DragPositionTool final : public DragChannelTool {
   bool m_lockPositionX;
   bool m_lockPositionY;
 
+  struct Follower {
+    TStageObjectValues before, after;
+    TAffine toLocal;
+  };
+  std::vector<Follower> m_followers;
+  bool m_movedFollowers = false;
+  bool m_trajectoryEdit = false;
+  double m_strength = 0.0;
+
+  static bool editable(TStageObject *object, TXsheet *sheet) {
+    if (object->isLocked() || object->getStatus() != TStageObject::XY ||
+        object->isCycleEnabled())
+      return false;
+    const auto id = object->getId();
+    if (id.isColumn()) {
+      auto *column = sheet->getColumn(id.getIndex());
+      if (!column || column->isLocked() || column->isEmpty() ||
+          column->getSoundColumn() || column->getSoundTextColumn())
+        return false;
+    } else if (!id.isPegbar())
+      return false;
+    for (auto channel : {TStageObject::T_X, TStageObject::T_Y}) {
+      auto *param = object->getParam(channel);
+      for (int i = 0; i < param->getKeyframeCount(); ++i)
+        if (!TDoubleKeyframe::isKeyframeBased(param->getKeyframe(i).m_type))
+          return false;
+    }
+    return true;
+  }
+
+  void captureFollowers() {
+    auto *app = TTool::getApplication();
+    auto *sheet = app->getCurrentXsheet()->getXsheet();
+    auto *tree = sheet->getStageObjectTree();
+    const auto id = app->getCurrentObject()->getObjectId();
+    auto *leader = tree->getStageObject(id, false);
+    if (!leader || leader->getGlue().id.empty() ||
+        leader->getGlue().strength == 0 || !editable(leader, sheet))
+      return;
+    const auto members = tree->getGlueMembers(leader->getGlue().id);
+    if (tree->hasNestedGlueMembers(members)) return;
+    m_strength = leader->getGlue().strength / 100.0;
+    auto *frame = app->getCurrentFrame();
+    const auto parent = leader->getParentPlacement(frame->getFrame());
+    for (auto *member : members) {
+      if (member == leader || !editable(member, sheet)) continue;
+      const auto base = member->getParentPlacement(frame->getFrame());
+      if (!std::isfinite(base.det()) || std::abs(base.det()) < 1e-10) continue;
+      TStageObjectValues values(member->getId(), TStageObject::T_X,
+                                TStageObject::T_Y);
+      values.setFrameHandle(frame);
+      values.setObjectHandle(app->getCurrentObject());
+      values.setXsheetHandle(app->getCurrentXsheet());
+      values.updateValues();
+      m_followers.push_back({values, values, base.inv() * parent});
+    }
+  }
+
 public:
+  void setTrajectoryFrame(TFrameHandle *frame) {
+    m_trajectoryEdit = true;
+    setFrameHandle(frame);
+  }
+
   DragPositionTool(bool lockPositionX, bool lockPositionY,
                    bool globalKeyframesEnabled)
       : DragChannelTool(TStageObject::T_X, TStageObject::T_Y,
@@ -331,6 +395,7 @@ public:
   void leftButtonDown(const TPointD &pos, const TMouseEvent &) override {
     if (m_lockPositionX && m_lockPositionY) return;
     start();
+    if (!m_trajectoryEdit) captureFollowers();
     m_firstPos = pos;
   }
   void leftButtonDrag(const TPointD &pos, const TMouseEvent &e) override {
@@ -352,6 +417,34 @@ public:
     if (e.isAltPressed()) factor *= 0.1;
     setValues(getOldValue(0) + delta.x * factor,
               getOldValue(1) + delta.y * factor);
+    // Always use drag-start values. Event frequency must not affect strength.
+    if (m_followers.empty() || (!m_movedFollowers && delta == TPointD())) return;
+    for (auto &f : m_followers) {
+      const auto offset = f.toLocal.transformDirection(delta) *
+                          (factor * m_strength);
+      f.after.setValues(f.before.getValue(0) + offset.x,
+                        f.before.getValue(1) + offset.y);
+      f.after.applyValues();
+    }
+    m_movedFollowers = true;
+  }
+
+  void leftButtonUp(const TPointD &pos, const TMouseEvent &e) override {
+    if (m_movedFollowers)
+      leftButtonUp();
+    else
+      DragChannelTool::leftButtonUp(pos, e);
+  }
+
+  void leftButtonUp() override {
+    if (m_isStarted && m_movedFollowers) {
+      for (const auto &f : m_followers) {
+        auto *undo = new UndoStageObjectMove(f.before, f.after);
+        undo->setObjectHandle(TTool::getApplication()->getCurrentObject());
+        TUndoManager::manager()->add(undo);
+      }
+    }
+    DragChannelTool::leftButtonUp();
   }
 };
 
@@ -1920,7 +2013,7 @@ bool EditTool::startTrajectoryKeyDrag(int keyFrame, const TPointD &pos,
   DragPositionTool *dragTool = new DragPositionTool(
       m_lockPositionX.getValue(), m_lockPositionY.getValue(),
       m_globalKeyframes.getValue());
-  dragTool->setFrameHandle(m_trajectoryFrameHandle);
+  dragTool->setTrajectoryFrame(m_trajectoryFrameHandle);
   m_dragTool             = dragTool;
   m_trajectoryKeyDragged = keyFrame;
 

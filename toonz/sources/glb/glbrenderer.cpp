@@ -104,11 +104,23 @@ struct Instance {
       if (additional.camera) p = inverseTransform(p, additional);
     return p;
   }
+  Vec cameraNormal(Vec n) const {
+    for (const auto &t : o.transforms) {
+      if (!t.camera) continue;
+      ModelTransform rotation = t;
+      rotation.position = {{0, 0, 0}};
+      rotation.scale = {{1, 1, 1}};
+      n = inverseTransform(n, rotation);
+      n = {n.x * t.scale[0], n.y * t.scale[1], n.z * t.scale[2]};
+    }
+    return normalized(n);
+  }
   Vec normal(Vec n) const {
     n = {n.x, cx * n.y - sx * n.z, sx * n.y + cx * n.z};
     n = {cy * n.x + sy * n.z, n.y, -sy * n.x + cy * n.z};
     n = {cz * n.x - sz * n.y, sz * n.x + cz * n.y, n.z};
     for (const auto &additional : o.transforms) {
+      if (additional.camera) continue;
       n = {n.x / additional.scale[0], n.y / additional.scale[1],
            n.z / additional.scale[2]};
       ModelTransform rotation = additional;
@@ -279,8 +291,8 @@ bool appendSurfacePrimitive(RenderScene &out, const Primitive &primitive,
     triangles.push_back(face);
   }
   const auto updatePosition = [&](SurfaceVertex &vertex) {
-    const Vec camera = instance(transform(nodeWorld, vector(vertex.objectPosition)));
-    const Vec world{camera.x, camera.y, camera.z + options.cameraDistance};
+    const Vec world = instance(transform(nodeWorld, vector(vertex.objectPosition)));
+    const Vec camera = instance.cameraSpace(world);
     finitePosition(camera);
     finitePosition(world);
     vertex.cameraPosition = array(camera);
@@ -339,7 +351,7 @@ bool appendSurfacePrimitive(RenderScene &out, const Primitive &primitive,
       auto &vertex = vertices[i];
       vertex.objectNormal = array(normalized(vector(vertex.objectNormal)));
       vertex.worldNormal = array(normalized(vector(vertex.worldNormal)));
-      vertex.cameraNormal = vertex.worldNormal;
+      vertex.cameraNormal = array(instance.cameraNormal(vector(vertex.worldNormal)));
     }
     return true;
   };
@@ -369,7 +381,10 @@ bool appendSurfacePrimitive(RenderScene &out, const Primitive &primitive,
     if (dot(normal, normal) > 0) {
       vertices[i].objectNormal = array(normal);
       const auto world = instance.normal(transformNormal(nodeWorld, normal));
-      if (dot(world, world) > 0) vertices[i].worldNormal = vertices[i].cameraNormal = array(world);
+      if (dot(world, world) > 0) {
+        vertices[i].worldNormal = array(world);
+        vertices[i].cameraNormal = array(instance.cameraNormal(world));
+      }
     }
   }
   const auto color = options.materialColors ? base : std::array<float, 3>{{.75f, .75f, .75f}};

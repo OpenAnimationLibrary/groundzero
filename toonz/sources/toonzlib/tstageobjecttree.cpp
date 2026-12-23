@@ -1,6 +1,7 @@
 
 
 #include "toonz/tstageobjecttree.h"
+#include <set>
 #include "tmutationgeneration.h"
 #include "toonz/tstageobjectspline.h"
 #include "toonz/tstageobject.h"
@@ -564,6 +565,33 @@ void TStageObjectTree::saveData(TOStream &os, int occupiedColumnCount,
 }
 
 //-----------------------------------------------------------------------------
+
+std::vector<TStageObject *> TStageObjectTree::getGlueMembers(
+    const std::string &id) const {
+  std::vector<TStageObject *> result;
+  if (!id.empty())
+    for (const auto &entry : m_imp->m_pegbarTable)
+      if (entry.second->getGlue().id == id) result.push_back(entry.second);
+  return result;
+}
+
+// Applying a second translation below a moving parent would double the motion.
+// Check at assignment and again at drag start in case of later reparenting.
+bool TStageObjectTree::hasNestedGlueMembers(
+    const std::vector<TStageObject *> &members) const {
+  std::set<TStageObjectId> ids;
+  for (auto *object : members) ids.insert(object->getId());
+  for (auto *object : members) {
+    auto parent = object->getParent();
+    while (parent != TStageObjectId::NoneId) {
+      if (ids.count(parent)) return true;
+      const auto it = m_imp->m_pegbarTable.find(parent);
+      if (it == m_imp->m_pegbarTable.end()) break;
+      parent = it->second->getParent();
+    }
+  }
+  return false;
+}
 
 int TStageObjectTree::getStageObjectCount() const {
   return m_imp->m_pegbarTable.size();

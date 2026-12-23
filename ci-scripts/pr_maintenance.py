@@ -262,6 +262,56 @@ def scope(changes: dict[str, tuple[str | None, str | None]]) -> dict[str, bool]:
     }
 
 
+def unassigned_macos_job(jobs: list[dict]) -> int | None:
+    """Only the build or its installed-app check may be missing a runner."""
+    build = "macOS Build / macOS"
+    install = "macOS Build / InstalledApplication"
+    smoke = install + " / macos installed application"
+    mac = [job for job in jobs if job["name"].startswith("macOS Build / ")]
+    results = {job["name"]: job["conclusion"] for job in mac}
+    if len(mac) != 2:
+        return None
+    if results == {build: "cancelled", install: "skipped"}:
+        missing = build
+    elif results == {build: "success", smoke: "cancelled"}:
+        missing = smoke
+    else:
+        return None
+    job = next(item for item in mac if item["name"] == missing)
+    if (job["runner_id"] != 0 or job["runner_name"] != "" or
+            job["steps"] != [] or job["labels"] != ["macos-15"]):
+        return None
+    return int(job["id"])
+
+
+def verify_macos_shortage(env) -> None:
+    """Fail closed on cancellation, missing metadata or API errors."""
+    if env["MACOS"] not in {"abandoned", "cancelled"}:
+        raise SystemExit("macOS did not pass")
+
+    def api(path):
+        return json.loads(subprocess.check_output(
+            ["gh", "api", f"repos/{env['GITHUB_REPOSITORY']}/{path}"], text=True
+        ))
+
+    run, attempt = env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"]
+    data = api(f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")
+    if data["total_count"] != len(data["jobs"]):
+        raise SystemExit("Incomplete job list")
+    job_id = unassigned_macos_job(data["jobs"])
+    if not job_id:
+        raise SystemExit("Unexpected macOS job results")
+    annotations = api(f"check-runs/{job_id}/annotations")
+    reason = "The job was not acquired by Runner of type hosted even after multiple attempts"
+    if not any(a["annotation_level"] == "failure" and
+               a["message"].strip().rstrip(".") == reason for a in annotations):
+        raise SystemExit("No confirmation of hosted runner unavailability")
+    message = f"macOS job {job_id} could not acquire a hosted runner. macOS validation is incomplete."
+    print(f"::warning title=macOS runner unavailable::{message}")
+    with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+        print(f"**Warning** — {message}", file=summary)
+
+
 def git(*args: str) -> str:
     return subprocess.check_output(["git", *args], text=True)
 

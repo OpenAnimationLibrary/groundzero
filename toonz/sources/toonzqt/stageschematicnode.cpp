@@ -449,6 +449,7 @@ void ColumnPainter::contextMenuEvent(QGraphicsSceneContextMenuEvent *cme) {
 
   menu.addAction(group);
   addConstraintMenu(menu, stageScene, m_parent->getStageObject());
+  stageScene->addRigMenuActions(menu, m_parent->getStageObject()->getId());
   menu.exec(cme->screenPos());
 }
 
@@ -644,6 +645,7 @@ void PegbarPainter::contextMenuEvent(QGraphicsSceneContextMenuEvent *cme) {
   menu.addSeparator();
   menu.addAction(group);
   addConstraintMenu(menu, stageScene, m_parent->getStageObject());
+  stageScene->addRigMenuActions(menu, m_parent->getStageObject()->getId());
   menu.exec(cme->screenPos());
 }
 

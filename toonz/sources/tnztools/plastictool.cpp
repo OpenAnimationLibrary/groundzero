@@ -493,7 +493,7 @@ PlasticToolOptionsBox::PlasticToolOptionsBox(QWidget *parent, TTool *tool,
     m_layout->insertWidget(m_layout->count() - 1, m_subToolbars[m], 1);
 
   bool ret = true;
-  ret      = ret && connect(meshifyButton, SIGNAL(clicked()), meshifyAction,
+  ret      = ret && connect(m_meshifyButton, SIGNAL(clicked()), meshifyAction,
                             SLOT(trigger()));
   assert(ret);
 

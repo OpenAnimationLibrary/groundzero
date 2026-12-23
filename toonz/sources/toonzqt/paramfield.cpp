@@ -597,11 +597,6 @@ public:
                         [handle = m_fxHandle]() { handle->onFxNodeDoubleClicked(); });
   }
 
-  int getSize() const override {
-    return sizeof(*this) +
-           int((m_oldValue.size() + m_newValue.size()) * sizeof(wchar_t));
-  }
-
   QString getHistoryString() override {
     if (m_param->getName() == "profile")
       return UiTranslations::text(QObject::tr("Modify Reference Profile: %1")).arg(m_name);

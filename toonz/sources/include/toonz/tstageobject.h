@@ -736,6 +736,14 @@ the table, camera is in the table for cameraZ = -1000.
 
   void removeFromAllGroup();
 
+  // Editing membership only. No reciprocal placement dependencies.
+  struct Glue {
+    std::string id;
+    int strength = 100;
+  };
+  const Glue &getGlue() const { return m_glue; }
+  void setGlue(const Glue &glue) { m_glue = glue; }
+
   //! The schematic state that TStageObjectParams does not carry: the group
   //! stack and names, the group being edited, the node's open state and
   //! position, and the lock. Commands that recreate an object from its
@@ -747,6 +755,7 @@ the table, camera is in the table for cameraZ = -1000.
     bool m_isOpened     = false;
     TPointD m_dagNodePos;
     bool m_locked = false;
+    Glue m_glue;
   };
   SchematicState getSchematicState() const;
   void setSchematicState(const SchematicState &state);
@@ -833,6 +842,7 @@ private:
   int m_groupSelector;
 
   bool m_locked;
+  Glue m_glue;
 
 private:
   // Not copyable
