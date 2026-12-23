@@ -1497,7 +1497,7 @@ TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int whichLevels,
 }
 
 TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int whichLevels,
-                  int shrink, bool isPreview, const TRenderSettings &settings) {
+                  double shrink, bool isPreview, const TRenderSettings &settings) {
   FxBuilder builder(scene, xsh, row, whichLevels, isPreview, true, &settings);
   const auto *checks = &settings.m_activeChecks;
   TFxP fx = builder.buildFx();

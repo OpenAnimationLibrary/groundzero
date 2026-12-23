@@ -20,6 +20,10 @@ class ToonzScene;
 struct TRenderCheckSettings;
 class TRenderSettings;
 
+DVAPI TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row,
+                        int whichLevels, double shrink, bool isPreview,
+                        const TRenderSettings &settings);
+
 /*
   NOTE:  The following functions are DEPRECATED, but still in use throughout
   Toonz at the moment.
@@ -29,9 +33,6 @@ class TRenderSettings;
 DVAPI TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row,
                         int whichLevels, int shrink, bool isPreview,
                         const TRenderCheckSettings *checks = nullptr);
-DVAPI TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row,
-                        int whichLevels, int shrink, bool isPreview,
-                        const TRenderSettings &settings);
 DVAPI TFxP buildSceneFx(ToonzScene *scene, double row, int shrink,
                         bool isPreview,
                         const TRenderCheckSettings *checks = nullptr);
