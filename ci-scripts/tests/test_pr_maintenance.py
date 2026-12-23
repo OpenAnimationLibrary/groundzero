@@ -5,10 +5,10 @@ import sys
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pr_maintenance import DEV_TOOLS, qualifies, scope
+from pr_maintenance import DEV_TOOLS, qualifies, scope, verify_macos_shortage
 
 
 def lock_fixture():
@@ -216,6 +216,47 @@ class MaintenanceScope(unittest.TestCase):
         path = ".github/workflows/workflow_linux.yml"
         self.assertTrue(qualifies({path: (old, changed)}))
         self.assertFalse(qualifies({path: (old, changed.replace("--package-only", "--other"))}))
+
+
+class MacRunnerPolicy(unittest.TestCase):
+    def setUp(self):
+        self.build = {"name": "macOS Build / macOS", "conclusion": "cancelled",
+                      "runner_id": 0, "runner_name": "", "labels": ["macos-15"],
+                      "steps": [], "id": 123}
+        self.install = {"name": "macOS Build / InstalledApplication",
+                        "conclusion": "skipped"}
+
+    def verify(self, result="abandoned", reason=None):
+        env = {"MACOS": result, "GITHUB_REPOSITORY": "owner/repo",
+               "GITHUB_RUN_ID": "44", "GITHUB_RUN_ATTEMPT": "2",
+               "GITHUB_STEP_SUMMARY": "summary"}
+        jobs = {"total_count": 2, "jobs": [self.build, self.install]}
+        annotations = [{"annotation_level": "failure", "message": reason or
+                        "The job was not acquired by Runner of type hosted even after multiple attempts"}]
+        with patch("pr_maintenance.subprocess.check_output",
+                   side_effect=[json.dumps(jobs), json.dumps(annotations)]), \
+                patch("builtins.open", mock_open()) as output:
+            verify_macos_shortage(env)
+            output().write.assert_called()
+
+    def test_confirmed_shortage_on_either_job(self):
+        self.verify()
+        self.install = dict(self.build, name=self.install["name"] +
+                            " / macos installed application")
+        self.build = {"name": self.build["name"], "conclusion": "success"}
+        self.verify("cancelled")
+
+    def test_other_errors_still_block(self):
+        with self.assertRaises(SystemExit):
+            self.verify("failure")
+        with self.assertRaises(SystemExit):
+            self.verify(reason="Cancelled by user")
+        original = self.build
+        for change in ({"runner_id": 1}, {"steps": [{"name": "Build"}]},
+                       {"conclusion": "failure"}, {"labels": ["ubuntu-24.04"]}):
+            self.build = dict(original, **change)
+            with self.assertRaises(SystemExit):
+                self.verify()
 
 
 if __name__ == "__main__":
