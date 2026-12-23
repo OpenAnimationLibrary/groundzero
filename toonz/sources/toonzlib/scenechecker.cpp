@@ -1,4 +1,5 @@
 #include "toonz/scenechecker.h"
+#include "trenderscale.h"
 
 // TnzLib includes
 #include "toonz/levelproperties.h"
@@ -539,13 +540,21 @@ void Checker::checkResolution() {
             .arg(number(camera->getSize().ly)));
 
   TOutputProperties *output = m_scene->getProperties()->getOutputProperties();
-  int shrink = std::max(1, output->getRenderSettings().m_shrinkX);
-  TDimension rendered(res.lx / shrink, res.ly / shrink);
-  if (shrink > 1)
+  const auto &settings = output->getRenderSettings();
+  const bool even = TRenderScale::evenDimensions(output->getPath().getType());
+  TDimension rendered;
+  try {
+    rendered = TDimension(TRenderScale::length(res.lx, settings.m_shrinkX, even),
+                          TRenderScale::length(res.ly, settings.m_shrinkY, even));
+  } catch (const std::length_error &) {
+    add(Error, Resolution, QObject::tr("The scaled output exceeds the supported dimensions."));
+    return;
+  }
+  if (rendered != res)
     add(Info, Resolution,
-        QObject::tr("The output is shrunk by %1: %2x%3 instead of the "
+        QObject::tr("At Scale %1 the output is %2x%3 instead of the "
                     "camera's %4x%5.")
-            .arg(shrink)
+            .arg(TRenderScale::convertScaleSign(settings.m_shrinkX))
             .arg(rendered.lx)
             .arg(rendered.ly)
             .arg(res.lx)

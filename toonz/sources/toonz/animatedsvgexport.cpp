@@ -227,7 +227,7 @@ public:
   }
 
   SceneRenderPort(const TFilePath &imageDir, const TDimension &resolution,
-                  int shrinkX, int shrinkY)
+                  double shrinkX, double shrinkY)
       : m_imageDir(imageDir) {
     double rx = resolution.lx * 0.5;
     double ry = resolution.ly * 0.5;
@@ -312,7 +312,7 @@ bool renderScene(ToonzScene *scene, TXsheet *xsheet, const TFilePath &imageDir,
   captureActiveRenderChecks(scene, properties);
   TRenderSettings settings      = properties->getRenderSettings();
   TDimension cameraRes          = scene->getCurrentCamera()->getRes();
-  int shrink                    = settings.m_shrinkX;
+  double shrink                    = settings.m_shrinkX;
   const int frameCount = xsheet->getFrameCount();
   const double frameRate = properties->getFrameRate();
   if (frameCount <= 0) {

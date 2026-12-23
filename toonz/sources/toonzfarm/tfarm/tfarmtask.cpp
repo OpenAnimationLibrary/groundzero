@@ -142,7 +142,7 @@ TFarmTask::TFarmTask(const QString &id, const QString &name, bool composerTask,
                      const QString &user, const QString &host, int stepCount,
                      int priority, const TFilePath &taskFilePath,
                      const TFilePath &outputPath, int from, int to, int step,
-                     int shrink, int multimedia, int chunksize,
+                     double shrink, int multimedia, int chunksize,
                      int threadsIndex, int maxTileSizeIndex,
                      OverwriteBehavior overwrite, bool onlyvisible)
 
@@ -433,7 +433,7 @@ void TFarmTask::parseCommandLine(QString commandLine) {
       m_step = (l.at(i + 1).toInt());
       i += 2;
     } else if (l.at(i) == "-shrink") {
-      m_shrink = (l.at(i + 1).toInt());
+      m_shrink = l.at(i + 1).toDouble();
       i += 2;
     } else if (l.at(i) == "-multimedia") {
       m_multimedia = (l.at(i + 1).toInt());
@@ -520,7 +520,7 @@ QString TFarmTask::getCommandLineArguments() const {
 
   cmdline += " -range " + QString::number(m_from) + " " + QString::number(m_to);
   cmdline += " -step " + QString::number(m_step);
-  cmdline += " -shrink " + QString::number(m_shrink);
+  cmdline += " -shrink " + QString::number(m_shrink, 'g', 15);
   cmdline += " -multimedia " + QString::number(m_multimedia);
 
   const QString threadCounts[3] = {"single", "half", "all"};
@@ -573,7 +573,7 @@ QStringList TFarmTask::getCommandLineArgumentsList() const {
 
   ret << "-range" << QString::number(m_from) << QString::number(m_to);
   ret << "-step" << QString::number(m_step);
-  ret << "-shrink" << QString::number(m_shrink);
+  ret << "-shrink" << QString::number(m_shrink, 'g', 15);
   ret << "-multimedia" << QString::number(m_multimedia);
 
   const QString threadCounts[3] = {"single", "half", "all"};
@@ -683,7 +683,7 @@ TFarmTaskGroup::TFarmTaskGroup(const QString &id, const QString &name,
                                int stepCount, int priority,
                                const TFilePath &taskFilePath,
                                const TFilePath &outputPath, int from, int to,
-                               int step, int shrink, int multimedia,
+                               int step, double shrink, int multimedia,
                                int chunksize, int threadsIndex,
                                int maxTileSizeIndex)
 

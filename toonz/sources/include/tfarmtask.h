@@ -93,7 +93,8 @@ public:
   int m_failedSteps;       //
   int m_stepCount;  // Why 3 values ? One should be found with the other 2!
 
-  int m_from, m_to, m_step, m_shrink;  //!< Range data
+  int m_from, m_to, m_step;
+  double m_shrink;  //!< Range data
   int m_chunkSize;                     //!< Sub-tasks size
 
   int m_multimedia;
@@ -117,7 +118,7 @@ public:
   TFarmTask(const QString &id, const QString &name, bool composerTask,
             const QString &user, const QString &host, int stepCount,
             int priority, const TFilePath &taskFilePath,
-            const TFilePath &outputPath, int from, int to, int step, int shrink,
+            const TFilePath &outputPath, int from, int to, int step, double shrink,
             int multimedia, int chunksize, int threadsIndex,
             int maxTileSizeIndex, OverwriteBehavior overwrite,
             bool onlyvisible);
@@ -154,7 +155,7 @@ public:
   TFarmTaskGroup(const QString &id, const QString &name, const QString &user,
                  const QString &host, int stepCount, int priority,
                  const TFilePath &taskFilePath, const TFilePath &outputPath,
-                 int from, int to, int step, int shrink, int multimedia,
+                 int from, int to, int step, double shrink, int multimedia,
                  int chunksize, int threadsIndex, int maxTileSizeIndex);
 
   TFarmTaskGroup(const QString &id, const QString &name, const QString &user,
