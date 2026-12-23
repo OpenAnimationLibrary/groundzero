@@ -58,6 +58,14 @@
 //    PlasticTool  declaration
 //****************************************************************************************
 
+// amtoolprojection.h pulls in other modules' API definitions.
+#undef DVAPI
+#ifdef TNZTOOLS_EXPORTS
+#define DVAPI DV_EXPORT_API
+#else
+#define DVAPI DV_IMPORT_API
+#endif
+
 class DVAPI PlasticTool final : public QObject,
                                 public TTool,
                                 public TParamObserver,

@@ -292,6 +292,7 @@ void FunctionTreeModel::ChannelGroup::setChildrenAllActive(bool active) {
 StageObjectChannelGroup::StageObjectChannelGroup(TStageObject *stageObject)
     : m_stageObject(stageObject)
     , m_plasticGroup()
+    , m_offsetGroup(nullptr)
     , m_amChannels(stageObject->is3DTransformEnabled()) {
   m_stageObject->addRef();
 }
