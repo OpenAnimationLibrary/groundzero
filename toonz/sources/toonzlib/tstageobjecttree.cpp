@@ -1,6 +1,7 @@
 
 
 #include "toonz/tstageobjecttree.h"
+#include <set>
 #include "tmutationgeneration.h"
 #include "toonz/tstageobjectspline.h"
 #include "toonz/tstageobject.h"
@@ -212,6 +213,30 @@ TStageObject *TStageObjectTree::getStageObject(const TStageObjectId &id,
 
 //-----------------------------------------------------------------------------
 
+namespace {
+// Target IDs refer to slots. Keep links attached to their objects when slots
+// change, and never silently aim at a replacement for a deleted target.
+template <class Remap>
+void remapAimTargets(const std::map<TStageObjectId, TStageObject *> &objects,
+                     Remap remap) {
+  for (const auto &entry : objects) {
+    auto *owner = entry.second;
+    if (owner->getConstraints().empty()) continue;
+    auto links = owner->getConstraints();
+    bool changed = false;
+    for (auto it = links.begin(); it != links.end();) {
+      const auto id = remap(it->target);
+      if (id != it->target) changed = true;
+      if (id == TStageObjectId::NoneId)
+        it = links.erase(it);
+      else
+        (it++)->target = id;
+    }
+    if (changed) owner->setConstraints(links);
+  }
+}
+}  // namespace
+
 void TStageObjectTree::insertColumn(int index) {
   insertColumn(index, nullptr);
 }
@@ -239,6 +264,11 @@ void TStageObjectTree::insertColumn(int index, TStageObject *object) {
 
   std::map<TStageObjectId, TStageObject *> &pegbars = m_imp->m_pegbarTable;
 
+  remapAimTargets(pegbars, [index](TStageObjectId target) {
+    return target.isColumn() && target.getIndex() >= index
+               ? TStageObjectId::ColumnId(target.getIndex() + 1)
+               : target;
+  });
   std::vector<std::pair<TStageObjectId, TStageObject *>> tmp(pegbars.begin(),
                                                              pegbars.end());
   std::vector<std::pair<TStageObjectId, TStageObject *>>::iterator it;
@@ -290,6 +320,12 @@ son->setParent(parentId);
   imp = 0;
 
   pegbars.erase(id);
+  remapAimTargets(pegbars, [index](TStageObjectId target) {
+    if (!target.isColumn() || target.getIndex() < index) return target;
+    return target.getIndex() == index
+               ? TStageObjectId::NoneId
+               : TStageObjectId::ColumnId(target.getIndex() - 1);
+  });
   std::vector<std::pair<TStageObjectId, TStageObject *>> tmp(pegbars.begin(),
                                                              pegbars.end());
   std::vector<std::pair<TStageObjectId, TStageObject *>>::iterator it;
@@ -321,6 +357,9 @@ void TStageObjectTree::removeStageObject(const TStageObjectId &id) {
   obj->detachFromParent();
   obj->release();
   pegbars.erase(id);
+  remapAimTargets(pegbars, [id](TStageObjectId target) {
+    return target == id ? TStageObjectId::NoneId : target;
+  });
   if (id.isCamera()) m_imp->m_cameraCount--;
 #ifndef NDEBUG
   checkIntegrity();
@@ -348,6 +387,9 @@ int TStageObjectTree::compactCameraIds() {
     const std::string name = camera->getName();
     pegbars.erase(from);
     pegbars[to] = camera;
+    remapAimTargets(pegbars, [from, to](TStageObjectId target) {
+      return target == from ? to : target;
+    });
     camera->setId(to);
     camera->setName(name);
     if (m_imp->m_currentCameraId == from) m_imp->m_currentCameraId = to;
@@ -407,6 +449,9 @@ void TStageObjectTree::swapColumns(int i, int j) {
   if (iti != end || itj != end)
     TMutation::advanceGeneration(m_imp->m_membershipGeneration);
 
+  remapAimTargets(pegbars, [idi, idj](TStageObjectId target) {
+    return target == idi ? idj : target == idj ? idi : target;
+  });
   if (iti == end && itj == end) {
   } else if (iti != end && itj != end) {
     assert(iti->second);
@@ -545,6 +590,33 @@ void TStageObjectTree::saveData(TOStream &os, int occupiedColumnCount,
 }
 
 //-----------------------------------------------------------------------------
+
+std::vector<TStageObject *> TStageObjectTree::getGlueMembers(
+    const std::string &id) const {
+  std::vector<TStageObject *> result;
+  if (!id.empty())
+    for (const auto &entry : m_imp->m_pegbarTable)
+      if (entry.second->getGlue().id == id) result.push_back(entry.second);
+  return result;
+}
+
+// Applying a second translation below a moving parent would double the motion.
+// Check at assignment and again at drag start in case of later reparenting.
+bool TStageObjectTree::hasNestedGlueMembers(
+    const std::vector<TStageObject *> &members) const {
+  std::set<TStageObjectId> ids;
+  for (auto *object : members) ids.insert(object->getId());
+  for (auto *object : members) {
+    auto parent = object->getParent();
+    while (parent != TStageObjectId::NoneId) {
+      if (ids.count(parent)) return true;
+      const auto it = m_imp->m_pegbarTable.find(parent);
+      if (it == m_imp->m_pegbarTable.end()) break;
+      parent = it->second->getParent();
+    }
+  }
+  return false;
+}
 
 int TStageObjectTree::getStageObjectCount() const {
   return m_imp->m_pegbarTable.size();

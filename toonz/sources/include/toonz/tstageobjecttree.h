@@ -183,6 +183,8 @@ TStageObjectId \b \e id.
 Returns the numbers of the objects in the tree.
 */
   int getStageObjectCount() const;
+  std::vector<TStageObject *> getGlueMembers(const std::string &id) const;
+  bool hasNestedGlueMembers(const std::vector<TStageObject *> &members) const;
   /*!
           Returns a pointer to a generic stage object \b TStageObject of index
      \b \e index in the stage object tree.

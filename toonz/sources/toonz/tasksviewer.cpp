@@ -1,5 +1,6 @@
 
 
+#include "trenderscale.h"
 #include "toonzqt/uitranslations.h"
 #include "tasksviewer.h"
 
@@ -355,7 +356,7 @@ void TaskSheet::update(TFarmTask *task) {
       m_from->setText(QString::number(task->m_from));
       m_to->setText(QString::number(task->m_to));
       m_step->setText(QString::number(task->m_step));
-      m_shrink->setText(QString::number(task->m_shrink));
+      m_shrink->setText(QString::number(TRenderScale::convertScaleSign(task->m_shrink)));
       m_multimedia->setCurrentIndex(task->m_multimedia);
       m_threadsCombo->setCurrentIndex(task->m_threadsIndex);
       m_rasterGranularityCombo->setCurrentIndex(task->m_maxTileSizeIndex);
@@ -544,7 +545,7 @@ void inline create(A *&ret1, B *&ret2, QGridLayout *layout, QString name1,
 void TaskSheet::setChunkSize() {
   if (!canEditCurrentTask()) return;
   int val = m_chunkSize->text().toInt();
-  if (val < 1)
+  if (val == 0)
     val = 1;
   else if (val > m_task->m_stepCount)
     val = m_task->m_stepCount;
@@ -580,7 +581,7 @@ void TaskSheet::setFrom() {
 
   int val = m_from->text().toInt();
 
-  if (val < 1) {
+  if (val == 0) {
     val = 1;
     m_from->setText(QString::number(val));
   } else if (val > m_task->m_to) {
@@ -626,10 +627,9 @@ void TaskSheet::setTo() {
 void TaskSheet::setShrink() {
   if (!canEditCurrentTask()) return;
 
-  int val = m_shrink->text().toInt();
-  if (val < 1)
-    m_shrink->setText(QString::number(m_task->m_shrink));
-  else if (m_task->m_shrink != val) {
+  int val = TRenderScale::convertScaleSign(m_shrink->text().toInt());
+  m_shrink->setText(QString::number(TRenderScale::convertScaleSign(val)));
+  if (m_task->m_shrink != val) {
     m_task->m_shrink = val;
     m_commandLine->setText(m_task->getCommandLine());
 
@@ -651,7 +651,7 @@ void TaskSheet::setStep() {
   if (!canEditCurrentTask()) return;
 
   int val = m_step->text().toInt();
-  if (val < 1)
+  if (val == 0)
     m_step->setText(QString::number(m_task->m_step));
   else if (m_task->m_step != val) {
     m_task->m_step = val;
@@ -849,7 +849,7 @@ TaskSheet::TaskSheet(TasksViewer *owner) : QScrollArea(owner) {
   ::create(m_from, m_to, layout1, tr("From:"), tr("To:"),
            Qt::AlignRight | Qt::AlignTop, Qt::AlignRight | Qt::AlignTop,
            row1++);
-  ::create(m_step, m_shrink, layout1, tr("Step:"), tr("Shrink:"),
+  ::create(m_step, m_shrink, layout1, tr("Step:"), tr("Scale:"),
            Qt::AlignRight | Qt::AlignTop, Qt::AlignRight | Qt::AlignTop,
            row1++);
 

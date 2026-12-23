@@ -101,6 +101,24 @@ class DVAPI TStageObject final : public TSmartObject, public TParamObserver {
   DECLARE_CLASS_CODE
 
 public:
+  struct Constraint {
+    enum Scope { Self, Children };
+    Scope scope = Self;  // Children applies once to each direct child root.
+    TStageObjectId target;
+    bool enabled       = true;
+    double influence   = 1.0;
+    double angleOffset = 0.0;    // Degrees; Aim At only.
+  };
+
+  const std::vector<Constraint> &getConstraints() const {
+    return m_constraints;
+  }
+  bool addConstraint(const Constraint &constraint);
+  // Restores a complete snapshot for Undo/Redo. New links use addConstraint.
+  void setConstraints(const std::vector<Constraint> &constraints);
+  bool removeConstraint(int index);
+
+
   /*!
 Used to describe the object status - ie how the object can move.
 The default value is XY.
@@ -689,6 +707,14 @@ the table, camera is in the table for cameraZ = -1000.
 
   void removeFromAllGroup();
 
+  // Editing membership only. No reciprocal placement dependencies.
+  struct Glue {
+    std::string id;
+    int strength = 100;
+  };
+  const Glue &getGlue() const { return m_glue; }
+  void setGlue(const Glue &glue) { m_glue = glue; }
+
   //! The schematic state that TStageObjectParams does not carry: the group
   //! stack and names, the group being edited, the node's open state and
   //! position, and the lock. Commands that recreate an object from its
@@ -700,6 +726,7 @@ the table, camera is in the table for cameraZ = -1000.
     bool m_isOpened     = false;
     TPointD m_dagNodePos;
     bool m_locked = false;
+    Glue m_glue;
   };
   SchematicState getSchematicState() const;
   void setSchematicState(const SchematicState &state);
@@ -734,6 +761,7 @@ private:
   TStageObjectTree *m_tree;
   TStageObject *m_parent;
   std::list<TStageObject *> m_children;
+  std::vector<Constraint> m_constraints;
 
   bool m_cycleEnabled;
 
@@ -777,6 +805,7 @@ private:
   int m_groupSelector;
 
   bool m_locked;
+  Glue m_glue;
 
 private:
   // Not copyable
@@ -834,6 +863,7 @@ class DVAPI TStageObjectParams {
 public:
   TStageObjectId m_id, m_parentId;
   std::vector<TStageObjectId> m_children;
+  std::vector<TStageObject::Constraint> m_constraints;
   std::map<int, TStageObject::Keyframe> m_keyframes;
   bool m_cycleEnabled, m_isOpened;
   TStageObjectSpline *m_spline;
