@@ -2,7 +2,16 @@
 
 Preview, Output and Tasks use Scale. For a 1920 × 1080 camera, 2 renders
 3840 × 2160 and -2 renders 960 × 540. Values 0 and -1 reset to 1 (native).
-The camera framing stays fixed.
+Scale accepts three decimal places. Positive fractions multiply directly.
+Negative factors below -1 divide by their magnitude. Values from -1 through
+zero reset to native. Round each dimension to the nearest pixel (ties up).
+For MP4 and WebM use the nearest even size, with a minimum of two pixels.
+This changes previous truncation on odd dimensions. Camera settings stay fixed.
+
+Check 1.333 on a 1920 × 1080 camera. Expect 2559 × 1440 for PNG and
+2560 × 1440 for MP4. Check 0.75, 1.25 and -1.5 after reopening scenes and
+batch tasks. Up/Down steps by 0.1, Shift changes by 1 and Ctrl by 0.01.
+Double-click restores 1.000. Use 1 before sharing with integer-only builds.
 
 Scenes and tcomposer retain the Shrink convention. An existing Shrink 2
 opens as Scale -2. Use `-shrink -2` for Scale 2. Reset enlarged scenes to

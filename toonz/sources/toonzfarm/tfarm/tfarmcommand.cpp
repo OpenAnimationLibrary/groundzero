@@ -12,7 +12,7 @@ namespace {
 // Grammar: what TFarmTask::getCommandLine() builds for each program
 //------------------------------------------------------------------------------
 
-enum class Value { Path, Count, Address, Threads, TileSize };
+enum class Value { Path, Count, Scale, Address, Threads, TileSize };
 
 struct Option {
   const char* name;
@@ -24,7 +24,7 @@ const Option cComposerOptions[] = {{"-tmsg", 1, {Value::Address}},
                                    {"-o", 1, {Value::Path}},
                                    {"-range", 2, {Value::Count, Value::Count}},
                                    {"-step", 1, {Value::Count}},
-                                   {"-shrink", 1, {Value::Count}},
+                                   {"-shrink", 1, {Value::Scale}},
                                    {"-multimedia", 1, {Value::Count}},
                                    {"-nthreads", 1, {Value::Threads}},
                                    {"-maxtilesize", 1, {Value::TileSize}}};
@@ -86,6 +86,11 @@ bool isValid(Value kind, const QString& text) {
   switch (kind) {
   case Value::Path:
     return isPath(text);
+  case Value::Scale: {
+    static const QRegularExpression scale(
+        QRegularExpression::anchoredPattern("-?[0-9]{1,9}(?:[.][0-9]{1,3})?"));
+    return scale.match(text).hasMatch();
+  }
   case Value::Count:
     return isCount(text);
   case Value::Address:

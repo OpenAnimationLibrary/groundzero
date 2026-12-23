@@ -455,10 +455,20 @@ void testResolution() {
               found[0].text.contains("960x540"),
           "resolution: the shrunk output is not found");
 
-  // Shrunk by 8, an mp4 would be 240x135: odd
+  rs.m_shrinkX = rs.m_shrinkY = -1.25;
+  output->setRenderSettings(rs);
+  found = of(s.check(), Resolution);
+  require(found.size() == 1 && found[0].text.contains("2400x1350"),
+          "resolution: decimal enlargement is not reported");
+
+  // MP4 rounds 135 up to 136. MOV still needs the odd-size warning.
   rs.m_shrinkX = rs.m_shrinkY = 8;
   output->setRenderSettings(rs);
   found    = of(s.check(), Resolution);
+  require(found.size() == 1 && found[0].text.contains("240x136"),
+          "resolution: MP4 must match the even render dimensions");
+  output->setPath(TFilePath("+outputs/out.mov"));
+  found = of(s.check(), Resolution);
   bool odd = false;
   for (const Issue &issue : found)
     odd |= issue.severity == Warning && issue.text.contains("even");
