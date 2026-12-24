@@ -56,7 +56,10 @@ class OutputSettingsPopup : public DVGui::Dialog {
   QComboBox *m_fileFormat;
   QComboBox *m_outputCameraOm;
   DVGui::IntLineEdit *m_startFld, *m_endFld;
-  DVGui::IntLineEdit *m_stepFld, *m_shrinkFld;
+  DVGui::IntLineEdit *m_stepFld;
+  QLineEdit *m_shrinkFld;
+  QLabel *m_scaleResult;
+  void refreshScaleResult();
   QComboBox *m_multimediaOm;
   QComboBox *m_resampleBalanceOm;
   QComboBox *m_channelWidthOm;

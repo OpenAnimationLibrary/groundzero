@@ -127,7 +127,7 @@ public:
   //!  tiles. \sa TRasterFx::compute().
   // Scene/output values may be negative for enlargement. Convert them with
   // TRenderScale at render boundaries; FX evaluation still uses shrink = 1.
-  int m_shrinkX,  //!< Required horizontal shrink. \warning Obsolete, do not
+  double m_shrinkX,  //!< Required horizontal shrink. \warning Obsolete, do not
                   //! use. \todo Must be removed.
       m_shrinkY;  //!< Required vertical shrink. \warning Obsolete, do not use.
                   //!\todo Must be removed.

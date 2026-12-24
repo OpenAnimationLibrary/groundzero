@@ -458,13 +458,13 @@ void PreviewFxInstance::addFlipbook(FlipBook *&flipbook) {
       if (subcameraRect.getLx() > 0 && subcameraRect.getLy() > 0) {
         /*-- サブカメラ枠のShrink --*/
         subcameraRect.x0 =
-            TRenderScale::pixels(subcameraRect.x0, m_renderSettings.m_shrinkX);
+            TRenderScale::roundedEdge(subcameraRect.x0, m_renderSettings.m_shrinkX);
         subcameraRect.y0 =
-            TRenderScale::pixels(subcameraRect.y0, m_renderSettings.m_shrinkY);
-        subcameraRect.x1 = TRenderScale::pixels(subcameraRect.x1 + 1,
+            TRenderScale::roundedEdge(subcameraRect.y0, m_renderSettings.m_shrinkY);
+        subcameraRect.x1 = TRenderScale::roundedEdge(subcameraRect.x1 + 1,
                                                 m_renderSettings.m_shrinkX) -
                            1;
-        subcameraRect.y1 = TRenderScale::pixels(subcameraRect.y1 + 1,
+        subcameraRect.y1 = TRenderScale::roundedEdge(subcameraRect.y1 + 1,
                                                 m_renderSettings.m_shrinkY) -
                            1;
 
