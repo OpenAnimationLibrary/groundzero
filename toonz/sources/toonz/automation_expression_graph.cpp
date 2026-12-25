@@ -221,7 +221,11 @@ QString expressionChannelName(int channel) {
                                             {Stage::T_RotX, "rotation_x"},
                                             {Stage::T_RotY, "rotation_y"},
                                             {Stage::T_FocusZ, "focus_z"},
-                                            {Stage::T_Aperture, "aperture"}};
+                                            {Stage::T_Aperture, "aperture"},
+                                            {Stage::T_RotationX, "am_rotation_x"},
+                                            {Stage::T_RotationY, "am_rotation_y"},
+                                            {Stage::T_ScaleZ, "am_scale_z"},
+                                            {Stage::T_CenterZ, "am_center_z"}};
   const auto found = names.find(channel);
   return found == names.end() ? QString("unknown") : found->second;
 }

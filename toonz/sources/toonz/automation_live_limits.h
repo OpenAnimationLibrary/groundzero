@@ -8,7 +8,7 @@ namespace Live {
 
 constexpr int MaxRootColumns   = 64;
 constexpr int MaxStageObjects  = 128;
-constexpr int MaxStageChannels = 15;
+constexpr int MaxStageChannels = 19;
 // Effect nodes the person added (the root graph's internal FX); the graph
 // also holds one column FX per root column, the xsheet FX and the outputs.
 constexpr int MaxFxNodes   = 64;

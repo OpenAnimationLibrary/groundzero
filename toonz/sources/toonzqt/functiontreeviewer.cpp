@@ -290,11 +290,20 @@ void FunctionTreeModel::ChannelGroup::setChildrenAllActive(bool active) {
 //-----------------------------------------------------------------------------
 
 StageObjectChannelGroup::StageObjectChannelGroup(TStageObject *stageObject)
-    : m_stageObject(stageObject), m_plasticGroup(), m_offsetGroup() {
+    : m_stageObject(stageObject)
+    , m_plasticGroup()
+    , m_offsetGroup(nullptr)
+    , m_amChannels(stageObject->is3DTransformEnabled()) {
   m_stageObject->addRef();
 }
 
 //-----------------------------------------------------------------------------
+
+void *StageObjectChannelGroup::getInternalPointer() const {
+  return m_amChannels ? static_cast<void *>(
+                            m_stageObject->getParam(TStageObject::T_RotationX))
+                      : static_cast<void *>(m_stageObject);
+}
 
 StageObjectChannelGroup::~StageObjectChannelGroup() {
   m_stageObject->release();
@@ -977,7 +986,7 @@ void FunctionTreeModel::refreshStageObjects(TXsheet *xsh) {
       TStageObject::T_ScaleX,  TStageObject::T_ScaleY,
       TStageObject::T_Scale,   TStageObject::T_ShearX,
       TStageObject::T_ShearY,  TStageObject::T_FocusZ,
-      TStageObject::T_Aperture};  // Explicitly ordered channels
+      TStageObject::T_Aperture, TStageObject::T_RotationX, TStageObject::T_RotationY, TStageObject::T_ScaleZ, TStageObject::T_CenterZ};
 
   // Retrieve all (not-empty) root stage objects, and add them in the tree model
   QList<TreeModel::Item *> newItems;
@@ -1019,6 +1028,9 @@ void FunctionTreeModel::refreshStageObjects(TXsheet *xsh) {
       if (!stageObject->getId().isCamera() &&
           (channelIds[j] == TStageObject::T_FocusZ ||
            channelIds[j] == TStageObject::T_Aperture))
+        continue;
+      if (TStageObject::isAMChannel((TStageObject::Channel)channelIds[j]) &&
+          !stageObject->is3DTransformEnabled())
         continue;
       TDoubleParam *param =
           stageObject->getParam((TStageObject::Channel)channelIds[j]);
@@ -1236,27 +1248,36 @@ void FunctionTreeModel::refreshPlasticDeformations() {
       // implementation)
       plasticGroup->setChildren(plasticItems);
 
-      int pi,
-          piCount =
-              plasticItems.size();  // NOTE: plasticItems now stores only PART
-      for (pi = 0; pi != piCount;
-           ++pi)  // of the specified items - those considered
-      {           // 'new' by internal pointer comparison...
-        SkVDChannelGroup *vxGroup =
-            dynamic_cast<SkVDChannelGroup *>(plasticItems[pi]);
+      for (int child = 0; child < plasticGroup->getChildCount(); ++child) {
+        auto *vxGroup =
+            dynamic_cast<SkVDChannelGroup *>(plasticGroup->getChild(child));
         if (!vxGroup) continue;
 
-        SkVD *skvd =
-            sd->vertexDeformation(vxGroup->ChannelGroup::getShortName());
-
-        for (int k = 0; k < SkVD::PARAMS_COUNT; ++k) {
-          // Add channel in the vertex deformation
-          Channel *channel = new Channel(this, skvd->m_params[k].getPointer());
-          channel->setChannelGroup(vxGroup);
-
-          vxGroup->appendChild(channel);
+        const auto &name = vxGroup->getLongName();
+        auto *skvd       = sd->vertexDeformation(name);
+        bool root = false, bone = false;
+        if (sd->isSpatial()) {
+          SkD::vx_iterator vertex, end;
+          sd->vdSkeletonVertices(name, vertex, end);
+          for (; vertex != end; ++vertex) {
+            const auto &entry = *vertex;
+            const bool isRoot =
+                sd->skeleton(entry.first)->vertex(entry.second).parent() < 0;
+            root |= isRoot;
+            bone |= !isRoot;
+          }
         }
 
+        QList<TreeModel::Item *> channels;
+        for (int k = 0; k < skvd->paramCount(); ++k) {
+          if (sd->isSpatial() &&
+              (k == SkVD::SO || (k >= SkVD::ROOT_X ? !root : !bone)))
+            continue;
+          auto *channel = new Channel(this, skvd->m_params[k].getPointer());
+          channel->setChannelGroup(vxGroup);
+          channels.push_back(channel);
+        }
+        vxGroup->setChildren(channels);
         vxGroup->applyShowFilter();
       }
 
@@ -2035,18 +2056,23 @@ void FunctionTreeView::openContextMenu(FunctionTreeModel::Channel *channel,
   TDoubleParamP curveRef(channel->getParam());
   auto *curve = curveRef.getPointer();
   auto *model = static_cast<FunctionTreeModel *>(this->model());
-  if (auto track = model->keyTrack(curve)) {
-    track->addInterpolationActions(menu, m_viewer->currentFrame());
-    if (!menu.isEmpty()) menu.exec(globalPos);
-    return;
-  }
+  auto track = model->keyTrack(curve);
+  if (track) track->addInterpolationActions(menu, m_viewer->currentFrame());
 
   QAction saveCurveAction(tr("Save Curve"), 0);
   QAction loadCurveAction(tr("Load Curve"), 0);
   QAction exportDataAction(tr("Export Data"), 0);
+  QAction applyCurveAction(tr("Apply Open Curve…"), 0);
+  QAction reloadCurveAction(tr("Reload from Source…"), 0);
   const auto name = channel->getLongName().toStdString();
   menu.addAction(&saveCurveAction);
-  menu.addAction(&loadCurveAction);
+  const bool curveFile = m_viewer->isCurveFile(curve);
+  if (!track && !curveFile) {
+    menu.addAction(&loadCurveAction);
+    if (m_viewer->hasCurveFiles()) menu.addAction(&applyCurveAction);
+  }
+  if (curveFile || (track && track->canReload()))
+    menu.addAction(&reloadCurveAction);
   menu.addAction(&exportDataAction);
 
   QAction *action = menu.exec(globalPos);
@@ -2057,6 +2083,14 @@ void FunctionTreeView::openContextMenu(FunctionTreeModel::Channel *channel,
     m_viewer->emitIoCurve((int)FunctionViewer::eLoadCurve, curve, "");
   else if (action == &exportDataAction)
     m_viewer->emitIoCurve((int)FunctionViewer::eExportCurve, curve, name);
+  else if (action == &applyCurveAction)
+    m_viewer->emitIoCurve((int)FunctionViewer::eApplyCurve, curve, name);
+  else if (action == &reloadCurveAction) {
+    if (track)
+      track->reload(this);
+    else
+      m_viewer->emitIoCurve((int)FunctionViewer::eReloadCurve, curve, name);
+  }
 }
 
 //-----------------------------------------------------------------------------

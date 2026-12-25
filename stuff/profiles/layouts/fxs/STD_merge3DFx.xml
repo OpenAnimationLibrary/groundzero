@@ -1,0 +1,7 @@
+<fxlayout>
+  <page name="Models">
+    <label>"Connect model branches to the expandable inputs. A 3D Transformer after this node moves, rotates or scales the whole group."</label>
+    <control>sharedDepth</control>
+    <label>"Shared Depth uses the common scene camera to resolve intersections. Turn it off for the original foreground/background layer composition."</label>
+  </page>
+</fxlayout>

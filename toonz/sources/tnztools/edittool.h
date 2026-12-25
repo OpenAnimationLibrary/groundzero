@@ -38,6 +38,10 @@ class EditTool final : public QObject, public TTool {
     Center,
     ZTranslation,
     Shear,
+    SpatialRotateX,
+    SpatialRotateY,
+    SpatialRotateZ,
+    SpatialRotateFree,
   };
 
   // DragInfo m_dragInfo;
@@ -111,6 +115,10 @@ class EditTool final : public QObject, public TTool {
   // keyframe instead of the current frame
   TFrameHandle* m_trajectoryFrameHandle;
 
+  TPointD m_spatialRotationCenter;
+
+  bool hasSpatialRotationHandle() const;
+  void drawSpatialRotationHandle();
   void drawMainHandle();
   void onEditAllLeftButtonDown(TPointD& pos, const TMouseEvent& e);
 

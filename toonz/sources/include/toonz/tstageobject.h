@@ -5,6 +5,7 @@
 
 // TnzCore includes
 #include "tgeometry.h"
+#include <array>
 
 // TnzBase includes
 #include "tdoubleparam.h"
@@ -101,23 +102,35 @@ class DVAPI TStageObject final : public TSmartObject, public TParamObserver {
   DECLARE_CLASS_CODE
 
 public:
+  // Live orientation links, evaluated without changing authored channels.
   struct Constraint {
+    enum Type { AimAt, OrientLike };
     enum Scope { Self, Children };
-    Scope scope = Self;  // Children applies once to each direct child root.
+    Type type   = AimAt;
+    Scope scope = Self;
     TStageObjectId target;
-    bool enabled       = true;
-    double influence   = 1.0;
-    double angleOffset = 0.0;    // Degrees; Aim At only.
+    std::string targetIdentity;
+    bool enabled     = true;
+    double influence = 1.0;
+    // Extra rotation after aiming/matching; also stores Keep Orientation.
+    std::array<double, 16> offset{
+        {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
   };
-
   const std::vector<Constraint> &getConstraints() const {
     return m_constraints;
   }
   bool addConstraint(const Constraint &constraint);
-  // Restores a complete snapshot for Undo/Redo. New links use addConstraint.
   void setConstraints(const std::vector<Constraint> &constraints);
   bool removeConstraint(int index);
-
+  void clearConstraints();
+  bool hasOrientationConstraints() const;
+  // True when an enabled link makes this drawing a spatial image plane.
+  bool hasSpatialOrientation() const;
+  bool captureConstraintOffset(Constraint &constraint, double frame);
+  std::string getConstraintIdentity();
+  TStageObjectId getConstraintTargetId(const Constraint &constraint) const;
+  void remapConstraintTargets(
+      const std::map<TStageObjectId, TStageObjectId> &ids);
 
   /*!
 Used to describe the object status - ie how the object can move.
@@ -158,6 +171,11 @@ The default value is XY.
     T_RotY,      //!< Rotation (tilt) around the object's vertical axis
     T_FocusZ,    //!< Camera only: the Z of the plane in focus
     T_Aperture,  //!< Camera only: depth blur in stops, each one doubling it
+    // Appended: preserve all existing channel identifiers and 2D semantics.
+    T_RotationX,
+    T_RotationY,
+    T_ScaleZ,
+    T_CenterZ,
     T_ChannelCount
   };
 
@@ -569,6 +587,17 @@ with the frame.
   bool getKeyframeSpan(int row, int &r0, double &ease0, int &r1,
                        double &ease1) const;
 
+  // Native model columns opt in; cameras always expose spatial channels.
+  // The ordinary TAffine path and ordinary drawing columns are unchanged.
+  bool hasSpatialChannelsInUse() const;
+  bool isAMTransformEnabled() const { return m_amTransformEnabled; }
+  bool is3DTransformEnabled() const {
+    return m_amTransformEnabled || m_id.isCamera();
+  }
+  void enableAMTransform(bool enabled);
+  std::array<double, 16> getAMPlacement(double frame);
+  static bool isAMChannel(Channel channel) { return channel >= T_RotationX && channel < T_ChannelCount; }
+
   TAffine getPlacement(double t);
   TAffine getParentPlacement(double t) const;
 
@@ -762,6 +791,12 @@ private:
   TStageObject *m_parent;
   std::list<TStageObject *> m_children;
   std::vector<Constraint> m_constraints;
+  std::string m_constraintIdentity;
+  TStageObject *resolveConstraintTarget(const Constraint &constraint) const;
+  std::array<double, 16> applyOrientationConstraints(
+      const std::array<double, 16> &placement, double frame);
+  bool constraintTargetDependsOnThis(TStageObjectId target,
+                                     const std::string &identity = {}) const;
 
   bool m_cycleEnabled;
 
@@ -776,6 +811,8 @@ private:
 
   TDoubleParamP m_x, m_y, m_z, m_so, m_rot, m_scalex, m_scaley, m_scale,
       m_posPath, m_shearx, m_sheary, m_rotx, m_roty, m_focusz, m_aperture;
+  TDoubleParamP m_amRotationX, m_amRotationY, m_amScaleZ, m_amCenterZ;
+  bool m_amTransformEnabled = false;
 
   PlasticSkeletonDeformationP
       m_skeletonDeformation;  //!< Deformation curves for a plastic skeleton
@@ -864,6 +901,7 @@ public:
   TStageObjectId m_id, m_parentId;
   std::vector<TStageObjectId> m_children;
   std::vector<TStageObject::Constraint> m_constraints;
+  std::string m_constraintIdentity;
   std::map<int, TStageObject::Keyframe> m_keyframes;
   bool m_cycleEnabled, m_isOpened;
   TStageObjectSpline *m_spline;
@@ -872,6 +910,8 @@ public:
   TPinnedRangeSet *m_pinnedRangeSet;
   TDoubleParamP m_x, m_y, m_z, m_so, m_rot, m_scalex, m_scaley, m_scale,
       m_posPath, m_shearx, m_sheary, m_rotx, m_roty, m_focusz, m_aperture;
+  TDoubleParamP m_amRotationX, m_amRotationY, m_amScaleZ, m_amCenterZ;
+  bool m_amTransformEnabled = false;
   PlasticSkeletonDeformationP
       m_skeletonDeformation;  //!< Deformation curves for a plastic skeleton
   std::vector<TStageObject::OffsetLayer> m_offsetLayers;  //!< Offset layers

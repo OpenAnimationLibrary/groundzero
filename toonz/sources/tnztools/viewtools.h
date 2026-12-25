@@ -19,6 +19,8 @@ class RotateTool final : public QObject, public TTool {
   TPointD m_center;
   bool m_dragging;
   double m_angle;
+  double m_appliedRoll = 0;
+  TEnumProperty m_rotation3D{"3D Rotation:"};
   bool m_isCtrlPressed;
   bool m_isAltPressed;
   TPointD m_oldMousePos;
@@ -47,6 +49,9 @@ public:
   bool onPropertyChanged(std::string propertyName, bool addToUndo) override;
 
   void updateTranslation() override {
+    m_rotation3D.setQStringName(tr("3D Rotation:"));
+    m_rotation3D.setItemUIName(L"XY", tr("X/Y Orbit"));
+    m_rotation3D.setItemUIName(L"Z", tr("Z Roll"));
     m_cameraCentered.setQStringName(tr("Rotate On Camera Center"));
     m_rotateByStep.setQStringName(tr("Rotate by Step"));
     m_rotateStepAngle.setQStringName(tr("Step Angle:"));
