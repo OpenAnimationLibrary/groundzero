@@ -13,6 +13,7 @@
 
 #define MI_NewScene "MI_NewScene"
 #define MI_LoadScene "MI_LoadScene"
+#define MI_ReloadScene "MI_ReloadScene"
 #define MI_SaveScene "MI_SaveScene"
 #define MI_SaveSceneAs "MI_SaveSceneAs"
 #define MI_SaveAll "MI_SaveAll"

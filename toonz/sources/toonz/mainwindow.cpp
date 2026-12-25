@@ -2497,6 +2497,7 @@ void MainWindow::defineActions() {
                        "new_scene");
   createMenuFileAction(MI_LoadScene, QT_TR_NOOP("&Load Scene..."), "Ctrl+L",
                        "load_scene");
+  createMenuFileAction(MI_ReloadScene, QT_TR_NOOP("Reload"), "");
   createMenuFileAction(MI_SaveAll, QT_TR_NOOP("&Save All"), "Ctrl+S",
                        "saveall");
   createMenuFileAction(MI_RecoveryStatus, QT_TR_NOOP("Recovery Status..."), "", "");
