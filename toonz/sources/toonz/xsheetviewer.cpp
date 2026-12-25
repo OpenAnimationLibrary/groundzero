@@ -76,6 +76,7 @@ void XsheetViewer::getCellTypeAndColors(int &ltype, QColor &cellColor,
     ltype = cell.m_level->getType();
     switch (ltype) {
     case TZI_XSHLEVEL:
+    case SVG_XSHLEVEL:
     case OVL_XSHLEVEL:
       cellColor = (isSelected) ? getSelectedFullcolorColumnColor()
                                : getFullcolorColumnColor();
