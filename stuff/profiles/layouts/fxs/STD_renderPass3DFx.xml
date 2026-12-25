@@ -1,0 +1,8 @@
+<fxlayout>
+  <page name="3D Render Pass">
+    <control>pass</control>
+    <label>"Projected depth maps black to white. Reverse endpoints to invert."</label>
+    <control>depthBlack</control>
+    <control>depthWhite</control>
+  </page>
+</fxlayout>
