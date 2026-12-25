@@ -3,6 +3,8 @@
 
 #include "toonzqt/uitranslations.h"
 #include "toonzqt/paramfield.h"
+#include "amcageeditor.h"
+#include "toonz/amlevelrender.h"
 #include "toonzqt/gutil.h"
 #include "toonzqt/fxsettings.h"
 #include "toonzqt/intfield.h"
@@ -32,6 +34,7 @@
 #include "tparamset.h"
 #include "tpixelutils.h"
 #include "tfxmaterial.h"
+#include "tfxammaterial.h"
 #include "tw/stringtable.h"
 
 #include <QString>
@@ -560,11 +563,14 @@ public:
 class StringParamFieldUndo final : public FxSettingsUndo {
   TStringParamP m_param;
   std::wstring m_oldValue, m_newValue;
+  bool m_showValues;
 
 public:
   StringParamFieldUndo(const TStringParamP param, QString name,
-                       TFxHandle *fxHandle)
-      : FxSettingsUndo(name, fxHandle), m_param(param) {
+                       TFxHandle *fxHandle, bool showValues)
+      : FxSettingsUndo(name, fxHandle)
+      , m_param(param)
+      , m_showValues(showValues) {
     m_oldValue = param->getValue();
     m_newValue = m_oldValue;
   }
@@ -596,6 +602,7 @@ public:
       return UiTranslations::text(QObject::tr("Modify Reference Profile: %1")).arg(m_name);
     if (m_param->getName() == "seexprDocument")
       return UiTranslations::text(QObject::tr("Modify Expression Document: %1")).arg(m_name);
+      if (!m_showValues) return QObject::tr("Modify Fx Param : %1").arg(m_name);
     QString str = UiTranslations::text(QObject::tr("Modify Fx Param : %1 : %2 -> %3"))
                       .arg(m_name)
                       .arg(QString::fromStdWString(m_oldValue))
@@ -2445,7 +2452,118 @@ TFxAovSource *StringParamField::exrSource() const {
   return dynamic_cast<TFxAovSource *>(m_actualFx.getPointer());
 }
 
+void StringParamField::enableAMMaterialFileControls() {
+  if (!m_textFld || m_amMaterialFileControls) return;
+  m_amMaterialFileControls = true;
+  auto column              = new QVBoxLayout();
+  column->setContentsMargins(0, 0, 0, 0);
+  m_layout->removeWidget(m_textFld);
+  column->addWidget(m_textFld);
+  auto buttons = new QHBoxLayout();
+  auto browse  = new QPushButton(tr("Browse..."), this);
+  auto inspect = new QPushButton(tr("Inspect"), this);
+  auto clear   = new QPushButton(tr("Clear"), this);
+  buttons->addWidget(browse);
+  buttons->addWidget(inspect);
+  buttons->addWidget(clear);
+  column->addLayout(buttons);
+  m_layout->addLayout(column);
+  m_textFld->setToolTip(
+      tr("Select an Animation:Master material, or leave empty and enable "
+         "Override Specular to use the level palette."));
+  inspect->setToolTip(
+      tr("Inspect the evaluated surface settings and unsupported attributes at "
+         "this frame."));
+  clear->setToolTip(
+      tr("Clear the material reference without deleting the file."));
+  connect(browse, &QPushButton::clicked, this, [this]() {
+    const auto path = QFileDialog::getOpenFileName(
+        this, tr("Select A:M Material"), m_textFld->text(),
+        tr("Animation:Master materials (*.mat *.MAT)"));
+    if (path.isEmpty()) return;
+    m_textFld->setText(QFileInfo(path).absoluteFilePath());
+    onChange();
+  });
+  connect(inspect, &QPushButton::clicked, this, [this]() {
+    auto *source = dynamic_cast<TFxAMMaterialSource *>(m_actualFx.getPointer());
+    if (!source) return;
+    try {
+      DVGui::info(
+          QString::fromStdWString(source->getAMMaterialSummary(m_frame)));
+    } catch (const std::exception &error) {
+      DVGui::warning(tr("Cannot inspect A:M material: %1")
+                         .arg(QString::fromUtf8(error.what())));
+    }
+  });
+  connect(clear, &QPushButton::clicked, this, [this]() {
+    m_textFld->clear();
+    onChange();
+  });
+}
+
+void StringParamField::enableAMMaterialGroupControls() {
+  if (!m_textFld || m_amMaterialGroupControls) return;
+  m_amMaterialGroupControls = true;
+  auto choose               = new QPushButton(tr("Choose..."), this);
+  choose->setToolTip(
+      tr("Choose a group from the exposed model at the current frame."));
+  m_layout->addWidget(choose);
+  connect(choose, &QPushButton::clicked, this, [this]() {
+    auto *source = dynamic_cast<TFxAMGroupSource *>(m_actualFx.getPointer());
+    if (!source) return;
+    try {
+      const auto groups = source->getAMGroups(m_frame);
+      QStringList labels;
+      labels << tr("Whole Model (no group)");
+      int current = 0;
+      for (const auto &group : groups) {
+        const auto name = QString::fromStdWString(group);
+        if (name == m_textFld->text()) current = labels.size();
+        labels << tr("Group: %1").arg(name);
+      }
+      bool accepted       = false;
+      const auto selected =
+          QInputDialog::getItem(this, tr("Choose A:M Group"), tr("Apply to:"),
+                                labels, current, false, &accepted);
+      if (!accepted) return;
+      const int index = labels.indexOf(selected);
+      if (index < 0) return;
+      m_textFld->setText(index == 0
+                             ? QString()
+                             : QString::fromStdWString(groups.at(index - 1)));
+      onChange();
+    } catch (const std::exception &error) {
+      DVGui::warning(tr("Cannot read A:M groups: %1")
+                         .arg(QString::fromUtf8(error.what())));
+    }
+  });
+}
+
 //-----------------------------------------------------------------------------
+
+void StringParamField::enableAMDistortionCageControls() {
+  if (!m_textFld || m_amDistortionCageControls) return;
+  m_amDistortionCageControls = true;
+  m_textFld->hide();
+  auto *edit = new QPushButton(tr("Edit Cage..."), this);
+  m_layout->addWidget(edit);
+  connect(edit, &QPushButton::clicked, this, [this] {
+    if (!m_actualFx || !m_actualParam) return;
+    const TFxP fx   = m_actualFx;
+    const int frame = m_frame;
+    try {
+      editAMDistortionCage(
+          this, QString::fromStdWString(m_actualParam->getValue()),
+          amCageSourceModel(fx->getInputPort(0)->getFx(), frame), frame,
+          [this, fx](const QString &value) {
+            if (m_actualFx == fx) setStringValue(value.toStdWString());
+          });
+    } catch (const std::exception &error) {
+      DVGui::warning(tr("Cannot open Distortion Cage: %1")
+                         .arg(QString::fromUtf8(error.what())));
+    }
+  });
+}
 
 void StringParamField::enableExrFileControls() {
   if (!m_textFld || m_exrFileControls) return;
@@ -2662,17 +2780,16 @@ void StringParamField::onChange() {
     value = m_multiTextFld->toPlainText().toStdWString();
   else
     value = m_textFld->text().toStdWString();
-  TUndo *undo = 0;
+  if (!m_amDistortionCageControls) setStringValue(value);
+}
 
+void StringParamField::setStringValue(const std::wstring &value) {
   if (!m_actualParam || m_actualParam->getValue() == value) return;
-
-  if (m_actualParam->getValue() != value)
-    undo = new StringParamFieldUndo(m_actualParam, m_interfaceName,
-                                    ParamField::m_fxHandleStat);
-
+  auto *undo = new StringParamFieldUndo(m_actualParam, m_interfaceName,
+                                        ParamField::m_fxHandleStat,
+                                        !m_amDistortionCageControls);
   m_actualParam->setValue(value);
   m_currentParam->setValue(value);
-
   emit currentParamChanged();
   emit actualParamChanged();
 
@@ -2703,7 +2820,7 @@ void StringParamField::setParam(const TParamP &current, const TParamP &actual,
 
 void StringParamField::update(int frame) {
   m_frame = frame;
-  if (!m_actualParam || !m_currentParam) return;
+  if (m_amDistortionCageControls || !m_actualParam || !m_currentParam) return;
   QString str;
   QString strValue = str.fromStdWString(m_actualParam->getValue());
 
@@ -2854,7 +2971,8 @@ void FontParamField::update(int frame) {
 //-----------------------------------------------------------------------------
 
 ToneCurveParamField::ToneCurveParamField(QWidget *parent, QString name,
-                                         const TToneCurveParamP &param)
+                                         const TToneCurveParamP &param,
+                                         bool widthCurve)
     : AnimatedParamField<const QList<TPointD>, TToneCurveParamP>(parent, name,
                                                                  param, false) {
   QString str;
@@ -2863,7 +2981,7 @@ ToneCurveParamField::ToneCurveParamField(QWidget *parent, QString name,
   ParamsPage *paramsPage = dynamic_cast<ParamsPage *>(parent);
   FxHistogramRender *fxHistogramRender =
       (paramsPage) ? paramsPage->getFxHistogramRender() : 0;
-  m_toneCurveField = new ToneCurveField(this, fxHistogramRender);
+  m_toneCurveField = new ToneCurveField(this, fxHistogramRender, widthCurve);
   m_toneCurveField->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
 
   //--- layout
@@ -2930,9 +3048,9 @@ void ToneCurveParamField::setParams() {
 
 QSize ToneCurveParamField::getPreferredSize() {
   if (m_toneCurveField->isEnlarged())
-    return QSize(676, 640);
+    return QSize(m_toneCurveField->width() + 20, 640);
   else
-    return QSize(420, 384);
+    return QSize(m_toneCurveField->width() + 20, 384);
 }
 
 //-----------------------------------------------------------------------------
@@ -3203,7 +3321,7 @@ public:
 }  // namespace
 
 ParamField *ParamField::create(QWidget *parent, QString name,
-                               const TParamP &param) {
+                               const TParamP &param, bool widthCurve) {
   if (TDoubleParamP doubleParam = param) {
     if (!doubleParam->getUIChoices().empty())
       return new AnimatedChoiceParamField(parent, name, doubleParam);
@@ -3225,7 +3343,7 @@ ParamField *ParamField::create(QWidget *parent, QString name,
   else if (TStringParamP stringParam = param)
     return new StringParamField(parent, name, stringParam);
   else if (TToneCurveParamP toneCurveParam = param)
-    return new ToneCurveParamField(parent, name, toneCurveParam);
+    return new ToneCurveParamField(parent, name, toneCurveParam, widthCurve);
   else if (TFontParamP fontParam = param)
     return new FontParamField(parent, name, fontParam);
   else if (param->getName() == "materialColors" && dynamic_cast<TParamSet *>(param.getPointer()))

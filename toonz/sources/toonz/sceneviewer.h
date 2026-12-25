@@ -64,7 +64,7 @@ public:
 // SceneViewer
 //-----------------------------------------------------------------------------
 
-class SceneViewer final : public TToolViewer, public Previewer::Listener {
+class SceneViewer : public TToolViewer, public Previewer::Listener {
   Q_OBJECT
   Q_PROPERTY(QColor TableColor READ getTableColor WRITE setTableColor)
 
@@ -132,6 +132,7 @@ class SceneViewer final : public TToolViewer, public Previewer::Listener {
   double m_zoomScale3D;
   double m_phi3D;
   double m_theta3D;
+  double m_roll3D = 0;
   double m_minZ;
 
   // current pan/zoom matrix (two different matrices are used for editing scenes
@@ -228,7 +229,7 @@ public:
   void onRenderCompleted(int frame) override;
   void onPreviewUpdate() override;
 
-  bool isPreviewEnabled() const { return m_previewMode != NO_PREVIEW; }
+  bool isPreviewEnabled() const override { return m_previewMode != NO_PREVIEW; }
   int getPreviewMode() const { return m_previewMode; }
 
   void setVisual(const ImagePainter::VisualSettings &settings);
@@ -269,6 +270,7 @@ public:
   double getZoomScale3D() const { return m_zoomScale3D; }
   double getPhi3D() const { return m_phi3D; }
   double getTheta3D() const { return m_theta3D; }
+  double getRoll3D() const { return m_roll3D; }
 
   TAffine getViewAffine(int viewMode) const { return m_viewAff[viewMode]; }
   int getReferenceMode() const { return m_referenceMode; }
@@ -276,7 +278,7 @@ public:
   //! Restores zoom/pan only: clears rotation and flips for that view mode.
   void setViewZoomPan(int viewMode, const TAffine &aff);
   void setCamera3DViewState(const TPointD &pan, double zoom, double phi,
-                            double theta);
+                            double theta, double roll = 0);
 
   double projectToZ(const TPointD &delta) override;
 
@@ -345,7 +347,8 @@ protected:
   void drawOverlay();
   void drawViewerIndicators();
 
-  void drawScene();
+  virtual void drawScene();
+  bool isScenePicking() const { return m_isPicking; }
   void drawToolGadgets();
 
 protected:

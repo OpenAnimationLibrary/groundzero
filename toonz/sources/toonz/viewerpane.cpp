@@ -45,6 +45,7 @@
 #include "tapp.h"
 #include "mainwindow.h"
 #include "sceneviewer.h"
+#include "hybridsceneviewer.h"
 #include "xsheetdragtool.h"
 #include "ruler.h"
 #include "menubarcommandids.h"
@@ -125,7 +126,7 @@ BaseViewerPanel::BaseViewerPanel(QWidget *parent, Qt::WindowFlags flags)
 
   // Viewer
   m_fsWidget = new ImageUtils::FullScreenWidget(this);
-  m_fsWidget->setWidget(m_sceneViewer = new SceneViewer(m_fsWidget));
+  m_fsWidget->setWidget(m_sceneViewer = new HybridSceneViewer(m_fsWidget));
   m_sceneViewer->setIsStyleShortcutSwitchable();
 
   m_keyFrameButton = new ViewerKeyframeNavigator(0, app->getCurrentFrame());
@@ -425,7 +426,7 @@ void BaseViewerPanel::initializeTitleBar(TPanelTitleBar *titleBar) {
 
   TPanelTitleBarButtonSet *viewModeButtonSet;
   m_referenceModeBs = viewModeButtonSet = new TPanelTitleBarButtonSet();
-  int x                                 = -244;
+  int x                                 = -267;
   int iconWidth                         = 20;
   TPanelTitleBarButton *button;
 
@@ -505,8 +506,32 @@ void BaseViewerPanel::initializeTitleBar(TPanelTitleBar *titleBar) {
   titleBar->add(QPoint(x, 0), m_subcameraPreviewButton);
   m_subcameraPreviewButton->setToolTip(tr("Sub-camera Preview"));
 
-  // ret = ret && connect(m_subcameraPreviewButton, SIGNAL(toggled(bool)),
-  //                      SLOT(enableSubCameraPreview(bool)));
+  auto *hybrid = static_cast<HybridSceneViewer *>(m_sceneViewer);
+  auto *live   = new TPanelTitleBarButton(titleBar, "render");
+  titleBar->add(QPoint(x + 31, 0), live);
+  live->setToolTip(tr("Live Render"));
+  live->setAccessibleName(tr("Live Render"));
+  live->setPressed(hybrid->isLiveRenderEnabled());
+  connect(live, &TPanelTitleBarButton::toggled, hybrid,
+          &HybridSceneViewer::setLiveRenderEnabled);
+  connect(hybrid, &HybridSceneViewer::liveRenderToggled, live,
+          &TPanelTitleBarButton::setPressed);
+  connect(hybrid, &HybridSceneViewer::liveRenderToggled, this,
+          [this](bool enabled) {
+            const bool active =
+                TApp::instance()->getActiveViewer() == m_sceneViewer;
+            auto *commands = CommandManager::instance();
+            if (active) commands->getAction(MI_LiveRender)->setChecked(enabled);
+            if (!enabled) return;
+            m_previewButton->setPressed(false);
+            m_subcameraPreviewButton->setPressed(false);
+            if (active) {
+              commands->getAction(MI_ToggleViewerPreview)->setChecked(false);
+              commands->getAction(MI_ToggleViewerSubCameraPreview)
+                  ->setChecked(false);
+            }
+            enableFlipConsoleForCamerastand(false);
+          });
 
   assert(ret);
 }
@@ -948,7 +973,8 @@ void BaseViewerPanel::applyPendingViewState() {
   if (m_pendingViewState.hasCamera3D) {
     m_sceneViewer->setCamera3DViewState(
         m_pendingViewState.pan3D, m_pendingViewState.zoomScale3D,
-        m_pendingViewState.phi3D, m_pendingViewState.theta3D);
+        m_pendingViewState.phi3D, m_pendingViewState.theta3D,
+        m_pendingViewState.roll3D);
   }
 
   if (m_pendingViewState.referenceMode >= 0)
@@ -983,6 +1009,7 @@ void BaseViewerPanel::save(QSettings &settings) const {
   settings.setValue("zoom", m_sceneViewer->getZoomScale3D());
   settings.setValue("phi", m_sceneViewer->getPhi3D());
   settings.setValue("theta", m_sceneViewer->getTheta3D());
+  settings.setValue("roll", m_sceneViewer->getRoll3D());
   settings.endGroup();
 }
 
@@ -1025,6 +1052,7 @@ void BaseViewerPanel::load(QSettings &settings) {
     pending.zoomScale3D = settings.value("zoom", 1.0).toDouble();
     pending.phi3D       = settings.value("phi", 30.0).toDouble();
     pending.theta3D     = settings.value("theta", 20.0).toDouble();
+    pending.roll3D      = settings.value("roll", 0.0).toDouble();
     settings.endGroup();
     pending.hasCamera3D = true;
     pending.valid       = true;

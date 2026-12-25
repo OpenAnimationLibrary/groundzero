@@ -102,20 +102,24 @@ public:
       const otglb::LightingRig *lighting = nullptr,
       const std::vector<otglb::ModelTransform> *transforms = nullptr,
       const TRenderSettings *input = nullptr,
+      const otam::MaterialBindings *materials = nullptr,
+      const otam::InkBindings *ink = nullptr,
+      const otam::NormalSmoothingStack *smoothing = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const override {
     if (!m_source.isConnected() || (canceled && *canceled)) return {};
     const auto snapshot = settings(input ? *input : TRenderSettings(), frame);
     return source3D()->get3DRenderScene(frame, canceled, lighting, transforms,
-                                       &snapshot, surface);
+                                       &snapshot, materials, ink, smoothing, surface);
   }
   std::shared_ptr<const otglb::RenderScene> get3DRenderGeometry(
       double frame, const int *canceled,
       const std::vector<otglb::ModelTransform> *transforms = nullptr,
       const TRenderSettings *input = nullptr,
+      const otam::InkBindings *ink = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const override {
     if (!m_source.isConnected() || (canceled && *canceled)) return {};
     const auto snapshot = settings(input ? *input : TRenderSettings(), frame);
-    return source3D()->get3DRenderGeometry(frame, canceled, transforms, &snapshot, surface);
+    return source3D()->get3DRenderGeometry(frame, canceled, transforms, &snapshot, ink, surface);
   }
 };
 

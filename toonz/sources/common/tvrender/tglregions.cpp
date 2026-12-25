@@ -1659,6 +1659,11 @@ rdRegions.m_alphaChannel = rdRegions.m_antiAliasing = false;*/
       };
 
       bool isGuided = false;
+      if (rd.m_drawStroke && !vim->hasHideLineSegments(strokeIndex) &&
+          rd.m_drawStroke(*vim, strokeIndex)) {
+        ++strokeIndex;
+        continue;
+      }
       if (vim->hasHideLineSegments(strokeIndex)) {
         const std::vector<DoublePair> visible =
             getVisibleStrokeRanges(vim->getHideLineSegments(strokeIndex));

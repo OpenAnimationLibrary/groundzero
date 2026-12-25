@@ -54,6 +54,7 @@ public:
   virtual int getFrameCount() const { return 0; }
   virtual QPixmap getPixmap(bool isSelected) const = 0;
   virtual TXshSimpleLevel *getSimpleLevel() const { return 0; }
+  virtual TXshLevel *getModelLevel() const { return 0; }
   virtual TXshSoundLevel *getSoundLevel() const { return 0; }
   virtual TXshPaletteLevel *getPaletteLevel() const { return 0; }
   //! The symbol (sub-xsheet level) dragged from the Symbols panel, if any.
@@ -79,6 +80,7 @@ public:
   int getFrameCount() const override;
   QPixmap getPixmap(bool isSelected = false) const override;
   TXshSimpleLevel *getSimpleLevel() const override;
+  TXshLevel *getModelLevel() const override;
   CastItem *clone() const override {
     return new LevelCastItem(m_level, m_itemPixmapSize);
   }

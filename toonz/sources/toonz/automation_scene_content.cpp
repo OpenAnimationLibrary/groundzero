@@ -176,7 +176,8 @@ bool readsNamedFile(TFx* fx) {
   // STD_referenceColorMatchFx reads no file: its profile is text with
   // sample digests (w8-colour D-CO-4).
   static const QStringList files = {"STD_particleCacheFx", "STD_openExrAovFx",
-                                    "STD_glbModelFx", "STD_lut3DBakeFx"};
+                                    "STD_glbModelFx", "STD_lut3DBakeFx",
+                                    "STD_amMaterialFx"};
   return files.contains(fxType(fx)) || dynamic_cast<SceneFxResource*>(fx) ||
          hasFileParameter(fx);
 }
@@ -186,6 +187,8 @@ bool readsNamedFile(TFx* fx) {
 // as it was while they counted as builtin_other.
 bool internalPlumbing(TFx* fx) {
   static const QStringList types = {"affineFx",
+                                    "amModelSnapshot",
+                                    "spatialDrawingFx",
                                     "naAffineFx",
                                     "columnColorEffectFx",
                                     "columnColorFilterFx",

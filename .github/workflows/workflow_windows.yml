@@ -186,17 +186,18 @@ jobs:
             ${{ env.BOOST_ROOT }}
           key: ${{ steps.cache-deps.outputs.cache-primary-key }}
 
+      # MCP media staging also uses the full distribution, independent of image-I/O tests.
       # Public image-I/O tests need ffmpeg and ffprobe in one folder on PATH at
       # configure time. The runner image has neither. The archive is checked
       # against a pinned SHA-256 whichever source it comes from.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') }}
+        if: ${{ github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') || contains(inputs.suites, ',mcp,') }}
         id: ffmpeg-cache
         with:
           path: ${{ runner.temp }}\ffmpeg-archive
           key: ffmpeg-windows-${{ env.FFMPEG_SHA256 }}
       - name: Install pinned FFmpeg export test tools
-        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,')) }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') || contains(inputs.suites, ',mcp,')) }}
         id: ffmpeg_install
         timeout-minutes: 15
         shell: pwsh
@@ -242,7 +243,7 @@ jobs:
           }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $bin -Encoding utf8
       - name: Save pinned FFmpeg archive
-        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,')) && !cancelled() && steps.ffmpeg_install.outcome == 'success' && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.ffmpeg_install.outcome == 'success' && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\ffmpeg-archive
@@ -455,6 +456,7 @@ jobs:
       - name: Select CMake test targets
         env:
           PR_SUITES: ${{ inputs.suites }}
+          BASELINE_ONLY: ${{ inputs.baseline_only }}
         run: python ci-scripts/pr_suites.py configure windows
 
       - name: CMake configuration
@@ -1063,7 +1065,7 @@ jobs:
 
       - name: Test reliability and performance invariants
         id: reliability
-        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ ((github.event_name == 'workflow_dispatch' && !inputs.baseline_only) || (github.event_name == 'pull_request' && contains(inputs.suites, ',regression,'))) && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -1091,7 +1093,7 @@ jobs:
           exit /b 0
 
       - name: Upload reliability diagnostics
-        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) }}
+        if: ${{ always() && ((github.event_name == 'workflow_dispatch' && !inputs.baseline_only) || (github.event_name == 'pull_request' && contains(inputs.suites, ',regression,'))) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-reliability-results
@@ -1240,4 +1242,3 @@ jobs:
     with:
       platform: windows
       artifact_name: Groundzero-${{ github.event.pull_request.number && format('PR-{0}', github.event.pull_request.number) || 'Branch-build' }}-Windows-${{ github.sha }}-${{ github.run_id }}
-

@@ -5,6 +5,7 @@
 
 // TnzCore includes
 #include "tcommon.h"
+#include "tdoubleparam.h"
 #include "saveloadqsettings.h"
 
 // TnzLib includes
@@ -77,7 +78,14 @@ class DVAPI FunctionViewer final : public QSplitter, public SaveLoadQSettings {
   Q_OBJECT
 
 public:
-  enum IoType { eSaveCurve, eLoadCurve, eExportCurve };
+  enum IoType {
+    eSaveCurve,
+    eLoadCurve,
+    eExportCurve,
+    eOpenCurve,
+    eApplyCurve,
+    eReloadCurve
+  };
 
 public:
   FunctionViewer(QWidget *parent       = 0,
@@ -124,6 +132,11 @@ public:
                     std::shared_ptr<FunctionKeyTrack> track);
   void refreshKeyTracks();
   int currentFrame() const { return m_localFrame.getFrame(); }
+  void showCurveFile(TDoubleParam *curve);
+  bool hasCurveFiles() const { return !m_curveFiles.empty(); }
+  bool isCurveFile(TDoubleParam *curve) const;
+  TDoubleParam *chooseCurveFile();
+  void prepareCurveFileReload(TDoubleParam *curve);
 
   void setFocusColumnsOrGraph();
   void clearFocusColumnsAndGraph();
@@ -215,6 +228,7 @@ private:
   };
   ToonzScene *m_trackScene = nullptr;
   std::vector<ExposedTrack> m_exposedTracks;
+  std::vector<TDoubleParamP> m_curveFiles;
   FunctionSelection *m_selection;
 
   // The fx and the structure of its parameters when its material channels

@@ -8,10 +8,41 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
-from pr_suites import LINUX, flags, select
+from pr_suites import LINUX, build_plan, flags, platforms, select
 
 
 class PullRequestSuites(unittest.TestCase):
+    def test_windows_default_and_platform_union(self):
+        cases = [
+            (["toonz/sources/tnztools/rasterselection.cpp",
+              "toonz/sources/include/tools/rasterselection.h"], set()),
+            (["toonz/sources/newcomponent.cpp", "doc/macos.md"], set()),
+            ([".github/workflows/workflow_windows.yml", "installer/windows/setup.ps1"], set()),
+            (["toonz/sources/stdfx/celcolor.cpp"], set()),
+            (["toonz/sources/qt/cocoa.mm", "stuff/Info.plist"], {"macos"}),
+            ([".github/workflows/workflow_macos.yml"], {"macos"}),
+            ([".github/workflows/workflow_linux.yml"], {"linux"}),
+            (["stuff/application.desktop", "src/x11/display.cpp"], {"linux"}),
+            (["toonz/sources/glb/model.cpp"], {"linux"}),
+            (["toonz/sources/CMakeLists.txt"], {"linux", "macos"}),
+            (["thirdparty/library/src/foo.cpp"], {"linux", "macos"}),
+            (["src/darwin/window.cpp", "src/linux/window.cpp"], {"linux", "macos"}),
+        ]
+        for paths, expected in cases:
+            with self.subTest(paths=paths):
+                self.assertEqual(platforms(paths), expected)
+
+    def test_only_full_manual_or_release_dispatch_enables_all_targets(self):
+        for event, baseline in [("push", False), ("workflow_dispatch", True)]:
+            suites = build_plan(event, "", baseline)
+            self.assertEqual(suites, {"ui", "package"})
+            self.assertNotIn("SCENEBENCH", flags(suites, "windows"))
+        self.assertIsNone(build_plan("workflow_dispatch", "", False))
+        self.assertEqual(build_plan("pull_request", ",ui,", True), {"ui"})
+        self.assertEqual(build_plan("pull_request", ",,", True), set())
+        with self.assertRaises(SystemExit):
+            build_plan("pull_request", "", True)
+
     def test_animate_tool(self):
         suites = select(["toonz/sources/tnztools/edittool.cpp",
                          "toonz/sources/include/tools/tooloptions.h"])
@@ -81,4 +112,14 @@ class PullRequestSuites(unittest.TestCase):
             subprocess.run([sys.executable, str(SCRIPTS / "pr_suites.py"), "HEAD^", "HEAD"],
                            env=dict(os.environ, GITHUB_OUTPUT=str(output)), cwd=tmp, check=True)
             self.assertEqual(output.read_text().splitlines(),
-                             ["suites=,cel,seexpr,", "linux=true"])
+                             ["suites=,cel,seexpr,", "linux=true", "macos=false"])
+            # A guarded change in a common file must also request a Mac.
+            Path(tmp, "portable.cpp").write_text("#ifdef __APPLE__\n#endif\n")
+            git("add", "portable.cpp")
+            git("-c", "user.name=CI", "-c", "user.email=ci@example.org",
+                "commit", "-qm", "platform guard")
+            output.unlink()
+            subprocess.run([sys.executable, str(SCRIPTS / "pr_suites.py"), "HEAD^", "HEAD"],
+                           env=dict(os.environ, GITHUB_OUTPUT=str(output)), cwd=tmp, check=True)
+            self.assertEqual(output.read_text().splitlines(),
+                             ["suites=,,", "linux=false", "macos=true"])
