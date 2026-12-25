@@ -50,6 +50,7 @@ class DVAPI RasterSelection final : public TSelection {
   TPoint m_startPosition;
   TRasterP m_floatingSelection;
   TRasterP m_originalfloatingSelection;
+  TRasterP m_beforeLift;
   TFrameId m_fid;
   int m_transformationCount;
   bool m_isPastedSelection;
@@ -86,6 +87,8 @@ public:
   TPoint getStartPosition() const { return m_startPosition; }
 
   void setFloatingSeletion(const TRasterP &floatingSelection) {
+    // A free deformation can replace pixels without changing the affine.
+    m_beforeLift        = TRasterP();
     m_floatingSelection = floatingSelection;
   }
   TRasterP getFloatingSelection() const { return m_floatingSelection; }

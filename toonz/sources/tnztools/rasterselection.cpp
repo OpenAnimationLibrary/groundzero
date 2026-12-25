@@ -1,6 +1,7 @@
 
 
 #include "tools/rasterselection.h"
+#include "rasterselectionrestore.h"
 #include "tools/tool.h"
 #include "tools/toolutils.h"
 #include "tools/toolhandle.h"
@@ -1089,6 +1090,7 @@ RasterSelection::RasterSelection(const RasterSelection &src)
     , m_originalStrokes(src.m_originalStrokes)
     , m_affine(src.m_affine)
     , m_startPosition(src.m_startPosition)
+    , m_beforeLift(src.m_beforeLift)
     , m_fid(src.m_fid)
     , m_transformationCount(src.m_transformationCount)
     , m_isPastedSelection(src.m_isPastedSelection)
@@ -1142,6 +1144,7 @@ void RasterSelection::selectNone() {
   m_startPosition             = TPoint();
   m_floatingSelection         = TRasterP();
   m_originalfloatingSelection = TRasterP();
+  m_beforeLift                = TRasterP();
   m_transformationCount       = 0;
   m_isPastedSelection         = false;
   m_oldPalette                = 0;
@@ -1223,8 +1226,14 @@ void RasterSelection::makeFloating() {
 
   if (!isEditable()) return;
 
-  m_floatingSelection         = getImageFromSelection(m_currentImage, *this);
-  m_originalfloatingSelection = m_floatingSelection->clone();
+  m_floatingSelection = getImageFromSelection(m_currentImage, *this);
+  // Affine edits only change placement. Deformers produce a separate raster,
+  // so keep the masked source for undo and use the second buffer for the
+  // unmasked pixels before the cut (including transparent RGB and CM tones).
+  m_originalfloatingSelection = m_floatingSelection;
+  TRasterP target             = getRaster(m_currentImage);
+  TRect bounds(m_startPosition, m_floatingSelection->getSize());
+  m_beforeLift = target->extract(bounds)->clone();
   deleteSelectionWithoutUndo(m_currentImage, m_strokes);
 
   ToolUtils::updateSaveBox();
@@ -1244,16 +1253,20 @@ void RasterSelection::pasteFloatingSelection() {
   else
     TUndoManager::manager()->popUndo(m_transformationCount);
 
-  if (m_transformationCount > 0 || m_isPastedSelection)
+  const bool restored = RasterSelectionRestore::restoreIfUnchanged(
+      getRaster(m_currentImage), m_beforeLift, m_startPosition, m_affine,
+      m_isPastedSelection);
+  if (restored || (m_transformationCount == 0 && !m_isPastedSelection))
+    TUndoManager::manager()->popUndo(-1, true);
+  else
     TUndoManager::manager()->add(new UndoPasteFloatingSelection(
         this, m_currentImageCell.getSimpleLevel(), m_oldPalette.getPointer(),
         m_noAntialiasing));
-  else if (m_transformationCount == 0)
-    TUndoManager::manager()->popUndo(-1, true);
 
-  TRectD wRect = getSelectionBbox();
-  pasteFloatingSelectionWithoutUndo(m_currentImage, m_floatingSelection,
-                                    m_affine, wRect, m_noAntialiasing);
+  if (!restored)
+    pasteFloatingSelectionWithoutUndo(m_currentImage, m_floatingSelection,
+                                      m_affine, getSelectionBbox(),
+                                      m_noAntialiasing);
 
   ToolUtils::updateSaveBox(m_currentImageCell.getSimpleLevel(),
                            m_currentImageCell.getFrameId());
@@ -1295,6 +1308,7 @@ void RasterSelection::deleteSelection() {
     m_currentImage->getPalette()->assign(m_oldPalette.getPointer());
   m_floatingSelection         = TRasterP();
   m_originalfloatingSelection = TRasterP();
+  m_beforeLift                = TRasterP();
 
   ToolUtils::updateSaveBox();
   selectNone();
