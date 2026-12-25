@@ -2,6 +2,16 @@
 #pragma once
 
 #include "../exr/exrdocument.h"
+#include "tapp.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshcell.h"
+#include "toonz/txshsimplelevel.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/tcolumnhandle.h"
+#include "toonz/tframehandle.h"
+#include "toonz/txsheethandle.h"
+#include <QLineEdit>
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
@@ -25,12 +35,8 @@ QString exrBounds(otexr::Window w) {
 }
 
 void addExrInspector(QMenu *menu) {
-  auto *action = menu->addAction(QObject::tr("EXR Inspector..."));
-  QObject::connect(action, &QAction::triggered, menu, [] {
+  auto inspect = [](const QString &file) {
     auto *parent = QApplication::activeWindow();
-    const auto file =
-        QFileDialog::getOpenFileName(parent, QObject::tr("Inspect OpenEXR"),
-                                     QString(), "OpenEXR (*.exr *.EXR)");
     if (file.isEmpty()) return;
     using Parts = std::vector<otexr::PartDescription>;
     std::shared_ptr<Parts> parts;
@@ -56,7 +62,19 @@ void addExrInspector(QMenu *menu) {
     auto *copy     = new QPushButton(QObject::tr("Copy channel name"), panel);
     layout->addWidget(selector);
     layout->addWidget(windows);
+    auto *filter = new QLineEdit(panel);
+    filter->setPlaceholderText(QObject::tr("Filter channels by name"));
+    layout->addWidget(filter);
     layout->addWidget(tree);
+    QObject::connect(
+        filter, &QLineEdit::textChanged, tree, [tree](const QString &query) {
+          tree->clearSelection();
+          for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+            auto *item = tree->topLevelItem(i);
+            item->setHidden(
+                !item->text(0).contains(query, Qt::CaseInsensitive));
+          }
+        });
     layout->addWidget(copy);
     tree->setRootIsDecorated(false);
     tree->setHeaderLabels({QObject::tr("Channel"), QObject::tr("Type"),
@@ -69,6 +87,7 @@ void addExrInspector(QMenu *menu) {
                             .arg(QString::fromStdString(part.storage)));
     auto refresh = [=](int index) {
       tree->clear();
+      filter->clear();
       copy->setEnabled(false);
       if (index < 0) return;
       const auto &part = parts->at(index);
@@ -102,6 +121,35 @@ void addExrInspector(QMenu *menu) {
     refresh(selector->currentIndex());
     panel->resize(580, 410);
     panel->show();
+  };
+  auto *browse = menu->addAction(QObject::tr("EXR Inspector..."));
+  QObject::connect(browse, &QAction::triggered, menu, [inspect] {
+    inspect(QFileDialog::getOpenFileName(QApplication::activeWindow(),
+                                         QObject::tr("Inspect OpenEXR"),
+                                         QString(), "OpenEXR (*.exr *.EXR)"));
+  });
+  auto *current = menu->addAction(QObject::tr("Inspect Current EXR Cell"));
+  QObject::connect(current, &QAction::triggered, menu, [inspect] {
+    auto *app   = TApp::instance();
+    auto *sheet = app->getCurrentXsheet()->getXsheet();
+    auto *scene = app->getCurrentScene()->getScene();
+    int col     = app->getCurrentColumn()->getColumnIndex();
+    if (scene && sheet && col >= 0 &&
+        !app->getCurrentFrame()->isEditingLevel()) {
+      auto cell = sheet->getCell(app->getCurrentFrame()->getFrame(), col);
+      if (auto *level = cell.getSimpleLevel()) {
+        auto path = scene->decodeFilePath(level->getPath());
+        if (path.getType() == "exr") {
+          if (!path.getFrame().isNoFrame())
+            path = path.withFrame(cell.getFrameId());
+          inspect(path.getQString());
+          return;
+        }
+      }
+    }
+    QMessageBox::information(
+        QApplication::activeWindow(), QObject::tr("EXR Inspector"),
+        QObject::tr("Select an exposed EXR cell in the Xsheet."));
   });
 }
 }  // namespace

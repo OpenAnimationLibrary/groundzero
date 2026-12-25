@@ -4,6 +4,7 @@
 #include "themeapplication.h"
 #include "toonzqt/uitranslations.h"
 #include "exrinspector.h"
+#include "exrpassexport.h"
 #include "customhelplink.h"
 #include "workflowpresets.h"
 #include "externalapplications.h"
@@ -587,10 +588,11 @@ QMenuBar *StackedMenuBar::loadMenuBar(const TFilePath &fp) {
             // built-in command without replacing the user's customized menu.
             if (title == QStringLiteral("File")) {
               auto *commands = CommandManager::instance();
-              auto *reload   = commands->getAction(MI_ReloadScene);
-              auto actions   = menu->actions();
-              auto *load     = commands->getAction(MI_LoadScene);
-              int index      = actions.indexOf(load);
+              addExrPassExport(menu);
+              auto *reload = commands->getAction(MI_ReloadScene);
+              auto actions = menu->actions();
+              auto *load   = commands->getAction(MI_LoadScene);
+              int index    = actions.indexOf(load);
               if (reload && !actions.contains(reload))
                 menu->insertAction(
                     index < 0 ? nullptr : actions.value(index + 1), reload);
@@ -737,6 +739,7 @@ QMenuBar *StackedMenuBar::createCleanupMenuBar() {
   filesMenu->addSeparator();
   addMenuItem(filesMenu, MI_LoadScene);
   addMenuItem(filesMenu, MI_ReloadScene);
+  addExrPassExport(filesMenu);
   addMenuItem(filesMenu, MI_SaveAll);
   addMenuItem(filesMenu, MI_RecoveryStatus);
   addMenuItem(filesMenu, MI_OpenRecentScene);
@@ -909,6 +912,7 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
   filesMenu->addSeparator();
   addMenuItem(filesMenu, MI_LoadScene);
   addMenuItem(filesMenu, MI_ReloadScene);
+  addExrPassExport(filesMenu);
   addMenuItem(filesMenu, MI_SaveAll);
   addMenuItem(filesMenu, MI_RecoveryStatus);
   addMenuItem(filesMenu, MI_OpenRecentScene);
@@ -1129,6 +1133,7 @@ QMenuBar *StackedMenuBar::createInknPaintMenuBar() {
   filesMenu->addSeparator();
   addMenuItem(filesMenu, MI_LoadScene);
   addMenuItem(filesMenu, MI_ReloadScene);
+  addExrPassExport(filesMenu);
   addMenuItem(filesMenu, MI_SaveAll);
   addMenuItem(filesMenu, MI_RecoveryStatus);
   addMenuItem(filesMenu, MI_OpenRecentScene);
@@ -1691,6 +1696,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   addMenuItem(fileMenu, MI_NewScene);
   addMenuItem(fileMenu, MI_LoadScene);
   addMenuItem(fileMenu, MI_ReloadScene);
+  addExrPassExport(fileMenu);
   addMenuItem(fileMenu, MI_SaveAll);
   addMenuItem(fileMenu, MI_RecoveryStatus);
   addMenuItem(fileMenu, MI_OpenRecentScene);

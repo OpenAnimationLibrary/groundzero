@@ -117,6 +117,10 @@
 // Qt includes
 #include <QLabel>
 #include <QMessageBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QListWidget>
+#include <QVBoxLayout>
 #include <QPushButton>
 #include <QApplication>
 #include <QByteArray>
@@ -3786,6 +3790,7 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
                 ? QObject::tr("All images as separate levels and columns")
                 : QObject::tr("All images as separate levels"));
         choices.append(QObject::tr("Primary image only"));
+        choices.append(QObject::tr("Choose parts and layers..."));
 
         const int choice =
             DVGui::RadioButtonMsgBox(DVGui::QUESTION, question, choices,
@@ -3795,9 +3800,42 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
           continue;
         }
 
-        if (choice == 1) {
+        if (choice == 1 || choice == 3) {
+          auto selected = bindings;
+          if (choice == 3) {
+            QDialog dialog(TApp::instance()->getMainWindow());
+            dialog.setWindowTitle(QObject::tr("Import EXR layers"));
+            auto *layout = new QVBoxLayout(&dialog);
+            auto *list   = new QListWidget(&dialog);
+            layout->addWidget(list);
+            for (const auto &binding : bindings) {
+              QString label = QString::fromStdWString(binding.label);
+              if (binding.raw) label += QObject::tr(" (raw data)");
+              auto *item = new QListWidgetItem(label, list);
+              item->setCheckState(binding.primary ? Qt::Checked
+                                                  : Qt::Unchecked);
+            }
+            auto *buttons = new QDialogButtonBox(
+                QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+            layout->addWidget(buttons);
+            QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog,
+                             &QDialog::accept);
+            QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog,
+                             &QDialog::reject);
+            dialog.resize(440, 360);
+            selected.clear();
+            if (dialog.exec() == QDialog::Accepted) {
+              for (int n = 0; n < list->count(); ++n)
+                if (list->item(n)->checkState() == Qt::Checked)
+                  selected.push_back(bindings[n]);
+            }
+            if (selected.empty()) {
+              resetLoadingRange();
+              continue;
+            }
+          }
           int exrLoadedCount = 0;
-          for (const ExrLevel::Binding &binding : bindings) {
+          for (const ExrLevel::Binding &binding : selected) {
             // Every sibling receives the same one-shot subsequence filter;
             // TXshExrLevel::load() consumes and resets it after each load.
             if (hasLoadingRange)
