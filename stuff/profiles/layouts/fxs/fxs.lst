@@ -257,6 +257,7 @@
   <Utility>
     STD_seexprAttributeFx
     STD_openExrAovFx
+    STD_deepExrCompositeFx
     STD_nothingFx
   </Utility>
 </fxs>
