@@ -22,7 +22,7 @@ Append --toolchain=msvc --enable-mediafoundation for an x64
 Visual Studio developer environment with MSYS2 build tools, or
 --enable-videotoolbox on macOS. Use the command as shown on Linux. Confirm the Windows
 configuration includes h264_mf. The SDK needs include/, lib/ and, on Windows,
-bin/ with versioned DLLs and lib/ with unversioned MSVC import libraries.
+bin/ with versioned DLLs and unversioned MSVC import libraries in bin/ or lib/.
 Use a native build for each platform and architecture. Keep the SDK bin
 directory on PATH when running Windows development tools.
 
