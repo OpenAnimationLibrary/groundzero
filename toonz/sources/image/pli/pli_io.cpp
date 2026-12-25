@@ -752,8 +752,11 @@ void ParsedPliImp::loadInfo(bool readPlt, TPalette *&palette,
       m_iChan.seekg(pos, ios::beg);
       TagElem *tagElem = readTag();
       TextTag *textTag = (TextTag *)tagElem->m_tag;
-      history          = new TContentHistory(true);
-      history->deserialize(QString::fromStdString(textTag->m_text));
+      if (textTag->m_text.compare(0, sizeof(ActionIdsPrefix) - 1,
+                                  ActionIdsPrefix) != 0) {
+        history = new TContentHistory(true);
+        history->deserialize(QString::fromStdString(textTag->m_text));
+      }
       delete tagElem;
     }
 

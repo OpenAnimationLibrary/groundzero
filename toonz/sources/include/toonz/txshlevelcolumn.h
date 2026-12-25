@@ -8,6 +8,11 @@
 #include "timage.h"
 
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <utility>
+#include <vector>
+
 #include <memory>
 #include "toonz/tshapetween.h"
 
@@ -48,6 +53,13 @@ struct AMBoneBinding {
   std::shared_ptr<const otam::BoneAnimation> animation;
 };
 
+// All layers share the level and drawing of their column binding.
+struct VectorActionLayer {
+  TFilePath path;
+  int startRow;
+  std::shared_ptr<const VectorAction> action;
+};
+
 struct VectorActionBinding {
   TXshLevelP level;
   TFrameId fid;
@@ -56,6 +68,8 @@ struct VectorActionBinding {
       0;  // Scene/output row; content time-remap does not retime keys.
   std::shared_ptr<const VectorAction> action;
   std::uint64_t revision = 0;
+  // The existing path/startRow/action fields are the active editing target.
+  std::vector<VectorActionLayer> others;
 
   DVAPI bool matches(const TXshCell &cell) const;
 };
@@ -87,6 +101,9 @@ class DVAPI TXshLevelColumn final : public TXshCellColumn {
   bool m_iconVisible;
   std::shared_ptr<const AMActionBinding> m_amAction;
   std::shared_ptr<const AMBoneBinding> m_amBones;
+  // UI-thread only. Write permission never travels with the scene or a clone.
+  std::map<TFilePath, std::function<bool(const VectorAction &)>>
+      m_actionWriters;
   std::shared_ptr<const VectorActionBinding> m_vectorAction;
   std::shared_ptr<const VectorActionPreview> m_vectorActionPreview;
   //! Sorted by start row; the ranges don't overlap.
@@ -142,6 +159,17 @@ public:
   AMBoneBinding getAMBones() const;
   void setAMBones(const AMBoneBinding &binding);
 
+  bool autoSavesVectorAction() const {
+    return m_actionWriters.count(getVectorAction().path) != 0;
+  }
+  void setVectorActionWriter(std::function<bool(const VectorAction &)> writer) {
+    const auto binding = getVectorAction();
+    if (writer && binding.action)
+      m_actionWriters[binding.path] = std::move(writer);
+    else
+      m_actionWriters.erase(binding.path);
+  }
+  void applyVectorActionEdit(const VectorActionBinding &binding);
   VectorActionBinding getVectorAction() const;
   void setVectorAction(const VectorActionBinding &binding);
   TImageP vectorActionPose(const TXshCell &cell, const TImageP &image,

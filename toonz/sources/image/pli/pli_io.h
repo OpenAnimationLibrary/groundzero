@@ -162,6 +162,9 @@ real tags; their structures resembles the structure in the PLI file and
 the description in the PLI specific document
 =====================================================================*/
 
+// Frame-local metadata, never a level content history record.
+constexpr char ActionIdsPrefix[] = "OT3D-stroke-ids-v1:";
+
 class TextTag final : public PliObjectTag {
 public:
   std::string m_text;
