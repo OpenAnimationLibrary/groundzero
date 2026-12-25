@@ -2,6 +2,9 @@
 
 #include "rasterselectiontool.h"
 #include "vectorselectiontool.h"
+#include "toonzqt/menubarcommand.h"
+#include "toonzqt/selectioncommandids.h"
+#include <QMenu>
 #include "drawutil.h"
 #include "tenv.h"
 #include "tools/toolhandle.h"
@@ -866,6 +869,17 @@ true);
 }
 
 //-----------------------------------------------------------------------------
+
+void RasterSelectionTool::addContextMenuItems(QMenu *menu) {
+  TToonzImageP image = (TToonzImageP)m_rasterSelection.getCurrentImage();
+  if (!image || m_rasterSelection.isEmpty() || m_rasterSelection.isFloating() ||
+      !m_rasterSelection.isEditable())
+    return;
+  auto commands = CommandManager::instance();
+  menu->addAction(commands->getAction(MI_IncreaseLineWeight));
+  menu->addAction(commands->getAction(MI_ReduceLineWeight));
+  menu->addSeparator();
+}
 
 TSelection *RasterSelectionTool::getSelection() { return &m_rasterSelection; }
 

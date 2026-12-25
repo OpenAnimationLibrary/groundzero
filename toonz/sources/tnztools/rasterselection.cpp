@@ -31,6 +31,8 @@
 #include "toonz/tstageobject.h"
 #include "toonzqt/gutil.h"
 
+#include <mutex>
+#include <utility>
 #include <QApplication>
 #include <QClipboard>
 #include <QDataStream>
@@ -457,8 +459,146 @@ void pasteFloatingSelectionWithoutUndo(const TImageP &image,
 }
 
 //=============================================================================
-// UndoDeleteSelection
+// Selection line weight
 //-----------------------------------------------------------------------------
+
+struct InkChange {
+  int x, y;
+  TPixelCM32 before, after;
+};
+
+// Check the ring in clockwise order at the original coverage. A second
+// disjoint run could be a bridge. Keep isolated dots and endpoints too.
+bool canThin(const TRasterCM32P &ras, int x, int y, int tone) {
+  static const int dx[] = {1, 1, 0, -1, -1, -1, 0, 1};
+  static const int dy[] = {0, 1, 1, 1, 0, -1, -1, -1};
+  bool ring[8];
+  int count = 0, runs = 0;
+  for (int i = 0; i < 8; ++i) {
+    int u = x + dx[i], v = y + dy[i];
+    ring[i] = ras->getBounds().contains(TPoint(u, v)) &&
+              ras->pixels(v)[u].getTone() <= tone;
+    if (ring[i]) ++count;
+  }
+  for (int i = 0; i < 8; ++i)
+    if (ring[i] && !ring[(i + 7) % 8]) ++runs;
+  return count > 1 && runs == 1;
+}
+
+// Sample the original drawing. Limit growth to selected sources so a
+// nearby unselected line cannot bleed into the selection.
+std::vector<InkChange> applyLineWeight(const TRasterCM32P &ras,
+                                       const std::vector<TStroke> &strokes,
+                                       TRect box, bool grow) {
+  std::vector<InkChange> changes;
+  box *= ras->getBounds();
+  if (box.isEmpty()) return changes;
+  const int width = box.getLx();
+  std::vector<unsigned char> mask(size_t(width) * box.getLy());
+  auto index = [&](int x, int y) {
+    return size_t(y - box.y0) * width + (x - box.x0);
+  };
+  for (auto stroke : strokes) {
+    stroke.transform(TTranslation(ras->getCenterD()));
+    TVectorImage regions;
+    regions.addStroke(new TStroke(stroke));
+    regions.findRegions();
+    for (int r = 0; r < (int)regions.getRegionCount(); ++r) {
+      auto region = regions.getRegion(r);
+      auto bounds = region->getBBox();
+      for (int y = std::max(box.y0, tfloor(bounds.y0));
+           y <= std::min(box.y1, tceil(bounds.y1) - 1); ++y) {
+        std::vector<double> xs;
+        region->computeScanlineIntersections(y + 0.5, xs);
+        for (size_t j = 1; j < xs.size(); j += 2) {
+          int left  = std::max(box.x0, tceil(xs[j - 1] - 0.5));
+          int right = std::min(box.x1, tceil(xs[j] - 0.5) - 1);
+          for (int x = left; x <= right; ++x) mask[index(x, y)] = 1;
+        }
+      }
+    }
+  }
+  std::lock_guard<TRaster> lock(*ras.getPointer());
+  for (int y = box.y0; y <= box.y1; ++y) {
+    for (int x = box.x0; x <= box.x1; ++x) {
+      if (!mask[index(x, y)]) continue;
+      const auto src = ras->pixels(y)[x];
+      if (grow ? src.isPureInk() : src.isPurePaint()) continue;
+      auto dst = src;
+      for (const TPoint &d :
+           {TPoint(-1, 0), TPoint(1, 0), TPoint(0, -1), TPoint(0, 1)}) {
+        int u = x + d.x, v = y + d.y;
+        if (!ras->getBounds().contains(TPoint(u, v))) continue;
+        const auto p = ras->pixels(v)[u];
+        if (grow) {
+          if (!box.contains(TPoint(u, v)) || !mask[index(u, v)] ||
+              (!src.isPurePaint() && src.getInk() != p.getInk()) ||
+              p.getTone() >= dst.getTone())
+            continue;
+          dst.setInk(p.getInk());
+          dst.setTone(p.getTone());
+        } else if (p.getTone() > dst.getTone()) {
+          dst.setTone(p.getTone());
+          if (dst.isPurePaint()) dst.setInk(0);
+        }
+      }
+      if (!(dst == src)) changes.push_back({x, y, src, dst});
+    }
+  }
+  // Recheck against already accepted removals to avoid deleting both
+  // sides of a two-pixel stroke in the same pass.
+  size_t accepted = 0;
+  for (const auto &c : changes) {
+    if (!grow && !canThin(ras, c.x, c.y, c.before.getTone())) continue;
+    ras->pixels(c.y)[c.x] = c.after;
+    changes[accepted++]   = c;
+  }
+  changes.resize(accepted);
+
+  return changes;
+}
+
+class LineWeightUndo final : public TUndo {
+  TXshSimpleLevelP m_level;
+  TFrameId m_fid;
+  bool m_grow;
+  std::vector<InkChange> m_changes;
+  void restore(bool redo) const {
+    TToonzImageP image = (TToonzImageP)m_level->getFrame(m_fid, true);
+    if (!image) return;
+    auto ras = image->getRaster();
+    ras->lock();
+    for (const auto &c : m_changes)
+      if (ras->getBounds().contains(TPoint(c.x, c.y)))
+        ras->pixels(c.y)[c.x] = redo ? c.after : c.before;
+    ras->unlock();
+    notify();
+  }
+
+public:
+  LineWeightUndo(TXshSimpleLevel *level, const TFrameId &fid, bool grow,
+                 std::vector<InkChange> changes)
+      : m_level(level)
+      , m_fid(fid)
+      , m_grow(grow)
+      , m_changes(std::move(changes)) {}
+  void notify() const {
+    ToolUtils::updateSaveBox(m_level, m_fid);
+    auto tool = TTool::getApplication()->getCurrentTool()->getTool();
+    tool->notifyImageChanged(m_fid);
+    tool->invalidate();
+  }
+  void undo() const override { restore(false); }
+  void redo() const override { restore(true); }
+  int getSize() const override {
+    return clampSize((TINT64)sizeof(*this) +
+                     m_changes.capacity() * sizeof(InkChange));
+  }
+  QString getHistoryString() override {
+    return m_grow ? QObject::tr("Increase Line Weight")
+                  : QObject::tr("Reduce Line Weight");
+  }
+};
 
 class UndoDeleteSelection final : public TUndo {
   static int m_id;
@@ -1201,6 +1341,9 @@ bool RasterSelection::isEmpty() const {
 //-----------------------------------------------------------------------------
 
 void RasterSelection::enableCommands() {
+  enableCommand(this, MI_IncreaseLineWeight,
+                &RasterSelection::increaseLineWeight);
+  enableCommand(this, MI_ReduceLineWeight, &RasterSelection::reduceLineWeight);
   enableRepeatableCommand(this, MI_Clear, &RasterSelection::deleteSelection);
   enableRepeatableCommand(this, MI_Cut, &RasterSelection::cutSelection);
   enableRepeatableCommand(this, MI_Copy, &RasterSelection::copySelection);
@@ -1279,6 +1422,23 @@ void RasterSelection::pasteFloatingSelection() {
 }
 
 //-----------------------------------------------------------------------------
+
+void RasterSelection::changeLineWeight(bool grow) {
+  TToonzImageP image     = (TToonzImageP)m_currentImage;
+  auto app               = TTool::getApplication();
+  TXshSimpleLevel *level = app->getCurrentLevel()->getSimpleLevel();
+  if (!image || !level || isEmpty() || isFloating() || !isEditable()) return;
+  auto fid = app->getCurrentTool()->getTool()->getCurrentFid();
+  if (level->getFrame(fid, true).getPointer() != m_currentImage.getPointer())
+    return;
+  auto ras     = image->getRaster();
+  auto changes = applyLineWeight(
+      ras, m_strokes, convertWorldToRaster(getSelectionBound(), ras), grow);
+  if (changes.empty()) return;
+  auto undo = new LineWeightUndo(level, fid, grow, std::move(changes));
+  undo->notify();
+  TUndoManager::manager()->add(undo);
+}
 
 void RasterSelection::deleteSelection() {
   if (!m_currentImage) return;

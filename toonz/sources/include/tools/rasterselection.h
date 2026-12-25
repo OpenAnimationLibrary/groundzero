@@ -61,6 +61,7 @@ class DVAPI RasterSelection final : public TSelection {
   bool m_renumberedLevel;
 
 private:
+  void changeLineWeight(bool grow);
   bool pasteSelection(const RasterImageData *data);
 
 public:
@@ -145,6 +146,9 @@ Can be different from getSelectionBound() after a free deform transformation. */
   //! Paste the floating image over the current image and empty the selection.
   void pasteFloatingSelection();
   //! Delete the floating image.
+  void increaseLineWeight() { changeLineWeight(true); }
+  void reduceLineWeight() { changeLineWeight(false); }
+
   void deleteSelection();
   //! Copy the floating image  in the clipboard.
   void copySelection();
