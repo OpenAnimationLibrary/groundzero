@@ -84,6 +84,8 @@ class EditTool final : public QObject, public TTool {
   TBoolProperty m_showCenterPosition;
 
   TBoolProperty m_showTrajectory;
+  TBoolProperty m_skipGlueOnce;
+  TBoolProperty m_showBubbles;
 
   TEnumProperty m_activeAxis;
 
