@@ -2628,6 +2628,10 @@ void MainWindow::defineActions() {
 
   // Menu - Edit
 
+  createMenuEditAction(MI_IncreaseLineWeight,
+                       QT_TR_NOOP("Increase Line Weight"), "");
+  createMenuEditAction(MI_ReduceLineWeight, QT_TR_NOOP("Reduce Line Weight"),
+                       "");
   createMenuEditAction(MI_AlignLeft, QT_TR_NOOP("Align Left"), "",
                        "select_align_left");
   createMenuEditAction(MI_AlignRight, QT_TR_NOOP("Align Right"), "",
