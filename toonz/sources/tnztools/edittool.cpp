@@ -17,6 +17,9 @@
 #include "toonz/tstageobjectspline.h"
 #include "toonz/toonzscene.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshcell.h"
+#include "toonz/txshsimplelevel.h"
+#include "toonz/txshleveltypes.h"
 #include "toonz/stage.h"
 #include "toonz/tcamera.h"
 #include "toonz/motionarc.h"
@@ -328,6 +331,7 @@ class DragPositionTool final : public DragChannelTool {
   std::vector<Follower> m_followers;
   bool m_movedFollowers = false;
   bool m_trajectoryEdit = false;
+  bool m_skipGlue = false;
   double m_strength = 0.0;
 
   static bool editable(TStageObject *object, TXsheet *sheet) {
@@ -386,16 +390,16 @@ public:
   }
 
   DragPositionTool(bool lockPositionX, bool lockPositionY,
-                   bool globalKeyframesEnabled)
+                   bool globalKeyframesEnabled, bool skipGlue = false)
       : DragChannelTool(TStageObject::T_X, TStageObject::T_Y,
                         globalKeyframesEnabled)
       , m_lockPositionX(lockPositionX)
-      , m_lockPositionY(lockPositionY) {}
+      , m_lockPositionY(lockPositionY) { m_skipGlue = skipGlue; }
 
   void leftButtonDown(const TPointD &pos, const TMouseEvent &) override {
     if (m_lockPositionX && m_lockPositionY) return;
     start();
-    if (!m_trajectoryEdit) captureFollowers();
+    if (!m_trajectoryEdit && !m_skipGlue) captureFollowers();
     m_firstPos = pos;
   }
   void leftButtonDrag(const TPointD &pos, const TMouseEvent &e) override {
@@ -901,6 +905,8 @@ EditTool::EditTool()
     , m_showShear("Shear", true)
     , m_showCenterPosition("Center Position", true)
     , m_showTrajectory("Show Trajectory", false)
+    , m_skipGlueOnce("Skip Glue Once", false)
+    , m_showBubbles("Bubble Clusters", false)
     , m_dragTool(0)
     , m_firstTime(true)
     , m_activeAxis("Active Axis")
@@ -938,6 +944,8 @@ EditTool::EditTool()
   m_prop.bind(m_showCenterPosition);
 
   m_prop.bind(m_showTrajectory);
+  m_prop.bind(m_skipGlueOnce);
+  m_prop.bind(m_showBubbles);
 
   m_scaleConstraint.addValue(L"None");
   m_scaleConstraint.addValue(L"A/R");
@@ -1014,6 +1022,8 @@ void EditTool::updateTranslation() {
   m_showShear.setQStringName(tr("Shear"));
   m_showCenterPosition.setQStringName(tr("Center Position"));
   m_showTrajectory.setQStringName(tr("Show Trajectory"));
+  m_skipGlueOnce.setQStringName(tr("Skip Glue Once"));
+  m_showBubbles.setQStringName(tr("Bubble Clusters"));
 
   m_activeAxis.setQStringName(tr("Active Axis"));
   m_activeAxis.setItemUIName(L"Position", tr("Position"));
@@ -1384,10 +1394,15 @@ void EditTool::leftButtonDown(const TPointD &ppos, const TMouseEvent &e) {
       if (const TStroke *spline = getSpline())
         m_dragTool = new DragSplinePositionTool(
             spline, m_globalKeyframes.getValue(), getPixelSize());
-      else
-        m_dragTool = new DragPositionTool(m_lockPositionX.getValue(),
-                                          m_lockPositionY.getValue(),
-                                          m_globalKeyframes.getValue());
+      else {
+        m_dragTool = new DragPositionTool(
+            m_lockPositionX.getValue(), m_lockPositionY.getValue(),
+            m_globalKeyframes.getValue(), m_skipGlueOnce.getValue());
+        if (m_skipGlueOnce.getValue()) {
+          m_skipGlueOnce.setValue(false);
+          getApplication()->getCurrentTool()->notifyToolChanged();
+        }
+      }
       break;
 
     case Rotation:
@@ -2120,6 +2135,82 @@ void EditTool::drawSpatialRotationHandle() {
   glPopMatrix();
 }
 
+namespace {
+// Intersect adjacent support lines of the padded convex hull. The resulting
+// polygon encloses even very thin drawings and coincident peg centers.
+std::vector<TPointD> bubbleOutline(const std::vector<TPointD> &points,
+                                   double padding) {
+  constexpr int count = 64;
+  std::vector<TPointD> outline;
+  if (points.empty() || !(padding > 0) || !std::isfinite(padding)) return outline;
+  TPointD prev;
+  double last = 0;
+  for (int i = 0; i <= count; ++i) {
+    const double angle = (i % count) * (6.283185307179586 / count);
+    const TPointD n(std::cos(angle), std::sin(angle));
+    double h = n.x * points.front().x + n.y * points.front().y;
+    for (const auto &p : points)
+      h = std::max(h, n.x * p.x + n.y * p.y);
+    h += padding;
+    if (i) {
+      const double det = prev.x * n.y - prev.y * n.x;
+      outline.emplace_back((last * n.y - h * prev.y) / det,
+                           (h * prev.x - last * n.x) / det);
+    }
+    prev = n;
+    last = h;
+  }
+  return outline;
+}
+
+void drawGlueBubble(TXsheet *sheet, TStageObjectId id, int frame,
+                    const TAffine &parent, double pixel) {
+  auto *tree = sheet->getStageObjectTree();
+  auto *active = tree->getStageObject(id, false);
+  if (!active || active->getGlue().id.empty() ||
+      !std::isfinite(parent.det()) || std::abs(parent.det()) < 1e-10)
+    return;
+  const auto members = tree->getGlueMembers(active->getGlue().id);
+  if (members.size() < 2) return;
+  const TAffine inverse = parent.inv();
+  std::vector<TPointD> points;
+  for (auto *member : members) {
+    const auto key = member->getId();
+    const TAffine local = inverse * sheet->getPlacement(key, frame);
+    points.push_back(local * (Stage::inch * sheet->getCenter(key, frame)));
+    if (!key.isColumn()) continue;
+    const auto &cell = sheet->getCell(frame, key.getIndex());
+    auto *level = cell.getSimpleLevel();
+    if (!level || !(level->getType() & LEVELCOLUMN_XSHLEVEL)) continue;
+    const TRectD box = level->getBBox(cell.getFrameId());
+    if (box.getLx() <= 0 || box.getLy() <= 0) continue;
+    for (double x : {box.x0, box.x1})
+      for (double y : {box.y0, box.y1})
+        points.push_back(local * (Stage::inch * TPointD(x, y)));
+  }
+  for (const auto &p : points)
+    if (!std::isfinite(p.x) || !std::isfinite(p.y)) return;
+  const auto outline = bubbleOutline(points, 14 * pixel);
+  if (outline.empty()) return;
+  glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_CURRENT_BIT);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_TEXTURE_2D);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glColor4ub(147, 95, 238, 28);
+  glBegin(GL_TRIANGLE_FAN);
+  for (const auto &p : outline) glVertex2d(p.x, p.y);
+  glEnd();
+  glLineWidth(1.5f);
+  glColor4ub(166, 115, 255, 215);
+  glBegin(GL_LINE_LOOP);
+  for (const auto &p : outline) glVertex2d(p.x, p.y);
+  glEnd();
+  glPopAttrib();
+}
+}  // namespace
+
 void EditTool::draw() {
   // the tool is using the coordinate system of the parent object
   // glColor3d(1,0,1);
@@ -2137,6 +2228,16 @@ void EditTool::draw() {
     return;
   }
 
+  TXsheet *xsh         = getXsheet();
+  /*-- Obtain ID of the current editing stage object --*/
+  TStageObjectId objId = getObjectId();
+  int frame            = getFrame();
+  TAffine parentAff    = xsh->getParentPlacement(objId, frame);
+
+  // Draw the planar outline behind all handles, including spatial rotation.
+  if (!isPicking() && m_showBubbles.getValue() && !getViewer()->is3DView())
+    drawGlueBubble(xsh, objId, frame, parentAff, getPixelSize());
+
   if (hasSpatialRotationHandle()) {
     drawSpatialRotationHandle();
     if (!getViewer()->is3DView()) m_fxGadgetController->draw(isPicking());
@@ -2149,11 +2250,6 @@ void EditTool::draw() {
   const double prefScale = Preferences::instance()->getAnimateToolHandleSize();
   const bool showText    = prefScale >= MinTextVisibilityScale;
 
-  TXsheet *xsh         = getXsheet();
-  /*-- Obtain ID of the current editing stage object --*/
-  TStageObjectId objId = getObjectId();
-  int frame            = getFrame();
-  TAffine parentAff    = xsh->getParentPlacement(objId, frame);
   TAffine aff          = xsh->getPlacement(objId, frame);
   TPointD center       = Stage::inch * xsh->getCenter(objId, frame);
 
@@ -2360,6 +2456,7 @@ m_foo.setFxHandle(getApplication()->getCurrentFx());
 //=============================================================================
 
 void EditTool::onDeactivate() {
+  m_skipGlueOnce.setValue(false);
   if (m_weightPainter.isActive()) m_weightPainter.end();
   if (m_dragTool) {
     m_dragTool->leftButtonUp();
@@ -2465,6 +2562,9 @@ bool EditTool::onPropertyChanged(std::string propertyName) {
 
   else if (propertyName == m_showCenterPosition.getName())
     ShowCenterPosition = (int)m_showCenterPosition.getValue();
+
+  else if (propertyName == m_showBubbles.getName())
+    invalidate();
 
   else if (propertyName == m_showTrajectory.getName()) {
     EditToolShowTrajectory     = (int)m_showTrajectory.getValue();
