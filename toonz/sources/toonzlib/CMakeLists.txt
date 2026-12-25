@@ -45,6 +45,8 @@ set(HEADERS
     exrlevelsource.h
     imagebuilders.h
     ../include/toonz/txshexrlevel.h
+    ../include/toonz/txshsvglevel.h
+    ../include/toonz/svglevelloader.h
     ../include/toonz/lut3d.h
     ../include/toonz/colormatch.h
     ../include/toonz/neuralstyle.h
@@ -223,6 +225,8 @@ set(SOURCES
     exrlevelloader.cpp
     exrlevelsource.cpp
     txshexrlevel.cpp
+    txshsvglevel.cpp
+    svglevelloader.cpp
     fill.cpp
     fillutil.cpp
     fullcolorpalette.cpp
@@ -472,7 +476,7 @@ elseif(BUILD_ENV_UNIXLIKE)
     target_link_libraries(toonzlib Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} Qt${QT_VERSION_MAJOR}::Qml Qt${QT_VERSION_MAJOR}::Multimedia ${OT_QT_CORE5COMPAT_LIB} ${GLUT_LIB} ${GL_LIB} ${GLEW_LIB} ${EXTRA_LIBS} ${MYPAINT_LIB_LDFLAGS})
 endif()
 
-target_link_libraries(toonzlib OpenEXR::OpenEXR)
+target_link_libraries(toonzlib Qt${QT_VERSION_MAJOR}::Svg OpenEXR::OpenEXR)
 target_link_libraries(toonzlib Partio::Partio)
 if(BUILD_ENV_MSVC)
     target_include_directories(toonzlib PRIVATE "${SDKROOT}/zlib-1.2.8")
