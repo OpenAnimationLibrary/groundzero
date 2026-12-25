@@ -43,6 +43,63 @@ class PullRequestSuites(unittest.TestCase):
         with self.assertRaises(SystemExit):
             build_plan("pull_request", "", True)
 
+    def test_component_lists_and_test_registration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=CI", "-c", "user.email=ci@example.org",
+                                *args], cwd=tmp, check=True)
+
+            git("init", "-q")
+            root = Path(tmp, "toonz/sources")
+            component = root / "am/CMakeLists.txt"
+            component.parent.mkdir(parents=True)
+            before = ("add_library(otam STATIC\n    ammodel.cpp ammodel.h\n)\n"
+                      "if(BUILD_AM_TESTS)\nendif()\n"
+                      "if(APPLE)\nset(SOURCES\n    view.cpp\n)\nendif()\n")
+            component.write_text(before)
+            git("add", ".")
+            git("commit", "-qm", "base")
+            git("tag", "base")
+            output = Path(tmp, "plan")
+            source = before.replace("ammodel.h", "ammodel.h amselection.h")
+            test = ("    add_executable(amselection_test tests/amselection_test.cpp)\n"
+                    "    target_link_libraries(amselection_test PRIVATE otam)\n"
+                    "    add_test(NAME amselection COMMAND amselection_test)\n"
+                    "    set_tests_properties(amselection PROPERTIES LABELS regression)\n")
+            registered = source.replace("endif()", test + "endif()", 1)
+            cases = [
+                (source, None, False),
+                (registered, None, False),
+                (source.replace("amselection.h", "macosview.cpp"), None, True),
+                (source.replace("view.cpp", "other.cpp"), None, True),
+                (source + "target_link_libraries(otam Qt5::Svg)\n", None, True),
+                (registered.replace("PRIVATE otam", "PRIVATE Other::Lib"), None, True),
+                (source, ("common.cpp", "#ifdef __APPLE__\n#endif\n"), True),
+                (source, ("other/CMakeLists.txt", "set(SOURCES\n    new.cpp\n)\n"), True),
+                (source, ("CMakeLists.txt", "project(Test)\n"), True),
+                (None, None, True),
+            ]
+            for text, extra, mac in cases:
+                with self.subTest(text=text, extra=extra):
+                    git("reset", "--hard", "-q", "base")
+                    if text is None:
+                        component.unlink()
+                    else:
+                        component.write_text(text)
+                    if extra:
+                        path = root / extra[0]
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text(extra[1])
+                    git("add", "toonz")
+                    git("commit", "-qm", "component")
+                    output.unlink(missing_ok=True)
+                    subprocess.run([sys.executable, str(SCRIPTS / "pr_suites.py"), "base", "HEAD"],
+                                   env=dict(os.environ, GITHUB_OUTPUT=str(output)), cwd=tmp,
+                                   stdout=subprocess.PIPE, check=True)
+                    result = output.read_text().splitlines()
+                    self.assertIn("linux=true", result)
+                    self.assertIn("macos=" + str(mac).lower(), result)
+
     def test_animate_tool(self):
         suites = select(["toonz/sources/tnztools/edittool.cpp",
                          "toonz/sources/include/tools/tooloptions.h"])
