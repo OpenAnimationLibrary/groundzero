@@ -159,6 +159,7 @@ void Toolbar::updateToolbar() {
   TTool::ToolTargetType targetType = TTool::NoTarget;
 
   switch (m_toolbarLevel) {
+  case SVG_XSHLEVEL:
   case OVL_XSHLEVEL:
     targetType = TTool::RasterImage;
     break;
