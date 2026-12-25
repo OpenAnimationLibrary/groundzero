@@ -129,6 +129,10 @@ void sheetRules(ToonzScene* scene, std::vector<Issue>& result,
     for (int i = 0; i < tree->getStageObjectCount(); ++i) {
       auto *object = tree->getStageObject(i);
       const QString name = QString::fromStdString(object->getName());
+      if (object->hasSpatialChannelsInUse() || !object->getConstraints().empty())
+        add("compat.native_3d", SceneChecker::RefusalRisk,
+            QObject::tr("%1 uses native 3D channels or orientation constraints. "
+                        "Older readers may refuse the scene.").arg(name));
       if (object->getPublishedChannelCount())
         add("compat.published_channels", SceneChecker::RefusalRisk,
             QObject::tr("%1 has published rig channels. Readers without "

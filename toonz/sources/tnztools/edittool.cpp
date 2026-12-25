@@ -17,6 +17,9 @@
 #include "toonz/tstageobjectspline.h"
 #include "toonz/toonzscene.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshcell.h"
+#include "toonz/txshsimplelevel.h"
+#include "toonz/txshleveltypes.h"
 #include "toonz/stage.h"
 #include "toonz/tcamera.h"
 #include "toonz/motionarc.h"
@@ -41,6 +44,9 @@
 
 #include <QDebug>
 #include <QApplication>
+
+#include <cmath>
+#include <stdexcept>
 
 //=============================================================================
 // Scale Constraints
@@ -199,6 +205,15 @@ public:
       m_before.add(TStageObject::T_ShearX);
       m_before.add(TStageObject::T_ShearY);
       m_before.addTiltChannelsInUse();
+      if (app->getCurrentXsheet()
+              ->getXsheet()
+              ->getStageObject(app->getCurrentObject()->getObjectId())
+              ->is3DTransformEnabled()) {
+        m_before.add(TStageObject::T_RotationX);
+        m_before.add(TStageObject::T_RotationY);
+        m_before.add(TStageObject::T_ScaleZ);
+        m_before.add(TStageObject::T_CenterZ);
+      }
     }
     m_after = m_before;
   }
@@ -226,6 +241,15 @@ public:
       m_before.add(TStageObject::T_ShearX);
       m_before.add(TStageObject::T_ShearY);
       m_before.addTiltChannelsInUse();
+      if (app->getCurrentXsheet()
+              ->getXsheet()
+              ->getStageObject(app->getCurrentObject()->getObjectId())
+              ->is3DTransformEnabled()) {
+        m_before.add(TStageObject::T_RotationX);
+        m_before.add(TStageObject::T_RotationY);
+        m_before.add(TStageObject::T_ScaleZ);
+        m_before.add(TStageObject::T_CenterZ);
+      }
     }
     m_after = m_before;
   }
@@ -307,6 +331,7 @@ class DragPositionTool final : public DragChannelTool {
   std::vector<Follower> m_followers;
   bool m_movedFollowers = false;
   bool m_trajectoryEdit = false;
+  bool m_skipGlue = false;
   double m_strength = 0.0;
 
   static bool editable(TStageObject *object, TXsheet *sheet) {
@@ -365,16 +390,16 @@ public:
   }
 
   DragPositionTool(bool lockPositionX, bool lockPositionY,
-                   bool globalKeyframesEnabled)
+                   bool globalKeyframesEnabled, bool skipGlue = false)
       : DragChannelTool(TStageObject::T_X, TStageObject::T_Y,
                         globalKeyframesEnabled)
       , m_lockPositionX(lockPositionX)
-      , m_lockPositionY(lockPositionY) {}
+      , m_lockPositionY(lockPositionY) { m_skipGlue = skipGlue; }
 
   void leftButtonDown(const TPointD &pos, const TMouseEvent &) override {
     if (m_lockPositionX && m_lockPositionY) return;
     start();
-    if (!m_trajectoryEdit) captureFollowers();
+    if (!m_trajectoryEdit && !m_skipGlue) captureFollowers();
     m_firstPos = pos;
   }
   void leftButtonDrag(const TPointD &pos, const TMouseEvent &e) override {
@@ -557,6 +582,86 @@ a = m_viewer->mouseToTool(gc) - m_curCenter;
     // precise control with pressing Alt key
     if (e.isAltPressed()) dang *= 0.1;
     setValue(getValue(0) + dang);
+  }
+};
+
+// A screen-space controller keeps the gesture independent of viewer orbit,
+// stage scale and changes to the camera while editing its rotation.
+class DragSpatialRotationTool final : public DragChannelTool {
+public:
+  enum Axis { X, Y, Z, Free };
+
+private:
+  Axis m_axis;
+  Axis m_shiftAxis = Free;
+  TPointD m_lastScreenPos;
+  TPointD m_screenCenter;
+  double m_deviceScale;
+
+  static TStageObject::Channel channel(Axis axis) {
+    switch (axis) {
+    case Y:
+      return TStageObject::T_RotationY;
+    case Z:
+      return TStageObject::T_Angle;
+    default:
+      return TStageObject::T_RotationX;
+    }
+  }
+
+public:
+  DragSpatialRotationTool(Axis axis, const TPointD &center, double deviceScale,
+                          bool globalKeyframes)
+      : DragChannelTool(channel(axis), channel(axis == Free ? Y : axis),
+                        globalKeyframes)
+      , m_axis(axis)
+      , m_screenCenter(center)
+      , m_deviceScale(deviceScale) {}
+
+  void leftButtonDown(const TPointD &, const TMouseEvent &event) override {
+    m_lastScreenPos = event.m_pos;
+  }
+
+  void leftButtonDrag(const TPointD &, const TMouseEvent &event) override {
+    const TPointD previous = m_lastScreenPos;
+    m_lastScreenPos        = event.m_pos;
+    const TPointD delta    = (event.m_pos - previous) * (0.5 / m_deviceScale);
+    if (delta == TPointD()) return;
+
+    const double precision = event.isAltPressed() ? 0.1 : 1.0;
+    if (m_axis == Z) {
+      const TPointD a = previous - m_screenCenter;
+      const TPointD b = event.m_pos - m_screenCenter;
+      if (norm2(a) < 1.0 || norm2(b) < 1.0) return;
+      const double angle = std::atan2(cross(a, b), a.x * b.x + a.y * b.y);
+      if (angle == 0.0) return;
+      if (!m_isStarted) start();
+      setValue(getValue(0) + angle * M_180_PI * precision);
+      return;
+    }
+
+    double rx = -delta.y;
+    double ry = delta.x;
+    if (m_axis == Free) {
+      if (!event.isShiftPressed())
+        m_shiftAxis = Free;
+      else if (m_shiftAxis == Free)
+        m_shiftAxis = std::abs(rx) >= std::abs(ry) ? X : Y;
+      if (m_shiftAxis == X) ry = 0.0;
+      if (m_shiftAxis == Y) rx = 0.0;
+      if (rx == 0.0 && ry == 0.0) return;
+      if (!m_isStarted) start();
+      setValues(getValue(0) + rx * precision, getValue(1) + ry * precision);
+    } else {
+      const double angle = m_axis == X ? rx : ry;
+      if (angle == 0.0) return;
+      if (!m_isStarted) start();
+      setValue(getValue(0) + angle * precision);
+    }
+  }
+
+  void leftButtonUp(const TPointD &, const TMouseEvent &) override {
+    DragChannelTool::leftButtonUp();
   }
 };
 
@@ -800,6 +905,8 @@ EditTool::EditTool()
     , m_showShear("Shear", true)
     , m_showCenterPosition("Center Position", true)
     , m_showTrajectory("Show Trajectory", false)
+    , m_skipGlueOnce("Skip Glue Once", false)
+    , m_showBubbles("Bubble Clusters", false)
     , m_dragTool(0)
     , m_firstTime(true)
     , m_activeAxis("Active Axis")
@@ -837,6 +944,8 @@ EditTool::EditTool()
   m_prop.bind(m_showCenterPosition);
 
   m_prop.bind(m_showTrajectory);
+  m_prop.bind(m_skipGlueOnce);
+  m_prop.bind(m_showBubbles);
 
   m_scaleConstraint.addValue(L"None");
   m_scaleConstraint.addValue(L"A/R");
@@ -913,6 +1022,8 @@ void EditTool::updateTranslation() {
   m_showShear.setQStringName(tr("Shear"));
   m_showCenterPosition.setQStringName(tr("Center Position"));
   m_showTrajectory.setQStringName(tr("Show Trajectory"));
+  m_skipGlueOnce.setQStringName(tr("Skip Glue Once"));
+  m_showBubbles.setQStringName(tr("Bubble Clusters"));
 
   m_activeAxis.setQStringName(tr("Active Axis"));
   m_activeAxis.setItemUIName(L"Position", tr("Position"));
@@ -1177,7 +1288,7 @@ void EditTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
        when the "All" axis is selected. --*/
   int selectedDevice = -1;
   if (trajectoryKey < 0 &&
-      (m_fxGadgetController->hasGadget() || m_activeAxis.getValue() == L"All"))
+      (m_fxGadgetController->hasGadget() || m_activeAxis.getValue() == L"All" || hasSpatialRotationHandle()))
     selectedDevice = pick(e.m_pos);
 
   if (selectedDevice <= 0) {
@@ -1255,7 +1366,20 @@ void EditTool::leftButtonDown(const TPointD &ppos, const TMouseEvent &e) {
 
   assert(m_dragTool == 0);
 
-  if (m_highlightedDevice >= 1000) {
+  if (hasSpatialRotationHandle() && transformEnabled()) {
+    const int hit       = pick(e.m_pos);
+    m_highlightedDevice = hit > 0 ? hit : Rotation;
+    if (hit >= SpatialRotateX && hit <= SpatialRotateFree) {
+      if (!m_lockRotation.getValue())
+        m_dragTool = new DragSpatialRotationTool(
+            static_cast<DragSpatialRotationTool::Axis>(hit - SpatialRotateX),
+            m_spatialRotationCenter,
+            getDevicePixelRatio(m_viewer->viewerWidget()),
+            m_globalKeyframes.getValue());
+    }
+  }
+
+  if (!m_dragTool && m_highlightedDevice >= 1000) {
     m_dragTool = m_fxGadgetController->createDragTool(m_highlightedDevice);
   }
 
@@ -1270,10 +1394,15 @@ void EditTool::leftButtonDown(const TPointD &ppos, const TMouseEvent &e) {
       if (const TStroke *spline = getSpline())
         m_dragTool = new DragSplinePositionTool(
             spline, m_globalKeyframes.getValue(), getPixelSize());
-      else
-        m_dragTool = new DragPositionTool(m_lockPositionX.getValue(),
-                                          m_lockPositionY.getValue(),
-                                          m_globalKeyframes.getValue());
+      else {
+        m_dragTool = new DragPositionTool(
+            m_lockPositionX.getValue(), m_lockPositionY.getValue(),
+            m_globalKeyframes.getValue(), m_skipGlueOnce.getValue());
+        if (m_skipGlueOnce.getValue()) {
+          m_skipGlueOnce.setValue(false);
+          getApplication()->getCurrentTool()->notifyToolChanged();
+        }
+      }
       break;
 
     case Rotation:
@@ -1910,6 +2039,178 @@ bool EditTool::startTrajectoryKeyDrag(int keyFrame, const TPointD &pos,
 
 //-----------------------------------------------------------------------------
 
+bool EditTool::hasSpatialRotationHandle() const {
+  if (m_activeAxis.getValue() != L"Rotation" ||
+      getObjectId() == TStageObjectId::NoneId)
+    return false;
+  auto *xsheet       = getXsheet();
+  const auto *object = xsheet ? xsheet->getStageObject(getObjectId()) : nullptr;
+  return object && object->is3DTransformEnabled();
+}
+
+void EditTool::drawSpatialRotationHandle() {
+  auto *object         = getXsheet()->getStageObject(getObjectId());
+  const int frame      = getFrame();
+  const TPointD center = object->getCenter(frame) * Stage::inch;
+  TPointD world;
+  double z = 0.0;
+  if (getViewer()->is3DView()) {
+    try {
+      const auto placement = object->getAMPlacement(frame);
+      const double centerZ =
+          object->getParam(TStageObject::T_CenterZ)->getValue(frame) *
+          Stage::inch;
+      world = TPointD(placement[0] * center.x + placement[1] * center.y +
+                          placement[2] * centerZ + placement[3],
+                      placement[4] * center.x + placement[5] * center.y +
+                          placement[6] * centerZ + placement[7]);
+      z     = placement[8] * center.x + placement[9] * center.y +
+          placement[10] * centerZ + placement[11];
+    } catch (const std::runtime_error &) {
+      return;
+    }
+  } else {
+    world = object->getPlacement(frame) * center;
+  }
+
+  const auto anchor = getMatrix().inv() * world;
+  glPushMatrix();
+  glTranslated(anchor.x, anchor.y, z);
+  GLdouble modelview[16];
+  glGetDoublev(GL_MODELVIEW_MATRIX, modelview);
+  m_spatialRotationCenter = TPointD(modelview[12], modelview[13]);
+
+  // The viewer's orthographic projection uses window pixels. Keep controls
+  // facing the screen and sized independently of the stage object and zoom.
+  glLoadIdentity();
+  glTranslated(modelview[12], modelview[13], modelview[14]);
+  const double unit = getDevicePixelRatio(m_viewer->viewerWidget()) *
+                      Preferences::instance()->getAnimateToolHandleSize();
+  glScaled(unit, unit, 1.0);
+  glPushAttrib(GL_ENABLE_BIT);
+  glDisable(GL_DEPTH_TEST);
+
+  const TPixel32 colors[] = {TPixel32(238, 106, 106), TPixel32(120, 225, 130),
+                             TPixel32(113, 171, 255), TPixel32(215, 215, 215)};
+  auto selectColor        = [&](int id) {
+    tglColor(m_lockRotation.getValue()   ? TPixel32(130, 130, 130)
+                    : m_highlightedDevice == id ? TPixel32::White
+                                                : colors[id - SpatialRotateX]);
+  };
+
+  selectColor(SpatialRotateZ);
+  glPushName(SpatialRotateZ);
+  if (isPicking()) {
+    glBegin(GL_QUAD_STRIP);
+    for (int i = 0; i <= 64; ++i) {
+      const double angle = degree2rad(i * (360.0 / 64));
+      glVertex2d(43 * std::cos(angle), 43 * std::sin(angle));
+      glVertex2d(51 * std::cos(angle), 51 * std::sin(angle));
+    }
+    glEnd();
+  } else {
+    tglDrawCircle(TPointD(), 47);
+  }
+  glPopName();
+
+  const TPointD knobs[] = {TPointD(29, 0), TPointD(0, 29), TPointD(0, 47),
+                           TPointD()};
+  const char *labels[]  = {"X", "Y", "Z", "+"};
+  for (int i = 0; i < 4; ++i) {
+    const int id = SpatialRotateX + i;
+    selectColor(id);
+    glPushName(id);
+    tglDrawDisk(knobs[i], 9);
+    if (!isPicking()) {
+      tglColor(TPixel32(28, 28, 28));
+      glPushMatrix();
+      glTranslated(knobs[i].x - 3.5, knobs[i].y - 4.0, 0);
+      glScaled(1.1, 1.1, 1);
+      tglDrawText(TPointD(), labels[i]);
+      glPopMatrix();
+    }
+    glPopName();
+  }
+  glPopAttrib();
+  glPopMatrix();
+}
+
+namespace {
+// Intersect adjacent support lines of the padded convex hull. The resulting
+// polygon encloses even very thin drawings and coincident peg centers.
+std::vector<TPointD> bubbleOutline(const std::vector<TPointD> &points,
+                                   double padding) {
+  constexpr int count = 64;
+  std::vector<TPointD> outline;
+  if (points.empty() || !(padding > 0) || !std::isfinite(padding)) return outline;
+  TPointD prev;
+  double last = 0;
+  for (int i = 0; i <= count; ++i) {
+    const double angle = (i % count) * (6.283185307179586 / count);
+    const TPointD n(std::cos(angle), std::sin(angle));
+    double h = n.x * points.front().x + n.y * points.front().y;
+    for (const auto &p : points)
+      h = std::max(h, n.x * p.x + n.y * p.y);
+    h += padding;
+    if (i) {
+      const double det = prev.x * n.y - prev.y * n.x;
+      outline.emplace_back((last * n.y - h * prev.y) / det,
+                           (h * prev.x - last * n.x) / det);
+    }
+    prev = n;
+    last = h;
+  }
+  return outline;
+}
+
+void drawGlueBubble(TXsheet *sheet, TStageObjectId id, int frame,
+                    const TAffine &parent, double pixel) {
+  auto *tree = sheet->getStageObjectTree();
+  auto *active = tree->getStageObject(id, false);
+  if (!active || active->getGlue().id.empty() ||
+      !std::isfinite(parent.det()) || std::abs(parent.det()) < 1e-10)
+    return;
+  const auto members = tree->getGlueMembers(active->getGlue().id);
+  if (members.size() < 2) return;
+  const TAffine inverse = parent.inv();
+  std::vector<TPointD> points;
+  for (auto *member : members) {
+    const auto key = member->getId();
+    const TAffine local = inverse * sheet->getPlacement(key, frame);
+    points.push_back(local * (Stage::inch * sheet->getCenter(key, frame)));
+    if (!key.isColumn()) continue;
+    const auto &cell = sheet->getCell(frame, key.getIndex());
+    auto *level = cell.getSimpleLevel();
+    if (!level || !(level->getType() & LEVELCOLUMN_XSHLEVEL)) continue;
+    const TRectD box = level->getBBox(cell.getFrameId());
+    if (box.getLx() <= 0 || box.getLy() <= 0) continue;
+    for (double x : {box.x0, box.x1})
+      for (double y : {box.y0, box.y1})
+        points.push_back(local * (Stage::inch * TPointD(x, y)));
+  }
+  for (const auto &p : points)
+    if (!std::isfinite(p.x) || !std::isfinite(p.y)) return;
+  const auto outline = bubbleOutline(points, 14 * pixel);
+  if (outline.empty()) return;
+  glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_CURRENT_BIT);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_TEXTURE_2D);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glColor4ub(147, 95, 238, 28);
+  glBegin(GL_TRIANGLE_FAN);
+  for (const auto &p : outline) glVertex2d(p.x, p.y);
+  glEnd();
+  glLineWidth(1.5f);
+  glColor4ub(166, 115, 255, 215);
+  glBegin(GL_LINE_LOOP);
+  for (const auto &p : outline) glVertex2d(p.x, p.y);
+  glEnd();
+  glPopAttrib();
+}
+}  // namespace
+
 void EditTool::draw() {
   // the tool is using the coordinate system of the parent object
   // glColor3d(1,0,1);
@@ -1927,17 +2228,28 @@ void EditTool::draw() {
     return;
   }
 
+  TXsheet *xsh         = getXsheet();
+  /*-- Obtain ID of the current editing stage object --*/
+  TStageObjectId objId = getObjectId();
+  int frame            = getFrame();
+  TAffine parentAff    = xsh->getParentPlacement(objId, frame);
+
+  // Draw the planar outline behind all handles, including spatial rotation.
+  if (!isPicking() && m_showBubbles.getValue() && !getViewer()->is3DView())
+    drawGlueBubble(xsh, objId, frame, parentAff, getPixelSize());
+
+  if (hasSpatialRotationHandle()) {
+    drawSpatialRotationHandle();
+    if (!getViewer()->is3DView()) m_fxGadgetController->draw(isPicking());
+    return;
+  }
+
   // GLOBAL DEFINITION OF COLORS AND SCALE FOR THIS FUNCTION
   const TPixel32 normalColor = Preferences::instance()->getAnimateToolColor();
   const TPixel32 highlightedColor = TPixel32(150, 255, 140);
   const double prefScale = Preferences::instance()->getAnimateToolHandleSize();
   const bool showText    = prefScale >= MinTextVisibilityScale;
 
-  TXsheet *xsh         = getXsheet();
-  /*-- Obtain ID of the current editing stage object --*/
-  TStageObjectId objId = getObjectId();
-  int frame            = getFrame();
-  TAffine parentAff    = xsh->getParentPlacement(objId, frame);
   TAffine aff          = xsh->getPlacement(objId, frame);
   TPointD center       = Stage::inch * xsh->getCenter(objId, frame);
 
@@ -2144,6 +2456,7 @@ m_foo.setFxHandle(getApplication()->getCurrentFx());
 //=============================================================================
 
 void EditTool::onDeactivate() {
+  m_skipGlueOnce.setValue(false);
   if (m_weightPainter.isActive()) m_weightPainter.end();
   if (m_dragTool) {
     m_dragTool->leftButtonUp();
@@ -2249,6 +2562,9 @@ bool EditTool::onPropertyChanged(std::string propertyName) {
 
   else if (propertyName == m_showCenterPosition.getName())
     ShowCenterPosition = (int)m_showCenterPosition.getValue();
+
+  else if (propertyName == m_showBubbles.getName())
+    invalidate();
 
   else if (propertyName == m_showTrajectory.getName()) {
     EditToolShowTrajectory     = (int)m_showTrajectory.getValue();

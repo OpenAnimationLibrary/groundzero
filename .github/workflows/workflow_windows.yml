@@ -186,17 +186,18 @@ jobs:
             ${{ env.BOOST_ROOT }}
           key: ${{ steps.cache-deps.outputs.cache-primary-key }}
 
+      # MCP media staging also uses the full distribution, independent of image-I/O tests.
       # Public image-I/O tests need ffmpeg and ffprobe in one folder on PATH at
       # configure time. The runner image has neither. The archive is checked
       # against a pinned SHA-256 whichever source it comes from.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') }}
+        if: ${{ github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') || contains(inputs.suites, ',mcp,') }}
         id: ffmpeg-cache
         with:
           path: ${{ runner.temp }}\ffmpeg-archive
           key: ffmpeg-windows-${{ env.FFMPEG_SHA256 }}
       - name: Install pinned FFmpeg export test tools
-        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,')) }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') || contains(inputs.suites, ',mcp,')) }}
         id: ffmpeg_install
         timeout-minutes: 15
         shell: pwsh
@@ -242,7 +243,7 @@ jobs:
           }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $bin -Encoding utf8
       - name: Save pinned FFmpeg archive
-        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,')) && !cancelled() && steps.ffmpeg_install.outcome == 'success' && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.ffmpeg_install.outcome == 'success' && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\ffmpeg-archive

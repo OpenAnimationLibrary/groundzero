@@ -34,7 +34,19 @@ enum TXshLevelType {
   // Retained-source SVG level. The level identity remains SVG while pixel
   // representations are generated separately through ImageManager.
   SVG_TYPE     = 6 << 7,
-  SVG_XSHLEVEL = SVG_TYPE | LEVELCOLUMN_XSHLEVEL
+  SVG_XSHLEVEL = SVG_TYPE | LEVELCOLUMN_XSHLEVEL,
+
+  // Native spline/patch asset; NOT a Plastic mesh or an image level.
+  AM_XSHLEVEL  = 0x10000 | LEVELCOLUMN_XSHLEVEL,
+  GLB_XSHLEVEL = 0x20000 | LEVELCOLUMN_XSHLEVEL
 };
+
+inline bool isNativeModelLevel(int type) {
+  return type == AM_XSHLEVEL || type == GLB_XSHLEVEL;
+}
+
+inline int nativeModelColumnKind(int type) {
+  return isNativeModelLevel(type) ? type : 0;
+}
 
 #endif

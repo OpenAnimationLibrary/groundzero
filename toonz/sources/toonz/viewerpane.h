@@ -80,6 +80,7 @@ protected:
     double zoomScale3D                      = 1.0;
     double phi3D                            = 30.0;
     double theta3D                          = 20.0;
+    double roll3D                           = 0.0;
   };
   PendingViewState m_pendingViewState;
 

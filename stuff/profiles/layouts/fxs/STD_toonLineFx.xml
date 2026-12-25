@@ -1,0 +1,10 @@
+<fxlayout>
+  <page name="Toon Line">
+    <label>"Lighting Influence thickens contours on the shadow side when the model is lit by a 3D lighting FX."</label>
+    <control>width</control>
+    <control>color</control>
+    <control>lightInfluence</control>
+    <control>bottomWeight</control>
+    <label>"Bottom Weight thickens downward-facing contours, including under arms and other raised forms. At 100, those contours gain one base line width."</label>
+  </page>
+</fxlayout>

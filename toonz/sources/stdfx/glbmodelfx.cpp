@@ -33,15 +33,17 @@ void copyGlbPixels(TRasterPT<PIXEL> raster,
                    const std::vector<otglb::ColorPixel> &pixels, int yOffset) {
   using Channel = typename PIXEL::Channel;
   const double maximum = PIXEL::maxChannelValue;
-  const double round = std::is_floating_point<Channel>::value ? 0.0 : 0.5;
   raster->lock();
   const int rows = int(pixels.size() / raster->getLx());
   for (int y = 0; y < rows; ++y) {
     auto *row = raster->pixels(y + yOffset);
     for (int x = 0; x < raster->getLx(); ++x) {
-      const auto &p = pixels[std::size_t(y) * raster->getLx() + x];
-      row[x] = PIXEL(Channel(p.r * maximum + round), Channel(p.g * maximum + round),
-                     Channel(p.b * maximum + round), Channel(p.alpha * maximum + round));
+      const auto p = otglb::outputPixel(
+          pixels[std::size_t(y) * raster->getLx() + x], raster->isLinear());
+      row[x] = PIXEL(otglb::displayChannel<Channel>(p.r, maximum),
+                     otglb::displayChannel<Channel>(p.g, maximum),
+                     otglb::displayChannel<Channel>(p.b, maximum),
+                     otglb::displayChannel<Channel>(p.alpha, maximum));
     }
   }
   raster->unlock();
@@ -52,7 +54,8 @@ void copyGlbPixels(TRasterPT<PIXEL> raster,
 // animated material color overrides.
 class GlbModelFx final : public TStandardZeraryFx,
                          public TFxMaterialSource,
-                         public T3DRenderSource {
+                         public T3DRenderSource,
+                         public T3DViewerSource {
   FX_PLUGIN_DECLARATION(GlbModelFx)
 
   TStringParamP m_modelFile;
@@ -127,6 +130,10 @@ class GlbModelFx final : public TStandardZeraryFx,
     }
     return m_cache;
   }
+
+  mutable std::shared_ptr<const otglb::ViewerGeometry> m_viewerGeometry;
+  mutable otglb::RenderOptions m_viewerOptions;
+  mutable QString m_viewerRevision;
 
   QString fileRevision() const {
     const QFileInfo file(QString::fromStdWString(m_modelFile->getValue()));
@@ -237,19 +244,8 @@ class GlbModelFx final : public TStandardZeraryFx,
     settings.sourceSeconds = seconds;
   }
 
-  std::shared_ptr<const otglb::RenderScene> projected(
-      double frame, const int *canceled,
-      const otglb::LightingRig *lighting                   = nullptr,
-      const std::vector<otglb::ModelTransform> *transforms = nullptr,
-      const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const {
-    if (m_modelFile->getValue().empty()) return {};
-    auto settings                     = options(frame);
-    settings.surface = surface;
-    const std::shared_ptr<Cache> held = fileCache();
-    Cache &cache                      = *held;
-    QMutexLocker lock(&cache.mutex);
-    loadLocked(cache);
-    applyAnimationLocked(cache, frame, settings);
+  void applyMaterialsLocked(Cache &cache, double frame,
+                            otglb::RenderOptions &settings) const {
     settings.materialColors = m_colorMode->getValue() == 1;
     if (settings.materialColors) {
       const auto &asset = *cache.loaded.asset;
@@ -267,10 +263,41 @@ class GlbModelFx final : public TStandardZeraryFx,
         settings.colors.push_back(color);
       }
     }
-    if (lighting) {
+  }
+
+  std::shared_ptr<const otglb::RenderScene> projected(
+      double frame, const int *canceled,
+      const otglb::LightingRig *lighting                   = nullptr,
+      const std::vector<otglb::ModelTransform> *transforms = nullptr,
+      const TRenderSettings *renderSettings                = nullptr,
+      const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const {
+    if (m_modelFile->getValue().empty()) return {};
+    auto settings = options(frame);
+    auto held = fileCache();
+    Cache &cache = *held;
+    QMutexLocker lock(&cache.mutex);
+    loadLocked(cache);
+    applyAnimationLocked(cache, frame, settings);
+    applyMaterialsLocked(cache, frame, settings);
+    settings.surface = surface;
+    if (renderSettings && renderSettings->m_flatRender) {
+      settings.headlight      = false;
+      settings.useLightingRig = false;
+    } else if (lighting) {
       settings.useLightingRig = true;
       settings.lighting = *lighting;
-      settings.headlight = false;
+      if (!lighting->preserveDefaultLighting &&
+          !lighting->includeDefaultLighting)
+        settings.headlight = false;
+      if (renderSettings && renderSettings->m_disableDefaultLighting) {
+        settings.headlight                        = false;
+        settings.lighting.preserveDefaultLighting = false;
+        settings.lighting.includeDefaultLighting  = false;
+      }
+    } else if (renderSettings && renderSettings->m_disableDefaultLighting) {
+      settings.useLightingRig = true;
+      settings.lighting       = {};
+      settings.headlight      = false;
     }
     if (transforms) settings.transforms = *transforms;
 
@@ -288,7 +315,7 @@ class GlbModelFx final : public TStandardZeraryFx,
       if (auto scene = pending.get()) return scene;
       // Its preparing render was canceled and removed the entry; retry.
       if (canceled && *canceled) return {};
-      return projected(frame, canceled, lighting, transforms, surface);
+      return projected(frame, canceled, lighting, transforms, renderSettings, surface);
     }
 
     auto entry     = std::make_shared<Projection>();
@@ -381,12 +408,38 @@ public:
 
   std::shared_ptr<const otglb::RenderScene> get3DRenderScene(
       double frame, const int *canceled,
-      const otglb::LightingRig *lighting = nullptr,
-      const std::vector<otglb::ModelTransform> *transforms =
-          nullptr,
-      const TRenderSettings * = nullptr,
+      const otglb::LightingRig *lighting                   = nullptr,
+      const std::vector<otglb::ModelTransform> *transforms = nullptr,
+      const TRenderSettings *renderSettings                = nullptr,
+      const otam::MaterialBindings *materials              = nullptr,
+      const otam::InkBindings                            * = nullptr,
+      const otam::NormalSmoothingStack * = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const override {
-    return projected(frame, canceled, lighting, transforms, surface);
+    if (materials && !materials->empty())
+      throw std::runtime_error(
+          "A:M Material requires a native A:M model source");
+    return projected(frame, canceled, lighting, transforms, renderSettings, surface);
+  }
+
+  std::shared_ptr<const otglb::ViewerGeometry> get3DViewerGeometry(
+      double frame) const override {
+    if (m_modelFile->getValue().empty()) return {};
+    auto held = fileCache();
+    Cache &cache = *held;
+    QMutexLocker lock(&cache.mutex);
+    loadLocked(cache);
+    auto settings = options(frame);
+    applyAnimationLocked(cache, frame, settings);
+    applyMaterialsLocked(cache, frame, settings);
+    if (!m_viewerGeometry || m_viewerRevision != cache.revision ||
+        !(settings == m_viewerOptions)) {
+      auto geometry = std::make_shared<otglb::ViewerGeometry>(
+          otglb::prepareViewerGeometry(*cache.loaded.asset, settings));
+      m_viewerGeometry = std::move(geometry);
+      m_viewerOptions  = settings;
+      m_viewerRevision = cache.revision;
+    }
+    return m_viewerGeometry;
   }
 
   GlbModelFx()
@@ -499,7 +552,8 @@ public:
   bool doGetBBox(double frame, TRectD &bbox, const TRenderSettings &info) override {
     bbox = TRectD();
     try {
-      const auto scene = projected(frame, info.m_isCanceled);
+      const auto scene =
+          projected(frame, info.m_isCanceled, nullptr, nullptr, &info);
       if (!scene || scene->triangles.empty()) return false;
       const auto &b = scene->bounds;
       bbox = TRectD(b[0], b[1], b[2], b[3]);
@@ -524,12 +578,15 @@ public:
     return int(std::min(double(std::numeric_limits<int>::max()), std::ceil(megabytes)));
   }
 
-  bool toBeComputedInLinearColorSpace(bool, bool) const override { return false; }
+  bool toBeComputedInLinearColorSpace(bool, bool tileIsLinear) const override {
+    return tileIsLinear;
+  }
 
   void doCompute(TTile &tile, double frame, const TRenderSettings &info) override {
     tile.getRaster()->clear();
     try {
-      const auto scene = projected(frame, info.m_isCanceled);
+      const auto scene =
+          projected(frame, info.m_isCanceled, nullptr, nullptr, &info);
       if (!scene || scene->triangles.empty()) return;
       otglb::RenderTile request;
       request.width = tile.getRaster()->getLx(); request.height = tile.getRaster()->getLy();

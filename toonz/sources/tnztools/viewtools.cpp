@@ -153,6 +153,11 @@ RotateTool::RotateTool(std::string name)
   m_rotateCommandAngle.setId(
       "RotateCommandAngle");  // For rotate left/right commands
 
+  m_rotation3D.addValue(L"XY");
+  m_rotation3D.addValue(L"Z");
+  m_rotation3D.setId("Rotation3D");
+  m_rotation3D.setValue(L"XY");
+  m_prop.bind(m_rotation3D);
   m_prop.bind(m_cameraCentered);
   m_prop.bind(m_rotateStepAngle);
   m_prop.bind(m_rotateByStep);
@@ -165,6 +170,7 @@ void RotateTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
   m_isCtrlPressed = e.isCtrlPressed();
   m_isAltPressed  = e.isAltPressed();
   m_angle         = 0.0;
+  m_appliedRoll   = 0.0;
   m_dragging      = true;
   m_oldPos        = pos;
   m_oldMousePos   = e.m_pos;
@@ -179,7 +185,7 @@ void RotateTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
 
 void RotateTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
   if (!m_viewer) return;
-  if (m_sw.getTotalTime() < 50) return;
+  if (m_dragging && m_sw.getTotalTime() < 50) return;
   m_sw.stop();
   m_sw.start(true);
 
@@ -188,7 +194,17 @@ void RotateTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
     TPointD d     = e.m_pos - m_oldMousePos;
     m_oldMousePos = e.m_pos;
     double factor = 0.5;
-    m_viewer->rotate3D(factor * d.x, -factor * d.y);
+    if (m_isCtrlPressed || m_rotation3D.getValue() == L"Z") {
+      m_angle += factor * d.x;
+      double angle      = m_angle;
+      const double step = m_rotateStepAngle.getValue();
+      if (!m_isAltPressed && m_rotateByStep.getValue() && step > 0)
+        angle = std::round(angle / step) * step;
+      m_viewer->rotate(TPointD(), angle - m_appliedRoll);
+      m_appliedRoll = angle;
+    } else {
+      m_viewer->rotate3D(factor * d.x, -factor * d.y);
+    }
   } else {
     TPointD a = p - m_center;
     TPointD b = m_oldPos - m_center;
@@ -212,6 +228,10 @@ void RotateTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
 }
 
 void RotateTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
+  if (m_dragging && m_viewer && m_viewer->is3DView()) {
+    m_dragging = false;
+    leftButtonDrag(pos, e);  // Flush the final mouse sample past the throttle.
+  }
   m_dragging = false;
   invalidate();
   m_sw.stop();

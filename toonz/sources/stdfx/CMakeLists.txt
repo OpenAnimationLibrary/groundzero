@@ -221,7 +221,18 @@ set(SOURCES
     stdfx.cpp
     targetspotfx.cpp
     texturefx.cpp
+    ammaterialfx.cpp
+    amdistortioncagefx.cpp
+    inklinefx.cpp
+    toonlinefx.cpp
+    imagebasedlightingfx.cpp
+    environmentreflectionfx.cpp
+    environmentfx.h
+    surfacesmoothing3dfx.cpp
+    pointlightfx.cpp
     threepointlightfx.cpp
+    merge3dfx.cpp
+    multiplemodelsfx.cpp
     tilefx.cpp
     tonecurvefx.cpp
     transform3dfx.cpp
@@ -394,23 +405,23 @@ include_directories(
 
 _find_toonz_library(TNZLIBS "tnzcore;tnzbase;toonzlib")
 
-target_link_libraries(tnzstdfx otglb OpenEXR::OpenEXR Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} ${GL_LIB} ${GLEW_LIB} ${TNZLIBS} ${PTHREAD_LIBRARY})
+target_link_libraries(tnzstdfx otam otglb OpenEXR::OpenEXR Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} ${GL_LIB} ${GLEW_LIB} ${TNZLIBS} ${PTHREAD_LIBRARY})
 
 if(BUILD_SEEXPR_TESTS)
     find_package(Threads REQUIRED)
     add_executable(seexpr_fx_test tests/seexprfx_test.cpp)
-    target_link_libraries(seexpr_fx_test otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
+    target_link_libraries(seexpr_fx_test otam otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
     if(WIN32)
         target_link_libraries(seexpr_fx_test Psapi)
     endif()
     add_test(NAME seexpr_fx COMMAND seexpr_fx_test)
     set_tests_properties(seexpr_fx PROPERTIES TIMEOUT 120)
     add_executable(seexpr_surface_fx_test tests/seexprsurfacefx_test.cpp)
-    target_link_libraries(seexpr_surface_fx_test otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} Threads::Threads)
+    target_link_libraries(seexpr_surface_fx_test otam otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} Threads::Threads)
     add_test(NAME seexpr_surface_fx COMMAND seexpr_surface_fx_test)
     set_tests_properties(seexpr_surface_fx PROPERTIES TIMEOUT 120)
     add_executable(seexpr_fx_ui_test tests/seexprfx_ui_test.cpp)
-    target_link_libraries(seexpr_fx_ui_test otglb toonzqt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets ${TNZLIBS} ${PTHREAD_LIBRARY})
+    target_link_libraries(seexpr_fx_ui_test otam otglb toonzqt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets ${TNZLIBS} ${PTHREAD_LIBRARY})
     add_test(NAME seexpr_fx_ui COMMAND seexpr_fx_ui_test
              ${CMAKE_CURRENT_SOURCE_DIR}/../../../stuff/profiles/layouts/fxs/STD_seexprGeneratorFx.xml)
     set_tests_properties(seexpr_fx_ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
@@ -739,13 +750,13 @@ if(BUILD_CELFX_TESTS)
     # are built in OT3D; these tests keep this tree's copy working. The
     # renderer itself is tested on its own in glb/.
     add_executable(glbmodelfx_test tests/glbmodelfx_test.cpp)
-    target_link_libraries(glbmodelfx_test otglb toonzqt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets ${TNZLIBS} ${PTHREAD_LIBRARY})
+    target_link_libraries(glbmodelfx_test otam otglb toonzqt Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets ${TNZLIBS} ${PTHREAD_LIBRARY})
     add_test(NAME celfx_glbmodelfx COMMAND glbmodelfx_test)
     add_executable(threepointlightfx_test tests/threepointlightfx_test.cpp)
-    target_link_libraries(threepointlightfx_test otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
+    target_link_libraries(threepointlightfx_test otam otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
     add_test(NAME celfx_threepointlightfx COMMAND threepointlightfx_test)
     add_executable(transform3dfx_test tests/transform3dfx_test.cpp)
-    target_link_libraries(transform3dfx_test otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
+    target_link_libraries(transform3dfx_test otam otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
     add_test(NAME celfx_transform3dfx COMMAND transform3dfx_test)
     add_dependencies(celfx_tests glbmodelfx_test threepointlightfx_test transform3dfx_test)
     set_tests_properties(celfx_glbmodelfx celfx_threepointlightfx celfx_transform3dfx PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)

@@ -34,6 +34,10 @@ set(MOC_HEADERS
 )
 
 set(HEADERS
+    ../include/toonz/txshamlevel.h
+    ../include/toonz/txshglblevel.h
+    ../include/toonz/amlevelrender.h
+    ../include/toonz/vectorinkrender.h
     ${MOC_HEADERS}
     ../include/toonz/activechecks.h
     audioscrubplayer.h
@@ -210,6 +214,12 @@ set(SOURCES
     activechecks.cpp
     particlecache.cpp
     abrparser.cpp
+    txshamlevel.cpp
+    txshglblevel.cpp
+    amlevelrender.cpp
+    orientationconstraints.cpp
+    spatialdrawingfx.cpp
+    vectorinkrender.cpp
     autoadjust.cpp
     autoclose.cpp
     autopos.cpp
@@ -982,3 +992,6 @@ if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
         set_tests_properties(ui_activechecks_column PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
     endif()
 endif()
+
+# Native A:M parsing and shared spatial evaluation, without SDK runtime.
+target_link_libraries(toonzlib otam otglb)

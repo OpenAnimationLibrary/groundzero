@@ -982,9 +982,40 @@ void compactCurvesStayCovered() {
   cameraX()->setKeyframe(eased);
   const QJsonObject first  = session.inspect();
   const QJsonObject record = cameraRecord(first);
-  require(record.value("channel_defaults").toObject().size() ==
-              Live::MaxStageChannels,
-          "A stage object does not list every channel's default");
+  // The compact 2D form keeps the original channel names and fingerprint.
+  // MaxStageChannels also counts the four opt-in spatial channels.
+  const auto defaults = record.value("channel_defaults").toObject();
+  require(defaults.size() == 15, "Unexpected 2D camera channel count");
+  for (const char* name : {"rotation", "x", "y", "z", "stacking_order",
+                           "scale_x", "scale_y", "scale", "path", "shear_x",
+                           "shear_y", "rotation_x", "rotation_y", "focus_z",
+                           "aperture"})
+    require(defaults.value(name).isDouble(),
+            std::string("Missing 2D camera default: ") + name);
+
+  auto* camera = tree()->getStageObject(tree()->getCurrentCameraId(), false);
+  auto* scaleZ = camera->getParam(TStageObject::T_ScaleZ);
+  const double original = scaleZ->getDefaultValue();
+  scaleZ->setDefaultValue(1.5);
+  const auto spatial = session.inspect();
+  scaleZ->setDefaultValue(original);
+  const auto spatialRecord = cameraRecord(spatial);
+  QJsonObject expected = defaults;
+  expected["am_rotation_x"] = 0.0;
+  expected["am_rotation_y"] = 0.0;
+  expected["am_scale_z"]    = 1.5;
+  expected["am_center_z"]   = 0.0;
+  require(expected.size() == Live::MaxStageChannels &&
+              spatialRecord.value("channel_defaults").toObject() == expected,
+          "A spatial camera does not list every channel's default");
+  require(spatialRecord.value("curves") == record.value("curves"),
+          "A plain spatial channel acquired a full curve record");
+  require(spatial.value("document_fingerprint") !=
+              first.value("document_fingerprint") &&
+              session.inspect().value("document_fingerprint") ==
+                  first.value("document_fingerprint"),
+          "The fingerprint did not track the spatial edit and its reversal");
+
   const QJsonArray curves = record.value("curves").toArray();
   require(curves.size() == 1 && curves.at(0).toObject().value("channel") == "x",
           "A plain channel has a full record, or a keyed one has none");

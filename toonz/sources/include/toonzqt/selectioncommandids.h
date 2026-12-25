@@ -34,6 +34,8 @@
 #define MI_SendBackward "MI_SendBackward"
 #define MI_EnterGroup "MI_EnterGroup"
 #define MI_ExitGroup "MI_ExitGroup"
+#define MI_IncreaseLineWeight "MI_IncreaseLineWeight"
+#define MI_ReduceLineWeight "MI_ReduceLineWeight"
 #define MI_RemoveEndpoints "MI_RemoveEndpoints"
 #define MI_SortWithPaletteOrder "MI_SortWithPaletteOrder"
 #define MI_PairInbetweenStrokes "MI_PairInbetweenStrokes"
