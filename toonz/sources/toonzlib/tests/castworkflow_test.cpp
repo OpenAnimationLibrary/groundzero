@@ -5,6 +5,8 @@
 #include "toonz/sceneproperties.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshexrlevel.h"
+#include "toonz/txshsvglevel.h"
+#include "tfiletype.h"
 #include "toonz/txshsoundlevel.h"
 #include "toonz/txshpalettelevel.h"
 #include "toonz/txshchildlevel.h"
@@ -91,6 +93,42 @@ void soundReplacementDuration() {
   sound->setSoundTrack(TSoundTrackP());
   require(sound->getFrameCount() == 1, "cleared soundtrack retained duration");
 }
+void svgRoundTrip(const QString &directory) {
+  TFileType::declare("svg", TFileType::VECTOR_LEVEL);
+  const TFilePath scenePath(QDir(directory).filePath("retained-svg.xml"));
+  for (const QString &name : QStringList{"art.svg", "art..svg"}) {
+    const TFilePath path(QDir(directory).filePath(name));
+    TXshSvgLevel source(L"Retained artwork");
+    source.setPath(path, true);
+    source.setSourceDpi(TPointD(96, 144));
+    source.setCastTags(QStringList{"background"});
+    {
+      TOStream os(scenePath);
+      os << &source;
+    }
+    TPersist *loaded = nullptr;
+    {
+      TIStream is(scenePath);
+      is >> loaded;
+    }
+    TXshLevelP owner = dynamic_cast<TXshLevel *>(loaded);
+    auto *svg        = dynamic_cast<TXshSvgLevel *>(owner.getPointer());
+    require(svg && svg->getType() == SVG_XSHLEVEL,
+            "SVG identity lost during scene persistence");
+    require(svg->getPath() == path && svg->getName() == source.getName() &&
+                svg->getSourceDpi() == source.getSourceDpi() &&
+                svg->getCastTags() == source.getCastTags(),
+            "SVG source, size or Cast metadata changed");
+    require(svg->isReadOnly(), "restored SVG is editable");
+    svg->setIsReadOnly(false);
+    require(svg->isFrameReadOnly(TFrameId(1)), "SVG frame became editable");
+    svg->updateReadOnly();
+    svg->save();
+    require(svg->isReadOnly() && !QFile::exists(path.getQString()),
+            "scene save created a missing SVG source or unlocked the level");
+  }
+}
+
 void tagsRoundTrip(const QString &directory) {
   const QStringList tags{QString::fromUtf8("café"), "A&B", "quote\"", "<hero>", "keep"};
   for (int type : {PLI_XSHLEVEL, OVL_XSHLEVEL, SND_XSHLEVEL, PLT_XSHLEVEL}) {
@@ -265,6 +303,7 @@ int main(int argc, char **argv) {
     QString stuff = QDir(dir.path()).filePath("stuff");
     QDir().mkpath(QDir(stuff).filePath("profiles/layouts/rooms/Default"));
     TEnv::setStuffDir(TFilePath(stuff));
+    svgRoundTrip(dir.path());
     queryAndTags(); occurrencePaths(); tagsRoundTrip(dir.path()); ownershipRoundTrip(dir.path()); soundReplacementDuration();
     collectionsRoundTrip(dir.path()); repeatedNamesAreHeldOnce();
     std::cout << "PASS: Cast queries, instance navigation, limits and native tag persistence\n";
