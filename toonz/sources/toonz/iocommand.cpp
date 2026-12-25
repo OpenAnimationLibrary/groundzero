@@ -61,6 +61,7 @@
 #include "toonz/toonzscene.h"
 #include "toonz/tproject.h"
 #include "toonz/txshexrlevel.h"
+#include "toonz/svglevelloader.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshlevelcolumn.h"
@@ -1396,6 +1397,17 @@ TXshLevel *loadLevel(ToonzScene *scene,
   bool isFirstTime  = !xl;
   std::wstring name = actualPath.getWideName();
 
+  bool retainSvg = false;
+  if (isFirstTime && !scene->isLoading() && actualPath.getType() == "svg") {
+    const int choice = DVGui::MsgBox(
+        QObject::tr("Keep the original SVG as a read-only level or convert "
+                    "it to editable Toonz vectors?"),
+        QObject::tr("Open as SVG Level"),
+        QObject::tr("Convert to Toonz Vector Level"), QObject::tr("Cancel"), 0);
+    if (choice != 1 && choice != 2) return nullptr;
+    retainSvg = choice == 1;
+  }
+
   if (isFirstTime && expose &&
       Preferences::instance()->isAutoRemoveUnusedLevelsEnabled()) {
     removeSameNamedUnusedLevel(scene, actualPath, levelName);
@@ -1413,8 +1425,10 @@ TXshLevel *loadLevel(ToonzScene *scene,
       std::string format = actualPath.getType();
       if (format == "tzp" || format == "tzu") convertingPopup->show();
 
-      // SVGs are treated as PLI. Ignore the fIds lists
-      if (format != "svg" && fIds.size() != 0 && doesFileActuallyExist)
+      if (retainSvg)
+        xl = SvgLevel::loadRetainedLevel(scene, actualPath, levelName);
+      // The existing SVG-to-PLI converter reads its own frame list.
+      else if (format != "svg" && fIds.size() != 0 && doesFileActuallyExist)
         xl = scene->loadLevel(actualPath, rd.m_options ? &*rd.m_options : 0,
                               levelName, fIds);
       else
