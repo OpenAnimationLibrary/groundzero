@@ -2127,7 +2127,7 @@ static bool saveSceneIfNeededImpl(QString msg,
         // do nothing and continue
       }
     }
-  }
+
     if (!clearAfterSave) return app->getCurrentScene()->getScene() == scene;
 
     // A resource prompt can dispatch another scene command. Never clear a
