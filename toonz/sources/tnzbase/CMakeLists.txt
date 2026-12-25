@@ -231,7 +231,8 @@ if(BUILD_SEEXPR_TESTS)
     set_tests_properties(seexpr_native_animcurve PROPERTIES TIMEOUT 120)
 endif()
 
-if(BUILD_RELIABILITY_TESTS)
+option(BUILD_EXTERNAL_FX_TESTS "Build external FX process and image tests" OFF)
+if(BUILD_RELIABILITY_TESTS OR BUILD_EXTERNAL_FX_TESTS)
     add_executable(external_image_test tests/external_image_test.cpp)
     target_link_libraries(external_image_test PRIVATE tnzbase tnzcore image
         Qt${QT_VERSION_MAJOR}::Gui)

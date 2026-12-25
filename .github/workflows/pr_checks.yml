@@ -12,22 +12,20 @@ concurrency:
 
 jobs:
   # Documentation and recognised tooling/CI maintenance need lightweight checks.
-  # Unknown changes retain native builds; MCP/native changes retain full qualification.
+  # Unknown changes retain native builds; select individual test suites from the merge-base diff.
   scope:
     name: Qualification scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read # List the files the pull request changes.
     outputs:
-      full: ${{ steps.files.outputs.full }}
+      suites: ${{ steps.files.outputs.suites }}
+      linux: ${{ steps.files.outputs.linux }}
       maintenance: ${{ steps.maintenance.outputs.maintenance }}
       docs: ${{ steps.maintenance.outputs.docs }}
       tooling: ${{ steps.maintenance.outputs.tooling }}
     env:
-      GH_TOKEN: ${{ github.token }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
@@ -40,20 +38,12 @@ jobs:
         id: maintenance
         run: python3 ci-scripts/pr_maintenance.py "$BASE_SHA" "$HEAD_SHA" --output "$GITHUB_OUTPUT"
 
-      - name: Decide whether the pull request needs the full qualification
+      - name: Select native test suites
         id: files
-        run: |
-          set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
-            --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
-          pattern='^(toonz/sources/toonz/(automation|tests/automation|tests/mcp_)'
-          pattern+='|toonz/sources/common/(trasterimage/tcodec|tvrender/qtofflinegl)'
-          pattern+='|ci-scripts/(mcp_|fixtures/corpus|run_windows_gl_test|windows_process|macos_bundle)'
-          pattern+='|tools/mcp/'
-          pattern+='|\.github/workflows/(pr_checks|workflow_linux|workflow_macos|workflow_windows)\.yml)'
-          if grep -Eq "$pattern" changed.txt; then full=true; else full=false; fi
-          echo "full=$full" >> "$GITHUB_OUTPUT"
-          echo "Full qualification: $full ($(wc -l < changed.txt) changed paths)"
+        run: python3 ci-scripts/pr_suites.py "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Verify PR routing
+        run: python3 -m unittest discover -s ci-scripts/tests -p 'test_pr_suites.py' -v
 
   maintenance:
     name: Maintenance checks
@@ -142,12 +132,13 @@ jobs:
           exit "$failed"
 
   linux:
-    if: ${{ needs.scope.outputs.maintenance != 'true' }}
+    if: ${{ needs.scope.outputs.maintenance != 'true' && needs.scope.outputs.linux == 'true' }}
     name: Linux Build
     needs: scope
     uses: ./.github/workflows/workflow_linux.yml # zizmor: ignore[self-repository]
     with:
-      baseline_only: ${{ needs.scope.outputs.full != 'true' }}
+      baseline_only: true
+      suites: ${{ needs.scope.outputs.suites }}
 
   macos:
     if: ${{ needs.scope.outputs.maintenance != 'true' }}
@@ -155,7 +146,8 @@ jobs:
     needs: scope
     uses: ./.github/workflows/workflow_macos.yml # zizmor: ignore[self-repository]
     with:
-      baseline_only: ${{ needs.scope.outputs.full != 'true' }}
+      baseline_only: true
+      suites: ${{ needs.scope.outputs.suites }}
 
   windows:
     if: ${{ needs.scope.outputs.maintenance != 'true' }}
@@ -163,7 +155,8 @@ jobs:
     needs: scope
     uses: ./.github/workflows/workflow_windows.yml # zizmor: ignore[self-repository]
     with:
-      baseline_only: ${{ needs.scope.outputs.full != 'true' }}
+      baseline_only: true
+      suites: ${{ needs.scope.outputs.suites }}
 
   required:
     name: Required checks
@@ -253,6 +246,7 @@ jobs:
           MAINTENANCE_SCOPE: ${{ needs.scope.outputs.maintenance }}
           DOCS: ${{ needs.scope.outputs.docs }}
           MAINTENANCE: ${{ needs.maintenance.result }}
+          EXPECT_LINUX: ${{ needs.scope.outputs.linux }}
           LINUX: ${{ needs.linux.result }}
           MACOS: ${{ needs.macos.result }}
           WINDOWS: ${{ needs.windows.result }}
@@ -269,8 +263,11 @@ jobs:
               [[ "$MAINTENANCE" == success ]]
             fi
           else
-            [[ "$MAINTENANCE" == skipped && "$LINUX" == success &&
-               "$WINDOWS" == success ]]
+            [[ "$MAINTENANCE" == skipped && "$WINDOWS" == success ]]
+            case "$EXPECT_LINUX:$LINUX" in
+              true:success|false:skipped) ;;
+              *) exit 1 ;;
+            esac
             if [[ "$MACOS" != success ]]; then
               python3 - <<'PYCODE'
           import os, sys
