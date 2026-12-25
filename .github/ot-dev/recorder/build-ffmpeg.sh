@@ -47,6 +47,11 @@ dd if=/dev/zero bs=16384 count=24 2>/dev/null | \
   ../encoder-smoke.mp4
 test -s ../encoder-smoke.mp4
 
+# Pass --with-test-decoder only for recorder pixel tests.
+if [[ ${1:-} != --with-test-decoder ]]; then
+  exit 0
+fi
+
 # A separate test-only decoder verifies actual pixels in recorder_test, rather
 # than just the MP4 container. Never copy this executable into the application.
 # Disable all assembly here to provide a reference conversion independent of the
