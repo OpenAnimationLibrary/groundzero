@@ -898,6 +898,7 @@ SchematicViewer::~SchematicViewer() {}
 void SchematicViewer::getNodeColor(int ltype, QColor &nodeColor) {
   switch (ltype) {
   case TZI_XSHLEVEL:
+  case SVG_XSHLEVEL:
   case OVL_XSHLEVEL:
     nodeColor = getFullcolorColumnColor();
     break;
