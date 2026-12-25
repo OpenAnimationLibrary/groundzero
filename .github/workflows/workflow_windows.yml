@@ -31,6 +31,10 @@ on:
         default: false
   workflow_call:
     inputs:
+      suites:
+        description: Comma-delimited PR test plan from pr_suites.py
+        type: string
+        default: ''
       baseline_only:
         description: Run the build and core application checks without extended qualification
         type: boolean
@@ -40,10 +44,10 @@ permissions:
   contents: read
 
 jobs:
-  # Direct integration pushes keep the baseline; nightly and explicit full callers
+  # Direct integration pushes keep the baseline; release and manual runs
   # qualify the optional worker and the extended native suites.
   CadmiumRuntime:
-    if: ${{ github.event_name != 'push' && !inputs.baseline_only }}
+    if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',cadmium,')) }}
     # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
     uses: ./.github/workflows/cadmium_runtime.yml # zizmor: ignore[self-repository]
 
@@ -54,7 +58,7 @@ jobs:
     if: ${{ !cancelled() && github.repository == 'OpenAnimationLibrary/groundzero' }}
     runs-on: windows-2025
     # A cold build takes about 80 minutes; the step limits after it add up to the rest.
-    timeout-minutes: ${{ (inputs.baseline_only || github.event_name == 'push') && 240 || 330 }}
+    timeout-minutes: ${{ ((inputs.baseline_only && !contains(inputs.suites, ',mcp,') && !contains(inputs.suites, ',native,')) || github.event_name == 'push') && 240 || 330 }}
     env:
       # QT related variable
       QT_PATH: ${{ github.workspace }}\thirdparty\qt\5.15.2_wintab\msvc2019_64  # Path to custom Qt
@@ -186,11 +190,13 @@ jobs:
       # configure time. The runner image has neither. The archive is checked
       # against a pinned SHA-256 whichever source it comes from.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,') }}
         id: ffmpeg-cache
         with:
           path: ${{ runner.temp }}\ffmpeg-archive
           key: ffmpeg-windows-${{ env.FFMPEG_SHA256 }}
       - name: Install pinned FFmpeg export test tools
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,')) }}
         id: ffmpeg_install
         timeout-minutes: 15
         shell: pwsh
@@ -236,7 +242,7 @@ jobs:
           }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $bin -Encoding utf8
       - name: Save pinned FFmpeg archive
-        if: ${{ !cancelled() && steps.ffmpeg_install.outcome == 'success' && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ffmpeg,')) && !cancelled() && steps.ffmpeg_install.outcome == 'success' && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\ffmpeg-archive
@@ -253,6 +259,7 @@ jobs:
         shell: cmd # zizmor: ignore[misfeature]
 
       - name: Prepare pinned Mesa renderer for native UI fixture
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',native,') || contains(inputs.suites, ',cadmium,') || contains(inputs.suites, ',mcp,') || contains(inputs.suites, ',ui,')) }}
         timeout-minutes: 5
         shell: pwsh
         run: |
@@ -302,7 +309,7 @@ jobs:
       # end, so one run shows every failure.
       - name: Verify bounded page-heap diagnostic contracts
         id: page_heap_contracts
-        if: ${{ !cancelled() }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',native,') || contains(inputs.suites, ',ci,')) && !cancelled() }}
         continue-on-error: true
         run: >-
           python ci-scripts/run_harness_tests.py --pattern test_native_ui_page_heap.py
@@ -321,13 +328,14 @@ jobs:
 
       - name: Verify original Windows process containment and crash capture
         id: process_contracts
-        if: ${{ steps.debugger.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',native,') || contains(inputs.suites, ',ci,')) && steps.debugger.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
         run: python ci-scripts/run_harness_tests.py --pattern test_windows_process.py --report native-process-contracts-output.txt
 
       # The staging step below keeps this report with the acceptance evidence.
       - name: Verify media staging contracts
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,') || contains(inputs.suites, ',package,')) }}
         id: media_contracts
         continue-on-error: true
         shell: pwsh
@@ -337,14 +345,15 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Verify failure-only native binary retention
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',native,') || contains(inputs.suites, ',ci,')) }}
         id: bundle_contracts
         continue-on-error: true
         timeout-minutes: 3
         run: python ci-scripts/run_harness_tests.py --pattern test_native_windows_bundle.py --report native-windows-bundle-contracts-output.txt
 
-      # Only the acceptance suite draws with it, and that runs in nightly.yml.
+      # Only selected acceptance fixtures need this font.
       - name: Install the acceptance test font
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',seexpr,') || contains(inputs.suites, ',native,')) && !cancelled() }}
         run: python ci-scripts/install_test_font.py
 
       - name: Install SeExpr parser tools
@@ -352,7 +361,7 @@ jobs:
         run: ./ci-scripts/seexpr/install_parser_windows.ps1
 
       - name: Prepare software OpenGL for native SeExpr acceptance
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',seexpr,')) }}
         timeout-minutes: 5
         shell: pwsh
         run: ./ci-scripts/seexpr/install_mesa_windows.ps1
@@ -443,6 +452,11 @@ jobs:
           ) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       # CMake configuration step
+      - name: Select CMake test targets
+        env:
+          PR_SUITES: ${{ inputs.suites }}
+        run: python ci-scripts/pr_suites.py configure windows
+
       - name: CMake configuration
         id: seexpr_configure
         run: |
@@ -458,7 +472,7 @@ jobs:
           mkdir build || exit /b 1
           cd build || exit /b 1
 
-          cmake ..\sources -G "%MSVCVERSION%" -Ax64 -DQT_PATH="%QT_PATH%" -DBOOST_ROOT="%BOOST_ROOT%" -DOpenCV_DIR="%OpenCV_DIR%" -DWITH_WINTAB=Y -DBUILD_CELFX_TESTS=ON -DBUILD_CADMIUM_TESTS=ON -DBUILD_UI_PORT_TESTS=ON -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON -DBUILD_STREAM_TESTS=ON -DBUILD_SCENEBENCH_TESTS=ON -DBUILD_FXRENDER_TESTS=ON -DBUILD_PSD_TESTS=ON -DBUILD_EXR_TESTS=ON -DBUILD_FFMPEG_TESTS=ON -DBUILD_SEEXPR_TESTS=ON -DBUILD_SEEXPR_PYTHON=ON -DPython3_EXECUTABLE="%pythonLocation%\python.exe" -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded "-DCMAKE_VS_GLOBALS=%COMPILER_CACHE_VS_GLOBALS%" > cmake-config.log 2>&1
+          cmake ..\sources -G "%MSVCVERSION%" -Ax64 -DQT_PATH="%QT_PATH%" -DBOOST_ROOT="%BOOST_ROOT%" -DOpenCV_DIR="%OpenCV_DIR%" -DWITH_WINTAB=Y %TEST_FLAGS% -DBUILD_SEEXPR_PYTHON=ON -DPython3_EXECUTABLE="%pythonLocation%\python.exe" -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded "-DCMAKE_VS_GLOBALS=%COMPILER_CACHE_VS_GLOBALS%" > cmake-config.log 2>&1
           set "CONFIGURE_EXIT=%ERRORLEVEL%"
           type cmake-config.log
           exit /b %CONFIGURE_EXIT%
@@ -483,6 +497,7 @@ jobs:
       # Compile independent UI targets first so Qt/toolchain failures are
       # reported before the much longer native application build.
       - name: Build standalone UI targets
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ui,')) }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -497,7 +512,7 @@ jobs:
       # also verifies the completed application package.
       - name: Test standalone UI targets
         id: ui_preflight
-        if: ${{ steps.debugger.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ui,')) && steps.debugger.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -625,7 +640,7 @@ jobs:
           }
 
       - name: Test native MCP path authority
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.package.outcome == 'success' }}
         timeout-minutes: 2
         shell: pwsh
         run: |
@@ -639,7 +654,7 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Install optional Cadmium worker
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && needs.CadmiumRuntime.result == 'success' && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',cadmium,')) && needs.CadmiumRuntime.result == 'success' && !cancelled() && steps.package.outcome == 'success' }}
         id: install_worker
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -655,10 +670,10 @@ jobs:
           set "QT_PLUGIN_PATH=%QT_PATH%\plugins"
           set "QT_QPA_PLATFORM_PLUGIN_PATH=%QT_PATH%\plugins\platforms"
           set "QT_QPA_FONTDIR=%WINDIR%\Fonts"
-          python ci-scripts/neural-style/host.py ${{ (inputs.baseline_only || github.event_name == 'push') && '--package-only' || '' }}
+          python ci-scripts/neural-style/host.py ${{ ((inputs.baseline_only && !contains(inputs.suites, ',neural,')) || github.event_name == 'push') && '--package-only' || '' }}
 
       - name: Retain reference style qualification and visual examples
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',neural,')) && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ReferenceStyle-${{ runner.os }}-${{ github.sha }}
@@ -667,7 +682,7 @@ jobs:
           overwrite: true
 
       - name: Test particle cache integration
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',particle,')) && !cancelled() && steps.package.outcome == 'success' }}
         id: particle_tests
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
@@ -687,7 +702,7 @@ jobs:
 
       - name: Test cel effects
         id: cel_tests
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',cel,')) && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -703,7 +718,7 @@ jobs:
 
       - name: Test Cadmium adapters
         id: cadmium_tests
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',cadmium,')) && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -716,10 +731,10 @@ jobs:
           type cadmium-tests-output.txt
           exit /b %CADMIUM_TEST_EXIT%
 
-      # The acceptance suite runs in nightly.yml, not in pull requests.
+      # Run the acceptance suite on MCP changes and full runs.
       - name: Prepare native MCP qualification runtime
         id: mcp_runtime
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.package.outcome == 'success' }}
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.8'
@@ -727,7 +742,7 @@ jobs:
 
       - name: Stage installed media tools for native MCP qualification
         id: mcp_media_tools
-        if: ${{ !cancelled() && steps.mcp_runtime.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_runtime.outcome == 'success' }}
         shell: pwsh
         run: |
           $evidence = Join-Path $env:RUNNER_TEMP "mcpa"
@@ -750,7 +765,7 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Qualify the packaged native MCP worker
-        if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
         # Measured elsewhere: Linux ran the cases in 22 minutes on 4 CPUs; this
         # runner draws with software GL. The inner deadline stays one minute
         # inside the step's.
@@ -798,7 +813,7 @@ jobs:
           exit $status
 
       - name: Report native MCP crash dumps
-        if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
         # Diagnostics only: the qualification step above decides the outcome.
         continue-on-error: true
         timeout-minutes: 20
@@ -825,7 +840,7 @@ jobs:
           }
 
       - name: Retain native MCP acceptance evidence
-        if: always()
+        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: MCP-native-acceptance-windows-${{ github.sha }}
@@ -835,7 +850,7 @@ jobs:
 
       - name: Test native UI features
         id: ui_tests
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ui,')) && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -852,7 +867,7 @@ jobs:
         id: ui_integration
         env:
           GZ_CAST_WORKFLOW_REPORT: ${{ github.workspace }}/toonz/build/cast-workflow-metrics.json
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',native,')) && !cancelled() && steps.package.outcome == 'success' }}
         # Full run, required reviewed-clear run, six isolated/debugger pairs and
         # original crash diagnostics; subprocess/cleanup deadlines stay unchanged.
         timeout-minutes: 45
@@ -944,7 +959,7 @@ jobs:
         run: python ci-scripts/report_ui_tests.py toonz/build/artist-workload-output.txt
 
       - name: Upload artist workflow evidence
-        if: always()
+        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',native,')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: artist-workflow-windows
@@ -1019,7 +1034,7 @@ jobs:
 
       - name: Test SeExpr native integration
         id: seexpr_tests
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',seexpr,')) && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -1048,7 +1063,7 @@ jobs:
 
       - name: Test reliability and performance invariants
         id: reliability
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) && !cancelled() && steps.package.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -1076,7 +1091,7 @@ jobs:
           exit /b 0
 
       - name: Upload reliability diagnostics
-        if: always()
+        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-reliability-results
@@ -1091,7 +1106,7 @@ jobs:
           overwrite: true
 
       - name: Verify models and exercise native painting pipelines
-        if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.install_worker.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',cadmium,')) && !cancelled() && steps.package.outcome == 'success' && steps.install_worker.outcome == 'success' }}
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
         run: |
@@ -1219,7 +1234,7 @@ jobs:
 
   InstalledApplication:
     needs: Windows
-    if: ${{ !cancelled() && needs.Windows.result == 'success' }}
+    if: ${{ !cancelled() && needs.Windows.result == 'success' && (github.event_name != 'pull_request' || contains(inputs.suites, ',package,')) }}
     # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
     uses: ./.github/workflows/seexpr-package-smoke.yml # zizmor: ignore[self-repository]
     with:

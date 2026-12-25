@@ -63,6 +63,11 @@ jobs:
             exit 1
           fi
 
+  regression:
+    name: Full regression
+    needs: check
+    uses: ./.github/workflows/nightly.yml # zizmor: ignore[self-repository]
+
   macos:
     name: macOS arm64 archive
     if: ${{ inputs.platforms != 'windows' }}
@@ -692,11 +697,11 @@ jobs:
 
   publish:
     name: Attach the archives to the release
-    needs: [macos, windows]
+    needs: [macos, windows, regression]
     # Every archive that was asked for must have been built and qualified. A run for macOS
     # alone skips the Windows job, and a skipped job would otherwise skip this one too.
     if: >-
-      ${{ !cancelled() &&
+      ${{ !cancelled() && needs.regression.result == 'success' &&
           (needs.macos.result == 'success' ||
            (inputs.platforms == 'windows' && needs.macos.result == 'skipped')) &&
           (needs.windows.result == 'success' ||

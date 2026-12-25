@@ -132,7 +132,7 @@ QRectF BoardItem::getItemRect(QSize imgSize) {
       imgSizeF.width() * m_rect.width(), imgSizeF.height() * m_rect.height());
 }
 
-void BoardItem::drawItem(QPainter &p, QSize imgSize, int shrink,
+void BoardItem::drawItem(QPainter &p, QSize imgSize, double shrink,
                          ToonzScene *scene) {
   QRectF itemRect = getItemRect(imgSize);
 
@@ -294,7 +294,7 @@ BoardSettings::BoardSettings() : m_fileNameSuffix("board") {
   m_items.push_back(BoardItem());
 }
 
-QImage BoardSettings::getBoardImage(TDimension &dim, int shrink,
+QImage BoardSettings::getBoardImage(TDimension &dim, double shrink,
                                     ToonzScene *scene) {
   QImage img(dim.lx, dim.ly, QImage::Format_ARGB32);
 
@@ -311,7 +311,7 @@ QImage BoardSettings::getBoardImage(TDimension &dim, int shrink,
   return img;
 }
 
-TRaster32P BoardSettings::getBoardRaster(TDimension &dim, int shrink,
+TRaster32P BoardSettings::getBoardRaster(TDimension &dim, double shrink,
                                          ToonzScene *scene) {
   QImage img = getBoardImage(dim, shrink, scene);
 

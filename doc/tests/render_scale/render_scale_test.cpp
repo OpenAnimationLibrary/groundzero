@@ -16,7 +16,7 @@ void near(double actual, double expected) {
   require(std::abs(actual - expected) < 1e-8, "Unexpected camera coordinate");
 }
 
-void checkCamera(int shrink, int expectedWidth, int expectedHeight) {
+void checkCamera(double shrink, int expectedWidth, int expectedHeight) {
   const TDimension camera(1920, 1080);
   const TAffine affine     = TRenderScale::cameraAffine(camera, shrink);
   const TPointD lowerLeft  = affine * TPointD(-960, -540);
@@ -51,6 +51,24 @@ int main() {
           "Scale and Shrink signs must be opposite");
   for (int n = -1; n <= 1; ++n)
     require(convertScaleSign(n) == 1, "Native size must normalize to one");
+  using namespace TRenderScale;
+  near(normalize(1.33333), 1.333);
+  near(normalize(-2.66666), -2.667);
+  near(normalize(1.4999), 1.5);
+  near(normalize(0), 1);
+  near(normalize(-1), 1);
+  for (double value : {0.5, 0.75, 1.25, -1.5, -2.667})
+    near(convertScaleSign(convertScaleSign(value)), value);
+  checkCamera(convertScaleSign(1.25), 2400, 1350);
+  checkCamera(convertScaleSign(-1.5), 1280, 720);
+  checkCamera(convertScaleSign(0.75), 1440, 810);
+  require(pixels(1920, -1.333) == 2559 && pixels(1080, -1.333) == 1440,
+          "Decimal rounding failed");
+  require(length(1920, -1.333, true) == 2560 && length(1080, -1.333, true) == 1440,
+          "Even video rounding failed");
+  require(length(1, -0.001) == 1 && length(1, -0.001, true) == 2,
+          "Small renders need a nonempty frame");
+  near(roundedEdge(1, 3), 0);
   checkCamera(1, 1920, 1080);
   checkCamera(-1, 1920, 1080);
   checkCamera(0, 1920, 1080);
@@ -59,8 +77,8 @@ int main() {
   checkCamera(-2, 3840, 2160);
   checkCamera(-3, 5760, 3240);
   checkCamera(-4, 7680, 4320);
-  require(TRenderScale::pixels(1919, 2) == 959,
-          "Positive Shrink must retain integer truncation");
+  require(TRenderScale::pixels(1919, 2) == 960,
+          "Half pixels must round up");
   require(TRenderScale::pixels(1919, -3) == 5757,
           "Odd dimensions must enlarge exactly");
   // Subcamera end points are inclusive; scale their exclusive edge first.

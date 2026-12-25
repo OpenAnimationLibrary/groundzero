@@ -280,13 +280,13 @@ void MovieRenderer::Imp::prepareForStart() {
   frameRate *= stretchFactor;
 
   // Get the shrink
-  int shrinkX = m_renderSettings.m_shrinkX,
+  double shrinkX = m_renderSettings.m_shrinkX,
       shrinkY = m_renderSettings.m_shrinkY;
 
   // Build the render area
   TPointD cameraPos(-0.5 * m_frameSize.lx, -0.5 * m_frameSize.ly);
-  TDimensionD cameraRes(TRenderScale::length(m_frameSize.lx, shrinkX),
-                        TRenderScale::length(m_frameSize.ly, shrinkY));
+  TDimensionD cameraRes(TRenderScale::length(m_frameSize.lx, shrinkX, TRenderScale::evenDimensions(m_fp.getType())),
+                        TRenderScale::length(m_frameSize.ly, shrinkY, TRenderScale::evenDimensions(m_fp.getType())));
   TDimension cameraResI(cameraRes.lx, cameraRes.ly);
 
   TRectD renderArea(cameraPos.x, cameraPos.y, cameraPos.x + cameraRes.lx,
@@ -805,10 +805,10 @@ int MovieRenderer::Imp::addBoard() {
   int duration = boardSettings->getDuration();
   if (duration == 0) return 0;
   // Get the image size
-  int shrinkX = m_renderSettings.m_shrinkX,
+  double shrinkX = m_renderSettings.m_shrinkX,
       shrinkY = m_renderSettings.m_shrinkY;
-  TDimensionD cameraRes(TRenderScale::length(m_frameSize.lx, shrinkX),
-                        TRenderScale::length(m_frameSize.ly, shrinkY));
+  TDimensionD cameraRes(TRenderScale::length(m_frameSize.lx, shrinkX, TRenderScale::evenDimensions(m_fp.getType())),
+                        TRenderScale::length(m_frameSize.ly, shrinkY, TRenderScale::evenDimensions(m_fp.getType())));
   TDimension cameraResI(cameraRes.lx, cameraRes.ly);
 
   // the board at the size of the written frames
@@ -847,10 +847,10 @@ void MovieRenderer::Imp::saveBoardFrame() {
   if (duration == 0) return;
 
   // Get the image size
-  int shrinkX = m_renderSettings.m_shrinkX,
+  double shrinkX = m_renderSettings.m_shrinkX,
       shrinkY = m_renderSettings.m_shrinkY;
-  TDimensionD cameraRes(TRenderScale::length(m_frameSize.lx, shrinkX),
-                        TRenderScale::length(m_frameSize.ly, shrinkY));
+  TDimensionD cameraRes(TRenderScale::length(m_frameSize.lx, shrinkX, TRenderScale::evenDimensions(m_fp.getType())),
+                        TRenderScale::length(m_frameSize.ly, shrinkY, TRenderScale::evenDimensions(m_fp.getType())));
   TDimension cameraResI(cameraRes.lx, cameraRes.ly);
 
   // the board at the size of the written frames

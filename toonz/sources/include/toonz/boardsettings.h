@@ -79,7 +79,7 @@ public:
 
   // returns the item rect in pixels
   QRectF getItemRect(QSize imgSize);
-  void drawItem(QPainter& p, QSize imgSize, int shrink, ToonzScene* scene);
+  void drawItem(QPainter& p, QSize imgSize, double shrink, ToonzScene* scene);
 
   QString getName() { return m_name; }
   void setName(QString name) { m_name = name; }
@@ -117,9 +117,9 @@ class DVAPI BoardSettings {
 public:
   BoardSettings();
 
-  QImage getBoardImage(TDimension& dim, int shrink, ToonzScene* scene);
+  QImage getBoardImage(TDimension& dim, double shrink, ToonzScene* scene);
 
-  TRaster32P getBoardRaster(TDimension& dim, int shrink, ToonzScene* scene);
+  TRaster32P getBoardRaster(TDimension& dim, double shrink, ToonzScene* scene);
 
   int getDuration() { return m_duration; }
 
