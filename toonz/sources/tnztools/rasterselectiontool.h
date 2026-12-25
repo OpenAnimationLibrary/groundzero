@@ -194,6 +194,10 @@ class RasterSelectionTool final : public SelectionTool {
   TBoolProperty m_modifySavebox;
   SetSaveboxTool *m_setSaveboxTool;
   TBoolProperty m_noAntialiasing;
+  TBoolProperty m_nonDestructive;
+  bool m_finishOnRelease = false;
+  bool editingTransform() const;
+  void finishTransform(bool apply, bool reset = false);
 
   //! Used to deform bbox strokes.
   VectorFreeDeformer *m_selectionFreeDeformer;
@@ -227,6 +231,9 @@ public:
 
   void computeBBox() override;
 
+  void addContextMenuItems(QMenu *menu) override;
+  bool keyDown(QKeyEvent *event) override;
+  bool isEventAcceptable(QEvent *event) override;
   void doOnActivate() override;
   void doOnDeactivate() override;
 

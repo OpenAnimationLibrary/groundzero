@@ -4,6 +4,10 @@
 #include "vectorselectiontool.h"
 #include "drawutil.h"
 #include "tenv.h"
+#include <QMessageBox>
+#include <QCursor>
+#include <QKeyEvent>
+#include <QMenu>
 #include "tools/toolhandle.h"
 #include "toonz/tdistort.h"
 #include "toonz/glrasterpainter.h"
@@ -459,6 +463,7 @@ void DragSelectionTool::RasterScaleTool::leftButtonUp(const TPointD &pos,
   RasterDeformTool::leftButtonUp(pos, e);
 }
 
+TEnv::IntVar NonDestructiveTransform("NonDestructiveTransform", 0);
 TEnv::IntVar ModifySavebox("ModifySavebox", 0);
 TEnv::IntVar NoAntialiasing("NoAntialiasing", 0);
 
@@ -471,9 +476,11 @@ RasterSelectionTool::RasterSelectionTool(int targetType)
     , m_transformationCount(0)
     , m_selectionFreeDeformer(0)
     , m_noAntialiasing("No Antialiasing", false)
+    , m_nonDestructive("Non-Destructive Transform", false)
     , m_modifySavebox("Modify Savebox", false)
     , m_setSaveboxTool(0) {
   m_prop.bind(m_noAntialiasing);
+  m_prop.bind(m_nonDestructive);
   m_rasterSelection.setView(this);
   if (m_targetType & ToonzImage) {
     m_setSaveboxTool = new SetSaveboxTool(this);
@@ -538,6 +545,86 @@ bool RasterSelectionTool::isFloating() const {
 
 //-----------------------------------------------------------------------------
 
+bool RasterSelectionTool::editingTransform() const {
+  return m_nonDestructive.getValue() && !m_dragTool &&
+         m_rasterSelection.isFloating() &&
+         !m_rasterSelection.isPastedSelection();
+}
+
+void RasterSelectionTool::finishTransform(bool apply, bool reset) {
+  if (!editingTransform()) return;
+  if (apply)
+    m_rasterSelection.pasteFloatingSelection();
+  else
+    m_rasterSelection.cancelTransform(reset);
+  m_transformationCount = 0;
+  invalidate();
+}
+
+void RasterSelectionTool::addContextMenuItems(QMenu *menu) {
+  if (!m_nonDestructive.getValue() || m_dragTool || isSelectionEmpty() ||
+      m_rasterSelection.isPastedSelection() || m_bboxs.empty())
+    return;
+
+  if (editingTransform())
+    menu->addAction(tr("Apply Transformation"), this,
+                    [this] { finishTransform(true); });
+  auto *keep =
+      menu->addAction(tr("Keep as New Level and Column"), this, [this] {
+        if (m_bboxs.empty() || isSelectionEmpty()) return;
+        const FourPoints box = getBBox();
+        if (!m_rasterSelection.keepInColumn(box.getP00(), box.getP10(),
+                                            box.getP01(), box.getP11())) {
+          QMessageBox::warning(
+              nullptr, tr("Non-Destructive Transform"),
+              tr("Could not keep this selection. Use an editable raster "
+                 "cell in the Xsheet and a nonzero scale. Reset any "
+                 "four-corner warp first."));
+          return;
+        }
+        m_transformationCount = 0;
+        invalidate();
+      });
+  keep->setEnabled(m_rasterSelection.canKeepInColumn() &&
+                   m_rasterSelection.isEditable());
+  if (editingTransform()) {
+    menu->addAction(tr("Reset Transformation"), this,
+                    [this] { finishTransform(false, true); });
+    menu->addAction(tr("Cancel Transformation"), this,
+                    [this] { finishTransform(false); });
+  }
+}
+
+bool RasterSelectionTool::isEventAcceptable(QEvent *event) {
+  if (isEnabled() && editingTransform()) {
+    auto *key = static_cast<QKeyEvent *>(event);
+    if (key->modifiers() &
+        (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
+      return SelectionTool::isEventAcceptable(event);
+    if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
+        key->key() == Qt::Key_Escape)
+      return true;
+  }
+  return SelectionTool::isEventAcceptable(event);
+}
+
+bool RasterSelectionTool::keyDown(QKeyEvent *event) {
+  if (editingTransform() &&
+      !(event->modifiers() &
+        (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
+    switch (event->key()) {
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+      finishTransform(true);
+      return true;
+    case Qt::Key_Escape:
+      finishTransform(false);
+      return true;
+    }
+  }
+  return SelectionTool::keyDown(event);
+}
+
 void RasterSelectionTool::modifySelectionOnClick(TImageP image,
                                                  const TPointD &pos,
                                                  const TMouseEvent &e) {
@@ -559,7 +646,10 @@ void RasterSelectionTool::modifySelectionOnClick(TImageP image,
     m_selectingRect.empty();
     m_selecting = false;
     if (m_what == Outside && m_rasterSelection.isFloating()) {
-      m_rasterSelection.pasteFloatingSelection();
+      if (editingTransform())
+        m_finishOnRelease = true;
+      else
+        m_rasterSelection.pasteFloatingSelection();
     } else if (m_what == Outside && !m_rasterSelection.isFloating()) {
       m_rasterSelection.setCurrentImage(image, imageCell);
       m_rasterSelection.selectNone();
@@ -701,7 +791,14 @@ void RasterSelectionTool::leftButtonUp(const TPointD &pos,
     return;
   }
   m_leftButtonMousePressed = false;
-  m_shiftPressed           = false;
+  m_shiftPressed = false;
+  if (m_finishOnRelease) {
+    m_finishOnRelease = false;
+    QMenu menu;
+    addContextMenuItems(&menu);
+    if (!menu.isEmpty()) menu.exec(QCursor::pos());
+    return;
+  }
 
   if (m_dragTool) {
     if (!m_rasterSelection.isEditable()) {
@@ -930,6 +1027,7 @@ void RasterSelectionTool::doOnActivate() {
   m_rasterSelection.makeCurrent();
   m_rasterSelection.setCurrentImage(image, imageCell);
   m_rasterSelection.selectNone();
+  m_nonDestructive.setValue(NonDestructiveTransform);
   m_noAntialiasing.setValue(NoAntialiasing);
   m_rasterSelection.setNoAntialiasing(m_noAntialiasing.getValue());
 
@@ -941,6 +1039,8 @@ void RasterSelectionTool::doOnActivate() {
 //-----------------------------------------------------------------------------
 
 void RasterSelectionTool::doOnDeactivate() {
+  m_finishOnRelease = false;
+  if (editingTransform()) finishTransform(true);
   TTool::getApplication()->getCurrentSelection()->setSelection(0);
   m_rasterSelection.setCurrentImage(0, TXshCell());
   m_rasterSelection.selectNone();
@@ -1026,6 +1126,8 @@ bool RasterSelectionTool::onPropertyChanged(std::string propertyName) {
     ModifySavebox = (int)(m_modifySavebox.getValue());
     invalidate();
   }
+  if (propertyName == m_nonDestructive.getName())
+    NonDestructiveTransform = m_nonDestructive.getValue() ? 1 : 0;
   if (propertyName == m_noAntialiasing.getName()) {
     NoAntialiasing = m_noAntialiasing.getValue() ? 1 : 0;
     m_rasterSelection.setNoAntialiasing(m_noAntialiasing.getValue());
@@ -1040,6 +1142,7 @@ void RasterSelectionTool::updateTranslation() {
   if (m_targetType & ToonzImage)
     m_modifySavebox.setQStringName(tr("Modify Savebox"));
 
+  m_nonDestructive.setQStringName(tr("Non-Destructive Transform"));
   m_noAntialiasing.setQStringName(tr("No Antialiasing"));
   SelectionTool::updateTranslation();
 }

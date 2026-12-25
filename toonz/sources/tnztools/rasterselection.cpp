@@ -2,6 +2,14 @@
 
 #include "tools/rasterselection.h"
 #include "rasterselectionrestore.h"
+#include "rasterselectionplacement.h"
+#include "tdoubleparam.h"
+#include "toonz/levelproperties.h"
+#include "toonz/levelset.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshleveltypes.h"
+#include <memory>
 #include "tools/tool.h"
 #include "tools/toolutils.h"
 #include "tools/toolhandle.h"
@@ -455,6 +463,119 @@ void pasteFloatingSelectionWithoutUndo(const TImageP &image,
              transformation,
              noAntialiasing ? TRop::ClosestPixel : TRop::Triangle);
 }
+
+//=============================================================================
+// KeepSelectionUndo
+//-----------------------------------------------------------------------------
+
+// A single history item owns the lift, the cast entry and its exposure.
+// The level holds the original masked pixels, never a rotated preview.
+class KeepSelectionUndo final : public TUndo {
+  TXsheetP m_sheet;
+  TXshCell m_source, m_result;
+  int m_row, m_parent, m_column;
+  TRasterP m_before;
+  TPoint m_origin;
+  std::vector<TStroke> m_strokes;
+  RasterSelectionPlacement::Channels m_channels;
+  TINT64 m_imageBytes;
+  std::vector<int> m_rows;
+
+public:
+  KeepSelectionUndo(TXsheet *sheet, int row, int parent, const TXshCell &result,
+                    const TRasterP &before, RasterSelection &selection,
+                    const RasterSelectionPlacement::Channels &channels)
+      : m_sheet(sheet)
+      , m_source(selection.getCurrentImageCell())
+      , m_result(result)
+      , m_row(row)
+      , m_parent(parent)
+      , m_column(sheet->getColumnCount())
+      , m_before(before)
+      , m_origin(selection.getStartPosition())
+      , m_strokes(selection.getOriginalStrokes())
+      , m_channels(channels)
+      , m_imageBytes(getImageMemorySize(result.getImage(false).getPointer())) {
+    // The cut changes the drawing, including holds and reuses in this column.
+    int first, last;
+    sheet->getCellRange(parent, first, last);
+    for (int r = first; r <= last; ++r)
+      if (sheet->getCell(r, parent) == m_source) m_rows.push_back(r);
+  }
+
+  bool expose() const {
+    if (m_rows.empty()) return false;
+    m_sheet->insertColumn(m_column);
+    for (int row : m_rows) {
+      if (!m_sheet->setCell(row, m_column, m_result)) {
+        m_sheet->removeColumn(m_column);
+        return false;
+      }
+    }
+    auto *obj = m_sheet->getStageObject(TStageObjectId::ColumnId(m_column));
+    obj->setParent(TStageObjectId::ColumnId(m_parent));
+    obj->getParam(TStageObject::T_X)->setDefaultValue(m_channels.x);
+    obj->getParam(TStageObject::T_Y)->setDefaultValue(m_channels.y);
+    obj->getParam(TStageObject::T_Angle)->setDefaultValue(m_channels.angle);
+    obj->getParam(TStageObject::T_ScaleX)->setDefaultValue(m_channels.scaleX);
+    obj->getParam(TStageObject::T_ScaleY)->setDefaultValue(m_channels.scaleY);
+    obj->getParam(TStageObject::T_ShearX)->setDefaultValue(m_channels.shearX);
+    obj->invalidate();
+    return true;
+  }
+
+  void refresh(bool keep) const {
+    auto *app    = TTool::getApplication();
+    auto *source = m_source.getSimpleLevel();
+    ToolUtils::updateSaveBox(source, m_source.m_frameId);
+    app->getCurrentColumn()->setColumnIndex(keep ? m_column : m_parent);
+    app->getCurrentScene()->notifyCastChange();
+    app->getCurrentXsheet()->notifyXsheetChanged();
+    app->getCurrentScene()->notifySceneChanged();
+    if (auto *tool = app->getCurrentTool()->getTool()) {
+      tool->notifyImageChanged(m_source.m_frameId, source);
+      tool->invalidate();
+    }
+  }
+
+  void undo() const override {
+    if (m_sheet->getCell(m_row, m_column) != m_result) return;
+    TRasterP target = getRaster(m_source.getImage(true, 1));
+    if (!target || target->getPixelSize() != m_before->getPixelSize()) return;
+    const bool linear = target->isLinear();
+    target->copy(m_before, m_origin);
+    target->setLinear(linear);
+    m_sheet->removeColumn(m_column);
+    m_sheet->getScene()->getLevelSet()->removeLevel(
+        m_result.m_level.getPointer());
+    refresh(false);
+  }
+
+  void redo() const override {
+    TImageP image = m_source.getImage(true, 1);
+    if (!image || m_sheet->getCell(m_row, m_parent) != m_source) return;
+    auto *cast = m_sheet->getScene()->getLevelSet();
+    if (cast->getLevel(m_result.m_level->getName()) ||
+        !cast->insertLevel(m_result.m_level.getPointer()))
+      return;
+    if (!expose()) {
+      cast->removeLevel(m_result.m_level.getPointer());
+      return;
+    }
+    deleteSelectionWithoutUndo(image, m_strokes);
+    refresh(true);
+  }
+
+  int getSize() const override {
+    return clampSize(sizeof(*this) +
+                     getRasterMemorySize(m_before.getPointer()) + m_imageBytes +
+                     m_rows.size() * sizeof(int));
+  }
+
+  QString getHistoryString() override {
+    return QObject::tr("Keep Selection as New Level and Column");
+  }
+};
 
 //=============================================================================
 // UndoDeleteSelection
@@ -1104,7 +1225,10 @@ RasterSelection::RasterSelection(const RasterSelection &src)
   if (src.isFloating()) {
     m_floatingSelection = src.m_floatingSelection->clone();
     if (src.m_originalfloatingSelection)
-      m_originalfloatingSelection = src.m_originalfloatingSelection->clone();
+      m_originalfloatingSelection =
+          src.m_originalfloatingSelection == src.m_floatingSelection
+              ? m_floatingSelection
+              : src.m_originalfloatingSelection->clone();
     assert(isFloating());
   }
 }
@@ -1253,9 +1377,11 @@ void RasterSelection::pasteFloatingSelection() {
   else
     TUndoManager::manager()->popUndo(m_transformationCount);
 
-  const bool restored = RasterSelectionRestore::restoreIfUnchanged(
-      getRaster(m_currentImage), m_beforeLift, m_startPosition, m_affine,
-      m_isPastedSelection);
+  // A deformation replaces the pixels even if its placement is identity.
+  const bool restored = m_floatingSelection == m_originalfloatingSelection &&
+                        RasterSelectionRestore::restoreIfUnchanged(
+                            getRaster(m_currentImage), m_beforeLift,
+                            m_startPosition, m_affine, m_isPastedSelection);
   if (restored || (m_transformationCount == 0 && !m_isPastedSelection))
     TUndoManager::manager()->popUndo(-1, true);
   else
@@ -1279,6 +1405,104 @@ void RasterSelection::pasteFloatingSelection() {
 }
 
 //-----------------------------------------------------------------------------
+
+void RasterSelection::cancelTransform(bool keepSelection) {
+  if (!isFloating() || m_isPastedSelection || !m_beforeLift) return;
+  auto *history = TUndoManager::manager();
+  history->popUndo(m_transformationCount);
+  history->popUndo(-1, true);
+  RasterSelectionRestore::restoreIfUnchanged(getRaster(m_currentImage),
+                                             m_beforeLift, m_startPosition,
+                                             TAffine(), false);
+  m_floatingSelection         = TRasterP();
+  m_originalfloatingSelection = TRasterP();
+  m_beforeLift                = TRasterP();
+  m_affine                    = TAffine();
+  m_transformationCount       = 0;
+  m_strokes = m_originalStrokes;
+  if (keepSelection)
+    notify();
+  else
+    selectNone();
+  ToolUtils::updateSaveBox(m_currentImageCell.getSimpleLevel(),
+                           m_currentImageCell.m_frameId);
+  TTool::getApplication()->getCurrentTool()->getTool()->notifyImageChanged(
+      m_fid);
+}
+
+bool RasterSelection::canKeepInColumn() const {
+  auto *app = TTool::getApplication();
+  if (m_isPastedSelection || !app->getCurrentFrame()->isEditingScene())
+    return false;
+  auto *sheet = app->getCurrentXsheet()->getXsheet();
+  int col     = app->getCurrentColumn()->getColumnIndex();
+  int row     = app->getCurrentFrame()->getFrame();
+  return sheet && sheet->getScene() && col >= 0 && row >= 0 &&
+         m_currentImageCell.getSimpleLevel() &&
+         sheet->getCell(row, col) == m_currentImageCell &&
+         m_currentImageCell.getImage(false, 1) == m_currentImage;
+}
+
+bool RasterSelection::keepInColumn(const TPointD &p00, const TPointD &p10,
+                                   const TPointD &p01, const TPointD &p11) {
+  if (!canKeepInColumn() || !isEditable() || isEmpty()) return false;
+  auto *app         = TTool::getApplication();
+  auto *sheet       = app->getCurrentXsheet()->getXsheet();
+  auto *scene       = sheet->getScene();
+  const int parent  = app->getCurrentColumn()->getColumnIndex();
+  const int row     = app->getCurrentFrame()->getFrame();
+  auto *source      = m_currentImageCell.getSimpleLevel();
+  const TPointD dpi = source->getDpi(m_currentImageCell.m_frameId);
+  RasterSelectionPlacement::Channels channels;
+  if (!RasterSelectionPlacement::compute(getOriginalSelectionBound(), p00, p10,
+                                         p01, p11, dpi, channels))
+    return false;
+
+  if (!isFloating()) makeFloating();
+  if (!m_beforeLift || !m_originalfloatingSelection) return false;
+  TRasterP pixels = m_originalfloatingSelection->clone();
+  TImageP image;
+  int type;
+  if (TRasterCM32P cm = (TRasterCM32P)pixels) {
+    TToonzImageP ti(cm, cm->getBounds());
+    ti->setDpi(dpi.x, dpi.y);
+    image = ti;
+    type  = TZP_XSHLEVEL;
+  } else if (TRaster32P rgba = (TRaster32P)pixels) {
+    TRasterImageP ri(rgba);
+    ri->setDpi(dpi.x, dpi.y);
+    image = ri;
+    type  = OVL_XSHLEVEL;
+  } else {
+    return false;
+  }
+
+  TXshLevelP level = scene->createNewLevel(type);
+  if (!level) return false;
+  auto *sl    = level->getSimpleLevel();
+  auto *props = sl->getProperties();
+  props->setImageRes(pixels->getSize());
+  props->setDpiPolicy(LevelProperties::DP_ImageDpi);
+  props->setImageDpi(dpi);
+  props->setDpi(dpi);
+  if (source->getPalette()) sl->setPalette(source->getPalette()->clone());
+  const TFrameId fid(1);
+  sl->setFrame(fid, image);
+  ToolUtils::updateSaveBox(sl, fid);
+  std::unique_ptr<KeepSelectionUndo> undo(new KeepSelectionUndo(
+      sheet, row, parent, TXshCell(level, fid), m_beforeLift, *this, channels));
+  if (!undo->expose()) {
+    scene->getLevelSet()->removeLevel(sl);
+    return false;
+  }
+
+  TUndoManager::manager()->popUndo(m_transformationCount);
+  setFloatingSeletion(TRasterP());
+  selectNone();
+  undo->refresh(true);
+  TUndoManager::manager()->add(undo.release());
+  return true;
+}
 
 void RasterSelection::deleteSelection() {
   if (!m_currentImage) return;
