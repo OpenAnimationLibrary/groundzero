@@ -3,7 +3,13 @@
 Add **3D → Environment Reflections**. Connect a native A:M level, native GLB
 level, GLB Model FX or a chain of 3D nodes to **Source**. Connect a 360 degree
 equirectangular panorama (a 2:1 image is conventional) to **Environment**. A level
-or a finite image FX can provide that panorama, including animated frames.
+or an image FX can provide that panorama, including animated frames.
+
+Connect **Color Card** for a uniform reflection or **Checkerboard** for a
+pattern that makes curvature easy to see. Generators with infinite bounds
+use a centered 2048 × 1024 panorama at full resolution, independent of preview
+zoom and tile position. Crop upstream to choose a different region.
+
 The camera background stays transparent; composite the background separately.
 
 The default **Override Material** mode reflects 50% of the panorama on every
@@ -26,9 +32,9 @@ clamps at the poles. Source rasters use OpenToonz's bottom-up row convention.
 
 The input is evaluated as floating-point linear light. Premultiplied transparent
 areas contribute against black. Float output retains HDR radiance; 8/16-bit output
-clips to its display range. Environment images must have finite bounds, no more
+clips to its display range. Finite images retain their own bounds, with no more
 than 8192 pixels in either dimension and at most **4 megapixels** (for example
-2048 × 1024). Resize/crop larger or infinite FX before connecting. Bounds queries
+2048 × 1024). Resize/crop larger images before connecting. Bounds queries
 never compute environment pixels. Pixel loading honors cancellation and caches
 by the upstream image alias, frame and render settings.
 

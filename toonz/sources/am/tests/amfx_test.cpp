@@ -604,6 +604,41 @@ void testEnvironmentRenderTree(ToonzScene &sourceScene, TFx &fx,
           "environment lost during production render-tree expansion");
 }
 
+void testGeneratedEnvironment(TFx *column) {
+  TFxP card    = TFxUtil::makeColorCard(TPixel32::Red);
+  TFxP checker = TFxUtil::makeCheckboard(TPixel32::Black, TPixel32::White, 64);
+  TFxP reflection = new EnvironmentReflectionFx;
+  auto &fx = *static_cast<EnvironmentReflectionFx *>(reflection.getPointer());
+  fx.getInputPort(0)->setFx(column);
+  fx.getInputPort(1)->setFx(checker.getPointer());
+  TRenderSettings settings, predicted;
+  settings.m_shrinkX = settings.m_shrinkY = 2;
+  TRectD request;
+  fx.transform(0, 1, TRectD(2, 3, 6, 7), settings, request, predicted);
+  require(request == TRectD(-1024, -512, 1024, 512) &&
+              predicted.m_shrinkX == 1 && predicted.m_shrinkY == 1,
+          "unbounded environment prediction depended on output tile");
+  const auto scene = evaluateEnvironment(fx, 0, settings);
+  const auto live  = otglb::prepareLiveFrame(*scene);
+  require(!live.batches.empty() && !live.batches[0].reflections.empty(),
+          "missing checker reflection");
+  const auto map = live.batches[0].reflections[0].map;
+  require(map && map->width() == 2048 && map->height() == 1024,
+          "checker panorama size");
+  const auto &pixels = map->pixels();
+  require(std::abs(pixels[16 * 2048 + 16][0] - pixels[16 * 2048 + 80][0]) > .9,
+          "checker pattern missing or changed by shrink");
+
+  TFxP lighting = new ImageBasedLightingFx;
+  auto &ibl     = *static_cast<ImageBasedLightingFx *>(lighting.getPointer());
+  ibl.getInputPort(0)->setFx(column);
+  ibl.getInputPort(1)->setFx(card.getPointer());
+  const auto output = evaluateEnvironmentFloat(ibl, 0);
+  const auto color  = output->pixels(16)[16];
+  require(color.r > .99 && color.g < .001 && color.b < .001,
+          "color card did not illuminate the model");
+}
+
 void testEnvironment(ToonzScene &scene, TFx *column, TRasterFx *snapshot,
                      const QString &path) {
   TFxP imageOwner = new EnvironmentTestImageFx;
@@ -1603,6 +1638,7 @@ int main(int argc, char **argv) {
     auto *column = xsheet->getColumn(0)->getFx();
     require(isAMModelColumn(column), "native column classification");
     TRasterFxP environmentSnapshot = makeAMLevelRenderFx(xsheet, 0, 0);
+    testGeneratedEnvironment(column);
     testEnvironment(scene, column, environmentSnapshot.getPointer(),
                     temp.filePath("environment.xml"));
     testImageBasedLighting(scene, column, environmentSnapshot.getPointer(),

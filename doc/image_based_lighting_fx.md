@@ -21,7 +21,10 @@ Disconnecting the Environment input bypasses the effect. Flat Render bypasses it
 Disable Default Lighting retains this explicitly authored illumination.
 
 The image is evaluated as linear floating-point radiance, with HDR retained for
-float output. It can come from an image level, animated sequence or finite FX.
+float output. It can come from an image level, animated sequence or image FX.
+Connect **Color Card** for uniform colored light or **Checkerboard** for
+patterned illumination. Infinite generators use the same centered 2048 × 1024
+panorama as Environment Reflections. Diffuse lighting softens sharp patterns.
 The camera background stays transparent. Coordinates, sampling, alpha treatment,
 limits (4 megapixels) and resizing guidance match Environment Reflections.
 
