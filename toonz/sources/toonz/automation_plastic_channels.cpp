@@ -19,10 +19,18 @@ namespace {
 
 using SkDP = PlasticSkeletonDeformationP;
 
-const char* const VertexChannels[SkVD::PARAMS_COUNT] = {
-    "vertex_angle", "vertex_distance", "vertex_so"};
-const char* const VertexUnits[SkVD::PARAMS_COUNT] = {"degree", "inch",
-                                                     "scalar"};
+// The PA-8 mesh API exposes these three channels even when the native
+// deformation also holds spatial controls for an A:M rig.
+struct VertexChannel {
+  SkVD::Params param;
+  const char* name;
+  const char* unit;
+};
+constexpr VertexChannel VertexChannels[] = {
+    {SkVD::ANGLE, "vertex_angle", "degree"},
+    {SkVD::DISTANCE, "vertex_distance", "inch"},
+    {SkVD::SO, "vertex_so", "scalar"}};
+constexpr int VertexChannelCount = sizeof VertexChannels / sizeof *VertexChannels;
 
 [[noreturn]] void refuse(const QString& code, const QString& reason,
                          const QString& message, QJsonObject details = {}) {
@@ -47,13 +55,13 @@ TStageObject* meshObject(Document& document, TXshColumn* column) {
 
 void addVertex(const AutomationPlasticCurve& base, const QString& name,
                SkVD& deformation, std::vector<AutomationPlasticCurve>& curves) {
-  for (int index = 0; index < SkVD::PARAMS_COUNT; ++index) {
+  for (const auto& channel : VertexChannels) {
     AutomationPlasticCurve curve = base;
-    curve.curve                  = deformation.m_params[index].getPointer();
-    curve.channel                = VertexChannels[index];
-    curve.unit                   = VertexUnits[index];
+    curve.curve                  = deformation.m_params[channel.param].getPointer();
+    curve.channel                = channel.name;
+    curve.unit                   = channel.unit;
     curve.vertex                 = name;
-    curve.inches                 = index == SkVD::DISTANCE;
+    curve.inches                 = channel.param == SkVD::DISTANCE;
     curves.push_back(curve);
   }
 }
@@ -131,7 +139,7 @@ std::vector<AutomationPlasticCurve> automationPlasticCurves(
   PlasticSkeletonDeformation::vd_iterator it, end;
   deformation->vertexDeformations(it, end);
   for (; it != end; ++it) {
-    if (int(curves.size()) + SkVD::PARAMS_COUNT > maxChannels)
+    if (int(curves.size()) + VertexChannelCount > maxChannels)
       throw Error("resource_limit",
                   "The rig has too many vertex channels to list; name one "
                   "vertex with plastic_vertex.");

@@ -10,6 +10,7 @@
 #include <vector>
 
 class QMenu;
+class QWidget;
 
 // The editor uses scalar curves for display. A track owns edits to the
 // underlying grouped keys, including their validation, notifications and undo.
@@ -43,4 +44,6 @@ public:
   virtual std::optional<double> valueAt(int component, double frame) const = 0;
   virtual void addInterpolationActions(QMenu &menu, double frame) const    = 0;
   virtual bool edit(int component, const std::vector<Edit> &edits)         = 0;
+  virtual bool canReload() const { return false; }
+  virtual void reload(QWidget *) {}
 };

@@ -287,24 +287,28 @@ public:
       double frame, const int *canceled, const otglb::LightingRig *lighting = nullptr,
       const std::vector<otglb::ModelTransform> *transforms = nullptr,
       const TRenderSettings *settings = nullptr,
+      const otam::MaterialBindings *materials = nullptr,
+      const otam::InkBindings *ink = nullptr,
+      const otam::NormalSmoothingStack *smoothing = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &downstream = {}) const override {
     if (!m_geometry.isConnected() || (canceled && *canceled)) return {};
     if (downstream)
       throw std::runtime_error("A 3D branch supports one Expression Surface binding; combine its RGB, alpha, opacity and displacement expressions in one node");
     const auto surface = request(frame, settings ? *settings : TRenderSettings());
     return m_geometry.source()->get3DRenderScene(frame, canceled, lighting,
-                                                transforms, settings, surface);
+                                                transforms, settings, materials, ink, smoothing, surface);
   }
   std::shared_ptr<const otglb::RenderScene> get3DRenderGeometry(
       double frame, const int *canceled,
       const std::vector<otglb::ModelTransform> *transforms = nullptr,
       const TRenderSettings *settings = nullptr,
+      const otam::InkBindings *ink = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &downstream = {}) const override {
     if (!m_geometry.isConnected() || (canceled && *canceled)) return {};
     if (downstream)
       throw std::runtime_error("A 3D branch supports one Expression Surface binding; combine its RGB, alpha, opacity and displacement expressions in one node");
     const auto surface = request(frame, settings ? *settings : TRenderSettings());
-    return m_geometry.source()->get3DRenderGeometry(frame, canceled, transforms, settings, surface);
+    return m_geometry.source()->get3DRenderGeometry(frame, canceled, transforms, settings, ink, surface);
   }
   bool doGetBBox(double frame, TRectD &box, const TRenderSettings &settings) override {
     box = TRectD();

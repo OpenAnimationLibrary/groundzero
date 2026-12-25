@@ -811,6 +811,7 @@ QMenuBar *StackedMenuBar::createCleanupMenuBar() {
     addMenuItem(otherWindowsMenu, MI_OpenToolbar);
     addMenuItem(otherWindowsMenu, MI_OpenToolOptionBar);
     addMenuItem(otherWindowsMenu, MI_OpenHistoryPanel);
+    addMenuItem(otherWindowsMenu, MI_OpenPrimitiveLibrary);
     addMenuItem(otherWindowsMenu, MI_OpenBrushPresetPanel);
     addMenuItem(otherWindowsMenu, MI_OpenToolPropertiesPanel);
     addMenuItem(otherWindowsMenu, MI_OpenTMessage);
@@ -934,6 +935,7 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
     addMenuItem(moreToolsMenu, T_Tracker);
     addMenuItem(moreToolsMenu, T_Hook);
     addMenuItem(moreToolsMenu, T_Plastic);
+    addMenuItem(moreToolsMenu, T_AMBones);
     moreToolsMenu->addSeparator();
     addMenuItem(moreToolsMenu, T_Zoom);
     addMenuItem(moreToolsMenu, T_Rotate);
@@ -983,6 +985,7 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
                        QStringLiteral("Render"));
   addMenuItem(renderMenu, MI_PreviewSettings);
   addMenuItem(renderMenu, MI_Preview);
+  addMenuItem(renderMenu, MI_LiveRender);
   addMenuItem(renderMenu, MI_SavePreviewedFrames);
   renderMenu->addSeparator();
   addMenuItem(renderMenu, MI_OutputSettings);
@@ -1018,6 +1021,7 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
     addMenuItem(otherWindowsMenu, MI_OpenToolbar);
     addMenuItem(otherWindowsMenu, MI_OpenToolOptionBar);
     addMenuItem(otherWindowsMenu, MI_OpenHistoryPanel);
+    addMenuItem(otherWindowsMenu, MI_OpenPrimitiveLibrary);
     addMenuItem(otherWindowsMenu, MI_OpenBrushPresetPanel);
     addMenuItem(otherWindowsMenu, MI_OpenToolPropertiesPanel);
     addMenuItem(otherWindowsMenu, MI_OpenTMessage);
@@ -1147,6 +1151,7 @@ QMenuBar *StackedMenuBar::createInknPaintMenuBar() {
     addMenuItem(moreToolsMenu, T_Tracker);
     addMenuItem(moreToolsMenu, T_Hook);
     addMenuItem(moreToolsMenu, T_Plastic);
+    addMenuItem(moreToolsMenu, T_AMBones);
     moreToolsMenu->addSeparator();
     addMenuItem(moreToolsMenu, T_Zoom);
     addMenuItem(moreToolsMenu, T_Rotate);
@@ -1233,6 +1238,7 @@ QMenuBar *StackedMenuBar::createInknPaintMenuBar() {
     addMenuItem(otherWindowsMenu, MI_OpenSchematic);
     addMenuItem(otherWindowsMenu, MI_OpenTasks);
     addMenuItem(otherWindowsMenu, MI_OpenHistoryPanel);
+    addMenuItem(otherWindowsMenu, MI_OpenPrimitiveLibrary);
     addMenuItem(otherWindowsMenu, MI_OpenBrushPresetPanel);
     addMenuItem(otherWindowsMenu, MI_OpenToolPropertiesPanel);
     addMenuItem(otherWindowsMenu, MI_OpenTMessage);
@@ -1459,6 +1465,7 @@ QMenuBar *StackedMenuBar::createXsheetMenuBar() {
                        QStringLiteral("Render"));
   addMenuItem(renderMenu, MI_PreviewSettings);
   addMenuItem(renderMenu, MI_Preview);
+  addMenuItem(renderMenu, MI_LiveRender);
   addMenuItem(renderMenu, MI_SavePreviewedFrames);
   renderMenu->addSeparator();
   addMenuItem(renderMenu, MI_OutputSettings);
@@ -1496,6 +1503,7 @@ QMenuBar *StackedMenuBar::createXsheetMenuBar() {
     addMenuItem(otherWindowsMenu, MI_OpenToolbar);
     addMenuItem(otherWindowsMenu, MI_OpenToolOptionBar);
     addMenuItem(otherWindowsMenu, MI_OpenHistoryPanel);
+    addMenuItem(otherWindowsMenu, MI_OpenPrimitiveLibrary);
     addMenuItem(otherWindowsMenu, MI_OpenBrushPresetPanel);
     addMenuItem(otherWindowsMenu, MI_OpenToolPropertiesPanel);
     addMenuItem(otherWindowsMenu, MI_OpenTMessage);
@@ -1684,6 +1692,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
     addMenuItem(importMenu, MI_ImportMagpieFile);
     addMenuItem(importMenu, MI_ImportOCA);
     addMenuItem(importMenu, MI_ImportAbr);
+    addMenuItem(importMenu, MI_ImportAMChoreography);
   }
   QMenu *exportMenu = fileMenu->addMenu(tr("Export"));
   UiTranslations::bind(exportMenu, "title", "StackedMenuBar",
@@ -2069,6 +2078,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
                        QStringLiteral("Render"));
   addMenuItem(renderMenu, MI_PreviewSettings);
   addMenuItem(renderMenu, MI_Preview);
+  addMenuItem(renderMenu, MI_LiveRender);
   // addMenuItem(renderMenu, MI_SavePreview);
   addMenuItem(renderMenu, MI_SavePreviewedFrames);
   renderMenu->addSeparator();
@@ -2084,6 +2094,8 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
                        QStringLiteral("View"));
   addMenuItem(viewMenu, MI_ViewTable);
   addMenuItem(viewMenu, MI_ViewCamera);
+  addMenuItem(viewMenu, MI_3DWireframe);
+  addMenuItem(viewMenu, MI_Frame3DGroupCamera);
   addMenuItem(viewMenu, MI_ViewColorcard);
   addMenuItem(viewMenu, MI_ViewBBox);
   addMenuItem(viewMenu, MI_LightTable);
@@ -2165,6 +2177,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   addMenuItem(windowsMenu, MI_OpenTMessage);
   addMenuItem(windowsMenu, MI_OpenHistoryPanel);
   addMenuItem(windowsMenu, MI_OpenLiveAutomationPanel);
+  addMenuItem(windowsMenu, MI_OpenPrimitiveLibrary);
   addMenuItem(windowsMenu, MI_AudioRecording);
 #if defined(x64)
   addMenuItem(windowsMenu, MI_OpenStopMotionPanel);

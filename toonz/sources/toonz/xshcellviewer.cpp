@@ -1,8 +1,10 @@
 #include "toonzqt/uitranslations.h"
 #include "xshcellviewer.h"
+#include "toonzqt/nativelevelcolors.h"
 
 // Tnz6 includes
 #include "xsheetviewer.h"
+#include "amactionmenu.h"
 #include "vectoractionmenu.h"
 #include "tapp.h"
 #include "menubarcommandids.h"
@@ -448,6 +450,13 @@ bool isGlobalKeyFrameWithSameTypeDiffFromLinear(TStageObject *stageObject,
         type != stageObject->getParam(channel)->getKeyframeAt(frame).m_type)
       return false;
   }
+  if (stageObject->hasSpatialChannelsInUse())
+    for (int i = TStageObject::T_RotationX; i < TStageObject::T_ChannelCount;
+         ++i)
+      if (type != stageObject->getParam(static_cast<TStageObject::Channel>(i))
+                      ->getKeyframeAt(frame)
+                      .m_type)
+        return false;
   return true;
 }
 
@@ -509,6 +518,13 @@ bool isGlobalKeyFrameWithSamePrevTypeDiffFromLinear(TStageObject *stageObject,
         type != stageObject->getParam(channel)->getKeyframeAt(frame).m_prevType)
       return false;
   }
+  if (stageObject->hasSpatialChannelsInUse())
+    for (int i = TStageObject::T_RotationX; i < TStageObject::T_ChannelCount;
+         ++i)
+      if (type != stageObject->getParam(static_cast<TStageObject::Channel>(i))
+                      ->getKeyframeAt(frame)
+                      .m_prevType)
+        return false;
   return true;
 }
 
@@ -2236,6 +2252,8 @@ void CellArea::drawLevelCell(QPainter &p, int row, int col, bool isReference,
   QColor penColor = isRed        ? QColor(m_viewer->getErrorTextColor())
                     : isSelected ? m_viewer->getSelectedTextColor()
                                  : m_viewer->getTextColor();
+  if (!isRed && !isReference && isNativeModelLevel(cell.m_level->getType()))
+    penColor = NativeLevelColors::text();
   p.setPen(penColor);
 
   QFont font = p.font();
@@ -3994,6 +4012,7 @@ void CellArea::createCellMenu(QMenu &menu, bool isCellSelected, TXshCell cell,
   }
 
   if (isCellSelected) {
+    addAMActionMenu(menu, m_viewer->getXsheet(), row, col);
     addVectorActionMenu(menu, m_viewer->getXsheet(), row, col);
     bool addSeparator = false;
     // open fx settings instead of level settings when clicked on zerary fx
@@ -4562,6 +4581,15 @@ void CellArea::onStepChanged(QAction *act) {
     keyFrameIndex = param->getClosestKeyframe(frame);
     if (keyFrameIndex >= 0 && param->isKeyframe(frame))
       setParamStep(keyFrameIndex, step, param);
+  }
+
+  if (stageObject->hasSpatialChannelsInUse()) {
+    for (int i = TStageObject::T_RotationX; i < TStageObject::T_ChannelCount;
+         ++i) {
+      param = stageObject->getParam(static_cast<TStageObject::Channel>(i));
+      keyFrameIndex = param->getClosestKeyframe(frame);
+      if (keyFrameIndex >= 0) setParamStep(keyFrameIndex, step, param);
+    }
   }
 
   TUndoManager::manager()->endBlock();

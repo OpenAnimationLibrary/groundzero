@@ -583,6 +583,7 @@
 #define MI_ExportOCA "MI_ExportOCA"
 #define MI_ExportAnimatedSVG "MI_ExportAnimatedSVG"
 #define MI_ExportLottie "MI_ExportLottie"
+#define MI_ImportAMChoreography "MI_ImportAMChoreography"
 #define MI_ImportOCA "MI_ImportOCA"
 #define MI_ImportAbr "MI_ImportAbr"
 #define MI_ExportPDF "MI_ExportPDF"
@@ -599,6 +600,7 @@
 #define MI_ZoomInAndFitPanel "MI_ZoomInAndFitPanel"
 #define MI_ZoomOutAndFitPanel "MI_ZoomOutAndFitPanel"
 
+#define MI_OpenPrimitiveLibrary "MI_OpenPrimitiveLibrary"
 #define MI_OpenCustomPanels "MI_OpenCustomPanels"
 #define MI_CustomPanelEditor "MI_CustomPanelEditor"
 
@@ -610,6 +612,8 @@
 #define MI_NextTaggedFrame "MI_NextTaggedFrame"
 #define MI_PrevTaggedFrame "MI_PrevTaggedFrame"
 #define MI_ClearTags "MI_ClearTags"
+
+#define MI_LiveRender "MI_LiveRender"
 
 #define MI_OpenLocator "MI_OpenLocator"
 #define MI_OpenAlignmentPanel "MI_OpenAlignmentPanel"
@@ -645,5 +649,8 @@
 #define MI_RigEaseCustom "MI_RigEaseCustom"
 #define MI_RigIncludeChildren "MI_RigIncludeChildren"
 #define MI_RigMapping "MI_RigMapping"
+
+#define MI_3DWireframe "MI_3DWireframe"
+#define MI_Frame3DGroupCamera "MI_Frame3DGroupCamera"
 
 #endif

@@ -3,6 +3,10 @@
 #include "toonzqt/uitranslations.h"
 #include "sceneviewer.h"
 #include "sceneviewercontextmenu.h"
+#include "hybridsceneviewer.h"
+
+#include "amactionmenu.h"
+#include "vectoractionmenu.h"
 
 #include "vectoractionmenu.h"
 
@@ -23,6 +27,9 @@
 #include "toonzqt/imageutils.h"
 
 // TnzLib includes
+#include "toonz/toonzscene.h"
+#include "toonz/txshamlevel.h"
+#include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/tframehandle.h"
@@ -55,6 +62,17 @@ SceneViewerContextMenu::SceneViewerContextMenu(SceneViewer *parent)
     addSeparator();
   }
 
+  addAction(commandManager->getAction(MI_OpenPrimitiveLibrary));
+  addSeparator();
+  if (auto *hybrid = dynamic_cast<HybridSceneViewer *>(parent)) {
+    QAction *live = addAction(tr("Live Render"));
+    live->setCheckable(true);
+    live->setChecked(hybrid->isLiveRenderEnabled());
+    connect(live, &QAction::toggled, hybrid,
+            &HybridSceneViewer::setLiveRenderEnabled);
+    addSeparator();
+  }
+
   // tool
   TTool *tool = app->getCurrentTool()->getTool();
   if (tool && tool->isEnabled()) tool->addContextMenuItems(this);
@@ -77,6 +95,22 @@ SceneViewerContextMenu::SceneViewerContextMenu(SceneViewer *parent)
     auto *xsheet     = app->getCurrentXsheet()->getXsheet();
     const int row    = app->getCurrentFrame()->getFrame();
     const int column = app->getCurrentColumn()->getColumnIndex();
+    const auto *scene = app->getCurrentScene()->getScene();
+    if (scene && xsheet == scene->getTopXsheet() && column >= 0 &&
+        !parent->isPreviewEnabled() && !app->getCurrentFrame()->isPlaying() &&
+        (!tool || tool->getName() != T_AMBones)) {
+      const auto *xcol = xsheet->getColumn(column);
+      if (xcol && !xcol->isLocked() && xcol->isCamstandVisible() &&
+          xcol->getOpacity()) {
+        const auto cell = xsheet->getCell(row, column);
+        const auto *level =
+            cell.isEmpty() ? nullptr : cell.m_level->getAMLevel();
+        const auto model = level ? level->editableModel() : nullptr;
+        if (model && !model->bones.empty())
+          addAction(commandManager->getAction(T_AMBones));
+      }
+    }
+    addAMActionMenu(*this, xsheet, row, column);
     addVectorActionMenu(*this, xsheet, row, column);
   }
 

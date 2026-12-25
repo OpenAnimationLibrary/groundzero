@@ -46,6 +46,7 @@ TColumnSelection::~TColumnSelection() {}
 //-----------------------------------------------------------------------------
 
 void TColumnSelection::enableCommands() {
+  AlignmentSelection::enableCommands();
   enableRepeatableCommand(this, MI_Cut, &TColumnSelection::cutColumns);
   enableRepeatableCommand(this, MI_Copy, &TColumnSelection::copyColumns);
   enableRepeatableCommand(this, MI_Paste, &TColumnSelection::pasteColumns);

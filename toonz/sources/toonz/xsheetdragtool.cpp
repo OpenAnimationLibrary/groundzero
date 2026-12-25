@@ -2132,8 +2132,10 @@ public:
       const CastItems *cast = dynamic_cast<const CastItems *>(e->mimeData());
       int i;
       for (i = 0; i < cast->getItemCount(); i++) {
-        CastItem *item = cast->getItem(i);
-        if (TXshChildLevel *symbol = item->getChildLevel()) {
+        CastItem *item      = cast->getItem(i);
+        if (auto *model = item->getModelLevel()) {
+          m_data->addPath(model->getScene()->decodeFilePath(model->getPath()));
+    } else if (TXshChildLevel *symbol = item->getChildLevel()) {
           m_data->m_symbols.push_back(symbol);
           continue;
         }

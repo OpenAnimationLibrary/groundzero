@@ -29,6 +29,8 @@
 #include "toonz/fullcolorpalette.h"
 #include "toonz/txshpalettecolumn.h"
 #include "toonz/txshpalettelevel.h"
+#include "toonz/txshamlevel.h"
+#include "toonz/txshglblevel.h"
 #include "toonz/toonzfolders.h"
 #include "toonz/poselibrary.h"
 
@@ -1100,6 +1102,11 @@ TXshLevel *ToonzScene::createNewLevel(int type, std::wstring levelName,
                                       TFilePath fp) {
   TLevelSet *levelSet = getLevelSet();
 
+  if (type == GLB_XSHLEVEL)
+    throw TException("GLB models are read-only; load an existing .glb file.");
+  if (type == AM_XSHLEVEL)
+    throw TException("A:M models are read-only; load an existing .mdl file.");
+
   if (type == TZI_XSHLEVEL)  // TZI type corresponds to the 'Scan Level'
     type = OVL_XSHLEVEL;     // default option. See Toonz Preferences class.
 
@@ -1244,6 +1251,14 @@ static LevelType getLevelType(const TFilePath &fp) {
     ret.m_ltype = PLI_XSHLEVEL;
     break;
 
+  case TFileType::GLB_MODEL_LEVEL:
+    ret.m_ltype = GLB_XSHLEVEL;
+    break;
+
+  case TFileType::AM_MODEL_LEVEL:
+    ret.m_ltype = AM_XSHLEVEL;
+    break;
+
   case TFileType::AUDIO_LEVEL:
     ret.m_ltype = SND_XSHLEVEL;
     break;
@@ -1268,6 +1283,8 @@ static LevelType getLevelType(const TFilePath &fp) {
 //-----------------------------------------------------------------------------
 
 TFilePath ToonzScene::getImportedLevelPath(const TFilePath path) const {
+  if (TFileType::isModelLevel(TFileType::getInfo(path)))
+    return path.withParentDir(TFilePath("+extras"));
   if (TFileType::getInfo(path) == TFileType::AUDIO_LEVEL)
     return path.withParentDir(TFilePath("+extras"));
   else if (TFileType::getInfo(path) == TFileType::PALETTE_LEVEL)
@@ -1380,6 +1397,24 @@ TXshLevel *ToonzScene::loadLevel(const TFilePath &actualPath,
   NameModifier nm(levelName);
   levelName = nm.getNext();
   while (m_levelSet->hasLevel(levelName)) levelName = nm.getNext();
+
+  if (ltype.m_ltype == AM_XSHLEVEL) {
+    TXshAMLevelP model = new TXshAMLevel(levelName);
+    model->setScene(this);
+    model->setPath(codeFilePath(levelPath));
+    model->load();
+    m_levelSet->insertLevel(model.getPointer());
+    return model.getPointer();
+  }
+
+  if (ltype.m_ltype == GLB_XSHLEVEL) {
+    TXshGlbLevelP model = new TXshGlbLevel(levelName);
+    model->setScene(this);
+    model->setPath(codeFilePath(levelPath));
+    model->load();
+    m_levelSet->insertLevel(model.getPointer());
+    return model.getPointer();
+  }
 
   // Discriminate sound levels
   if (ltype.m_ltype == SND_XSHLEVEL) {
@@ -1653,6 +1688,12 @@ TFilePath ToonzScene::getDefaultLevelPath(int levelType,
     break;
   case TZP_XSHLEVEL:
     levelPath = TFilePath(levelName).withType("tlv");
+    break;
+  case GLB_XSHLEVEL:
+    levelPath = TFilePath(levelName).withType("glb");
+    break;
+  case AM_XSHLEVEL:
+    levelPath = TFilePath(levelName).withType("mdl");
     break;
   case META_XSHLEVEL:
     levelPath = TFilePath(levelName).withType("tzm");
