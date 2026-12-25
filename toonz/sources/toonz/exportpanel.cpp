@@ -1,5 +1,6 @@
 
 
+#include "trenderscale.h"
 #include "toonzqt/uitranslations.h"
 #include "exportpanel.h"
 
@@ -398,7 +399,7 @@ you want to do?";*/
         TSoundTrack *snd =
             TApp::instance()->getCurrentXsheet()->getXsheet()->makeSound(prop);
 
-        ::viewFile(outPath, 1, totalFrameCount, step, std::max(1, rs.m_shrinkX),
+        ::viewFile(outPath, 1, totalFrameCount, step, TRenderScale::readerShrink(rs.m_shrinkX),
                    snd, 0);
       }
     }

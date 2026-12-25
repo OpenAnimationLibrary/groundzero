@@ -1485,7 +1485,7 @@ PlacedFx FxBuilder::makePFfromGenericFx(TFx *fx) {
 //***************************************************************************************************
 
 TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int whichLevels,
-                  int shrink, bool isPreview,
+                  double shrink, bool isPreview,
                   const TRenderCheckSettings *checks) {
   const auto *properties = isPreview
                                ? scene->getProperties()->getPreviewProperties()
@@ -1527,7 +1527,7 @@ TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int whichLevels,
 
 //===================================================================
 
-TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int shrink,
+TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, double shrink,
                   bool isPreview, const TRenderCheckSettings *checks) {
   int whichLevels =
       scene->getProperties()->getOutputProperties()->getWhichLevels();
@@ -1536,7 +1536,7 @@ TFxP buildSceneFx(ToonzScene *scene, TXsheet *xsh, double row, int shrink,
 
 //===================================================================
 
-TFxP buildSceneFx(ToonzScene *scene, double row, int shrink, bool isPreview,
+TFxP buildSceneFx(ToonzScene *scene, double row, double shrink, bool isPreview,
                   const TRenderCheckSettings *checks) {
   return buildSceneFx(scene, scene->getXsheet(), row, shrink, isPreview,
                       checks);
@@ -1565,7 +1565,7 @@ TFxP buildSceneFx(ToonzScene *scene, double row, const TFxP &root,
 //! bool isPreview) method, build the sceneFx
 //! adding also camera transformations. Used for Preview Fx function.
 DVAPI TFxP buildPartialSceneFx(ToonzScene *scene, double row, const TFxP &root,
-                               int shrink, bool isPreview,
+                               double shrink, bool isPreview,
                                const TRenderCheckSettings *checks) {
   int whichLevels =
       scene->getProperties()->getOutputProperties()->getWhichLevels();
@@ -1596,7 +1596,7 @@ DVAPI TFxP buildPartialSceneFx(ToonzScene *scene, double row, const TFxP &root,
 //===================================================================
 
 DVAPI TFxP buildPartialSceneFx(ToonzScene *scene, TXsheet *xsheet, double row,
-                               const TFxP &root, int shrink, bool isPreview,
+                               const TFxP &root, double shrink, bool isPreview,
                                const TRenderCheckSettings *checks) {
   int whichLevels =
       scene->getProperties()->getOutputProperties()->getWhichLevels();
@@ -1635,7 +1635,7 @@ DVAPI TFxP buildPartialSceneFx(ToonzScene *scene, TXsheet *xsheet, double row,
   contribute to scene compositing. When encountered, the xsheet node is \a not
   xpanded - it must be replaced manually.
 */
-DVAPI TFxP buildPostSceneFx(ToonzScene *scene, double frame, int shrink,
+DVAPI TFxP buildPostSceneFx(ToonzScene *scene, double frame, double shrink,
                             bool isPreview) {
   return buildPostSceneFx(scene, scene->getXsheet(), frame, shrink, isPreview);
 }
@@ -1643,7 +1643,7 @@ DVAPI TFxP buildPostSceneFx(ToonzScene *scene, double frame, int shrink,
 //===================================================================
 
 DVAPI TFxP buildPostSceneFx(ToonzScene *scene, TXsheet *xsh, double frame,
-                            int shrink, bool isPreview) {
+                            double shrink, bool isPreview) {
   // NOTE: Should whichLevels access output AND PREVIEW settings?
   int whichLevels =
       scene->getProperties()->getOutputProperties()->getWhichLevels();
@@ -1678,7 +1678,7 @@ DVAPI TFxP buildPostSceneFx(ToonzScene *scene, TXsheet *xsh, double frame,
 
 DVAPI TFxP buildSceneFx(ToonzScene *scene, double frame, TXsheet *xsh,
                         const TFxP &root, BSFX_Transforms_Enum transforms,
-                        bool isPreview, int whichLevels, int shrink) {
+                        bool isPreview, int whichLevels, double shrink) {
   // NOTE: Should whichLevels access output AND PREVIEW settings?
   if (whichLevels == -1)
     whichLevels =

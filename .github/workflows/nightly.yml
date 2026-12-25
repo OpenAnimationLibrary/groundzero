@@ -1,9 +1,7 @@
-name: Nightly
+name: Full regression
 
-# The qualification that is too slow or too wide for a pull request, run once a day on the
-# default branch, and by hand (Actions > Nightly > Run workflow, with the branch selected).
-# It never runs on pull requests: the automatic checks are at their budget
-# (ci-scripts/check_ci_budget.rb), and a sanitizer or a second compiler build is a full build.
+# Run manually or as a separate qualification build for a release.
+# The release archives themselves must never include test hooks.
 #
 #   linux, macos, windows  the three platform workflows without baseline_only: the full native
 #                          integration, the neural host, the artist workloads, the SeExpr native
@@ -18,8 +16,7 @@ name: Nightly
 # review; the workflow never changes the committed reference images. Failures are reported as
 # annotations of the run (the log host is not reachable from every environment).
 on:
-  schedule:
-    - cron: '3 3 * * *'
+  workflow_call:
   workflow_dispatch:
 
 permissions:

@@ -20,6 +20,10 @@ on:
         default: '5'
   workflow_call:
     inputs:
+      suites:
+        description: Comma-delimited PR test plan from pr_suites.py
+        type: string
+        default: ''
       baseline_only:
         description: Run the build and core application checks without extended qualification
         type: boolean
@@ -43,9 +47,9 @@ jobs:
   macOS:
     env:
       QT_MAJOR: ${{ inputs.qt_major || '5' }}
-    # Direct integration pushes keep the baseline. Nightly and explicit full callers
+    # Direct integration pushes keep the baseline. Release and manual runs
     # also run the integration (45 minutes) and MCP qualification (100) steps.
-    timeout-minutes: ${{ (inputs.baseline_only || github.event_name == 'push') && 150 || 300 }}
+    timeout-minutes: ${{ ((inputs.baseline_only && !contains(inputs.suites, ',mcp,') && !contains(inputs.suites, ',native,')) || github.event_name == 'push') && 150 || 300 }}
     # Builds and tests the application for Apple silicon (arm64), the only macOS it supports.
     runs-on: macos-15
     steps:
@@ -174,6 +178,7 @@ jobs:
       # "Fail if a contract test failed" at the end, so one run shows every failure.
       # The staging step below keeps this report with the acceptance evidence.
       - name: Verify media staging contracts
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,') || contains(inputs.suites, ',package,')) }}
         id: media_contracts
         continue-on-error: true
         run: |
@@ -182,6 +187,7 @@ jobs:
             --report mcp-media-staging-contracts.txt
 
       - name: Verify macOS dependency deployment contracts
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',package,')) }}
         id: bundle_contracts
         continue-on-error: true
         run: |
@@ -235,6 +241,11 @@ jobs:
           cp SRC/*.h "$RUNNER_TEMP/superlu/include/superlu/"
           lipo -archs "$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" | grep -qx arm64
           lipo -archs "$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" | grep -qx arm64
+      - name: Select CMake test targets
+        env:
+          PR_SUITES: ${{ inputs.suites }}
+        run: python ci-scripts/pr_suites.py configure macos
+
       - name: Build
         id: build
         run: |
@@ -245,6 +256,7 @@ jobs:
           rm -rf build  
           mkdir -p build
           cd build
+          read -r -a test_flags <<< "$TEST_FLAGS"
           cmake ../sources -G Ninja \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -259,21 +271,12 @@ jobs:
             -DTIFF_LIBRARY="$GITHUB_WORKSPACE/thirdparty/tiff-4.0.3/libtiff/.libs/libtiff.a" \
             -DSUPERLU_INCLUDE_DIR="$RUNNER_TEMP/superlu/include" \
             -DSUPERLU_LIBRARY="$RUNNER_TEMP/superlu/lib/libsuperlu_4.1.a" \
-            -DWITH_TRANSLATION=ON -DBUILD_UI_PORT_TESTS=ON \
-            -DBUILD_LUT3D_TESTS=ON -DBUILD_PARTICLE_CACHE_TESTS=ON \
-            -DBUILD_RELIABILITY_TESTS=ON -DBUILD_DEFORMER_TESTS=ON -DBUILD_AUTOPATCH_TESTS=ON \
-            -DBUILD_STREAM_TESTS=ON \
-            -DBUILD_SCENEBENCH_TESTS=ON \
-            -DBUILD_FXRENDER_TESTS=ON \
-            -DBUILD_FFMPEG_TESTS=ON \
-            -DBUILD_PSD_TESTS=ON \
-            -DBUILD_EXR_TESTS=ON \
-            -DBUILD_SEEXPR_TESTS=ON \
+            -DWITH_TRANSLATION=ON "${test_flags[@]}" \
             -DBUILD_SEEXPR_PYTHON=ON \
             -DPython3_EXECUTABLE="$(command -v python)" 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
           ninja -j "$(sysctl -n hw.ncpu)" 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
       - name: Test native MCP path authority before deployment
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 2
         run: |
           set -euo pipefail
@@ -292,10 +295,10 @@ jobs:
 
       - name: Prepare native Neural Style component
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python ci-scripts/neural-style/host.py ${{ (inputs.baseline_only || github.event_name == 'push') && '--package-only' || '' }}
+        run: python ci-scripts/neural-style/host.py ${{ ((inputs.baseline_only && !contains(inputs.suites, ',neural,')) || github.event_name == 'push') && '--package-only' || '' }}
 
       - name: Retain reference style qualification and visual examples
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && always() }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',neural,')) && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ReferenceStyle-${{ runner.os }}-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
@@ -305,7 +308,7 @@ jobs:
 
       - name: Test native UI features
         id: ui_tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',ui,')) && !cancelled() && steps.build.outcome == 'success' }}
         working-directory: toonz/build
         run: |
           set -o pipefail
@@ -317,7 +320,7 @@ jobs:
         run: python3 ci-scripts/report_ui_tests.py toonz/build/ui-tests-output.txt
 
       - name: Test particle cache integration
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',particle,')) && !cancelled() && steps.build.outcome == 'success' }}
         id: particle_tests
         working-directory: toonz/build
         run: |
@@ -328,14 +331,14 @@ jobs:
         if: ${{ failure() && steps.particle_tests.outcome == 'failure' }}
         run: python3 ci-scripts/report_particle_tests.py toonz/build/particle-tests-output.txt
 
-      # Only the acceptance suite draws with it, and that runs in nightly.yml.
+      # Only selected acceptance fixtures need this font.
       - name: Install the acceptance test font
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',seexpr,') || contains(inputs.suites, ',native,')) && !cancelled() }}
         run: python3 ci-scripts/install_test_font.py
 
       - name: Test SeExpr native integration
         id: seexpr_tests
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',seexpr,')) && !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -o pipefail
           # Native test executables and the original tcomposer live outside
@@ -351,13 +354,11 @@ jobs:
 
       - name: Test full native application integration
         id: ui_integration
-        # Run the combined suite and its diagnostic replays when the run is not
-        # baseline_only (nightly.yml, or a manual run). PRs cover native startup and
-        # cleanup in the isolated lifecycle below.
+        # Native integration changes exercise both the combined suite and isolated lifecycle.
         timeout-minutes: 45
         env:
           GZ_CAST_WORKFLOW_REPORT: ${{ github.workspace }}/toonz/build/cast-workflow-metrics.json
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',native,')) && !cancelled() && steps.build.outcome == 'success' }}
         run: |
           app_libraries="$GITHUB_WORKSPACE/toonz/build/toonz/OpenToonz.app/Contents/MacOS"
           DYLD_LIBRARY_PATH="$app_libraries${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
@@ -372,7 +373,7 @@ jobs:
         # Timing (120s), required reviewed-clear (120s), and optional LLDB
         # (120s), plus existing bounded cleanup and fresh fixture copies.
         timeout-minutes: 9
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',native,')) && !cancelled() && steps.build.outcome == 'success' }}
         run: |
           app_libraries="$GITHUB_WORKSPACE/toonz/build/toonz/OpenToonz.app/Contents/MacOS"
           DYLD_LIBRARY_PATH="$app_libraries${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
@@ -398,7 +399,7 @@ jobs:
       # build or tests. Exhausting the retries still fails the job.
       - name: Upload artist workflow evidence
         id: upload_artist_evidence
-        if: always()
+        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',native,')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 5
         continue-on-error: true
@@ -448,7 +449,7 @@ jobs:
         run: python ci-scripts/seexpr/report.py toonz/build/seexpr-tests-output.txt
 
       - name: Test reliability and performance invariants
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) && !cancelled() && steps.build.outcome == 'success' }}
         working-directory: toonz/build
         run: |
           # Internal dylibs use @executable_path install names. The app build
@@ -468,7 +469,7 @@ jobs:
       # Retried like the artist workflow evidence upload
       - name: Upload reliability diagnostics
         id: upload_reliability
-        if: always()
+        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 5
         continue-on-error: true
@@ -617,10 +618,10 @@ jobs:
               encoding="utf-8",
           )
           PY
-      # The acceptance suite runs in nightly.yml, not in pull requests.
+      # Run the acceptance suite on MCP changes and full runs.
       - name: Prepare native MCP qualification runtime
         id: mcp_runtime
-        if: ${{ github.event_name != 'push' && !inputs.baseline_only && !cancelled() && steps.deployed_runtime.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.deployed_runtime.outcome == 'success' }}
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.8'
@@ -628,7 +629,7 @@ jobs:
 
       - name: Stage installed media tools for native MCP qualification
         id: mcp_media_tools
-        if: ${{ !cancelled() && steps.mcp_runtime.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_runtime.outcome == 'success' }}
         run: |
           set -euo pipefail
           mkdir -p toonz/build/mcp-acceptance
@@ -646,7 +647,7 @@ jobs:
             --github-env "$GITHUB_ENV"
 
       - name: Qualify the deployed native MCP worker
-        if: ${{ !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
+        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) && !cancelled() && steps.mcp_media_tools.outcome == 'success' }}
         # Measured: three shards ran about 400 of the 1,200 cases in 30 minutes.
         timeout-minutes: 100
         env:
@@ -661,11 +662,11 @@ jobs:
             --output toonz/build/mcp-acceptance --media-tools "$MCP_MEDIA_TOOLS" --shards auto
 
       - name: Give MCP acceptance evidence names the upload accepts
-        if: always()
+        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
         run: python3 ci-scripts/mcp_evidence_names.py toonz/build/mcp-acceptance
 
       - name: Retain native MCP acceptance evidence
-        if: always()
+        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',mcp,')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: MCP-native-acceptance-macos-Qt${{ env.QT_MAJOR }}-${{ github.sha }}
@@ -778,7 +779,7 @@ jobs:
 
   InstalledApplication:
     needs: macOS
-    if: ${{ !cancelled() && needs.macOS.result == 'success' }}
+    if: ${{ !cancelled() && needs.macOS.result == 'success' && (github.event_name != 'pull_request' || contains(inputs.suites, ',package,')) }}
     # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
     uses: ./.github/workflows/seexpr-package-smoke.yml # zizmor: ignore[self-repository]
     with:

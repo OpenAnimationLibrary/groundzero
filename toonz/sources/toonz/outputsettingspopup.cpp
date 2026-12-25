@@ -1,6 +1,10 @@
 
 
 #include "trenderscale.h"
+#include <QLineEdit>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QLocale>
 #include "toonzqt/uitranslations.h"
 #include "outputsettingspopup.h"
 
@@ -421,6 +425,63 @@ QFrame *OutputSettingsPopup::createPanel(bool isPreview) {
 
 //-----------------------------------------------------------------------------
 
+namespace {
+class RenderScaleEdit final : public QLineEdit {
+public:
+  using QLineEdit::QLineEdit;
+  void keyPressEvent(QKeyEvent *event) override {
+    if (event->key() != Qt::Key_Up && event->key() != Qt::Key_Down) {
+      QLineEdit::keyPressEvent(event);
+      return;
+    }
+    double step = event->modifiers() & Qt::ShiftModifier ? 1.0
+                : event->modifiers() & Qt::ControlModifier ? 0.01 : 0.1;
+    double value = text().toDouble() + (event->key() == Qt::Key_Up ? step : -step);
+    setText(QString::number(TRenderScale::normalize(value), 'f', 3));
+    emit editingFinished();
+  }
+  void mouseDoubleClickEvent(QMouseEvent *event) override {
+    if (event->button() != Qt::LeftButton) {
+      QLineEdit::mouseDoubleClickEvent(event);
+      return;
+    }
+    setText(QStringLiteral("1.000"));
+    emit editingFinished();
+  }
+};
+
+double readScale(const QString &text, double fallback) {
+  bool valid = false;
+  double value = text.toDouble(&valid);
+  if (!valid) value = QLocale().toDouble(text, &valid);
+  return valid && std::isfinite(value) ? TRenderScale::normalize(value) : fallback;
+}
+}  // namespace
+
+void OutputSettingsPopup::refreshScaleResult() {
+  m_scaleResult->clear();
+  auto scene = getCurrentScene();
+  if (!scene || !getProperties() || m_shrinkFld->text().isEmpty()) return;
+  auto tree = scene->getXsheet()->getStageObjectTree();
+  auto object = tree->getStageObject(m_isPreviewSettings
+                                        ? tree->getCurrentPreviewCameraId()
+                                        : tree->getCurrentCameraId(), false);
+  if (!object || !object->getCamera()) return;
+  const auto size = object->getCamera()->getRes();
+  const double shrink = TRenderScale::convertScaleSign(readScale(m_shrinkFld->text(), 1));
+  const bool even = !m_isPreviewSettings &&
+      TRenderScale::evenDimensions(getProperties()->getPath().getType());
+  try {
+    TDimension result(TRenderScale::length(size.lx, shrink, even),
+                      TRenderScale::length(size.ly, shrink, even));
+    if (!m_isPreviewSettings) result = getProperties()->getOutputSize(result);
+    m_scaleResult->setText(tr("%1 × %2 (%3%)").arg(result.lx).arg(result.ly)
+                               .arg(TRenderScale::factor(shrink) * 100, 0, 'g', 5));
+  } catch (const std::length_error &) {
+    m_scaleResult->setText(tr("Too large"));
+  }
+}
+
 QFrame *OutputSettingsPopup::createCameraSettingsBox(bool isPreview) {
   QFrame *cameraSettingsBox = new QFrame(this);
   cameraSettingsBox->setObjectName("OutputSettingsBox");
@@ -432,10 +493,14 @@ QFrame *OutputSettingsPopup::createCameraSettingsBox(bool isPreview) {
   m_endFld   = new DVGui::IntLineEdit(this);
   // Step-Shrink
   m_stepFld   = new DVGui::IntLineEdit(this);
-  m_shrinkFld = new DVGui::IntLineEdit(this);
+  m_shrinkFld = new RenderScaleEdit(this);
+  m_scaleResult = new QLabel(this);
+  connect(m_shrinkFld, &QLineEdit::textChanged, this,
+          &OutputSettingsPopup::refreshScaleResult);
   m_shrinkFld->setToolTip(tr(
       "Scale 2 doubles width and height. Scale -2 halves both (formerly Shrink 2).\n"
-      "1 is camera resolution. Both 0 and -1 reset to 1.\n"
+      "0.75 renders at 75%. Zero and -1 reset to camera resolution.\n"
+      "Up/Down: 0.1, Shift: 1, Ctrl: 0.01. Double-click to reset.\n"
       "Raster enlargement uses Resample Balance; try Lanczos window, rad = 3.\n"
       "Doubling width and height uses four times as many pixels."));
 
@@ -506,9 +571,10 @@ QFrame *OutputSettingsPopup::createCameraSettingsBox(bool isPreview) {
       frameShrinkLay->addWidget(new QLabel(tr("Scale:"), this), 1, 0,
                                 Qt::AlignRight | Qt::AlignVCenter);
       frameShrinkLay->addWidget(m_shrinkFld, 1, 1);
+      frameShrinkLay->addWidget(m_scaleResult, 1, 2, 1, 3);
 
       if (isPreview)
-        frameShrinkLay->addWidget(m_applyShrinkChk, 1, 4, 1, 5,
+        frameShrinkLay->addWidget(m_applyShrinkChk, 1, 5, 1, 4,
                                   Qt::AlignRight | Qt::AlignVCenter);
     }
     frameShrinkLay->setColumnStretch(8, 1);
@@ -1163,7 +1229,8 @@ void OutputSettingsPopup::updateField() {
   m_startFld->setValue(r0 + 1);
   m_endFld->setValue(r1 + 1);
   m_stepFld->setValue(step);
-  m_shrinkFld->setValue(TRenderScale::convertScaleSign(renderSettings.m_shrinkX));
+  m_shrinkFld->setText(QString::number(TRenderScale::convertScaleSign(renderSettings.m_shrinkX), 'f', 3));
+  refreshScaleResult();
   if (m_applyShrinkChk)
     m_applyShrinkChk->setCheckState(
         renderSettings.m_applyShrinkToViewer ? Qt::Checked : Qt::Unchecked);
@@ -1368,6 +1435,7 @@ void OutputSettingsPopup::onFormatChanged(const QString &str) {
 
   if (prop->getPath() != fp) {
     prop->setPath(fp);
+    refreshScaleResult();
     TApp::instance()->getCurrentScene()->setDirtyFlag(true);
   }
   m_allowMT = Preferences::instance()->getFfmpegMultiThread();
@@ -1513,7 +1581,8 @@ void OutputSettingsPopup::onFrameFldEditFinished() {
   int r0     = (int)m_startFld->getValue() - 1;
   int r1     = (int)m_endFld->getValue() - 1;
   int step   = (int)m_stepFld->getValue();
-  int shrink = TRenderScale::convertScaleSign(m_shrinkFld->getValue());
+  double shrink = TRenderScale::convertScaleSign(readScale(
+      m_shrinkFld->text(), TRenderScale::convertScaleSign(prop->getRenderSettings().m_shrinkX)));
 
   bool error            = false;
   bool somethingChanged = false;
@@ -1542,7 +1611,7 @@ void OutputSettingsPopup::onFrameFldEditFinished() {
     step = 1;
     m_stepFld->setValue(step);
   }
-  m_shrinkFld->setValue(TRenderScale::convertScaleSign(shrink));
+  m_shrinkFld->setText(QString::number(TRenderScale::convertScaleSign(shrink), 'f', 3));
   if (r0 == 0 && r1 == maxR0) {
     r0 = 0;
     r1 = -1;
@@ -1554,7 +1623,7 @@ void OutputSettingsPopup::onFrameFldEditFinished() {
     somethingChanged = true;
   }
   TRenderSettings rs   = prop->getRenderSettings();
-  int oldShrink        = rs.m_shrinkX;
+  double oldShrink        = rs.m_shrinkX;
   bool old_applyShrink = rs.m_applyShrinkToViewer;
 
   rs.m_shrinkX = rs.m_shrinkY = shrink;
