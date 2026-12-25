@@ -2566,6 +2566,8 @@ void MainWindow::defineActions() {
                        "");
   createMenuFileAction(MI_ExportLottie,
                        QT_TRANSLATE_NOOP("MainWindow", "Export Lottie..."), "");
+  createMenuFileAction(MI_ImportAMProject,
+                       QT_TR_NOOP("Animation:Master Project..."), "");
   createMenuFileAction(MI_ImportAMChoreography,
                        QT_TR_NOOP("Import A:M Choreography..."), "");
   createMenuFileAction(

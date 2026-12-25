@@ -13,6 +13,7 @@ add_library(otam STATIC
     ammaterial.cpp ammaterial.h
     amaction.cpp amaction.h
     amchoreography.cpp amchoreography.h
+    amproject.cpp amproject.h
     ambones.cpp ambones.h
     amcage.cpp amcage.h
     amink.cpp amink.h
@@ -47,6 +48,10 @@ if(BUILD_AM_TESTS)
     target_link_libraries(amaction_test PRIVATE otam)
     add_test(NAME amaction COMMAND amaction_test)
     set_tests_properties(amaction PROPERTIES LABELS regression)
+    add_executable(amproject_test tests/amproject_test.cpp)
+    target_link_libraries(amproject_test PRIVATE otam)
+    add_test(NAME amproject COMMAND amproject_test)
+    set_tests_properties(amproject PROPERTIES LABELS regression)
     add_executable(amchoreography_test tests/amchoreography_test.cpp)
     target_link_libraries(amchoreography_test PRIVATE otam)
     add_test(NAME amchoreography COMMAND amchoreography_test)
