@@ -168,7 +168,7 @@ void testDefaults() {
           "EXR AOV must be a zero-input source");
   require(fx.getParams()->getParamCount() == 30,
           "Unexpected EXR AOV parameter count");
-  require(parameter<TIntEnumParam>(fx, "outputMode")->getItemCount() == 5,
+  require(parameter<TIntEnumParam>(fx, "outputMode")->getItemCount() == 6,
           "Output mode list is incomplete");
   require(parameter<TIntEnumParam>(fx, "interpretation")->getValue() == 0,
           "Scene-linear color should be the default interpretation");
@@ -235,6 +235,17 @@ void testRoutingAndComposite(OpenExrAovFx &fx) {
   expect(depth.r, 0.0f, "Single-channel routing did not select Z");
   expect(depth.g, depth.r, "Single-channel output is not grayscale");
   expect(depth.m, 1.0f, "Single-channel alpha is not one");
+
+  mode->setValue(5);
+  parameter<TStringParam>(fx, "channel")->setValue(L"normal.Y");
+  raster          = renderFloat(fx);
+  const auto mask = pixel(raster, 1, 2);
+  expect(mask.m, 0.25f, "Channel matte lost fractional coverage");
+  expect(mask.r, mask.m, "Channel matte must be premultiplied");
+  parameter<TStringParam>(fx, "channel")->setValue(L"diffuse.G");
+  expect(pixel(renderFloat(fx), 1, 2).m, 1.0f, "HDR matte must saturate");
+  parameter<TStringParam>(fx, "channel")->setValue(L"Z");
+  expect(pixel(renderFloat(fx), 1, 2).m, 0.0f, "Zero matte must clear alpha");
 
   mode->setValue(2);
   raster                        = renderFloat(fx);

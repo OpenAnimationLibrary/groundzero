@@ -21,8 +21,7 @@ void budget(std::uint64_t count, std::uint64_t size, std::uint64_t &used,
       "Deep image memory budget exceeded");
   used += count * size;
 }
-const std::vector<float> &floats(const DeepImage &image,
-                                 const std::string &name) {
+const std::vector<float> &floats(const DeepImage &image, const char *name) {
   for (const auto &channel : image.channels)
     if (channel.name == name) {
       const auto *values = std::get_if<std::vector<float>>(&channel.samples);
@@ -30,7 +29,8 @@ const std::vector<float> &floats(const DeepImage &image,
               "Deep preview requires float color/depth channels");
       return *values;
     }
-  throw std::runtime_error("Missing deep preview channel: " + name);
+  throw std::runtime_error(std::string("Missing deep preview channel: ") +
+                           name);
 }
 }  // namespace
 
@@ -154,5 +154,88 @@ std::vector<std::array<float, 4>> flattenPointSamples(
     }
   }
   return output;
+}
+
+// Composite coincident windows. At equal Z the first input wins ties.
+// A holdout consumes transmittance without adding color or output alpha.
+std::vector<std::array<float, 4>> compositePointSamples(
+    const DeepImage &first, const DeepImage &second, bool secondIsHoldout,
+    const DeepLimits &limits) {
+  auto same = [](Window a, Window b) {
+    return a.minX == b.minX && a.minY == b.minY && a.maxX == b.maxX &&
+           a.maxY == b.maxY;
+  };
+  require(same(first.dataWindow, second.dataWindow) &&
+              same(first.displayWindow, second.displayWindow),
+          "Align deep windows before compositing");
+  struct Sample {
+    float depth;
+    std::size_t source, index;
+  };
+  const DeepImage *inputs[] = {&first, &second};
+  const auto left           = validateDeepImage(first, limits);
+  const auto right          = validateDeepImage(second, limits);
+  require(left.offsets.back() <= limits.samples - right.offsets.back(),
+          "Combined sample budget exceeded");
+  const DeepLayout *layouts[]            = {&left, &right};
+  const std::vector<float> *planes[2][5] = {};
+  for (int s = 0; s < 2; ++s) {
+    const auto &image = *inputs[s];
+    auto &p           = planes[s];
+    p[0]              = &floats(image, "Z");
+    p[1]              = &floats(image, "A");
+    if (!s || !secondIsHoldout) {
+      p[2] = &floats(image, "R");
+      p[3] = &floats(image, "G");
+      p[4] = &floats(image, "B");
+    }
+    for (const auto &channel : image.channels)
+      if (channel.name == "ZBack")
+        require(floats(image, "ZBack") == *p[0],
+                "Volume intervals unsupported");
+  }
+  std::uint64_t used = 0, largest = 0;
+  for (std::size_t i = 0; i < first.sampleCounts.size(); ++i)
+    largest = std::max(
+        largest, std::uint64_t(first.sampleCounts[i]) + second.sampleCounts[i]);
+  require(largest <= limits.samplesPerPixel, "Combined pixel budget exceeded");
+  budget(largest, sizeof(Sample), used, limits);
+  budget(first.sampleCounts.size(), sizeof(std::array<float, 4>), used, limits);
+  std::vector<Sample> order;
+  order.reserve(largest);
+  std::vector<std::array<float, 4>> result(first.sampleCounts.size());
+  for (std::size_t i = 0; i < result.size(); ++i) {
+    order.clear();
+    for (std::size_t s = 0; s < 2; ++s) {
+      const auto &offset = layouts[s]->offsets;
+      for (std::size_t k = offset[i]; k < offset[i + 1]; ++k) {
+        const auto z = (*planes[s][0])[k];
+        require(std::isfinite(z), "Invalid depth");
+        order.push_back({z, s, k});
+      }
+    }
+    std::sort(order.begin(), order.end(), [](const Sample &a, const Sample &b) {
+      if (a.depth != b.depth) return a.depth < b.depth;
+      if (a.source != b.source) return a.source < b.source;
+      return a.index < b.index;
+    });
+    double t = 1, rgba[4] = {};
+    for (const auto &sample : order) {
+      const auto &p    = planes[sample.source];
+      const auto alpha = (*p[1])[sample.index];
+      require(alpha >= 0 && alpha <= 1, "Invalid alpha");
+      if (p[2]) {
+        for (int c = 0; c < 3; ++c) rgba[c] += t * (*p[2 + c])[sample.index];
+        rgba[3] += t * alpha;
+      }
+      t *= 1.0 - alpha;
+    }
+    for (int c = 0; c < 4; ++c) {
+      require(std::abs(rgba[c]) <= std::numeric_limits<float>::max(),
+              "Invalid deep composite");
+      result[i][c] = float(rgba[c]);
+    }
+  }
+  return result;
 }
 }  // namespace otexr

@@ -55,6 +55,7 @@ void writeDeepFixture(const std::filesystem::path &path) {
   header.compression() = Exr::ZIPS_COMPRESSION;
   header.channels().insert("Z", Exr::Channel(Exr::FLOAT));
   header.channels().insert("A", Exr::Channel(Exr::FLOAT));
+  header.channels().insert("ID", Exr::Channel(Exr::UINT));
   Exr::DeepScanLineOutputFile output(path.string().c_str(), header);
   std::uint32_t count = 2;
   float depths[] = {2, 1}, alpha[] = {0.5f, 0.5f};
@@ -67,6 +68,10 @@ void writeDeepFixture(const std::filesystem::path &path) {
                                     sizeof(z), sizeof(z), sizeof(float)));
   buffer.insert("A", Exr::DeepSlice(Exr::FLOAT, reinterpret_cast<char *>(&a),
                                     sizeof(a), sizeof(a), sizeof(float)));
+  std::uint32_t ids[] = {16777217u, 0xffffffffu};
+  auto *id            = ids;
+  buffer.insert("ID", Exr::DeepSlice(Exr::UINT, reinterpret_cast<char *>(&id),
+                                     sizeof(id), sizeof(id), sizeof(*id)));
   output.setFrameBuffer(buffer);
   output.writePixels(1);
 }
@@ -75,6 +80,24 @@ void writeDeepFixture(const std::filesystem::path &path) {
 int main() {
   std::filesystem::path directory;
   try {
+    auto foreground = fixture();
+    auto back       = fixture();
+    for (auto &c : back.channels)
+      if (c.name == "Z" || c.name == "ZBack")
+        c.samples = std::vector<float>{4, 3};
+    auto held = compositePointSamples(back, foreground, true);
+    check(held[0][3] == 0.1875f && held[0][0] == 0.5f && held[1][3] == 0,
+          "Holdout must attenuate color and opacity");
+    auto merged = compositePointSamples(back, foreground, false);
+    check(merged[0][3] == 0.9375f && merged[0][0] == 2.5f,
+          "Point composite ordering failed");
+    auto tied = compositePointSamples(back, back, true);
+    check(tied[0][3] == 0.625f, "First input must win equal depth");
+    DeepLimits small;
+    small.samplesPerPixel = 3;
+    rejects([&] { compositePointSamples(back, foreground, false, small); });
+    back.displayWindow.minX++;
+    rejects([&] { compositePointSamples(back, foreground, false); });
     auto image        = fixture();
     const auto layout = validateDeepImage(image);
     check(layout.width == 2 && layout.height == 1 &&
@@ -122,8 +145,24 @@ int main() {
     const auto metadata = inspectDocument(unicode);
     check(metadata.size() == 1 && metadata[0].deep &&
               metadata[0].storage == Exr::DEEPSCANLINE &&
-              metadata[0].channels.size() == 2,
+              metadata[0].channels.size() == 3,
           "Official OpenEXR deep metadata discovery failed");
+    const auto decoded = readDeepScanlines(unicode);
+    check(decoded.sampleCounts == std::vector<std::uint32_t>{2}, "Deep count");
+    check(
+        decoded.channels.at(1).name == "ID" &&
+            std::get<std::vector<std::uint32_t>>(decoded.channels[1].samples) ==
+                std::vector<std::uint32_t>{16777217u, 0xffffffffu},
+        "Exact decoded IDs");
+    check(std::get<std::vector<float>>(decoded.channels.at(2).samples) ==
+              std::vector<float>{2, 1},
+          "Depth order");
+    rejects([&] { readDeepScanlines(unicode, 1); });
+    DeepLimits capped;
+    capped.samples = 1;
+    rejects([&] { readDeepScanlines(unicode, 0, capped); });
+    capped.bytes = 1;
+    rejects([&] { readDeepScanlines(unicode, 0, capped); });
     std::ofstream(directory / "bad.exr") << "invalid";
     rejects([&] { inspectDocument(directory / "bad.exr"); });
     std::filesystem::remove_all(directory);

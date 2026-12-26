@@ -21,4 +21,9 @@ struct PartDescription {
 // Metadata only: no color transform, implicit flattening or pixel allocation.
 // Native-path streams preserve Unicode filenames on Windows.
 std::vector<PartDescription> inspectDocument(const std::filesystem::path &path);
+
+// Explicit decode. Keep original sample order and exact integer IDs.
+// The byte budget includes pointer tables but excludes library internals.
+DeepImage readDeepScanlines(const std::filesystem::path &path, int index = 0,
+                            const DeepLimits &limits = DeepLimits());
 }  // namespace otexr

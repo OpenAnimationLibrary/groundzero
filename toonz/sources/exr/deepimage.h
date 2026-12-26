@@ -59,4 +59,9 @@ DeepLayout validateDeepImage(const DeepImage &image,
 std::vector<std::array<float, 4>> flattenPointSamples(
     const DeepImage &image, const DeepLimits &limits = DeepLimits());
 
+// Composite coincident windows. At equal Z the first input wins ties.
+// A holdout consumes transmittance without adding color or output alpha.
+std::vector<std::array<float, 4>> compositePointSamples(
+    const DeepImage &first, const DeepImage &second, bool secondIsHoldout,
+    const DeepLimits &limits = DeepLimits());
 }  // namespace otexr
