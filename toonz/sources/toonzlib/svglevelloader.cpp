@@ -1,6 +1,5 @@
 #include "toonz/svglevelloader.h"
 
-#include "toonz/fullcolorpalette.h"
 #include "toonz/imagemanager.h"
 #include "toonz/levelproperties.h"
 #include "toonz/levelset.h"
@@ -10,6 +9,7 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshsvglevel.h"
+#include "tpalette.h"
 #include "tpixel.h"
 #include "trasterimage.h"
 #include "tsystem.h"
@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <set>
 #include <vector>
 
 namespace SvgLevel {
@@ -156,7 +157,7 @@ TRasterImageP rasterize(const TFilePath &path, const TPointD &baseDpi) {
 class SvgRasterImageBuilder final : public ImageBuilder {
   TFilePath m_path;
   TPointD m_baseDpi;
-  TPalette *m_palette;
+  TPaletteP m_palette;
 
 public:
   SvgRasterImageBuilder(const TFilePath &path, const TPointD &baseDpi,
@@ -170,7 +171,7 @@ protected:
     TRasterImageP image = rasterize(m_path, m_baseDpi);
     if (!image) return TImageP();
 
-    image->setPalette(m_palette);
+    image->setPalette(m_palette.getPointer());
 
     ImageBuilder::setImageInfo(m_info, image.getPointer());
     m_info.m_samplePerPixel = 4;
@@ -259,10 +260,6 @@ bool bindDisplayFrame(TXshSimpleLevel *level, const SvgSourceFrame &source,
   if (!prepareRenderer(source.path, renderer, naturalSize, rasterSize, density))
     return false;
 
-  ToonzScene *scene = level->getScene();
-  if (!level->getPalette())
-    level->setPalette(FullColorPalette::instance()->getPalette(scene));
-
   const std::string imageId = level->getImageId(source.fid);
   if (ImageManager::instance()->isBound(imageId))
     ImageManager::instance()->unbind(imageId);
@@ -317,7 +314,12 @@ bool restoreRetainedLevel(TXshSvgLevel *level) {
   }
 
   level->setType(SVG_XSHLEVEL);
-  level->setPalette(FullColorPalette::instance()->getPalette(scene));
+  // SVG colors belong to the source. Sharing the project raster palette
+  // would rename it on import and make its edits dirty this read-only level.
+  if (!level->getPalette()) {
+    level->setPalette(new TPalette());
+    level->getPalette()->setIsLocked(true);
+  }
 
   bool firstFrame = true;
   for (const SvgSourceFrame &source : sources) {
@@ -387,33 +389,37 @@ void saveRetainedCopy(TXshSvgLevel *level, const TFilePath &destinationPath) {
   }
 
   const bool sequence = sourcePattern.isLevelName() || sources.size() > 1;
-  if (!sequence) {
-    TFilePath dst =
-        destination.isLevelName() ? destination.withNoFrame() : destination;
-    if (dst == sources.front().path) throwReadOnlySource(dst);
-    if (!TSystem::touchParentDir(dst))
-      throw TSystemException(dst,
-                             "The destination folder could not be created.");
-    TSystem::copyFile(dst, sources.front().path, true);
-    return;
-  }
+  if (sequence && !destination.isLevelName())
+    destination = destination.withFrame();
+  else if (!sequence && destination.isLevelName())
+    destination = destination.withNoFrame();
 
-  TFilePath destinationPattern =
-      destination.isLevelName() ? destination : destination.withFrame();
-
+  // Check the entire copy before replacing any file. A linked directory can
+  // give a different name to the same source, including another frame.
+  std::set<TFilePath> originals;
   for (const SvgSourceFrame &source : sources) {
-    const TFilePath dst = destinationPattern.withFrame(source.fid);
-    if (dst == source.path) throwReadOnlySource(dst);
+    const QString path = QFileInfo(source.path.getQString()).canonicalFilePath();
+    if (path.isEmpty())
+      throw TSystemException(source.path, "Cannot resolve the SVG source.");
+    originals.emplace(path);
   }
 
-  if (!TSystem::touchParentDir(destinationPattern))
-    throw TSystemException(destinationPattern,
+  std::vector<TFilePath> targets;
+  for (const SvgSourceFrame &source : sources) {
+    const TFilePath dst =
+        sequence ? destination.withFrame(source.fid) : destination;
+    const QString path = QFileInfo(dst.getQString()).canonicalFilePath();
+    if (dst == source.path ||
+        (!path.isEmpty() && originals.count(TFilePath(path))))
+      throwReadOnlySource(dst);
+    targets.push_back(dst);
+  }
+
+  if (!TSystem::touchParentDir(destination))
+    throw TSystemException(destination,
                            "The destination folder could not be created.");
-
-  for (const SvgSourceFrame &source : sources) {
-    const TFilePath dst = destinationPattern.withFrame(source.fid);
-    TSystem::copyFile(dst, source.path, true);
-  }
+  for (std::size_t i = 0; i < sources.size(); ++i)
+    TSystem::copyFile(targets[i], sources[i].path, true);
 }
 
 }  // namespace SvgLevel

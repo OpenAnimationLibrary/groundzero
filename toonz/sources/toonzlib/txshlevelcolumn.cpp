@@ -4,6 +4,12 @@
 #include "historytypes.h"
 #include "tundo.h"
 #include "toonz/tscenehandle.h"
+#include "amaction.h"
+#include "ambones.h"
+#include "historytypes.h"
+#include "tundo.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/vectoraction.h"
 
@@ -25,6 +31,7 @@
 #include "tstream.h"
 
 // Qt includes
+#include <QByteArray>
 #include <QRegularExpression>
 
 #include <atomic>
@@ -33,6 +40,8 @@
 // STD includes
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
+#include <utility>
 
 //-----------------------------------------------------------------------------
 
@@ -99,6 +108,14 @@ bool TXshLevelColumn::canSetCell(const TXshCell &cell) const {
     return true;
   }
 
+  if (!isEmpty()) {
+    int first, last;
+    getRange(first, last);
+    if (nativeModelColumnKind(getCell(first).m_level->getType()) !=
+        nativeModelColumnKind(cell.m_level->getType()))
+      return false;
+  }
+  if (isNativeModelLevel(cell.m_level->getType())) return true;
   TXshSimpleLevel *sl = cell.getSimpleLevel();
   if (sl) {
     return (sl->getType() & LEVELCOLUMN_XSHLEVEL) != 0;
@@ -148,6 +165,21 @@ TDoubleParam *TXshLevelColumn::getTimeRemapParam() const {
   return m_fx->getTimeRemapParam();
 }
 
+AMActionBinding TXshLevelColumn::getAMAction() const {
+  const auto binding = std::atomic_load(&m_amAction);
+  return binding ? *binding : AMActionBinding{};
+}
+
+void TXshLevelColumn::setAMAction(const AMActionBinding &binding) {
+  if (binding.action &&
+      (!binding.level || !binding.level->getAMLevel() || binding.startRow < 0))
+    throw TException("A:M action: invalid column attachment");
+  std::shared_ptr<const AMActionBinding> replacement;
+  if (binding.action)
+    replacement = std::make_shared<const AMActionBinding>(binding);
+  std::atomic_store(&m_amAction, std::move(replacement));
+}
+
 //-----------------------------------------------------------------------------
 
 bool TXshLevelColumn::isTimeRemapEnabled() const {
@@ -188,6 +220,21 @@ bool TXshLevelColumn::isColorEffectUsed() const {
 
 TXshCell TXshLevelColumn::getRemappedCell(int row) const {
   return getCell(getRemappedRow(row));
+}
+
+AMBoneBinding TXshLevelColumn::getAMBones() const {
+  const auto binding = std::atomic_load(&m_amBones);
+  return binding ? *binding : AMBoneBinding{};
+}
+
+void TXshLevelColumn::setAMBones(const AMBoneBinding &binding) {
+  std::shared_ptr<const AMBoneBinding> replacement;
+  if (binding.animation && !binding.animation->tracks.empty()) {
+    if (!binding.level || !binding.level->getAMLevel())
+      throw TException("A:M bones: invalid column attachment");
+    replacement = std::make_shared<const AMBoneBinding>(binding);
+  }
+  std::atomic_store(&m_amBones, std::move(replacement));
 }
 
 //-----------------------------------------------------------------------------
@@ -336,6 +383,8 @@ TXshColumn *TXshLevelColumn::clone() const {
     column->m_fx->getParams()->copy(m_fx->getParams());
   column->setVectorAction(getVectorAction());
   column->m_shapeTweens = m_shapeTweens;
+  column->setAMAction(getAMAction());
+  column->setAMBones(getAMBones());
 
   return column;
 }
@@ -518,6 +567,48 @@ void TXshLevelColumn::loadData(TIStream &is) {
       binding.action =
           std::make_shared<const VectorAction>(VectorAction::read(bytes));
       setVectorAction(binding);
+    } else if (tagName == "amBoneAnimation") {
+      if (getAMBones().animation)
+        throw TException("A:M bones: duplicate column attachment");
+      TPersist *persist = nullptr;
+      std::string encoded;
+      is >> persist >> encoded;
+      auto *level = dynamic_cast<TXshLevel *>(persist);
+      if (!level || !level->getAMLevel() ||
+          encoded.size() > (otam::Limits().bytes + 2) / 3 * 4)
+        throw TException("A:M bones: invalid column attachment");
+      const auto bytes =
+          QByteArray::fromBase64(QByteArray::fromStdString(encoded),
+                                 QByteArray::AbortOnBase64DecodingErrors);
+      try {
+        setAMBones({TXshLevelP(level),
+                    std::make_shared<const otam::BoneAnimation>(
+                        otam::readBoneAnimation(bytes.toStdString()))});
+      } catch (const std::runtime_error &e) {
+        throw TException(e.what());
+      }
+    } else if (tagName == "amAction") {
+      if (getAMAction().action)
+        throw TException("A:M action: duplicate column attachment");
+      TPersist *persist = nullptr;
+      AMActionBinding binding;
+      std::string encoded;
+      is >> persist >> binding.path >> binding.startRow >> encoded;
+      auto *level = dynamic_cast<TXshLevel *>(persist);
+      if (!level || !level->getAMLevel() || binding.startRow < 0 ||
+          encoded.size() > (otam::Limits().bytes + 2) / 3 * 4)
+        throw TException("A:M action: invalid column attachment");
+      const auto bytes =
+          QByteArray::fromBase64(QByteArray::fromStdString(encoded),
+                                 QByteArray::AbortOnBase64DecodingErrors);
+      try {
+        binding.action = std::make_shared<const otam::Action>(
+            otam::parseAction(bytes.toStdString()));
+      } catch (const std::runtime_error &e) {
+        throw TException(e.what());
+      }
+      binding.level = level;
+      setAMAction(binding);
     } else if (tagName == "fx") {
       TPersist *p = nullptr;
       is >> p;
@@ -602,6 +693,23 @@ void TXshLevelColumn::saveData(TOStream &os) {
       r += n - 1;
     }
     os.closeChild();
+  }
+
+  const auto binding = getAMAction();
+  if (binding.action) {
+    const auto bytes =
+        QByteArray::fromStdString(otam::writeAction(*binding.action));
+    // Keep the native ACTIONFILE payload separate from the scene's tags.
+    os.child("amAction") << binding.level.getPointer() << binding.path
+                         << binding.startRow << bytes.toBase64().toStdString();
+  }
+
+  const auto bones = getAMBones();
+  if (bones.animation) {
+    const auto bytes =
+        QByteArray::fromStdString(otam::writeBoneAnimation(*bones.animation));
+    os.child("amBoneAnimation")
+        << bones.level.getPointer() << bytes.toBase64().toStdString();
   }
 
   const auto vectorBinding = getVectorAction();

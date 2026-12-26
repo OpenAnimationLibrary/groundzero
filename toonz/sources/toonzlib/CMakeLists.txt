@@ -34,6 +34,10 @@ set(MOC_HEADERS
 )
 
 set(HEADERS
+    ../include/toonz/txshamlevel.h
+    ../include/toonz/txshglblevel.h
+    ../include/toonz/amlevelrender.h
+    ../include/toonz/vectorinkrender.h
     ${MOC_HEADERS}
     ../include/toonz/activechecks.h
     audioscrubplayer.h
@@ -210,6 +214,12 @@ set(SOURCES
     activechecks.cpp
     particlecache.cpp
     abrparser.cpp
+    txshamlevel.cpp
+    txshglblevel.cpp
+    amlevelrender.cpp
+    orientationconstraints.cpp
+    spatialdrawingfx.cpp
+    vectorinkrender.cpp
     autoadjust.cpp
     autoclose.cpp
     autopos.cpp
@@ -953,12 +963,15 @@ if(BUILD_MORPHWORKFLOW_TESTS OR BUILD_UI_PORT_TESTS)
     add_test(NAME ui_vector_morphworkflow COMMAND morphworkflow_test)
 endif()
 
-# Native Cast indexing/persistence tests share the UI qualification gate.
-if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
+option(BUILD_CASTWORKFLOW_TESTS "Build the native Cast workflow regression test" OFF)
+if(BUILD_CASTWORKFLOW_TESTS OR BUILD_UI_PORT_TESTS OR BUILD_TESTS)
     add_executable(castworkflow_test tests/castworkflow_test.cpp)
     target_link_libraries(castworkflow_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME castworkflow COMMAND castworkflow_test)
     set_tests_properties(castworkflow PROPERTIES LABELS regression)
+endif()
+
+if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
     add_executable(cast_compatibility_test tests/cast_compatibility_test.cpp)
     target_link_libraries(cast_compatibility_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME cast_compatibility COMMAND cast_compatibility_test)
@@ -982,3 +995,6 @@ if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
         set_tests_properties(ui_activechecks_column PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
     endif()
 endif()
+
+# Native A:M parsing and shared spatial evaluation, without SDK runtime.
+target_link_libraries(toonzlib otam otglb)

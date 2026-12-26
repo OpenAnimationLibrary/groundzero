@@ -777,7 +777,8 @@ const char* channelName(int index) {
   static const char* const names[] = {
       "rotation", "x",          "y",          "z",       "stacking_order",
       "scale_x",  "scale_y",    "scale",      "path",    "shear_x",
-      "shear_y",  "rotation_x", "rotation_y", "focus_z", "aperture"};
+      "shear_y",  "rotation_x", "rotation_y", "focus_z", "aperture",
+      "am_rotation_x", "am_rotation_y", "am_scale_z", "am_center_z"};
   static_assert(sizeof names / sizeof *names == MaxStageChannels,
                 "One name per native stage channel");
   return names[index];
@@ -796,15 +797,20 @@ void writeStageCurves(SnapshotWriter& writer, TStageObject* object,
                       ReadBudget& budget) {
   static_assert(TStageObject::T_ChannelCount == MaxStageChannels,
                 "The stage channel count is declared in the limits");
+  // Keep ordinary drawing snapshots unchanged. Spatial channels follow
+  // the existing tilt and camera channels in the native enumeration.
+  const int channelCount = object->hasSpatialChannelsInUse()
+                               ? MaxStageChannels
+                               : int(TStageObject::T_RotationX);
   writer.object("channel_defaults", [&]() {
-    for (int index = 0; index < MaxStageChannels; ++index) {
+    for (int index = 0; index < channelCount; ++index) {
       auto* curve = object->getParam(TStageObject::Channel(index));
       budget.owners.push_back(curve);
       writer.number(channelName(index), finite(curve->getDefaultValue()));
     }
   });
   writer.array("curves", [&]() {
-    for (int index = 0; index < MaxStageChannels; ++index) {
+    for (int index = 0; index < channelCount; ++index) {
       auto* curve = object->getParam(TStageObject::Channel(index));
       if (plainCurve(curve)) continue;
       writer.object(nullptr, [&]() {

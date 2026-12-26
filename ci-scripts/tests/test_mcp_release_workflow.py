@@ -131,12 +131,19 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_every_action_is_pinned_to_a_commit(self) -> None:
         used = re.findall(r"^\s+(?:- )?uses: (\S+)", self.text(), re.MULTILINE)
         self.assertGreaterEqual(len(used), 8)
+        # The local workflow runs from the release commit itself.
+        local = "./.github/workflows/nightly.yml"
+        self.assertEqual(used.count(local), 1)
+        regression = self.text().split("\n  regression:\n", 1)[1].split("\n  macos:\n", 1)[0]
+        self.assertIn(f"\n    uses: {local}", regression)
+        used.remove(local)
         for action in used:
             self.assertRegex(action, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 
     def test_the_publish_job_waits_for_both_archives_and_attaches_them_to_a_draft(self) -> None:
         job = self.jobs()["publish"]
-        self.assertIn("needs: [macos, windows]", job)
+        self.assertIn("needs: [macos, windows, regression]", job)
+        self.assertIn("needs.regression.result == 'success'", job)
         self.assertIn("contents: write", job)
         self.assertEqual(job.count("contents: write"), 1)
         self.assertIn("gh release create", job)

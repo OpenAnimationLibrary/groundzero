@@ -7,6 +7,8 @@
 #include "tgeometry.h"
 #include "tpixel.h"
 
+#include <functional>
+
 #undef DVAPI
 #undef DVVAR
 #ifdef TVRENDER_EXPORTS
@@ -23,6 +25,7 @@
 
 class TPalette;
 class TColorFunction;
+class TVectorImage;
 
 //========================================================================
 
@@ -106,6 +109,8 @@ public:
   // The scene frame drawn, for the styles that change with the frame (the
   // Boil of Texture styles), or -1 when unknown, as for icons.
   int m_frame = -1;
+  // Optional replacement for a stroke at its normal position in the draw order.
+  std::function<bool(const TVectorImage &, UINT)> m_drawStroke;
   //!  \deprecated  Use the above individual options instead.
   //!  \todo  Remove it ASAP.
 public:

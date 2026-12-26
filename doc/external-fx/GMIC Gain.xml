@@ -1,0 +1,6 @@
+<externFx menu="true">
+  <executable launch="direct" path="C:/Tools/gmic/gmic.exe" args="$src -split c -mul[0-2] $Gain -append c -o $out"/>
+  <inport name="src" ext="png"/>
+  <outport name="out" ext="png"/>
+  <param name="Gain" type="double" default="1" min="0" max="3" step="0.1"/>
+</externFx>

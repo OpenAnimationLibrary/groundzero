@@ -37,7 +37,7 @@ public:
   TExternFx() { setName(L"ExternFx"); }
 
   static TExternFx *create(std::string name);
-  void getNames(std::vector<std::string> &names);
+  static void getNames(std::vector<std::string> &names);
 };
 
 //---------------------------------------------------------
@@ -63,6 +63,7 @@ class DVAPI TExternalProgramFx final : public TExternFx {
   TFilePath m_executablePath;
   std::string m_args;
   std::string m_externFxName;
+  bool m_loadedCurves = false;  // Preserve animation without a local definition.
   bool m_direct = false;  // Local declaration only. Never read from a scene.
 
 public:
@@ -74,6 +75,7 @@ public:
 
   TFx *clone(bool recursive = true) const override;
 
+  std::string getAlias(double frame, const TRenderSettings &info) const override;
   bool doGetBBox(double frame, TRectD &bBox,
                  const TRenderSettings &info) override;
   void doCompute(TTile &tile, double frame, const TRenderSettings &ri) override;

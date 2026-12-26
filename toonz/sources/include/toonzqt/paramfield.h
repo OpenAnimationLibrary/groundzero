@@ -97,8 +97,8 @@ public:
   // asset. Ordinary parameter fields need no FX-specific knowledge.
   virtual void setFx(const TFxP &current, const TFxP &actual) {}
 
-  static ParamField *create(QWidget *parent, QString name,
-                            const TParamP &param);
+  static ParamField *create(QWidget *parent, QString name, const TParamP &param,
+                            bool widthCurve = false);
 
   virtual void setPointValue(const TPointD &p){};
 
@@ -694,6 +694,8 @@ class DVAPI StringParamField final : public ParamField {
   SeExprEditor *m_seExprEditor          = nullptr;
   bool m_lutFileControls                = false;
   bool m_glbFileControls                = false;
+  bool m_amMaterialFileControls = false, m_amMaterialGroupControls = false;
+  bool m_amDistortionCageControls       = false;
   bool m_exrFileControls                = false;
   bool m_exrChoiceControls              = false;
   TFxAovChoiceKind m_exrChoiceKind      = TFxAovChoiceKind::Channel;
@@ -702,6 +704,7 @@ class DVAPI StringParamField final : public ParamField {
   // ($scenefolder, +extras) are decoded, which the original's are not.
   TFxP m_currentFx;
   int m_frame = 0;
+  void setStringValue(const std::wstring &value);
 
   // Where the EXR controls discover from: the current effect when it is an
   // AOV source, else the original.
@@ -718,6 +721,9 @@ public:
 
   // Select or clear a GLB reference without opening or validating its data.
   void enableGlbFileControls();
+  void enableAMMaterialFileControls();
+  void enableAMMaterialGroupControls();
+  void enableAMDistortionCageControls();
 
   // Select/inspect an EXR, or choose a stable part/layer/channel value
   // discovered from the current EXR AOV source.
@@ -732,8 +738,9 @@ public:
 
   QSize getPreferredSize() override {
     if (m_seExprEditor) return QSize(420, 330);
-    if (m_lutFileControls || m_glbFileControls || m_exrFileControls ||
-        m_exrChoiceControls)
+    if (m_amDistortionCageControls) return sizeHint();
+    if (m_lutFileControls || m_glbFileControls || m_amMaterialFileControls ||
+        m_amMaterialGroupControls || m_exrFileControls || m_exrChoiceControls)
       return sizeHint().expandedTo(QSize(260, 54));
     if (m_textFld)
       return QSize(100, 20);
@@ -784,7 +791,7 @@ class DVAPI ToneCurveParamField final
 
 public:
   ToneCurveParamField(QWidget *parent, QString name,
-                      const TToneCurveParamP &param);
+                      const TToneCurveParamP &param, bool widthCurve = false);
 
   void updateField(const QList<TPointD> value) override;
 

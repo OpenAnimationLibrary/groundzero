@@ -329,6 +329,7 @@ void ParamsPage::setPageField(TIStream &is, const TFxP &fx, bool isVertical) {
         decimals = QString::fromStdString(decimalsStr).toInt();
       }
 
+      const bool widthCurve = is.getTagAttribute("curve") == "width";
       std::string name;
       is >> name;
       is.matchEndTag();
@@ -342,7 +343,7 @@ void ParamsPage::setPageField(TIStream &is, const TFxP &fx, bool isVertical) {
         std::string paramName = fx->getFxType() + "." + name;
         QString str =
             QString::fromStdWString(TStringTable::translate(paramName));
-        ParamField *field = ParamField::create(this, str, param);
+        ParamField *field = ParamField::create(this, str, param, widthCurve);
         // The style ids of the Colour Override Fx are picked from the palette
         if (paramName.rfind("STD_colourOverrideFx.style", 0) == 0) {
           if (auto intField = dynamic_cast<IntParamField *>(field))
@@ -363,6 +364,19 @@ void ParamsPage::setPageField(TIStream &is, const TFxP &fx, bool isVertical) {
         if (paramName == "STD_glbModelFx.modelFile") {
           if (auto stringField = dynamic_cast<StringParamField *>(field))
             stringField->enableGlbFileControls();
+        }
+        if (paramName == "STD_amDistortionCageFx.cage") {
+          if (auto stringField = dynamic_cast<StringParamField *>(field))
+            stringField->enableAMDistortionCageControls();
+        }
+        if (paramName == "STD_amMaterialFx.materialFile") {
+          if (auto stringField = dynamic_cast<StringParamField *>(field))
+            stringField->enableAMMaterialFileControls();
+        }
+        if (paramName == "STD_amMaterialFx.group" ||
+            paramName == "STD_inkLineFx.group") {
+          if (auto stringField = dynamic_cast<StringParamField *>(field))
+            stringField->enableAMMaterialGroupControls();
         }
         if (paramName == "STD_openExrAovFx.exrFile") {
           if (auto stringField = dynamic_cast<StringParamField *>(field))

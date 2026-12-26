@@ -18,18 +18,18 @@ void copyPixels(TRasterPT<PIXEL> raster,
                 const std::vector<otglb::ColorPixel> &pixels, int offset) {
   using Channel = typename PIXEL::Channel;
   const double maximum = PIXEL::maxChannelValue;
-  const double round = std::is_floating_point<Channel>::value ? 0.0 : 0.5;
   raster->lock();
   const int width = raster->getLx();
   const int rows = int(pixels.size() / width);
   for (int y = 0; y < rows; ++y) {
     auto *row = raster->pixels(y + offset);
     for (int x = 0; x < width; ++x) {
-      const auto &p = pixels[std::size_t(y) * width + x];
-      row[x] = PIXEL(Channel(p.r * maximum + round),
-                     Channel(p.g * maximum + round),
-                     Channel(p.b * maximum + round),
-                     Channel(p.alpha * maximum + round));
+      const auto p = otglb::outputPixel(pixels[std::size_t(y) * width + x],
+                                        raster->isLinear());
+      row[x]       = PIXEL(otglb::displayChannel<Channel>(p.r, maximum),
+                           otglb::displayChannel<Channel>(p.g, maximum),
+                           otglb::displayChannel<Channel>(p.b, maximum),
+                           otglb::displayChannel<Channel>(p.alpha, maximum));
     }
   }
   raster->unlock();
@@ -172,15 +172,22 @@ public:
       double frame, const int *canceled,
       const otglb::LightingRig *lighting = nullptr,
       const std::vector<otglb::ModelTransform> *transforms = nullptr,
-      const TRenderSettings *settings = nullptr,
+      const TRenderSettings *settings                      = nullptr,
+      const otam::MaterialBindings *materials              = nullptr,
+      const otam::InkBindings                            * = nullptr,
+      const otam::NormalSmoothingStack * = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const override {
+    if (materials && !materials->empty())
+      throw std::runtime_error(
+          "A:M Material requires a native A:M model source");
     return scene(frame, canceled, transforms, settings, surface, lighting);
   }
 
   std::shared_ptr<const otglb::RenderScene> get3DRenderGeometry(
       double frame, const int *canceled,
       const std::vector<otglb::ModelTransform> *transforms = nullptr,
-      const TRenderSettings *settings = nullptr,
+      const TRenderSettings *settings                      = nullptr,
+      const otam::InkBindings * = nullptr,
       const std::shared_ptr<const otglb::SurfaceRequest> &surface = {}) const override {
     if (!m_input.isConnected()) return {};
     TRenderSettings neutral = settings ? *settings : TRenderSettings();
@@ -233,8 +240,8 @@ public:
                       112.0 / (1024.0 * 1024.0);
     return int(std::min(double(std::numeric_limits<int>::max()), std::ceil(mb)));
   }
-  bool toBeComputedInLinearColorSpace(bool, bool) const override {
-    return false;
+  bool toBeComputedInLinearColorSpace(bool, bool tileIsLinear) const override {
+    return tileIsLinear;
   }
   void doCompute(TTile &tile, double frame,
                  const TRenderSettings &settings) override {

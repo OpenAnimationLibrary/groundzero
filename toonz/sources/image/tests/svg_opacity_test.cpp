@@ -1,4 +1,5 @@
 #include "tnzimage.h"
+#include "tfilepath.h"
 #include "tlevel_io.h"
 #include "timage_io.h"
 #include "tvectorimage.h"
@@ -31,6 +32,14 @@ int main(int argc, char **argv) {
     TEnv::setStuffDir(TFilePath(stuff));
     TEnv::setApplicationFullName("svg_opacity_test");
     initImageIo();
+    const TFilePath path(dir.filePath("drawing..svg"));
+    require(path.isLevelName(), "SVG sequence pattern not recognized");
+    for (int number : {1, 7}) {
+      const TFilePath frame = path.withFrame(number);
+      require(frame.getFrame() == TFrameId(number) &&
+                  frame.getLevelName() == path.getLevelName(),
+              "Numbered SVG frame lost its sequence identity");
+    }
     for (const auto &mode : {L"Centerline", L"Outline"}) {
       TPropertyGroup properties;
       TEnumProperty strokeMode("Stroke Mode");
@@ -44,7 +53,6 @@ int main(int argc, char **argv) {
         auto *stroke = new TStroke(std::vector<TThickPoint>{
             {-13.125,7.625,8},{36.875,7.625,8},{86.875,7.625,8}});
         stroke->setStyle(style); stroke->setOpacity(opacity); image->addStroke(stroke);
-        const TFilePath path(dir.filePath("drawing..svg"));
         TFilePath written;
         {
           TLevelWriterP writer(path, &properties);
