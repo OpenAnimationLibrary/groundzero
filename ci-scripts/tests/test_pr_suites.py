@@ -117,6 +117,14 @@ class PullRequestSuites(unittest.TestCase):
         self.assertEqual(suites, {"external", "regression"})
         self.assertEqual(flags(suites, "linux"), "-DBUILD_EXTERNAL_FX_TESTS=ON")
 
+    def test_retained_svg_selects_cast_workflow_independently(self):
+        for path in ("toonzlib/tests/castworkflow_test.cpp", "toonzlib/txshsvglevel.cpp",
+                     "include/toonz/txshsvglevel.h"):
+            with self.subTest(path=path):
+                suites = select(["toonz/sources/" + path])
+                self.assertEqual(suites, {"castworkflow", "regression"})
+                self.assertEqual(flags(suites, "windows"), "-DBUILD_CASTWORKFLOW_TESTS=ON")
+
     def test_fx_suites_are_independent(self):
         root = "toonz/sources/stdfx/"
         self.assertEqual(select([root + "celcolorkeep.cpp"]), {"cel"})

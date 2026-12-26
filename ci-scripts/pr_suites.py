@@ -13,6 +13,8 @@ RULES = {
     "ui": r"/(tnztools|toonzqt|include/(tools|toonzqt))/|/toonz/(tests/)?(ui_|.*(?:viewer|popup|panel|tool|window|timeline|xsheet|schematic|function|workflow|selection))|/tstageobject|/txsheet",
     "mcp": r"^tools/mcp/|/(automation|mcp[_./]|mcp[a-z]+integration|fixtures/corpus|qtofflinegl|tcodec)",
     "external": r"/(texternfx|externfx|external_image|external-fx/|addfxcontextmenu|insertfxpopup)",
+    "castworkflow": (r"^toonz/sources/(?:toonzlib/tests/castworkflow_test\.cpp|"
+                     r"(?:toonzlib|include/toonz)/(?:castworkflow|txshsvglevel|svglevelloader)\.(?:cpp|h))$"),
     "seexpr": r"seexpr",
     "particle": r"particle|referencecolormatch",
     "cadmium": r"cadmium",
@@ -47,11 +49,12 @@ FLAGS = {
     "reliability": "RELIABILITY", "deformer": "DEFORMER",
     "autopatch": "AUTOPATCH", "stream": "STREAM", "fxrender": "FXRENDER",
     "ffmpeg": "FFMPEG", "exr": "EXR", "psd": "PSD",
+    "castworkflow": "CASTWORKFLOW",
 }
 # The PR label runner sees only the CTest targets enabled by FLAGS for this
 # diff. Never pass the unrestricted matrix (None) for a PR or push.
 REGRESSION = {"external", "reliability", "deformer", "autopatch", "stream",
-              "fxrender", "ffmpeg", "exr", "psd"}
+              "fxrender", "ffmpeg", "exr", "psd", "castworkflow"}
 LINUX = {"linux", "mcp", "external", "glb", "repeat", "plugin", "pureref",
          "style", "wiki", "notes", "neural", "seexpr", "lut"}
 
