@@ -289,6 +289,8 @@ struct RenderTile {
   double x = 0, y = 0;
   // Row-major 2D affine: a11,a12,a13,a21,a22,a23.
   std::array<double, 6> affine{{1, 0, 0, 0, 1, 0}};
+  bool depthPass    = false;
+  double depthBlack = -10, depthWhite = 0;
 };
 
 struct SceneSource {
