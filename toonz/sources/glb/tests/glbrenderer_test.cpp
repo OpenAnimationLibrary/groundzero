@@ -294,6 +294,11 @@ int main() {
       s.triangles.push_back(front); const auto first = renderTile(s, tile());
       std::reverse(s.triangles.begin(), s.triangles.end());
       equal(first, renderTile(s, tile())); near(first[40 * 80 + 40].r, .3);
+      auto depthTile      = tile();
+      depthTile.depthPass = true;
+      near(renderTile(s, depthTile)[40 * 80 + 40].r, .5);
+      depthTile.depthWhite = depthTile.depthBlack;
+      rejects([&] { renderTile(s, depthTile); });
       RenderOptions o; o.headlight = true;
       near(prepareRender(a, o).triangles[0].color[0], .8);
       o.rotation[0] = 60; near(prepareRender(a, o).triangles[0].color[0], .5);
