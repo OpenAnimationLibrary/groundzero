@@ -289,6 +289,9 @@ bool TXsheet::setCell(int row, int col, const TXshCell &cell) {
     return false;
   }
 
+  if (!cell.isEmpty())
+    getStageObject(TStageObjectId::ColumnId(col))
+        ->enableAMTransform(isNativeModelLevel(cell.m_level->getType()));
   TFx *fx = cellColumn->getFx();
   if (wasColumnEmpty && fx && fx->getOutputConnectionCount() == 0 &&
       cellColumn->getPaletteColumn() == nullptr)
@@ -372,6 +375,9 @@ bool TXsheet::setCells(int row, int col, int rowCount, const TXshCell cells[]) {
     }
     return false;
   }
+  if (i < rowCount)
+    getStageObject(TStageObjectId::ColumnId(col))
+        ->enableAMTransform(isNativeModelLevel(cells[i].m_level->getType()));
   int newColRowCount = column->getMaxFrame() + 1;
 
   TFx *fx = column->getFx();
@@ -1272,6 +1278,18 @@ void TXsheet::loadData(TIStream &is) {
       throw TException("xsheet, unknown tag: " + tagName);
     }
     is.closeChild();
+  }
+  for (int c = 0; c < getColumnCount(); ++c) {
+    // Only level columns can expose native models. Sound and annotation
+    // columns may have a range before their backing levels are loaded.
+    auto *column = getColumn(c);
+    auto *levels = column ? column->getLevelColumn() : nullptr;
+    int first, last;
+    if (!levels || levels->getRange(first, last) <= 0) continue;
+    const auto &cell = levels->getCell(first);
+    if (cell.isEmpty()) continue;
+    getStageObject(TStageObjectId::ColumnId(c))
+        ->enableAMTransform(isNativeModelLevel(cell.m_level->getType()));
   }
   updateFrameCount();
 }

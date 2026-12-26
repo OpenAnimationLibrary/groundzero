@@ -2,6 +2,7 @@
 
 #include <QScopedValueRollback>
 #include "tapp.h"
+#include "functioneditortracks.h"
 
 // Tnz6 includes
 #include "cleanupsettingspopup.h"
@@ -43,6 +44,7 @@
 #include "toonz/toonzscene.h"
 #include "toonz/txshlevel.h"
 #include "toonz/txshcell.h"
+#include "toonz/txshamlevel.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshpalettelevel.h"
 #include "toonz/txshleveltypes.h"
@@ -310,6 +312,7 @@ int TApp::getCurrentImageType() {
       }
     }
 
+    if (cell.m_level && cell.m_level->getAMLevel()) return TImage::AM_MODEL;
     sl = cell.getSimpleLevel();
   } else if (getCurrentFrame()->isEditingLevel())
     sl = getCurrentLevel()->getSimpleLevel();
@@ -318,6 +321,7 @@ int TApp::getCurrentImageType() {
     switch (sl->getType()) {
     case TZP_XSHLEVEL:
       return TImage::TOONZ_RASTER;
+    case SVG_XSHLEVEL:
     case OVL_XSHLEVEL:
       return TImage::RASTER;
     case META_XSHLEVEL:
@@ -395,6 +399,9 @@ void TApp::updateXshLevel() {
       // cleanup palette, then set the current handle to the cleanup palette.
       if (xl->getType() == OVL_XSHLEVEL && editingCleanup)
         m_paletteController->editCleanupPalette();
+    } else if (xl && xl->getAMLevel()) {
+      auto *handle = m_paletteController->getCurrentLevelPalette();
+      handle->setPalette(xl->getAMLevel()->getPalette());
     } else if (xl && xl->getPaletteLevel()) {
       int styleIndex =
           m_paletteController->getCurrentLevelPalette()->getStyleIndex();
@@ -612,6 +619,12 @@ void TApp::onXshLevelSwitched(TXshLevel *) {
       return;
     }
 
+    if (auto *model = level->getAMLevel()) {
+      m_paletteController->getCurrentLevelPalette()->setPalette(
+          model->getPalette());
+      return;
+    }
+
     TXshPaletteLevel *paletteLevel = level->getPaletteLevel();
     if (paletteLevel) {
       m_paletteController->getCurrentLevelPalette()->setPalette(
@@ -669,7 +682,23 @@ void TApp::onSceneChanged() {
 
 //-----------------------------------------------------------------------------
 
-void TApp::onPaletteChanged() { m_currentScene->setDirtyFlag(true); }
+void TApp::onPaletteChanged() {
+  m_currentScene->setDirtyFlag(true);
+  auto *scene = m_currentScene->getScene();
+  if (!scene) return;
+
+  // Style undo can edit a palette that is no longer selected.
+  std::vector<TXshLevel *> levels;
+  scene->getLevelSet()->listLevels(levels);
+  bool changed = false;
+  for (auto *level : levels)
+    if (auto *model = level->getAMLevel())
+      changed |= model->updatePaletteColors();
+  if (changed) {
+    m_currentXsheet->notifyXsheetChanged();
+    m_currentScene->notifySceneChanged(false);
+  }
+}
 
 //-----------------------------------------------------------------------------
 
@@ -734,6 +763,16 @@ static void notifyPaletteChanged(TXshSimpleLevel *simpleLevel) {
     for (int i = 0; i < (int)fids.size(); i++)
       IconGenerator::instance()->invalidate(simpleLevel, fids[i]);
   }
+}
+
+//-----------------------------------------------------------------------------
+
+void TApp::showAMActionCurves(int column,
+                              const std::vector<std::int64_t> &pointIds) {
+  auto *xsheet = getCurrentXsheet()->getXsheet();
+  auto *xcol   = xsheet && column >= 0 ? xsheet->getColumn(column) : nullptr;
+  if (xcol && xcol->getLevelColumn())
+    showAMActionInFunctionEditor(xcol->getLevelColumn(), pointIds);
 }
 
 //-----------------------------------------------------------------------------

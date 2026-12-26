@@ -1,6 +1,7 @@
-
+#include "tfxconnection.h"
 
 #include "toonzqt/fxschematicnode.h"
+#include "toonzqt/nativelevelcolors.h"
 
 // TnzQt includes
 #include "toonzqt/fxtypes.h"
@@ -207,7 +208,9 @@ void FxColumnPainter::paint(QPainter *painter,
     }
   }
 
-  painter->setPen(viewer->getTextColor());
+  painter->setPen(isNativeModelLevel(levelType) && !m_isReference
+                      ? NativeLevelColors::text()
+                      : viewer->getTextColor());
   painter->setBrush(Qt::NoBrush);
 
   QRectF columnNameRect;
@@ -227,7 +230,8 @@ void FxColumnPainter::paint(QPainter *painter,
   // column name
   if (!m_parent->isNameEditing()) {
     // if this is a current object
-    if (sceneFx->getCurrentFx() == m_parent->getFx())
+    if (sceneFx->getCurrentFx() == m_parent->getFx() &&
+        (!isNativeModelLevel(levelType) || m_isReference))
       painter->setPen(viewer->getSelectedNodeTextColor());
     QString elidedName =
         elideText(m_name, painter->font(), columnNameRect.width());
@@ -2218,17 +2222,16 @@ void FxSchematicNode::addDynamicInputPort(int groupIdx) const {
   assert(m_actualFx);
   assert(groupIdx < m_actualFx->dynamicPortGroupsCount());
 
-  TFxPort *port = new TRasterFxPort;
-
   // Add the port with a suitable port name
   const TFxPortDG *group = m_actualFx->dynamicPortGroup(groupIdx);
 
   for (int n =
            group->ports().size() + 1;  // +1 since ports start from <prefix>1
        !m_actualFx->addInputPort(
-           group->portsPrefix() + QString::number(n).toStdString(), port,
-           groupIdx);
-       ++n);
+           group->portsPrefix() + QString::number(n).toStdString(),
+           createDynamicFxPort(m_actualFx.getPointer(), groupIdx), groupIdx);
+       ++n)
+    ;
 }
 
 //-----------------------------------------------------

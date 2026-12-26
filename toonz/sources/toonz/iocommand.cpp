@@ -11,6 +11,11 @@
 
 #include "vectoractionmenu.h"
 
+#include "amactionmenu.h"
+#include "amchoreography.h"
+#include "amproject.h"
+#include "vectoractionmenu.h"
+
 // Toonz includes
 #include "menubarcommandids.h"
 #include "filebrowserpopup.h"
@@ -60,7 +65,10 @@
 #include "toonz/tpalettehandle.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tproject.h"
+#include "toonz/txshamlevel.h"
+#include "toonz/txshglblevel.h"
 #include "toonz/txshexrlevel.h"
+#include "toonz/svglevelloader.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshlevelcolumn.h"
@@ -101,6 +109,7 @@
 #include "tvectorrenderdata.h"
 #include "tropcm.h"
 #include "tfiletype.h"
+#include "tdoubleparam.h"
 #include "tunit.h"
 #include "tproperty.h"
 #include "tlevel.h"
@@ -109,11 +118,23 @@
 // Qt includes
 #include <QLabel>
 #include <QMessageBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QListWidget>
+#include <QVBoxLayout>
 #include <QPushButton>
 #include <QApplication>
 #include <QByteArray>
 #include <QClipboard>
+#include <QDir>
 #include <QDirIterator>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QTemporaryFile>
+#include <QCryptographicHash>
+#include <QSaveFile>
+#include <QTemporaryDir>
+#include <QProgressDialog>
 
 // boost includes
 #include <boost/optional.hpp>
@@ -478,7 +499,8 @@ int getLevelType(const TFilePath &actualPath) {
 //---------------------------------------------------------------------------
 
 void removeSameNamedUnusedLevel(ToonzScene *scene, const TFilePath actualPath,
-                                std::wstring levelName) {
+                                std::wstring levelName,
+                                TXshLevel *replacement = nullptr) {
   if (QString::fromStdWString(levelName).isEmpty()) {
     // if the option is set in the preferences,
     // remove the scene numbers("c####_") from the file name
@@ -491,10 +513,11 @@ void removeSameNamedUnusedLevel(ToonzScene *scene, const TFilePath actualPath,
   while (1) {
     TXshLevel *existingLevel = levelSet->getLevel(levelName);
     // if the level name is not used in the cast, nothing to do
-    if (!existingLevel) return;
+    if (!existingLevel || existingLevel == replacement) return;
     // try if the existing level is unused in the xsheet and remove from the
     // cast
     else if (LevelCmd::removeLevelFromCast(existingLevel, scene, false)) {
+      if (replacement) levelSet->renameLevel(replacement, levelName);
       DVGui::info(UiTranslations::text(QObject::tr("Removed unused level %1 from the scene cast. "
                               "(This behavior can be disabled in Preferences.)"))
                       .arg(QString::fromStdWString(levelName)));
@@ -508,7 +531,53 @@ void removeSameNamedUnusedLevel(ToonzScene *scene, const TFilePath actualPath,
 // class LoadLevelUndo
 //---------------------------------------------------------------------------
 
+void placeModel(TXsheet *xsheet, int column,
+                const std::array<double, 3> &position) {
+  auto *object = xsheet->getStageObject(TStageObjectId::ColumnId(column));
+  object->getParam(TStageObject::T_X)->setDefaultValue(position[0]);
+  object->getParam(TStageObject::T_Y)->setDefaultValue(position[1]);
+  object->getParam(TStageObject::T_Z)->setDefaultValue(position[2]);
+}
+
+void placeChoreographyModel(TXsheet *xsheet, int column,
+                            const otam::ChoreographyInstance &instance) {
+  auto *object = xsheet->getStageObject(TStageObjectId::ColumnId(column));
+  object->setName(instance.name);
+  // Native model geometry uses centimeters. Stage XY channels use inches;
+  // Z uses stage units (72 per inch), matching amModelPlacement().
+  object->getParam(TStageObject::T_X)
+      ->setDefaultValue(instance.position[0] / 2.54);
+  object->getParam(TStageObject::T_Y)
+      ->setDefaultValue(instance.position[1] / 2.54);
+  object->getParam(TStageObject::T_Z)
+      ->setDefaultValue(instance.position[2] * Stage::inch / 2.54);
+  object->getParam(TStageObject::T_RotationX)
+      ->setDefaultValue(instance.rotation[0]);
+  object->getParam(TStageObject::T_RotationY)
+      ->setDefaultValue(instance.rotation[1]);
+  object->getParam(TStageObject::T_Angle)
+      ->setDefaultValue(instance.rotation[2]);
+  object->getParam(TStageObject::T_ScaleX)->setDefaultValue(instance.scale[0]);
+  object->getParam(TStageObject::T_ScaleY)->setDefaultValue(instance.scale[1]);
+  object->getParam(TStageObject::T_ScaleZ)->setDefaultValue(instance.scale[2]);
+}
+
+struct ProjectPlacement {
+  std::shared_ptr<const otam::BoneAnimation> animation;
+  bool visible = true;
+  void apply(TXsheet *sheet, int index, TXshLevelP level) const {
+    auto *column = sheet->getColumn(index);
+    if (!column || !column->getLevelColumn()) return;
+    column->setCamstandVisible(visible);
+    column->setPreviewVisible(visible);
+    if (animation) column->getLevelColumn()->setAMBones({level, animation});
+  }
+};
+
 class LoadLevelUndo final : public TUndo {
+  std::optional<ProjectPlacement> m_project;
+  std::optional<std::array<double, 3>> m_modelPosition;
+  std::optional<otam::ChoreographyInstance> m_choreographyInstance;
   TXshLevelP m_level;
   TFilePath m_levelSetFolder;
   int m_row, m_col, m_rowCount;
@@ -532,6 +601,13 @@ public:
     m_levelSetFolder = levelSetFolder;
   }
   void setIsFirstTime(bool flag) { m_isFirstTime = flag; }
+  void setModelPosition(const std::array<double, 3> &position) {
+    m_modelPosition = position;
+  }
+  void setProjectPlacement(const ProjectPlacement &p) { m_project = p; }
+  void setChoreographyInstance(const otam::ChoreographyInstance &instance) {
+    m_choreographyInstance = instance;
+  }
   void setCells(TXsheet *xsh, int row, int col, int rowCount) {
     m_row      = row;
     m_col      = col;
@@ -594,6 +670,10 @@ public:
       xsh->insertCells(m_row, m_col, m_rowCount);
       xsh->setCells(m_row, m_col, m_rowCount, &m_cells[0]);
     }
+    if (m_modelPosition) placeModel(xsh, m_col, *m_modelPosition);
+    if (m_project) m_project->apply(xsh, m_col, m_level);
+    if (m_choreographyInstance)
+      placeChoreographyModel(xsh, m_col, *m_choreographyInstance);
     app->getCurrentXsheet()->notifyXsheetChanged();
     if (app->getCurrentFrame()->isEditingLevel() &&
         app->getCurrentLevel()->getLevel() == 0)
@@ -605,7 +685,8 @@ public:
            sizeof(TXshLevel);
   }
   QString getHistoryString() override {
-    return UiTranslations::text(QObject::tr("Load Level  %1"))
+    return (m_modelPosition ? QObject::tr("Place Model %1")
+                            : QObject::tr("Load Level  %1"))
         .arg(QString::fromStdWString(m_level->getName()));
   }
 };
@@ -766,6 +847,9 @@ class ChildLevelResourceImporter final : public ResourceProcessor {
     }
   }
 
+  template <class Level>
+  void importModel(Level *level);
+
 public:
   ChildLevelResourceImporter(ToonzScene *parentScene, ToonzScene *childScene,
                              ResourceImportStrategy &importStrategy);
@@ -778,6 +862,8 @@ public:
   void process(TXshSimpleLevel *sl) override;
   void process(TXshPaletteLevel *sl) override;
   void process(TXshSoundLevel *sl) override;
+  void process(TXshAMLevel *sl) override;
+  void process(TXshGlbLevel *sl) override;
   bool aborted() const override { return m_importStrategy.aborted(); }
 };
 
@@ -864,6 +950,34 @@ void ChildLevelResourceImporter::process(TXshSimpleLevel *sl) {
 }
 
 //---------------------------------------------------------------------------
+
+template <class Level>
+void ChildLevelResourceImporter::importModel(Level *level) {
+  auto *levels = m_parentScene->getLevelSet();
+  const auto path =
+      m_importStrategy.process(m_parentScene, m_childScene, level->getPath());
+  NameModifier names(level->getName());
+  std::wstring name;
+  do {
+    name = names.getNext();
+  } while (levels->hasLevel(name));
+  TXshLevelP keepAlive(level);
+  m_childScene->getLevelSet()->removeLevel(level);
+  level->setName(name);
+  level->setScene(m_parentScene);
+  level->setPath(path, true);
+  levels->insertLevel(level);
+  if (!m_levelSetFolder.isEmpty())
+    levels->moveLevelToFolder(m_levelSetFolder, level);
+}
+
+void ChildLevelResourceImporter::process(TXshAMLevel *level) {
+  importModel(level);
+}
+
+void ChildLevelResourceImporter::process(TXshGlbLevel *level) {
+  importModel(level);
+}
 
 void ChildLevelResourceImporter::process(TXshPaletteLevel *pl) {
   TLevelSet *parentLevelSet = m_parentScene->getLevelSet();
@@ -1375,13 +1489,77 @@ public:
 // for loading the all types of level other than scene/palette/sound
 //---------------------------------------------------------------------------
 
-TXshLevel *loadLevel(ToonzScene *scene,
-                     const IoCmd::LoadResourceArguments::ResourceData &rd,
-                     const TFilePath &castFolder, int row0, int &col0, int row1,
-                     int &col1, bool expose, std::vector<TFrameId> &fIds,
-                     TFrameId xFrom = TFrameId(), TFrameId xTo = TFrameId(),
-                     std::wstring levelName = L"", int step = -1, int inc = -1,
-                     int frameCount = -1, bool doesFileActuallyExist = true) {
+TFilePath saveRepairedAMModel(const TFilePath &source,
+                              const otam::MixedBiasRepair &repair) {
+  const QFileInfo info(source.getQString());
+  QWidget *parent = QApplication::activeModalWidget();
+  if (!parent) parent = TApp::instance()->getMainWindow();
+  QMessageBox prompt(
+      QMessageBox::Warning, QObject::tr("Repair A:M Model"),
+      QObject::tr("'%1' contains %n control point record(s) that mix a "
+                  "default spline tangent with a custom one.",
+                  nullptr, int(repair.count))
+          .arg(info.fileName()),
+      QMessageBox::Cancel, parent);
+  prompt.setTextFormat(Qt::PlainText);
+  prompt.setInformativeText(
+      QObject::tr("The first affected control point is %1 on line %2. "
+                  "OT3D can expand the default values and load a corrected "
+                  "copy while keeping the original file intact.")
+          .arg(qlonglong(repair.firstPoint))
+          .arg(qulonglong(repair.firstLine)));
+  auto *save = prompt.addButton(QObject::tr("Save Repaired Copy…"),
+                                QMessageBox::AcceptRole);
+  prompt.setDefaultButton(QMessageBox::Cancel);
+  prompt.exec();
+  if (prompt.clickedButton() != save) return TFilePath();
+
+  QString suggested = info.dir().filePath(info.completeBaseName() +
+                                          QStringLiteral("_repaired.mdl"));
+  while (true) {
+    QString path = QFileDialog::getSaveFileName(
+        parent, QObject::tr("Save Repaired A:M Model"), suggested,
+        QObject::tr("Animation:Master Models (*.mdl)"), nullptr,
+        QFileDialog::DontConfirmOverwrite);
+    if (path.isEmpty()) return TFilePath();
+    if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".mdl");
+    const QFileInfo destination(path);
+    if (destination.suffix().compare(QStringLiteral("mdl"),
+                                     Qt::CaseInsensitive) != 0 ||
+        destination.exists() || destination.isSymLink()) {
+      DVGui::warning(
+          QObject::tr("Choose a new file name with the .mdl extension."));
+      suggested = path;
+      continue;
+    }
+
+    QTemporaryFile file(
+        destination.dir().filePath(QStringLiteral(".ot3d-am-repair-XXXXXX")));
+    const auto size = qint64(repair.source.size());
+    path            = destination.absoluteFilePath();
+    // Publish the complete copy with a rename that cannot replace a file.
+    if (!file.open() || file.write(repair.source.data(), size) != size ||
+        !file.flush() || !file.rename(path))
+      throw TException(
+          QObject::tr("Could not save the repaired model to %1.\n%2")
+              .arg(path, file.errorString())
+              .toStdWString());
+    file.setAutoRemove(false);
+    const TFilePath repaired(path.toStdWString());
+    FileBrowser::refreshFolder(repaired.getParentDir());
+    return repaired;
+  }
+}
+
+TXshLevel *loadLevel(
+    ToonzScene *scene, const IoCmd::LoadResourceArguments::ResourceData &rd,
+    const TFilePath &castFolder, int row0, int &col0, int row1, int &col1,
+    bool expose, std::vector<TFrameId> &fIds, TFrameId xFrom = TFrameId(),
+    TFrameId xTo = TFrameId(), std::wstring levelName = L"", int step = -1,
+    int inc = -1, int frameCount = -1, bool doesFileActuallyExist = true,
+    const std::optional<std::array<double, 3>> &modelPosition = std::nullopt,
+    const otam::ChoreographyInstance *choreographyInstance    = nullptr,
+    const ProjectPlacement *projectPlacement                  = nullptr) {
   TFilePath actualPath = scene->decodeFilePath(rd.m_path);
 
   LoadLevelUndo *undo                  = 0;
@@ -1396,8 +1574,24 @@ TXshLevel *loadLevel(ToonzScene *scene,
   bool isFirstTime  = !xl;
   std::wstring name = actualPath.getWideName();
 
-  if (isFirstTime && expose &&
-      Preferences::instance()->isAutoRemoveUnusedLevelsEnabled()) {
+  bool retainSvg = false;
+  if (isFirstTime && !scene->isLoading() && actualPath.getType() == "svg") {
+    const int choice = DVGui::MsgBox(
+        QObject::tr("Keep the original SVG as a read-only level or convert "
+                    "it to editable Toonz vectors?"),
+        QObject::tr("Open as SVG Level"),
+        QObject::tr("Convert to Toonz Vector Level"), QObject::tr("Cancel"), 0);
+    if (choice != 1 && choice != 2) return nullptr;
+    retainSvg = choice == 1;
+  }
+
+  const bool removeUnused =
+      isFirstTime && expose && !modelPosition && !choreographyInstance &&
+      !projectPlacement &&
+      Preferences::instance()->isAutoRemoveUnusedLevelsEnabled();
+  // Keep the previous cast entry until the new source has loaded.
+  const bool deferRemoval = actualPath.getType() == "mdl" || retainSvg;
+  if (removeUnused && !deferRemoval) {
     removeSameNamedUnusedLevel(scene, actualPath, levelName);
   }
 
@@ -1413,17 +1607,30 @@ TXshLevel *loadLevel(ToonzScene *scene,
       std::string format = actualPath.getType();
       if (format == "tzp" || format == "tzu") convertingPopup->show();
 
-      // SVGs are treated as PLI. Ignore the fIds lists
-      if (format != "svg" && fIds.size() != 0 && doesFileActuallyExist)
-        xl = scene->loadLevel(actualPath, rd.m_options ? &*rd.m_options : 0,
-                              levelName, fIds);
-      else
-        xl = scene->loadLevel(actualPath, rd.m_options ? &*rd.m_options : 0);
+      auto readLevel = [&]() -> TXshLevel * {
+        if (retainSvg)
+          return SvgLevel::loadRetainedLevel(scene, actualPath, levelName);
+        const auto *options = rd.m_options ? &*rd.m_options : nullptr;
+        // The SVG-to-PLI converter reads its own frame list.
+        if (format != "svg" && !fIds.empty() && doesFileActuallyExist)
+          return scene->loadLevel(actualPath, options, levelName, fIds);
+        return scene->loadLevel(actualPath, options);
+      };
+      try {
+        xl = readLevel();
+      } catch (const AMModelRepairNeeded &e) {
+        actualPath = saveRepairedAMModel(actualPath, e.repair);
+        if (actualPath.isEmpty()) return nullptr;
+        xl = readLevel();
+      }
       if (!xl) {
         error("Failed to create level " + toQString(actualPath) +
               " : this filetype is not supported.");
         return 0;
       }
+
+      if (removeUnused && deferRemoval)
+        removeSameNamedUnusedLevel(scene, actualPath, levelName, xl);
 
       TXshSimpleLevel *sl = xl->getSimpleLevel();
       if (sl && sl->isReadOnly() &&
@@ -1483,9 +1690,25 @@ TXshLevel *loadLevel(ToonzScene *scene,
       TXshColumn::ColumnType newLevelColumnType =
           TXshColumn::toColumnType(levelType);
       const int columnCountBefore = scene->getXsheet()->getColumnCount();
-      bool columnInserted =
+      bool columnInserted = false;
+      auto *target        = scene->getXsheet()->getColumn(col0);
+      if (modelPosition || choreographyInstance || projectPlacement) {
+        xsh->insertColumn(col0);
+        columnInserted = true;
+      } else if (target && target->getCellColumn() && !target->isEmpty()) {
+        int first, last;
+        target->getCellColumn()->getRange(first, last);
+        const auto &old = target->getCellColumn()->getCell(first);
+        if (!old.isEmpty() && nativeModelColumnKind(old.m_level->getType()) !=
+                                  nativeModelColumnKind(levelType)) {
+          scene->getXsheet()->insertColumn(col0);
+          columnInserted = true;
+        }
+      }
+      columnInserted =
           beforeCellsInsert(scene->getXsheet(), row0, col0, xl->getFrameCount(),
-                            newLevelColumnType);
+                            newLevelColumnType) ||
+          columnInserted;
 
       scene->getXsheet()->exposeLevel(row0, col0, xl, fIds, xFrom, xTo, step,
                                       inc, frameCount, doesFileActuallyExist);
@@ -1496,8 +1719,20 @@ TXshLevel *loadLevel(ToonzScene *scene,
         undo->setCells(scene->getXsheet(), row0, col0, xl->getFrameCount());
       undo->setColumnInserted(columnInserted);
       undo->setColumnCountBefore(columnCountBefore);
+      if (modelPosition) {
+        placeModel(xsh, col0, *modelPosition);
+        undo->setModelPosition(*modelPosition);
+      }
+      if (projectPlacement) {
+        projectPlacement->apply(xsh, col0, TXshLevelP(xl));
+        undo->setProjectPlacement(*projectPlacement);
+      }
+      if (choreographyInstance) {
+        placeChoreographyModel(xsh, col0, *choreographyInstance);
+        undo->setChoreographyInstance(*choreographyInstance);
+      }
     }
-    if (row1 != -1 || col1 != -1)
+    if ((row1 != -1 || col1 != -1) && xl->getSimpleLevel())
       replaceUndo = new LoadAndReplaceLevelUndo(xl->getSimpleLevel(), row0,
                                                 col0, row1, col1);
   }
@@ -1610,19 +1845,27 @@ TXshLevel *loadExrBinding(
 // loadResource(scene, path, castFolder, row, col, expose)
 //---------------------------------------------------------------------------
 
-TXshLevel *loadResource(ToonzScene *scene,
-                        const IoCmd::LoadResourceArguments::ResourceData &rd,
-                        const TFilePath &castFolder, int row0, int &col0,
-                        int row1, int &col1, bool expose,
-                        std::vector<TFrameId> fIds = std::vector<TFrameId>(),
-                        TFrameId xFrom = TFrameId(), TFrameId xTo = TFrameId(),
-                        std::wstring levelName = L"", int step = -1,
-                        int inc = -1, int frameCount = -1,
-                        bool doesFileActuallyExist = true) {
+TXshLevel *loadResource(
+    ToonzScene *scene, const IoCmd::LoadResourceArguments::ResourceData &rd,
+    const TFilePath &castFolder, int row0, int &col0, int row1, int &col1,
+    bool expose, std::vector<TFrameId> fIds = std::vector<TFrameId>(),
+    TFrameId xFrom = TFrameId(), TFrameId xTo = TFrameId(),
+    std::wstring levelName = L"", int step = -1, int inc = -1,
+    int frameCount = -1, bool doesFileActuallyExist = true,
+    const std::optional<std::array<double, 3>> &modelPosition = std::nullopt) {
   IoCmd::LoadResourceArguments::ResourceData actualRd(rd);
   actualRd.m_path = scene->decodeFilePath(rd.m_path);
 
   TFileType::Type type = TFileType::getInfo(actualRd.m_path);
+  if (TFileType::isModelLevel(type)) {
+    actualRd.m_options = boost::none;
+    fIds.assign(1, TFrameId(1));
+    // Drawing subsequences, DPI and arrangement settings do not describe a
+    // native model. All entry points expose its single identifier unchanged.
+    return loadLevel(scene, actualRd, castFolder, row0, col0, row1, col1,
+                     expose, fIds, TFrameId(1), TFrameId(1), levelName, 1, 1, 1,
+                     true, modelPosition);
+  }
   return (type == TFileType::PALETTE_LEVEL)
              ? loadPalette(scene, actualRd.m_path, castFolder, row0, col0)
              : loadLevel(scene, actualRd, castFolder, row0, col0, row1, col1,
@@ -1829,7 +2072,8 @@ bool IoCmd::isSceneTransitionInProgress() { return activeSceneTransition != null
 
 static bool saveSceneIfNeededImpl(QString msg,
                                  const std::function<void()> &beforeClear,
-                                 IoCmd::SceneTransitionGuard &transition) {
+                                 IoCmd::SceneTransitionGuard &transition,
+                                 bool clearAfterSave = true) {
   if (!transition.isAdmitted()) return false;
   TApp *app = TApp::instance();
   ToonzScene *scene = app->getCurrentScene()->getScene();
@@ -1902,6 +2146,8 @@ static bool saveSceneIfNeededImpl(QString msg,
         // do nothing and continue
       }
     }
+
+    if (!clearAfterSave) return app->getCurrentScene()->getScene() == scene;
 
     // A resource prompt can dispatch another scene command. Never clear a
     // replacement that the user did not review in this operation.
@@ -2485,6 +2731,8 @@ void listDifferentActionFiles(const ToonzScene &scene, const TXsheet &xsheet,
                    .arg(i + 1)
                    .arg(file);
     };
+    const auto am = levelColumn->getAMAction();
+    if (amActionFileDiffers(scene, am)) describe(am.path);
     const auto vector = levelColumn->getVectorAction();
     if (vectorActionFileDiffers(scene, vector)) describe(vector.path);
   }
@@ -3346,7 +3594,8 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
       path = convertedPath;
     }
 
-    if (!path.isLevelName())
+    if (!TFileType::isModelLevel(TFileType::getInfo(path)) &&
+        !path.isLevelName())
       path = TFilePath(path.getLevelNameW()).withParentDir(path.getParentDir());
 
     // duplicate check
@@ -3556,6 +3805,7 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
                 ? QObject::tr("All images as separate levels and columns")
                 : QObject::tr("All images as separate levels"));
         choices.append(QObject::tr("Primary image only"));
+        choices.append(QObject::tr("Choose parts and layers..."));
 
         const int choice =
             DVGui::RadioButtonMsgBox(DVGui::QUESTION, question, choices,
@@ -3565,9 +3815,42 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
           continue;
         }
 
-        if (choice == 1) {
+        if (choice == 1 || choice == 3) {
+          auto selected = bindings;
+          if (choice == 3) {
+            QDialog dialog(TApp::instance()->getMainWindow());
+            dialog.setWindowTitle(QObject::tr("Import EXR layers"));
+            auto *layout = new QVBoxLayout(&dialog);
+            auto *list   = new QListWidget(&dialog);
+            layout->addWidget(list);
+            for (const auto &binding : bindings) {
+              QString label = QString::fromStdWString(binding.label);
+              if (binding.raw) label += QObject::tr(" (raw data)");
+              auto *item = new QListWidgetItem(label, list);
+              item->setCheckState(binding.primary ? Qt::Checked
+                                                  : Qt::Unchecked);
+            }
+            auto *buttons = new QDialogButtonBox(
+                QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+            layout->addWidget(buttons);
+            QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog,
+                             &QDialog::accept);
+            QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog,
+                             &QDialog::reject);
+            dialog.resize(440, 360);
+            selected.clear();
+            if (dialog.exec() == QDialog::Accepted) {
+              for (int n = 0; n < list->count(); ++n)
+                if (list->item(n)->checkState() == Qt::Checked)
+                  selected.push_back(bindings[n]);
+            }
+            if (selected.empty()) {
+              resetLoadingRange();
+              continue;
+            }
+          }
           int exrLoadedCount = 0;
-          for (const ExrLevel::Binding &binding : bindings) {
+          for (const ExrLevel::Binding &binding : selected) {
             // Every sibling receives the same one-shot subsequence filter;
             // TXshExrLevel::load() consumes and resets it after each load.
             if (hasLoadingRange)
@@ -3610,21 +3893,26 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
     // LOAD OTHER FILE
     try {
       // reuse TFrameIds retrieved by FileBrowser, m_frameIdSet
-      xl = ::loadResource(scene, rds[i], args.castFolder, row0, col0, row1,
-                          col1, args.expose, rds[i].m_frameIdSet, args.xFrom,
-                          args.xTo, args.levelName, args.step, args.inc,
-                          args.frameCount, args.doesFileActuallyExist);
-      if (updateRecentFile) {
+      xl =
+          ::loadResource(scene, rds[i], args.castFolder, row0, col0, row1, col1,
+                         args.expose, rds[i].m_frameIdSet, args.xFrom, args.xTo,
+                         args.levelName, args.step, args.inc, args.frameCount,
+                         args.doesFileActuallyExist, args.modelPosition);
+      if (updateRecentFile &&
+          (xl || (path.getType() != "mdl" && path.getType() != "svg"))) {
         RecentFiles::instance()->addFilePath(
-            toQString(scene->decodeFilePath(path)), RecentFiles::Level);
+            toQString(scene->decodeFilePath(
+                xl && xl->getAMLevel() ? xl->getPath() : path)),
+            RecentFiles::Level);
       }
     } catch (TException &e) {
       error(QString::fromStdWString(e.getMessage()));
     }
 
-    // An already-loaded level does not call load() again, so consume the
-    // one-shot range here as well. New EXR loads have already reset it.
-    if (path.getType() == "exr") setLoadingLevelRange(TFrameId(1), TFrameId(0));
+    // Reused levels, retained SVGs and cancelled imports can bypass the
+    // standard loader. Do not pass their range to the next level.
+    if (path.getType() == "exr" || path.getType() == "svg")
+      setLoadingLevelRange(TFrameId(1), TFrameId(0));
 
     // if load success
     if (!xl) continue;
@@ -4266,6 +4554,286 @@ public:
 
 //-----------------------------------------------------------------------------
 
+namespace {
+QByteArray readAMResource(const QString &path) {
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly))
+    throw std::runtime_error("Cannot read A:M resource: " + path.toStdString());
+  const auto budget = qint64(otam::Limits().bytes);
+  if (file.size() <= 0 || file.size() > budget)
+    throw std::runtime_error(
+        "A:M resource is empty or exceeds the source size limit: " +
+        path.toStdString());
+  auto bytes = file.read(budget + 1);
+  if (bytes.size() > budget || file.error() != QFileDevice::NoError)
+    throw std::runtime_error("Could not read the complete A:M resource: " +
+                             path.toStdString());
+  return bytes;
+}
+
+class ImportAMProject final : public MenuItemHandler {
+public:
+  ImportAMProject() : MenuItemHandler(MI_ImportAMProject) {}
+  void execute() override {
+    auto *app   = TApp::instance();
+    auto *scene = app->getCurrentScene()->getScene();
+    if (app->getCurrentFrame()->isEditingLevel() ||
+        app->getCurrentFrame()->isPlaying() ||
+        app->getCurrentXsheet()->getXsheet() != scene->getXsheet()) {
+      DVGui::warning(
+          QObject::tr("Stop playback and switch to the top scene Xsheet."));
+      return;
+    }
+    const auto path = QFileDialog::getOpenFileName(
+        app->getMainWindow(), QObject::tr("Import Animation:Master Project"),
+        QString(), QObject::tr("Animation:Master Projects (*.prj *.PRJ)"));
+    if (path.isEmpty() || scene != app->getCurrentScene()->getScene()) return;
+    try {
+      const int row = app->getCurrentFrame()->getFrameIndex();
+      auto project  = otam::parseProject(
+           readAMResource(path).toStdString(),
+           scene->getProperties()->getOutputProperties()->getFrameRate(), row);
+      const auto base =
+          scene->decodeFilePath(TFilePath("+extras") + TFilePath("AM-Projects"))
+              .getQString();
+      if (!QDir().mkpath(base))
+        throw std::runtime_error("Cannot create A:M project folder");
+      QTemporaryDir folder(QDir(base).filePath("Import-XXXXXX"));
+      if (!folder.isValid())
+        throw std::runtime_error("Cannot create A:M asset folder");
+      // Use generated names only. Names and paths inside a PRJ are untrusted.
+      auto save = [&](QString fileName, const std::string &data) {
+        const auto filePath = QDir(folder.path()).filePath(fileName);
+        QSaveFile file(filePath);
+        if (!file.open(QIODevice::WriteOnly) ||
+            file.write(data.data(), qint64(data.size())) !=
+                qint64(data.size()) ||
+            !file.commit())
+          throw std::runtime_error("Cannot save embedded A:M asset");
+        return TFilePath(filePath.toStdWString());
+      };
+      std::vector<TFilePath> paths;
+      int animated = 0;
+      for (const auto &model : project.models) {
+        paths.push_back(
+            save(QStringLiteral("Model_%1.mdl").arg(int(paths.size()) + 1),
+                 model.source));
+        if (!model.animation.tracks.empty()) ++animated;
+      }
+      int saved = 0;
+      for (const auto &action : project.actions)
+        save(QStringLiteral("Action_%1.act").arg(++saved), action);
+
+      int col      = std::max(0, app->getCurrentColumn()->getColumnIndex());
+      int selected = col, loaded = 0, bound = 0;
+      {
+        TUndoScopedBlock undo;
+        for (size_t i = 0; i < paths.size(); ++i) {
+          auto &model = project.models[i];
+          ProjectPlacement placement;
+          if (!model.animation.tracks.empty())
+            placement.animation = std::make_shared<otam::BoneAnimation>(
+                std::move(model.animation));
+          placement.visible = !animated || bool(placement.animation);
+          IoCmd::LoadResourceArguments::ResourceData rd(paths[i]);
+          std::vector<TFrameId> fids{TFrameId(1)};
+          int end = -1;
+          if (!loadLevel(scene, rd, TFilePath(), row, col, -1, end, true, fids,
+                         TFrameId(1), TFrameId(1),
+                         QString::fromStdString(model.name).toStdWString(),
+                         model.frames, 1, model.frames, true, std::nullopt,
+                         nullptr, &placement))
+            continue;
+          folder.setAutoRemove(false);
+          if (placement.visible) selected = col;
+          if (placement.animation) ++bound;
+          ++loaded;
+          ++col;
+        }
+      }
+      if (!loaded) throw std::runtime_error("No A:M model could be loaded");
+      app->getCurrentXsheet()->notifyXsheetChanged();
+      app->getCurrentScene()->notifyCastChange();
+      app->getCurrentScene()->setDirtyFlag(true);
+      app->getCurrentColumn()->setColumnIndex(selected);
+      app->getCurrentTool()->onImageChanged(
+          (TImage::Type)app->getCurrentImageType());
+      auto message =
+          QObject::tr(
+              "Loaded %1 of %2 models. Applied %3 bone Actions. Saved %4 "
+              "Action files in %5.\nChoreographies were skipped.")
+              .arg(loaded)
+              .arg(int(paths.size()))
+              .arg(bound)
+              .arg(saved)
+              .arg(folder.path());
+      if (animated)
+        message += "\n" + QObject::tr(
+                              "Static columns are hidden to avoid overlapping "
+                              "the animation.");
+      for (const auto &warning : project.warnings)
+        message += "\n" + QString::fromStdString(warning);
+      DVGui::info(message);
+    } catch (const TException &e) {
+      DVGui::error(QString::fromStdWString(e.getMessage()));
+    } catch (const std::exception &e) {
+      DVGui::error(QString::fromUtf8(e.what()));
+    }
+  }
+} importAMProject;
+
+class ImportAMChoreography final : public MenuItemHandler {
+public:
+  ImportAMChoreography() : MenuItemHandler(MI_ImportAMChoreography) {}
+  void execute() override {
+    auto *app = TApp::instance();
+    if (app->getCurrentFrame()->isEditingLevel() ||
+        app->getCurrentXsheet()->getXsheet() !=
+            app->getCurrentScene()->getScene()->getXsheet()) {
+      DVGui::warning(QObject::tr(
+          "Switch to the top scene Xsheet to import a choreography."));
+      return;
+    }
+    const auto path = QFileDialog::getOpenFileName(
+        app->getMainWindow(), QObject::tr("Import A:M Choreography"), QString(),
+        QObject::tr("Animation:Master Choreographies (*.cho *.CHO)"));
+    if (path.isEmpty()) return;
+    try {
+      const auto bytes        = readAMResource(path);
+      const auto choreography = otam::parseChoreography(
+          std::string(bytes.constData(), std::size_t(bytes.size())));
+      auto *scene          = app->getCurrentScene()->getScene();
+      const QDir sourceDir = QFileInfo(path).absoluteDir();
+      std::map<std::size_t, TFilePath> paths;
+      // Resolve each unique source once. Instances keep only a source index;
+      // geometry and the native preview mesh are shared by all its columns.
+      for (const auto &instance : choreography.instances) {
+        if (paths.count(instance.model)) continue;
+        const auto &model = choreography.models.at(instance.model);
+        QString modelPath;
+        if (!model.source.empty()) {
+          const auto source = QByteArray::fromStdString(model.source);
+          const auto digest =
+              QCryptographicHash::hash(source, QCryptographicHash::Sha256)
+                  .toHex();
+          const auto coded =
+              TFilePath("+extras") + TFilePath("AM-Choreography") +
+              TFilePath((QString::fromLatin1(digest) + ".mdl").toStdWString());
+          modelPath = scene->decodeFilePath(coded).getQString();
+          const QFileInfo info(modelPath);
+          if (info.exists()) {
+            if (readAMResource(modelPath) != source)
+              throw std::runtime_error("An extracted model has changed: " +
+                                       modelPath.toStdString());
+          } else {
+            if (!QDir().mkpath(info.absolutePath()))
+              throw std::runtime_error(
+                  "Could not create the extracted model folder");
+            QSaveFile output(modelPath);
+            if (!output.open(QIODevice::WriteOnly) ||
+                output.write(source) != source.size() || !output.commit())
+              throw std::runtime_error("Could not save an embedded model: " +
+                                       modelPath.toStdString());
+          }
+        } else {
+          auto reference = QString::fromStdString(model.path);
+          reference.replace('\\', '/');
+          modelPath = QDir::isAbsolutePath(reference)
+                          ? reference
+                          : sourceDir.filePath(reference);
+          if (!QFileInfo(modelPath).isFile()) {
+            // Moving an A:M package often invalidates an absolute Windows path.
+            const auto beside =
+                sourceDir.filePath(QFileInfo(reference).fileName());
+            if (QFileInfo(beside).isFile())
+              modelPath = beside;
+            else {
+              modelPath = QFileDialog::getOpenFileName(
+                  app->getMainWindow(),
+                  QObject::tr("Locate A:M Model: %1").arg(reference),
+                  sourceDir.absolutePath(),
+                  QObject::tr("Animation:Master Models (*.mdl *.MDL)"));
+              if (modelPath.isEmpty()) return;
+            }
+          }
+          if (QFileInfo(modelPath).suffix().compare("mdl",
+                                                    Qt::CaseInsensitive) != 0)
+            throw std::runtime_error(
+                "A choreography model must reference an .mdl file");
+        }
+        paths.emplace(
+            instance.model,
+            TFilePath(QFileInfo(modelPath).canonicalFilePath().toStdWString()));
+      }
+      const int row = app->getCurrentFrame()->getFrameIndex();
+      int column    = std::max(0, app->getCurrentColumn()->getColumnIndex());
+      int loaded    = 0;
+      std::set<TFilePath> failedSources;
+      QProgressDialog progress(
+          QObject::tr("Loading A:M models…"), QObject::tr("Cancel"), 0,
+          int(choreography.instances.size()), app->getMainWindow());
+      progress.setWindowModality(Qt::WindowModal);
+      progress.setMinimumDuration(0);
+      int processed = 0;
+      {
+        TUndoScopedBlock undo;
+        for (const auto &instance : choreography.instances) {
+          progress.setValue(processed++);
+          QApplication::processEvents();
+          if (progress.wasCanceled()) break;
+          progress.setLabelText(
+              QObject::tr("Loading %1")
+                  .arg(QString::fromStdString(instance.name)));
+          const auto &modelPath = paths.at(instance.model);
+          if (failedSources.count(modelPath)) continue;
+          IoCmd::LoadResourceArguments::ResourceData rd(modelPath);
+          std::vector<TFrameId> fids{TFrameId(1)};
+          int endColumn     = -1;
+          const auto &model = choreography.models.at(instance.model);
+          const auto levelName =
+              model.source.empty()
+                  ? std::wstring()
+                  : QString::fromStdString(model.name).toStdWString();
+          auto *level =
+              loadLevel(scene, rd, TFilePath(), row, column, -1, endColumn,
+                        true, fids, TFrameId(1), TFrameId(1), levelName, 1, 1,
+                        1, true, std::nullopt, &instance);
+          if (!level) {
+            failedSources.insert(modelPath);
+            continue;
+          }
+          ++loaded;
+          ++column;
+        }
+      }
+      progress.close();
+      if (loaded) {
+        app->getCurrentXsheet()->notifyXsheetChanged();
+        app->getCurrentScene()->notifyCastChange();
+        app->getCurrentScene()->setDirtyFlag(true);
+        app->getCurrentColumn()->setColumnIndex(column - 1);
+        app->getCurrentTool()->onImageChanged(
+            (TImage::Type)app->getCurrentImageType());
+      }
+      QString message =
+          QObject::tr(
+              "Imported %1 of %2 model instances as columns.\n"
+              "This imports the starting layout only. Cameras, lights, "
+              "constraints and animation are not imported.")
+              .arg(loaded)
+              .arg(qulonglong(choreography.instances.size()));
+      for (const auto &warning : choreography.warnings)
+        message += "\n" + QString::fromStdString(warning);
+      DVGui::info(message);
+    } catch (const TException &e) {
+      DVGui::error(QString::fromStdWString(e.getMessage()));
+    } catch (const std::exception &e) {
+      DVGui::error(QString::fromUtf8(e.what()));
+    }
+  }
+} importAMChoreography;
+}  // namespace
+
 class OpenRecentSceneFileCommandHandler final : public MenuItemHandler {
 public:
   OpenRecentSceneFileCommandHandler() : MenuItemHandler(MI_OpenRecentScene) {}
@@ -4295,6 +4863,10 @@ public:
     args.cachingBehavior = (IoCmd::LoadResourceArguments::CacheRasterBehavior)
                                Preferences::instance()
                                    ->getRasterLevelCachingBehavior();
+    if (TFilePath(path.toStdWString()).getType() == "mdl") {
+      IoCmd::loadResources(args);
+      return;
+    }
     IoCmd::loadResources(args, false);
 
     RecentFiles::instance()->moveFilePath(index, 0, RecentFiles::Level);
@@ -4327,6 +4899,47 @@ public:
     RecentFiles::instance()->clearRecentFilesList(RecentFiles::Level);
   }
 } clearRecentLevelFileListCommandHandler;
+
+//-----------------------------------------------------------------------------
+
+class ReloadSceneCommandHandler final : public MenuItemHandler {
+public:
+  ReloadSceneCommandHandler() : MenuItemHandler(MI_ReloadScene) {}
+  void execute() override {
+    auto *handle = TApp::instance()->getCurrentScene();
+    auto *scene  = handle->getScene();
+    if (!scene) return;
+
+    const auto scenePin = handle->retainScene();
+    {
+      IoCmd::SceneTransitionGuard transition;
+      if (!transition.isAdmitted()) return;
+      if (scene->isUntitled()) {
+        int choice = DVGui::MsgBox(
+            QObject::tr("This scene has never been saved. Save it before "
+                        "reloading?"),
+            QObject::tr("Save"), QObject::tr("Cancel"), 0);
+        if (choice != 1 || handle->getScene() != scene || !IoCmd::saveScene())
+          return;
+      }
+      if (handle->getScene() != scene ||
+          !saveSceneIfNeededImpl(QObject::tr("Reload"), {}, transition, false))
+        return;
+    }
+    if (handle->getScene() != scene) return;
+
+    // Save As may have assigned a new path.
+    scene = handle->getScene();
+    if (!scene || scene->isUntitled()) return;
+    const TFilePath path = scene->decodeFilePath(scene->getScenePath());
+    if (path.isEmpty() || !TSystem::doesExistFileOrLevel(path)) {
+      DVGui::warning(
+          QObject::tr("The scene %1 doesn't exist.").arg(toQString(path)));
+      return;
+    }
+    IoCmd::loadScene(path, false, false);
+  }
+} reloadSceneCommandHandler;
 
 //-----------------------------------------------------------------------------
 

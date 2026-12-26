@@ -7031,7 +7031,7 @@
   "id": "plastic-distance-in-skeleton-inches",
   "file": "toonz/sources/toonz/automation_plastic_channels.cpp",
   "native": true,
-  "find": "    curve.inches                 = index == SkVD::DISTANCE;\n",
+  "find": "    curve.inches                 = channel.param == SkVD::DISTANCE;\n",
   "replace": "    curve.inches                 = false;\n",
   "why": "vertex_distance keys are in inches: the native fxLength value over Stage::inch, as the skeleton tools report positions (PA-8).",
   "tests": [
@@ -8484,8 +8484,8 @@
  {
   "id": "colour-match-off-named-files",
   "file": "toonz/sources/toonz/automation_scene_content.cpp",
-  "find": "                                    \"STD_glbModelFx\", \"STD_lut3DBakeFx\"};",
-  "replace": "                                    \"STD_glbModelFx\", \"STD_lut3DBakeFx\",\n                                    \"STD_referenceColorMatchFx\"};",
+  "find": "                                    \"STD_amMaterialFx\"};",
+  "replace": "                                    \"STD_amMaterialFx\", \"STD_referenceColorMatchFx\"};",
   "why": "The reference colour match reads no file and is not file_resource.",
   "native": true,
   "tests": [

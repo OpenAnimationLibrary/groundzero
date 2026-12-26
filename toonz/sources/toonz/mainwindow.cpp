@@ -18,6 +18,7 @@
 #include "menubar.h"
 #include "menubarcommandids.h"
 #include "aspectguides.h"
+#include "hybridsceneviewer.h"
 #include "xsheetviewer.h"
 #include "viewerpane.h"
 #include "flipbook.h"
@@ -2496,6 +2497,7 @@ void MainWindow::defineActions() {
                        "new_scene");
   createMenuFileAction(MI_LoadScene, QT_TR_NOOP("&Load Scene..."), "Ctrl+L",
                        "load_scene");
+  createMenuFileAction(MI_ReloadScene, QT_TR_NOOP("Reload"), "");
   createMenuFileAction(MI_SaveAll, QT_TR_NOOP("&Save All"), "Ctrl+S",
                        "saveall");
   createMenuFileAction(MI_RecoveryStatus, QT_TR_NOOP("Recovery Status..."), "", "");
@@ -2565,6 +2567,10 @@ void MainWindow::defineActions() {
                        "");
   createMenuFileAction(MI_ExportLottie,
                        QT_TRANSLATE_NOOP("MainWindow", "Export Lottie..."), "");
+  createMenuFileAction(MI_ImportAMProject,
+                       QT_TR_NOOP("Animation:Master Project..."), "");
+  createMenuFileAction(MI_ImportAMChoreography,
+                       QT_TR_NOOP("Import A:M Choreography..."), "");
   createMenuFileAction(
       MI_ImportOCA,
       QT_TRANSLATE_NOOP("MainWindow", "Import Open Cel Animation (OCA)"), "",
@@ -2625,6 +2631,10 @@ void MainWindow::defineActions() {
 
   // Menu - Edit
 
+  createMenuEditAction(MI_IncreaseLineWeight,
+                       QT_TR_NOOP("Increase Line Weight"), "");
+  createMenuEditAction(MI_ReduceLineWeight, QT_TR_NOOP("Reduce Line Weight"),
+                       "");
   createMenuEditAction(MI_AlignLeft, QT_TR_NOOP("Align Left"), "",
                        "select_align_left");
   createMenuEditAction(MI_AlignRight, QT_TR_NOOP("Align Right"), "",
@@ -3092,6 +3102,17 @@ void MainWindow::defineActions() {
                          "render");
   createMenuRenderAction(MI_FastRender, QT_TR_NOOP("&Fast Render to MP4"),
                          "Alt+R", "fast_render_mp4");
+  QAction *liveRender = createToggle(MI_LiveRender, QT_TR_NOOP("Live Render"),
+                                     "", false, MenuRenderCommandType, "");
+  const auto syncLiveRender = [liveRender] {
+    auto *viewer =
+        dynamic_cast<HybridSceneViewer *>(TApp::instance()->getActiveViewer());
+    liveRender->setEnabled(viewer != nullptr);
+    liveRender->setChecked(viewer && viewer->isLiveRenderEnabled());
+  };
+  connect(TApp::instance(), &TApp::activeViewerChanged, liveRender,
+          syncLiveRender);
+  syncLiveRender();
   createMenuRenderAction(MI_Preview, QT_TR_NOOP("&Preview"), "Ctrl+R",
                          "preview");
   createMenuRenderAction(MI_SavePreviewedFrames,
@@ -3317,6 +3338,8 @@ void MainWindow::defineActions() {
   createMenuWindowsAction(MI_OpenStopMotionPanel,
                           QT_TR_NOOP("&Stop Motion Controls"), "");
 #endif
+  createMenuWindowsAction(MI_OpenPrimitiveLibrary,
+                          QT_TR_NOOP("Primitive Library"), "", "");
   createMenuWindowsAction(MI_OpenLevelView, QT_TR_NOOP("&Viewer"), "",
                           "viewer");
   createMenuWindowsAction(MI_OpenXshView, QT_TR_NOOP("&Xsheet"), "", "xsheet");
@@ -3649,6 +3672,7 @@ void MainWindow::defineActions() {
                    QT_TR_NOOP("Style Picker Tool"), "I");
   createToolAction(T_RGBPicker, "rgbpicker", QT_TR_NOOP("RGB Picker Tool"),
                    "Shift+I");
+  createToolAction(T_AMBones, "skeleton", QT_TR_NOOP("A:M Bones Tool"), "");
   createToolAction(T_ControlPointEditor, "controlpointeditor",
                    QT_TR_NOOP("Control Point Editor Tool"), "C");
   createToolAction(T_Pinch, "pinch", QT_TR_NOOP("Pinch Tool"), "M");
@@ -4155,6 +4179,19 @@ void MainWindow::defineActions() {
 
   // Visualization
 
+  createViewerAction(MI_Frame3DGroupCamera,
+                     QT_TR_NOOP("Frame 3D Group with Camera"), "");
+  auto *wireframe3D = createToggle(MI_3DWireframe, QT_TR_NOOP("3D Wireframe"),
+                                   "", true, MenuViewCommandType, "");
+  const auto syncWireframe3D = [wireframe3D] {
+    auto *viewer =
+        dynamic_cast<HybridSceneViewer *>(TApp::instance()->getActiveViewer());
+    wireframe3D->setEnabled(viewer != nullptr);
+    if (viewer) wireframe3D->setChecked(viewer->is3DWireframeEnabled());
+  };
+  connect(TApp::instance(), &TApp::activeViewerChanged, wireframe3D,
+          syncWireframe3D);
+  syncWireframe3D();
   createViewerAction(V_ZoomIn, QT_TR_NOOP("Zoom In"), "+");
   createViewerAction(V_ZoomOut, QT_TR_NOOP("Zoom Out"), "-");
   createViewerAction(V_ViewReset, QT_TR_NOOP("Reset View"), "Alt+0");

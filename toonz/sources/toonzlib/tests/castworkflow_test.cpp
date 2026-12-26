@@ -5,12 +5,14 @@
 #include "toonz/sceneproperties.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshexrlevel.h"
+#include "toonz/txshsvglevel.h"
 #include "toonz/txshsoundlevel.h"
 #include "toonz/txshpalettelevel.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshsoundtextlevel.h"
 #include "toonz/txshleveltypes.h"
 #include "tenv.h"
+#include "tfiletype.h"
 #include "tstream.h"
 #include "tvectorimage.h"
 #include <QCoreApplication>
@@ -91,6 +93,59 @@ void soundReplacementDuration() {
   sound->setSoundTrack(TSoundTrackP());
   require(sound->getFrameCount() == 1, "cleared soundtrack retained duration");
 }
+
+void svgRoundTrip(const QString &directory) {
+  // Match initImageIo so numbered SVGs are recognized as a sequence.
+  TFileType::declare("svg", TFileType::VECTOR_IMAGE);
+  const QDir dir(directory);
+  const TFilePath scenePath(dir.filePath("retained-svg.xml"));
+  for (const QString &name : QStringList{"art.svg", "art..svg"}) {
+    const TFilePath path(dir.filePath(name));
+    const bool sequence = name == QStringLiteral("art..svg");
+    require(path.isLevelName() == sequence, "invalid SVG path fixture");
+    TXshSvgLevel source(L"Retained artwork");
+    source.setPath(path, true);
+    source.setSourceDpi(TPointD(96, 144));
+    source.setCastTags(QStringList{"background"});
+    {
+      TOStream os(scenePath);
+      os << &source;
+    }
+    TPersist *loaded = nullptr;
+    {
+      TIStream is(scenePath);
+      is >> loaded;
+    }
+    TXshLevelP owner = dynamic_cast<TXshLevel *>(loaded);
+    auto *svg        = dynamic_cast<TXshSvgLevel *>(owner.getPointer());
+    require(svg && svg->getType() == SVG_XSHLEVEL,
+            "SVG identity lost during scene persistence");
+    require(svg->getPath() == path && svg->getPath().isLevelName() == sequence,
+            "SVG source path or sequence status changed");
+    if (sequence)
+      require(svg->getPath().withFrame(7).getFrame() == TFrameId(7),
+              "restored SVG sequence lost its numbered frames");
+    require(svg->getName() == source.getName() &&
+                svg->getSourceDpi() == source.getSourceDpi(),
+            "SVG name or source DPI changed");
+    require(!source.getCastId().isEmpty() &&
+                svg->getCastId() == source.getCastId() &&
+                svg->getCastTags() == source.getCastTags(),
+            "SVG Cast identity or tags changed");
+    require(svg->isReadOnly(), "restored SVG is editable");
+    svg->setIsReadOnly(false);
+    const TFrameId frame(sequence ? 7 : 1);
+    require(svg->isFrameReadOnly(frame), "SVG frame became editable");
+    svg->updateReadOnly();
+    require(svg->isReadOnly() && svg->isFrameReadOnly(frame),
+            "read-only refresh unlocked the SVG level or frame");
+    svg->save();
+    require(svg->isReadOnly(), "scene save unlocked the SVG level");
+    require(dir.entryList(QStringList{"*.svg"}, QDir::Files).isEmpty(),
+            "scene save created a missing SVG source or numbered frame");
+  }
+}
+
 void tagsRoundTrip(const QString &directory) {
   const QStringList tags{QString::fromUtf8("café"), "A&B", "quote\"", "<hero>", "keep"};
   for (int type : {PLI_XSHLEVEL, OVL_XSHLEVEL, SND_XSHLEVEL, PLT_XSHLEVEL}) {
@@ -265,6 +320,7 @@ int main(int argc, char **argv) {
     QString stuff = QDir(dir.path()).filePath("stuff");
     QDir().mkpath(QDir(stuff).filePath("profiles/layouts/rooms/Default"));
     TEnv::setStuffDir(TFilePath(stuff));
+    svgRoundTrip(dir.path());
     queryAndTags(); occurrencePaths(); tagsRoundTrip(dir.path()); ownershipRoundTrip(dir.path()); soundReplacementDuration();
     collectionsRoundTrip(dir.path()); repeatedNamesAreHeldOnce();
     std::cout << "PASS: Cast queries, instance navigation, limits and native tag persistence\n";
