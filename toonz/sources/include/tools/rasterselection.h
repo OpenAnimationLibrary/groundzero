@@ -88,8 +88,6 @@ public:
   TPoint getStartPosition() const { return m_startPosition; }
 
   void setFloatingSeletion(const TRasterP &floatingSelection) {
-    // A free deformation can replace pixels without changing the affine.
-    m_beforeLift        = TRasterP();
     m_floatingSelection = floatingSelection;
   }
   TRasterP getFloatingSelection() const { return m_floatingSelection; }
@@ -145,6 +143,10 @@ Can be different from getSelectionBound() after a free deform transformation. */
   void makeFloating();
   //! Paste the floating image over the current image and empty the selection.
   void pasteFloatingSelection();
+  void cancelTransform(bool keepSelection);
+  bool canKeepInColumn() const;
+  bool keepInColumn(const TPointD &p00, const TPointD &p10, const TPointD &p01,
+                    const TPointD &p11);
   //! Delete the floating image.
   void changeLineWeightRange(bool grow);
   void increaseLineWeight() { changeLineWeight(true); }
