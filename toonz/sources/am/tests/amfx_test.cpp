@@ -86,6 +86,36 @@ namespace {
 void require(bool condition, const char *message) {
   if (!condition) throw std::runtime_error(message);
 }
+
+// In a scene the column and its cells are read before any FX that reference
+// them. A column FX alone cannot identify the level type of its source.
+struct RestoredModelFx {
+  TXshLevelColumnP column;
+  TFxP fx;
+
+  RestoredModelFx(const TFilePath &path, TFx *original) {
+    auto *source =
+        dynamic_cast<TLevelColumnFx *>(original->getInputPort(0)->getFx());
+    require(source && source->getColumn(), "missing model column fixture");
+    {
+      TOStream out(path);
+      out << source->getColumn() << original;
+    }
+    TIStream in(path);
+    TPersist *savedColumn = nullptr;
+    TPersist *savedFx     = nullptr;
+    in >> savedColumn;
+    column = dynamic_cast<TXshLevelColumn *>(savedColumn);
+    require(column && isNativeModelColumn(column->getFx()),
+            "model column lost its native exposure");
+    in >> savedFx;
+    fx = dynamic_cast<TFx *>(savedFx);
+    require(fx && fx->getInputPortCount() > 0 &&
+                fx->getInputPort(0)->getFx() == column->getFx(),
+            "restored FX lost its model column connection");
+  }
+};
+
 void set(TFx &fx, const char *name, double value) {
   auto *parameter =
       dynamic_cast<TDoubleParam *>(fx.getParams()->getParam(name));
@@ -316,18 +346,9 @@ void testDistortionCage(const QTemporaryDir &temp) {
       changed = from->pixels(y)[x] != to->pixels(y)[x];
   require(changed, "scene render ignored the cage deformation");
 
-  const TFilePath saved(temp.filePath("cage-settings.xml"));
-  {
-    TOStream out(saved);
-    out << owner.getPointer();
-  }
-  TPersist *persist = nullptr;
-  {
-    TIStream in(saved);
-    in >> persist;
-  }
-  TFxP recovered(dynamic_cast<TFx *>(persist));
-  require(recovered, "reload saved cage FX");
+  RestoredModelFx saved(TFilePath(temp.filePath("cage-settings.xml")),
+                        owner.getPointer());
+  const TFxP &recovered = saved.fx;
   auto *savedState =
       dynamic_cast<TStringParam *>(recovered->getParams()->getParam("cage"));
   require(savedState && savedState->getValue() == state->getValue(),
@@ -706,16 +727,8 @@ void testEnvironment(ToonzScene &scene, TFx *column, TRasterFx *snapshot,
   require(cloned && cloned->getInputPort(1)->getFx() &&
               cloned->getAlias(0, settings) == fx.getAlias(0, settings),
           "environment clone");
-  {
-    TOStream out{TFilePath(path)};
-    out << owner.getPointer();
-  }
-  TPersist *persist = nullptr;
-  {
-    TIStream in{TFilePath(path)};
-    in >> persist;
-  }
-  TFxP restored = dynamic_cast<TFx *>(persist);
+  RestoredModelFx saved(TFilePath(path), owner.getPointer());
+  const TFxP &restored = saved.fx;
   require(restored && restored->getInputPortCount() == 2 &&
               restored->getInputPort("Source")->getFx() &&
               restored->getInputPort("Environment")->getFx(),
@@ -836,16 +849,8 @@ void testImageBasedLighting(ToonzScene &scene, TFx *column, TRasterFx *snapshot,
   cloned->getInputPort(1)->setFx(image.getPointer());
   require(cloned->getAlias(0, settings) == fx.getAlias(0, settings),
           "IBL clone alias");
-  {
-    TOStream out{TFilePath(path)};
-    out << owner.getPointer();
-  }
-  TPersist *persist = nullptr;
-  {
-    TIStream in{TFilePath(path)};
-    in >> persist;
-  }
-  TFxP restored = dynamic_cast<TFx *>(persist);
+  RestoredModelFx saved(TFilePath(path), owner.getPointer());
+  const TFxP &restored = saved.fx;
   require(restored && restored->getInputPort("Source")->getFx() &&
               restored->getInputPort("Environment")->getFx(),
           "IBL persistence");
@@ -928,6 +933,9 @@ void testMaterials(ToonzScene &scene, TXshLevel *level, TFx *column,
   material.doCompute(output, 0, settings);
   require(r->pixels(16)[16].m == 128, "material FX raster output");
   TFxP clone = material.clone(false);
+  require(clone && !clone->getInputPort(0)->getFx(),
+          "material shallow clone contract");
+  clone->getInputPort(0)->setFx(column);
   require(clone->getAlias(0, settings) == material.getAlias(0, settings),
           "material clone alias");
   // Production render-tree expansion must forward assignments into snapshots.
@@ -937,19 +945,8 @@ void testMaterials(ToonzScene &scene, TXshLevel *level, TFx *column,
   auto *source = dynamic_cast<T3DRenderSource *>(tree.getPointer());
   require(source && bool(source->get3DRenderScene(0, nullptr)->sampleShader),
           "material lost during render-tree expansion");
-  const QString saved = path + ".xml";
-  {
-    TOStream os{TFilePath(saved)};
-    os << owner.getPointer();
-  }
-  TPersist *persist = nullptr;
-  {
-    TIStream is{TFilePath(saved)};
-    is >> persist;
-  }
-  TFxP reopened = dynamic_cast<TFx *>(persist);
-  require(reopened && reopened->getInputPort(0)->getFx(),
-          "material scene persistence");
+  RestoredModelFx saved(TFilePath(path + ".xml"), owner.getPointer());
+  const TFxP &reopened = saved.fx;
   auto *restored =
       dynamic_cast<TStringParam *>(reopened->getParams()->getParam("group"));
   require(restored && restored->getValue() == L"Red",
