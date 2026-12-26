@@ -27,10 +27,20 @@
 #include "toonz/trasterimageutils.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/tframehandle.h"
+#include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
+#include "tundo.h"
 #include "toonz/tstageobject.h"
 #include "toonzqt/gutil.h"
 
+#include <algorithm>
+#include <set>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QSpinBox>
 #include <mutex>
 #include <utility>
 #include <QApplication>
@@ -585,7 +595,7 @@ public:
   void notify() const {
     ToolUtils::updateSaveBox(m_level, m_fid);
     auto tool = TTool::getApplication()->getCurrentTool()->getTool();
-    tool->notifyImageChanged(m_fid);
+    tool->notifyImageChanged(m_fid, m_level.getPointer());
     tool->invalidate();
   }
   void undo() const override { restore(false); }
@@ -1423,6 +1433,134 @@ void RasterSelection::pasteFloatingSelection() {
 
 //-----------------------------------------------------------------------------
 
+static bool isMeshDeformed(TXsheet* xsh, int colIndex, int rowIndex) {
+  TStageObject* obj = xsh->getStageObject(TStageObjectId::ColumnId(colIndex));
+  // Test for Mesh-deformed levels
+  const TStageObjectId& parentId = obj->getParent();
+  if (parentId.isColumn() && obj->getParentHandle()[0] != 'H') {
+    TXshSimpleLevel* parentSl =
+        xsh->getCell(rowIndex, parentId.getIndex()).getSimpleLevel();
+    if (parentSl && parentSl->getType() == MESH_XSHLEVEL) return true;
+  }
+  return false;
+}
+
+void RasterSelection::changeLineWeightRange(bool grow) {
+  auto app  = TTool::getApplication();
+  auto tool = app->getCurrentTool()->getTool();
+  TXshSimpleLevelP level(app->getCurrentLevel()->getSimpleLevel());
+  TToonzImageP source = (TToonzImageP)m_currentImage;
+  if (!source || !level || !tool || isEmpty() || isFloating() || !isEditable())
+    return;
+
+  auto frame           = app->getCurrentFrame();
+  const bool filmstrip = frame->isEditingLevel();
+  auto sheet           = app->getCurrentXsheet()->getXsheet();
+  const int column     = filmstrip ? -1 : tool->getColumnIndex();
+  const auto fid       = tool->getCurrentFid();
+  if (level->getFrame(fid, true).getPointer() != m_currentImage.getPointer())
+    return;
+  // Filmstrip positions are ordered drawing IDs, including letter suffixes.
+  std::vector<TFrameId> ids;
+  int first = frame->getFrame();
+  if (filmstrip) {
+    ids     = level->getFids();
+    auto it = std::find(ids.begin(), ids.end(), fid);
+    if (it == ids.end()) return;
+    first = int(it - ids.begin());
+  } else if (!sheet || column < 0 || first < 0)
+    return;
+
+  QDialog dialog(QApplication::activeWindow());
+  dialog.setWindowTitle(
+      grow ? QObject::tr("Increase Line Weight over Frame Range")
+           : QObject::tr("Reduce Line Weight over Frame Range"));
+  QFormLayout form(&dialog);
+  QComboBox drawing;
+  QSpinBox row, dx, dy;
+  if (filmstrip) {
+    for (const auto& id : ids)
+      drawing.addItem(QString::fromStdString(id.expand(TFrameId::NO_PAD)));
+    drawing.setCurrentIndex(first);
+    form.addRow(QObject::tr("From drawing"), new QLabel(drawing.currentText()));
+    form.addRow(QObject::tr("Through drawing"), &drawing);
+  } else {
+    row.setRange(1, sheet->getFrameCount());
+    row.setValue(first + 1);
+    form.addRow(QObject::tr("From frame"),
+                new QLabel(QString::number(first + 1)));
+    form.addRow(QObject::tr("Through frame"), &row);
+  }
+  dx.setRange(-99999, 99999);
+  dy.setRange(-99999, 99999);
+  form.addRow(QObject::tr("End offset X (pixels)"), &dx);
+  form.addRow(QObject::tr("End offset Y (pixels)"), &dy);
+  auto note = new QLabel(
+      QObject::tr("The selection moves linearly to the end offset. "
+                  "Each editable drawing of this level is changed once. "
+                  "Other exposures of the same drawing will also change."));
+  note->setWordWrap(true);
+  form.addRow(note);
+  QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog,
+                   &QDialog::accept);
+  QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog,
+                   &QDialog::reject);
+  form.addRow(&buttons);
+  if (dialog.exec() != QDialog::Accepted) return;
+
+  // The modal event loop may have switched the active scene or drawing.
+  if (app->getCurrentTool()->getTool() != tool ||
+      app->getCurrentLevel()->getSimpleLevel() != level.getPointer() ||
+      app->getCurrentXsheet()->getXsheet() != sheet ||
+      frame->isEditingLevel() != filmstrip || tool->getCurrentFid() != fid ||
+      (!filmstrip &&
+       (tool->getColumnIndex() != column || frame->getFrame() != first)) ||
+      (filmstrip && ids != level->getFids()) ||
+      m_currentImage.getPointer() != source.getPointer() ||
+      level->getFrame(fid, true).getPointer() != m_currentImage.getPointer() ||
+      isEmpty() || isFloating() || !isEditable())
+    return;
+
+  const int last = filmstrip ? drawing.currentIndex() : row.value() - 1;
+  if (last < 0 || (!filmstrip && last >= sheet->getFrameCount())) return;
+  const int step = last < first ? -1 : 1;
+  // For held or reused drawings use the first occurrence in travel order.
+  const auto outline = m_strokes;
+  std::set<TFrameId> visited;
+  TUndoLazyBlock block;
+  for (int i = first; i != last + step; i += step) {
+    TFrameId target;
+    if (filmstrip) {
+      target = ids[i];
+    } else {
+      const auto& cell = sheet->getCell(i, column);
+      if (cell.getSimpleLevel() != level.getPointer() ||
+          isMeshDeformed(sheet, column, i))
+        continue;
+      target = cell.getFrameId();
+    }
+    if (!visited.insert(target).second || level->isFrameReadOnly(target))
+      continue;
+    TToonzImageP image = (TToonzImageP)level->getFrame(target, true);
+    if (!image || !image->getRaster()) continue;
+    auto ras       = image->getRaster();
+    const double t = first == last ? 0.0 : double(i - first) / (last - first);
+    auto strokes   = outline;
+    for (auto& stroke : strokes)
+      stroke.transform(TTranslation(t * dx.value(), t * dy.value()));
+    auto changes = applyLineWeight(
+        ras, strokes, convertWorldToRaster(getStrokesBound(strokes), ras),
+        grow);
+    if (changes.empty()) continue;
+    block.open();
+    auto undo = new LineWeightUndo(level.getPointer(), target, grow,
+                                   std::move(changes));
+    undo->notify();
+    TUndoManager::manager()->add(undo);
+  }
+}
+
 void RasterSelection::changeLineWeight(bool grow) {
   TToonzImageP image     = (TToonzImageP)m_currentImage;
   auto app               = TTool::getApplication();
@@ -1736,14 +1874,7 @@ bool RasterSelection::isEditable() {
       return false;
 
     TXsheet *xsh      = app->getCurrentXsheet()->getXsheet();
-    TStageObject *obj = xsh->getStageObject(TStageObjectId::ColumnId(colIndex));
-    // Test for Mesh-deformed levels
-    const TStageObjectId &parentId = obj->getParent();
-    if (parentId.isColumn() && obj->getParentHandle()[0] != 'H') {
-      TXshSimpleLevel *parentSl =
-          xsh->getCell(rowIndex, parentId.getIndex()).getSimpleLevel();
-      if (parentSl && parentSl->getType() == MESH_XSHLEVEL) return false;
-    }
+    if (isMeshDeformed(xsh, colIndex, rowIndex)) return false;
   }
 
   return true;

@@ -146,6 +146,7 @@ Can be different from getSelectionBound() after a free deform transformation. */
   //! Paste the floating image over the current image and empty the selection.
   void pasteFloatingSelection();
   //! Delete the floating image.
+  void changeLineWeightRange(bool grow);
   void increaseLineWeight() { changeLineWeight(true); }
   void reduceLineWeight() { changeLineWeight(false); }
 
