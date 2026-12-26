@@ -34,6 +34,7 @@ MODEL_PINS = {
 MAC_ARCHIVE = "https://github.com/google-ai-edge/LiteRT/releases/download/v2.3.0/CLiteRT_mac.xcframework.zip"
 MAC_ARCHIVE_SIZE = 12599949
 MAC_ARCHIVE_SHA256 = "071b9f4bebb483709ac3d7faf98123da5453a2ebf60ce8f819aa1e30b9535a98"
+LITERT_LICENSE_SHA256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
 
 
 def size(directory):
@@ -112,6 +113,13 @@ def main():
         raise RuntimeError("Evaluation directory must be fresh")
     REPORT.mkdir(parents=True)
     (REPORT / "licenses").mkdir()
+    # The vendored headers include the upstream v2.3.0 license. Normalize
+    # Windows checkouts before verifying and packaging the original bytes.
+    license_path = Path(__file__).resolve().parents[2] / "thirdparty/litert/LICENSE"
+    license_data = license_path.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(license_data).hexdigest() != LITERT_LICENSE_SHA256:
+        raise RuntimeError("Unexpected LiteRT v2.3.0 license in thirdparty/litert")
+    (REPORT / "Apache-2.0.txt").write_bytes(license_data)
     WHEELS.mkdir()
     MODELS.mkdir()
     requirements = Path(__file__).with_name("requirements.txt")
@@ -138,7 +146,7 @@ def main():
         selected.append(min(candidates, key=lambda item: item[0])[1])
     downloaded = sum(wheel["bytes"] for wheel in selected)
     archive_bytes = MAC_ARCHIVE_SIZE if sys.platform == "darwin" else 0
-    if downloaded + archive_bytes + golden_bytes + 8 * 1024 * 1024 + 65536 > MAX_DOWNLOAD:
+    if downloaded + archive_bytes + golden_bytes + 8 * 1024 * 1024 > MAX_DOWNLOAD:
         raise RuntimeError("Runtime and reserved model downloads exceed the 100 MiB budget")
     for wheel in selected:
         if not wheel["url"].startswith("https://files.pythonhosted.org/"):
@@ -205,11 +213,9 @@ def main():
                        "source": url, "license": "Apache-2.0",
                        "license_evidence": PUBLISHER_ROOT + kind,
                        "bytes": count, "sha256": digest(path)})
-    license_bytes = download("https://raw.githubusercontent.com/google-ai-edge/LiteRT/v2.3.0/LICENSE",
-                             REPORT / "Apache-2.0.txt", 65536)
     metadata["models"] = models
     metadata["workspace_bytes"] = size(ROOT)
-    metadata["total_download_bytes"] = downloaded + archive_bytes + golden_bytes + sum(m["bytes"] for m in models) + license_bytes
+    metadata["total_download_bytes"] = downloaded + archive_bytes + golden_bytes + sum(m["bytes"] for m in models)
     if metadata["workspace_bytes"] > MAX_STORAGE or metadata["total_download_bytes"] > MAX_DOWNLOAD:
         raise RuntimeError("Runtime and model artifacts exceed the evaluation budget")
     (REPORT / "provenance.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
