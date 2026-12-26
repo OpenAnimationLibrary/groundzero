@@ -244,6 +244,7 @@ jobs:
       - name: Select CMake test targets
         env:
           PR_SUITES: ${{ inputs.suites }}
+          BASELINE_ONLY: ${{ inputs.baseline_only }}
         run: python ci-scripts/pr_suites.py configure macos
 
       - name: Build
@@ -449,7 +450,7 @@ jobs:
         run: python ci-scripts/seexpr/report.py toonz/build/seexpr-tests-output.txt
 
       - name: Test reliability and performance invariants
-        if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ ((github.event_name == 'workflow_dispatch' && !inputs.baseline_only) || (github.event_name == 'pull_request' && contains(inputs.suites, ',regression,'))) && !cancelled() && steps.build.outcome == 'success' }}
         working-directory: toonz/build
         run: |
           # Internal dylibs use @executable_path install names. The app build
@@ -469,7 +470,7 @@ jobs:
       # Retried like the artist workflow evidence upload
       - name: Upload reliability diagnostics
         id: upload_reliability
-        if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) }}
+        if: ${{ always() && ((github.event_name == 'workflow_dispatch' && !inputs.baseline_only) || (github.event_name == 'pull_request' && contains(inputs.suites, ',regression,'))) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 5
         continue-on-error: true
@@ -785,4 +786,3 @@ jobs:
     with:
       platform: macos
       artifact_name: Opentoonz-macOS-arm64-Qt${{ inputs.qt_major || '5' }}-${{ github.sha }}
-

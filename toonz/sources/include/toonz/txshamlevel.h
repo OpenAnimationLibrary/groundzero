@@ -61,11 +61,15 @@ public:
       return position == other.position && bias == other.bias;
     }
   };
+  using PointGroups = std::map<std::wstring, std::vector<otam::Id>>;
+
   using PointValues = std::vector<std::pair<otam::Id, PointValue>>;
 
 private:
   std::map<otam::Id, PointValue> m_pointEdits;
   std::string m_editRevision;
+  PointGroups m_pointGroups;
+  std::string m_pointGroupRevision;
   std::shared_ptr<const otam::Model> m_editableModel;
 
   struct SurfaceStyle {
@@ -130,6 +134,10 @@ public:
                        const std::string &sourceRevision);
   bool setControlPoints(const PointValues &values,
                         const std::string &sourceRevision);
+  // Scene-local selection sets, independent of source surface/material groups.
+  PointGroups pointGroups() const;
+  bool setPointGroups(const PointGroups &groups,
+                      const std::string &sourceRevision);
   std::shared_ptr<const otam::Mesh> mesh() const;
   std::shared_ptr<const otam::Mesh> renderMesh(int frame = 0) const;
   std::shared_ptr<const otam::Mesh> renderMesh(

@@ -329,6 +329,11 @@ void ToolOptionControlBuilder::visit(TIntProperty *p) {
 
 void ToolOptionControlBuilder::visit(TBoolProperty *p) {
   ToolOptionCheckbox *control = new ToolOptionCheckbox(m_tool, p, m_toolHandle);
+  if (p->getName() == "Non-Destructive Transform")
+    control->setToolTip(QObject::tr(
+        "Right-click or click outside the transformed selection to apply, "
+        "reset, cancel or keep it in a new Xsheet column. Enter applies and "
+        "Esc cancels. Finish before switching tools or drawings."));
   if (p->getName() == "Review Fills") {
     control->setObjectName("vectorReviewFills");
     control->setToolTip(QObject::tr("Review the original and reshaped fills before applying a drag. Restore Original cancels the entire edit."));

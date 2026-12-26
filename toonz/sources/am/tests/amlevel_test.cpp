@@ -535,6 +535,23 @@ int main(int argc, char **argv) {
     const auto &head     = editable->points[1];
     const auto &attached = editable->points[2];
     const auto revision  = level->revision();
+    const TXshAMLevel::PointGroups selectionGroups{
+        {L"Face \u03b1", {head.id, editable->points[0].id}}};
+    const auto groupMesh = level->mesh();
+    check(level->setPointGroups(selectionGroups, revision) &&
+              level->pointGroups() == selectionGroups &&
+              level->mesh() == groupMesh,
+          "point groups changed geometry or lost membership");
+    check(
+        !level->setPointGroups(selectionGroups, "wrong source") &&
+            !level->setPointGroups({{L"Bad", {attached.id}}}, revision) &&
+            !level->setPointGroups({{L"Bad", {head.id, head.id}}}, revision) &&
+            !level->setPointGroups({{L"Bad", {-1}}}, revision) &&
+            level->pointGroups() == selectionGroups,
+        "invalid point group update was not atomic");
+    check(level->setPointGroups({}, revision) && level->pointGroups().empty() &&
+              level->setPointGroups(selectionGroups, revision),
+          "point group snapshot restoration failed");
     const TXshAMLevel::PointValue before{head.position, head.bias};
     auto moved        = before;
     moved.position[2] = 0.1234567891234567;
@@ -725,6 +742,8 @@ int main(int argc, char **argv) {
     check(restored->getCell(0, 1).m_level.getPointer() == restoredLevel,
           "shared level identity lost");
     restoredLevel->load();
+    check(restoredLevel->pointGroups() == selectionGroups,
+          "scene lost named point selection groups");
     check(restoredLevel->getPalette()->getStyle(2)->getName() == L"Red" &&
               restoredLevel->renderMesh()->triangles[0].color ==
                   otam::Color{{0, 0, 1}},
@@ -847,6 +866,8 @@ int main(int argc, char **argv) {
             "write complete renamed fixture");
     }
     restoredLevel->load();
+    check(restoredLevel->pointGroups().empty(),
+          "stale point groups rebound to a changed source");
     check(!restoredLevel->editableModel() && restoredLevel->mesh(),
           "edits were applied to an externally modified source");
     check(restoredLevel->getPalette()->getStyle(2)->getName() == L"Coat" &&
@@ -985,6 +1006,8 @@ int main(int argc, char **argv) {
               restoredLevel->editableModel()->points[1].position ==
                   moved.position,
           "restoring the source did not recover suspended edits");
+    check(restoredLevel->pointGroups() == selectionGroups,
+          "restoring source did not recover point groups");
     const auto meshBeforeSaveAs = level->mesh();
     // Preserve physical references and loaded snapshots during Save As.
     level->setPath(

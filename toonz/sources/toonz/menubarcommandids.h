@@ -13,6 +13,7 @@
 
 #define MI_NewScene "MI_NewScene"
 #define MI_LoadScene "MI_LoadScene"
+#define MI_ReloadScene "MI_ReloadScene"
 #define MI_SaveScene "MI_SaveScene"
 #define MI_SaveSceneAs "MI_SaveSceneAs"
 #define MI_SaveAll "MI_SaveAll"
@@ -583,6 +584,7 @@
 #define MI_ExportOCA "MI_ExportOCA"
 #define MI_ExportAnimatedSVG "MI_ExportAnimatedSVG"
 #define MI_ExportLottie "MI_ExportLottie"
+#define MI_ImportAMProject "MI_ImportAMProject"
 #define MI_ImportAMChoreography "MI_ImportAMChoreography"
 #define MI_ImportOCA "MI_ImportOCA"
 #define MI_ImportAbr "MI_ImportAbr"

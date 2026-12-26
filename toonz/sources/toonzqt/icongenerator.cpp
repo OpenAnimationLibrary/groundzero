@@ -1655,6 +1655,7 @@ QPixmap IconGenerator::getIcon(TXshLevel *xl, const TFrameId &fid,
 
     int type = sl->getType();
     switch (type) {
+    case SVG_XSHLEVEL:
     case OVL_XSHLEVEL:
     case TZI_XSHLEVEL:
       addTask(id, new RasterImageIconRenderer(id, iconSize, sl, fid));
@@ -1746,6 +1747,7 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
 
     int type = sl->getType();
     switch (type) {
+    case SVG_XSHLEVEL:
     case OVL_XSHLEVEL:
     case TZI_XSHLEVEL:
       addTask(id, new RasterImageIconRenderer(id, iconSize, sl, fid));
@@ -1808,6 +1810,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
     TMeshImageP meshCopy;
 
     switch (type) {
+    case SVG_XSHLEVEL:
     case OVL_XSHLEVEL:
     case TZI_XSHLEVEL:
       addTask(id, new RasterImageIconRenderer(id, getIconSize(), sl, fid));
@@ -1848,6 +1851,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
     m_settings.m_blackBgCheck           = false;
 
     switch (type) {
+    case SVG_XSHLEVEL:
     case OVL_XSHLEVEL:
     case TZI_XSHLEVEL:
       addTask(id, new RasterImageIconRenderer(id, TDimension(80, 60), sl, fid));
