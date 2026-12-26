@@ -125,6 +125,13 @@ class PullRequestSuites(unittest.TestCase):
                 self.assertEqual(suites, {"castworkflow", "regression"})
                 self.assertEqual(flags(suites, "windows"), "-DBUILD_CASTWORKFLOW_TESTS=ON")
 
+    def test_environment_generators_use_native_am_fx(self):
+        for path in ("stdfx/environmentfx.h", "am/tests/amfx_test.cpp"):
+            with self.subTest(path=path):
+                suites = select(["toonz/sources/" + path])
+                self.assertEqual(suites, {"amfx", "regression"})
+                self.assertEqual(flags(suites, "windows"), "-DBUILD_AM_LEVEL_TESTS=ON")
+
     def test_fx_suites_are_independent(self):
         root = "toonz/sources/stdfx/"
         self.assertEqual(select([root + "celcolorkeep.cpp"]), {"cel"})

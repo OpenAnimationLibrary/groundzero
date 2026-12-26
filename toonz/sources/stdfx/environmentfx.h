@@ -29,6 +29,27 @@ class EnvironmentFxBase : public TStandardRasterFx, public T3DRenderSource {
   TIntEnumParamP m_materialMode;
   TDoubleParamP m_reflectivity, m_blend;
 
+  // Prediction and rendering must request exactly the same panorama, even
+  // when the viewer renders a small tile or uses a different preview shrink.
+  static TRectD panoramaRect(TRasterFx *input, double frame,
+                             TRenderSettings &info) {
+    TRectD box;
+    if (!input->doGetBBox(frame, box, info) || box.isEmpty()) return {};
+    if (box == TConsts::infiniteRectD) {
+      info.m_shrinkX = info.m_shrinkY = 1;
+      return TRectD(-1024, -512, 1024, 512);
+    }
+    if (!std::isfinite(box.x0) || !std::isfinite(box.y0) ||
+        !std::isfinite(box.x1) || !std::isfinite(box.y1))
+      return {};
+    const TRectD rect(std::floor(box.x0), std::floor(box.y0), std::ceil(box.x1),
+                      std::ceil(box.y1));
+    if (rect.isEmpty() || rect.getLx() > 8192 || rect.getLy() > 8192 ||
+        rect.getLx() * rect.getLy() > otglb::EnvironmentMap::MaxPixels)
+      return {};
+    return rect;
+  }
+
   std::shared_ptr<const otglb::EnvironmentMap> environment(
       double frame, const int *canceled,
       const TRenderSettings *settings) const {
@@ -42,39 +63,34 @@ class EnvironmentFxBase : public TStandardRasterFx, public T3DRenderSource {
     neutral.m_linearColorSpace = true;
     neutral.m_isCanceled       = const_cast<int *>(canceled);
     auto *input    = static_cast<TRasterFx *>(m_environment.getFx());
+    const auto rect            = panoramaRect(input, frame, neutral);
+    if (rect.isEmpty())
+      throw std::runtime_error(
+          "Environment input is empty, invalid or exceeds 8192 pixels per "
+          "side or 4 megapixels; resize or crop the input");
     const auto key = input->getAlias(frame, neutral) + neutral.toString();
     {
       std::lock_guard<std::mutex> lock(m_cache->mutex);
       if (key == m_cache->key && m_cache->map) return m_cache->map;
     }
-    TRectD bbox;
-    if (!input->doGetBBox(frame, bbox, neutral) || bbox.isEmpty())
-      throw std::runtime_error("Environment input is empty");
-    const double x0 = std::floor(bbox.x0), y0 = std::floor(bbox.y0);
-    const double w = std::ceil(bbox.x1) - x0, h = std::ceil(bbox.y1) - y0;
-    if (!(std::isfinite(x0) && std::isfinite(y0) && w > 0 && h > 0 &&
-          w <= 8192 && h <= 8192 && w * h <= otglb::EnvironmentMap::MaxPixels))
-      throw std::runtime_error(
-          "Environment requires a finite image of at most 4 megapixels; resize "
-          "or crop the input");
-    TRasterFP raster{int(w), int(h)};
+    const int w = int(rect.getLx()), h = int(rect.getLy());
+    TRasterFP raster(w, h);
     raster->clear();
     raster->setLinear(true);
-    TTile tile(raster, TPointD(x0, y0));
+    TTile tile(raster, TPointD(rect.x0, rect.y0));
     input->compute(tile, frame, neutral);
     if (canceled && *canceled) return {};
     // Premultiplied radiance treats transparent areas as black. Do not divide
     // by alpha: partial coverage must reduce the light from that direction.
-    std::vector<otglb::EnvironmentColor> pixels(std::size_t(w) * int(h));
+    std::vector<otglb::EnvironmentColor> pixels(std::size_t(w) * h);
     raster->lock();
-    for (int y = 0; y < int(h); ++y)
-      for (int x = 0; x < int(w); ++x) {
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x) {
         const auto p                        = raster->pixels(y)[x];
-        pixels[std::size_t(y) * int(w) + x] = {{p.r, p.g, p.b}};
+        pixels[std::size_t(y) * w + x]      = {{p.r, p.g, p.b}};
       }
     raster->unlock();
-    auto map = std::make_shared<otglb::EnvironmentMap>(int(w), int(h),
-                                                       std::move(pixels));
+    auto map = std::make_shared<otglb::EnvironmentMap>(w, h, std::move(pixels));
     {
       std::lock_guard<std::mutex> lock(m_cache->mutex);
       m_cache->key = key;
@@ -215,17 +231,8 @@ public:
     inputInfo.m_linearColorSpace = true;
     inputRect                    = TRectD();
     if (!m_environment.isConnected() || info.m_flatRender) return;
-    TRectD box;
-    if (!m_environment->doGetBBox(frame, box, inputInfo) || box.isEmpty())
-      return;
-    if (std::isfinite(box.x0) && std::isfinite(box.y0) &&
-        std::isfinite(box.x1) && std::isfinite(box.y1)) {
-      const TRectD rounded(std::floor(box.x0), std::floor(box.y0),
-                           std::ceil(box.x1), std::ceil(box.y1));
-      if (rounded.getLx() <= 8192 && rounded.getLy() <= 8192 &&
-          rounded.getLx() * rounded.getLy() <= otglb::EnvironmentMap::MaxPixels)
-        inputRect = rounded;
-    }
+    inputRect = panoramaRect(static_cast<TRasterFx *>(m_environment.getFx()),
+                             frame, inputInfo);
   }
   bool canHandle(const TRenderSettings &, double) override { return true; }
   bool toBeComputedInLinearColorSpace(bool, bool tileIsLinear) const override {
