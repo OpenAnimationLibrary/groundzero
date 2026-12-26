@@ -1,5 +1,5 @@
-// Production FX and native-column regression, without an application or GL
-// context.
+// Production FX and native-column regression. The vector ink fixture uses
+// the renderer's offscreen OpenGL context.
 #include "../../stdfx/environmentreflectionfx.cpp"
 #include "../../stdfx/imagebasedlightingfx.cpp"
 #include "../../stdfx/ammaterialfx.cpp"

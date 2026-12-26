@@ -83,7 +83,15 @@ if(BUILD_AM_LEVEL_TESTS AND NOT AM_STANDALONE)
     add_test(NAME amfx COMMAND amfx_test)
     set_tests_properties(amfx PROPERTIES LABELS regression)
     ot_configure_native_test_runtime(amfx)
-    set_property(TEST amfx APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # The vector ink fixture creates an offscreen OpenGL context. On Windows
+    # and macOS that requires the native Qt platform plugin.
+    if(WIN32)
+        set_property(TEST amfx APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    elseif(APPLE)
+        set_property(TEST amfx APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=cocoa")
+    else()
+        set_property(TEST amfx APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
 endif()
 
 if(BUILD_AM_LEVEL_TESTS AND NOT AM_STANDALONE)
