@@ -133,7 +133,6 @@ public:
   void reorderScene() override;
   TXsheet *getXsheet();
   TXsheetHandle *getXsheetHandle() { return m_xshHandle; }
-  TSceneHandle *getSceneHandle() const { return m_sceneHandle; }
 
   void setXsheetHandle(TXsheetHandle *xshHandle);
   void setObjectHandle(TObjectHandle *objHandle);
@@ -148,6 +147,7 @@ public:
   }
   TStageObjectId getCurrentObject();
   TFrameHandle *getFrameHandle() { return m_frameHandle; }
+  TSceneHandle *getSceneHandle() const { return m_sceneHandle; }
   TColumnHandle *getColumnHandle() { return m_colHandle; }
   void updateNestedGroupEditors(StageSchematicNode *node,
                                 const QPointF &newPos);

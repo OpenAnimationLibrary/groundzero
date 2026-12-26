@@ -5,6 +5,8 @@
 #include "toonz/tproject.h"
 #include "toonz/levelset.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonz/txshamlevel.h"
+#include "toonz/txshglblevel.h"
 #include "toonz/txshexrlevel.h"
 #include "toonz/txshpalettelevel.h"
 #include "toonz/levelproperties.h"
@@ -227,6 +229,31 @@ TFilePath newParticlePackagePath(ToonzScene *scene, const TFilePath &source) {
 }
 
 //=============================================================================
+
+// Recode the same read-only model on Save As; moving the scene must not turn a
+// scene-relative model reference into an unrelated/missing file.
+template <class Level>
+class SceneNativeModel final : public SceneResource {
+  Level *m_level;
+  TFilePath m_original, m_physical;
+
+public:
+  SceneNativeModel(ToonzScene *scene, Level *level)
+      : SceneResource(scene)
+      , m_level(level)
+      , m_original(level->getPath())
+      , m_physical(scene->decodeFilePath(level->getPath())) {}
+  bool save() override {
+    return true;
+  }  // External model references are read-only.
+  void updatePath() override {
+    m_level->setPath(m_scene->codeFilePath(m_physical), true);
+  }
+  void rollbackPath() override { m_level->setPath(m_original, true); }
+  void accept(ResourceProcessor *p) override { p->process(m_level); }
+  bool isDirty() override { return false; }
+  QStringList getResourceName() override { return {m_original.getQString()}; }
+};
 
 class ScenePathRestorer {
   ToonzScene *m_scene;
@@ -990,6 +1017,14 @@ void SceneResources::getResources() {
   std::map<TFilePath, SharedExrSceneLevel *> sharedExrResources;
 
   for (it = levels.begin(); it != levels.end(); ++it) {
+    if (auto *am = (*it)->getAMLevel()) {
+      m_resources.push_back(new SceneNativeModel<TXshAMLevel>(scene, am));
+      continue;
+    }
+    if (auto *glb = (*it)->getGlbLevel()) {
+      m_resources.push_back(new SceneNativeModel<TXshGlbLevel>(scene, glb));
+      continue;
+    }
     TXshSimpleLevel *sl = (*it)->getSimpleLevel();
     if (sl) {
       if (auto *exrLevel = dynamic_cast<TXshExrLevel *>(sl);
@@ -1471,3 +1506,50 @@ void ResourceCollector::process(TXshPaletteLevel *pl) {
   pl->setSourceExpectedOnDisk(true);
   m_count++;
 }
+
+void ResourceImporter::process(TXshAMLevel *level) {
+  if (level->getPath().isAbsolute()) return;
+  const auto path =
+      m_importStrategy.process(m_dstScene, m_scene, level->getPath());
+  level->setPath(path, true);
+}
+
+void ResourceImporter::process(TXshGlbLevel *level) {
+  if (level->getPath().isAbsolute()) return;
+  const auto path =
+      m_importStrategy.process(m_dstScene, m_scene, level->getPath());
+  level->setPath(path, true);
+}
+
+template <class Level>
+void ResourceCollector::collectModel(Level *level) {
+  const auto path = level->getPath();
+  auto cached     = m_collectedFiles.find(path);
+  if (cached != m_collectedFiles.end()) {
+    level->setPath(cached->second, true);
+    return;
+  }
+  auto collected = path;
+  if (!getCollectedPath(m_scene, collected)) return;
+  const auto source      = m_scene->decodeFilePath(path);
+  const auto destination = m_scene->decodeFilePath(collected);
+  try {
+    if (destination != source) {
+      TSystem::touchParentDir(destination);
+      if (TSystem::doesExistFileOrLevel(destination)) {
+        makeUnique(collected);
+      }
+      TSystem::copyFile(m_scene->decodeFilePath(collected), source);
+    }
+    level->setPath(collected, true);
+    m_collectedFiles[path] = collected;
+    ++m_count;
+  } catch (...) {
+    TLogger::error() << "Cannot collect model source " << source;
+    // Keep the valid original reference if copying fails.
+  }
+}
+
+void ResourceCollector::process(TXshAMLevel *level) { collectModel(level); }
+
+void ResourceCollector::process(TXshGlbLevel *level) { collectModel(level); }

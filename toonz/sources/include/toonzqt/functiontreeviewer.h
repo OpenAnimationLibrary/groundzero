@@ -404,6 +404,7 @@ public:
       *m_offsetGroup;  //!< (not owned) Eventual offset layers channels group
 
 public:
+  bool m_amChannels;  //!< Capability at creation, for tree refresh identity.
   StageObjectChannelGroup(TStageObject *pegbar);
   ~StageObjectChannelGroup();
 
@@ -412,9 +413,7 @@ public:
 
   QString getIdName() const override;
 
-  void *getInternalPointer() const override {
-    return static_cast<void *>(m_stageObject);
-  }
+  void *getInternalPointer() const override;
 
   TStageObject *getStageObject() const { return m_stageObject; }
   QVariant data(int role) const override;

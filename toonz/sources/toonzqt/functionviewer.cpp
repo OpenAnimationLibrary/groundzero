@@ -40,6 +40,7 @@
 #include "tstopwatch.h"
 
 // Qt includes
+#include <QInputDialog>
 #include <QPainter>
 #include <sstream>
 #include <QMouseEvent>
@@ -169,6 +170,10 @@ FunctionViewer::FunctionViewer(QWidget *parent, Qt::WindowFlags flags)
   rightLayout->setContentsMargins(0, 0, 0, 0);
   rightLayout->setSpacing(5);
   {
+    auto *openCurve = new QPushButton(tr("Open Curve File…"), rightPanel);
+    connect(openCurve, &QPushButton::clicked, this,
+            [this] { emitIoCurve(eOpenCurve, nullptr, {}); });
+    rightLayout->addWidget(openCurve, 0, Qt::AlignLeft);
     rightLayout->addWidget(m_segmentViewer, 0);
     rightLayout->addWidget(createFunctionWorkflowControls(this, m_treeView, m_functionGraph), 0);
     rightLayout->addWidget(m_treeView, 1);
@@ -382,6 +387,8 @@ void FunctionViewer::rebuildModel() {
   auto *model = m_functionGraph->getModel();
   model->resetAll();
   refreshModel();
+  for (const auto &curve : m_curveFiles)
+    model->addEditorCurves(tr("Curve Files"), {}, {curve}, false);
   for (const auto &track : m_exposedTracks)
     model->addKeyTrack(track.id, track.folder, track.name, track.components,
                        track.source, false);
@@ -898,8 +905,49 @@ void FunctionViewer::refreshKeyTracks() {
   m_toolbar->setFrame(m_localFrame.getFrame());
   m_treeView->updateAll();
   m_functionGraph->refreshNormalization();
-  m_functionGraph->update();
-  m_numericalColumns->updateAll();
+}
+
+void FunctionViewer::showCurveFile(TDoubleParam *curve) {
+  refreshModel();
+  getSelection()->selectNone();
+  auto *model = m_functionGraph->getModel();
+  m_curveFiles.emplace_back(curve);
+  if (model->addEditorCurves(tr("Curve Files"), {}, {m_curveFiles.back()})) {
+    if (!m_functionGraph->isVisible()) toggleMode();
+    m_functionGraph->fitGraphToWindow(true);
+    m_treeView->updateAll();
+  }
+}
+
+bool FunctionViewer::isCurveFile(TDoubleParam *curve) const {
+  return std::any_of(m_curveFiles.begin(), m_curveFiles.end(),
+                     [curve](const TDoubleParamP &file) {
+                       return file.getPointer() == curve;
+                     });
+}
+
+TDoubleParam *FunctionViewer::chooseCurveFile() {
+  QStringList names;
+  for (size_t i = 0; i < m_curveFiles.size(); ++i)
+    names << tr("%1. %2")
+                 .arg(qulonglong(i + 1))
+                 .arg(QString::fromStdString(m_curveFiles[i]->getName()));
+  bool accepted = false;
+  const auto selected =
+      QInputDialog::getItem(this, tr("Apply Open Curve"), tr("Curve File"),
+                            names, 0, false, &accepted);
+  const auto index = names.indexOf(selected);
+  return accepted && index >= 0 ? m_curveFiles[index].getPointer() : nullptr;
+}
+
+void FunctionViewer::prepareCurveFileReload(TDoubleParam *curve) {
+  auto *selection = getSelection();
+  for (int i = 0; i < selection->getSelectedKeyframeCount(); ++i) {
+    if (selection->getSelectedKeyframe(i).first != curve) continue;
+    selection->selectNone();
+    break;
+  }
+  m_treeView->viewport()->update();
 }
 
 void FunctionViewer::setFocusColumnsOrGraph() {

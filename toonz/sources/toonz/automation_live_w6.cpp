@@ -81,7 +81,10 @@ const char* channelName(int channel) {
   static const char* const names[] = {
       "rotation", "x",          "y",          "z",       "stacking_order",
       "scale_x",  "scale_y",    "scale",      "path",    "shear_x",
-      "shear_y",  "rotation_x", "rotation_y", "focus_z", "aperture"};
+      "shear_y",  "rotation_x", "rotation_y", "focus_z", "aperture",
+      "am_rotation_x", "am_rotation_y", "am_scale_z", "am_center_z"};
+  static_assert(sizeof names / sizeof *names == TStageObject::T_ChannelCount,
+                "One name per native stage channel");
   return channel >= 0 && channel < TStageObject::T_ChannelCount ? names[channel]
                                                                 : "weight";
 }
