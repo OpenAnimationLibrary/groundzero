@@ -67,7 +67,7 @@ if info=$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish,body \
     fi
     retry python3 .github/scripts/release_notes.py --tag "$RELEASE_TAG" \
       --target "$BUILD_SHA" --existing-only --output release-notes.md
-    retry gh release edit "$RELEASE_TAG" --notes-file release-notes.md
+    retry gh release edit "$RELEASE_TAG" --target "$BUILD_SHA" --notes-file release-notes.md
   elif [[ "$draft" != false || "$tag_exists" != true ]]; then
     echo "::error::Cannot verify the published release tag"
     exit 1

@@ -261,6 +261,8 @@ elif a[:2] == ["release", "create"]:
                      "target_commitish": os.environ["BUILD_SHA"],
                      "prerelease": False, "published_at": None})
 elif a[:2] == ["release", "edit"]:
+    if "--target" in a:
+        current["target_commitish"] = a[a.index("--target") + 1]
     if "--draft=false" in a:
         if not current.get("assets") or "--latest=false" not in a:
             sys.exit(1)
@@ -270,7 +272,11 @@ elif a[:2] == ["release", "edit"]:
         current["body"] = pathlib.Path(a[a.index("--notes-file") + 1]).read_text()
 elif a[:2] == ["release", "upload"]:
     if state.get("upload_failure"): sys.exit(1)
-    current["assets"] = a[3:]
+    assets = current.setdefault("assets", [])
+    for name in a[3:]:
+        if name == "--clobber": continue
+        if name in assets and "--clobber" not in a: sys.exit(1)
+        if name not in assets: assets.append(name)
 else: sys.exit(2)
 p.write_text(json.dumps(state))
 '''
@@ -346,13 +352,17 @@ p.write_text(json.dumps(state))
             self.assertEqual(len(state["releases"]), 1)
             self.assertTrue(state["releases"][0]["prerelease"])
             self.assertFalse(state["releases"][0]["draft"])
+            files = [self.ARCHIVE, self.ARCHIVE.replace("macOS-arm64.dmg", "Windows-x64.zip")]
+            self.assertCountEqual(state["releases"][0]["assets"], files + [f + ".sha256" for f in files])
             if first == "windows":
                 self.assertNotIn("--clobber", state["calls"][-1])
 
     def test_manual_alpha_draft_stays_private_and_failures_do_not_publish(self):
         tag = "v1.8.3-alpha.1"
+        private = release(tag, draft=True, body="Private draft")
+        private["target_commitish"] = "edition"
         for case, state in (
-            ("manual", {"releases": [release(tag, draft=True, body="Private draft")]}),
+            ("manual", {"releases": [private]}),
             ("tag", {"releases": [], "tag_sha": OTHER_SHA}),
             ("checksum", {"releases": []}),
             ("upload", {"releases": [], "upload_failure": True}),
@@ -366,6 +376,7 @@ p.write_text(json.dumps(state))
                     self.assertFalse(any(a[0] == "release" for a in final["calls"]))
                 else:
                     self.assertTrue(final["releases"][0]["draft"])
+                    self.assertEqual(final["releases"][0]["target_commitish"], SHA)
 
     def test_workflow_publication_with_fake_github(self):
         """Exercise the actual publisher shell and real helper against a fake gh."""
@@ -417,7 +428,8 @@ p.write_text(json.dumps(state))
                     if name == "new":
                         self.assertTrue(current["body"].startswith("GroundZero v0.1.0"))
                     archive = self.ARCHIVE
-                    self.assertEqual(current["assets"], [archive, f"{archive}.sha256", "--clobber"])
+                    self.assertEqual(current["assets"], [archive, f"{archive}.sha256"])
+                    self.assertIn("--clobber", uploaded[0])
 
 
 if __name__ == "__main__":

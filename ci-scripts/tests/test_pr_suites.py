@@ -152,6 +152,11 @@ class PullRequestSuites(unittest.TestCase):
         self.assertTrue({"ui", "native"} <= suites)
         self.assertIn("UI_PORT", flags(suites, "macos"))
 
+    def test_release_helpers_run_the_publication_fixtures(self):
+        for path in (".github/scripts/attach_release.sh", ".github/scripts/qualified_windows.py",
+                     ".github/scripts/test_qualified_windows.py", ".github/workflows/release.yml"):
+            self.assertIn("notes", select([path]), path)
+
     def test_package_lifecycle(self):
         suites = select([".github/workflows/release.yml"])
         self.assertIn("package", suites)
