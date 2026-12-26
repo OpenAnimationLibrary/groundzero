@@ -37,3 +37,20 @@ Cache by source revision, configure flags, platform, architecture and toolchain.
 Before redistribution, review every dependency, include notices, license text,
 matching source, patches and build instructions, and keep libraries replaceable.
 See https://ffmpeg.org/legal.html. Never enable GPL, nonfree or libx264 in this SDK.
+
+## Shared API and optional checks
+
+Link gz_media and include media.h. The public interface exposes no FFmpeg
+types. codecs() reports registrations only. inspectMovie() reads a local
+movie synchronously and reports coded dimensions, estimated rational rate,
+container duration and audio presence. Run probes on a worker thread.
+checkRecording() opens a named H.264 encoder for NV12 input and checks
+conversion and MP4 codec support. It may initialize hardware. Success does
+not guarantee sustained throughput, fragment recovery or a finalized clip.
+
+Append -DGZ_MEDIA_TESTS=ON to the standalone configuration, then run
+`cmake --build build-media` and `ctest --test-dir build-media`.
+For manual Windows qualification run gz_media_test.exe with an absolute
+movie filename followed by h264_mf. This prints metadata and tries to
+open the encoder at 1280x720, 30 fps. Omit the encoder for metadata alone.
+These probes do not replace the existing recorder or change user preferences.
