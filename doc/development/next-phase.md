@@ -47,6 +47,11 @@ matching and connection retention are follow-ups. See the
 [guide and qualification limits](../shape_tweens.md). The rows below remain
 the ordered follow-up queue; unrelated platform/tooling work is separate.
 
+The [structured custom-panel command drops](adoptions/tahoma-custom-panel-command-drops.md)
+proposal remains in draft until the source change ships in an active Tahoma2D
+release. See [#228](https://github.com/OpenAnimationLibrary/groundzero/pull/228)
+for the timing hold.
+
 ## First implementation batches
 
 Each row is a bounded topic. The order is a priority queue, not a requirement to

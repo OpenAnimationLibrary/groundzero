@@ -21,6 +21,10 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidgetItemIterator>
+#include <QDataStream>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 
 #include <iostream>
 #include <memory>
@@ -123,6 +127,50 @@ void checkValidPanel(const QTemporaryDir& directory) {
   require(label && label->text() == "Loaded custom panel",
           "valid custom panel content was replaced by an error");
   retireRoom(room);
+}
+
+void checkCommandDrops() {
+  // The native text producer remains supported; Tahoma/Ztoryc list payloads
+  // select their first command. Exercise real widget drag/drop handlers.
+  CustomPanelUIField field(0, QString::fromLatin1(MI_Undo));
+  field.resize(160, 24);
+  field.show();
+  auto drop = [&](QMimeData& mime) {
+    QDragEnterEvent enter(QPoint(4, 4), Qt::CopyAction, &mime, Qt::LeftButton,
+                          Qt::NoModifier);
+    QApplication::sendEvent(&field, &enter);
+    if (!enter.isAccepted()) return false;
+    QDropEvent event(QPointF(4, 4), Qt::CopyAction, &mime, Qt::LeftButton,
+                     Qt::NoModifier);
+    QApplication::sendEvent(&field, &event);
+    return true;
+  };
+  QMimeData text;
+  text.setText(QString::fromLatin1(MI_Redo));
+  require(drop(text) && field.commandId() == QString::fromLatin1(MI_Redo),
+          "custom panel lost its native text command drop");
+  QByteArray bytes;
+  {
+    QDataStream stream(&bytes, QIODevice::WriteOnly);
+    stream << qint32(2) << QString::fromLatin1(MI_Undo)
+           << QString::fromLatin1(MI_Redo);
+  }
+  QMimeData list;
+  list.setData("application/vnd.toonz.commandlist", bytes);
+  require(drop(list) && field.commandId() == QString::fromLatin1(MI_Undo),
+          "custom panel did not adopt the first structured command");
+  // Truncated/oversized counts and string lengths never become command IDs.
+  for (QByteArray damaged : {bytes.left(7), QByteArray::fromHex("7fffffff"),
+                             QByteArray::fromHex("000000017ffffffe")}) {
+    QMimeData invalid;
+    invalid.setData("application/vnd.toonz.commandlist", damaged);
+    require(!drop(invalid) && field.commandId() == QString::fromLatin1(MI_Undo),
+            "damaged custom panel command payload changed the binding");
+    invalid.setText(QString::fromLatin1(MI_Redo));
+    require(drop(invalid) && field.commandId() == QString::fromLatin1(MI_Redo),
+            "custom panel did not retain the text fallback");
+    field.setCommand(QString::fromLatin1(MI_Undo));
+  }
 }
 
 void selectTemplate(CustomPanelEditorPopup& editor, const QString& path) {
@@ -234,6 +282,7 @@ void exerciseCustomPanelLoading() {
             "<ui version=\"4.0\"><widget class=\"QWidget\"></ui>");
   checkFallback(directory, "malformed");
   checkValidPanel(directory);
+  checkCommandDrops();
   checkEditorFailure(directory);
   std::cerr << "native-ui-integration: checkpoint: custom panel file loading "
                "and ownership passed"
