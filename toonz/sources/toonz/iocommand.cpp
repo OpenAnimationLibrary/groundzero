@@ -1566,8 +1566,9 @@ TXshLevel *loadLevel(
   const bool removeUnused =
       isFirstTime && expose && !modelPosition && !choreographyInstance &&
       Preferences::instance()->isAutoRemoveUnusedLevelsEnabled();
-  const bool isAM = actualPath.getType() == "mdl";
-  if (removeUnused && !isAM) {
+  // Keep the previous cast entry until the new source has loaded.
+  const bool deferRemoval = actualPath.getType() == "mdl" || retainSvg;
+  if (removeUnused && !deferRemoval) {
     removeSameNamedUnusedLevel(scene, actualPath, levelName);
   }
 
@@ -1605,7 +1606,7 @@ TXshLevel *loadLevel(
         return 0;
       }
 
-      if (removeUnused && isAM)
+      if (removeUnused && deferRemoval)
         removeSameNamedUnusedLevel(scene, actualPath, levelName, xl);
 
       TXshSimpleLevel *sl = xl->getSimpleLevel();
@@ -3833,7 +3834,8 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
                          args.expose, rds[i].m_frameIdSet, args.xFrom, args.xTo,
                          args.levelName, args.step, args.inc, args.frameCount,
                          args.doesFileActuallyExist, args.modelPosition);
-      if (updateRecentFile && (path.getType() != "mdl" || xl)) {
+      if (updateRecentFile &&
+          (xl || (path.getType() != "mdl" && path.getType() != "svg"))) {
         RecentFiles::instance()->addFilePath(
             toQString(scene->decodeFilePath(
                 xl && xl->getAMLevel() ? xl->getPath() : path)),
@@ -3843,9 +3845,10 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
       error(QString::fromStdWString(e.getMessage()));
     }
 
-    // An already-loaded level does not call load() again, so consume the
-    // one-shot range here as well. New EXR loads have already reset it.
-    if (path.getType() == "exr") setLoadingLevelRange(TFrameId(1), TFrameId(0));
+    // Reused levels, retained SVGs and cancelled imports can bypass the
+    // standard loader. Do not pass their range to the next level.
+    if (path.getType() == "exr" || path.getType() == "svg")
+      setLoadingLevelRange(TFrameId(1), TFrameId(0));
 
     // if load success
     if (!xl) continue;
