@@ -479,6 +479,7 @@ SelectedLevelType LevelSettingsPopup::getType(TXshLevelP level_p) {
   switch (level_p->getType()) {
   case TZP_XSHLEVEL:
     return ToonzRaster;
+  case SVG_XSHLEVEL:
   case OVL_XSHLEVEL: {
     if (level_p->getPath().getType() == "exr")
       return LinearRaster;

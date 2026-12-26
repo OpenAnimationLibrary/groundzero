@@ -1596,7 +1596,7 @@ SaveLevelAsPopup::SaveLevelAsPopup()
 bool SaveLevelAsPopup::execute() {
   if (m_selectedPaths.empty()) return false;
 
-  TFilePath &fp = (TFilePath &)*m_selectedPaths.begin();
+  TFilePath fp = *m_selectedPaths.begin();
 
   if (isSpaceString(QString::fromStdString(fp.getName()))) return false;
 
@@ -1605,6 +1605,16 @@ bool SaveLevelAsPopup::execute() {
       TApp::instance()->getCurrentLevel()->getLevel();
   TXsheet *xsh       = TApp::instance()->getCurrentXsheet()->getXsheet();
   int curColumnIndex = TApp::instance()->getCurrentColumn()->getColumnIndex();
+
+  // Use the actual SVG copy path for overwrite confirmation and reloading.
+  if (levelToBeReplaced && levelToBeReplaced->getType() == SVG_XSHLEVEL) {
+    if (fp.getType().empty()) fp = fp.withType("svg");
+    const bool sequence = levelToBeReplaced->getPath().isLevelName();
+    if (sequence && !fp.isLevelName())
+      fp = fp.withFrame();
+    else if (!sequence && fp.isLevelName())
+      fp = fp.withNoFrame();
+  }
 
   bool ret = IoCmd::saveLevel(fp);
 

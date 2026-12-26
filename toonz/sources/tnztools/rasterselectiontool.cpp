@@ -2,6 +2,11 @@
 
 #include "rasterselectiontool.h"
 #include "vectorselectiontool.h"
+#include "toonzqt/menubarcommand.h"
+#include "toonzqt/selectioncommandids.h"
+#include <QAction>
+#include <QApplication>
+#include <QMenu>
 #include "drawutil.h"
 #include "tenv.h"
 #include "tools/toolhandle.h"
@@ -866,6 +871,30 @@ true);
 }
 
 //-----------------------------------------------------------------------------
+
+void RasterSelectionTool::addContextMenuItems(QMenu *menu) {
+  TToonzImageP image = (TToonzImageP)m_rasterSelection.getCurrentImage();
+  if (!image || m_rasterSelection.isEmpty() || m_rasterSelection.isFloating() ||
+      !m_rasterSelection.isEditable())
+    return;
+  // Capture Ctrl when the menu opens. It can be released before choosing.
+  if (QApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier)) {
+    auto increase = menu->addAction(
+        QObject::tr("Increase Line Weight over Frame Range..."));
+    auto reduce =
+        menu->addAction(QObject::tr("Reduce Line Weight over Frame Range..."));
+    QObject::connect(increase, &QAction::triggered, menu,
+                     [this] { m_rasterSelection.changeLineWeightRange(true); });
+    QObject::connect(reduce, &QAction::triggered, menu, [this] {
+      m_rasterSelection.changeLineWeightRange(false);
+    });
+  } else {
+    auto commands = CommandManager::instance();
+    menu->addAction(commands->getAction(MI_IncreaseLineWeight));
+    menu->addAction(commands->getAction(MI_ReduceLineWeight));
+  }
+  menu->addSeparator();
+}
 
 TSelection *RasterSelectionTool::getSelection() { return &m_rasterSelection; }
 

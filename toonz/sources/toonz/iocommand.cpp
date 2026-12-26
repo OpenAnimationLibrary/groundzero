@@ -68,6 +68,7 @@
 #include "toonz/txshamlevel.h"
 #include "toonz/txshglblevel.h"
 #include "toonz/txshexrlevel.h"
+#include "toonz/svglevelloader.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshlevelcolumn.h"
@@ -1569,12 +1570,24 @@ TXshLevel *loadLevel(
   bool isFirstTime  = !xl;
   std::wstring name = actualPath.getWideName();
 
+  bool retainSvg = false;
+  if (isFirstTime && !scene->isLoading() && actualPath.getType() == "svg") {
+    const int choice = DVGui::MsgBox(
+        QObject::tr("Keep the original SVG as a read-only level or convert "
+                    "it to editable Toonz vectors?"),
+        QObject::tr("Open as SVG Level"),
+        QObject::tr("Convert to Toonz Vector Level"), QObject::tr("Cancel"), 0);
+    if (choice != 1 && choice != 2) return nullptr;
+    retainSvg = choice == 1;
+  }
+
   const bool removeUnused =
       isFirstTime && expose && !modelPosition && !choreographyInstance &&
       !projectPlacement &&
       Preferences::instance()->isAutoRemoveUnusedLevelsEnabled();
-  const bool isAM = actualPath.getType() == "mdl";
-  if (removeUnused && !isAM) {
+  // Keep the previous cast entry until the new source has loaded.
+  const bool deferRemoval = actualPath.getType() == "mdl" || retainSvg;
+  if (removeUnused && !deferRemoval) {
     removeSameNamedUnusedLevel(scene, actualPath, levelName);
   }
 
@@ -1590,9 +1603,11 @@ TXshLevel *loadLevel(
       std::string format = actualPath.getType();
       if (format == "tzp" || format == "tzu") convertingPopup->show();
 
-      auto readLevel = [&] {
+      auto readLevel = [&]() -> TXshLevel * {
+        if (retainSvg)
+          return SvgLevel::loadRetainedLevel(scene, actualPath, levelName);
         const auto *options = rd.m_options ? &*rd.m_options : nullptr;
-        // SVGs are treated as PLI. Ignore the fIds lists.
+        // The SVG-to-PLI converter reads its own frame list.
         if (format != "svg" && !fIds.empty() && doesFileActuallyExist)
           return scene->loadLevel(actualPath, options, levelName, fIds);
         return scene->loadLevel(actualPath, options);
@@ -1610,7 +1625,7 @@ TXshLevel *loadLevel(
         return 0;
       }
 
-      if (removeUnused && isAM)
+      if (removeUnused && deferRemoval)
         removeSameNamedUnusedLevel(scene, actualPath, levelName, xl);
 
       TXshSimpleLevel *sl = xl->getSimpleLevel();
@@ -3845,7 +3860,8 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
                          args.expose, rds[i].m_frameIdSet, args.xFrom, args.xTo,
                          args.levelName, args.step, args.inc, args.frameCount,
                          args.doesFileActuallyExist, args.modelPosition);
-      if (updateRecentFile && (path.getType() != "mdl" || xl)) {
+      if (updateRecentFile &&
+          (xl || (path.getType() != "mdl" && path.getType() != "svg"))) {
         RecentFiles::instance()->addFilePath(
             toQString(scene->decodeFilePath(
                 xl && xl->getAMLevel() ? xl->getPath() : path)),
@@ -3855,9 +3871,10 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
       error(QString::fromStdWString(e.getMessage()));
     }
 
-    // An already-loaded level does not call load() again, so consume the
-    // one-shot range here as well. New EXR loads have already reset it.
-    if (path.getType() == "exr") setLoadingLevelRange(TFrameId(1), TFrameId(0));
+    // Reused levels, retained SVGs and cancelled imports can bypass the
+    // standard loader. Do not pass their range to the next level.
+    if (path.getType() == "exr" || path.getType() == "svg")
+      setLoadingLevelRange(TFrameId(1), TFrameId(0));
 
     // if load success
     if (!xl) continue;
