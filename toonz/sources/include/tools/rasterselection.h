@@ -50,6 +50,7 @@ class DVAPI RasterSelection final : public TSelection {
   TPoint m_startPosition;
   TRasterP m_floatingSelection;
   TRasterP m_originalfloatingSelection;
+  TRasterP m_beforeLift;
   TFrameId m_fid;
   int m_transformationCount;
   bool m_isPastedSelection;
@@ -60,6 +61,7 @@ class DVAPI RasterSelection final : public TSelection {
   bool m_renumberedLevel;
 
 private:
+  void changeLineWeight(bool grow);
   bool pasteSelection(const RasterImageData *data);
 
 public:
@@ -86,6 +88,8 @@ public:
   TPoint getStartPosition() const { return m_startPosition; }
 
   void setFloatingSeletion(const TRasterP &floatingSelection) {
+    // A free deformation can replace pixels without changing the affine.
+    m_beforeLift        = TRasterP();
     m_floatingSelection = floatingSelection;
   }
   TRasterP getFloatingSelection() const { return m_floatingSelection; }
@@ -142,6 +146,10 @@ Can be different from getSelectionBound() after a free deform transformation. */
   //! Paste the floating image over the current image and empty the selection.
   void pasteFloatingSelection();
   //! Delete the floating image.
+  void changeLineWeightRange(bool grow);
+  void increaseLineWeight() { changeLineWeight(true); }
+  void reduceLineWeight() { changeLineWeight(false); }
+
   void deleteSelection();
   //! Copy the floating image  in the clipboard.
   void copySelection();

@@ -103,6 +103,12 @@ if(TARGET tnzcore)
     target_link_libraries(artlayer_test PRIVATE tnzcore ${TEST_QT_LIBS})
     add_test(NAME artlayer COMMAND artlayer_test)
 
+    add_executable(rasterselectionrestore_test rasterselectionrestore_test.cpp)
+    target_include_directories(rasterselectionrestore_test PRIVATE ../../include)
+    target_link_libraries(rasterselectionrestore_test PRIVATE tnzcore ${TEST_QT_LIBS})
+    add_test(NAME rasterselectionrestore COMMAND rasterselectionrestore_test)
+    set_tests_properties(rasterselectionrestore PROPERTIES LABELS regression)
+
     add_executable(rastertext_test rastertext_test.cpp)
     target_include_directories(rastertext_test PRIVATE ../../include)
     target_link_libraries(rastertext_test PRIVATE tnzcore ${TEST_QT_LIBS})
