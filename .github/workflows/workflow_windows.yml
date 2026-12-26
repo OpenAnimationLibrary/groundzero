@@ -342,7 +342,7 @@ jobs:
 
       # Only selected acceptance fixtures need this font.
       - name: Install the acceptance test font
-        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',seexpr,') || contains(inputs.suites, ',native,')) && !cancelled() }}
+        if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',seexpr,') || contains(inputs.suites, ',native,') || contains(inputs.suites, ',mcp,')) && !cancelled() }}
         run: python ci-scripts/install_test_font.py
 
       - name: Install SeExpr parser tools

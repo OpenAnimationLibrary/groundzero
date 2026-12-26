@@ -176,6 +176,7 @@ bool readsNamedFile(TFx* fx) {
   // STD_referenceColorMatchFx reads no file: its profile is text with
   // sample digests (w8-colour D-CO-4).
   static const QStringList files = {"STD_particleCacheFx", "STD_openExrAovFx",
+                                    "STD_deepExrCompositeFx",
                                     "STD_glbModelFx", "STD_lut3DBakeFx",
                                     "STD_amMaterialFx"};
   return files.contains(fxType(fx)) || dynamic_cast<SceneFxResource*>(fx) ||
