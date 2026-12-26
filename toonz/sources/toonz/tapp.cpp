@@ -321,6 +321,7 @@ int TApp::getCurrentImageType() {
     switch (sl->getType()) {
     case TZP_XSHLEVEL:
       return TImage::TOONZ_RASTER;
+    case SVG_XSHLEVEL:
     case OVL_XSHLEVEL:
       return TImage::RASTER;
     case META_XSHLEVEL:

@@ -222,6 +222,7 @@ public:
 
   void draw() override;
 
+  void addContextMenuItems(QMenu *menu) override;
   TSelection *getSelection() override;
   bool isSelectionEmpty() override;
 

@@ -17,12 +17,27 @@ on:
         description: Run the build and core application checks without extended qualification
         type: boolean
         default: false
-  # Also check edition itself after each merge: pull requests that each build
-  # on their own can still break the build together. Pushes keep the baseline;
-  # extended qualification is reserved for callers that request a full run.
+  # Limit post-merge builds to Linux integration and shared build inputs.
+  # PR Checks separately requests jobs owning Linux-only tests.
   push:
-    branches:
-      - edition
+    branches: [edition]
+    paths:
+      - '**/*linux*'
+      - '**/*Linux*'
+      - '**/linux/**'
+      - '**/unix/**'
+      - '**/posix/**'
+      - '**/*.desktop'
+      - '**/*[Aa]pp[Ii]mage*'
+      - '**/CMakeLists.txt'
+      - '**/*.cmake'
+      - 'thirdparty/**'
+      - 'ci-scripts/pr_suites.py'
+      - 'ci-scripts/run_regression_tests.py'
+      - '!**/windows/**'
+      - '!**/macos/**'
+      - '!**/*.md'
+      - '!**/*.rst'
 
 permissions:
   contents: read
@@ -167,6 +182,7 @@ jobs:
     - name: Select CMake test targets
       env:
         PR_SUITES: ${{ inputs.suites }}
+        BASELINE_ONLY: ${{ inputs.baseline_only }}
       run: python ci-scripts/pr_suites.py configure linux
 
     - name: Build application and selected test targets
@@ -636,7 +652,7 @@ jobs:
         overwrite: true
 
     - name: Test reliability and performance invariants
-      if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) && !cancelled() && steps.native_targets.outcome == 'success' }}
+      if: ${{ ((github.event_name == 'workflow_dispatch' && !inputs.baseline_only) || (github.event_name == 'pull_request' && contains(inputs.suites, ',regression,'))) && !cancelled() && steps.native_targets.outcome == 'success' }}
       working-directory: toonz/build
       run: |
         QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 ../../ci-scripts/run_regression_tests.py --label regression
@@ -651,7 +667,7 @@ jobs:
         --root . --build toonz/build --output toonz/build/image-cache-lsan
 
     - name: Upload reliability diagnostics
-      if: ${{ always() && (github.event_name != 'pull_request' || contains(inputs.suites, ',regression,')) }}
+      if: ${{ always() && ((github.event_name == 'workflow_dispatch' && !inputs.baseline_only) || (github.event_name == 'pull_request' && contains(inputs.suites, ',regression,'))) }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: linux-reliability-results

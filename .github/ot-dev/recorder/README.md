@@ -165,11 +165,20 @@ placement persistence, Interface checkbox synchronization, hidden/floating-panel
 shortcuts, repeated start/stop, pause/resume, duration freeze/reset/finalization,
 region selection/cancellation, window-relative cropping and resize boundaries,
 capture ownership, and real encoder output. The pause test decodes a clip to
-verify that content displayed only while paused is absent. For CTest execution
-in CI, set `OTDEV_TEST_FFMPEG` to the packaged encoder
-and `OTDEV_TEST_DECODER` to a separate FFmpeg decoder. CI builds a test-only decoder
-from the same pinned sources with assembly disabled; it is never included in the
-application.
+verify that content displayed only while paused is absent.
+
+For standalone pixel tests, run the following command from the root of a clean
+checkout in MSYS2 UCRT64.
+
+```bash
+bash .github/ot-dev/recorder/build-ffmpeg.sh --with-test-decoder
+```
+
+Before running CTest, set `OTDEV_TEST_FFMPEG` to the absolute path of
+`recorder-encoder/ffmpeg.exe` and `OTDEV_TEST_DECODER` to the absolute path of
+`recorder-test-decoder/ffmpeg.exe`. The decoder uses the same pinned FFmpeg
+sources with assembly disabled. It stays outside the application package.
+
 The encoder test round-trips changing color bars and neutral tones at both 64x64
 and the actual 1920x1080 capture size, checking all 30 decoded frames across a
 keyframe boundary. The recorder explicitly uses `bicubic+accurate_rnd` scaling
@@ -185,9 +194,10 @@ hidden cursors, floating panels, selected-region transforms and clipping/exclusi
 They run at normal and 200% DPI with two video sizes. Region selection and resize
 tests also run at 200% DPI.
 
-The Windows application workflow does not currently run the standalone recorder
-tests: it builds the encoder and the test-only decoder, and compiles the recorder
-into OpenToonz. That build alone does not verify the recorder's behavior.
+The Windows application and release workflows compile the recorder into
+OpenToonz and cache only the encoder and its accompanying files. On a cache
+miss, the build script encodes a short MP4 and checks that the file is nonempty.
+These workflows do not run the standalone recorder tests.
 Interactive acceptance in the extracted artifact must additionally check the
 Viewer, Style Editor, Xsheet, FX Schematic, floating panels, popup menus, native file dialogs,
 overlapping external windows, multi-monitor/high-DPI use, shutdown/cancelled quit,
