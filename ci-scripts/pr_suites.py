@@ -19,6 +19,7 @@ RULES = {
     "particle": r"particle|referencecolormatch",
     "cadmium": r"cadmium",
     "neural": r"neural[-_]?style|neural[-_]?temporal",
+    "amfx": r"^toonz/sources/(?:stdfx/environmentfx\.h|am/tests/amfx_test\.cpp)$",
     "glb": r"/(glb|amlevel|ammodel|t3drender|amtoolprojection)",
     "repeat": r"repeat|toonzqt/tests/cmakelists",
     "plugin": r"pluginmanager",
@@ -49,12 +50,12 @@ FLAGS = {
     "reliability": "RELIABILITY", "deformer": "DEFORMER",
     "autopatch": "AUTOPATCH", "stream": "STREAM", "fxrender": "FXRENDER",
     "ffmpeg": "FFMPEG", "exr": "EXR", "psd": "PSD",
-    "castworkflow": "CASTWORKFLOW",
+    "castworkflow": "CASTWORKFLOW", "amfx": "AM_LEVEL",
 }
 # The PR label runner sees only the CTest targets enabled by FLAGS for this
 # diff. Never pass the unrestricted matrix (None) for a PR or push.
 REGRESSION = {"external", "reliability", "deformer", "autopatch", "stream",
-              "fxrender", "ffmpeg", "exr", "psd", "castworkflow"}
+              "fxrender", "ffmpeg", "exr", "psd", "castworkflow", "amfx"}
 LINUX = {"linux", "mcp", "external", "glb", "repeat", "plugin", "pureref",
          "style", "wiki", "notes", "neural", "seexpr", "lut"}
 
@@ -163,7 +164,7 @@ def select(paths):
         matches = {key for key, pattern in RULES.items() if re.search(pattern, path)}
         if ("/stdfx/" in path or "/layouts/fxs/" in path or "/celcolor" in path
                 or "/t3drender" in path) and not matches.intersection(
-                    {"seexpr", "particle", "neural", "lut", "autopatch", "fxrender"}):
+                    {"seexpr", "particle", "neural", "lut", "autopatch", "fxrender", "amfx"}):
             matches.add("cel")
         if "native" in matches:
             matches.add("ui")

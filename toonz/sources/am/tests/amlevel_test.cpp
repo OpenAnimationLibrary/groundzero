@@ -274,18 +274,20 @@ void checkPaletteKeyEdits(TPalette *source) {
   palette->setFrame(7);
   const auto visible = palette->getStyle(style)->getMainColor();
   auto sampled       = palette->sampleStyle(style, 14);
-  check(sampled->getMainColor() == keys.at(14)->getMainColor() &&
+  check(sampled->getMainColor() == keys.at(14).style->getMainColor() &&
             palette->getStyle(style)->getMainColor() == visible &&
             palette->getFrame() == 7,
         "reading an exact palette key changed the live palette");
 
-  auto retimed   = keys;
-  auto moved     = retimed.extract(14);
-  moved.key()    = 7;
-  moved.mapped() = moved.mapped()->clone();
-  auto color     = moved.mapped()->getMainColor();
+  auto retimed = keys;
+  auto moved   = retimed.extract(14);
+  moved.key()  = 7;
+  // Keep the key's interpolation and leave the original style untouched.
+  auto &keyStyle = moved.mapped().style;
+  keyStyle       = TColorStyleP(keyStyle->clone());
+  auto color     = keyStyle->getMainColor();
   color.m        = 128;
-  moved.mapped()->setMainColor(color);
+  keyStyle->setMainColor(color);
   retimed.insert(std::move(moved));
   palette->replaceStyleAnimation(style, retimed, *sampled);
   check(palette->isKeyframe(style, 7) && !palette->isKeyframe(style, 14) &&
