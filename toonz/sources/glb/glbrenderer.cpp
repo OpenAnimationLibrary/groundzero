@@ -1752,9 +1752,15 @@ std::vector<ColorPixel> renderLayeredTile(const RenderScene &scene,
   if (!count || scene.empty()) return std::vector<ColorPixel>(count);
   require(nesting < 64, "3D Merge nesting exceeds the render limit.");
   const bool grouped = !scene.layers.empty() && !scene.sharedDepth;
+  if (tile.depthPass) {
+    require(!grouped, "Use Shared Depth before extracting a depth pass.");
+    require(std::isfinite(tile.depthBlack) && std::isfinite(tile.depthWhite) &&
+                tile.depthBlack != tile.depthWhite,
+            "Choose distinct finite depth endpoints.");
+  }
   const auto &matrix = tile.affine;
   std::optional<ToonLineRaster> local;
-  if (!inherited && scene.toonLine) {
+  if (!tile.depthPass && !inherited && scene.toonLine) {
     const double x           = std::hypot(matrix[0], matrix[1]);
     const double y           = std::hypot(matrix[3], matrix[4]);
     const double determinant = matrix[0] * matrix[4] - matrix[1] * matrix[3];
@@ -2007,6 +2013,7 @@ std::vector<ColorPixel> renderLayeredTile(const RenderScene &scene,
     while (i < fragments.size()) {
       if (canceled && *canceled) return {};
       const auto sample = fragments[i].sample;
+      double nearest    = samples[sample].depth;
       double previous   = std::numeric_limits<double>::infinity();
       ColorPixel linear;
       while (i < fragments.size() && fragments[i].sample == sample) {
@@ -2021,6 +2028,7 @@ std::vector<ColorPixel> renderLayeredTile(const RenderScene &scene,
         if (std::abs(f.depth - previous) <=
             1e-10 * std::max(1.0, std::abs(f.depth)))
           continue;
+        nearest               = std::max(nearest, f.depth);
         previous              = f.depth;
         const float remaining = 1 - linear.alpha;
         const auto &p         = f.color;
@@ -2029,6 +2037,7 @@ std::vector<ColorPixel> renderLayeredTile(const RenderScene &scene,
         linear.b += srgbToLinear(p.b / p.alpha) * p.alpha * remaining;
         linear.alpha += p.alpha * remaining;
       }
+      if (tile.depthPass) samples[sample].depth = nearest;
       const auto &opaque = samples[sample].color;
       if (opaque.alpha > 0) {
         const float remaining = 1 - linear.alpha;
@@ -2047,6 +2056,25 @@ std::vector<ColorPixel> renderLayeredTile(const RenderScene &scene,
             linearToSrgbExtended(linear.b / linear.alpha) * linear.alpha,
             linear.alpha};
     }
+  }
+  if (tile.depthPass) {
+    // Map the nearest visible projected depth per subsample. Keep raw
+    // data out of the lighting, display transfer and contour paths.
+    for (std::size_t i = 0; i < count; ++i) {
+      float value = 0, alpha = 0;
+      for (int s = 0; s < 4; ++s) {
+        const auto &hit = samples[i * 4 + s];
+        if (!std::isfinite(hit.depth) || hit.color.alpha <= 0) continue;
+        const float weight = 0.25f * hit.color.alpha;
+        alpha += weight;
+        value +=
+            weight * float(std::clamp((hit.depth - tile.depthBlack) /
+                                          (tile.depthWhite - tile.depthBlack),
+                                      0.0, 1.0));
+      }
+      output[i] = {value, value, value, alpha};
+    }
+    return output;
   }
   std::vector<float> coverage;
   ColorPixel stroke;
