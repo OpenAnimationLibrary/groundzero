@@ -76,7 +76,8 @@ bool VectorActionEditor::refresh(bool sourceChanged) {
     return false;
   }
 
-  const TVectorImageP source(cell.getImage(false));
+  const TImageP image = cell.getImage(false);
+  const TVectorImageP source(image);
   if (!sourceChanged && owner == m_column.getPointer() &&
       binding.revision == m_binding.revision && row == m_row &&
       source.getPointer() == m_source.getPointer()) {
@@ -88,7 +89,8 @@ bool VectorActionEditor::refresh(bool sourceChanged) {
   ++m_contextGeneration;
   clearGesture();
   if (owner != m_column.getPointer() || binding.level != m_binding.level ||
-      binding.fid != m_binding.fid || !m_binding.action ||
+      binding.fid != m_binding.fid || binding.path != m_binding.path ||
+      !m_binding.action ||
       binding.action->topology != m_binding.action->topology) {
     m_selected.clear();
     m_hoveredStroke = -1;
@@ -96,10 +98,18 @@ bool VectorActionEditor::refresh(bool sourceChanged) {
   m_column  = owner;
   m_binding = binding;
   m_row     = row;
-  m_source  = source;
-  if (binding.action->matches(source)) {
-    m_pose = binding.action->pose(
-        source, vectorActionTime(xsheet, binding.startRow, row));
+  m_source = source;
+  const auto indices = binding.action->strokeIndices(source);
+  std::map<int, int> resolved;
+  for (size_t i = 0; i < indices.size(); ++i)
+    if (indices[i] >= 0) resolved.emplace(indices[i], int(i));
+  if (resolved != m_actionSlots) {
+    m_selected.clear();
+    m_hoveredStroke = -1;
+    m_actionSlots.swap(resolved);
+  }
+  if (!m_actionSlots.empty()) {
+    m_pose = TVectorImageP(owner->vectorActionPose(cell, image, row));
   } else {
     m_pose = TVectorImageP();
     m_selected.clear();
@@ -142,6 +152,7 @@ void VectorActionEditor::reset() {
   ++m_contextGeneration;
   clearGesture();
   m_column  = TXshLevelColumnP();
+  m_actionSlots.clear();
   m_binding = VectorActionBinding();
   m_source  = TVectorImageP();
   m_pose    = TVectorImageP();
@@ -156,7 +167,7 @@ std::optional<VectorActionEditor::Point> VectorActionEditor::hit(
   double best = sq(7 * m_tool.getPixelSize());
   std::optional<Point> nearest;
   for (UINT s = 0; s < m_pose->getStrokeCount(); ++s) {
-    if (!editableStroke(m_source, filter, int(s))) continue;
+    if (!m_actionSlots.count(int(s)) || !editableStroke(m_source, filter, int(s))) continue;
     const auto &stroke = *m_pose->getStroke(s);
     for (int i = 0; i < editablePointCount(stroke); ++i) {
       const double distance = norm2(stroke.getControlPoint(i) - pos);
@@ -178,7 +189,7 @@ void VectorActionEditor::mouseMove(const TPointD &pos) {
     const ArtLayer::Filter filter(*m_source);
     double best = sq(8 * m_tool.getPixelSize());
     for (UINT s = 0; s < m_pose->getStrokeCount(); ++s) {
-      if (!editableStroke(m_source, filter, int(s))) continue;
+      if (!m_actionSlots.count(int(s)) || !editableStroke(m_source, filter, int(s))) continue;
       double parameter, distance;
       if (m_pose->getStroke(s)->getNearestW(pos, parameter, distance) &&
           distance < best) {
@@ -243,7 +254,8 @@ bool VectorActionEditor::canKey() const {
   auto *xsheet     = app->getCurrentXsheet()->getXsheet();
   const int column = app->getCurrentColumn()->getColumnIndex();
   const auto cell  = m_column->getCell(m_row);
-  const TVectorImageP source(cell.getImage(false));
+  const TImageP image = cell.getImage(false);
+  const TVectorImageP source(image);
   return m_tool.isEnabled() && xsheet && column >= 0 &&
          xsheet->getColumn(column) == m_column.getPointer() &&
          !frame->isEditingLevel() && !app->getCurrentObject()->isSpline() &&
@@ -342,8 +354,13 @@ void VectorActionEditor::commit(const VectorAction::Offsets &deltas) {
   const double time =
       vectorActionTime(m_column->getXsheet(), m_binding.startRow, m_row);
   auto action = std::make_shared<VectorAction>(*m_binding.action);
-  auto keys   = deltas;
-  for (auto &[point, offset] : keys) offset += action->sample(point, time);
+  VectorAction::Offsets keys;
+  for (const auto &[point, offset] : deltas) {
+    const auto slot = m_actionSlots.find(point.first);
+    if (slot == m_actionSlots.end()) return;
+    const Point key(slot->second, point.second);
+    keys[key] = offset + action->sample(key, time);
+  }
   try {
     action->setKeys(time, keys);
     if (m_reviewFills) {
@@ -379,7 +396,7 @@ void VectorActionEditor::release(const TPointD &pos, bool uniform) {
     if (!m_addToSelection) m_selected.clear();
     const ArtLayer::Filter filter(*m_source);
     for (UINT s = 0; s < m_pose->getStrokeCount(); ++s) {
-      if (!editableStroke(m_source, filter, int(s))) continue;
+      if (!m_actionSlots.count(int(s)) || !editableStroke(m_source, filter, int(s))) continue;
       const auto &stroke = *m_pose->getStroke(s);
       for (int i = 0; i < editablePointCount(stroke); i += 2)
         if (m_selectionRegion->contains(stroke.getControlPoint(i)))

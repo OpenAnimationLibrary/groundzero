@@ -588,6 +588,7 @@ struct TStroke::Imp {
   // Not-geometrical vars (style infos)
 
   int m_id;
+  QUuid m_actionId;
 
   int m_styleId;
   TStrokeProp *m_prop;
@@ -1228,6 +1229,7 @@ TStroke::~TStroke() {}
 
 TStroke::TStroke(const TStroke &other)
     : TSmartObject(m_classCode), m_imp(new TStroke::Imp()) {
+  m_imp->m_actionId       = other.m_imp->m_actionId;
   m_imp->m_bBox           = other.getBBox();
   m_imp->m_isValidLength  = other.m_imp->m_isValidLength;
   m_imp->m_isOutlineValid = other.m_imp->m_isOutlineValid;
@@ -2443,6 +2445,7 @@ void TStroke::swap(TStroke &ref) {
   // The id is retained. This is coherent as the stroke id is supposedly
   // not an exchangeable info.
   std::swap(m_imp->m_id, ref.m_imp->m_id);
+  std::swap(m_imp->m_actionId, ref.m_imp->m_actionId);
 }
 
 //-----------------------------------------------------------------------------
@@ -2450,6 +2453,10 @@ void TStroke::swap(TStroke &ref) {
 void TStroke::swapGeometry(TStroke &ref) { m_imp->swapGeometry(*ref.m_imp); }
 
 //-----------------------------------------------------------------------------
+
+QUuid TStroke::actionId() const { return m_imp->m_actionId; }
+
+void TStroke::setActionId(const QUuid &id) { m_imp->m_actionId = id; }
 
 int TStroke::getId() const { return m_imp->m_id; }
 

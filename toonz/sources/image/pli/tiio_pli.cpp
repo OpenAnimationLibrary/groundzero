@@ -496,6 +496,7 @@ TImageP TImageReaderPli::doLoad() {
   outVectImage->setAutocloseTolerance(m_lrp->m_pli->getAutocloseTolerance());
 
   ImageTag *imageTag;
+  const TextTag *actionIds = nullptr;
 
   imageTag = m_lrp->m_pli->loadFrame(m_frameId);
   if (!imageTag)
@@ -507,6 +508,13 @@ TImageP TImageReaderPli::doLoad() {
   // per tutti gli oggetti presenti nel tag
   for (i = 0; i < imageTag->m_numObjects; i++) {
     switch (imageTag->m_object[i]->m_type) {
+    case PliTag::TEXT: {
+      const auto *text = static_cast<const TextTag *>(imageTag->m_object[i]);
+      if (text->m_text.compare(0, sizeof(ActionIdsPrefix) - 1,
+                               ActionIdsPrefix) == 0)
+        actionIds = text;
+      break;
+    }
     case PliTag::GROUP_GOBJ:
       assert(((GroupTag *)imageTag->m_object[i])->m_type == GroupTag::STROKE);
       createGroup((GroupTag *)imageTag->m_object[i], outVectImage, strokeData);
@@ -559,6 +567,19 @@ TImageP TImageReaderPli::doLoad() {
       break;
     }  // switch(groupTag->m_object[j]->m_type)
   }    // for (i=0; i<imageTag->m_numObjects; i++)
+
+  // Wait until grouped strokes have been expanded in drawing order.
+  const size_t header = sizeof(ActionIdsPrefix) - 1;
+  const size_t count  = outVectImage->getStrokeCount();
+  if (actionIds && actionIds->m_text.size() == header + 32 * count) {
+    const auto *data = actionIds->m_text.data() + header;
+    for (size_t s = 0; s < count; ++s) {
+      const QByteArray hex(data + 32 * s, 32);
+      const auto bytes = QByteArray::fromHex(hex);
+      if (bytes.size() == 16 && bytes.toHex() == hex)
+        outVectImage->getStroke(s)->setActionId(QUuid::fromRfc4122(bytes));
+    }
+  }
 
   //} // try
 
@@ -761,6 +782,20 @@ solo nel costruttore)
   if (intersectionSize > 0) {
     PliTag *tag = new IntersectionDataTag(intersectionSize, std::move(v));
     tags.push_back((PliObjectTag *)tag);
+  }
+
+  // Only drawings with Action identities need an extra frame object.
+  for (int s = 0; s < numStrokes; ++s) {
+    if (tempVecImg->getStroke(s)->actionId().isNull()) continue;
+    std::string ids(ActionIdsPrefix);
+    for (int j = 0; j < numStrokes; ++j)
+      ids += tempVecImg->getStroke(j)
+                 ->actionId()
+                 .toRfc4122()
+                 .toHex()
+                 .toStdString();
+    tags.push_back(new TextTag(ids));
+    break;
   }
 
   int tagsSize = tags.size();

@@ -20,6 +20,7 @@ class VectorActionEditor {
   // Keep the live source for entered-group and Art Layer eligibility. Render
   // poses are detached clones and need not retain the editor's group context.
   TVectorImageP m_source, m_pose, m_dragPose;
+  std::map<int, int> m_actionSlots;  // Drawing index to channel slot.
   std::set<Point> m_selected;
   std::optional<ActionPointSelectionRegion> m_selectionRegion;
   std::optional<ActionPointTransform> m_transform;

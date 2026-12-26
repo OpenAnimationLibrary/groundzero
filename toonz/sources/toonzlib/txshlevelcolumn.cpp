@@ -262,6 +262,10 @@ void TXshLevelColumn::setVectorAction(const VectorActionBinding &binding) {
         binding.fid.getNumber() < 0 || binding.startRow < 0 ||
         binding.startRow >= TXsheet::maxRowCount)
       throw TException("Invalid vector Action attachment.");
+    for (const auto &layer : binding.others)
+      if (!layer.action || layer.startRow < 0 ||
+          layer.startRow >= TXsheet::maxRowCount)
+        throw TException("Invalid vector Action layer.");
     auto revised     = binding;
     revised.revision = nextRevision++;
     replacement =
@@ -273,15 +277,49 @@ void TXshLevelColumn::setVectorAction(const VectorActionBinding &binding) {
                     std::shared_ptr<const VectorActionPreview>());
 }
 
+// Called once per committed edit, including undo and redo. Preview samples,
+// scene reads and render-time evaluations never invoke a file writer.
+void TXshLevelColumn::applyVectorActionEdit(
+    const VectorActionBinding &binding) {
+  const auto previous = getVectorAction();
+  setVectorAction(binding);
+  if (m_actionWriters.empty()) return;
+  if (!binding.action || previous.level != binding.level ||
+      previous.fid != binding.fid) {
+    m_actionWriters.clear();
+    return;
+  }
+  // Switching targets must never write one Action into another file.
+  for (auto it = m_actionWriters.begin(); it != m_actionWriters.end();) {
+    bool retained = it->first == binding.path;
+    for (const auto &layer : binding.others)
+      if (layer.path == it->first) retained = true;
+    if (!retained)
+      it = m_actionWriters.erase(it);
+    else
+      ++it;
+  }
+  if (previous.path != binding.path || previous.action == binding.action)
+    return;
+  auto writer = m_actionWriters.find(binding.path);
+  if (writer != m_actionWriters.end() && !writer->second(*binding.action))
+    m_actionWriters.erase(writer);
+}
+
 TImageP TXshLevelColumn::vectorActionPose(const TXshCell &cell,
                                           const TImageP &image,
                                           double frame) const {
   const auto binding = getVectorAction();
-  if (!binding.matches(cell) || !std::isfinite(frame) ||
-      frame < binding.startRow || !TVectorImageP(image))
+  if (!binding.matches(cell) || !std::isfinite(frame) || !TVectorImageP(image))
     return image;
-  const double time = vectorActionTime(getXsheet(), binding.startRow, frame);
-  return binding.action->pose(TVectorImageP(image), time);
+  std::vector<VectorAction::TimedAction> actions;
+  actions.reserve(binding.others.size() + 1);
+  for (const auto &layer : binding.others)
+    actions.emplace_back(layer.action.get(),
+                         vectorActionTime(getXsheet(), layer.startRow, frame));
+  actions.emplace_back(binding.action.get(),
+                       vectorActionTime(getXsheet(), binding.startRow, frame));
+  return VectorAction::poseStack(TVectorImageP(image), actions);
 }
 
 void TXshLevelColumn::setVectorActionPreview(std::uint64_t revision, int row,
@@ -320,7 +358,7 @@ class VectorActionUndo final : public TUndo {
         m_sceneHandle->bindingGeneration() != m_sceneGeneration || !sheet ||
         index < 0 || sheet->getColumn(index) != m_column.getPointer())
       return;
-    m_column->setVectorAction(binding);
+    m_column->applyVectorActionEdit(binding);
     m_sceneHandle->notifySceneChanged();
     m_xsheetHandle->notifyXsheetChanged();
   }
@@ -500,6 +538,7 @@ void TXshLevelColumn::removeCells(int row, int rowCount) {
 //-----------------------------------------------------------------------------
 
 void TXshLevelColumn::loadData(TIStream &is) {
+  VectorActionBinding stack;
   std::string tagName;
   while (is.openChild(tagName)) {
     if (tagName == "status") {
@@ -550,8 +589,8 @@ void TXshLevelColumn::loadData(TIStream &is) {
         }
         is.closeChild();
       }
-    } else if (tagName == "vectorAction") {
-      if (getVectorAction().action)
+    } else if (tagName == "vectorAction" || tagName == "vectorActionLayer") {
+      if (tagName == "vectorAction" && stack.action)
         throw TException("Duplicate vector Action attachment.");
       TPersist *persist = nullptr;
       VectorActionBinding binding;
@@ -566,7 +605,15 @@ void TXshLevelColumn::loadData(TIStream &is) {
                                  QByteArray::AbortOnBase64DecodingErrors);
       binding.action =
           std::make_shared<const VectorAction>(VectorAction::read(bytes));
-      setVectorAction(binding);
+      if (tagName == "vectorAction") {
+        stack = std::move(binding);
+      } else {
+        if (!stack.action || stack.level != binding.level ||
+            stack.fid != binding.fid)
+          throw TException("Vector Action layer has no matching drawing.");
+        stack.others.push_back(
+            {binding.path, binding.startRow, binding.action});
+      }
     } else if (tagName == "amBoneAnimation") {
       if (getAMBones().animation)
         throw TException("A:M bones: duplicate column attachment");
@@ -631,6 +678,7 @@ void TXshLevelColumn::loadData(TIStream &is) {
     }
     is.closeChild();
   }
+  if (stack.action) setVectorAction(stack);
 }
 
 //-----------------------------------------------------------------------------
@@ -718,6 +766,11 @@ void TXshLevelColumn::saveData(TOStream &os) {
         << vectorBinding.level.getPointer() << vectorBinding.fid.expand()
         << vectorBinding.path << vectorBinding.startRow
         << vectorBinding.action->write().toBase64().toStdString();
+    for (const auto &layer : vectorBinding.others)
+      os.child("vectorActionLayer")
+          << vectorBinding.level.getPointer() << vectorBinding.fid.expand()
+          << layer.path << layer.startRow
+          << layer.action->write().toBase64().toStdString();
   }
 
   os.child("fx") << m_fx;
