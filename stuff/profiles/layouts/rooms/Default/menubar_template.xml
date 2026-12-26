@@ -26,6 +26,7 @@
             <command>MI_ImportMagpieFile</command>
             <command>MI_ImportOCA</command>
             <command>MI_ImportAbr</command>
+            <command>MI_ImportAMProject</command>
             <command>MI_ImportAMChoreography</command>
         </menu>
         <menu title="Export">
