@@ -177,7 +177,7 @@ bool readsNamedFile(TFx* fx) {
   // sample digests (w8-colour D-CO-4).
   static const QStringList files = {"STD_particleCacheFx", "STD_openExrAovFx",
                                     "STD_glbModelFx", "STD_lut3DBakeFx",
-                                    "STD_amMaterialFx"};
+                                    "STD_amMaterialFx", "STD_deepExrCompositeFx"};
   return files.contains(fxType(fx)) || dynamic_cast<SceneFxResource*>(fx) ||
          hasFileParameter(fx);
 }
