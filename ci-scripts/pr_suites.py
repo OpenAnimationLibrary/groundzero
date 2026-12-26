@@ -26,7 +26,7 @@ RULES = {
     "pureref": r"pureref",
     "style": r"stuff/config/qss/|compile_qss|style-toolchain/",
     "wiki": r"doc/production-journal/|style-toolchain/",
-    "notes": r"release_notes|changelog",
+    "notes": r"release_notes|changelog|attach_release|qualified_windows|^\.github/workflows/release\.yml$",
     "ci": r"^\.github/workflows/|^ci-scripts/",
     "package": r"(^|/)(packag|installer|deploy|macos_bundle|mcp_release_package|release\.yml|seexpr-package-smoke|workflow_windows\.yml|workflow_macos\.yml|recorder/)|^thirdparty/",
     "linux": r"linux|appimage|\.desktop$|cmakelists\.txt$|\.cmake$",

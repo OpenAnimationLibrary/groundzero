@@ -1007,7 +1007,7 @@ jobs:
       if: ${{ (github.event_name != 'pull_request' || contains(inputs.suites, ',notes,')) && !cancelled() }}
       run: |
         set -euo pipefail
-        python3 ci-scripts/run_unittests.py -s .github/scripts -p test_release_notes.py -v \
+        python3 ci-scripts/run_unittests.py -s .github/scripts -p 'test_*.py' -v \
           2>&1 | tee release-notes.log
 
     - name: Validate and build the reference wiki

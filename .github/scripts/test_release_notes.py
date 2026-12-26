@@ -1,5 +1,6 @@
 """Offline release-range and retry fixtures; no builds or GitHub writes."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -234,7 +235,12 @@ current = next((r for r in releases if r["tag_name"] == tag), None)
 if a[0] == "api":
     endpoint = a[1]
     if "releases?" in endpoint: print(json.dumps([releases]))
-    elif "/commits/" in endpoint: print(json.dumps({"sha": os.environ["BUILD_SHA"]}))
+    elif "/git/matching-refs/tags/" in endpoint:
+        if state.get("tag_sha") or (current and not current["draft"]):
+            print("refs/tags/" + tag)
+    elif "/commits/" in endpoint:
+        sha = state.get("tag_sha", os.environ["BUILD_SHA"])
+        print(sha if "--jq" in a else json.dumps({"sha": sha}))
     elif "/compare/" in endpoint: print(json.dumps({"status": "ahead"}))
     elif endpoint.endswith("generate-notes"):
         if state.get("notes_failure"): sys.exit(1)
@@ -247,18 +253,30 @@ elif a[:2] == ["release", "view"]:
     if current is None:
         print("release not found", file=sys.stderr)
         sys.exit(1)
-    print(str(current["draft"]).lower())
+    managed = "<!-- groundzero-auto-alpha:v1 -->" in current["body"]
+    print(str(current["draft"]).lower(), current["target_commitish"], str(managed).lower(), sep=chr(9))
 elif a[:2] == ["release", "create"]:
     body = pathlib.Path(a[a.index("--notes-file") + 1]).read_text()
     releases.append({"tag_name": tag, "draft": "--draft" in a, "body": body,
                      "target_commitish": os.environ["BUILD_SHA"],
                      "prerelease": False, "published_at": None})
 elif a[:2] == ["release", "edit"]:
+    if "--target" in a:
+        current["target_commitish"] = a[a.index("--target") + 1]
+    if "--draft=false" in a:
+        if not current.get("assets") or "--latest=false" not in a:
+            sys.exit(1)
+        current["draft"] = False
+        current["prerelease"] = "--prerelease" in a
     if "--notes-file" in a:
         current["body"] = pathlib.Path(a[a.index("--notes-file") + 1]).read_text()
 elif a[:2] == ["release", "upload"]:
     if state.get("upload_failure"): sys.exit(1)
-    current["assets"] = a[3:]
+    assets = current.setdefault("assets", [])
+    for name in a[3:]:
+        if name == "--clobber": continue
+        if name in assets and "--clobber" not in a: sys.exit(1)
+        if name not in assets: assets.append(name)
 else: sys.exit(2)
 p.write_text(json.dumps(state))
 '''
@@ -267,10 +285,7 @@ p.write_text(json.dumps(state))
     def attach_script():
         """The shell of the step that attaches the archives to the release."""
         root = Path(__file__).resolve().parents[1]
-        workflow = (root / "workflows/release.yml").read_text(encoding="utf-8")
-        step = workflow.split("      - name: Attach the archives to the release\n", 1)[1]
-        step = step.split("        run: |\n", 1)[1]
-        return "\n".join(line[10:] for line in step.splitlines())
+        return (root / "scripts/attach_release.sh").read_text(encoding="utf-8")
 
     @staticmethod
     def fake_tools(directory, state):
@@ -287,37 +302,81 @@ p.write_text(json.dumps(state))
     ARCHIVE = "out/GroundZero-1.0.0-macOS-arm64.dmg"
 
     @staticmethod
-    def publish(directory, script, state, platforms):
+    def publish(directory, script, state, platform, tag="v0.1.0", bad_sum=False):
         """Run the attach step in a folder with one archive; its result and the fake's state."""
         root = Path(__file__).resolve().parents[1]
         archive = WorkflowTests.ARCHIVE
+        if platform == "windows":
+            archive = archive.replace("macOS-arm64.dmg", "Windows-x64.zip")
         state_file = WorkflowTests.fake_tools(directory, state)
         (directory / ".github/scripts").mkdir(parents=True)
         (directory / ".github/scripts/release_notes.py").write_text(
             (root / "scripts/release_notes.py").read_text(encoding="utf-8"), encoding="utf-8")
         (directory / "out").mkdir()
         (directory / archive).write_text("package", encoding="utf-8")
-        (directory / f"{archive}.sha256").write_text("sum", encoding="utf-8")
+        digest = hashlib.sha256(b"package").hexdigest()
+        filename = "other.zip" if bad_sum else Path(archive).name
+        (directory / f"{archive}.sha256").write_text(f"{digest}  {filename}\n", encoding="ascii")
         env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}",
-                   FAKE_STATE=str(state_file), RELEASE_TAG="v0.1.0", BUILD_SHA=SHA,
+                   FAKE_STATE=str(state_file), RELEASE_TAG=tag, BUILD_SHA=SHA,
                    GH_REPO=REPO, GITHUB_SERVER_URL="https://github.com",
-                   GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID="7", PLATFORMS=platforms,
+                   GITHUB_REPOSITORY=REPO, BUILD_RUN="7", PLATFORM=platform,
                    GITHUB_STEP_SUMMARY=str(directory / "summary.md"))
         result = subprocess.run(["bash", "-c", script], cwd=directory, env=env,
                                 text=True, capture_output=True)
         return result, json.loads(state_file.read_text(encoding="utf-8"))
 
-    def test_the_notes_of_a_new_draft_name_the_archives_the_run_was_asked_for(self):
-        script = self.attach_script()
-        absent = "The Windows x64 archive is not part of this release yet."
-        for platforms, said in (("macos", True), ("macos-and-windows", False)):
-            with self.subTest(platforms=platforms), tempfile.TemporaryDirectory() as directory:
-                state = {"releases": [release("v0.0.9", prerelease=False)]}
-                result, final = self.publish(Path(directory), script, state, platforms)
+    def test_windows_alpha_only_after_verified_upload(self):
+        tag = "v1.8.3-alpha.1"
+        for platform, version, automatic in (
+            ("windows", tag, True), ("macos", tag, False), ("windows", "v1.8.3", False),
+            ("windows", "v1.8.3-alpha.1.extra", False),
+        ):
+            with self.subTest(platform=platform, version=version), tempfile.TemporaryDirectory() as d:
+                result, final = self.publish(Path(d), self.attach_script(), {"releases": []}, platform, version)
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-                current = next(r for r in final["releases"] if r["tag_name"] == "v0.1.0")
-                self.assertTrue(current["draft"])
-                self.assertEqual(absent in current["body"], said, current["body"])
+                current = final["releases"][0]
+                self.assertEqual(current["draft"], not automatic)
+                self.assertEqual(current["prerelease"], automatic)
+                self.assertIn("actions/runs/7", current["body"])
+                self.assertIn("Windows-x64.zip" if platform == "windows" else "macOS-arm64.dmg",
+                              current["assets"][0])
+
+    def test_late_platform_preserves_the_first_release(self):
+        for first, second in (("windows", "macos"), ("macos", "windows")):
+            state = {"releases": []}
+            for platform in (first, second):
+                with tempfile.TemporaryDirectory() as d:
+                    result, state = self.publish(Path(d), self.attach_script(), state, platform, "v1.8.3-alpha.1")
+                    self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertEqual(len(state["releases"]), 1)
+            self.assertTrue(state["releases"][0]["prerelease"])
+            self.assertFalse(state["releases"][0]["draft"])
+            files = [self.ARCHIVE, self.ARCHIVE.replace("macOS-arm64.dmg", "Windows-x64.zip")]
+            self.assertCountEqual(state["releases"][0]["assets"], files + [f + ".sha256" for f in files])
+            if first == "windows":
+                self.assertNotIn("--clobber", state["calls"][-1])
+
+    def test_manual_alpha_draft_stays_private_and_failures_do_not_publish(self):
+        tag = "v1.8.3-alpha.1"
+        private = release(tag, draft=True, body="Private draft")
+        private["target_commitish"] = "edition"
+        for case, state in (
+            ("manual", {"releases": [private]}),
+            ("tag", {"releases": [], "tag_sha": OTHER_SHA}),
+            ("checksum", {"releases": []}),
+            ("upload", {"releases": [], "upload_failure": True}),
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as d:
+                result, final = self.publish(Path(d), self.attach_script(), state, "windows", tag,
+                                             bad_sum=(case == "checksum"))
+                self.assertEqual(result.returncode == 0, case == "manual", result.stderr + result.stdout)
+                self.assertFalse(any("--draft=false" in a for a in final["calls"]))
+                if case in ("tag", "checksum"):
+                    self.assertFalse(any(a[0] == "release" for a in final["calls"]))
+                else:
+                    self.assertTrue(final["releases"][0]["draft"])
+                    self.assertEqual(final["releases"][0]["target_commitish"], SHA)
 
     def test_workflow_publication_with_fake_github(self):
         """Exercise the actual publisher shell and real helper against a fake gh."""
@@ -337,7 +396,7 @@ p.write_text(json.dumps(state))
         }
         for name, state in cases.items():
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
-                result, final = self.publish(Path(directory), script, state, "macos-and-windows")
+                result, final = self.publish(Path(directory), script, state, "macos")
                 failed = name in ("notes_failure", "upload_failure", "lookup_failure")
                 self.assertEqual(result.returncode == 0, not failed, result.stderr + result.stdout)
                 current = next((r for r in final["releases"] if r["tag_name"] == "v0.1.0"), None)
@@ -350,7 +409,7 @@ p.write_text(json.dumps(state))
                 elif name == "lookup_failure":
                     self.assertIsNone(current)
                     self.assertFalse(created or uploaded)
-                    self.assertIn("HTTP 502", result.stdout)
+                    self.assertIn("HTTP 502", result.stderr)
                 elif name == "upload_failure":
                     self.assertTrue(current["draft"])
                 elif name == "published":
@@ -369,7 +428,8 @@ p.write_text(json.dumps(state))
                     if name == "new":
                         self.assertTrue(current["body"].startswith("GroundZero v0.1.0"))
                     archive = self.ARCHIVE
-                    self.assertEqual(current["assets"], [archive, f"{archive}.sha256", "--clobber"])
+                    self.assertEqual(current["assets"], [archive, f"{archive}.sha256"])
+                    self.assertIn("--clobber", uploaded[0])
 
 
 if __name__ == "__main__":

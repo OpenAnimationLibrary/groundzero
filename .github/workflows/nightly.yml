@@ -1,6 +1,6 @@
 name: Full regression
 
-# Run manually or as a separate qualification build for a release.
+# A manual run covers all platforms. Release calls qualify one platform at a time.
 # The release archives themselves must never include test hooks.
 #
 #   linux, macos, windows  the three platform workflows without baseline_only: the full native
@@ -17,20 +17,27 @@ name: Full regression
 # annotations of the run (the log host is not reachable from every environment).
 on:
   workflow_call:
+    inputs:
+      platform:
+        description: Qualify windows, macos, or all platforms
+        type: string
+        default: all
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One group per commit: a run started for a newer commit does not cancel an older one, whose slow
-# jobs still report. The platform builds have a group per commit as well, so they run side by side.
+# Each release platform can qualify the same commit independently.
 concurrency:
-  group: nightly-${{ github.ref }}-${{ github.sha }}
+  group: nightly-${{ github.ref }}-${{ github.sha }}-${{ inputs.platform || 'all' }}
   cancel-in-progress: false
 
 jobs:
+  # Direct dispatch has no platform input. Only an explicit single-platform
+  # call narrows coverage, so the full manual suite keeps every Linux job.
   linux:
     name: Linux Build
+    if: ${{ inputs.platform != 'windows' && inputs.platform != 'macos' }}
     # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
     uses: ./.github/workflows/workflow_linux.yml # zizmor: ignore[self-repository]
     with:
@@ -38,6 +45,7 @@ jobs:
 
   macos:
     name: macOS Build
+    if: ${{ inputs.platform != 'windows' }}
     # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
     uses: ./.github/workflows/workflow_macos.yml # zizmor: ignore[self-repository]
     with:
@@ -45,6 +53,7 @@ jobs:
 
   windows:
     name: Windows Build
+    if: ${{ inputs.platform != 'macos' }}
     # Same revision; actionlint 1.7.12 does not support the newer $/ syntax.
     uses: ./.github/workflows/workflow_windows.yml # zizmor: ignore[self-repository]
     with:
@@ -52,6 +61,7 @@ jobs:
 
   asan:
     name: Native UI under AddressSanitizer
+    if: ${{ inputs.platform != 'windows' && inputs.platform != 'macos' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     env:
@@ -152,6 +162,7 @@ jobs:
 
   tests:
     name: Linux tests
+    if: ${{ inputs.platform != 'windows' && inputs.platform != 'macos' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     env:
@@ -290,6 +301,7 @@ jobs:
   # the scene the other saved, and every output must be the same.
   compat:
     name: Compat
+    if: ${{ inputs.platform != 'windows' && inputs.platform != 'macos' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     env:
@@ -577,6 +589,7 @@ jobs:
 
   qt6:
     name: Qt 6
+    if: ${{ inputs.platform != 'windows' && inputs.platform != 'macos' }}
     runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 180
@@ -730,20 +743,25 @@ jobs:
       run: exit 1
 
   seexpr:
-    name: SeExpr ${{ matrix.label }}
+    name: >-
+      SeExpr ${{ matrix.runner == 'windows-2025' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
+      ${{ matrix.backend == 'llvm14' && 'LLVM 14' || matrix.qt_api == 'pyqt6' && 'interpreter PyQt6' || 'interpreter' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.backend == 'llvm14' && matrix.runner == 'windows-2025' && 90 || 25 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {label: Linux interpreter, runner: ubuntu-22.04, backend: interpreter}
-          - {label: Linux interpreter PyQt6, runner: ubuntu-22.04, backend: interpreter, qt_api: pyqt6}
-          - {label: Windows interpreter, runner: windows-2025, backend: interpreter}
-          - {label: macOS interpreter, runner: macos-15, backend: interpreter}
-          - {label: Linux LLVM 14, runner: ubuntu-22.04, backend: llvm14}
-          - {label: Windows LLVM 14, runner: windows-2025, backend: llvm14}
-          - {label: macOS LLVM 14, runner: macos-15, backend: llvm14}
+        # Filter the matrix before scheduling. Only Linux tests the interpreter with PyQt6.
+        runner: >-
+          ${{ fromJSON(inputs.platform == 'windows' && '["windows-2025"]' ||
+                      inputs.platform == 'macos' && '["macos-15"]' ||
+                      '["ubuntu-22.04","windows-2025","macos-15"]') }}
+        backend: [interpreter, llvm14]
+        qt_api: [pyqt5, pyqt6]
+        exclude:
+          - {runner: windows-2025, qt_api: pyqt6}
+          - {runner: macos-15, qt_api: pyqt6}
+          - {backend: llvm14, qt_api: pyqt6}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
