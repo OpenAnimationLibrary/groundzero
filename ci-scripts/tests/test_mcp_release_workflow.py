@@ -19,15 +19,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
         return (package.SOURCE / ".github" / "workflows" / name).read_text(encoding="utf-8")
 
     def jobs(self) -> dict[str, str]:
-        text = self.text()
-        macos = text.index("\n  macos:\n")
-        windows = text.index("\n  windows:\n")
-        publish = text.index("\n  publish:\n")
-        return {
-            "macos": text[macos:windows],
-            "windows": text[windows:publish],
-            "publish": text[publish:],
-        }
+        chunks = re.split(r"^  (\w+):\n", self.text().split("\njobs:\n", 1)[1], flags=re.MULTILINE)
+        return dict(zip(chunks[1::2], chunks[2::2]))
 
     def archive_jobs(self) -> dict[str, str]:
         jobs = self.jobs()
@@ -112,67 +105,81 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("macOS-arm64.zip", self.text())
         self.assertNotIn("Windows-x64.dmg", self.text())
 
-    def test_the_publish_job_checks_each_platform_s_archive_kind(self) -> None:
-        """The check before the upload looks for the .dmg of macOS and the .zip of Windows."""
-        step = self.jobs()["publish"].split("- name: Check the archives", 1)[1]
-        step = step.split("- name:", 1)[0]
-        for kind in (archive.MACOS, archive.WINDOWS):
-            self.assertIn(f"{kind.suffix}{kind.extension}", step, kind.platform)
-        self.assertIn('archives=(GroundZero-*-"$kind")', step)
-        self.assertIn('sha256sum -c "${archives[0]}.sha256"', step)
+    def test_each_publisher_waits_only_for_its_own_platform(self) -> None:
+        jobs = self.jobs()
+        self.assertIn("default: windows", self.text())
+        self.assertIn("- macos-and-windows", self.text())
+        for platform, peer, suffix in (("windows", "macos", "win-x64"), ("macos", "windows", "macos-arm64")):
+            tests = jobs[f"{platform}_regression"]
+            self.assertIn("uses: ./.github/workflows/nightly.yml", tests)
+            self.assertIn(f"platform: {platform}", tests)
+            for job in (tests, jobs[platform]):
+                self.assertIn(f"inputs.platforms != '{peer}'", job)
+            publish = jobs[f"publish_{platform}"]
+            self.assertIn(f"needs: [check, {platform}, {platform}_regression]", publish)
+            self.assertIn(f"needs.{platform}.result == 'success'", publish)
+            self.assertIn(f"needs.{platform}_regression.result == 'success'", publish)
+            self.assertIn("needs.check.result == 'success'", publish)
+            self.assertNotIn(f"needs.{peer}", publish)
+            self.assertIn("group: release-assets-${{ inputs.tag }}", publish)
+            self.assertIn(f"PLATFORM: {platform}", publish)
+            prefix = f"name: groundzero-release-{suffix}-"
+            self.assertIn(prefix + "${{ github.sha }}", jobs[platform])
+            self.assertIn(prefix + "${{ env.BUILD_SHA }}", publish)
+            self.assertNotIn("pattern:", publish)
+            self.assertIn("run: bash .github/scripts/attach_release.sh", publish)
 
-    def test_the_archives_are_kept_under_the_names_the_publish_job_downloads(self) -> None:
-        names = re.findall(r"^\s+name: (groundzero-[^\n]+)$", self.text(), re.MULTILINE)
-        self.assertEqual(len(names), 6)
-        archives = [name for name in names if name.startswith("groundzero-release-")]
-        self.assertEqual(len(archives), 2)
-        self.assertIn("pattern: groundzero-release-*", self.jobs()["publish"])
+    def test_reuse_requires_the_checked_windows_source(self) -> None:
+        jobs = self.jobs()
+        self.assertIn("python3 .github/scripts/qualified_windows.py", jobs["check"])
+        self.assertIn('"$PLATFORMS" != windows ||', jobs["check"])
+        for key in ("windows", "windows_regression"):
+            self.assertIn("inputs.source_run_id == ''", jobs[key])
+        publisher = jobs["publish_windows"]
+        self.assertIn("inputs.source_run_id != '' && needs.windows.result == 'skipped'", publisher)
+        self.assertIn("needs.windows_regression.result == 'skipped'", publisher)
+        self.assertIn("BUILD_SHA: ${{ inputs.source_sha || github.sha }}", publisher)
+        self.assertIn("BUILD_RUN: ${{ inputs.source_run_id || github.run_id }}", publisher)
+        self.assertIn("run-id: ${{ env.BUILD_RUN }}", publisher)
+        self.assertNotIn("inputs.source_", jobs["publish_macos"])
+
+    def test_manual_regression_keeps_all_platforms_and_release_calls_are_scoped(self) -> None:
+        text = self.text("nightly.yml")
+        self.assertIn("  workflow_dispatch:", text)
+        self.assertIn("default: all", text)
+        self.assertIn("-${{ inputs.platform || 'all' }}", text)
+        for platform, peer in (("macos", "windows"), ("windows", "macos")):
+            job = text.split(f"\n  {platform}:\n", 1)[1].split("\n\n", 1)[0]
+            self.assertIn(f"inputs.platform != '{peer}'", job)
+            self.assertIn("baseline_only: false", job)
+        self.assertEqual(text.count("inputs.platform != 'windows' && inputs.platform != 'macos'"), 5)
+        self.assertIn("""inputs.platform == 'windows' && '["windows-2025"]'""", text)
+        self.assertIn("""inputs.platform == 'macos' && '["macos-15"]'""", text)
+        self.assertIn('["ubuntu-22.04","windows-2025","macos-15"]', text)
+        self.assertIn("backend: [interpreter, llvm14]", text)
+
+    def test_publishers_verify_each_platform_archive_kind_before_upload(self) -> None:
+        script = (package.SOURCE / ".github/scripts/attach_release.sh").read_text(encoding="utf-8")
+        for kind in (archive.MACOS, archive.WINDOWS):
+            self.assertIn(f"{kind.suffix}{kind.extension}", script, kind.platform)
+        self.assertLess(script.index("sha256sum --"), script.index("gh release upload"))
+        self.assertIn('cmp - "${archive#out/}.sha256"', script)
+        self.assertIn('"$archive" "$archive.sha256"', script)
 
     def test_every_action_is_pinned_to_a_commit(self) -> None:
         used = re.findall(r"^\s+(?:- )?uses: (\S+)", self.text(), re.MULTILINE)
         self.assertGreaterEqual(len(used), 8)
-        # The local workflow runs from the release commit itself.
         local = "./.github/workflows/nightly.yml"
-        self.assertEqual(used.count(local), 1)
-        regression = self.text().split("\n  regression:\n", 1)[1].split("\n  macos:\n", 1)[0]
-        self.assertIn(f"\n    uses: {local}", regression)
-        used.remove(local)
+        self.assertEqual(used.count(local), 2)
         for action in used:
-            self.assertRegex(action, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+            if action != local:
+                self.assertRegex(action, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 
-    def test_the_publish_job_waits_for_both_archives_and_attaches_them_to_a_draft(self) -> None:
-        job = self.jobs()["publish"]
-        self.assertIn("needs: [macos, windows, regression]", job)
-        self.assertIn("needs.regression.result == 'success'", job)
-        self.assertIn("contents: write", job)
-        self.assertEqual(job.count("contents: write"), 1)
-        self.assertIn("gh release create", job)
-        self.assertIn("--draft", job)
-        self.assertIn('gh release upload "$RELEASE_TAG" out/* --clobber', job)
-        self.assertNotIn("--draft=false", job, "publishing the release is left to a person")
-        for suffix in ("macOS-arm64", "Windows-x64"):
-            self.assertIn(suffix, job)
-        self.assertIn("sha256sum -c", job)
-
-    def test_a_run_for_macos_alone_skips_windows_and_still_attaches_its_archive(self) -> None:
-        text = self.text()
-        self.assertIn("          - macos-and-windows\n          - macos\n", text)
-        self.assertIn("default: macos-and-windows", text)
-        jobs = self.jobs()
-        self.assertIn("if: ${{ inputs.platforms != 'macos' }}", jobs["windows"])
-        self.assertIn("if: ${{ inputs.platforms != 'windows' }}", jobs["macos"])
-        publish = jobs["publish"]
-        self.assertIn("needs.macos.result == 'success'", publish)
-        self.assertIn("(inputs.platforms == 'macos' && needs.windows.result == 'skipped')", publish)
-        self.assertIn("(inputs.platforms == 'windows' && needs.macos.result == 'skipped')", publish)
-        self.assertIn('if [ "$PLATFORMS" != windows ]; then kinds+=(macOS-arm64.dmg); fi', publish)
-        self.assertIn('if [ "$PLATFORMS" != macos ]; then kinds+=(Windows-x64.zip); fi', publish)
-        self.assertIn("The Windows x64 archive is not part of this release yet.", publish)
-
-    def test_only_the_publish_job_may_write_to_the_repository(self) -> None:
-        text = self.text()
-        self.assertEqual(text.count("contents: write"), 1)
-        self.assertIn("\npermissions:\n  contents: read\n", text)
+    def test_only_the_two_publishers_may_write_to_the_repository(self) -> None:
+        self.assertIn("\npermissions:\n  contents: read\n", self.text())
+        self.assertEqual(self.text().count("contents: write"), 2)
+        for name in ("publish_windows", "publish_macos"):
+            self.assertIn("contents: write", self.jobs()[name])
 
     def pin(self, name: str, variable: str) -> str:
         found = re.search(rf'^\s+{variable}: "([^"]+)"', self.text(name), re.MULTILINE)

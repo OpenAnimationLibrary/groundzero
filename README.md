@@ -26,10 +26,11 @@ files open in both.
 
 ## Download and install
 
-Releases are on [GitHub Releases](https://github.com/OpenAnimationLibrary/groundzero/releases):
-a disk image (`.dmg`) for macOS on Apple silicon and a `.zip` archive for Windows x64, each with
-a `.sha256` file. Intel Macs are not supported. There are no downloads for Linux; build from
-source there.
+Look for Windows alphas marked **Pre-release** on
+[GitHub Releases](https://github.com/OpenAnimationLibrary/groundzero/releases).
+Windows x64 downloads are `.zip` archives. A macOS disk image (`.dmg`) for Apple silicon
+may arrive separately. Each download has a `.sha256` file. Intel Macs are unsupported.
+Linux users can build from source.
 
 The downloads are not signed or notarized.
 

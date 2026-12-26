@@ -16,7 +16,7 @@ To install, connect and fix a problem, read [Install](#install),
 
 ## Install
 
-A release is one archive per system: a disk image on macOS, a zip on Windows. It holds the
+Windows and macOS downloads can arrive separately. Each archive holds the
 editor, the MCP adapter, the Node.js that runs the adapter, and the licence notices (`NOTICES`)
 with a bill of materials (`sbom.json`). Nothing else is installed, and nothing is registered with
 Claude Code or Codex: you add the server to a client yourself.
