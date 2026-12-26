@@ -399,7 +399,8 @@ class OpenExrAovFx final : public TStandardZeraryFx,
     SingleChannel,
     FalseColor,
     CustomRgba,
-    Composite
+    Composite,
+    ChannelMatte
   };
   enum Interpretation { SceneLinearColor = 0, RawData };
   enum CompositeOperation { Add = 0, Over };
@@ -591,6 +592,7 @@ public:
     m_outputMode->addItem(FalseColor, "False Color");
     m_outputMode->addItem(CustomRgba, "Custom RGBA");
     m_outputMode->addItem(Composite, "Composite Layers");
+    m_outputMode->addItem(ChannelMatte, "Channel Matte");
     m_frameOffset->setValueRange(-1000000, 1000000);
     m_falseColorLow->setValueRange(-1000000.0, 1000000.0);
     m_falseColorHigh->setValueRange(-1000000.0, 1000000.0);
@@ -747,7 +749,8 @@ public:
       const ExrPartInfo &part = doc->parts().at(selectedPart(*doc));
       int planes              = 4;
       if (m_outputMode->getValue() == SingleChannel ||
-          m_outputMode->getValue() == FalseColor)
+          m_outputMode->getValue() == FalseColor ||
+          m_outputMode->getValue() == ChannelMatte)
         planes = 1;
       else if (m_outputMode->getValue() == Composite)
         planes = 4 * int(m_slots.size());
@@ -783,7 +786,8 @@ public:
 
       if (mode == Layer) {
         layer = loadLayer(*doc, partIndex, utf8(m_layer));
-      } else if (mode == SingleChannel || mode == FalseColor) {
+      } else if (mode == SingleChannel || mode == FalseColor ||
+                 mode == ChannelMatte) {
         const std::string name = utf8(m_channel);
         if (name.empty()) throw std::runtime_error("Choose an EXR channel");
         single.values = doc->plane(partIndex, name);
@@ -839,6 +843,13 @@ public:
             std::array<float, 4> rgba = {0.0f, 0.0f, 0.0f, 0.0f};
             if (mode == Layer) {
               for (int c = 0; c < 4; ++c) rgba[c] = layer.rgba[c].at(index);
+            } else if (mode == ChannelMatte) {
+              // A white premultiplied matte. Data values never undergo
+              // exposure.
+              const float value = single.at(index);
+              const float mask =
+                  std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : 0.0f;
+              rgba.fill(mask);
             } else if (mode == SingleChannel) {
               rgba[0] = rgba[1] = rgba[2] = single.at(index);
               rgba[3]                     = 1.0f;
