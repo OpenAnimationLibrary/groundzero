@@ -3,6 +3,8 @@
 #include "menubar.h"
 #include "themeapplication.h"
 #include "toonzqt/uitranslations.h"
+#include "exrinspector.h"
+#include "exrpassexport.h"
 #include "customhelplink.h"
 #include "workflowpresets.h"
 #include "externalapplications.h"
@@ -584,10 +586,24 @@ QMenuBar *StackedMenuBar::loadMenuBar(const TFilePath &fp) {
           if (readMenuRecursive(reader, menu)) {
             // Older Windows profiles keep private menu XML files. Add the new
             // built-in command without replacing the user's customized menu.
+            if (title == QStringLiteral("File")) {
+              auto *commands = CommandManager::instance();
+              addExrPassExport(menu);
+              auto *reload = commands->getAction(MI_ReloadScene);
+              auto actions = menu->actions();
+              auto *load   = commands->getAction(MI_LoadScene);
+              int index    = actions.indexOf(load);
+              if (reload && !actions.contains(reload))
+                menu->insertAction(
+                    index < 0 ? nullptr : actions.value(index + 1), reload);
+            }
             if (title == QStringLiteral("Help")) ensureHelpActions(menu);
             if (title == QStringLiteral("File")) ensureParticleCacheActions(menu);
             if (title == QStringLiteral("File")) ensureAnimatedSvgAction(menu);
-            if (title == QStringLiteral("Windows")) ensureNewPanelActions(menu);
+            if (title == QStringLiteral("Windows")) {
+              ensureNewPanelActions(menu);
+              addExrInspector(menu);
+            }
             if (title == QStringLiteral("Render")) ensureCheckSceneAction(menu);
             menuBar->addMenu(menu);
           } else {
@@ -640,9 +656,16 @@ bool StackedMenuBar::readMenuRecursive(QXmlStreamReader &reader, QMenu *menu) {
       QMenu *subMenu = new QMenu(tr(title.toStdString().c_str()), menu);
       UiTranslations::bind(subMenu, "title", "StackedMenuBar", title);
 
-      if (readMenuRecursive(reader, subMenu))
+      if (readMenuRecursive(reader, subMenu)) {
+        // Existing rooms can have a private copy of the Import menu.
+        if (title == QStringLiteral("Import")) {
+          auto *project =
+              CommandManager::instance()->getAction(MI_ImportAMProject);
+          if (project && !subMenu->actions().contains(project))
+            subMenu->addAction(project);
+        }
         menu->addMenu(subMenu);
-      else {
+      } else {
         reader.raiseError(tr("Failed to load menu %1").arg(title));
         delete subMenu;
         return false;
@@ -715,6 +738,8 @@ QMenuBar *StackedMenuBar::createCleanupMenuBar() {
   addMenuItem(filesMenu, MI_OpenRecentLevel);
   filesMenu->addSeparator();
   addMenuItem(filesMenu, MI_LoadScene);
+  addMenuItem(filesMenu, MI_ReloadScene);
+  addExrPassExport(filesMenu);
   addMenuItem(filesMenu, MI_SaveAll);
   addMenuItem(filesMenu, MI_RecoveryStatus);
   addMenuItem(filesMenu, MI_OpenRecentScene);
@@ -788,6 +813,7 @@ QMenuBar *StackedMenuBar::createCleanupMenuBar() {
   UiTranslations::bind(windowsMenu, "title", "StackedMenuBar",
                        QStringLiteral("Windows"));
   addMenuItem(windowsMenu, MI_OpenFileBrowser);
+  addExrInspector(windowsMenu);
   addMenuItem(windowsMenu, MI_OpenPreproductionBoard);
   addMenuItem(windowsMenu, MI_OpenStyleControl);
   addMenuItem(windowsMenu, MI_OpenComboViewer);
@@ -885,6 +911,8 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
   addMenuItem(filesMenu, MI_SavePaletteAs);
   filesMenu->addSeparator();
   addMenuItem(filesMenu, MI_LoadScene);
+  addMenuItem(filesMenu, MI_ReloadScene);
+  addExrPassExport(filesMenu);
   addMenuItem(filesMenu, MI_SaveAll);
   addMenuItem(filesMenu, MI_RecoveryStatus);
   addMenuItem(filesMenu, MI_OpenRecentScene);
@@ -997,6 +1025,7 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
   UiTranslations::bind(windowsMenu, "title", "StackedMenuBar",
                        QStringLiteral("Windows"));
   addMenuItem(windowsMenu, MI_OpenFileBrowser);
+  addExrInspector(windowsMenu);
   addMenuItem(windowsMenu, MI_OpenPreproductionBoard);
   addMenuItem(windowsMenu, MI_OpenFileViewer);
   addMenuItem(windowsMenu, MI_OpenFilmStrip);
@@ -1103,6 +1132,8 @@ QMenuBar *StackedMenuBar::createInknPaintMenuBar() {
   addMenuItem(filesMenu, MI_MergeColumns);
   filesMenu->addSeparator();
   addMenuItem(filesMenu, MI_LoadScene);
+  addMenuItem(filesMenu, MI_ReloadScene);
+  addExrPassExport(filesMenu);
   addMenuItem(filesMenu, MI_SaveAll);
   addMenuItem(filesMenu, MI_RecoveryStatus);
   addMenuItem(filesMenu, MI_OpenRecentScene);
@@ -1222,6 +1253,7 @@ QMenuBar *StackedMenuBar::createInknPaintMenuBar() {
   addMenuItem(windowsMenu, MI_OpenTimelineView);
   addMenuItem(windowsMenu, MI_OpenColorModel);
   addMenuItem(windowsMenu, MI_OpenFileBrowser);
+  addExrInspector(windowsMenu);
   addMenuItem(windowsMenu, MI_OpenPreproductionBoard);
   addMenuItem(windowsMenu, MI_OpenFilmStrip);
   addMenuItem(windowsMenu, MI_OpenToolbar);
@@ -1481,6 +1513,7 @@ QMenuBar *StackedMenuBar::createXsheetMenuBar() {
   addMenuItem(windowsMenu, MI_OpenSchematic);
   addMenuItem(windowsMenu, MI_OpenComboViewer);
   addMenuItem(windowsMenu, MI_OpenFileBrowser);
+  addExrInspector(windowsMenu);
   addMenuItem(windowsMenu, MI_OpenPreproductionBoard);
   addMenuItem(windowsMenu, MI_OpenFunctionEditor);
   addMenuItem(windowsMenu, MI_OpenFileViewer);
@@ -1570,6 +1603,7 @@ QMenuBar *StackedMenuBar::createBatchesMenuBar() {
   UiTranslations::bind(windowsMenu, "title", "StackedMenuBar",
                        QStringLiteral("Windows"));
   addMenuItem(windowsMenu, MI_OpenFileBrowser);
+  addExrInspector(windowsMenu);
   addMenuItem(windowsMenu, MI_OpenPreproductionBoard);
   addMenuItem(windowsMenu, MI_OpenBatchServers);
   addMenuItem(windowsMenu, MI_OpenTasks);
@@ -1661,6 +1695,8 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
                        QStringLiteral("File"));
   addMenuItem(fileMenu, MI_NewScene);
   addMenuItem(fileMenu, MI_LoadScene);
+  addMenuItem(fileMenu, MI_ReloadScene);
+  addExrPassExport(fileMenu);
   addMenuItem(fileMenu, MI_SaveAll);
   addMenuItem(fileMenu, MI_RecoveryStatus);
   addMenuItem(fileMenu, MI_OpenRecentScene);
@@ -1692,6 +1728,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
     addMenuItem(importMenu, MI_ImportMagpieFile);
     addMenuItem(importMenu, MI_ImportOCA);
     addMenuItem(importMenu, MI_ImportAbr);
+    addMenuItem(importMenu, MI_ImportAMProject);
     addMenuItem(importMenu, MI_ImportAMChoreography);
   }
   QMenu *exportMenu = fileMenu->addMenu(tr("Export"));
@@ -2168,6 +2205,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   addMenuItem(windowsMenu, MI_OpenLocator);
   windowsMenu->addSeparator();
   addMenuItem(windowsMenu, MI_OpenFileBrowser);
+  addExrInspector(windowsMenu);
   addMenuItem(windowsMenu, MI_OpenPreproductionBoard);
   addMenuItem(windowsMenu, MI_OpenFileBrowser2);
   windowsMenu->addSeparator();

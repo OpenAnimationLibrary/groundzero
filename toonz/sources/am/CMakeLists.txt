@@ -6,13 +6,14 @@ else()
     set(AM_STANDALONE OFF)
 endif()
 add_library(otam STATIC
-    ammodel.cpp ammodel.h
+    ammodel.cpp ammodel.h amselection.h
     amframing.cpp amframing.h
     amorientation.cpp amorientation.h
     amnormals.cpp
     ammaterial.cpp ammaterial.h
     amaction.cpp amaction.h
     amchoreography.cpp amchoreography.h
+    amproject.cpp amproject.h
     ambones.cpp ambones.h
     amcage.cpp amcage.h
     amink.cpp amink.h
@@ -23,6 +24,10 @@ set_target_properties(otam PROPERTIES POSITION_INDEPENDENT_CODE ON)
 option(BUILD_AM_TESTS "Build native A:M parser/spatial regression tests" ${AM_STANDALONE})
 if(BUILD_AM_TESTS)
     enable_testing()
+    add_executable(amselection_test tests/amselection_test.cpp)
+    target_link_libraries(amselection_test PRIVATE otam)
+    add_test(NAME amselection COMMAND amselection_test)
+    set_tests_properties(amselection PROPERTIES LABELS regression)
     add_executable(orientation_test tests/orientation_test.cpp)
     target_link_libraries(orientation_test PRIVATE otam)
     add_test(NAME orientation COMMAND orientation_test)
@@ -43,6 +48,10 @@ if(BUILD_AM_TESTS)
     target_link_libraries(amaction_test PRIVATE otam)
     add_test(NAME amaction COMMAND amaction_test)
     set_tests_properties(amaction PROPERTIES LABELS regression)
+    add_executable(amproject_test tests/amproject_test.cpp)
+    target_link_libraries(amproject_test PRIVATE otam)
+    add_test(NAME amproject COMMAND amproject_test)
+    set_tests_properties(amproject PROPERTIES LABELS regression)
     add_executable(amchoreography_test tests/amchoreography_test.cpp)
     target_link_libraries(amchoreography_test PRIVATE otam)
     add_test(NAME amchoreography COMMAND amchoreography_test)

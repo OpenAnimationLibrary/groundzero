@@ -148,6 +148,42 @@ void TXshAMLevel::loadData(TIStream &is) {
           throw TException("A:M level: duplicate control point ID");
         is.closeChild();
       }
+    } else if (tag == "pointSelectionGroups") {
+      if (!m_pointGroupRevision.empty())
+        throw TException("A:M level: duplicate selection group block");
+      is >> m_pointGroupRevision;
+      if (m_pointGroupRevision.size() != 64 ||
+          m_pointGroupRevision.find_first_not_of("0123456789abcdef") !=
+              std::string::npos)
+        throw TException("A:M level: invalid selection group revision");
+      std::string child;
+      std::size_t total = 0;
+      while (is.matchTag(child)) {
+        if (child != "group" || m_pointGroups.size() >= 1024)
+          throw TException("A:M level: invalid selection group");
+        std::wstring name;
+        is >> name;
+        if (name.empty() || name.size() > 80 || m_pointGroups.count(name))
+          throw TException("A:M level: invalid selection group name");
+        std::vector<otam::Id> ids;
+        std::set<otam::Id> unique;
+        while (!is.eos()) {
+          if (++total > otam::Limits().records)
+            throw TException("A:M level: selection group limit exceeded");
+          std::string token;
+          is >> token;
+          otam::Id id       = 0;
+          const auto end    = token.data() + token.size();
+          const auto parsed = std::from_chars(token.data(), end, id);
+          if (parsed.ec != std::errc() || parsed.ptr != end ||
+              !unique.insert(id).second)
+            throw TException("A:M level: invalid selection group point");
+          ids.push_back(id);
+        }
+        if (ids.empty()) throw TException("A:M level: empty selection group");
+        m_pointGroups.emplace(std::move(name), std::move(ids));
+        is.closeChild();
+      }
     } else
       throw TException("A:M level: unknown scene tag " + tag);
     is.closeChild();
@@ -166,6 +202,17 @@ void TXshAMLevel::saveData(TOStream &os) {
       os.child("group") << key << binding.id << int(binding.sourceColor.r)
                         << int(binding.sourceColor.g)
                         << int(binding.sourceColor.b);
+    os.closeChild();
+  }
+  if (!m_pointGroups.empty()) {
+    os.openChild("pointSelectionGroups");
+    os << m_pointGroupRevision;
+    for (const auto &[name, ids] : m_pointGroups) {
+      os.openChild("group");
+      os << name;
+      for (auto id : ids) os << std::to_string(id);
+      os.closeChild();
+    }
     os.closeChild();
   }
   if (!m_pointEdits.empty()) {
@@ -281,6 +328,38 @@ std::shared_ptr<const otam::Model> TXshAMLevel::editableModel() const {
 bool TXshAMLevel::setControlPoint(otam::Id id, const PointValue &value,
                                   const std::string &sourceRevision) {
   return setControlPoints({{id, value}}, sourceRevision);
+}
+
+TXshAMLevel::PointGroups TXshAMLevel::pointGroups() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return !m_revision.empty() && m_pointGroupRevision == m_revision
+             ? m_pointGroups
+             : PointGroups{};
+}
+
+bool TXshAMLevel::setPointGroups(const PointGroups &groups,
+                                 const std::string &sourceRevision) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (!m_editableModel || m_revision.empty() || sourceRevision != m_revision ||
+      groups.size() > 1024)
+    return false;
+  std::set<otam::Id> heads;
+  const auto &points = m_editableModel->points;
+  for (std::size_t i = 0; i < points.size(); ++i)
+    if (points[i].head == i && !points[i].isSplineHook)
+      heads.insert(points[i].id);
+  std::size_t total = 0;
+  for (const auto &[name, ids] : groups) {
+    if (name.empty() || name.size() > 80 || ids.empty()) return false;
+    std::set<otam::Id> unique;
+    for (auto id : ids)
+      if (++total > otam::Limits().records || !heads.count(id) ||
+          !unique.insert(id).second)
+        return false;
+  }
+  m_pointGroups        = groups;
+  m_pointGroupRevision = groups.empty() ? std::string{} : m_revision;
+  return true;
 }
 
 bool TXshAMLevel::setControlPoints(const PointValues &values,

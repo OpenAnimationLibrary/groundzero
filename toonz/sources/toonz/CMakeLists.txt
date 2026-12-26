@@ -1972,4 +1972,4 @@ if(WIN32)
 endif()
 # The application directly consumes both geometry services. Explicit targets
 # also propagate their headers when macOS links toonzlib by its file path.
-target_link_libraries(OpenToonz otglb otam)
+target_link_libraries(OpenToonz otglb otam otexrdocument)

@@ -1,5 +1,6 @@
 #include "actionpointselection.h"
 #include "amaction.h"
+#include "amselection.h"
 #include "amtoolprojection.h"
 #include "tools/alignmentselection.h"
 #include "tools/tool.h"
@@ -23,6 +24,9 @@
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QKeyEvent>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QLineEdit>
 #include <QMenu>
 #include <QOpenGLContext>
 
@@ -85,6 +89,37 @@ public:
     if (m_bias) return QObject::tr("Adjust A:M Spline Bias");
     return m_before.size() > 1 ? QObject::tr("Move A:M Control Points")
                                : QObject::tr("Move A:M Control Point");
+  }
+  int getHistoryType() override { return HistoryType::ControlPointEditorTool; }
+};
+
+class UndoAMPointGroups final : public TUndo {
+  TXshAMLevelP m_level;
+  TXshAMLevel::PointGroups m_before, m_after;
+  std::string m_revision;
+  void apply(const TXshAMLevel::PointGroups &groups) const {
+    if (m_level->setPointGroups(groups, m_revision))
+      notifyModelChanged(*m_level);
+  }
+
+public:
+  UndoAMPointGroups(TXshAMLevelP level, TXshAMLevel::PointGroups before,
+                    TXshAMLevel::PointGroups after, std::string revision)
+      : m_level(level)
+      , m_before(std::move(before))
+      , m_after(std::move(after))
+      , m_revision(std::move(revision)) {}
+  void undo() const override { apply(m_before); }
+  void redo() const override { apply(m_after); }
+  int getSize() const override {
+    std::size_t size = sizeof(*this);
+    for (const auto *groups : {&m_before, &m_after})
+      for (const auto &[name, ids] : *groups)
+        size += name.size() * sizeof(wchar_t) + ids.size() * sizeof(otam::Id);
+    return int(size);
+  }
+  QString getHistoryString() override {
+    return QObject::tr("Edit A:M Point Groups");
   }
   int getHistoryType() override { return HistoryType::ControlPointEditorTool; }
 };
@@ -250,6 +285,7 @@ class AMControlPointEditor final : public TTool {
     bool add;
   };
 
+  const bool m_selectionTool;
   Target m_drawTarget;
   const TToolViewer *m_drawViewer = nullptr;
   std::string m_revision;
@@ -498,13 +534,18 @@ class AMControlPointEditor final : public TTool {
             getApplication()->getCurrentScene()->getScene() ||
         drag.revision != drag.target.level->revision())
       return;
+    QString history;
+    if (drag.transform)
+      history = drag.transform->mode == ActionPointTransform::Mode::Rotate
+                    ? QObject::tr("Rotate A:M Control Points")
+                    : QObject::tr("Scale A:M Control Points");
     if (drag.action) {
-      drag.action->finish(drag.before.size() > 1);
+      drag.action->finish(drag.before.size() > 1, false, history);
       return;
     }
     TUndoManager::manager()->add(new UndoAMPoints(
         drag.target.level, std::move(drag.before), std::move(drag.after),
-        std::move(drag.revision), drag.handle.has_value()));
+        std::move(drag.revision), drag.handle.has_value(), history));
     notifyModelChanged(*drag.target.level);
   }
 
@@ -573,10 +614,18 @@ class AMControlPointEditor final : public TTool {
       const auto matrix = drag.transform->matrix(delta, event.isShiftPressed());
       if (!matrix.isIdentity()) {
         for (auto &[id, value] : values) {
-          const auto projected = drag.projection.project(value.position);
-          if (projected)
+          if (m_selectionTool) {
+            const auto &p  = drag.projection;
+            value.position = otam::transformSelectedPoint(
+                value.position, p.modelToEye, p.eyeToModel, p.filmToScreen,
+                p.screenToFilm, p.perspective, drag.screenStart[2],
+                {{matrix.a11, matrix.a12, matrix.a13, matrix.a21, matrix.a22,
+                  matrix.a23}});
+          } else if (const auto projected =
+                         drag.projection.project(value.position)) {
             value.position = drag.projection.unproject(matrix * xy(*projected),
                                                        (*projected)[2]);
+          }
         }
       }
     } else if (norm2(delta) > 0) {
@@ -646,7 +695,9 @@ class AMControlPointEditor final : public TTool {
   }
 
 public:
-  AMControlPointEditor() : TTool(T_ControlPointEditor) {
+  explicit AMControlPointEditor(bool selectionTool = false)
+      : TTool(selectionTool ? T_Selection : T_ControlPointEditor)
+      , m_selectionTool(selectionTool) {
     bind(AMModel);
     m_selectionType.addValue(L"Rectangular");
     m_selectionType.addValue(L"Freehand");
@@ -763,9 +814,9 @@ public:
           previous = p;
         }
         glEnd();
-        if (!actionMode && m_occurrence == segment.from)
+        if (!m_selectionTool && !actionMode && m_occurrence == segment.from)
           addHandle(segment.outgoing, false, dpi);
-        if (!actionMode && m_occurrence == segment.to)
+        if (!m_selectionTool && !actionMode && m_occurrence == segment.to)
           addHandle(segment.incoming, true, dpi);
       }
     }
@@ -793,7 +844,8 @@ public:
     if (m_selectionGesture && m_selectionGesture->target == active) {
       tglColor(TPixel32(123, 232, 229));
       m_selectionGesture->region.draw();
-    } else if (actionMode && time >= 0 && selectedPositions.size() > 1) {
+    } else if ((m_selectionTool || actionMode) && (!actionMode || time >= 0) &&
+               selectedPositions.size() > 1) {
       m_transformBox.emplace(selectedPositions, dpi);
       m_transformBox->draw();
     }
@@ -814,13 +866,18 @@ public:
     if (!model || m_revision != active.level->revision()) return;
     const bool actionMode = bool(actionBinding(active).action);
     m_pointSelection.makeCurrent();
-    const auto transform =
-        actionMode && m_transformBox && !event.isCtrlPressed()
-            ? m_transformBox->hit(event.m_pos)
-            : std::nullopt;
+    const auto transform = (m_selectionTool || actionMode) && m_transformBox &&
+                                   !event.isCtrlPressed()
+                               ? m_transformBox->hit(event.m_pos)
+                               : std::nullopt;
     if (transform) {
-      const auto head = *m_selectedHeads.begin();
-      beginDrag(active, *model, head, {}, event, {}, true, transform);
+      for (auto head : m_selectedHeads) {
+        const auto screen = m_projection->project(model->points[head].position);
+        if (!screen) continue;
+        beginDrag(active, *model, head, *screen, event, {}, actionMode,
+                  transform);
+        break;
+      }
       invalidate();
       return;
     }
@@ -858,12 +915,12 @@ public:
 
     if (!hit) {
       const bool additive = event.isShiftPressed() || event.isCtrlPressed();
-      if (actionMode && !additive && m_transformBox &&
+      if ((m_selectionTool || actionMode) && !additive && m_transformBox &&
           m_transformBox->contains(event.m_pos)) {
         for (auto head : m_selectedHeads) {
           const auto p = m_projection->project(model->points[head].position);
           if (!p) continue;
-          beginDrag(active, *model, head, *p, event, {}, true);
+          beginDrag(active, *model, head, *p, event, {}, actionMode);
           break;
         }
       } else {
@@ -911,6 +968,77 @@ public:
       TSelectionHandle::getCurrent()->notifySelectionChanged();
   }
 
+  void changeGroups(const Target &active,
+                    const TXshAMLevel::PointGroups &before,
+                    const TXshAMLevel::PointGroups &after,
+                    const std::string &revision) {
+    if (!(currentTarget() == active) || isDragging() || before == after ||
+        active.level->pointGroups() != before ||
+        !active.level->setPointGroups(after, revision))
+      return;
+    TUndoManager::manager()->add(
+        new UndoAMPointGroups(active.level, before, after, revision));
+    notifyModelChanged(*active.level);
+    invalidate();
+  }
+
+  void addGroupMenus(QMenu *menu, const Target &active,
+                     const otam::Model &model) {
+    const auto revision = m_revision;
+    const auto groups   = active.level->pointGroups();
+    if (!m_selectedHeads.empty()) {
+      std::vector<otam::Id> ids;
+      for (auto head : m_selectedHeads) ids.push_back(model.points[head].id);
+      menu->addAction(
+          QObject::tr("Create Point Group..."), menu,
+          [this, active, revision, groups, ids] {
+            bool ok         = false;
+            const auto name = QInputDialog::getText(
+                                  nullptr, QObject::tr("Create Point Group"),
+                                  QObject::tr("Name (up to 80 characters):"),
+                                  QLineEdit::Normal, {}, &ok)
+                                  .trimmed();
+            if (!ok || name.isEmpty()) return;
+            if (name.size() > 80 || groups.count(name.toStdWString())) {
+              QMessageBox::warning(
+                  nullptr, QObject::tr("Create Point Group"),
+                  QObject::tr("Choose a unique name of up to 80 characters."));
+              return;
+            }
+            auto updated                 = groups;
+            updated[name.toStdWString()] = ids;
+            changeGroups(active, groups, updated, revision);
+          });
+    }
+    if (groups.empty()) return;
+    auto *selectMenu = menu->addMenu(QObject::tr("Select Point Group"));
+    auto *removeMenu = menu->addMenu(QObject::tr("Delete Point Group"));
+    for (const auto &[name, ids] : groups) {
+      selectMenu->addAction(
+          QString::fromStdWString(name), menu, [this, active, revision, ids] {
+            if (!(currentTarget() == active) || isDragging() ||
+                active.level->revision() != revision)
+              return;
+            const auto model = active.level->editableModel();
+            if (!model) return;
+            const std::set<otam::Id> wanted(ids.begin(), ids.end());
+            HeadSelection heads;
+            for (std::size_t i = 0; i < model->points.size(); ++i)
+              if (model->points[i].head == i &&
+                  wanted.count(model->points[i].id))
+                heads.insert(i);
+            setSelection(std::move(heads));
+            m_pointSelection.makeCurrent();
+          });
+      removeMenu->addAction(QString::fromStdWString(name), menu,
+                            [this, active, revision, groups, name] {
+                              auto updated = groups;
+                              updated.erase(name);
+                              changeGroups(active, groups, updated, revision);
+                            });
+    }
+  }
+
   void addContextMenuItems(QMenu *menu) override {
     const auto active = currentTarget();
     const auto *viewer =
@@ -920,6 +1048,7 @@ public:
       return;
     const auto model = amModelAt(active.xsheet, active.column, active.row);
     if (!model || m_revision != active.level->revision()) return;
+    if (m_selectionTool) addGroupMenus(menu, active, *model);
     const auto binding = actionBinding(active);
     if (binding.action) {
       if (m_selectedHeads.empty() ||
@@ -952,7 +1081,7 @@ public:
                         menu, [this] { editSelectedKeys(true); });
       return;
     }
-    if (!nextOccurrence(*model)) return;
+    if (m_selectionTool || !nextOccurrence(*model)) return;
     menu->addAction(QObject::tr("Next Attached A:M Spline"), menu, [this] {
       const auto active = currentTarget();
       if (!active.level || !(m_drawTarget == active) ||
@@ -985,4 +1114,5 @@ public:
 };
 
 AMControlPointEditor amControlPointEditor;
+AMControlPointEditor amSelectionTool(true);
 }  // namespace

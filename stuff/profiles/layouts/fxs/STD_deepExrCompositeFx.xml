@@ -1,0 +1,10 @@
+<fxlayout>
+  <page name="Deep Composite">
+    <label>"Deep scanline point samples. Enter absolute file paths and zero-based part indices."</label>
+    <control>firstFile</control>
+    <control>firstPart</control>
+    <control>secondFile</control>
+    <control>secondPart</control>
+    <control>secondHoldout</control>
+  </page>
+</fxlayout>

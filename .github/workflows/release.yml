@@ -338,7 +338,6 @@ jobs:
         with:
           path: |
             recorder-encoder
-            recorder-test-decoder
           key: otdev-recorder-windows-2025-x64-msys2-2.34.0-${{ hashFiles('.github/ot-dev/recorder/build-ffmpeg.sh') }}
       - name: Save recorder shell environment
         id: recorder_environment
@@ -370,7 +369,6 @@ jobs:
         with:
           path: |
             recorder-encoder
-            recorder-test-decoder
           key: ${{ steps.recorder-cache.outputs.cache-primary-key }}
       - name: Restore application shell environment
         if: ${{ !cancelled() && steps.recorder_environment.outcome == 'success' }}
