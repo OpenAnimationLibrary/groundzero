@@ -189,7 +189,7 @@ void writeFixtureWithoutBaseLayer(const QString &path) {
   part.writePixels(data.max.y - data.min.y + 1);
 }
 
-enum class DeepFixture { Points, Mixed, Volume };
+enum class DeepFixture { Points, Mixed, Volume, Translucent };
 
 void writeDeepFixture(const QString &path, DeepFixture kind) {
   using IMATH_NAMESPACE::Box2i;
@@ -209,6 +209,12 @@ void writeDeepFixture(const QString &path, DeepFixture kind) {
                                {"R", {4.f, 0.25f}},
                                {"G", {0.f, 0.5f}},
                                {"B", {-0.5f, 0.f}}};
+  if (kind == DeepFixture::Translucent)
+    planes = {{"Z", {2.f, 1.f}},
+              {"A", {0.f, 0.25f}},
+              {"R", {0.f, 0.25f}},
+              {"G", {0.f, 0.0625f}},
+              {"B", {0.f, -0.5f}}};
   if (kind == DeepFixture::Volume) planes.push_back({"ZBack", {3.f, 1.f}});
   addChannels(headers[0], planes);
   Exr::DeepFrameBuffer buffer;
@@ -476,6 +482,11 @@ void testDeepLevel(const QTemporaryDir &directory) {
               restored->isFloatChannelLevel() && restored->isReadOnly() &&
               restored->isFrameReadOnly(fids.front()),
           "Deep EXR lost its read-only float level invariants");
+  int partIndex = -1;
+  require(
+      ExrLevel::resolveDeepFrame(restored, fids.front(), partIndex) == source &&
+          partIndex == 0,
+      "Original deep frame or selected part could not be resolved");
   const TRasterImageP image =
       restored->getFrame(fids.front(), ImageManager::isFloatEnabled, 1);
   const TRasterFP preview = raster(image);
@@ -508,6 +519,18 @@ void testDeepBindingPolicy(const QTemporaryDir &directory) {
               choices[1].deep && !choices[1].primary &&
               choices[1].part == "name:particles",
           "An earlier deep part displaced the default flat EXR binding");
+
+  const QString edge = directory.filePath("edge.exr");
+  writeDeepFixture(edge, DeepFixture::Translucent);
+  ExrLevelSource::Selection deep;
+  deep.deep = true;
+  const auto pixel =
+      raster(ExrLevelSource::load(TFilePath(edge.toStdWString()), deep, 2.0))
+          ->pixels(2)[1];
+  expect(pixel.r, 0.25f, "Deep display gamma brightened a translucent edge");
+  expect(pixel.g, 0.125f, "Deep display gamma was applied to associated RGB");
+  expect(pixel.b, -0.5f, "Deep display gamma lost negative color");
+  expect(pixel.m, 0.25f, "Deep display gamma affected opacity");
 
   // Detecting a volume requires reading samples, so only the lazy preview
   // should fail. The level must keep its source and frame identity.

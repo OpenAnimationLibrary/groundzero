@@ -630,6 +630,29 @@ void rebindRetainedFrames(TXshExrLevel *level) {
   }
 }
 
+TFilePath resolveDeepFrame(TXshExrLevel *level, const TFrameId &fid,
+                           int &partIndex) {
+  if (!level || !level->isDeep() || !level->isFid(fid))
+    throw std::runtime_error("Missing Deep EXR drawing");
+  const TFilePath source =
+      level->getScene() ? level->getScene()->decodeFilePath(level->getPath())
+                        : level->getPath();
+  for (const auto &frame : collectSourceFrames(source)) {
+    if (frame.fid != fid) continue;
+    const auto selection = sourceSelection(level->getSelection(), true);
+    const auto part =
+        ExrLevelSource::resolve(ExrLevelSource::inspect(frame.path), selection);
+    std::string error;
+    if (!selection.layer.empty())
+      throw std::runtime_error("Expected a base Deep EXR layer");
+    if (!ExrLevelSource::validateDeepPart(part, &error))
+      throw std::runtime_error(error);
+    partIndex = part.index;
+    return frame.path;
+  }
+  throw std::runtime_error("Cannot locate the selected Deep EXR frame");
+}
+
 bool saveRetainedCopy(TXshExrLevel *level, const TFilePath &path,
                       const TFilePath &oldPath, bool overwrite) {
   if (!level) return false;

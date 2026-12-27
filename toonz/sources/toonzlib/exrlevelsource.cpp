@@ -484,9 +484,16 @@ TRasterImageP load(const TFilePath &path, const Selection &selection,
   } else {
     planes = readLayer(document, part, selection.layer);
   }
-  const auto sample = [&](int component, std::size_t index) {
-    return selection.deep ? preview[index][component]
-                          : planes.at(component, index);
+  // Apply display gamma to straight color, then restore premultiplication.
+  // Keep the existing flat decoder's interpretation unchanged.
+  const auto color = [&](int component, std::size_t index) {
+    if (!selection.deep)
+      return toDisplay(planes.at(component, index), colorSpaceGamma);
+    const float value = preview[index][component];
+    const float alpha = preview[index][3];
+    if (colorSpaceGamma == 1.0 || value <= 0 || alpha <= 0) return value;
+    return float(alpha *
+                 std::pow(double(value) / alpha, 1.0 / colorSpaceGamma));
   };
 
   // The raster buffer is sized in an int; the display window is not bounded
@@ -511,10 +518,10 @@ TRasterImageP load(const TFilePath &path, const Selection &selection,
       const std::size_t index =
           static_cast<std::size_t>(exrY - part.dataWindow.yMin) * dataWidth +
           static_cast<std::size_t>(exrX - part.dataWindow.xMin);
-      row[rasterX].r = toDisplay(sample(0, index), colorSpaceGamma);
-      row[rasterX].g = toDisplay(sample(1, index), colorSpaceGamma);
-      row[rasterX].b = toDisplay(sample(2, index), colorSpaceGamma);
-      row[rasterX].m = sample(3, index);
+      row[rasterX].r = color(0, index);
+      row[rasterX].g = color(1, index);
+      row[rasterX].b = color(2, index);
+      row[rasterX].m = selection.deep ? preview[index][3] : planes.at(3, index);
     }
   }
   raster->unlock();

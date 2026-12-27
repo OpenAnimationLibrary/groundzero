@@ -57,6 +57,11 @@ DVAPI void restoreRetainedLevel(TXshExrLevel *level);
 DVAPI void restoreRetainedLevel(TXshExrLevel *level,
                                 const std::vector<TFrameId> &fids);
 
+//! Resolve the original sequence filename and selected part for sample access.
+//! A missing frame or named part must never fall back to a flattened image.
+DVAPI TFilePath resolveDeepFrame(TXshExrLevel *level, const TFrameId &fid,
+                                 int &partIndex);
+
 //! Save Level As support: byte-copy the source document(s), never re-encode.
 DVAPI bool saveRetainedCopy(TXshExrLevel *level, const TFilePath &path,
                             const TFilePath &oldPath = TFilePath(),
