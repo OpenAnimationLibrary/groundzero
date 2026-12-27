@@ -18,7 +18,7 @@ target and the executable are named `OpenToonz`: the build produces
 - The project requires CMake 3.14 or newer. The Visual Studio generator you choose must
   exist in your CMake version, so use a recent release.
 - The first configuration needs internet access and `git`. It downloads the pinned OpenEXR
-  3.5.0 and Imath 3.2.3 sources (linked statically), the Partio and SeExpr sources, and
+  3.5.5 and Imath 3.2.3 sources (linked statically), the Partio and SeExpr sources, and
   spdlog, and it fetches Qt's `qttranslations` when the Qt installation lacks the
   `qtbase_<locale>.qm` catalogs (with `WITH_TRANSLATION=ON`). Set `OT_USE_SYSTEM_OPENEXR=ON`
   only when an installed OpenEXR 3.5 or newer should be used instead.

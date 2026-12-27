@@ -56,7 +56,7 @@ CMake needs Python 3.10 or later for SeExpr. CI passes `-DPython3_EXECUTABLE=<pa
 python3>`.
 
 The first CMake configuration needs internet access and `git`. It downloads the pinned OpenEXR
-3.5.0 and Imath 3.2.3 sources (linked statically), the Partio and SeExpr sources, and
+3.5.5 and Imath 3.2.3 sources (linked statically), the Partio and SeExpr sources, and
 spdlog, and it fetches Qt's `qttranslations` when the Qt installation lacks the
 `qtbase_<locale>.qm` catalogs (with `WITH_TRANSLATION=ON`). Configure with
 `-DOT_USE_SYSTEM_OPENEXR=ON` only when an installed OpenEXR 3.5 or newer should be used

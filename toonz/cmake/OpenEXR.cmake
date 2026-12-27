@@ -7,7 +7,7 @@ if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
 
-set(OT_OPENEXR_VERSION "3.5.0")
+set(OT_OPENEXR_VERSION "3.5.5")
 set(OT_IMATH_VERSION "3.2.3")
 
 option(OT_USE_SYSTEM_OPENEXR
@@ -15,7 +15,7 @@ option(OT_USE_SYSTEM_OPENEXR
        OFF)
 
 if(OT_USE_SYSTEM_OPENEXR)
-    find_package(OpenEXR ${OT_OPENEXR_VERSION} CONFIG REQUIRED)
+    find_package(OpenEXR 3.5.0 CONFIG REQUIRED)
     message(STATUS "Using system OpenEXR ${OpenEXR_VERSION}")
 else()
     # Keep the application package self-contained. OpenEXR, Imath, and the
@@ -62,8 +62,8 @@ else()
 
         FetchContent_Declare(
             OpenEXR
-            URL https://github.com/AcademySoftwareFoundation/openexr/archive/5d838e01770cadb8f2a36c0d17018452fa7a3c0c.tar.gz
-            URL_HASH SHA256=4a96d1371022041ac05444916afc90197d9a134af09f445a5d05b0cf02b54984
+            URL https://github.com/AcademySoftwareFoundation/openexr/releases/download/v${OT_OPENEXR_VERSION}/openexr-${OT_OPENEXR_VERSION}.tar.gz
+            URL_HASH SHA256=66699e84a31fb787461f0fdbeff7507479ae4096119d3a12670f9baedb8288eb
         )
         FetchContent_MakeAvailable(OpenEXR)
     endfunction()
