@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
+#include "deepexrexport.h"
 #include "../exr/exrpack.h"
 #include "../exr/numberedpass.h"
 #include <QProgressDialog>
@@ -21,6 +22,7 @@
 
 namespace {
 void addExrPassExport(QMenu *menu) {
+  DeepExrExport::addAction(menu);
   auto run = [](bool sequence) {
     auto *parent = QApplication::activeWindow();
     auto beauty  = QFileDialog::getOpenFileName(

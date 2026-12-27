@@ -26,4 +26,13 @@ std::vector<PartDescription> inspectDocument(const std::filesystem::path &path);
 // The byte budget includes pointer tables but excludes library internals.
 DeepImage readDeepScanlines(const std::filesystem::path &path, int index = 0,
                             const DeepLimits &limits = DeepLimits());
+
+// Write premultiplied scene-linear RGBA and point Z in sample order.
+// Preserve FLOAT, UINT and exactly representable HALF planes, including
+// auxiliary channels. Optional ZBack must equal Z. The byte budget includes
+// pointer grids and packed HALF samples in addition to the source image.
+// The caller owns the scratch path and publishes it only after success.
+void writeDeepScanlines(const std::filesystem::path &path,
+                        const DeepImage &image,
+                        const DeepLimits &limits = DeepLimits());
 }  // namespace otexr

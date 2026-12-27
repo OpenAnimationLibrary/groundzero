@@ -84,12 +84,16 @@ class DeepExrCompositeFx final : public TStandardZeraryFx {
     auto key = revision();
     if (m_cache->image && m_cache->key == key) return m_cache->image;
     m_cache->image.reset();
-    auto a = otexr::readDeepScanlines(deepPath(m_first), m_partA->getValue());
-    auto b = otexr::readDeepScanlines(deepPath(m_second), m_partB->getValue());
+    const auto limits = otexr::frameLimits();
+    auto a = otexr::readDeepScanlines(deepPath(m_first), m_partA->getValue(),
+                                      limits);
+    auto b = otexr::readDeepScanlines(deepPath(m_second), m_partB->getValue(),
+                                      limits);
     auto image     = std::make_shared<DeepPreview>();
     image->data    = a.dataWindow;
     image->display = a.displayWindow;
-    image->pixels  = otexr::compositePointSamples(a, b, m_holdout->getValue());
+    image->pixels =
+        otexr::compositePointSamples(a, b, m_holdout->getValue(), limits);
     if (key != revision())
       throw std::runtime_error("Deep source changed during decode");
     m_cache->key   = key;

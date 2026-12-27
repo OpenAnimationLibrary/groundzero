@@ -2,20 +2,27 @@
 
 #include "exrdocument.h"
 
+#include <Imath/half.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfDeepFrameBuffer.h>
 #include <OpenEXR/ImfDeepScanLineInputPart.h>
+#include <OpenEXR/ImfDeepScanLineOutputFile.h>
 #include <OpenEXR/ImfHeader.h>
 #include <OpenEXR/ImfIO.h>
 #include <OpenEXR/ImfMultiPartInputFile.h>
+#include <OpenEXR/ImfName.h>
 #include <OpenEXR/ImfPartType.h>
 
+#include <cmath>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 
 namespace otexr {
 namespace {
 namespace Exr = OPENEXR_IMF_NAMESPACE;
+using Half    = IMATH_NAMESPACE::half;
+
 class NativeInputStream final : public Exr::IStream {
   std::ifstream m_file;
   std::int64_t m_size = 0;
@@ -52,8 +59,84 @@ public:
   std::int64_t size() override { return m_size; }
 };
 
+class NativeOutputStream final : public Exr::OStream {
+  std::ofstream m_file;
+  std::uint64_t m_position = 0;
+
+public:
+  explicit NativeOutputStream(const std::filesystem::path &path)
+      : Exr::OStream("OT3D deep EXR output"), m_file(path, std::ios::binary) {
+    if (!m_file) throw std::runtime_error("Cannot open deep EXR output");
+  }
+  void write(const char buffer[], int size) override {
+    if (size < 0) throw std::runtime_error("Invalid EXR write size");
+    m_file.write(buffer, size);
+    if (!m_file) throw std::runtime_error("Cannot write deep EXR output");
+    m_position += size;
+  }
+  // OpenEXR queries this from its destructor, even after an I/O failure.
+  std::uint64_t tellp() override { return m_position; }
+  void seekp(std::uint64_t position) override {
+    if (position > std::uint64_t(std::numeric_limits<std::streamoff>::max()))
+      throw std::runtime_error("Invalid deep EXR output position");
+    m_file.seekp(std::streamoff(position));
+    if (!m_file) throw std::runtime_error("Cannot seek in deep EXR output");
+    m_position = position;
+  }
+  void close() {
+    m_file.close();
+    if (!m_file) throw std::runtime_error("Cannot finalize deep EXR output");
+  }
+};
+
 Window window(const IMATH_NAMESPACE::Box2i &value) {
   return {value.min.x, value.min.y, value.max.x, value.max.y};
+}
+
+IMATH_NAMESPACE::Box2i box(Window w) {
+  return {{w.minX, w.minY}, {w.maxX, w.maxY}};
+}
+
+Exr::Header pointHeader(const DeepImage &image) {
+  Exr::Header header(box(image.displayWindow), box(image.dataWindow));
+  header.setType(Exr::DEEPSCANLINE);
+  header.compression()        = Exr::ZIPS_COMPRESSION;
+  const std::vector<float> *z = nullptr, *back = nullptr;
+  for (const auto &ch : image.channels) {
+    if (ch.name.size() > Exr::Name::MAX_LENGTH ||
+        ch.name.find('\0') != std::string::npos)
+      throw std::runtime_error("Invalid deep EXR channel name");
+    if (((ch.name == "ZBack" || ch.name == "ColumnZ" || ch.name == "SO") &&
+         ch.type == SampleType::UInt) ||
+        (ch.name == "ColumnIndex" && ch.type != SampleType::UInt))
+      throw std::runtime_error("Invalid deep channel type: " + ch.name);
+    if (ch.type != SampleType::UInt) {
+      const auto &values = std::get<std::vector<float>>(ch.samples);
+      if (ch.name == "Z") z = &values;
+      if (ch.name == "ZBack") back = &values;
+      const bool alpha = ch.name == "A";
+      for (float value : values) {
+        if (!std::isfinite(value))
+          throw std::runtime_error("Non-finite deep output sample");
+        if (alpha && (value < 0 || value > 1))
+          throw std::runtime_error("Invalid deep output alpha");
+      }
+    }
+    const auto type = ch.type == SampleType::UInt   ? Exr::UINT
+                      : ch.type == SampleType::Half ? Exr::HALF
+                                                    : Exr::FLOAT;
+    header.channels().insert(ch.name, Exr::Channel(type));
+  }
+  for (auto name : {"R", "G", "B", "A", "Z"}) {
+    const auto *ch = header.channels().findChannel(name);
+    if (!ch || ch->type == Exr::UINT)
+      throw std::runtime_error(
+          "Deep output requires floating-point RGBA and Z");
+  }
+  if (back && *back != *z)
+    throw std::runtime_error("Deep output supports point samples only");
+  header.sanityCheck();
+  return header;
 }
 }  // namespace
 
@@ -163,5 +246,74 @@ DeepImage readDeepScanlines(const std::filesystem::path &path, int index,
   }
   part.readPixels(dw.min.y, dw.max.y);
   return image;
+}
+
+void writeDeepScanlines(const std::filesystem::path &path,
+                        const DeepImage &image, const DeepLimits &limits) {
+  if (image.channels.empty() || image.channels.size() > 256)
+    throw std::runtime_error("Unsupported deep output channel count");
+  const auto pixels = image.sampleCounts.size();
+  const auto stride = image.channels.size() * sizeof(char *);
+  if (pixels > limits.bytes / stride)
+    throw std::runtime_error("Deep output pointer table exceeds budget");
+  auto remaining = limits;
+  remaining.bytes -= pixels * stride;
+  // DeepImage stores expanded HALF values. OpenEXR's output slices require
+  // the declared file type, so account for the temporary packed planes too.
+  for (const auto &ch : image.channels) {
+    if (ch.type != SampleType::Half) continue;
+    const auto *values = std::get_if<std::vector<float>>(&ch.samples);
+    if (!values || values->size() > remaining.bytes / sizeof(Half))
+      throw std::runtime_error("Invalid or oversized deep HALF plane");
+    remaining.bytes -= values->size() * sizeof(Half);
+  }
+  const auto layout = validateDeepImage(image, remaining);
+  const auto header = pointHeader(image);
+  const auto &dw    = header.dataWindow();
+
+  Exr::DeepFrameBuffer buffer;
+  buffer.insertSampleCountSlice(
+      Exr::Slice::Make(Exr::UINT, image.sampleCounts.data(), dw));
+  std::vector<std::vector<const char *>> grids(image.channels.size());
+  std::vector<std::vector<Half>> packed(image.channels.size());
+  for (std::size_t i = 0; i < grids.size(); ++i) {
+    auto &grid     = grids[i];
+    const auto &ch = image.channels[i];
+    grid.resize(pixels);
+    auto populate = [&](const auto &values) {
+      for (std::size_t j = 0; j < pixels; ++j)
+        if (image.sampleCounts[j])
+          grid[j] =
+              reinterpret_cast<const char *>(values.data() + layout.offsets[j]);
+    };
+    if (ch.type == SampleType::Half) {
+      const auto &values = std::get<std::vector<float>>(ch.samples);
+      packed[i].reserve(values.size());
+      for (float value : values) {
+        if (std::abs(value) > float(std::numeric_limits<Half>::max()))
+          throw std::runtime_error("Deep HALF sample overflow: " + ch.name);
+        packed[i].emplace_back(value);
+        if (float(packed[i].back()) != value)
+          throw std::runtime_error("Inexact deep HALF sample: " + ch.name);
+      }
+      populate(packed[i]);
+    } else {
+      std::visit(populate, ch.samples);
+    }
+    const auto type  = header.channels()[ch.name].type;
+    const auto slice = Exr::Slice::Make(type, grid.data(), dw, sizeof(char *),
+                                        layout.width * sizeof(char *));
+    const auto sampleStride = type == Exr::HALF ? sizeof(Half) : sizeof(float);
+    buffer.insert(ch.name, Exr::DeepSlice(type, slice.base, slice.xStride,
+                                          slice.yStride, sampleStride));
+  }
+  NativeOutputStream stream(path);
+  {
+    Exr::DeepScanLineOutputFile file(stream, header, 1);
+    file.setFrameBuffer(buffer);
+    file.writePixels(int(layout.height));
+  }
+  // The file destructor writes the final scanline offset table.
+  stream.close();
 }
 }  // namespace otexr

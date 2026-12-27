@@ -996,5 +996,18 @@ if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
     endif()
 endif()
 
+if(BUILD_EXR_TESTS)
+    add_executable(deepexrrender_test tests/deepexrrender_test.cpp)
+    target_link_libraries(deepexrrender_test PRIVATE toonzlib tnzstdfx otexrdocument
+        tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME deepexrrender COMMAND deepexrrender_test)
+    set_tests_properties(deepexrrender PROPERTIES LABELS regression)
+    if(APPLE)
+        set_tests_properties(deepexrrender PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=cocoa")
+    elseif(WIN32)
+        set_tests_properties(deepexrrender PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    endif()
+endif()
+
 # Native A:M parsing and shared spatial evaluation, without SDK runtime.
 target_link_libraries(toonzlib otam otglb)
