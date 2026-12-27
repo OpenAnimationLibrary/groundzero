@@ -11,9 +11,11 @@
 #include "poselibrarycommand.h"
 #include "posespane.h"
 #include "scenecheckpane.h"
+#include "storyboardpane.h"
 #include "storyboardtiming.h"
 #include "storyboardtimingcore.h"
 #include "tapp.h"
+#include "tools/toolhandle.h"
 #include "viewerpane.h"
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
@@ -74,11 +76,13 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMainWindow>
 #include <QPersistentModelIndex>
 #include <QItemSelectionModel>
 #include <QPushButton>
 #include <QPointer>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QTemporaryDir>
 #include <QTextEdit>
@@ -905,6 +909,70 @@ void exerciseRecovery(ToonzScene *scene) {
           "recovery Retry changed the open scene, source path, dirty state or undo history");
 }
 
+void exerciseStoryboardPreviews(ToonzScene* scene) {
+  // Empty first frames use numbered placeholders, so this exercises the same
+  // viewport queue without depending on the renderer or a warm icon cache.
+  constexpr int count = 128;
+  auto* tags          = scene->getXsheet()->getNavigationTags();
+  require(tags->getCount() == 0,
+          "storyboard preview fixture needs an empty sheet");
+  for (int i = 0; i < count; ++i) tags->addTag(i);
+
+  StoryboardPane pane;
+  auto* cards  = pane.findChild<QListWidget*>();
+  auto* camera = pane.findChild<QCheckBox*>();
+  require(cards && camera, "storyboard preview controls missing");
+  const QSignalBlocker keepPreference(camera);
+  camera->setChecked(false);
+  pane.resize(640, 350);
+  pane.show();
+  require(cards->count() == 0, "storyboard built cards synchronously on show");
+
+  auto* tool = TApp::instance()->getCurrentTool();
+  tool->setToolBusy(true);
+  const bool tick   = QMetaObject::invokeMethod(&pane, "advanceThumbnails",
+                                                Qt::DirectConnection);
+  const bool paused = cards->count() == 0;
+  tool->setToolBusy(false);
+  require(tick && paused, "storyboard advanced during a stroke");
+
+  auto waitForCard = [&](int row) {
+    QEventLoop ready;
+    QTimer poll;
+    auto loaded = [&] {
+      return cards->count() == count && !cards->item(row)->icon().isNull();
+    };
+    QObject::connect(&poll, &QTimer::timeout, &ready, [&] {
+      if (loaded()) ready.quit();
+    });
+    poll.start(20);
+    QTimer::singleShot(10000, &ready, &QEventLoop::quit);
+    ready.exec(QEventLoop::ExcludeUserInputEvents);
+    require(loaded(), "storyboard did not resume visible previews");
+  };
+  waitForCard(0);
+  require(cards->item(count - 1)->icon().isNull(),
+          "storyboard requested offscreen previews on show");
+  cards->scrollToBottom();
+  waitForCard(count - 1);
+  require(cards->item(count / 2)->icon().isNull(),
+          "storyboard requested skipped previews on scroll");
+  // A row-header edit can precede a frame switch without a sheet signal.
+  tags->setTagLabel(0, QStringLiteral("Updated tag"));
+  tool->setToolBusy(true);
+  const bool frame =
+      QMetaObject::invokeMethod(&pane, "onFrameSwitched", Qt::DirectConnection);
+  tool->setToolBusy(false);
+  const bool resumed = QMetaObject::invokeMethod(&pane, "advanceThumbnails",
+                                                 Qt::DirectConnection);
+  require(frame && resumed && cards->item(0) &&
+              cards->item(0)->text().contains(QStringLiteral("Updated tag")),
+          "storyboard missed a tag change during input");
+  pane.hide();
+  require(cards->count() == 0, "hidden storyboard retained its cards");
+  tags->clearTags();
+}
+
 void exerciseTiming(ToonzScene *scene, QMainWindow *window, const QString &folder) {
   auto *app = TApp::instance();
   TXsheet *sheet = scene->getXsheet();
@@ -1713,6 +1781,8 @@ bool runAnimationWorkflowIntegrationTest(QMainWindow *window, QString *error) {
         "animation-workflow-XXXXXX"));
     require(temporary.isValid(), "animation workflow fixture directory unavailable");
     directoryModel->refresh(libraryIndex);
+    checkpoint("storyboard previews");
+    exerciseStoryboardPreviews(scene);
     checkpoint("directory refresh and persistent indexes");
     exerciseDirectoryRefresh(scene, temporary.path());
     checkpoint("recovery");

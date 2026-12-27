@@ -43,12 +43,32 @@ caption.
   shows a small camera render of the first frame of the panel, made by the
   icon generator (`IconGenerator::getXsheetFrameIcon`, the same renderer as
   the sub-xsheet icons, drawn by the camera stand with the scene background).
-  The renders are cached and regenerated 500 ms after the last change of the
-  xsheet (cells, columns, tags) or a scene switch. Drawing edits do not
-  regenerate them, so painting with the pane open does not queue a camera
-  render per panel after every stroke: toggle the option off and on to
-  refresh the thumbnails after drawing. With the option off each card shows
-  the drawing of the first frame.
+  With the option off, each card shows the topmost visible drawing on the
+  first frame, or the frame number if there is no drawing.
+
+## Thumbnail scheduling
+
+When a saved room opens with Storyboard visible, the pane defers reading
+the navigation tags and setting up previews. It requests thumbnails only
+for cards in view, one at a time, after scrolling or resizing settles for
+250 ms. New requests and updates to displayed icons pause during a stroke,
+mouse drag or playback and resume automatically. Hiding the pane or changing
+the sheet discards pending requests. Rendering already handed to Groundzero's
+icon worker follows its normal lifecycle.
+
+Camera previews use the existing 500 ms delay after an xsheet change
+(cells, columns or tags), a scene switch or enabling **Camera Thumbnails**.
+Scrolling reuses cached renders. Drawing edits alone leave the camera cache
+intact. Toggle **Camera Thumbnails** off and on to refresh it after drawing.
+
+This scheduling adapts the
+[visible preview queue in the OpenAnimationLibrary fork of Ztoryc](https://github.com/OpenAnimationLibrary/ztoryc/blob/21cb5d4c04ca279947bef2dcddc4d1bb22ed2d16/toonz/sources/toonz/storyboardpanel.cpp#L3203-L3277).
+Franco Bianco and Claude Sonnet 4.6 contributed the
+[viewport filter and scroll delay](https://github.com/OpenAnimationLibrary/ztoryc/commit/aad607180930164318ca6cb6284b0842c80f061b).
+Franco Bianco and Claude Fable 5 contributed the
+[incremental preview queue](https://github.com/OpenAnimationLibrary/ztoryc/commit/59e7ffe8358c15999710f030677e45ac892dc86b).
+Ztoryc additions and modifications are copyright © 2025–2026 Franco Bianco /
+Matitanimata, under the [BSD 3-Clause license](../stuff/doc/Ztoryc-LICENSE.txt).
 
 ## File format and compatibility
 
