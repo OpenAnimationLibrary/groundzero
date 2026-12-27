@@ -1,6 +1,7 @@
 #include "toonz/amlevelrender.h"
 #include "toonz/txshleveltypes.h"
 #include "hybridsceneviewer.h"
+#include "modelviewerbatch.h"
 
 #include "tapp.h"
 #include "tools/toolcommandids.h"
@@ -42,6 +43,8 @@
 #include <QDebug>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
+#include <cstddef>
+#include <optional>
 
 #include <algorithm>
 #include <exception>
@@ -60,7 +63,7 @@ class ModelDrawScope {
   QOpenGLFunctions *m_functions = nullptr;
 
 public:
-  ModelDrawScope() {
+  explicit ModelDrawScope(bool clearDepth = true) {
     glGetIntegerv(GL_MATRIX_MODE, &m_matrixMode);
     glGetIntegerv(GL_CURRENT_PROGRAM, &m_program);
     m_functions = QOpenGLContext::currentContext()->functions();
@@ -80,9 +83,9 @@ public:
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_LEQUAL);
     glClearDepth(1.0);
-    // Initial mesh-to-mesh depth only. The existing 2D painter does not yet
-    // supply compatible depth. Shared 2D/3D occlusion is a separate gate.
-    glClear(GL_DEPTH_BUFFER_BIT);
+    // Drawing columns use painter order. Models share a single depth
+    // range and buffer across all callbacks in this paint.
+    if (clearDepth) glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   }
@@ -93,34 +96,20 @@ public:
     m_functions->glUseProgram(m_program);
   }
 };
-template <class Mesh>
-std::shared_ptr<otglb::ViewerGeometry> viewerBounds(const Mesh &mesh,
-                                                    double units = 1) {
-  auto result                    = std::make_shared<otglb::ViewerGeometry>();
-  result->stageUnitsPerModelUnit = units;
-  result->wireframe              = true;
-  if (mesh.triangles.empty()) return result;
-  std::array<double, 6> b;
-  const auto &first = mesh.triangles.front().vertices[0];
-  b = {{first[0], first[1], first[2], first[0], first[1], first[2]}};
-  for (const auto &t : mesh.triangles)
-    for (const auto &p : t.vertices)
-      for (int k = 0; k < 3; ++k) {
-        b[k]     = std::min(b[k], p[k]);
-        b[k + 3] = std::max(b[k + 3], p[k]);
-      }
-  const otam::Vec3 corners[] = {{{b[0], b[1], b[2]}}, {{b[3], b[1], b[2]}},
-                                {{b[3], b[4], b[2]}}, {{b[0], b[4], b[2]}},
-                                {{b[0], b[1], b[5]}}, {{b[3], b[1], b[5]}},
-                                {{b[3], b[4], b[5]}}, {{b[0], b[4], b[5]}}};
-  const int faces[][3]       = {{0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7},
-                                {0, 1, 5}, {0, 5, 4}, {2, 3, 7}, {2, 7, 6},
-                                {0, 3, 7}, {0, 7, 4}, {1, 2, 6}, {1, 6, 5}};
-  for (const auto &f : faces)
-    result->triangles.push_back(
-        {{{corners[f[0]], corners[f[1]], corners[f[2]]}},
-         mesh.triangles[0].color});
-  return result;
+
+void drawBatch(const ModelViewer::Batch &batch, double depthCenter,
+               double depthScale) {
+  using Vertex = ModelViewer::Batch::Vertex;
+  static_assert(offsetof(Vertex, position) == 4, "GL_C4UB_V3F packing");
+  glTranslated(0, 0, (batch.center - depthCenter) * depthScale);
+  glScaled(1, 1, depthScale);
+  glPolygonMode(GL_FRONT_AND_BACK, batch.wireframe ? GL_LINE : GL_FILL);
+  glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+  QOpenGLContext::currentContext()->functions()->glBindBuffer(GL_ARRAY_BUFFER,
+                                                              0);
+  glInterleavedArrays(GL_C4UB_V3F, sizeof(Vertex), batch.vertices.data());
+  ::glDrawArrays(GL_TRIANGLES, 0, GLsizei(batch.vertices.size()));
+  glPopClientAttrib();
 }
 }  // namespace
 
@@ -156,6 +145,7 @@ HybridSceneViewer::HybridSceneViewer(ImageUtils::FullScreenWidget *parent)
   auto dirty = [this] { invalidateLive(); };
   connect(app->getCurrentScene(), &TSceneHandle::sceneChanged, this, dirty);
   connect(app->getCurrentScene(), &TSceneHandle::sceneSwitched, this, [this] {
+    m_modelBatches.clear();
     m_liveFrame.reset();
     invalidateLive();
   });
@@ -171,6 +161,7 @@ HybridSceneViewer::HybridSceneViewer(ImageUtils::FullScreenWidget *parent)
   connect(app->getCurrentXsheet(), &TXsheetHandle::xsheetChanged, this, dirty);
   connect(app->getCurrentXsheet(), &TXsheetHandle::xsheetSwitched, this,
           [this] {
+            m_modelBatches.clear();
             m_liveFrame.reset();
             invalidateLive();
           });
@@ -306,20 +297,22 @@ void HybridSceneViewer::reportDiagnostic(const QString &message) {
 }
 
 void HybridSceneViewer::drawScene() {
-  SceneViewer::drawScene();
-  if (m_liveRender && !isScenePicking() && drawLive()) return;
-  // Preview already evaluates the final FX tree. Avoid double drawing and
-  // leave level editing, picking and the camera-test path with the base class.
-  if (isPreviewEnabled() && !m_liveRender) m_liveStatus->hide();
-  if (m_drawEditingLevel || m_drawCameraTest || isPreviewEnabled() ||
-      isScenePicking())
-    return;
-
   auto *app       = TApp::instance();
   TXsheet *xsheet = app->getCurrentXsheet()->getXsheet();
   const int frame = app->getCurrentFrame()->getFrame();
-  if (!xsheet) return;
+
   const bool view3D = is3DView();
+  const bool skipModels = !xsheet || m_drawEditingLevel || m_drawCameraTest ||
+                          isPreviewEnabled() || isScenePicking();
+  // Only the regular camera view has a single top-level column stack.
+  const bool inStack =
+      !skipModels && !m_liveRender && !view3D &&
+      app->getCurrentScene()->getScene()->getChildStack()->getAncestorCount() ==
+          0;
+  if (!inStack) SceneViewer::drawScene();
+  if (m_liveRender && !isScenePicking() && drawLive()) return;
+  if (isPreviewEnabled() && !m_liveRender) m_liveStatus->hide();
+  if (skipModels) return;
 
   const auto &plastic = visualSettings().m_plasticVisualSettings;
   const auto *tool    = app->getCurrentTool()->getTool();
@@ -338,8 +331,14 @@ void HybridSceneViewer::drawScene() {
     const otglb::RenderScene *source = nullptr;
     std::array<float, 4> colorScale{{0, 0, 0, 1}};
     std::size_t sourceStride = 1;
+    int column               = -1;
+    std::shared_ptr<const ModelViewer::Batch> batch;
   };
   std::vector<Item> items;
+  // Retain only this paint's visible batches. Changes to a drawing level
+  // need not evict the sampled geometry on another column.
+  decltype(m_modelBatches) previous;
+  previous.swap(m_modelBatches);
   std::size_t triangles = 0;
   double farDepth       = std::numeric_limits<double>::infinity();
   double nearDepth      = -farDepth;
@@ -490,6 +489,7 @@ void HybridSceneViewer::drawScene() {
       reportDiagnostic(QString::fromUtf8(error.what()));
     }
   }
+  std::optional<AMModelCamera> projection;
   for (int i = 0; i < xsheet->getColumnCount(); ++i) {
     if (groupedColumns.count(i)) continue;
     auto *column = xsheet->getColumn(i);
@@ -504,33 +504,37 @@ void HybridSceneViewer::drawScene() {
                                   i != editingPoints;
         const bool applyNativeBones =
             i != editingPoints && plastic.m_showOriginalColumn != column;
-        auto snapshot = prepareNativeModelGeometry(
-            xsheet, i, frame, !view3D, applyPlastic, applyNativeBones);
-        if (!snapshot) continue;
-        for (const auto &warning : snapshot->warnings)
-          reportDiagnostic(QString::fromStdString(warning));
-        std::shared_ptr<otglb::ViewerGeometry> geometry;
-        if (triangles >= 1000000 ||
-            snapshot->triangles.size() > 1000000 - triangles) {
-          geometry = viewerBounds(*snapshot);
-          reportDiagnostic(
-              tr("Large 3D scene: extra models use wireframe bounds."));
-        } else {
-          geometry = std::make_shared<otglb::ViewerGeometry>();
-          geometry->stageUnitsPerModelUnit = 1;
-          for (const auto &triangle : snapshot->triangles)
-            geometry->triangles.push_back({triangle.vertices, triangle.color});
+        const auto source =
+            nativeModelSource(xsheet, i, frame, applyPlastic, applyNativeBones);
+        if (!source.am && !source.glb) continue;
+        if (!view3D && !projection) projection = amModelCamera(xsheet, frame);
+        const std::size_t budget =
+            triangles < 1000000 ? 1000000 - triangles : 0;
+        const auto alpha = column->getOpacity();
+        auto old         = previous.find(i);
+        auto batch = old == previous.end() ? nullptr : std::move(old->second);
+        if (!batch || !batch->matches(source, projection, alpha,
+                                      m_modelWireframe, budget)) {
+          batch = std::make_shared<ModelViewer::Batch>(
+              source, projection, alpha, m_modelWireframe, budget);
+          for (const auto &warning :
+               source.am ? source.am->warnings : source.glb->warnings)
+            reportDiagnostic(QString::fromStdString(warning));
+          if (batch->boundsOnly)
+            reportDiagnostic(
+                tr("Large 3D scene: extra models use wireframe bounds."));
         }
-        if (!view3D)
-          for (const auto &triangle : geometry->triangles)
-            for (const auto &p : triangle.vertices) {
-              farDepth  = std::min(farDepth, p[2]);
-              nearDepth = std::max(nearDepth, p[2]);
-            }
-        triangles += geometry->triangles.size();
-        // These vertices are already placed. Never apply the stage transform
-        // twice.
-        items.push_back({geometry, TAffine(), 0, column->getOpacity() / 255.0});
+        m_modelBatches.emplace(i, batch);
+        if (batch->vertices.empty()) continue;
+        if (!view3D) {
+          farDepth  = std::min(farDepth, batch->farDepth);
+          nearDepth = std::max(nearDepth, batch->nearDepth);
+        }
+        triangles += batch->vertices.size() / 3;
+        Item item;
+        item.column = i;
+        item.batch  = std::move(batch);
+        items.push_back(std::move(item));
       } catch (const std::exception &error) {
         reportDiagnostic(QString::fromUtf8(error.what()));
       }
@@ -549,7 +553,8 @@ void HybridSceneViewer::drawScene() {
       if (geometry->triangles.empty()) continue;
       if (triangles >= 1000000 ||
           geometry->triangles.size() > 1000000 - triangles) {
-        geometry = viewerBounds(*geometry, geometry->stageUnitsPerModelUnit);
+        geometry = ModelViewer::viewerBounds(*geometry,
+                                             geometry->stageUnitsPerModelUnit);
         reportDiagnostic(
             tr("Large 3D scene: extra models use wireframe bounds."));
       }
@@ -568,10 +573,17 @@ void HybridSceneViewer::drawScene() {
       hasUnprojectedFx = true;
       items.push_back({geometry, placement, object->getZ(frame),
                        column->getOpacity() / 255.0});
+      items.back().column = i;
     } catch (const std::exception &error) {
       reportDiagnostic(QString::fromUtf8(error.what()));
     }
   }
+  // A selected 3D group is a single FX result without an Xsheet column.
+  const bool ordered =
+      inStack && !items.empty() &&
+      std::all_of(items.begin(), items.end(),
+                  [](const Item &item) { return item.column >= 0; });
+  if (inStack && !ordered) SceneViewer::drawScene();
   if (items.empty()) return;
 
   // Camera-projected native meshes store reciprocal depth, which can span
@@ -583,12 +595,16 @@ void HybridSceneViewer::drawScene() {
   const double depthScale =
       spreadDepth ? 2000.0 / std::max(depthSpan, 1e-6) : 1;
 
-  ModelDrawScope scope;
-  for (const auto &item : items) {
+  const auto drawItem = [&](const Item &item) {
     glPushMatrix();
     if (!view3D) tglMultMatrix(getViewMatrix());
     if (view3D) glTranslated(0, 0, item.z);
     tglMultMatrix(item.placement);
+    if (item.batch) {
+      drawBatch(*item.batch, depthCenter, depthScale);
+      glPopMatrix();
+      return;
+    }
     if (item.source) {
       const auto &source = *item.source;
       // Group placement is a screen affine; apply it at the original depth
@@ -625,7 +641,7 @@ void HybridSceneViewer::drawScene() {
       }
       glEnd();
       glPopMatrix();
-      continue;
+      return;
     }
     const double units = item.geometry->stageUnitsPerModelUnit;
     glScaled(units, units, units);
@@ -645,6 +661,21 @@ void HybridSceneViewer::drawScene() {
     }
     glEnd();
     glPopMatrix();
+  };
+  if (ordered) {
+    ColumnDrawers drawers;
+    bool first = true;
+    for (const auto &item : items) {
+      drawers.emplace(item.column, [&, current = &item] {
+        ModelDrawScope scope(first);
+        first = false;
+        drawItem(*current);
+      });
+    }
+    drawSceneWithColumns(drawers);
+  } else {
+    ModelDrawScope scope;
+    for (const auto &item : items) drawItem(item);
   }
 }
 

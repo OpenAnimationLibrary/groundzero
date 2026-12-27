@@ -201,6 +201,7 @@ public:
 
 public:
   PlayerSet m_players;
+  const std::map<int, std::function<void()>> *m_columnDrawers = nullptr;
   std::vector<PlayerSet *> m_maskPool;
 
   std::vector<ZPlacement> m_placementStack;
@@ -818,6 +819,15 @@ void StageBuilder::addFrame(PlayerSet &players, ToonzScene *scene, TXsheet *xsh,
           std::stable_sort(mask->begin(), mask->end(), PlayerLt());
           saveMasks.swap(m_masks);
           m_masks.push_back(maskIndex);
+        } else if (level == 0 && m_columnDrawers && m_columnDrawers->count(c)) {
+          // The caller supplies already placed geometry. Sort it alongside
+          // the ordinary drawings by Z, stacking order and column index.
+          players.emplace_back();
+          auto &player             = players.back();
+          player.m_useColumnDrawer = true;
+          player.m_column          = c;
+          player.m_z =
+              xsh->getStageObject(TStageObjectId::ColumnId(c))->getZ(row);
         } else
           addCellWithOnionSkin(players, scene, xsh, row, c, level,
                                subSheetColIndex);
@@ -990,6 +1000,10 @@ void StageBuilder::visit(PlayerSet &players, Visitor &visitor, bool isPlaying) {
       }
     }
     player.m_isPlaying = isPlaying;
+    if (player.m_useColumnDrawer) {
+      m_columnDrawers->at(player.m_column)();
+      continue;
+    }
 
 #if defined(x64)
     if (m_liveViewImage && player.m_sl == m_liveViewPlayer.m_sl) {
@@ -1061,6 +1075,7 @@ void Stage::visit(Visitor &visitor, const VisitArgs &args) {
   sb.m_lightTable             = args.m_lightTable;
   sb.m_lightTableOpacity      = args.m_lightTableOpacity;
   sb.m_outlineView            = args.m_outlineView;
+  if (!args.m_columnDrawers.empty()) sb.m_columnDrawers = &args.m_columnDrawers;
 #if defined(x64)
   if (args.m_liveViewImage) {
     sb.m_liveViewImage  = args.m_liveViewImage;

@@ -17,6 +17,7 @@
 #include "amfixture.h"
 #include "../../glb/liverender.h"
 #include "../../toonz/liverendercontroller.h"
+#include "../../toonz/modelviewerbatch.h"
 #include <QElapsedTimer>
 #include <QThread>
 #include "toonz/txshamlevel.h"
@@ -85,6 +86,51 @@ FX_PLUGIN_IDENTIFIER(EnvironmentTestImageFx, "environmentTestImageFx")
 namespace {
 void require(bool condition, const char *message) {
   if (!condition) throw std::runtime_error(message);
+}
+
+void testViewerBatch(TXsheet *sheet) {
+  const auto source = nativeModelSource(sheet, 0, 0, true, true);
+  const auto camera = amModelCamera(sheet, 0);
+  const ModelViewer::Batch solid(source, camera, 200, false, 1000000);
+  const auto projected = prepareNativeModelGeometry(sheet, 0, 0, true);
+  require(source.am && projected && !solid.wireframe &&
+              !solid.vertices.empty() &&
+              solid.vertices.size() == 3 * projected->triangles.size(),
+          "missing filled model batch");
+  for (std::size_t i = 0; i < solid.vertices.size(); ++i) {
+    const auto &vertex   = solid.vertices[i];
+    const auto &expected = projected->triangles[i / 3].vertices[i % 3];
+    require(
+        vertex.rgba == solid.vertices[i - i % 3].rgba &&
+            vertex.rgba[3] == 200 &&
+            std::abs(vertex.position[0] - expected[0]) < 1e-5 &&
+            std::abs(vertex.position[1] - expected[1]) < 1e-5 &&
+            std::abs(vertex.position[2] + solid.center - expected[2]) < 1e-6,
+        "flat color, opacity or camera placement lost");
+  }
+  const ModelViewer::Batch lines(source, camera, 200, true, 1000000);
+  const ModelViewer::Batch bounds(source, camera, 200, false, 0);
+  require(lines.wireframe && !lines.boundsOnly && bounds.wireframe &&
+              bounds.boundsOnly && bounds.vertices.size() == 36 &&
+              solid.vertices.front().rgba[0] > 0 &&
+              solid.vertices.front().rgba[0] < lines.vertices.front().rgba[0],
+          "faceted lighting, explicit lines or large-model limits lost");
+  auto changed = source;
+  changed.am   = std::make_shared<otam::Mesh>(*source.am);
+  auto moved   = source;
+  moved.placement[3] += 1;
+  auto shifted = camera;
+  shifted.pose[3] += 1;
+  require(solid.matches(nativeModelSource(sheet, 0, 0, true, true), camera, 200,
+                        false, 1000000) &&
+              !solid.matches(changed, camera, 200, false, 1000000) &&
+              !solid.matches(moved, camera, 200, false, 1000000) &&
+              !solid.matches(source, std::nullopt, 200, false, 1000000) &&
+              !solid.matches(source, camera, 100, false, 1000000) &&
+              !solid.matches(source, shifted, 200, false, 1000000) &&
+              !solid.matches(source, camera, 200, true, 1000000) &&
+              !solid.matches(source, camera, 200, false, 0),
+          "stale or unnecessarily rebuilt Viewer triangles");
 }
 
 // In a scene the column and its cells are read before any FX that reference
@@ -1634,6 +1680,7 @@ int main(int argc, char **argv) {
             "expose model");
     auto *column = xsheet->getColumn(0)->getFx();
     require(isAMModelColumn(column), "native column classification");
+    testViewerBatch(xsheet);
     TRasterFxP environmentSnapshot = makeAMLevelRenderFx(xsheet, 0, 0);
     testGeneratedEnvironment(column);
     testEnvironment(scene, column, environmentSnapshot.getPointer(),

@@ -2199,7 +2199,9 @@ void SceneViewer::paintGL() {
 
 //-----------------------------------------------------------------------------
 
-void SceneViewer::drawScene() {
+void SceneViewer::drawScene() { drawSceneWithColumns({}); }
+
+void SceneViewer::drawSceneWithColumns(const ColumnDrawers &drawers) {
   TApp *app         = TApp::instance();
   ToonzScene *scene = app->getCurrentScene()->getScene();
   int frame         = app->getCurrentFrame()->getFrame();
@@ -2326,6 +2328,15 @@ void SceneViewer::drawScene() {
           Preferences::instance()->getLightTableOpacity() / 100.0;
       // the columns set to Outline View are shown as outlines, here only
       args.m_outlineView = true;
+      // Flush queued rasters below each model before drawing it. Higher
+      // drawings remain in the normal painter queue.
+      for (const auto &entry : drawers) {
+        auto paint = [&painter, draw = entry.second] {
+          painter.flushRasterImages();
+          draw();
+        };
+        args.m_columnDrawers.emplace(entry.first, std::move(paint));
+      }
       if (app->getCurrentLevel() && app->getCurrentLevel()->getLevel() &&
           !app->getCurrentLevel()->getLevel()->getSoundLevel())
         args.m_currentFrameId =

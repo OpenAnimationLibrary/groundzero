@@ -9,6 +9,18 @@ and other specialized uses can retain the base class. Tablet input, drawing,
 onion skin, navigation, playback, full-screen, room persistence and Preview
 remain inherited; this is not a second incompatible drawing-tool stack.
 
+Native A:M and GLB columns use flat shading by default. A fixed two-sided
+light modulates each face's base color once, before projection. The regular
+camera view paints model columns in stage order, flushing pending rasters
+underneath each model so that drawings above it remain visible.
+
+Each Viewer keeps one compact vertex array per visible native model column.
+Drawing on another level, panning or zooming can reuse the array if the sampled
+mesh, placement, camera, opacity, display mode and detail budget still agree.
+A changed pose or palette can supply a new immutable mesh even at the same
+frame. The arrays are submitted to OpenGL on each repaint. The first draw
+and changed geometry still require synchronous preparation.
+
 An exposed, camera-stand-visible GLB Model FX column supplies an immutable,
 bounded, unprojected triangle snapshot through `T3DViewerSource`. The Viewer
 draws triangles with OpenGL without requesting a Preview or FX raster render.
@@ -36,15 +48,15 @@ This draft is not ready to replace a production Viewer yet:
 - Windows/macOS/Linux visual and GPU checks. Native application compilation
   passed on all three platforms at the original PR head; corrections must
   pass updated platform CI too.
-- Fixture-tested shared scene camera/units/clipping and 2D/3D depth. The first
-  pass has **mesh-to-mesh depth only**, draws models after 2D, and clears depth
-  for that pass. It does not claim correct interleaving with drawings.
+- Meshes share a depth buffer. A drawing is a layer, so it cannot cut through
+  a model in depth. Orbit view, selected 3D groups, Live Render and nested
+  editing retain separate model passes.
 - Sub-Xsheet ancestor transforms/edit-in-place, column masks/filter colors,
-  and final FX DAG lighting/transform propagation. Direct GLB columns only.
-- Skinning, morphs, transparent/alpha-cutout materials, textures and lighting.
+  and final FX DAG lighting/transform propagation.
+- Skinning, morphs, transparent/alpha-cutout materials, textures and scene lighting.
   Unsupported geometry is skipped with diagnostics instead of a false pose.
 - 3D picking, selection handles, renderer parity, async loading/cancellation,
-  and large-scene GPU batching. Current immediate-mode drawing is a first slice.
+  and persistent GPU buffers. Group and Model FX drawing uses immediate mode.
 - Reconcile the normal camera view with per-FX perspective, near/far and
   inherited Viewer depth clipping; current output is a staging approximation.
 - EXR Inspector, color-management and deep-image viewing integration.

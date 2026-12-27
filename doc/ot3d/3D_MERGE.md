@@ -31,9 +31,15 @@ The native regression covers translation, rotation, and nonuniform scale across
 
 ## Work with Preview off
 
-**View > 3D Wireframe** is enabled by default in a new Viewer. It changes regular
-viewing only; Preview and final render settings are unaffected. This displays
-preview-mesh edges, rather than a claim of the original A:M spline cage.
+New Viewers show native A:M and GLB models with flat shading. Use
+**View > 3D Wireframe** to see the triangle edges in the active Viewer.
+These are the edges of the preview mesh, which can differ from an A:M spline
+cage. Preview and final rendering keep their own settings. A Model FX set
+explicitly to Wireframe continues to show edges.
+
+In the normal camera view, place a drawing column above a model to trace or
+animate over it. With equal Z and stacking order, put the drawing to the
+right of the model in the Xsheet. A background drawing goes to its left.
 
 Select the Merge or its downstream 3D Transformer/lighting node in the FX
 Schematic. The normal Viewer displays that group's geometry and transforms,

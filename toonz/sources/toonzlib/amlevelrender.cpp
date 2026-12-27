@@ -194,16 +194,15 @@ std::shared_ptr<const otam::Model> amModelAt(TXsheet *xsheet, int column,
                             amActionTime(xsheet, binding.startRow, frame));
 }
 
-static std::shared_ptr<const otam::Mesh> prepareModelGeometryImpl(
-    TXsheet *xsheet, int column, double frame, bool projectToCamera,
-    bool previewCamera, bool allowGlb, bool applyPlastic = true,
-    bool applyNativeBones = true, AMLevelCagePose *cagePose = nullptr) {
+static NativeModelSource sampleModel(TXsheet *xsheet, int column, double frame,
+                                     bool allowGlb, bool applyPlastic,
+                                     bool applyNativeBones,
+                                     AMLevelCagePose *cagePose) {
   if (!xsheet || column < 0 || !validModelFrame(frame)) return {};
   const int row   = int(std::floor(frame));
   const auto cell = xsheet->getCell(row, column);
   if (cell.isEmpty()) return {};
-  std::shared_ptr<const otam::Mesh> mesh;
-  double units = amStageUnits;
+  NativeModelSource source;
   if (auto *am = cell.m_level->getAMLevel()) {
     const auto binding = matchingAction(xsheet, column, cell.m_level);
     const auto bones   = applyPlastic ? amPlasticBones(xsheet, column, frame)
@@ -212,19 +211,41 @@ static std::shared_ptr<const otam::Mesh> prepareModelGeometryImpl(
     auto *levelColumn  = xcol ? xcol->getLevelColumn() : nullptr;
     const auto rig = applyNativeBones && levelColumn ? levelColumn->getAMBones()
                                                      : AMBoneBinding{};
-    mesh               = am->renderMesh(row, binding.action,
-                                        amActionTime(xsheet, binding.startRow, frame), bones,
-                          rig.level == cell.m_level ? rig.animation : nullptr,
-                                        frame, cagePose);
-    if (!mesh)
+
+    source.am = am->renderMesh(
+        row, binding.action, amActionTime(xsheet, binding.startRow, frame),
+        bones, rig.level == cell.m_level ? rig.animation : nullptr, frame,
+        cagePose);
+    if (!source.am)
       throw std::runtime_error(
           am->error().empty() ? "A:M model source is not loaded" : am->error());
+    source.placement = modelPlacement(xsheet, column, frame, amStageUnits);
   } else if (auto *glb = allowGlb ? cell.m_level->getGlbLevel() : nullptr) {
-    const auto geometry = glb->geometry();
-    if (!geometry)
+    source.glb = glb->geometry();
+    if (!source.glb)
       throw std::runtime_error(glb->error().empty()
                                    ? "GLB model source is not loaded"
                                    : glb->error());
+    source.placement = modelPlacement(xsheet, column, frame,
+                                      source.glb->stageUnitsPerModelUnit);
+  }
+  return source;
+}
+
+NativeModelSource nativeModelSource(TXsheet *xsheet, int column, double frame,
+                                    bool applyPlastic, bool applyNativeBones) {
+  return sampleModel(xsheet, column, frame, true, applyPlastic,
+                     applyNativeBones, nullptr);
+}
+
+static std::shared_ptr<const otam::Mesh> prepareModelGeometryImpl(
+    TXsheet *xsheet, int column, double frame, bool projectToCamera,
+    bool previewCamera, bool allowGlb, bool applyPlastic = true,
+    bool applyNativeBones = true, AMLevelCagePose *cagePose = nullptr) {
+  const auto source = sampleModel(xsheet, column, frame, allowGlb, applyPlastic,
+                                  applyNativeBones, cagePose);
+  auto mesh         = source.am;
+  if (const auto &geometry = source.glb) {
     // Adapt only the draw triangles. The GLB asset remains a separate
     // resource and never becomes an A:M document or spline/patch level.
     auto triangles         = std::make_shared<otam::Mesh>();
@@ -233,13 +254,11 @@ static std::shared_ptr<const otam::Mesh> prepareModelGeometryImpl(
     triangles->triangles.reserve(geometry->triangles.size());
     for (const auto &triangle : geometry->triangles)
       triangles->triangles.push_back({triangle.vertices, triangle.color});
-    units = geometry->stageUnitsPerModelUnit;
-    mesh  = std::move(triangles);
-  } else {
-    return {};
+    mesh = std::move(triangles);
   }
-  const auto matrix = modelPlacement(xsheet, column, frame, units);
-  auto result = std::make_shared<otam::Mesh>(otam::transformed(*mesh, matrix));
+  if (!mesh) return {};
+  auto result =
+      std::make_shared<otam::Mesh>(otam::transformed(*mesh, source.placement));
   if (projectToCamera) {
     const auto camera = amModelCamera(xsheet, frame, previewCamera);
     *result = otam::projected(*result, camera.pose, camera.imageToStage);
