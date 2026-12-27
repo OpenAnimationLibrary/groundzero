@@ -37,12 +37,12 @@
 #include "toonz/txshlevelhandle.h"
 #include "toonz/tproject.h"
 #include "tconvert.h"
-#include "toonz/navigationtags.h"
 #include "toonz/txshlevelcolumn.h"
 #include "toonz/txshpalettecolumn.h"
 
 #include "tenv.h"
 
+#include <QHideEvent>
 #include <QPainter>
 #include <QScrollBar>
 #include <QMouseEvent>
@@ -337,8 +337,18 @@ XsheetViewer::XsheetViewer(QWidget *parent, Qt::WindowFlags flags)
 //-----------------------------------------------------------------------------
 
 XsheetViewer::~XsheetViewer() {
-  delete m_cellKeyframeSelection;
+  // A different timeline may already have received the last enter event.
+  TApp::instance()->clearCurrentXsheetViewer(this);
+  // A floating panel can be closed independently of a room switch. Detach
+  // its shortcut handlers before the selections they invoke are destroyed.
+  auto* handle = TSelectionHandle::getCurrent();
+  handle->forgetSelection(getKeyframeSelection());
+  handle->forgetSelection(getCellSelection());
+  handle->forgetSelection(getCellKeyframeSelection());
+  handle->forgetSelection(getColumnSelection());
   delete m_dragTool;
+  delete m_cellKeyframeSelection;
+  delete m_columnSelection;
 }
 
 //-----------------------------------------------------------------------------
@@ -1188,10 +1198,11 @@ void XsheetViewer::showEvent(QShowEvent *) {
 
 //-----------------------------------------------------------------------------
 
-void XsheetViewer::hideEvent(QHideEvent *) {
+void XsheetViewer::hideEvent(QHideEvent* event) {
   m_frameScroller.unregisterFrameScroller();
 
   TApp *app = TApp::instance();
+  if (!event->spontaneous()) app->clearCurrentXsheetViewer(this);
 
   disconnect(app->getCurrentColumn(), SIGNAL(columnIndexSwitched()), this,
              SLOT(onCurrentColumnSwitched()));
@@ -1519,18 +1530,6 @@ void XsheetViewer::onXsheetChanged() {
   updateColumnGroupArea();
   refreshContentSize(0, 0);
   updateAllAree();
-
-  int row                 = TApp::instance()->getCurrentFrame()->getFrame();
-  TXsheet *xsh            = getXsheet();
-  NavigationTags *navTags = xsh->getNavigationTags();
-  int lastTag             = navTags->getPrevTag(INT_MAX);
-  int firstTag            = navTags->getNextTag(-1);
-  CommandManager::instance()->enable(MI_NextTaggedFrame, (row < lastTag));
-  CommandManager::instance()->enable(MI_PrevTaggedFrame,
-                                     firstTag != -1 && row > firstTag);
-  CommandManager::instance()->enable(MI_EditTaggedFrame,
-                                     navTags->isTagged(row));
-  CommandManager::instance()->enable(MI_ClearTags, (navTags->getCount() > 0));
 }
 
 //-----------------------------------------------------------------------------
@@ -1560,16 +1559,6 @@ void XsheetViewer::onCurrentFrameSwitched() {
   }
   m_isCurrentFrameSwitched = false;
   scrollToRow(row);
-
-  TXsheet *xsh            = getXsheet();
-  NavigationTags *navTags = xsh->getNavigationTags();
-  int lastTag             = navTags->getPrevTag(INT_MAX);
-  int firstTag            = navTags->getNextTag(-1);
-  CommandManager::instance()->enable(MI_NextTaggedFrame, (row < lastTag));
-  CommandManager::instance()->enable(MI_PrevTaggedFrame,
-                                     firstTag != -1 && row > firstTag);
-  CommandManager::instance()->enable(MI_EditTaggedFrame,
-                                     navTags->isTagged(row));
 }
 
 //-----------------------------------------------------------------------------

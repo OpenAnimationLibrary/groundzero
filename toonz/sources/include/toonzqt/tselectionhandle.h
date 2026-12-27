@@ -33,6 +33,7 @@ class DVAPI TSelectionHandle final : public QObject {
 
   std::vector<TSelection *> m_selectionStack;
   std::vector<std::string> m_enabledCommandIds;
+  void updateSelectionCommands(TSelection* oldSelection, TSelection* selection);
 
 public:
   TSelectionHandle();
@@ -40,6 +41,7 @@ public:
 
   TSelection *getSelection() const;
   void setSelection(TSelection *selection);
+  void forgetSelection(TSelection* selection);
 
   void pushSelection();
   void popSelection();

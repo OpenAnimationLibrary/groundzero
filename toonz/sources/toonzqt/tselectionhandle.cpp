@@ -23,10 +23,36 @@ TSelection *TSelectionHandle::getSelection() const {
 
 void TSelectionHandle::setSelection(TSelection *selection) {
   if (getSelection() == selection) return;
-  TSelection *oldSelection       = getSelection();
+  TSelection* oldSelection = getSelection();
+  if (oldSelection) oldSelection->selectNone();
+  m_selectionStack.back() = selection;
+  updateSelectionCommands(oldSelection, selection);
+  emit selectionSwitched(oldSelection, selection);
+  CommandManager::instance()->refreshRepeatAction();
+}
+
+// A browser or a temporary editing command may have pushed a new selection
+// above the one being destroyed. Keep stack depth and the active selection.
+void TSelectionHandle::forgetSelection(TSelection* selection) {
+  if (!selection) return;
+  if (getSelection() == selection) setSelection(nullptr);
+  bool removed = false;
+  for (auto*& saved : m_selectionStack) {
+    if (saved != selection) continue;
+    saved   = nullptr;
+    removed = true;
+  }
+  if (!removed) return;
+  // pushSelection leaves the previous handlers installed. Rebind only the
+  // current live selection and never reactivate a deleted panel on pop.
+  updateSelectionCommands(selection, getSelection());
+  CommandManager::instance()->refreshRepeatAction();
+}
+
+void TSelectionHandle::updateSelectionCommands(TSelection* oldSelection,
+                                               TSelection* selection) {
   CommandManager *commandManager = CommandManager::instance();
   if (oldSelection) {
-    oldSelection->selectNone();
     // disable selection related commands
     int i;
     for (i = 0; i < (int)m_enabledCommandIds.size(); i++)
@@ -39,7 +65,6 @@ void TSelectionHandle::setSelection(TSelection *selection) {
       if (action) action->setText(action->iconText());
     }
   }
-  m_selectionStack.back() = selection;
   if (selection) {
     selection->enableCommands();
 
@@ -52,8 +77,6 @@ void TSelectionHandle::setSelection(TSelection *selection) {
       ++i;
     }
   }
-  emit selectionSwitched(oldSelection, selection);
-  commandManager->refreshRepeatAction();
 }
 
 //-----------------------------------------------------------------------------

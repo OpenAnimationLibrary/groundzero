@@ -84,7 +84,7 @@ class TApp final : public QObject,
   QMainWindow *m_mainWindow;
 
   SceneViewer *m_activeViewer;
-  XsheetViewer *m_xsheetViewer;
+  XsheetViewer* m_xsheetViewer = nullptr;
   LocatorPopup *m_activeLocator;
 
   int m_autosavePeriod;  // minutes
@@ -214,6 +214,10 @@ public:
 
   void setCurrentXsheetViewer(XsheetViewer *viewer) { m_xsheetViewer = viewer; }
 
+  void clearCurrentXsheetViewer(XsheetViewer* viewer) {
+    if (m_xsheetViewer == viewer) m_xsheetViewer = nullptr;
+  }
+
   XsheetViewer *getCurrentXsheetViewer() const { return m_xsheetViewer; }
 
   bool isSaveInProgress() { return m_saveInProgress; }
@@ -233,6 +237,7 @@ protected:
 private:
   void updateXshLevel();
   void updateCurrentFrame();
+  void updateTagCommands();
 
 protected slots:
   void onXsheetChanged();

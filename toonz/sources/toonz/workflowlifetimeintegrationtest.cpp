@@ -1,9 +1,24 @@
 #include "workflowlifetimeintegrationtest.h"
 
+#include "columnselection.h"
 #include "mainwindow.h"
 #include "menubar.h"
+#include "menubarcommandids.h"
+#include "tapp.h"
+#include "toonz/navigationtags.h"
 #include "toonz/preferences.h"
+#include "toonz/tframehandle.h"
+#include "toonz/tscenehandle.h"
+#include "toonzqt/tselectionhandle.h"
+#include "toonz/txsheet.h"
+#include "toonz/txsheethandle.h"
+#include "toonzqt/menubarcommand.h"
+#include "tundo.h"
+#include "xsheetviewer.h"
 
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -75,6 +90,90 @@ int uninitializedRoom(MainWindow& window) {
   throw std::runtime_error("workflow fixture has no uninitialized lazy room");
 }
 
+void exerciseTimelineShortcuts() {
+  auto* app                    = TApp::instance();
+  QPointer<XsheetViewer> saved = app->getCurrentXsheetViewer();
+  app->setCurrentXsheetViewer(nullptr);
+
+  // The preceding New Scene fixture leaves an empty sheet. Run the real
+  // command handlers before any timeline receives an enter event.
+  auto* frame      = app->getCurrentFrame();
+  auto* tags       = app->getCurrentXsheet()->getXsheet()->getNavigationTags();
+  auto* commands   = CommandManager::instance();
+  const int start  = frame->getFrame();
+  const bool dirty = app->getCurrentScene()->getDirtyFlag();
+  bool notified    = false;
+  QObject observer;
+  QObject::connect(app->getCurrentXsheet(), &TXsheetHandle::xsheetChanged,
+                   &observer, [&] { notified = true; });
+  auto* previousTag = commands->getAction(MI_PrevTaggedFrame);
+  auto* nextTag     = commands->getAction(MI_NextTaggedFrame);
+  require(previousTag && nextTag, "timeline commands were not registered");
+  require(tags->getCount() == 0, "timeline fixture needs an untagged sheet");
+  commands->execute(MI_ToggleTaggedFrame);
+  require(notified && tags->isTagged(start) &&
+              app->getCurrentScene()->getDirtyFlag(),
+          "tag shortcut did not notify the sheet and mark the scene dirty");
+  frame->setFrame(start + 1);
+  commands->execute(MI_ToggleTaggedFrame);
+  require(previousTag->isEnabled(),
+          "previous tag was disabled without a timeline");
+  commands->execute(MI_PrevTaggedFrame);
+  require(frame->getFrame() == start && nextTag->isEnabled(),
+          "previous tag did not update navigation");
+  commands->execute(MI_NextTaggedFrame);
+  require(frame->getFrame() == start + 1, "next tag needs a timeline");
+  frame->setFrame(start);
+  notified = false;
+  commands->execute(MI_ClearTags);
+  require(notified && !nextTag->isEnabled() && tags->getCount() == 0 &&
+              !app->getCurrentXsheetViewer(),
+          "tag shortcuts did not clear the sheet without a timeline");
+
+  app->getCurrentScene()->setDirtyFlag(dirty);
+
+  QWidget parent;
+  {
+    XsheetViewer active(&parent);
+    auto* keys = active.getKeyframeSelection();
+    keys->select(start, 0);
+    const int history = TUndoManager::manager()->getCurrentHistoryIndex();
+    bool copied       = false;
+    QObject callbacks;
+    QObject::connect(QApplication::clipboard(), &QClipboard::dataChanged,
+                     &callbacks, [&]() { copied = true; });
+    keys->shiftKeyframesDown();
+    require(!copied && keys->isSelected(start, 0) &&
+                TUndoManager::manager()->getCurrentHistoryIndex() == history,
+            "a keyframe shift without a timeline changed editor state");
+    {
+      XsheetViewer previous(&parent);
+      app->setCurrentXsheetViewer(&previous);
+      keys->shiftKeyframesDown();
+      require(!copied && previous.getKeyframeSelection()->isEmpty(),
+              "a keyframe shortcut wrote to another timeline");
+      app->setCurrentXsheetViewer(&active);
+      keys->makeCurrent();
+    }
+    require(app->getCurrentXsheetViewer() == &active &&
+                TSelection::getCurrent() == keys,
+            "closing an older timeline detached the active one");
+  }
+  require(!app->getCurrentXsheetViewer() && !TSelection::getCurrent(),
+          "closing the active timeline left dangling shortcut targets");
+  // The file browser temporarily pushes a different selection. Closing its
+  // underlying timeline must leave no target to restore when it pops.
+  auto* handle = TSelectionHandle::getCurrent();
+  {
+    XsheetViewer covered(&parent);
+    covered.getColumnSelection()->makeCurrent();
+    handle->pushSelection();
+  }
+  handle->popSelection();
+  require(!handle->getSelection(), "a closed timeline was restored by a popup");
+  app->setCurrentXsheetViewer(saved.data());
+}
+
 void exercisePendingSwitch(MainWindow& window) {
   Preferences::instance()->setValue(lazyLoadRooms, true);
   const QString original  = window.currentRoomSet();
@@ -129,6 +228,7 @@ void exerciseWorkflowRoomLifetime(QMainWindow* window) {
       "workflow lifetime fixture requires a native window with a current room");
   const SavedWorkflow saved(*main);
   try {
+    exerciseTimelineShortcuts();
     exercisePendingSwitch(*main);
   } catch (...) {
     saved.restore();

@@ -34,6 +34,16 @@ restructure cells or change animation timing. Characters uses Groundzero's own
 character tools; it does not import Ztoryc's separate character or
 production-management systems.
 
+## Timeline shortcuts
+
+You can add and remove navigation tags before moving the pointer into an
+Xsheet or Timeline. Next Tag and Previous Tag use the scene's current frame.
+These commands do not open a panel or load another room.
+
+To shift selected keyframes, move the pointer into the timeline that owns the
+selection. If that timeline is closed or another timeline is active, the
+shortcut leaves the clipboard and undo history alone.
+
 ## Launch related applications
 
 **Workflow > Launch Ztoryc** and **Launch OT3D** open a separately configured
@@ -67,3 +77,8 @@ The original copyright and BSD-3-Clause notices are retained in
 Templates are adapted to Groundzero's registered panels. The duplicate capture
 room is omitted from the 2D profile; export-preparation rooms use Scene Check
 instead of Ztoryc's unsupported Output Settings panel.
+
+The timeline safeguards adapt changes by Franco Bianco and Claude Opus 5.5
+in the Open Animation Library fork of Ztoryc,
+[`9d97abc0`](https://github.com/OpenAnimationLibrary/ztoryc/commit/9d97abc0efe9c5e66161d8695e8320425d2f42d5)
+and [`0e1f8665`](https://github.com/OpenAnimationLibrary/ztoryc/commit/0e1f8665ac767b30e267152d6efd65afdc7762f4).

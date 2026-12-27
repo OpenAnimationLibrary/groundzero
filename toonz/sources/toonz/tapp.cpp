@@ -9,6 +9,10 @@
 #include "iocommand.h"
 #include "autosaverecovery.h"
 #include "mainwindow.h"
+#include "menubarcommandids.h"
+#include "toonzqt/menubarcommand.h"
+#include "toonz/navigationtags.h"
+#include "toonz/txsheet.h"
 #include "cellselection.h"
 #include "canvassizepopup.h"
 
@@ -528,7 +532,25 @@ void TApp::onImageChanged() {
 
 //-----------------------------------------------------------------------------
 
+// Commands belong to the current sheet even if its timeline has never
+// been shown. Share the existing frame and sheet notifications across rooms.
+void TApp::updateTagCommands() {
+  if (m_isStarting || !m_mainWindow) return;
+  auto* sheet     = m_currentXsheet->getXsheet();
+  auto* tags      = sheet ? sheet->getNavigationTags() : nullptr;
+  const bool any  = tags && tags->getCount() > 0;
+  const int frame = m_currentFrame->getFrame();
+  auto* commands  = CommandManager::instance();
+  commands->enable(MI_NextTaggedFrame, any && tags->getNextTag(frame) >= 0);
+  commands->enable(MI_PrevTaggedFrame, any && tags->getPrevTag(frame) >= 0);
+  commands->enable(MI_EditTaggedFrame, any && tags->isTagged(frame));
+  commands->enable(MI_ClearTags, any);
+}
+
+//-----------------------------------------------------------------------------
+
 void TApp::onXsheetSwitched() {
+  updateTagCommands();
   // update current object
   int columnIndex = m_currentColumn->getColumnIndex();
   if (columnIndex >= 0)
@@ -544,6 +566,7 @@ void TApp::onXsheetSwitched() {
 //-----------------------------------------------------------------------------
 
 void TApp::onXsheetChanged() {
+  updateTagCommands();
   updateXshLevel();
   updateCurrentFrame();
   // update current tool
@@ -559,6 +582,7 @@ void TApp::onXsheetSoundChanged() {
 //-----------------------------------------------------------------------------
 
 void TApp::onFrameSwitched() {
+  updateTagCommands();
   updateXshLevel();
   int row = m_currentFrame->getFrameIndex();
   TCellSelection *sel =

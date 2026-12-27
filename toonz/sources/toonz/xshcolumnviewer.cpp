@@ -349,6 +349,7 @@ ChangeObjectWidget::~ChangeObjectWidget() {}
 
 void ChangeObjectWidget::show(const QPoint &pos) {
   refresh();
+  if (!count()) return;
   int scrollbarW = qApp->style()->pixelMetric(QStyle::PM_ScrollBarExtent);
   int itemNumber = count();
   if (itemNumber > 10) {
@@ -449,7 +450,8 @@ void ChangeObjectParent::refresh() {
   clear();
   assert(m_xsheetHandle);
   assert(m_objectHandle);
-  XsheetViewer *viewer           = TApp::instance()->getCurrentXsheetViewer();
+  XsheetViewer* viewer = TApp::instance()->getCurrentXsheetViewer();
+  if (!viewer) return;
   TXsheet *xsh                   = m_xsheetHandle->getXsheet();
   TStageObjectId currentObjectId = m_objectHandle->getObjectId();
   TStageObjectId parentId = xsh->getStageObject(currentObjectId)->getParent();
@@ -596,7 +598,8 @@ void ChangeObjectHandle::refresh() {
   assert(m_xsheetHandle);
   assert(m_objectHandle);
   XsheetViewer *viewer = TApp::instance()->getCurrentXsheetViewer();
-  TXsheet *xsh         = m_xsheetHandle->getXsheet();
+  if (!viewer) return;
+  TXsheet* xsh = m_xsheetHandle->getXsheet();
   assert(xsh);
   TStageObjectId currentObjectId = m_objectHandle->getObjectId();
   TStageObject *stageObject      = xsh->getStageObject(currentObjectId);
