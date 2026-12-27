@@ -43,6 +43,7 @@
   <item>"STD_deepExrCompositeFx.secondPart" "Second Part" </item>
   <item>"STD_deepExrCompositeFx.secondHoldout" "Use Second as Holdout" </item>
 
+  <item>"STD_exrPassFx" "EXR Pass" </item>
   <item>"STD_openExrAovFx" "EXR AOV Switchboard" </item>
   <item>"STD_openExrAovFx.exrFile" "EXR File / Sequence" </item>
   <item>"STD_openExrAovFx.frameOffset" "Sequence Frame Offset" </item>

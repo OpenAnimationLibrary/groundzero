@@ -14,6 +14,8 @@
 #include "toonz/preferences.h"
 #include "toonz/tcolumnfx.h"
 #include "toonz/toonzscene.h"
+#include "toonz/sceneproperties.h"
+#include "toutputproperties.h"
 #include "toonz/tproject.h"
 #include "toonz/tstageobjectid.h"
 #include "toonz/txshcell.h"
@@ -143,6 +145,27 @@ void levelGammaKeepsItsDigits(const QString &dir) {
             << std::endl;
 }
 
+void exrPassesSurviveReload(const QString &dir) {
+  ToonzScene scene;
+  TProjectManager::instance()->initializeScene(&scene);
+  auto *output = scene.getProperties()->getOutputProperties();
+  require(output->getExrPasses() == 0, "EXR passes enabled by default");
+  const int mask = TOutputProperties::NamedFx | TOutputProperties::Depth3D |
+                   TOutputProperties::SelectedColumns;
+  output->setExrPasses(mask);
+  const TOutputProperties copy(*output);
+  require(copy.getExrPasses() == mask, "Output copy lost EXR passes");
+  const TFilePath path(QDir(dir).filePath("passes.tnz").toStdWString());
+  scene.saveCopy(path);
+  ToonzScene reopened;
+  reopened.loadTnzFile(path);
+  require(
+      reopened.getProperties()->getOutputProperties()->getExrPasses() == mask,
+      "Scene lost EXR passes");
+  require(reopened.getProperties()->getPreviewProperties()->getExrPasses() == 0,
+          "Output EXR passes leaked into preview settings");
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -159,6 +182,7 @@ int main(int argc, char *argv[]) {
     poseEntriesLeaveWithDroppedColumns(storage.path());
     levelDpiKeepsItsDigits(storage.path());
     levelGammaKeepsItsDigits(storage.path());
+    exrPassesSurviveReload(storage.path());
   } catch (const std::exception &error) {
     std::cerr << "FAIL: " << error.what() << std::endl;
     return 1;

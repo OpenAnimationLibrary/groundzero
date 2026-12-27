@@ -33,6 +33,9 @@
 #include "toonz/tstageobjecttree.h"
 #include "toonz/preferences.h"
 #include "toutputproperties.h"
+#include <QDialogButtonBox>
+#include <QCheckBox>
+#include <QVBoxLayout>
 #include "toonz/tcamera.h"
 #include "toonz/boardsettings.h"
 #include "toonz/cameraguide.h"
@@ -971,6 +974,40 @@ QFrame *OutputSettingsPopup::createMoreSettingsBox() {
     lay->addWidget(m_multimediaOm, 5, 1, 1, 3,
                    Qt::AlignLeft | Qt::AlignVCenter);
 
+    m_exrPasses = new QPushButton(tr("EXR Render Passes…"), this);
+    m_exrPasses->hide();
+    lay->addWidget(m_exrPasses, 10, 1, 1, 3, Qt::AlignLeft);
+    connect(m_exrPasses, &QPushButton::clicked, this, [this] {
+      if (!getCurrentScene()) return;
+      QDialog dialog(this);
+      dialog.setWindowTitle(tr("EXR Render Passes"));
+      auto layout = new QVBoxLayout(&dialog);
+      layout->addWidget(new QLabel(tr(
+          "Interactive Render includes Beauty. Clear all for standard EXR.")));
+      QStringList labels = {tr("Named EXR Pass FX"), tr("3D Coverage"),
+                            tr("3D Projected Depth"),
+                            tr("Selected Xsheet columns")};
+      const int old      = getProperties()->getExrPasses();
+      QList<QCheckBox *> boxes;
+      for (int i = 0; i < labels.size(); ++i) {
+        auto box = new QCheckBox(labels[i]);
+        box->setChecked(old & (1 << i));
+        layout->addWidget(box);
+        boxes.append(box);
+      }
+      auto buttons =
+          new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+      layout->addWidget(buttons);
+      connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+      connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+      if (dialog.exec() != QDialog::Accepted) return;
+      int mask = 0;
+      for (int i = 0; i < boxes.size(); ++i)
+        if (boxes[i]->isChecked()) mask |= 1 << i;
+      if (mask == old) return;
+      getProperties()->setExrPasses(mask);
+      TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+    });
     lay->addWidget(m_doStereoscopy, 6, 0);
     lay->addWidget(new QLabel(tr("Camera Shift:")), 6, 1, 1, 2,
                    Qt::AlignRight | Qt::AlignVCenter);
@@ -1173,6 +1210,7 @@ void OutputSettingsPopup::updateField() {
     // RenderController::instance()->setMovieExt(path.getType());
     m_fileFormat->setCurrentIndex(
         m_fileFormat->findText(QString::fromStdString(path.getType())));
+    m_exrPasses->setVisible(path.getType() == "exr");
     m_multimediaOm->setCurrentIndex(prop->getMultimediaRendering());
   }
 
@@ -1420,6 +1458,7 @@ void OutputSettingsPopup::onNameChanged() {
 /*! Set current scene output format to new format set in popup field.
  */
 void OutputSettingsPopup::onFormatChanged(const QString &str) {
+  if (m_exrPasses) m_exrPasses->setVisible(str == "exr");
   auto isMultiRenderInvalid = [](std::string ext, bool allowMT) -> bool {
     return (!allowMT && (ext == "mp4" || ext == "gif" || ext == "webm")) ||
            ext == "spritesheet";
