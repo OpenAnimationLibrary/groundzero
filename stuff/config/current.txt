@@ -94,6 +94,7 @@
   <item>"STD_glbModelFx.loopMode" "Loop Mode" </item>
   <item>"STD_imagePlaneFx" "3D Plane" </item>
   <item>"STD_transform3DFx" "3D Transformer" </item>
+  <item>"STD_transform3DFx.target" "Target" </item>
   <item>"STD_transform3DFx.positionX" "Position X" </item>
   <item>"STD_transform3DFx.positionY" "Position Y" </item>
   <item>"STD_transform3DFx.positionZ" "Position Z" </item>
@@ -104,6 +105,78 @@
   <item>"STD_transform3DFx.scaleY" "Scale Y (%)" </item>
   <item>"STD_transform3DFx.scaleZ" "Scale Z (%)" </item>
   <item>"STD_transform3DFx.gizmoMode" "Canvas Gizmo" </item>
+  <item>"STD_amMaterialFx" "A:M Material" </item>
+  <item>"STD_amMaterialFx.materialFile" "Material File (.mat)" </item>
+  <item>"STD_amMaterialFx.group" "Group (empty = whole model)" </item>
+  <item>"STD_amMaterialFx.diffuseSource" "Diffuse Color Source" </item>
+  <item>"STD_amMaterialFx.unsupportedAttributes" "Unsupported Attributes" </item>
+  <item>"STD_amMaterialFx.overrideSpecular" "Override Specular" </item>
+  <item>"STD_amMaterialFx.specularSize" "Specular Size (%)" </item>
+  <item>"STD_amMaterialFx.specularIntensity" "Specular Intensity (%)" </item>
+  <item>"STD_amMaterialFx.specularColor" "Specular Color" </item>
+  <item>"STD_surfaceSmoothing3DFx" "3D Surface Smoothing" </item>
+  <item>"STD_surfaceSmoothing3DFx.strength" "Strength (%)" </item>
+  <item>"STD_surfaceSmoothing3DFx.creaseAngle" "Crease Angle" </item>
+  <item>"STD_amDistortionCageFx" "A:M Distortion Cage" </item>
+  <item>"STD_amDistortionCageFx.cage" "Cage" </item>
+  <item>"STD_amDistortionCageFx.strength" "Strength (%)" </item>
+  <item>"STD_inkLineFx" "Ink Line" </item>
+  <item>"STD_inkLineFx.group" "Group (A:M models)" </item>
+  <item>"STD_inkLineFx.scope" "Ink Scope" </item>
+  <item>"STD_inkLineFx.startWidth" "Width / Start Width" </item>
+  <item>"STD_inkLineFx.startColor" "Color / Start Color" </item>
+  <item>"STD_inkLineFx.roughness" "Roughness (%)" </item>
+  <item>"STD_inkLineFx.fadeIn" "Start Fade Length (%)" </item>
+  <item>"STD_inkLineFx.fadeOut" "End Fade Length (%)" </item>
+  <item>"STD_inkLineFx.profile" "Vary Width and Color" </item>
+  <item>"STD_inkLineFx.middle" "Middle Position (%)" </item>
+  <item>"STD_inkLineFx.middleWidth" "Middle Width" </item>
+  <item>"STD_inkLineFx.middleColor" "Middle Color" </item>
+  <item>"STD_inkLineFx.endWidth" "End Width" </item>
+  <item>"STD_inkLineFx.endColor" "End Color" </item>
+  <item>"STD_inkLineFx.useSplineProfile" "Use Spline Profile" </item>
+  <item>"STD_inkLineFx.profileRange" "Profile Range" </item>
+  <item>"STD_inkLineFx.widthCurve" "Width Profile" </item>
+  <item>"STD_inkLineFx.useColorRamp" "Use Color and Opacity Ramp" </item>
+  <item>"STD_inkLineFx.colorRamp" "Color and Opacity" </item>
+  <item>"STD_toonLineFx" "Toon Line" </item>
+  <item>"STD_toonLineFx.width" "Width" </item>
+  <item>"STD_toonLineFx.color" "Line Color" </item>
+  <item>"STD_toonLineFx.lightInfluence" "Lighting Influence (%)" </item>
+  <item>"STD_toonLineFx.bottomWeight" "Bottom Weight (%)" </item>
+  <item>"STD_imageBasedLightingFx" "Image Based Lighting" </item>
+  <item>"STD_imageBasedLightingFx.intensity" "Intensity (%)" </item>
+  <item>"STD_imageBasedLightingFx.exposure" "Exposure (stops)" </item>
+  <item>"STD_imageBasedLightingFx.tint" "Tint" </item>
+  <item>"STD_imageBasedLightingFx.rotationX" "Rotation X" </item>
+  <item>"STD_imageBasedLightingFx.rotationY" "Rotation Y" </item>
+  <item>"STD_imageBasedLightingFx.rotationZ" "Rotation Z" </item>
+  <item>"STD_environmentReflectionFx" "Environment Reflections" </item>
+  <item>"STD_environmentReflectionFx.materialMode" "Reflectivity Source" </item>
+  <item>"STD_environmentReflectionFx.reflectivity" "Override Reflectivity (%)" </item>
+  <item>"STD_environmentReflectionFx.reflectiveBlend" "Override Blend (%)" </item>
+  <item>"STD_environmentReflectionFx.intensity" "Intensity (%)" </item>
+  <item>"STD_environmentReflectionFx.exposure" "Exposure (stops)" </item>
+  <item>"STD_environmentReflectionFx.tint" "Tint" </item>
+  <item>"STD_environmentReflectionFx.rotationX" "Rotation X" </item>
+  <item>"STD_environmentReflectionFx.rotationY" "Rotation Y" </item>
+  <item>"STD_environmentReflectionFx.rotationZ" "Rotation Z" </item>
+  <item>"STD_pointLightFx" "Point Light" </item>
+  <item>"STD_pointLightFx.lightType" "Light Type" </item>
+  <item>"STD_pointLightFx.color" "Color" </item>
+  <item>"STD_pointLightFx.intensity" "Intensity (%)" </item>
+  <item>"STD_pointLightFx.includeDefaultLighting" "Include Default Lighting" </item>
+  <item>"STD_pointLightFx.positionX" "Position X" </item>
+  <item>"STD_pointLightFx.positionY" "Position Y" </item>
+  <item>"STD_pointLightFx.positionZ" "Position Z" </item>
+  <item>"STD_pointLightFx.falloffRadius" "Falloff Radius" </item>
+  <item>"STD_pointLightFx.targetX" "Aim X / Target Offset X" </item>
+  <item>"STD_pointLightFx.targetY" "Aim Y / Target Offset Y" </item>
+  <item>"STD_pointLightFx.targetZ" "Aim Z / Target Offset Z" </item>
+  <item>"STD_pointLightFx.coneAngle" "Cone Angle" </item>
+  <item>"STD_pointLightFx.coneSoftness" "Cone Softness (%)" </item>
+  <item>"STD_pointLightFx.visible" "Visible in Render" </item>
+  <item>"STD_pointLightFx.visibleSize" "Visible Source Radius" </item>
   <item>"STD_threePointLightFx" "Three-Point Light" </item>
   <item>"STD_threePointLightFx.masterIntensity" "Master Intensity (%)" </item>
   <item>"STD_threePointLightFx.ambient" "Ambient (%)" </item>
@@ -119,6 +192,18 @@
   <item>"STD_threePointLightFx.rimIntensity" "Rim Intensity (%)" </item>
   <item>"STD_threePointLightFx.rimAzimuth" "Rim Azimuth" </item>
   <item>"STD_threePointLightFx.rimElevation" "Rim Elevation" </item>
+  <item>"STD_threePointLightFx.lightMode" "Light Mode" </item>
+  <item>"STD_threePointLightFx.rigPositionX" "Rig Position X" </item>
+  <item>"STD_threePointLightFx.rigPositionY" "Rig Position Y" </item>
+  <item>"STD_threePointLightFx.rigPositionZ" "Rig Position Z" </item>
+  <item>"STD_threePointLightFx.rigRadius" "Rig Radius" </item>
+  <item>"STD_merge3DFx" "3D Merge" </item>
+  <item>"STD_merge3DFx.sharedDepth" "Shared Depth" </item>
+  <item>"STD_renderPass3DFx" "3D Render Pass" </item>
+  <item>"STD_renderPass3DFx.pass" "Pass" </item>
+  <item>"STD_renderPass3DFx.depthBlack" "Depth at Black" </item>
+  <item>"STD_renderPass3DFx.depthWhite" "Depth at White" </item>
+  <item>"STD_multipleModelsFx" "Multiple Models" </item>
   <item>"STD_material3dFx" "Material" </item>
   <item>"STD_material3dFx.materialMode" "Material Mode" </item>
   <item>"STD_material3dFx.metallicScale" "Metallic Scale (%)" </item>
