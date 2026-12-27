@@ -68,7 +68,7 @@ TEnv::IntVar LockRoomTabToggle("LockRoomTabToggle", 0);
 
 namespace {
 
-void installWorkflowMenu(QMenuBar *menuBar) {
+QMenu *installWorkflowMenu(QMenuBar *menuBar) {
   QMenu *workflow = menuBar->findChild<QMenu *>(QStringLiteral("WorkflowMenu"),
                                                 Qt::FindDirectChildrenOnly);
   if (!workflow) {
@@ -116,23 +116,34 @@ void installWorkflowMenu(QMenuBar *menuBar) {
       NativeExternalApplications::instance().refresh();
     });
   }
+  return workflow;
 }
 
 void installQuickThemeMenu(QMenuBar *menuBar) {
-  installWorkflowMenu(menuBar);
-  if (menuBar->findChild<QMenu *>(QStringLiteral("QuickThemeMenu"),
-                                Qt::FindDirectChildrenOnly))
+  QMenu *workflow = installWorkflowMenu(menuBar);
+  // Private layouts and some legacy rooms have no Workspace. Keep Theme
+  // available in the existing Workflow menu without rewriting the layout.
+  QMenu *workspace =
+      menuBar->findChild<QMenu *>(QString::fromLatin1(WindowsMenu::workspace));
+  QMenu *parent = workspace ? workspace : workflow;
+  if (parent->findChild<QMenu *>(QStringLiteral("QuickThemeMenu"),
+                                 Qt::FindDirectChildrenOnly))
     return;
-  QMenu *themes = createQuickThemeMenu(NativeTheme::instance(), menuBar);
+
   QAction *before = nullptr;
-  for (QAction *action : menuBar->actions()) {
-    QMenu *menu = menuOfAction(action);
-    if (menu && menu->title() == StackedMenuBar::tr("Help")) {
-      before = action;
-      break;
+  if (workspace) {
+    // Keep Reset Room Layout in its own section after the separator.
+    for (QAction *action : workspace->actions()) {
+      if (action->isSeparator()) {
+        before = action;
+        break;
+      }
     }
+  } else if (!workflow->isEmpty()) {
+    workflow->addSeparator();
   }
-  menuBar->insertMenu(before, themes);
+  parent->insertMenu(before,
+                     createQuickThemeMenu(NativeTheme::instance(), parent));
 }
 
 void ensureQuicklinkAction(QMenu *helpMenu) {
@@ -582,6 +593,8 @@ QMenuBar *StackedMenuBar::loadMenuBar(const TFilePath &fp) {
           QMenu *menu = new QMenu(tr(title.toStdString().c_str()), menuBar);
           if (title == QStringLiteral("Workflow"))
             menu->setObjectName("WorkflowMenu");
+          else if (title == QLatin1String(WindowsMenu::workspace))
+            menu->setObjectName(title);
           UiTranslations::bind(menu, "title", "StackedMenuBar", title);
           menu->setToolTipsVisible(true);
           const bool loaded =
@@ -683,7 +696,8 @@ bool StackedMenuBar::readMenuRecursive(QXmlStreamReader &reader, QMenu *menu) {
       QString title  = reader.attributes().value("title").toString();
       QMenu *subMenu = new QMenu(tr(title.toStdString().c_str()), menu);
       if (title == QLatin1String(WindowsMenu::capture) ||
-          title == QLatin1String(WindowsMenu::rendering))
+          title == QLatin1String(WindowsMenu::rendering) ||
+          title == QLatin1String(WindowsMenu::workspace))
         subMenu->setObjectName(title);
       UiTranslations::bind(subMenu, "title", "StackedMenuBar", title);
 

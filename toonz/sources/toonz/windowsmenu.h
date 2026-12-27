@@ -70,6 +70,8 @@ inline constexpr auto capture =
     QT_TRANSLATE_NOOP("StackedMenuBar", "Capture && Audio");
 inline constexpr auto rendering =
     QT_TRANSLATE_NOOP("StackedMenuBar", "FX && Rendering");
+inline constexpr auto workspace =
+    QT_TRANSLATE_NOOP("StackedMenuBar", "Workspace");
 
 inline QMenu* section(QMenu* root, const char* source) {
   return root->findChild<QMenu*>(QString::fromLatin1(source),

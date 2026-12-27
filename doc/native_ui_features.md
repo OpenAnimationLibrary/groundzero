@@ -11,14 +11,14 @@ commands remain unavailable, and commands retain their ordinary confirmation
 dialogs, checked state and undo behavior. The panel can be docked or floated.
 
 **Synthwave appearance.** Synthwave is a purple and cyan theme, one of the
-installed themes. It uses the native stylesheet and icon system. Select it from
-the Theme menu or Preferences > Interface > Theme. Additional user styles take
-precedence over the selected theme.
+installed themes. It uses the native stylesheet and icon system. Select it
+from the Theme submenu or Preferences > Interface > Theme. Additional user
+styles take precedence over the selected theme.
 
-**Quick theme selection.** Each room menu provides a Theme menu, including rooms
-with saved custom menus. Choices follow the installed theme directories; the
-menu and an open Preferences dialog stay synchronized. Theme changes refresh
-open windows and floating panels. Reload QSS uses the same application path.
+**Quick theme selection.** Use Windows > Workspace > Theme. Rooms without
+a Workspace menu offer Workflow > Theme instead. The menu lists installed
+themes and stays in sync with Preferences. Theme changes refresh open windows
+and floating panels. Reload QSS uses the same application path.
 Missing stylesheets, incomplete style rules and unreadable local images are
 reported before a new selection is saved. An invalid additional stylesheet
 remains in the editor for correction and does not replace the applied style.

@@ -890,6 +890,15 @@ void exerciseWorkflowSwitching(QMainWindow *window) {
       require(workflowMenus.size() == 1,
               "workflow menu is missing or duplicated in a room");
       QMenu *workflow = workflowMenus.front();
+      const auto themes =
+          bar->findChildren<QMenu *>(QStringLiteral("QuickThemeMenu"));
+      require(themes.size() == 1, "room lost or duplicated its Theme menu");
+      auto *workspace = bar->findChild<QMenu *>(QStringLiteral("Workspace"));
+      auto *host      = workspace ? workspace : workflow;
+      auto *theme     = themes.front()->menuAction();
+      require(
+          host->actions().contains(theme) && !bar->actions().contains(theme),
+          "Theme is not nested in Workspace or its Workflow fallback");
       for (auto application :
            {ExternalApplications::Ztoryc, ExternalApplications::OT3D})
         require(workflow->actions().count(nativeAction(
