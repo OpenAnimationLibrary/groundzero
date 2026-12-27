@@ -1843,8 +1843,9 @@ if(BUILD_UI_PORT_TESTS)
     endfunction()
     add_ui_port_test(commandpalette tests/commandpalette_test.cpp commandpalette.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/moc_commandpalette.cpp)
-    add_ui_port_test(windowsmenu tests/windowsmenu_test.cpp windowsmenu.qrc)
-    set_target_properties(ui_windowsmenu_test PROPERTIES AUTORCC ON)
+    # ot_qt_add_resources already marked the source .qrc SKIP_AUTORCC.
+    add_ui_port_test(windowsmenu tests/windowsmenu_test.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/qrc_windowsmenu.cpp)
     add_ui_port_test(widgetinspector tests/widgetinspector_test.cpp widgetinspector.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/moc_widgetinspector.cpp)
     add_ui_port_test(themeapplication tests/themeapplication_test.cpp themeapplication.cpp
