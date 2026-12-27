@@ -2320,13 +2320,8 @@ public:
     TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
 
     xsh->toggleTaggedFrame(frame);
-
-    NavigationTags *navTags = xsh->getNavigationTags();
-    CommandManager::instance()->enable(MI_EditTaggedFrame,
-                                       navTags->isTagged(frame));
-    CommandManager::instance()->enable(MI_ClearTags, (navTags->getCount() > 0));
-
-    TApp::instance()->getCurrentXsheetViewer()->update();
+    app->getCurrentXsheet()->notifyXsheetChanged();
+    app->getCurrentScene()->setDirtyFlag(true);
   }
 } ToggleTaggedFrame;
 
@@ -2346,8 +2341,13 @@ public:
     QColor color         = tags->getTagColor(frame);
     NavTagEditorPopup navTagEditor(frame, label, color);
     if (navTagEditor.exec() != QDialog::Accepted) return;
+    if (app->getCurrentXsheet()->getXsheet() != xsh || !tags->isTagged(frame) ||
+        (label == navTagEditor.getLabel() && color == navTagEditor.getColor()))
+      return;
     tags->setTagLabel(frame, navTagEditor.getLabel());
     tags->setTagColor(frame, navTagEditor.getColor());
+    app->getCurrentXsheet()->notifyXsheetChanged();
+    app->getCurrentScene()->setDirtyFlag(true);
   }
 } EditTaggedFrame;
 
@@ -2364,8 +2364,7 @@ public:
 
     NavigationTags *navTags = xsh->getNavigationTags();
     int nextFrame           = navTags->getNextTag(frame);
-    if (nextFrame != -1)
-      app->getCurrentXsheetViewer()->setCurrentRow(nextFrame);
+    if (nextFrame != -1) app->getCurrentFrame()->setFrame(nextFrame);
   }
 } NextTaggedFrame;
 
@@ -2382,8 +2381,7 @@ public:
 
     NavigationTags *navTags = xsh->getNavigationTags();
     int prevFrame           = navTags->getPrevTag(frame);
-    if (prevFrame != -1)
-      app->getCurrentXsheetViewer()->setCurrentRow(prevFrame);
+    if (prevFrame != -1) app->getCurrentFrame()->setFrame(prevFrame);
   }
 } PrevTaggedFrame;
 
@@ -2399,13 +2397,9 @@ public:
     TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
 
     NavigationTags *navTags = xsh->getNavigationTags();
+    if (!navTags->getCount()) return;
     navTags->clearTags();
-
-    CommandManager::instance()->enable(MI_NextTaggedFrame, false);
-    CommandManager::instance()->enable(MI_PrevTaggedFrame, false);
-    CommandManager::instance()->enable(MI_EditTaggedFrame, false);
-    CommandManager::instance()->enable(MI_ClearTags, false);
-
-    TApp::instance()->getCurrentXsheetViewer()->update();
+    app->getCurrentXsheet()->notifyXsheetChanged();
+    app->getCurrentScene()->setDirtyFlag(true);
   }
 } ClearTags;

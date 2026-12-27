@@ -29,6 +29,7 @@
 // Qt includes
 #include <QApplication>
 #include <QClipboard>
+#include <QPointer>
 
 //-----------------------------------------------------------------------------
 namespace {
@@ -390,35 +391,30 @@ void TKeyframeSelection::cutKeyframes() {
 //-----------------------------------------------------------------------------
 
 void TKeyframeSelection::shiftKeyframes(int direction) {
+  // A shortcut can run before a timeline has received an enter event.
+  QPointer<XsheetViewer> viewer = TApp::instance()->getCurrentXsheetViewer();
+  if (!viewer || viewer->getKeyframeSelection() != this) return;
   copyKeyframes();
+  // Clipboard notifications can close the panel or activate another one.
+  if (!viewer || TApp::instance()->getCurrentXsheetViewer() != viewer.data())
+    return;
   if (isEmpty()) return;
 
-  std::set<Position> positions = m_positions;
-
-  int r0 = positions.begin()->first;
-  int c0 = positions.begin()->second;
-
+  const auto positions = m_positions;
   TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
-  TKeyframeData *data = new TKeyframeData();
-  data->setKeyframes(positions, xsh);
-
   TUndoManager::manager()->beginBlock();
+  selectNone();
 
-  XsheetViewer *viewer = TApp::instance()->getCurrentXsheetViewer();
-  TKeyframeSelection *selection = viewer->getKeyframeSelection();
-  selection->selectNone();
-
-  std::set<Position>::iterator it = positions.begin(), itEnd = positions.end();
-  for(; it != itEnd; ++it) {
-    Position position = *it;
-    int r = position.first;
-    int c = position.second;
-
-	TXshColumn *column = xsh->getColumn(c);
-	if (!column || column->isLocked()) continue;
+  for (const auto& position : positions) {
+    const int r        = position.first;
+    const int c        = position.second;
+    TXshColumn* column = xsh->getColumn(c);
+    if (!column || column->isLocked()) continue;
 
     shiftKeyframes(r, r + direction, c, c, false);
-	selection->select(r + direction, c);
+    if (!viewer || TApp::instance()->getCurrentXsheetViewer() != viewer.data())
+      break;
+    select(r + direction, c);
   }
 
   TUndoManager::manager()->endBlock();
