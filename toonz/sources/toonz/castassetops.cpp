@@ -276,7 +276,8 @@ PathChange prepare(TXshLevel *level, const TFilePath &path,
     }
     TXshSimpleLevelP probe;
     if (auto *exr = dynamic_cast<TXshExrLevel *>(simple)) {
-      auto *retained = new TXshExrLevel;
+      TXshExrLevel *retained =
+          exr->isDeep() ? new TXshDeepExrLevel : new TXshExrLevel;
       retained->setSelection(exr->getSelection(), exr->isPrimaryBinding());
       probe = retained;
     } else probe = new TXshSimpleLevel;

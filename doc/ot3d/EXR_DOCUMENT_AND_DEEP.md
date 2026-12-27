@@ -1,52 +1,45 @@
-# EXR document inspection and deep-sample foundation
+# Deep EXR levels
 
-This draft builds on the native OpenEXR library migration. It establishes an
-independent C++ document/transport boundary for an EXR-aware Viewer, Python
-bindings and future deep-aware FX. It does not enable deep loading in existing
-single-RGBA level/FX decoders.
+Use **Load Level** on an EXR file or numbered sequence. A deep scanline
+image with base HALF or FLOAT R, G, B, A and Z channels opens as a read-only
+**Deep EXR level**. Check the type in Level Settings. For a multipart source,
+choose **Choose parts and layers** to select a deep part alongside a flat
+beauty or other passes. A flat primary stays first even when a deep part
+appears earlier in the file.
 
-## Implemented
+## What the Viewer shows
 
-- `inspectDocument()` uses the official OpenEXR multipart API to list part
-  names/storage, data/display windows, named channels, sample types and channel
-  sampling. A native-path stream supports Unicode paths on Windows. This is
-  metadata inspection, not pixel decoding or an implicit flatten operation.
-- `exr_inspect FILE.exr` exposes that inspection independently of the GUI.
-- Deep transport retains per-pixel sample counts, arbitrary channel names,
-  offset windows and typed channel buffers. HALF expands exactly into float;
-  UINT stays uint32, preserving IDs beyond float's exact-integer range.
-- Count/prefix planning checks pixel, sample, per-pixel, channel and buffer
-  budgets before a future decoder allocates sample planes.
-- Explicit point-sample flattening keeps the source unchanged, sorts by depth
-  with deterministic ties, and composites premultiplied scene-linear samples.
-  Negative and HDR colors survive. Volume intervals are rejected explicitly.
+Groundzero reads sample counts and channels on demand. For the preview it
+orders premultiplied point samples by increasing Z, keeps file order at equal
+depth and composites front to back in scene-linear light. Display gamma
+applies to the result. Empty pixels and display padding are transparent.
+Offset data windows, negative values and highlights above 1 are supported.
 
-## Still required
+Deep tiles and subsampled channels have no preview. ZBack is optional.
+A frame containing a volume interval (ZBack different from Z) retains its
+source but has no point preview. A missing named part in a sequence leaves
+that frame unavailable. Reordering parts does not change their identity.
 
-1. Consolidate the retained-level and AOV decoders with this document boundary.
-2. Connect an on-demand EXR Inspector dock and Viewer layer/channel selectors,
-   raw pixel readout, exposure/OCIO, window overlays and A/B comparisons.
-   mrv2 is a workflow reference, not an imported runtime dependency.
-3. Decode deep scanline and deep tiled samples into this transport with bounded
-   allocations, cancellation and cache accounting. Never silently flatten on load.
-4. Display point/volume samples, counts and depth intervals in the Inspector;
-   document raw versus display-transformed values.
-5. Define volume sample integration, deep merge/holdout and flatten boundaries
-   in the FX graph, then implement native deep EXR output.
+## Keeping the source
 
-Point-preview output/sorting buffers have a separate bounded budget from the
-retained deep-source buffers. OpenEXR's internal allocations, file parsing,
-threading and application-wide cache accounting still need integration review.
-The document inspector has initial file/part/channel limits; it does not claim
-complete hostile-file resource isolation. No deep reader/writer or native GUI
-support is advertised by this first slice.
+Save the scene to store the source path, selected part and level settings.
+**Save Level As** copies the original document or sequence byte for byte,
+including other parts, auxiliary channels, metadata and sample order. Keep
+these source files with the scene. The cached preview is disposable.
 
-## Validation
+The new scene tag is `deepExrLevel`. Older Groundzero versions and stock
+OpenToonz cannot be assumed to read it. For interchange with a flat-only
+application, render a separate ordinary EXR and keep the original.
 
-Build standalone with `cmake -S toonz/sources/exr -B exr-build`, build, then run
-`ctest --test-dir exr-build --output-on-failure`. Uses the same pinned official
-OpenEXR/Imath foundation as the application. The fixture writes a real deep
-EXR, discovers its metadata through a Unicode filename, and checks typed
-transport, zero-sample pixels, offset coordinates, HDR/signed values, sample
-limits, malformed files and explicit volume rejection. The sample buffers
-in the transport test are constructed directly; deep pixel decoding is pending.
+## Inspection and validation
+
+`exr_inspect FILE.exr` reports part storage, windows, channel names, sampling
+and sample types without decoding pixels. The deep reader keeps UINT
+identifiers as integers and expands HALF exactly into float. Limits apply to
+file size, pixels, samples, channels, prefix and pointer tables. Level decoding
+uses a 512 MiB buffer budget. Preview storage, the image cache and OpenEXR's
+own allocations are separate.
+
+The `tiio_exr_level` regression covers mixed and deep-only sources, scene
+reload, HDR preview, empty pixels, volume rejection and byte-for-byte copying.
+The `exrdocument` suite covers native deep transport and malformed files.

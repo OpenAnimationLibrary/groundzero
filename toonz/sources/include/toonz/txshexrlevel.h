@@ -27,7 +27,7 @@ DVAPI bool saveRetainedCopy(TXshExrLevel *level, const TFilePath &path,
 // A read-only, retained-source OpenEXR level. The inherited path always names
 // the physical file or numbered sequence; the OpenEXR part/layer selection is
 // serialized separately so it cannot interfere with TFilePath frame parsing.
-class DVAPI TXshExrLevel final : public TXshSimpleLevel {
+class DVAPI TXshExrLevel : public TXshSimpleLevel {
   PERSIST_DECLARATION(TXshExrLevel)
 
 public:
@@ -53,6 +53,7 @@ public:
   explicit TXshExrLevel(const std::wstring &name = std::wstring());
   ~TXshExrLevel() override;
 
+  virtual bool isDeep() const { return false; }
   const Selection &getSelection() const { return m_selection; }
   void setSelection(const Selection &selection);
   void setSelection(const Selection &selection, bool primaryBinding);
@@ -82,6 +83,16 @@ public:
 private:
   Selection m_selection;
   bool m_primaryBinding = true;
+};
+
+// Deep sources have a distinct scene tag and expose a point-sample preview.
+// The retained document remains the authority for every sample and channel.
+class DVAPI TXshDeepExrLevel final : public TXshExrLevel {
+  PERSIST_DECLARATION(TXshDeepExrLevel)
+
+public:
+  explicit TXshDeepExrLevel(const std::wstring &name = std::wstring());
+  bool isDeep() const override { return true; }
 };
 
 #ifdef _WIN32

@@ -33,6 +33,7 @@
 #include "toonz/tcolumnhandle.h"
 #include "toonz/toonzscene.h"
 #include "toonz/txshleveltypes.h"
+#include "toonz/txshexrlevel.h"
 #include "toonz/levelproperties.h"
 #include "toonz/tcamera.h"
 #include "toonz/levelset.h"
@@ -527,7 +528,9 @@ LevelSettingsValues LevelSettingsPopup::getValues(TXshLevelP level) {
     break;
   case NonLinearRaster:
   case LinearRaster:
-    values.typeStr = tr("Raster level");
+    values.typeStr = dynamic_cast<TXshDeepExrLevel *>(sl.getPointer())
+                         ? tr("Deep EXR level")
+                         : tr("Raster level");
     break;
   case Mesh:
     values.typeStr = tr("Mesh level");

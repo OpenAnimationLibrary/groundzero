@@ -38,6 +38,15 @@ struct DeepLimits {
   std::uint64_t channels        = 256;
 };
 
+// Share one budget between camera-frame export and retained level decode.
+// Two full-HD samples per pixel with eight channels exceed 256 MiB once
+// OpenEXR's per-channel pointer grids are included.
+inline DeepLimits frameLimits() {
+  DeepLimits limits;
+  limits.bytes = 512ull * 1024 * 1024;
+  return limits;
+}
+
 struct DeepLayout {
   std::uint64_t width = 0, height = 0;
   // One extra sentinel offset; zero-sample pixels have equal adjacent offsets.

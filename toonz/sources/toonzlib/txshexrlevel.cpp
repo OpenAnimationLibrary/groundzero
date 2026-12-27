@@ -13,6 +13,10 @@
 #include <string>
 
 PERSIST_IDENTIFIER(TXshExrLevel, "exrLevel")
+PERSIST_IDENTIFIER(TXshDeepExrLevel, "deepExrLevel")
+
+TXshDeepExrLevel::TXshDeepExrLevel(const std::wstring &name)
+    : TXshExrLevel(name) {}
 
 namespace {
 

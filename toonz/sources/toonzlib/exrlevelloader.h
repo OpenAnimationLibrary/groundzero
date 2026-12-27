@@ -34,9 +34,10 @@ struct Binding {
   // Data-like bindings (normals, depth, IDs, vectors) bypass display gamma.
   bool raw     = false;
   bool primary = false;
+  bool deep    = false;
 };
 
-//! Enumerate the flat, displayable part/layer bindings in the first frame.
+//! Enumerate flat bindings first, then deep point previews.
 DVAPI std::vector<Binding> inspectBindings(const TFilePath &path,
                                            std::string *error = nullptr);
 
