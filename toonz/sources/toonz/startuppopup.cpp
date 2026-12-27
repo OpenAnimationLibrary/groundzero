@@ -663,13 +663,21 @@ void StartupPopup::resetProjectCB() {
 
 void StartupPopup::updateProjectCB() {
   if (m_projectsLoaded) return;
+  auto* pm = TProjectManager::instance();
+  std::vector<TFilePath> prjRoots;
+  TFilePath sandboxFl;
+  try {
+    // getProjectRoots may try to create a missing folder on an offline drive.
+    pm->getProjectRoots(prjRoots);
+    sandboxFl = pm->getSandboxProjectFolder();
+  } catch (const TSystemException&) {
+    // Keep the current selection. A later interaction can retry discovery.
+    return;
+  }
   const QSignalBlocker block(m_projectsCB);
   m_projectPaths.clear();
   m_projectsCB->clear();
 
-  TProjectManager *pm = TProjectManager::instance();
-
-  TFilePath sandboxFl = pm->getSandboxProjectFolder();
   TFilePath sandboxFp = sandboxFl + "sandbox_otprj.xml";
   m_projectPaths.push_back(sandboxFp);
   m_projectsCB->addItem("sandbox");
@@ -677,11 +685,13 @@ void StartupPopup::updateProjectCB() {
   int idx = 0;
   m_projectsCB->setItemData(idx++, sandboxFl.getQString(), Qt::ToolTipRole);
 
-  std::vector<TFilePath> prjRoots;
-  pm->getProjectRoots(prjRoots);
-  for (int i = 0; i < prjRoots.size(); i++) {
+  for (const auto& root : prjRoots) {
     TFilePathSet fps;
-    TSystem::readDirectory_Dir_ReadExe(fps, prjRoots[i]);
+    try {
+      TSystem::readDirectory_Dir_ReadExe(fps, root);
+    } catch (const TSystemException&) {
+      continue;
+    }
 
     TFilePathSet::iterator it;
     for (it = fps.begin(); it != fps.end(); ++it) {
@@ -1085,8 +1095,8 @@ void StartupPopup::onRecentSceneClicked(int index) {
   } else {
     if (RecentFiles::instance()->getFileProject(index) != "-") {
       QString projectName = RecentFiles::instance()->getFileProject(index);
-      updateProjectCB();
-      int projectIndex    = m_projectsCB->findText(projectName);
+      if (projectName != m_projectsCB->currentText()) updateProjectCB();
+      int projectIndex = m_projectsCB->findText(projectName);
       if (projectIndex >= 0) {
         TFilePath projectFp = m_projectPaths[projectIndex];
         TProjectManager::instance()->setCurrentProjectPath(projectFp);
