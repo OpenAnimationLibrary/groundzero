@@ -1,6 +1,10 @@
 #include "commandpalette.h"
 
 #include "columnselection.h"
+#include "custompanelmanager.h"
+#include "menubar.h"
+#include "panelmenupaths.h"
+#include "windowsmenu.h"
 #include "floatingpanelcommand.h"
 #include "menubarcommandids.h"
 #include "pane.h"
@@ -18,6 +22,7 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QMainWindow>
 #include <QMenu>
 #include <QPointer>
 
@@ -228,6 +233,61 @@ QVector<CommandPaletteEntry> nativeCommands() {
   return entries;
 }
 
+// MenuWindowsCommandType also contains workflow switches, room resets and
+// dialogs. Use actual panel openers, including those in File and Xsheet.
+QVector<CommandPaletteEntry> nativePanels() {
+  QVector<CommandPaletteEntry> entries;
+  auto* manager = CommandManager::instance();
+  auto* main    = TApp::instance()->getMainWindow();
+  auto* top =
+      main ? main->findChild<TopBar*>(QString(), Qt::FindDirectChildrenOnly)
+           : nullptr;
+  auto* bar =
+      top ? qobject_cast<QMenuBar*>(top->getStackedMenuBar()->currentWidget())
+          : nullptr;
+  const auto paths      = PanelMenuPaths::collect(bar);
+  const QString missing = CommandPalette::tr("Not in this room's menu");
+  auto add              = [&](const QString& id, const QString& fallback) {
+    auto* action = manager->getAction(id.toStdString().c_str());
+    if (!action || !action->isVisible()) return;
+    entries.push_back({id, paths.value(action, fallback),
+                       QPointer<QAction>(action), contextAllows(id, action)});
+  };
+  for (const auto& id : OpenFloatingPanel::commandIds())
+    add(QString::fromStdString(id), missing);
+
+  // The recorder is a visibility toggle, registered after menus are built.
+  // The Windows menu inserts it on first show. Do not open that menu here.
+  const QString recorder = QStringLiteral("MI_ToggleSessionRecordingPanel");
+  QString recorderPath   = missing;
+  if (bar) {
+    for (auto* action : bar->actions()) {
+      auto* menu = menuOfAction(action);
+      if (!menu || !action->isVisible()) continue;
+      if (auto* capture = WindowsMenu::section(menu, WindowsMenu::capture)) {
+        recorderPath = paths.value(capture->menuAction(), missing);
+        break;
+      }
+      if (PanelMenuPaths::label(menu->title()) ==
+          PanelMenuPaths::label(StackedMenuBar::tr("Windows")))
+        recorderPath = paths.value(action, missing);
+    }
+  }
+  add(recorder, recorderPath);
+
+  const auto* custom = CustomPanelManager::instance();
+  const auto folders = custom->panelFolders();
+  const auto root =
+      paths.value(manager->getAction(MI_OpenCustomPanels), missing);
+  for (auto it = folders.cbegin(); it != folders.cend(); ++it) {
+    const QString folder =
+        QString(it.value()).replace('/', QStringLiteral(" > "));
+    add(it.key(),
+        folder.isEmpty() ? root : root + QStringLiteral(" > ") + folder);
+  }
+  return entries;
+}
+
 void dismissPalette(CommandPalette *palette) {
   TPanel *panel = panelOf(palette);
   if (panel && panel->isFloating()) panel->dismissFloatingPanel();
@@ -309,6 +369,7 @@ CommandPalette *createNativeCommandPalette(QWidget *parent) {
   context().remember(QApplication::focusWidget());
   auto *palette = new CommandPalette(parent);
   palette->setSource(nativeCommands);
+  palette->setPanelSource(nativePanels);
   palette->setInvoker([palette](const CommandPaletteEntry &entry) {
     return invokeNative(palette, entry);
   });

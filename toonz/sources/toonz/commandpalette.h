@@ -8,6 +8,7 @@
 
 #include <functional>
 
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QTimer;
@@ -32,6 +33,9 @@ public:
 
   explicit CommandPalette(QWidget *parent = nullptr);
   void setSource(Source source);
+  // Panel entries carry the menu path in category. Only query this source
+  // while the user has selected the Panels filter.
+  void setPanelSource(Source source);
   void setInvoker(Invoker invoker);
   void beginSearch();
   void refreshCommands();
@@ -47,6 +51,7 @@ protected:
   void changeEvent(QEvent *event) override;
 
 private:
+  QVector<CommandPaletteEntry> currentEntries() const;
   void retranslate();
   void rebuildResults(bool resetSelection);
   void moveCurrent(int direction);
@@ -54,9 +59,11 @@ private:
   void cancelSearch();
 
   Source m_source;
+  Source m_panelSource;
   Invoker m_invoker;
   QVector<CommandPaletteEntry> m_entries;
   QLineEdit *m_search;
+  QCheckBox* m_panels;
   QTreeWidget *m_results;
   QLabel *m_hint;
   QTimer *m_refreshTimer;

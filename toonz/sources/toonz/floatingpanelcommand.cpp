@@ -35,9 +35,22 @@ static void activateWidget(QWidget *w) {
 // OpenFloatingPanel
 //-----------------------------------------------------------------------------
 
-OpenFloatingPanel::OpenFloatingPanel(CommandId id, const std::string &panelType,
+namespace {
+std::vector<std::string>& panelCommandIds() {
+  static std::vector<std::string> ids;
+  return ids;
+}
+}  // namespace
+
+const std::vector<std::string>& OpenFloatingPanel::commandIds() {
+  return panelCommandIds();
+}
+
+OpenFloatingPanel::OpenFloatingPanel(CommandId id, const std::string& panelType,
                                      QString title)
-    : MenuItemHandler(id), m_title(title), m_panelType(panelType) {}
+    : MenuItemHandler(id), m_title(title), m_panelType(panelType) {
+  panelCommandIds().emplace_back(id);
+}
 
 //-----------------------------------------------------------------------------
 

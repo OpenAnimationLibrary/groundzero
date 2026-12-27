@@ -215,6 +215,18 @@ CustomPanelManager* CustomPanelManager::instance() {
 
 //-----------------------------------------------------------------------------
 
+QHash<QString, QString> CustomPanelManager::panelFolders() const {
+  // The menu stores proxy actions. Use its live IDs so an obsolete shortcut
+  // registration cannot bring a removed panel back into the palette.
+  QHash<QString, QString> folders;
+  for (const QString& panelId : m_menuPanelIds) {
+    const int slash = panelId.lastIndexOf('/');
+    folders.insert(commandIdFromPanelId(panelId),
+                   slash < 0 ? QString() : panelId.left(slash));
+  }
+  return folders;
+}
+
 QString CustomPanelManager::menuPanelIdAt(int index) const {
   if (index < 0 || index >= m_menuPanelIds.size()) return QString();
   return m_menuPanelIds.at(index);
