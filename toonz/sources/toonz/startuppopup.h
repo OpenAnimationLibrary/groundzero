@@ -12,7 +12,9 @@
 #include <QLabel>
 #include <QCheckBox>
 #include <QGroupBox>
+#include <QImage>
 #include <QListWidget>
+#include <QSharedPointer>
 
 // forward declaration
 class QLabel;
@@ -57,7 +59,7 @@ class StartupPopup final : public DVGui::Dialog {
   double m_dpi;
   int m_xRes, m_yRes;
   const int RECENT_SCENES_MAX_COUNT = 10;
-  bool m_updating                   = false;
+  bool m_projectsLoaded             = false;
   QString m_presetListFile;
   QGroupBox *m_projectBox;
   QTabWidget *m_scenesTab;
@@ -75,6 +77,7 @@ protected:
   void savePresetList();
   void refreshRecentScenes();
   void refreshExistingScenes();
+  void resetProjectCB();
   QString aspectRatioValueToString(double value, int width = 0, int height = 0);
   double aspectRatioStringToValue(const QString &s);
   bool parsePresetString(const QString &str, QString &name, int &xres,
@@ -120,6 +123,14 @@ protected:
   void mousePressEvent(QMouseEvent *event);
 };
 
+// Carries results from the pool to the GUI without giving workers a widget.
+class StartupSceneLoader final : public QObject {
+  Q_OBJECT
+signals:
+  void scenesReady(const QStringList& paths);
+  void previewReady(int row, const QImage& image);
+};
+
 class StartupScenesList : public QListWidget {
   Q_OBJECT
 
@@ -133,16 +144,32 @@ public:
     return item(index)->data(Qt::UserRole).toString();
   }
 
-  void clearScenes();
-  void addScene(const QString &name, const QString &path);
-  void findFirstScenePath(const QList<QString> paths);
+  void setSceneFolder(const QString& folder, const QList<QString>& recent);
+  void requestPreview(int row);
 
 protected:
-  QPixmap createScenePreview(const QString &name, const TFilePath &fp);
+  void showEvent(QShowEvent* event) override;
+  void hideEvent(QHideEvent* event) override;
   void mouseMoveEvent(QMouseEvent *event) override;
   void leaveEvent(QEvent *event) override;
 
+private:
+  void startLoading();
+  void stopLoading();
+  void addScene(const QString& name, const QString& path);
+  void appendScenes();
+  void loadNextPreview();
+  QPixmap createScenePreview(const QImage& image);
+
   QSize m_iconSize;
+  QIcon m_placeholder;
+  QString m_folder;
+  QStringList m_paths;
+  QList<QString> m_recentPaths;
+  QSharedPointer<StartupSceneLoader> m_loader;
+  QList<int> m_previewRows;
+  bool m_scanned        = false;
+  bool m_loadingPreview = false;
 
 protected slots:
   void onItemClicked(QListWidgetItem *item);
