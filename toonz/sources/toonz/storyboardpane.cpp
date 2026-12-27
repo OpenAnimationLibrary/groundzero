@@ -327,6 +327,13 @@ void StoryboardPane::hideEvent(QHideEvent *) {
              SLOT(onFrameSwitched()));
   disconnect(m_iconConnection);
   m_iconConnection = QMetaObject::Connection();
+  // Hiding a room can precede the editor's focus-out event. Apply pending
+  // text only to the sheet from which the fields were populated.
+  if (m_displayedSheet &&
+      app->getCurrentXsheet()->getXsheet() == m_displayedSheet) {
+    if (m_captionField->isModified()) onCaptionEdited();
+    if (m_notesField->isModified()) onNotesEdited();
+  }
   clearPanels();
 }
 
@@ -338,6 +345,8 @@ void StoryboardPane::clearPanels() {
   m_visibleRows.clear();
   m_nextPreview    = 0;
   m_refreshPending = m_cameraDirty = false;
+  m_checkTagsPending               = false;
+  m_displayedSheet                 = nullptr;
   m_frameCount                     = 0;
   m_captionFrame = m_notesFrame = m_dragIndex = -1;
   m_panels.clear();
@@ -422,6 +431,8 @@ void StoryboardPane::refresh() {
     return;
   }
   m_cameraDirty = m_cameraCheck->isChecked();
+  m_checkTagsPending = false;
+  m_displayedSheet   = TApp::instance()->getCurrentXsheet()->getXsheet();
   buildPanels(m_panels, m_frameCount);
   rebuildList();
   updateCurrentPanel();
@@ -433,9 +444,16 @@ void StoryboardPane::refresh() {
 void StoryboardPane::onFrameSwitched() {
   if (!isVisible()) return;
   if (m_refreshPending || previewsBusy()) {
+    // Coalesce frame switches during input. A tag drag can update just
+    // the timeline header, without an xsheetChanged signal on release.
+    if (!m_refreshPending) {
+      m_checkTagsPending = true;
+      if (!m_thumbTimer->isActive()) m_thumbTimer->start(idleRetryMs);
+    }
     if (!m_panels.empty()) updateCurrentPanel();
     return;
   }
+  m_checkTagsPending = false;
   std::vector<Panel> panels;
   int frameCount;
   buildPanels(panels, frameCount);
@@ -789,7 +807,7 @@ void StoryboardPane::scheduleThumbnails() {
   m_visibleRows.clear();
   m_nextPreview = 0;
   if (!isVisible()) return;
-  if (m_refreshPending)
+  if (m_refreshPending || m_checkTagsPending)
     m_thumbTimer->start(idleRetryMs);
   else if (!m_panels.empty())
     m_thumbTimer->start(m_cameraDirty ? 500 : 250);
@@ -819,6 +837,10 @@ void StoryboardPane::advanceThumbnails() {
     m_refreshPending = false;
     refresh();
     return;
+  }
+  if (m_checkTagsPending) {
+    onFrameSwitched();
+    if (m_thumbTimer->isActive()) return;
   }
 
   if (m_visibleRows.empty()) {

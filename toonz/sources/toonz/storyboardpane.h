@@ -21,6 +21,7 @@ class QListWidget;
 class QListWidgetItem;
 class QPushButton;
 class QTimer;
+class TXsheet;
 
 namespace DVGui {
 class LineEdit;
@@ -63,6 +64,8 @@ class StoryboardPane final : public QFrame {
   std::vector<int> m_visibleRows;
   int m_nextPreview     = 0;
   bool m_refreshPending = false;
+  bool m_checkTagsPending         = false;
+  const TXsheet* m_displayedSheet = nullptr;  // identity only
   bool m_cameraDirty    = false;
   int m_frameCount;
   int m_captionFrame;  // start of the panel shown in the caption field

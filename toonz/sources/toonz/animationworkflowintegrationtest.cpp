@@ -957,6 +957,17 @@ void exerciseStoryboardPreviews(ToonzScene* scene) {
   waitForCard(count - 1);
   require(cards->item(count / 2)->icon().isNull(),
           "storyboard requested skipped previews on scroll");
+  // A row-header edit can precede a frame switch without a sheet signal.
+  tags->setTagLabel(0, QStringLiteral("Updated tag"));
+  tool->setToolBusy(true);
+  const bool frame =
+      QMetaObject::invokeMethod(&pane, "onFrameSwitched", Qt::DirectConnection);
+  tool->setToolBusy(false);
+  const bool resumed = QMetaObject::invokeMethod(&pane, "advanceThumbnails",
+                                                 Qt::DirectConnection);
+  require(frame && resumed && cards->item(0) &&
+              cards->item(0)->text().contains(QStringLiteral("Updated tag")),
+          "storyboard missed a tag change during input");
   pane.hide();
   require(cards->count() == 0, "hidden storyboard retained its cards");
   tags->clearTags();
