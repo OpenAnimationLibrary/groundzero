@@ -12,6 +12,8 @@
 #include "tstream.h"
 
 #include <OpenEXR/ImfChannelList.h>
+#include <OpenEXR/ImfDeepFrameBuffer.h>
+#include <OpenEXR/ImfDeepScanLineOutputPart.h>
 #include <OpenEXR/ImfFrameBuffer.h>
 #include <OpenEXR/ImfHeader.h>
 #include <OpenEXR/ImfMultiPartOutputFile.h>
@@ -24,7 +26,9 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -183,6 +187,62 @@ void writeFixtureWithoutBaseLayer(const QString &path) {
   const Exr::FrameBuffer buffer = frameBuffer(diffuse, data);
   part.setFrameBuffer(buffer);
   part.writePixels(data.max.y - data.min.y + 1);
+}
+
+enum class DeepFixture { Points, Mixed, Volume, Translucent };
+
+void writeDeepFixture(const QString &path, DeepFixture kind) {
+  using IMATH_NAMESPACE::Box2i;
+  using IMATH_NAMESPACE::V2i;
+  const Box2i display(V2i(-1, 0), V2i(2, 2));
+  const Box2i data(V2i(0, 0), V2i(1, 0));
+  Exr::Header headers[] = {Exr::Header(display, data),
+                           Exr::Header(display, data)};
+  headers[0].setName("particles");
+  headers[0].setType(Exr::DEEPSCANLINE);
+  headers[0].compression() = Exr::ZIPS_COMPRESSION;
+
+  // Store the far sample first. The second pixel has no samples.
+  std::uint32_t counts[]    = {2, 0};
+  std::vector<Plane> planes = {{"Z", {2.f, 1.f}},
+                               {"A", {1.f, 0.5f}},
+                               {"R", {4.f, 0.25f}},
+                               {"G", {0.f, 0.5f}},
+                               {"B", {-0.5f, 0.f}}};
+  if (kind == DeepFixture::Translucent)
+    planes = {{"Z", {2.f, 1.f}},
+              {"A", {0.f, 0.25f}},
+              {"R", {0.f, 0.25f}},
+              {"G", {0.f, 0.0625f}},
+              {"B", {0.f, -0.5f}}};
+  if (kind == DeepFixture::Volume) planes.push_back({"ZBack", {3.f, 1.f}});
+  addChannels(headers[0], planes);
+  Exr::DeepFrameBuffer buffer;
+  buffer.insertSampleCountSlice(Exr::Slice::Make(Exr::UINT, counts, data));
+  std::vector<std::array<float *, 2>> pixels(planes.size());
+  for (std::size_t i = 0; i < planes.size(); ++i) {
+    pixels[i] = {planes[i].values.data(), nullptr};
+    buffer.insert(
+        planes[i].name,
+        Exr::DeepSlice(Exr::FLOAT, reinterpret_cast<char *>(pixels[i].data()),
+                       sizeof(float *), 2 * sizeof(float *), sizeof(float)));
+  }
+
+  std::vector<Plane> flat = {{"Y", {0.5f, 0.5f}}};
+  headers[1].setName("beauty");
+  headers[1].setType(Exr::SCANLINEIMAGE);
+  addChannels(headers[1], flat);
+  const bool includeFlat = kind == DeepFixture::Mixed;
+  Exr::MultiPartOutputFile output(path.toUtf8().constData(), headers,
+                                  includeFlat ? 2 : 1);
+  Exr::DeepScanLineOutputPart deepPart(output, 0);
+  deepPart.setFrameBuffer(buffer);
+  deepPart.writePixels(1);
+  if (includeFlat) {
+    Exr::OutputPart flatPart(output, 1);
+    flatPart.setFrameBuffer(frameBuffer(flat, data));
+    flatPart.writePixels(1);
+  }
 }
 
 TRasterFP raster(const TRasterImageP &image) {
@@ -372,6 +432,118 @@ void testRetainedBuilder(const TFilePath &path) {
   image = level.getFrame(fids.front(), ImageManager::isFloatEnabled, 1);
   require(image && (TRasterFP)image->getRaster(),
           "Float EXR request did not rebuild after an integer request");
+}
+
+QByteArray readBytes(const QString &path) {
+  QFile file(path);
+  require(file.open(QIODevice::ReadOnly), "Cannot read deep EXR fixture");
+  return file.readAll();
+}
+
+void testDeepLevel(const QTemporaryDir &directory) {
+  const QString path = directory.filePath("particles.exr");
+  const TFilePath source(path.toStdWString());
+  writeDeepFixture(path, DeepFixture::Points);
+  const QByteArray original = readBytes(path);
+  std::string error;
+  const auto bindings = ExrLevel::inspectBindings(source, &error);
+  require(error.empty() && bindings.size() == 1 && bindings.front().deep &&
+              bindings.front().primary && !bindings.front().raw &&
+              bindings.front().part == "name:particles" &&
+              bindings.front().layer.empty(),
+          "Deep-only EXR did not offer a primary color binding");
+
+  const TFilePath scene(directory.filePath("particles.tnz").toStdWString());
+  {
+    TXshDeepExrLevel level(L"Particles");
+    level.setPath(source, true);
+    level.getProperties()->setColorSpaceGamma(1.0);
+    level.load();
+    require(level.sourceExpectedOnDisk() &&
+                level.getSelection().part == bindings.front().part,
+            "Deep EXR did not retain its source and named part");
+    TOStream stream(scene);
+    stream << &level;
+  }
+
+  TIStream stream(scene);
+  TPersist *persist = nullptr;
+  stream >> persist;
+  std::unique_ptr<TPersist> owner(persist);
+  auto *restored = dynamic_cast<TXshDeepExrLevel *>(persist);
+  require(restored && restored->isDeep() && restored->getPath() == source &&
+              restored->getSelection().part == bindings.front().part &&
+              restored->isPrimaryBinding(),
+          "Deep level type or selector was lost on scene round-trip");
+  restored->load();
+  std::vector<TFrameId> fids;
+  restored->getFids(fids);
+  require(fids.size() == 1 && restored->getType() == OVL_XSHLEVEL &&
+              restored->isFloatChannelLevel() && restored->isReadOnly() &&
+              restored->isFrameReadOnly(fids.front()),
+          "Deep EXR lost its read-only float level invariants");
+  int partIndex = -1;
+  require(
+      ExrLevel::resolveDeepFrame(restored, fids.front(), partIndex) == source &&
+          partIndex == 0,
+      "Original deep frame or selected part could not be resolved");
+  const TRasterImageP image =
+      restored->getFrame(fids.front(), ImageManager::isFloatEnabled, 1);
+  const TRasterFP preview = raster(image);
+  require(preview->getLx() == 4 && preview->getLy() == 3 &&
+              image->getSavebox() == TRect(1, 2, 2, 2),
+          "Deep preview did not preserve display and data windows");
+  const TPixelF pixel = preview->pixels(2)[1];
+  expect(pixel.r, 2.25f, "Deep preview lost HDR or front-to-back order");
+  expect(pixel.g, 0.5f, "Deep preview premultiplied the color twice");
+  expect(pixel.b, -0.25f, "Deep preview clamped negative color");
+  expect(pixel.m, 1.f, "Deep preview alpha is wrong");
+  expect(preview->pixels(2)[2].m, 0.f, "Empty deep pixel is opaque");
+  expect(preview->pixels(0)[1].m, 0.f, "Deep display padding is opaque");
+
+  const QString copy = directory.filePath("particles-copy.exr");
+  restored->save(TFilePath(copy.toStdWString()));
+  require(readBytes(path) == original && readBytes(copy) == original &&
+              restored->getPath() == source,
+          "Save As re-encoded or retargeted the original deep source");
+}
+
+void testDeepBindingPolicy(const QTemporaryDir &directory) {
+  const QString mixed = directory.filePath("mixed.exr");
+  writeDeepFixture(mixed, DeepFixture::Mixed);
+  std::string error;
+  const auto choices =
+      ExrLevel::inspectBindings(TFilePath(mixed.toStdWString()), &error);
+  require(error.empty() && choices.size() == 2 && choices[0].primary &&
+              !choices[0].deep && choices[0].part == "name:beauty" &&
+              choices[1].deep && !choices[1].primary &&
+              choices[1].part == "name:particles",
+          "An earlier deep part displaced the default flat EXR binding");
+
+  const QString edge = directory.filePath("edge.exr");
+  writeDeepFixture(edge, DeepFixture::Translucent);
+  ExrLevelSource::Selection deep;
+  deep.deep = true;
+  const auto pixel =
+      raster(ExrLevelSource::load(TFilePath(edge.toStdWString()), deep, 2.0))
+          ->pixels(2)[1];
+  expect(pixel.r, 0.25f, "Deep display gamma brightened a translucent edge");
+  expect(pixel.g, 0.125f, "Deep display gamma was applied to associated RGB");
+  expect(pixel.b, -0.5f, "Deep display gamma lost negative color");
+  expect(pixel.m, 0.25f, "Deep display gamma affected opacity");
+
+  // Detecting a volume requires reading samples, so only the lazy preview
+  // should fail. The level must keep its source and frame identity.
+  const QString volume = directory.filePath("volume.exr");
+  writeDeepFixture(volume, DeepFixture::Volume);
+  TXshDeepExrLevel level(L"Volume");
+  level.setPath(TFilePath(volume.toStdWString()), true);
+  level.load();
+  std::vector<TFrameId> fids;
+  level.getFids(fids);
+  require(fids.size() == 1 && level.getSelection().part == "name:particles" &&
+              !level.getFrame(fids.front(), ImageManager::isFloatEnabled, 1),
+          "Deep volume was dropped or rendered as point samples");
 }
 
 void testSequenceLoadingRange(const QString &sourcePath,
@@ -593,6 +765,8 @@ int main(int argc, char *argv[]) {
     testLayersAndTiled(filePath);
     testBindings(filePath);
     testRetainedBuilder(filePath);
+    testDeepLevel(directory);
+    testDeepBindingPolicy(directory);
     testSequenceLoadingRange(path, directory);
     testMissingSourceState(path, directory);
     testLevelPersistence(

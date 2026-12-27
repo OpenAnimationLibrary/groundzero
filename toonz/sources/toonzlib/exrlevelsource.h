@@ -63,6 +63,7 @@ struct Selection {
   int partIndexFallback = 0;
   // Empty selects the base layer. Named layers must be selected explicitly.
   std::string layer;
+  bool deep = false;  // Explicitly request the deep point preview.
 };
 
 EXR_LEVEL_SOURCE_API std::vector<PartInfo> inspect(const TFilePath &path);
@@ -77,9 +78,13 @@ EXR_LEVEL_SOURCE_API bool validateLayer(const PartInfo &part,
                                         const std::string &layer,
                                         std::string *error = nullptr);
 
-// Loads the selected flat part and layer into a display-window-sized float
-// raster. Areas outside the data window are transparent. Pass gamma 1.0 for
-// raw data such as normals; positive RGB values otherwise receive 1/gamma.
+// Only unlayered RGBA + Z point data can supply a deep level preview.
+EXR_LEVEL_SOURCE_API bool validateDeepPart(const PartInfo &part,
+                                           std::string *error = nullptr);
+
+// Loads the selected flat layer or deep preview into a display-window-sized
+// float raster. Areas outside the data window are transparent. Pass gamma 1.0
+// for raw data such as normals; positive RGB values otherwise receive 1/gamma.
 EXR_LEVEL_SOURCE_API TRasterImageP load(const TFilePath &path,
                                         const Selection &selection = {},
                                         double colorSpaceGamma     = 2.2);

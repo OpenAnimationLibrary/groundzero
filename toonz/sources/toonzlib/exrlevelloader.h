@@ -34,9 +34,10 @@ struct Binding {
   // Data-like bindings (normals, depth, IDs, vectors) bypass display gamma.
   bool raw     = false;
   bool primary = false;
+  bool deep    = false;
 };
 
-//! Enumerate the flat, displayable part/layer bindings in the first frame.
+//! Enumerate flat bindings first, then deep point previews.
 DVAPI std::vector<Binding> inspectBindings(const TFilePath &path,
                                            std::string *error = nullptr);
 
@@ -55,6 +56,11 @@ DVAPI TXshExrLevel *loadRetainedLevel(
 DVAPI void restoreRetainedLevel(TXshExrLevel *level);
 DVAPI void restoreRetainedLevel(TXshExrLevel *level,
                                 const std::vector<TFrameId> &fids);
+
+//! Resolve the original sequence filename and selected part for sample access.
+//! A missing frame or named part must never fall back to a flattened image.
+DVAPI TFilePath resolveDeepFrame(TXshExrLevel *level, const TFrameId &fid,
+                                 int &partIndex);
 
 //! Save Level As support: byte-copy the source document(s), never re-encode.
 DVAPI bool saveRetainedCopy(TXshExrLevel *level, const TFilePath &path,

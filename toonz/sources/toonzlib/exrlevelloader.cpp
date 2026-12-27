@@ -140,15 +140,13 @@ bool isRawLayer(const ExrLevelSource::PartInfo &part,
 }
 
 ExrLevelSource::Selection sourceSelection(
-    const TXshExrLevel::Selection &selection,
-    bool allowNamedPartFallback = false) {
+    const TXshExrLevel::Selection &selection, bool deep) {
   ExrLevelSource::Selection result;
   result.part = selection.part;
   result.partIndexFallback =
-      !allowNamedPartFallback && selection.part.rfind("name:", 0) == 0
-          ? -1
-          : selection.partIndexFallback;
+      selection.part.rfind("name:", 0) == 0 ? -1 : selection.partIndexFallback;
   result.layer = selection.layer;
+  result.deep  = deep;
   return result;
 }
 
@@ -254,9 +252,9 @@ class ExrLevelImageBuilder final : public ImageBuilder {
 
 public:
   ExrLevelImageBuilder(const TFilePath &path,
-                       const TXshExrLevel::Selection &selection)
+                       const TXshExrLevel::Selection &selection, bool deep)
       : m_path(path)
-      , m_selection(sourceSelection(selection))
+      , m_selection(sourceSelection(selection, deep))
       , m_raw(selection.raw) {}
 
   bool isImageCompatible(int imFlags, void *extData) override {
@@ -305,7 +303,7 @@ bool bindingMatches(const TXshExrLevel *level,
                     const ExrLevel::Binding &binding) {
   const TXshExrLevel::Selection &selection = level->getSelection();
   const bool namedPart = selection.part.rfind("name:", 0) == 0;
-  return selection.part == binding.part &&
+  return level->isDeep() == binding.deep && selection.part == binding.part &&
          (namedPart ||
           selection.partIndexFallback == binding.partIndexFallback) &&
          selection.layer == binding.layer && selection.raw == binding.raw;
@@ -336,8 +334,12 @@ void canonicalizeSelection(TXshExrLevel *level,
     if (selection.part.empty()) {
       std::vector<ExrLevel::Binding> bindings =
           ExrLevel::inspectBindings(representative);
-      if (bindings.empty()) return;
-      const ExrLevel::Binding &binding = bindings.front();
+      auto match = std::find_if(bindings.begin(), bindings.end(),
+                                [level](const ExrLevel::Binding &binding) {
+                                  return binding.deep == level->isDeep();
+                                });
+      if (match == bindings.end()) return;
+      const ExrLevel::Binding &binding = *match;
       selection.part                   = binding.part;
       selection.partIndexFallback      = binding.partIndexFallback;
       selection.layer                  = binding.layer;
@@ -351,8 +353,9 @@ void canonicalizeSelection(TXshExrLevel *level,
     // A named selector is an identity contract across the entire sequence.
     // Never retarget it to the representative frame's same-numbered part if
     // that frame happens to omit the name; a later frame may still carry it.
-    const ExrLevelSource::PartInfo resolved =
-        ExrLevelSource::resolve(parts, sourceSelection(selection));
+    const ExrLevelSource::PartInfo resolved = ExrLevelSource::resolve(
+        parts, sourceSelection(selection, level->isDeep()));
+    if (resolved.deep != level->isDeep()) return;
     selection.part              = resolved.stableId;
     selection.partIndexFallback = resolved.index;
     level->setSelection(selection, level->isPrimaryBinding());
@@ -404,15 +407,16 @@ void restore(TXshExrLevel *level, const std::vector<TFrameId> *requestedFids) {
 
     const std::string imageId = level->getImageId(source.fid);
     ImageManager::instance()->bind(
-        imageId, new ExrLevelImageBuilder(source.path, selection));
+        imageId,
+        new ExrLevelImageBuilder(source.path, selection, level->isDeep()));
     // setFrame observes the retained binding and therefore does not install
     // the generic flattened ImageLoader for this frame.
     level->setFrame(source.fid, TImageP());
 
     if (!initializedInfo) {
       TImageInfo info;
-      if (ExrLevelSource::getInfo(source.path, info,
-                                  sourceSelection(selection))) {
+      if (ExrLevelSource::getInfo(
+              source.path, info, sourceSelection(selection, level->isDeep()))) {
         level->getProperties()->setImageRes(TDimension(info.m_lx, info.m_ly));
         level->getProperties()->setBpp(info.m_bitsPerSample *
                                        info.m_samplePerPixel);
@@ -442,7 +446,21 @@ std::vector<Binding> inspectBindings(const TFilePath &path,
     std::string validationError;
     const bool multipart = parts.size() > 1;
     for (const ExrLevelSource::PartInfo &part : parts) {
-      if (!part.supported || part.deep) {
+      if (part.deep) {
+        std::string partError;
+        if (ExrLevelSource::validateDeepPart(part, &partError)) {
+          Binding binding;
+          binding.part              = part.stableId;
+          binding.partIndexFallback = part.index;
+          binding.deep              = true;
+          binding.label = L"Deep EXR / " + bindingLabel(part, {}, multipart);
+          result.push_back(std::move(binding));
+        } else if (validationError.empty()) {
+          validationError = std::move(partError);
+        }
+        continue;
+      }
+      if (!part.supported) {
         std::string partError;
         ExrLevelSource::validateLayer(part, {}, &partError);
         if (validationError.empty()) validationError = std::move(partError);
@@ -471,8 +489,12 @@ std::vector<Binding> inspectBindings(const TFilePath &path,
     if (result.empty())
       throw std::runtime_error(
           validationError.empty()
-              ? "The EXR contains no supported flat image part/layer"
+              ? "The EXR contains no supported image part or layer"
               : validationError);
+    // Keep the historical primary in mixed documents, even if the first
+    // physical part is deep. Preserve the file order within each group.
+    std::stable_partition(result.begin(), result.end(),
+                          [](const Binding &b) { return !b.deep; });
     result.front().primary = true;
     if (error) error->clear();
     return result;
@@ -513,7 +535,9 @@ TXshExrLevel *loadRetainedLevel(ToonzScene *scene, const TFilePath &path,
       requested += L" [" + binding.label + L"]";
   }
 
-  auto *level = new TXshExrLevel(uniqueLevelName(scene, requested));
+  const auto name = uniqueLevelName(scene, requested);
+  TXshExrLevel *level =
+      binding.deep ? new TXshDeepExrLevel(name) : new TXshExrLevel(name);
   level->setScene(scene);
   level->setType(OVL_XSHLEVEL);
 
@@ -599,9 +623,34 @@ void rebindRetainedFrames(TXshExrLevel *level) {
     const auto found = sources.find(fid);
     const TFilePath frame = found != sources.end() ? found->second
                             : path.isLevelName() ? path.withFrame(fid) : path;
-    ImageManager::instance()->bind(level->getImageId(fid),
-        new ExrLevelImageBuilder(frame, level->getSelection()));
+    ImageManager::instance()->bind(
+        level->getImageId(fid),
+        new ExrLevelImageBuilder(frame, level->getSelection(),
+                                 level->isDeep()));
   }
+}
+
+TFilePath resolveDeepFrame(TXshExrLevel *level, const TFrameId &fid,
+                           int &partIndex) {
+  if (!level || !level->isDeep() || !level->isFid(fid))
+    throw std::runtime_error("Missing Deep EXR drawing");
+  const TFilePath source =
+      level->getScene() ? level->getScene()->decodeFilePath(level->getPath())
+                        : level->getPath();
+  for (const auto &frame : collectSourceFrames(source)) {
+    if (frame.fid != fid) continue;
+    const auto selection = sourceSelection(level->getSelection(), true);
+    const auto part =
+        ExrLevelSource::resolve(ExrLevelSource::inspect(frame.path), selection);
+    std::string error;
+    if (!selection.layer.empty())
+      throw std::runtime_error("Expected a base Deep EXR layer");
+    if (!ExrLevelSource::validateDeepPart(part, &error))
+      throw std::runtime_error(error);
+    partIndex = part.index;
+    return frame.path;
+  }
+  throw std::runtime_error("Cannot locate the selected Deep EXR frame");
 }
 
 bool saveRetainedCopy(TXshExrLevel *level, const TFilePath &path,

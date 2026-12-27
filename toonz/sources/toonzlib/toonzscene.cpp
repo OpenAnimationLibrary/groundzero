@@ -6,6 +6,7 @@
 #include "toonz/txsheet.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshexrlevel.h"
+#include "exrlevelloader.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshleveltypes.h"
@@ -1438,6 +1439,13 @@ TXshLevel *ToonzScene::loadLevel(const TFilePath &actualPath,
     // intact while its virtual load() can restore the selected EXR part/layer.
     const bool isExrLevel =
         ltype.m_ltype == OVL_XSHLEVEL && levelPath.getType() == "exr";
+    // Single-image and primary-only loads bypass the part chooser.
+    if (isExrLevel) {
+      const auto bindings = ExrLevel::inspectBindings(levelPath);
+      if (!bindings.empty() && bindings.front().deep)
+        return ExrLevel::loadRetainedLevel(this, levelPath, bindings.front(),
+                                           levelName, fIds, levelOptions);
+    }
     TXshSimpleLevel *xl =
         isExrLevel ? static_cast<TXshSimpleLevel *>(new TXshExrLevel(levelName))
                    : new TXshSimpleLevel(levelName);

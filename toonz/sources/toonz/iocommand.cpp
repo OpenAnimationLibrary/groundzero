@@ -894,7 +894,7 @@ void ChildLevelResourceImporter::process(TXshSimpleLevel *sl) {
       const auto *otherExr   = dynamic_cast<const TXshExrLevel *>(other);
       const bool sameExrBinding =
           (!sourceExr && !otherExr) ||
-          (sourceExr && otherExr &&
+          (sourceExr && otherExr && sourceExr->isDeep() == otherExr->isDeep() &&
            sourceExr->getSelection() == otherExr->getSelection() &&
            sourceExr->isPrimaryBinding() == otherExr->isPrimaryBinding());
       if (otherActualPath == slActualPath && sameExrBinding &&
@@ -3771,7 +3771,7 @@ int IoCmd::loadResources(LoadResourceArguments &args, bool updateRecentFile,
 
     // OpenEXR can carry several independently displayable images.  Keep the
     // normal path for the primary image, but offer the document-style load
-    // when more than one flat part/layer binding is available.  Numbered EXR
+    // when more than one displayable binding is available.  Numbered EXR
     // files remain the time axis; every binding becomes a sibling level.
     if (path.getType() == "exr" && args.doesFileActuallyExist && row1 == -1 &&
         col1 == -1) {
