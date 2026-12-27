@@ -36,6 +36,13 @@
   <item>"STD_seexprColorFx.edgeMode" "Source Edges" </item>
   <item>"STD_seexprColorFx.samplingFilter" "Sampling Filter" </item>
   <item>"STD_seexprColorFx.maskChannel" "Mask Channel" </item>
+  <item>"STD_deepExrCompositeFx" "Deep EXR Composite" </item>
+  <item>"STD_deepExrCompositeFx.firstFile" "First EXR File" </item>
+  <item>"STD_deepExrCompositeFx.firstPart" "First Part" </item>
+  <item>"STD_deepExrCompositeFx.secondFile" "Second EXR File" </item>
+  <item>"STD_deepExrCompositeFx.secondPart" "Second Part" </item>
+  <item>"STD_deepExrCompositeFx.secondHoldout" "Use Second as Holdout" </item>
+
   <item>"STD_openExrAovFx" "EXR AOV Switchboard" </item>
   <item>"STD_openExrAovFx.exrFile" "EXR File / Sequence" </item>
   <item>"STD_openExrAovFx.frameOffset" "Sequence Frame Offset" </item>

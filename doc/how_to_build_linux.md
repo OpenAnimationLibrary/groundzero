@@ -31,7 +31,7 @@ Building GroundZero from source requires the following dependencies:
 - OpenCV 4.1 or newer (CMake checks the version only on Windows and macOS)
 
 The first CMake configuration needs internet access and `git`. It downloads the pinned
-OpenEXR 3.5.0 and Imath 3.2.3 sources (linked statically) and the Partio and SeExpr
+OpenEXR 3.5.5 and Imath 3.2.3 sources (linked statically) and the Partio and SeExpr
 sources, clones spdlog, and fetches Qt's `qttranslations` when the Qt installation lacks the
 `qtbase_<locale>.qm` catalogs (with `WITH_TRANSLATION=ON`, the default). To use an installed
 OpenEXR 3.5 or newer instead, configure with `-DOT_USE_SYSTEM_OPENEXR=ON`.

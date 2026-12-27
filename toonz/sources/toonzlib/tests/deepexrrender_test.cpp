@@ -23,6 +23,32 @@ void require(bool ok, const char *message) {
   if (!ok) throw std::runtime_error(message);
 }
 
+const otexr::DeepChannel &channel(const otexr::DeepImage &image,
+                                  const std::string &name) {
+  for (const auto &ch : image.channels)
+    if (ch.name == name) return ch;
+  throw std::runtime_error("missing channel " + name);
+}
+
+void checkSameImage(const otexr::DeepImage &expected,
+                    const otexr::DeepImage &actual) {
+  auto sameWindow = [](otexr::Window a, otexr::Window b) {
+    return a.minX == b.minX && a.minY == b.minY && a.maxX == b.maxX &&
+           a.maxY == b.maxY;
+  };
+  require(sameWindow(expected.displayWindow, actual.displayWindow) &&
+              sameWindow(expected.dataWindow, actual.dataWindow),
+          "Deep level changed image windows");
+  require(expected.sampleCounts == actual.sampleCounts &&
+              expected.channels.size() == actual.channels.size(),
+          "Deep level lost samples on re-export");
+  for (const auto &ch : expected.channels) {
+    const auto &result = channel(actual, ch.name);
+    require(ch.type == result.type && ch.samples == result.samples,
+            "Deep level changed a channel on re-export");
+  }
+}
+
 void checkFrame(const QDir &dir) {
   TFileType::declare("exr", TFileType::RASTER_IMAGE);
   ToonzScene scene;
@@ -68,7 +94,7 @@ void checkFrame(const QDir &dir) {
 
   const auto path =
       std::filesystem::u8path(dir.filePath("out.exr").toUtf8().constData());
-  const otexr::DeepLimits limits;
+  const auto limits = otexr::frameLimits();
   otexr::writeDeepScanlines(path, DeepExrExport::renderFrame(&scene, 0, limits),
                             limits);
   const auto image  = otexr::readDeepScanlines(path, 0, limits);
@@ -80,17 +106,13 @@ void checkFrame(const QDir &dir) {
       "hidden, clipped, empty or vertically flipped samples");
   const auto start = layout.offsets[pixel];
 
-  auto channel = [&](const char *name) -> const otexr::DeepChannel & {
-    for (const auto &ch : image.channels)
-      if (ch.name == name) return ch;
-    throw std::runtime_error(std::string("missing channel ") + name);
-  };
-  const auto &ids =
-      std::get<std::vector<std::uint32_t>>(channel("ColumnIndex").samples);
+  const auto &ids = std::get<std::vector<std::uint32_t>>(
+      channel(image, "ColumnIndex").samples);
   const std::uint32_t expected[] = {1, 0, 2, 3};
   for (int i = 0; i < 4; ++i) {
     auto sample = [&](const char *name) {
-      return std::get<std::vector<float>>(channel(name).samples)[start + i];
+      const auto &values = channel(image, name).samples;
+      return std::get<std::vector<float>>(values)[start + i];
     };
     const auto col = expected[i];
     require(ids[start + i] == col, "wrong tie or depth order");
@@ -119,21 +141,50 @@ void checkFrame(const QDir &dir) {
   otexr::writeDeepScanlines(
       second, DeepExrExport::renderFrame(&scene, 0, limits), limits);
   const auto roundTrip = otexr::readDeepScanlines(second, 0, limits);
-  require(image.sampleCounts == roundTrip.sampleCounts &&
-              image.channels.size() == roundTrip.channels.size(),
-          "Deep level lost samples on re-export");
-  for (std::size_t i = 0; i < image.channels.size(); ++i)
-    require(image.channels[i].name == roundTrip.channels[i].name &&
-                image.channels[i].type == roundTrip.channels[i].type &&
-                image.channels[i].samples == roundTrip.channels[i].samples,
-            "Deep level changed a channel on re-export");
-  xsh->getColumn(0)->setPreviewVisible(true);
+  checkSameImage(image, roundTrip);
+
+  // The new point has the same camera distance as the first three retained
+  // points. Its SO places it after columns 1 and 0 and before column 2.
+  xsh->setCell(0, 6, TXshCell(level, TFrameId(1)));
+  xsh->getColumn(6)->setPreviewVisible(true);
+  xsh->getStageObject(TStageObjectId::ColumnId(6))
+      ->getParam(TStageObject::T_SO)
+      ->setDefaultValue(1);
   const auto combined = DeepExrExport::renderFrame(&scene, 0, limits);
+  const auto empty    = DeepExrExport::renderFrame(&scene, 2, limits);
   require(combined.sampleCounts[pixel] == 5,
           "Deep input was flattened before merge");
-  const auto empty = DeepExrExport::renderFrame(&scene, 2, limits);
   require(otexr::validateDeepImage(empty).offsets.back() == 0,
           "Blank sequence frame retained samples");
+
+  // Reopen both frames as one level, including a frame with no samples.
+  otexr::writeDeepScanlines(path.parent_path() / "mix.0001.exr", combined,
+                            limits);
+  otexr::writeDeepScanlines(path.parent_path() / "mix.0002.exr", empty, limits);
+  auto *sequence = dynamic_cast<TXshDeepExrLevel *>(
+      scene.loadLevel(TFilePath(dir.filePath("mix..exr"))));
+  require(sequence && sequence->getFrameCount() == 2,
+          "Deep sequence did not reopen as two drawings");
+  xsh->getColumn(6)->setPreviewVisible(false);
+  xsh->getColumn(7)->setPreviewVisible(false);
+  for (int row = 0; row < 2; ++row)
+    xsh->setCell(row, 8, TXshCell(sequence, sequence->getFrameId(row)));
+  const auto mixed = DeepExrExport::renderFrame(&scene, 0, limits);
+  checkSameImage(combined, mixed);
+  checkSameImage(empty, DeepExrExport::renderFrame(&scene, 1, limits));
+
+  const auto first    = otexr::validateDeepImage(mixed, limits).offsets[pixel];
+  const auto &columns = std::get<std::vector<std::uint32_t>>(
+      channel(mixed, "ColumnIndex").samples);
+  const std::uint32_t order[] = {1, 0, 6, 2, 3};
+  for (int i = 0; i < 5; ++i)
+    require(columns[first + i] == order[i], "Merged depth or SO order changed");
+  auto added = [&](const char *name) {
+    const auto &values = channel(mixed, name).samples;
+    return std::get<std::vector<float>>(values)[first + 2];
+  };
+  require(added("Z") == 1000 && added("ColumnZ") == 0 && added("SO") == 1,
+          "New column lost camera distance, stage depth or stacking order");
 }
 }  // namespace
 
