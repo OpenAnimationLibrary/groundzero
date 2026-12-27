@@ -96,6 +96,7 @@ private:
   int m_offset, m_step;
 
   int m_multimediaRendering;
+  int m_exrPasses = 0;
 
   int m_maxTileSizeIndex;
   int m_threadIndex;
@@ -221,6 +222,15 @@ If extension there isn't is created.
 Insert in \b v all extension in format properties of output settings.
 */
   void getFileFormatPropertiesExtensions(std::vector<std::string> &v) const;
+
+  enum ExrPass {
+    NamedFx         = 1,
+    Coverage3D      = 2,
+    Depth3D         = 4,
+    SelectedColumns = 8
+  };
+  int getExrPasses() const { return m_exrPasses; }
+  void setExrPasses(int value) { m_exrPasses = value & 15; }
 
   //! Sets the rendering behaviour to 'Multimedia'.
   void setMultimediaRendering(int mode) { m_multimediaRendering = mode; }

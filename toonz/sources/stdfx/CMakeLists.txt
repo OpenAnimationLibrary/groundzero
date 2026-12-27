@@ -163,6 +163,7 @@ set(SOURCES
     noisefx.cpp
     nothingfx.cpp
     openexraovfx.cpp
+    exrpassfx.cpp
     deepexrcompositefx.cpp
     palettefilterfx.cpp
     particles.cpp

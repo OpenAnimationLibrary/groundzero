@@ -61,6 +61,7 @@ class OutputSettingsPopup : public DVGui::Dialog {
   QLabel *m_scaleResult;
   void refreshScaleResult();
   QComboBox *m_multimediaOm;
+  QPushButton *m_exrPasses = nullptr;
   QComboBox *m_resampleBalanceOm;
   QComboBox *m_channelWidthOm;
   DVGui::CheckBox *m_linearColorSpaceChk;

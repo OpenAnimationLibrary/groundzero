@@ -166,6 +166,7 @@ TOutputProperties &TOutputProperties::operator=(const TOutputProperties &src) {
   m_step        = src.m_step;
 
   m_multimediaRendering = src.m_multimediaRendering;
+  m_exrPasses           = src.m_exrPasses;
   m_maxTileSizeIndex    = src.m_maxTileSizeIndex;
   m_threadIndex         = src.m_threadIndex;
   m_subcameraPreview    = src.m_subcameraPreview;

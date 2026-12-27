@@ -194,6 +194,7 @@ const std::map<std::string, std::set<std::string>>& deliberateClasses() {
         "STD_despeckleFx",
         "STD_dissolveFx",
         "STD_environmentReflectionFx",
+        "STD_exrPassFx",
         "STD_externalPaletteFx",
         "STD_freeDistortFx",
         "STD_imageBasedLightingFx",

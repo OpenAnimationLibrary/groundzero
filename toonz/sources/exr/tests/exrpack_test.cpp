@@ -52,17 +52,26 @@ int main() {
       rejected = true;
     }
     if (!rejected) throw std::runtime_error("Duplicate accepted");
-    otexr::packPasses({{"", a}, {"geo", b}}, out);
+    // Interactive rendering packs Beauty, a named tap, a selected column
+    // and an automatic data pass in the same frame.
+    otexr::packPasses({{"", a}, {"geo", b}, {"Col2", a}, {"Col2_Depth", b}},
+                      out);
     E::InputFile reader(out.c_str());
     if (reader.header().dataWindow() != h.dataWindow())
       throw std::runtime_error("Offset lost");
     E::FrameBuffer result;
     result.insert("R", E::Slice::Make(E::FLOAT, red, h.dataWindow()));
     result.insert("geo.ID", E::Slice::Make(E::UINT, ids, h.dataWindow()));
+    float column[2] = {}, depth[2] = {};
+    result.insert("Col2.R", E::Slice::Make(E::FLOAT, column, h.dataWindow()));
+    result.insert("Col2_Depth.R",
+                  E::Slice::Make(E::FLOAT, depth, h.dataWindow()));
     red[0] = red[1] = 0;
     ids[0] = ids[1] = 0;
     reader.setFrameBuffer(result);
     reader.readPixels(7);
+    if (column[0] != -2 || column[1] != 4 || depth[0] != -2 || depth[1] != 4)
+      throw std::runtime_error("EXR render layers lost HDR samples");
     if (red[0] != -2 || red[1] != 4 || ids[0] != 16777217u ||
         ids[1] != 0xffffffffu)
       throw std::runtime_error("Channel values changed");
