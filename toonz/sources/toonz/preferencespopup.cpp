@@ -65,6 +65,7 @@
 #include <QLabel>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QLineEdit>
 #include <QFileDialog>
@@ -83,6 +84,7 @@
 #include <QRegularExpression>
 #include <QProcess>
 #include <QTimer>
+#include <QToolButton>
 
 using namespace DVGui;
 
@@ -2865,11 +2867,72 @@ void PreferencesPopup::onLevelColorsChanged() {
 
 QWidget* PreferencesPopup::createColorsPage() {
   QWidget* widget  = new QWidget(this);
-  QGridLayout* lay = new QGridLayout();
+  QGridLayout* lay = new QGridLayout(widget);
   setupLayout(lay);
 
-  auto* levels = insertGroupBox(tr("Level Colors"), lay);
-  auto* theme  = qobject_cast<QCheckBox*>(createUI(useThemeLevelColors));
+  auto* viewer = insertGroupBox(tr("Viewer"), lay);
+  {
+    insertUI(viewerBGColor, viewer);
+    insertUI(tableColor, viewer);
+    insertUI(previewBGColor, viewer);
+    insertUI(levelEditorBoxColor, viewer);
+    insertUI(chessboardColor1, viewer);
+    insertUI(chessboardColor2, viewer);
+  }
+
+  QGridLayout* maskLay = insertGroupBoxUI(cameraMaskCustomColor, lay);
+  {
+    insertUI(cameraMaskColor, maskLay);
+  }
+
+  QGridLayout* tcLay = insertGroupBox(tr("Transparency Check"), lay);
+  {
+    insertUI(transpCheckInkOnWhite, tcLay);
+    insertUI(transpCheckInkOnBlack, tcLay);
+    insertUI(transpCheckPaint, tcLay);
+  }
+
+  QGridLayout* ipcLay = insertGroupBox(tr("Ink and Paint Check"), lay);
+  {
+    insertUI(inkCheckColor, ipcLay);
+    insertUI(ink1CheckColor, ipcLay);
+    insertUI(paintCheckColor, ipcLay);
+  }
+
+  auto* toggle = new QToolButton(widget);
+  toggle->setObjectName("levelColorsToggle");
+  toggle->setText(tr("Level Colors"));
+  toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  toggle->setArrowType(Qt::RightArrow);
+  toggle->setAutoRaise(true);
+  toggle->setCheckable(true);
+  toggle->setFocusPolicy(Qt::StrongFocus);
+  lay->addWidget(toggle, lay->rowCount(), 0, 1, 3, Qt::AlignLeft);
+
+  auto* levels = insertGroupBox(QString(), lay);
+  auto* body   = levels->parentWidget();
+  body->setObjectName("levelColorsBody");
+  body->hide();
+  connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
+    toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+    body->setVisible(expanded);
+    if (!expanded) return;
+
+    // Let the scroll range update before bringing the last section into view.
+    QTimer::singleShot(0, toggle, [toggle]() {
+      if (!toggle->isChecked() || !toggle->isVisible()) return;
+      for (auto* parent = toggle->parentWidget(); parent;
+           parent       = parent->parentWidget()) {
+        if (auto* area = qobject_cast<QScrollArea*>(parent)) {
+          const int top = toggle->mapTo(area->widget(), QPoint()).y();
+          area->verticalScrollBar()->setValue(top);
+          break;
+        }
+      }
+    });
+  });
+
+  auto* theme = qobject_cast<QCheckBox*>(createUI(useThemeLevelColors));
   levels->addWidget(theme, 0, 0, 1, 3);
   m_onEditedFuncMap.insert(useThemeLevelColors,
                            &PreferencesPopup::onLevelColorsChanged);
@@ -2980,30 +3043,7 @@ QWidget* PreferencesPopup::createColorsPage() {
     applyColors(colors, false);
   });
 
-  insertUI(viewerBGColor, lay);
-  insertUI(tableColor, lay);
-  insertUI(previewBGColor, lay);
-  insertUI(levelEditorBoxColor, lay);
-  insertUI(chessboardColor1, lay);
-  insertUI(chessboardColor2, lay);
-  QGridLayout* maskLay = insertGroupBoxUI(cameraMaskCustomColor, lay);
-  { insertUI(cameraMaskColor, maskLay); }
-  QGridLayout* tcLay = insertGroupBox(tr("Transparency Check"), lay);
-  {
-    insertUI(transpCheckInkOnWhite, tcLay);
-    insertUI(transpCheckInkOnBlack, tcLay);
-    insertUI(transpCheckPaint, tcLay);
-  }
-
-  QGridLayout* ipcLay = insertGroupBox(tr("Ink and Paint Check"), lay);
-  {
-    insertUI(inkCheckColor, ipcLay);
-    insertUI(ink1CheckColor, ipcLay);
-    insertUI(paintCheckColor, ipcLay);
-  }
-
   lay->setRowStretch(lay->rowCount(), 1);
-  widget->setLayout(lay);
 
   m_onEditedFuncMap.insert(viewerBGColor,
                            &PreferencesPopup::notifySceneChanged);

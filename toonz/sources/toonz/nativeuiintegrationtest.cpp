@@ -55,6 +55,7 @@
 #include "tpalette.h"
 #include "tvectorimage.h"
 #include "toonz/fullcolorpalette.h"
+#include "toonz/levelcolors.h"
 #include "toonz/levelproperties.h"
 #include "toonz/preferences.h"
 #include "toonz/levelset.h"
@@ -73,6 +74,7 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshpalettelevel.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonzqt/colorfield.h"
 #include "toonzqt/flipconsole.h"
 #include "toonzqt/menubarcommand.h"
 #include "toonzqt/selection.h"
@@ -82,6 +84,7 @@
 
 #include <QApplication>
 #include <QByteArray>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
@@ -89,6 +92,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QGroupBox>
 #include <QImage>
 #include <QItemSelectionModel>
 #include <QKeyEvent>
@@ -102,11 +106,13 @@
 #include <QPaintEvent>
 #include <QPixmap>
 #include <QPointer>
+#include <QPushButton>
 #include <QSettings>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QTranslator>
 #include <QVBoxLayout>
@@ -309,6 +315,62 @@ void choose(QComboBox *combo, const QString &value) {
   const int index = combo->findData(value);
   require(index >= 0, "native Preferences value unavailable");
   combo->setCurrentIndex(index);
+  settle();
+}
+
+void exerciseColorPreferences(QWidget* preferences) {
+  checkpoint("checking the Level Colors disclosure");
+  auto* categories =
+      preferences->findChild<QListWidget*>("preferencesCategories");
+  require(categories, "Preferences categories missing");
+  const int originalRow = categories->currentRow();
+  const auto colors =
+      categories->findItems(QStringLiteral("Colors"), Qt::MatchExactly);
+  require(colors.size() == 1, "Colors category missing or ambiguous");
+  categories->setCurrentItem(colors.front());
+  settle();
+
+  auto* toggle = preferences->findChild<QToolButton*>("levelColorsToggle");
+  auto* body   = preferences->findChild<QGroupBox*>("levelColorsBody");
+  require(toggle && toggle->isVisible() && !toggle->isChecked() &&
+              toggle->arrowType() == Qt::RightArrow && body && body->isHidden(),
+          "Level Colors should start collapsed");
+  const auto groups = toggle->parentWidget()->findChildren<QGroupBox*>(
+      QString(), Qt::FindDirectChildrenOnly);
+  require(groups.size() >= 5, "Colors page is missing a group");
+  for (auto* group : groups) {
+    if (group == body) continue;
+    require(group->isVisible() && group->geometry().bottom() < toggle->y(),
+            "common color groups must precede Level Colors");
+  }
+
+  const auto settings = [] {
+    auto* prefs = Preferences::instance();
+    QVariantList values{prefs->getItem(useThemeLevelColors).value};
+    for (const auto& entry : LevelColors::entries)
+      values.append(prefs->getItem(entry.id).value);
+    return values;
+  };
+  const auto before = settings();
+  toggle->click();
+  settle();
+  auto* theme       = body->findChild<QCheckBox*>();
+  const auto fields = body->findChildren<DVGui::ColorField*>();
+  const auto actions =
+      body->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
+  require(body->isVisible() && toggle->arrowType() == Qt::DownArrow && theme &&
+              theme->isVisible() && fields.size() == before.size() - 1 &&
+              actions.size() == 3,
+          "expanded Level Colors lost its theme, color or scheme controls");
+  for (auto* field : fields)
+    require(field->isVisible(), "level color field stayed hidden");
+  for (auto* action : actions)
+    require(action->isVisible(), "level color action stayed hidden");
+  toggle->click();
+  settle();
+  require(body->isHidden() && !toggle->isChecked() && settings() == before,
+          "collapsing Level Colors changed the palette or theme setting");
+  categories->setCurrentRow(originalRow);
   settle();
 }
 
@@ -1416,6 +1478,7 @@ void exerciseNativeUi(QMainWindow *window) {
   auto *language = comboWithValue(preferences, japanese);
   auto *theme = comboWithValue(preferences, QStringLiteral("Synthwave"));
   choose(language, "English");
+  exerciseColorPreferences(preferences);
 
   // Exercise the real owners of translated choices. Keep these dialogs hidden:
   // no inbetween command or conversion is requested.
