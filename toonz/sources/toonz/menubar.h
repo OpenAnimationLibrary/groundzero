@@ -149,6 +149,7 @@ class StackedMenuBar final : public QStackedWidget {
   QMenuBar *createBrowserMenuBar();
   QMenuBar *createFullMenuBar();
   QMenuBar *loadMenuBar(const TFilePath &fp);
+  bool loadWindowsMenu(QMenu* menu, const QByteArray& layout);
 
 public:
   StackedMenuBar(QWidget *parent);

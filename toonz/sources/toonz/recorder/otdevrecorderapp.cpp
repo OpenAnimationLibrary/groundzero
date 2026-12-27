@@ -1,4 +1,5 @@
 #include "otdevrecorder.h"
+#include "../windowsmenu.h"
 
 #include "toonzqt/gutil.h"
 #include "toonzqt/menubarcommand.h"
@@ -38,7 +39,10 @@ class RecorderPanelMenu final : public QObject {
     if (QString(menu->title()).remove('&') != QString(windowsTitle).remove('&'))
       return false;
 
-    if (!containsAction(menu, m_action.data())) menu->addAction(m_action.data());
+    if (!containsAction(menu, m_action.data())) {
+      auto* capture = WindowsMenu::section(menu, WindowsMenu::capture);
+      (capture ? capture : menu)->addAction(m_action.data());
+    }
     return false;
   }
 };
