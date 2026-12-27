@@ -3,6 +3,7 @@
 #include "tools/rasterselection.h"
 #include "rasterselectionrestore.h"
 #include "rasterselectionplacement.h"
+#include "selectioncanvas.h"
 #include "tdoubleparam.h"
 #include "toonz/levelproperties.h"
 #include "toonz/levelset.h"
@@ -525,6 +526,7 @@ public:
     }
     auto *obj = m_sheet->getStageObject(TStageObjectId::ColumnId(m_column));
     obj->setParent(TStageObjectId::ColumnId(m_parent));
+    obj->setCenterAndOffset(m_channels.pivot, TPointD());
     obj->getParam(TStageObject::T_X)->setDefaultValue(m_channels.x);
     obj->getParam(TStageObject::T_Y)->setDefaultValue(m_channels.y);
     obj->getParam(TStageObject::T_Angle)->setDefaultValue(m_channels.angle);
@@ -1757,11 +1759,15 @@ bool RasterSelection::keepInColumn(const TPointD &p00, const TPointD &p10,
 
   if (!isFloating()) makeFloating();
   if (!m_beforeLift || !m_originalfloatingSelection) return false;
-  TRasterP pixels = m_originalfloatingSelection->clone();
+  TRasterP pixels = SelectionCanvas::create(
+      getRaster(m_currentImage), m_originalfloatingSelection, m_startPosition);
+  if (!pixels) return false;
+
   TImageP image;
   int type;
   if (TRasterCM32P cm = (TRasterCM32P)pixels) {
-    TToonzImageP ti(cm, cm->getBounds());
+    // Let updateSaveBox measure the artwork independently of the canvas.
+    TToonzImageP ti(cm, TRect());
     ti->setDpi(dpi.x, dpi.y);
     image = ti;
     type  = TZP_XSHLEVEL;
