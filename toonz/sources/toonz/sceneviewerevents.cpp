@@ -9,6 +9,7 @@
 // Tnz6 includes
 #include "sceneviewer.h"
 #include "sceneviewerevents.h"
+#include "startuptiming.h"
 #include "viewerpane.h"
 #include "tapp.h"
 #include "iocommand.h"
@@ -882,19 +883,31 @@ void SceneViewer::onPress(const TMouseEvent &event) {
   }
 #endif
 
+  // Mark actual dispatch after disabled tools and navigation have returned.
+  const auto press = [&] {
+    const bool firstBrush =
+        StartupTiming::waitingForBrush && tool->getName() == T_Brush;
+    if (firstBrush) {
+      StartupTiming::waitingForBrush = false;
+      StartupTiming::mark("first Brush press dispatched");
+    }
+    tool->leftButtonDown(pos, event);
+    if (firstBrush) StartupTiming::mark("first Brush press returned");
+  };
+
   // separate tablet and mouse events
   if (m_tabletEvent && m_tabletState == Touched) {
     TApp::instance()->getCurrentTool()->setToolBusy(true);
     ShapeTweens::setEditing(true);
     tool->setCanUndo(false);
     m_tabletState = StartStroke;
-    tool->leftButtonDown(pos, event);
+    press();
   } else if (m_mouseButton == Qt::LeftButton) {
     m_mouseState = StartStroke;
     TApp::instance()->getCurrentTool()->setToolBusy(true);
     ShapeTweens::setEditing(true);
     tool->setCanUndo(false);
-    tool->leftButtonDown(pos, event);
+    press();
   }
   if (m_mouseButton == Qt::RightButton) tool->rightButtonDown(pos, event);
 }

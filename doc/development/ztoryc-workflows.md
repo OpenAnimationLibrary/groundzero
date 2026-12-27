@@ -90,6 +90,57 @@ Record process start, first window paint and first editable viewer frame separat
 
 Before implementation, freeze a measured regression budget. A proposed starting budget is a warm-median increase no greater than the larger of 250 ms or 10% against the matched current build. That is a proposed gate, not a measured capability or a target launch time. Compare workflow-off and workflow-on cost separately.
 
+#### Measuring time to the first stroke
+
+For a direct-to-drawing profile, turn off **Show Startup Window when OpenToonz
+Starts** under **Preferences > General**. Under **Preferences > Tools**, set
+**Default Startup and New Scene Tool** to **Brush Tool**. Use a room with a
+visible Viewer and an editable cell. Keep the same tablet settings and level
+type across runs. These choices remain under the artist's control.
+
+For a diagnostic launch, set `GROUNDZERO_STARTUP_TIMING=1` in the launching
+terminal's environment, then start the packaged application from that terminal.
+The `groundzero-startup` lines report elapsed milliseconds from entry into the
+GUI launch path. The clock excludes executable and library loading before
+`main`. The trace prints fixed stage names and timings only. Unset the variable
+for ordinary use.
+
+| Marker | What to compare |
+| --- | --- |
+| First main window paint | The shell has painted. A saved scene may still be loading. |
+| First visible scene viewer draw | A visible viewer completed its drawing path. GPU presentation may follow. |
+| Entering native application event loop | Tool selection, tablet setup, requested scene loading and recovery prompts have run. |
+| First Brush press dispatched and returned | The enabled Brush received mouse or pen input. The interval between the markers includes processing the initial press. |
+| Checking optional startup services | The normal launch path has passed both window paint and setup. A busy tool postpones the check. |
+
+Time to dispatch includes the operator's reaction. Pair the trace with an
+external observation from launching the executable to the first visible ink.
+Check a short tap and a continuous stroke across the delayed service check.
+Repeat with the startup window enabled, many scenes, a slow project root,
+an already open Storyboard and Cadmium set to each startup mode. Also switch
+projects and close the startup window during a preview read. Earlier results
+must never appear in the new project.
+
+#### What waits for the editor
+
+The splash closes after the main window is shown. Opening the project selector
+or resolving a recent scene can still search project roots synchronously.
+The startup window lists scene files and decodes visible previews on pool
+threads. The UI inserts rows in small batches and owns all widgets and pixmaps.
+Changing folders or hiding the list discards its outstanding replies.
+
+Automatic update checks and an explicitly requested Cadmium preload get a
+1.5 second grace period after both setup and first paint. They retry after
+active input. Model verification and inference use the existing worker paths.
+Off and Load when needed skip automatic preload. Opening settings can create
+the controller without initializing networking. Immediate manual requests
+take precedence.
+
+Format registration, plug-in discovery needed for commands and scenes,
+saved tool selection, tablet setup and crash recovery still run during launch.
+The changes preserve the saved workspace, startup window and tool preferences.
+No measured speedup or launch budget has been established for this build.
+
 ### W1 — make activation explicit
 
 Use the existing room/panel factories with a small capability/activation layer. Lightweight profile registration is allowed at launch; expensive model construction, directory discovery and thumbnail rendering require activation.

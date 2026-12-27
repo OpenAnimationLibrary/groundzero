@@ -23,7 +23,7 @@
 #include "filebrowsermodel.h"
 #include "expressionreferencemanager.h"
 #include "thirdparty.h"
-#include "cadmiumruntime.h"
+#include "startuptiming.h"
 #include "nativediagnostics.h"
 #include "themeapplication.h"
 #include "texception.h"
@@ -341,6 +341,7 @@ int main(int argc, char *argv[]) {
 #endif
   if (argc > 1 && QString::fromLocal8Bit(argv[1]) == "--automation-worker")
     return GroundzeroAutomation::runWorker(argc, argv);
+  StartupTiming::begin();
   GroundzeroAutomation::Live::Options liveOptions;
   if (!prepareLiveLaunch(argc, argv, liveOptions)) return 2;
 #ifdef BUILD_UI_PORT_TESTS
@@ -382,7 +383,8 @@ int main(int argc, char *argv[]) {
 #endif
   const bool nativeIntegrationTest = nativeUiTest || seexprNativeTest;
 
-  const auto nativeUiCheckpoint = [nativeUiTest](const char *stage) {
+  const auto nativeUiCheckpoint = [nativeUiTest](const char* stage) {
+    StartupTiming::mark(stage);
     if (nativeUiTest)
       std::cerr << "native-ui-integration: checkpoint: " << stage << std::endl;
   };
@@ -953,25 +955,13 @@ int main(int argc, char *argv[]) {
   if (w.isMaximized()) w.getCurrentRoom()->layout()->setEnabled(false);
 #endif
 
-  QRect splashGeometry = splash.geometry();
-  nativeUiCheckpoint("finishing splash and showing native main window");
-  splash.finish(&w);
-
+  // finish(&w) would pump a nested event loop waiting for a hidden window.
+  // Show the editor directly and let the normal event loop deliver its paint.
   a.setQuitOnLastWindowClosed(false);
-  // a.connect(&a, SIGNAL(lastWindowClosed()), &a, SLOT(quit()));
-  if (!nativeIntegrationTest && Preferences::instance()->isLatestVersionCheckEnabled())
-    w.checkForUpdates();
-
+  nativeUiCheckpoint("showing native main window");
   w.show();
+  splash.close();
   nativeUiCheckpoint("native main window shown");
-
-  auto *cadmiumRuntime = CadmiumRuntime::instance();
-  QObject::connect(&a, &QCoreApplication::aboutToQuit, cadmiumRuntime,
-                   &CadmiumRuntime::stop);
-  QTimer::singleShot(0, cadmiumRuntime, [cadmiumRuntime, nativeIntegrationTest] {
-    if (!nativeIntegrationTest && cadmiumRuntime->startupMode() == CadmiumRuntime::Preload)
-      cadmiumRuntime->start();
-  });
 
   // Show floating panels only after the main window has been shown
   nativeUiCheckpoint("restoring startup floating panels");
@@ -984,12 +974,8 @@ int main(int argc, char *argv[]) {
     CommandManager::instance()->execute(defaultStartupTool.constData());
   else
     CommandManager::instance()->execute(T_Hand);
-  if (!loadFilePath.isEmpty()) {
-    splash.showMessage(
-        QString("Loading file '") + loadFilePath.getQString() + "'...",
-        Qt::AlignCenter, Qt::white);
-    if (TFileStatus(loadFilePath).doesExist()) IoCmd::loadScene(loadFilePath);
-  }
+  if (!loadFilePath.isEmpty() && TFileStatus(loadFilePath).doesExist())
+    IoCmd::loadScene(loadFilePath);
 
   QFont *myFont;
   QString fontName  = Preferences::instance()->getInterfaceFont();
@@ -1095,7 +1081,6 @@ int main(int argc, char *argv[]) {
       a.exit(nativeIconClearOnly ? 0 : runNativeUiIntegrationTest(&w));
     });
 #endif
-  nativeUiCheckpoint("entering native application event loop");
 #ifdef BUILD_SEEXPR_TESTS
   if (seexprNativeTest)
     QTimer::singleShot(0, &a, [&a, &w] {
@@ -1113,6 +1098,8 @@ int main(int argc, char *argv[]) {
       appDir.filePath("otdev-recorder/ffmpeg.exe"));
   recorder->registerCommands();
 #endif
+  if (!nativeIntegrationTest) w.scheduleStartupServices();
+  nativeUiCheckpoint("entering native application event loop");
   int ret = a.exec();
   if (liveUi) liveUi->stop();
 #ifdef BUILD_UI_PORT_TESTS

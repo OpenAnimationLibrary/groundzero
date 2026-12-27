@@ -4,6 +4,7 @@
 
 // Toonz includes
 #include "tapp.h"
+#include "startuptiming.h"
 #include "viewerpane.h"
 #include "onionskinmaskgui.h"
 #include "viewerdraw.h"
@@ -2189,6 +2190,11 @@ void SceneViewer::paintGL() {
 
   if (!m_isPicking && m_lutCalibrator && m_lutCalibrator->isValid())
     m_lutCalibrator->onEndDraw(m_fbo);
+
+  if (StartupTiming::waitingForViewer && !m_isPicking && isVisible()) {
+    StartupTiming::waitingForViewer = false;
+    StartupTiming::mark("first visible scene viewer draw");
+  }
 }
 
 //-----------------------------------------------------------------------------

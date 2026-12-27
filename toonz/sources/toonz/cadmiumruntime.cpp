@@ -124,16 +124,14 @@ CadmiumRuntime *CadmiumRuntime::instance() {
   return runtime;
 }
 
-CadmiumRuntime::CadmiumRuntime(QObject *parent)
-    : QObject(parent), m_process(new QProcess(this)),
-      m_network(new QNetworkAccessManager(this)), m_status(tr("Stopped")) {
+CadmiumRuntime::CadmiumRuntime(QObject* parent)
+    : QObject(parent), m_process(new QProcess(this)), m_status(tr("Stopped")) {
   UiTranslations::onLanguageChanged(this, [this]() {
     if (auto translate = UiTranslations::recipe(m_status)) {
       m_status = UiTranslations::remember(translate(), translate);
       emit statusChanged();
     }
   });
-  m_network->setProxy(QNetworkProxy::NoProxy);
   m_process->setProcessChannelMode(QProcess::SeparateChannels);
   m_healthTimer.setInterval(250);
   m_deadline.setSingleShot(true);
@@ -181,9 +179,15 @@ CadmiumRuntime::~CadmiumRuntime() {
   }
 }
 
-int CadmiumRuntime::startupMode() const {
+int CadmiumRuntime::startupMode() {
   int mode = preferences().value("startupMode", OnDemand).toInt();
   return mode >= Off && mode <= Preload ? mode : OnDemand;
+}
+void CadmiumRuntime::preloadIfRequested() {
+  if (startupMode() != Preload) return;
+  auto* runtime = instance();
+  // A manual load, unload or setup change during startup takes precedence.
+  if (runtime->m_generation == 0) runtime->start();
 }
 void CadmiumRuntime::setStartupMode(int mode) {
   if (mode < Off || mode > Preload) return;
@@ -404,6 +408,10 @@ void CadmiumRuntime::armIdleTimer() {
 void CadmiumRuntime::send(const QString &operation, const QJsonObject &body,
                           quint64 generation, int internalStage) {
   if (m_reply || generation != m_generation) return;
+  if (!m_network) {
+    m_network = new QNetworkAccessManager(this);
+    m_network->setProxy(QNetworkProxy::NoProxy);
+  }
   QUrl endpoint;
   endpoint.setScheme(QStringLiteral("http"));
   endpoint.setHost(QHostAddress(QHostAddress::LocalHost).toString());

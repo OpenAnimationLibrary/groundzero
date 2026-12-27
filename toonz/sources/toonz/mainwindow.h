@@ -83,6 +83,8 @@ class MainWindow final : public QMainWindow {
   bool m_workflowSwitchScheduled = false;
   QString m_pendingWorkflow;
   bool m_startupPopupShown = false;
+  bool m_firstPaintDone         = false;
+  bool m_startupServicesPending = false;
   bool m_wasMaximized      = false;
   int m_oldRoomIndex;
   QString m_currentRoomsChoice;
@@ -127,7 +129,7 @@ public:
 #ifdef ENABLE_CRASH_REPORTER_TEST
   void onTestCrashReporter();
 #endif
-  void checkForUpdates();
+  void scheduleStartupServices();
   int getRoomCount() const;
   Room *getRoom(int index) const;
   Room *getRoomByName(QString &roomName);
@@ -160,6 +162,7 @@ public:
 
 protected:
   void showEvent(QShowEvent *) override;
+  void paintEvent(QPaintEvent*) override;
   void closeEvent(QCloseEvent *) override;
   void readSettings(const QString &layoutFileName);
   void writeSettings();
@@ -167,6 +170,9 @@ protected:
 private:
   /*!Must be call before readSettings().*/
   void defineActions();
+  void startDeferredServices();
+  void checkForUpdates();
+  void showUpdateNotice();
   void schedulePendingWorkflowSwitch();
   void switchWorkflow(const QString &profile);
   void updateWorkflowChecks();
