@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QLineEdit>
 #include <QMap>
+#include <QNetworkAccessManager>
 #include <QProcess>
 #include <QSettings>
 #include <QSpinBox>
@@ -42,14 +43,19 @@ int main(int argc, char **argv) {
   qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
   QApplication app(argc, argv);
   SavedPreferences saved;
-  auto *runtime = CadmiumRuntime::instance();
   try {
+    CadmiumRuntime::preloadIfRequested();
+    require(!app.findChild<CadmiumRuntime*>(),
+            "on-demand startup avoids constructing a worker controller");
+    auto* runtime = CadmiumRuntime::instance();
     require(runtime->startupMode() == CadmiumRuntime::OnDemand,
             "on-demand startup is the fresh-install default");
     require(!runtime->busy() && !runtime->isReady(),
             "constructing runtime does not load models");
     CadmiumSettingsWidget preferences;
     CadmiumSettingsWidget startup(nullptr, true);
+    require(!runtime->findChild<QNetworkAccessManager*>(),
+            "displaying settings does not initialize the network stack");
     auto *prefMode = preferences.findChild<QComboBox *>("cadmiumStartupMode");
     auto *startMode = startup.findChild<QComboBox *>("cadmiumStartupMode");
     require(prefMode && startMode, "startup and preferences expose mode controls");
@@ -61,12 +67,13 @@ int main(int argc, char **argv) {
             "preference changes synchronize startup without recursion");
 
     int failures = 0, results = 0, unloads = 0;
-    QObject::connect(runtime, &CadmiumRuntime::workerStopped, &app,
+    QObject callbacks;
+    QObject::connect(runtime, &CadmiumRuntime::workerStopped, &callbacks,
                      [&unloads] { ++unloads; });
-    QObject::connect(runtime, &CadmiumRuntime::failed, &app,
-                     [&failures](const QString &) { ++failures; });
-    QObject::connect(runtime, &CadmiumRuntime::resultReady, &app,
-                     [&results](const QJsonObject &) { ++results; });
+    QObject::connect(runtime, &CadmiumRuntime::failed, &callbacks,
+                     [&failures](const QString&) { ++failures; });
+    QObject::connect(runtime, &CadmiumRuntime::resultReady, &callbacks,
+                     [&results](const QJsonObject&) { ++results; });
     runtime->colorize(QJsonObject{{"unused", true}});
     require(failures == 1 && results == 0 && !runtime->busy(),
             "off refuses requests without queuing artwork");
@@ -95,6 +102,10 @@ int main(int argc, char **argv) {
     QSettings persisted(QStringLiteral("OpenToonz"), QStringLiteral("Cadmium"));
     require(persisted.value("startupMode").toInt() == CadmiumRuntime::Preload,
             "startup choice persists without manual file edits");
+    runtime->stop();
+    CadmiumRuntime::preloadIfRequested();
+    require(failures == 2 && !runtime->busy(),
+            "deferred preload respects an earlier manual unload");
     require(persisted.value("executable").toString() == missingWorker,
             "runtime setup persists");
     auto *idle = preferences.findChild<QSpinBox *>("cadmiumIdleUnloadMinutes");
@@ -109,14 +120,13 @@ int main(int argc, char **argv) {
     runtime->setStartupMode(99);
     require(runtime->startupMode() == CadmiumRuntime::OnDemand,
             "invalid mode does not replace remembered choice");
-    runtime->stop();
     require(!runtime->busy() && !runtime->isReady(), "unload is safe after failed setup");
     require(unloads == unloadsBeforeFailure + 1,
             "explicit unloading must notify active workflow consumers");
     std::cout << "cadmiumsettings passed\n";
     return 0;
   } catch (const std::exception &error) {
-    runtime->stop();
+    if (auto* runtime = app.findChild<CadmiumRuntime*>()) runtime->stop();
     std::cerr << error.what() << '\n';
     return 1;
   }

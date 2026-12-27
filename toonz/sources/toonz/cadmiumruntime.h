@@ -19,7 +19,8 @@ public:
   Q_ENUM(StartupMode)
   static CadmiumRuntime *instance();
   ~CadmiumRuntime() override;
-  int startupMode() const;
+  static int startupMode();
+  static void preloadIfRequested();
   void setStartupMode(int mode);
   QString executablePath() const;
   void setExecutablePath(const QString &path);
@@ -62,7 +63,7 @@ private:
   void next();
   void armIdleTimer();
   QProcess *m_process;
-  QNetworkAccessManager *m_network;
+  QNetworkAccessManager* m_network = nullptr;
   QNetworkReply *m_reply = nullptr;
   QThread *m_verifier = nullptr;
   QTimer m_healthTimer, m_deadline, m_idleTimer;

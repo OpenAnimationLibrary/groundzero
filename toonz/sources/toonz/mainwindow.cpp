@@ -1,6 +1,8 @@
 
 
 #include "mainwindow.h"
+#include "cadmiumruntime.h"
+#include "startuptiming.h"
 #include "mediacachepopup.h"
 #include "widgetinspector.h"
 #include "themeapplication.h"
@@ -2041,6 +2043,35 @@ void MainWindow::showEvent(QShowEvent *event) {
     m_startupPopupShown = true;
   }
 }
+
+// A paint can arrive during show(), or only after the event loop starts.
+// Wait for both the first paint and main's scene/tablet setup in either order.
+void MainWindow::paintEvent(QPaintEvent* event) {
+  QMainWindow::paintEvent(event);
+  if (m_firstPaintDone) return;
+  m_firstPaintDone = true;
+  StartupTiming::mark("first main window paint");
+  if (m_startupServicesPending) scheduleStartupServices();
+}
+
+void MainWindow::scheduleStartupServices() {
+  m_startupServicesPending = !m_firstPaintDone;
+  if (m_startupServicesPending) return;
+  QTimer::singleShot(1500, this, &MainWindow::startDeferredServices);
+}
+
+void MainWindow::startDeferredServices() {
+  if (!isVisible()) return;
+  if (m_closeInProgress || TApp::instance()->getCurrentTool()->isToolBusy() ||
+      QApplication::mouseButtons() != Qt::NoButton) {
+    QTimer::singleShot(500, this, &MainWindow::startDeferredServices);
+    return;
+  }
+  StartupTiming::mark("checking optional startup services");
+  if (Preferences::instance()->isLatestVersionCheckEnabled()) checkForUpdates();
+  CadmiumRuntime::preloadIfRequested();
+}
+
 extern const char *applicationName;
 extern const char *applicationVersion;
 //-----------------------------------------------------------------------------
@@ -2066,24 +2097,34 @@ void MainWindow::onUpdateCheckerDone(bool error) {
   int const software_version =
       get_version_code_from(TEnv::getApplicationVersion());
   int const latest_version = get_version_code_from(latestVersion.toStdString());
-  if (software_version < latest_version) {
-    QStringList buttons;
-    buttons.push_back(QObject::tr("Visit Web Site"));
-    buttons.push_back(QObject::tr("Cancel"));
-    DVGui::MessageAndCheckboxDialog *dialog = DVGui::createMsgandCheckbox(
-        DVGui::INFORMATION,
-        QObject::tr("An update is available for this software.\nVisit the Web "
-                    "site for more information."),
-        QObject::tr("Check for the latest version on launch."), buttons, 0,
-        Qt::Checked);
-    int ret = dialog->exec();
-    if (dialog->getChecked() == Qt::Unchecked)
-      Preferences::instance()->setValue(latestVersionCheckEnabled, false);
-    dialog->deleteLater();
-    if (ret == 1) {
-      // Write the new last date to file
-      QDesktopServices::openUrl(QObject::tr("https://opentoonz.github.io/e/"));
-    }
+  if (software_version < latest_version) showUpdateNotice();
+}
+
+void MainWindow::showUpdateNotice() {
+  if (!isVisible() || !Preferences::instance()->isLatestVersionCheckEnabled())
+    return;
+  // The asynchronous response can arrive in the middle of a stroke.
+  if (m_closeInProgress || TApp::instance()->getCurrentTool()->isToolBusy() ||
+      QApplication::mouseButtons() != Qt::NoButton ||
+      QApplication::activeModalWidget()) {
+    QTimer::singleShot(500, this, &MainWindow::showUpdateNotice);
+    return;
+  }
+  QStringList buttons;
+  buttons.push_back(QObject::tr("Visit Web Site"));
+  buttons.push_back(QObject::tr("Cancel"));
+  DVGui::MessageAndCheckboxDialog* dialog = DVGui::createMsgandCheckbox(
+      DVGui::INFORMATION,
+      QObject::tr("An update is available for this software.\nVisit the Web "
+                  "site for more information."),
+      QObject::tr("Check for the latest version on launch."), buttons, 0,
+      Qt::Checked);
+  int ret = dialog->exec();
+  if (dialog->getChecked() == Qt::Unchecked)
+    Preferences::instance()->setValue(latestVersionCheckEnabled, false);
+  dialog->deleteLater();
+  if (ret == 1) {
+    QDesktopServices::openUrl(QObject::tr("https://opentoonz.github.io/e/"));
   }
 }
 
