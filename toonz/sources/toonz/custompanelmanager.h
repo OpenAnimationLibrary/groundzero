@@ -5,6 +5,7 @@
 // ToonzQt
 #include "toonzqt/menubarcommand.h"
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -63,6 +64,8 @@ public:
   void initializeControl(QWidget* customWidget);
 
   QString menuPanelIdAt(int index) const;
+  // Current command IDs and their folders relative to Custom Panels.
+  QHash<QString, QString> panelFolders() const;
 };
 
 #endif

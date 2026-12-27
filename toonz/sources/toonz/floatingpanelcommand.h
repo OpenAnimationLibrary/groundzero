@@ -20,6 +20,9 @@ public:
   OpenFloatingPanel(CommandId id, const std::string &panelType, QString title);
   void execute() override;
 
+  // Enumerate openers without constructing any panels or inspecting captions.
+  static const std::vector<std::string>& commandIds();
+
   static bool closeVisiblePanelsOfType(const std::string &panelType);
   static TPanel *openFloatingPanelAfterShortcutToggle(
       const std::string &panelType);

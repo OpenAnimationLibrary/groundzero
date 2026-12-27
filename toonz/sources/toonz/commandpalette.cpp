@@ -2,9 +2,12 @@
 // CommandPalette. Native actions and context are supplied by the adapter.
 
 #include "commandpalette.h"
+#include "panelmenupaths.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QEvent>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QHideEvent>
 #include <QKeyEvent>
@@ -22,18 +25,12 @@
 #include <utility>
 
 namespace {
-QString displayText(const QString &text) {
-  // Strip menu mnemonics without changing a literal escaped ampersand.
-  QString result;
-  for (int i = 0; i < text.size(); ++i) {
-    if (text[i] != QLatin1Char('&')) {
-      result += text[i];
-    } else if (i + 1 < text.size() && text[i + 1] == QLatin1Char('&')) {
-      result += QLatin1Char('&');
-      ++i;
-    }
-  }
-  return result.trimmed();
+QString resultLabel(QString name, bool panels) {
+  if (!panels) return name;
+  // Custom panel commands add this prefix for general command searches.
+  const auto prefix = QStringLiteral("[Panel] ");
+  if (name.startsWith(prefix)) name.remove(0, prefix.size());
+  return name;
 }
 
 bool usable(const CommandPaletteEntry &entry) {
@@ -43,14 +40,17 @@ bool usable(const CommandPaletteEntry &entry) {
 }
 }  // namespace
 
-CommandPalette::CommandPalette(QWidget *parent)
+CommandPalette::CommandPalette(QWidget* parent)
     : QWidget(parent)
     , m_search(new QLineEdit(this))
+    , m_panels(new QCheckBox(this))
     , m_results(new QTreeWidget(this))
     , m_hint(new QLabel(this))
     , m_refreshTimer(new QTimer(this)) {
   setObjectName(QStringLiteral("CommandPalette"));
   m_search->setObjectName(QStringLiteral("commandPaletteSearch"));
+  m_panels->setObjectName(QStringLiteral("commandPalettePanels"));
+  m_panels->hide();
   m_results->setObjectName(QStringLiteral("commandPaletteResults"));
   m_hint->setObjectName(QStringLiteral("commandPaletteHint"));
   setFocusProxy(m_search);
@@ -62,18 +62,27 @@ CommandPalette::CommandPalette(QWidget *parent)
   m_results->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_results->header()->setSectionResizeMode(0, QHeaderView::Stretch);
   m_results->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-  m_results->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
   m_hint->setWordWrap(true);
 
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(6, 6, 6, 6);
   layout->setSpacing(4);
-  layout->addWidget(m_search);
+  auto* searchRow = new QHBoxLayout;
+  searchRow->addWidget(m_search, 1);
+  searchRow->addWidget(m_panels);
+  layout->addLayout(searchRow);
   layout->addWidget(m_results, 1);
   layout->addWidget(m_hint);
 
   m_search->installEventFilter(this);
+  m_panels->installEventFilter(this);
   m_results->installEventFilter(this);
+  connect(m_panels, &QCheckBox::toggled, this, [this]() {
+    retranslate();
+    refreshCommands();
+    if (auto* item = m_results->currentItem()) m_results->scrollToItem(item);
+    m_search->setFocus(Qt::OtherFocusReason);
+  });
   connect(m_search, &QLineEdit::textChanged, this,
           [this]() { rebuildResults(true); });
   connect(m_results, &QTreeWidget::itemActivated, this,
@@ -84,11 +93,26 @@ CommandPalette::CommandPalette(QWidget *parent)
   connect(m_refreshTimer, &QTimer::timeout, this,
           &CommandPalette::refreshCommands);
   retranslate();
+  rebuildResults(false);
 }
 
 void CommandPalette::setSource(Source source) {
   m_source = std::move(source);
-  refreshCommands();
+  if (!m_panels->isChecked()) refreshCommands();
+}
+
+void CommandPalette::setPanelSource(Source source) {
+  m_panelSource = std::move(source);
+  m_panels->setVisible(static_cast<bool>(m_panelSource));
+  if (!m_panelSource)
+    m_panels->setChecked(false);
+  else if (m_panels->isChecked())
+    refreshCommands();
+}
+
+QVector<CommandPaletteEntry> CommandPalette::currentEntries() const {
+  const Source& source = m_panels->isChecked() ? m_panelSource : m_source;
+  return source ? source() : QVector<CommandPaletteEntry>();
 }
 
 void CommandPalette::setInvoker(Invoker invoker) {
@@ -103,8 +127,8 @@ void CommandPalette::beginSearch() {
 
 void CommandPalette::refreshCommands() {
   if (m_invoking) return;
-  QVector<CommandPaletteEntry> entries = m_source ? m_source()
-                                                 : QVector<CommandPaletteEntry>();
+  const bool panels  = m_panels->isChecked();
+  const auto entries = currentEntries();
   QSet<QAction *> seenActions;
   QSet<QString> seenIds;
   m_entries.clear();
@@ -118,14 +142,16 @@ void CommandPalette::refreshCommands() {
     seenIds.insert(entry.id);
     m_entries.push_back(entry);
   }
+  const auto label = [panels](const CommandPaletteEntry& entry) {
+    return resultLabel(PanelMenuPaths::label(entry.action->text()), panels);
+  };
   std::sort(m_entries.begin(), m_entries.end(),
-            [](const CommandPaletteEntry &a, const CommandPaletteEntry &b) {
-              const int order = QString::localeAwareCompare(
-                  displayText(a.action->text()), displayText(b.action->text()));
+            [&label](const auto& a, const auto& b) {
+              const int order = QString::localeAwareCompare(label(a), label(b));
               return order ? order < 0 : a.id < b.id;
             });
 
-  QStringList signature;
+  QStringList signature{QString::number(panels)};
   for (const CommandPaletteEntry &entry : m_entries) {
     QAction *action = entry.action.data();
     signature << entry.id << entry.category << action->text()
@@ -151,14 +177,17 @@ void CommandPalette::rebuildResults(bool resetSelection) {
   m_results->clear();
   QTreeWidgetItem *preferred = nullptr;
   QTreeWidgetItem *first = nullptr;
+  const bool panels          = m_panels->isChecked();
   const QString query = m_search->text().trimmed();
   for (const CommandPaletteEntry &entry : m_entries) {
     QAction *action = entry.action.data();
     if (!action || !action->isVisible()) continue;
-    const QString text = displayText(action->text());
-    if (!query.isEmpty() && !text.contains(query, Qt::CaseInsensitive) &&
-        !entry.id.contains(query, Qt::CaseInsensitive))
+    const QString name = PanelMenuPaths::label(action->text());
+    if (!query.isEmpty() && !name.contains(query, Qt::CaseInsensitive) &&
+        !entry.id.contains(query, Qt::CaseInsensitive) &&
+        !(panels && entry.category.contains(query, Qt::CaseInsensitive)))
       continue;
+    const QString text = resultLabel(name, panels);
     const bool enabled = usable(entry);
     auto *item = new QTreeWidgetItem(m_results);
     item->setText(0, action->isCheckable()
@@ -168,6 +197,7 @@ void CommandPalette::rebuildResults(bool resetSelection) {
     item->setIcon(0, action->icon());
     item->setText(1, action->shortcut().toString(QKeySequence::NativeText));
     item->setText(2, entry.category);
+    if (panels) item->setToolTip(2, entry.category);
     item->setData(0, Qt::UserRole, entry.id);
     item->setToolTip(0, enabled ? action->toolTip()
                               : tr("Unavailable in the current context."));
@@ -178,9 +208,15 @@ void CommandPalette::rebuildResults(bool resetSelection) {
   }
   m_results->setCurrentItem(preferred ? preferred : first);
   m_results->verticalScrollBar()->setValue(scroll);
-  m_hint->setText(m_results->topLevelItemCount()
-                     ? tr("Enter runs the selected command. Esc returns to your work.")
-                     : tr("No matching commands."));
+  if (m_results->topLevelItemCount())
+    m_hint->setText(
+        panels
+            ? tr("Enter activates the selected panel. Esc returns to your "
+                 "work.")
+            : tr("Enter runs the selected command. Esc returns to your work."));
+  else
+    m_hint->setText(panels ? tr("No matching panels.")
+                           : tr("No matching commands."));
 }
 
 void CommandPalette::moveCurrent(int direction) {
@@ -201,10 +237,17 @@ void CommandPalette::invokeCurrent() {
   const QString id = m_results->currentItem()->data(0, Qt::UserRole).toString();
   // Requery the provider: target eligibility can change without QAction state
   // changing (for example a picked region or the originating panel).
-  const QVector<CommandPaletteEntry> entries =
-      m_source ? m_source() : QVector<CommandPaletteEntry>();
+  const auto entries = currentEntries();
   for (const CommandPaletteEntry &entry : entries) {
     if (entry.id != id || !usable(entry)) continue;
+    // A custom panel may have been replaced under the same command ID.
+    if (m_panels->isChecked() &&
+        std::none_of(m_entries.cbegin(), m_entries.cend(),
+                     [&](const CommandPaletteEntry& listed) {
+                       return listed.id == id &&
+                              listed.action.data() == entry.action.data();
+                     }))
+      continue;
     m_invoking = true;
     const QPointer<CommandPalette> guard(this);
     const bool invoked = m_invoker ? m_invoker(entry)
@@ -228,7 +271,7 @@ void CommandPalette::cancelSearch() {
 }
 
 bool CommandPalette::eventFilter(QObject *object, QEvent *event) {
-  if (object == m_search || object == m_results) {
+  if (object == m_search || object == m_results || object == m_panels) {
     if (event->type() == QEvent::ShortcutOverride) {
       // Commands use ApplicationShortcut, including single-letter tool keys.
       // While searching, let the input/list handle these keys locally.
@@ -238,7 +281,11 @@ bool CommandPalette::eventFilter(QObject *object, QEvent *event) {
     if (event->type() == QEvent::KeyPress) {
       auto *key = static_cast<QKeyEvent *>(event);
       if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
-        if (!key->isAutoRepeat()) invokeCurrent();
+        if (key->isAutoRepeat()) return true;
+        if (object == m_panels)
+          m_panels->click();
+        else
+          invokeCurrent();
         return true;
       }
       if (key->key() == Qt::Key_Escape) {
@@ -282,9 +329,21 @@ void CommandPalette::changeEvent(QEvent *event) {
 }
 
 void CommandPalette::retranslate() {
-  m_search->setPlaceholderText(tr("Search commands..."));
-  m_search->setAccessibleName(tr("Search commands"));
-  m_results->setHeaderLabels({tr("Command"), tr("Shortcut"), tr("Category")});
-  m_results->setAccessibleName(tr("Matching commands"));
-  rebuildResults(false);
+  const bool panels = m_panels->isChecked();
+  m_panels->setText(tr("Panels"));
+  m_panels->setAccessibleName(tr("Panels only"));
+  m_panels->setToolTip(tr("Show only panels and search their menu paths."));
+  m_search->setPlaceholderText(panels ? tr("Search panels or menu paths...")
+                                      : tr("Search commands..."));
+  m_search->setAccessibleName(panels ? tr("Search panels or menu paths")
+                                     : tr("Search commands"));
+  m_results->setHeaderLabels({panels ? tr("Panel") : tr("Command"),
+                              tr("Shortcut"),
+                              panels ? tr("Menu path") : tr("Category")});
+  // Share space with long custom menu paths in narrow docked palettes.
+  m_results->header()->setStretchLastSection(!panels);
+  m_results->header()->setSectionResizeMode(
+      2, panels ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
+  m_results->setAccessibleName(panels ? tr("Matching panels")
+                                      : tr("Matching commands"));
 }

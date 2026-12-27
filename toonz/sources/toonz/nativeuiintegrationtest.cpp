@@ -82,6 +82,7 @@
 
 #include <QApplication>
 #include <QByteArray>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
@@ -1287,6 +1288,22 @@ void exerciseNativeUi(QMainWindow *window) {
   require(search(palette, MI_OpenMotionPresets),
           "native Motion Presets action missing");
   require(search(palette, "T_Pump"), "native Width/Pump action missing");
+  auto* panelsOnly = palette->findChild<QCheckBox*>("commandPalettePanels");
+  require(panelsOnly && panelsOnly->isVisible() && !panelsOnly->isChecked(),
+          "native panel filter was missing or active by default");
+  panelsOnly->click();
+  require(!search(palette, "T_Pump") && !search(palette, MI_ResetRoomLayout) &&
+              !search(palette, MI_OpenCommandPalette),
+          "non-panel command appeared in the panel directory");
+  require(
+      search(palette, MI_OpenRigLibrary) && search(palette, MI_FxParamEditor),
+      "native floating panel registration missing");
+  auto* primitive = search(palette, MI_OpenPrimitiveLibrary);
+  require(primitive && primitive->text(2).contains(StackedMenuBar::tr("3D")),
+          "primitive library missing its active room menu path");
+  panelsOnly->click();
+  require(search(palette, "T_Pump"),
+          "leaving Panels did not restore tool search");
   require(openPalette() == palette, "reopening replaced the native palette");
   sendKey(palette, Qt::Key_Escape);
 
