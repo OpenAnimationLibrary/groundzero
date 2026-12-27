@@ -79,6 +79,8 @@
 #include <QSignalBlocker>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
+#include <QRegularExpression>
 #include <QProcess>
 #include <QTimer>
 
@@ -2898,7 +2900,79 @@ QWidget* PreferencesPopup::createColorsPage() {
     onLevelColorsChanged();
   };
   auto* reset = new QPushButton(tr("Restore Default Level Colors"), this);
-  levels->addWidget(reset, levels->rowCount(), 0, 1, 3, Qt::AlignLeft);
+  auto* save    = new QPushButton(tr("Save Scheme..."), this);
+  auto* load    = new QPushButton(tr("Load Scheme..."), this);
+  auto* actions = new QHBoxLayout();
+  actions->addWidget(save);
+  actions->addWidget(load);
+  actions->addWidget(reset);
+  actions->addStretch();
+  levels->addLayout(actions, levels->rowCount(), 0, 1, 3);
+
+  const QString filter = tr("Level Color Scheme (*.json)");
+  connect(save, &QPushButton::clicked, this, [this, theme, filter]() {
+    QFileDialog dialog(this, tr("Save Level Color Scheme"), QString(), filter);
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setDefaultSuffix("json");
+    dialog.selectFile("level-colors.json");
+    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty())
+      return;
+
+    QJsonObject colors;
+    for (const auto& entry : LevelColors::entries)
+      colors.insert(QLatin1String(entry.key),
+                    m_pref->getItem(entry.id).value.value<QColor>().name());
+    const QJsonObject scheme{{"format", "GroundzeroLevelColors"},
+                             {"version", 1},
+                             {"useTheme", theme->isChecked()},
+                             {"colors", colors}};
+    const QByteArray bytes = QJsonDocument(scheme).toJson();
+    QSaveFile file(dialog.selectedFiles().first());
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() ||
+        !file.commit())
+      DVGui::warning(tr("Could not save the level color scheme. %1")
+                         .arg(file.errorString()));
+  });
+
+  connect(load, &QPushButton::clicked, this, [this, filter, applyColors]() {
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Load Level Color Scheme"), QString(), filter);
+    if (path.isEmpty()) return;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+      DVGui::warning(tr("Could not open the level color scheme. %1")
+                         .arg(file.errorString()));
+      return;
+    }
+    const QByteArray bytes = file.read(65536);
+    if (!file.atEnd() || file.error() != QFileDevice::NoError) {
+      DVGui::warning(
+          tr("The level color scheme is unreadable or exceeds 64 KB."));
+      return;
+    }
+    const QJsonObject scheme = QJsonDocument::fromJson(bytes).object();
+    if (scheme.value("format").toString() != "GroundzeroLevelColors" ||
+        scheme.value("version").toInt() != 1 ||
+        !scheme.value("useTheme").isBool() ||
+        !scheme.value("colors").isObject()) {
+      DVGui::warning(tr("Invalid or unsupported level color scheme."));
+      return;
+    }
+    // Validate the entire palette before changing any control or preference.
+    const QJsonObject palette = scheme.value("colors").toObject();
+    const QRegularExpression rgb("^#[0-9a-fA-F]{6}$");
+    QMap<PreferencesItemId, QColor> colors;
+    for (const auto& entry : LevelColors::entries) {
+      const QString value = palette.value(QLatin1String(entry.key)).toString();
+      if (value.size() != 7 || !rgb.match(value).hasMatch()) {
+        DVGui::warning(
+            tr("Missing or invalid color for %1.").arg(tr(entry.label)));
+        return;
+      }
+      colors.insert(entry.id, QColor(value));
+    }
+    applyColors(colors, scheme.value("useTheme").toBool());
+  });
   connect(reset, &QPushButton::clicked, this, [applyColors]() {
     QMap<PreferencesItemId, QColor> colors;
     for (const auto& entry : LevelColors::entries)
