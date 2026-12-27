@@ -37,6 +37,7 @@
 #include "externalapplications.h"
 #include "menubarcommandids.h"
 #include "pane.h"
+#include "startuppopup.h"
 #include "tapp.h"
 #include "tasksviewer.h"
 #include "themeapplication.h"
@@ -165,6 +166,58 @@ void settle() {
   // is no animation playback, external work, waiting for input or polling loop.
   QCoreApplication::sendPostedEvents();
   QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 20);
+}
+
+void exerciseStartupSceneList() {
+  QTemporaryDir directory(QDir(testRoot).filePath("startup-scenes-XXXXXX"));
+  require(directory.isValid(), "startup scene fixture directory unavailable");
+  const QDir root(directory.path());
+  require(root.mkpath("previous") && root.mkpath("current/sceneIcons"),
+          "could not prepare startup scene folders");
+  for (const auto* file :
+       {"previous/Old.tnz", "current/Target.tnz", "current/Notes.txt"}) {
+    QFile scene(root.filePath(file));
+    require(scene.open(QIODevice::WriteOnly), "could not create scene fixture");
+  }
+  const TFilePath path(root.filePath("current/Target.tnz"));
+  QImage source(16, 16, QImage::Format_RGB32);
+  source.fill(Qt::red);
+  require(source.save(ToonzScene::getIconPath(path).getQString()),
+          "could not create startup preview");
+
+  StartupScenesList scenes(nullptr, QSize(96, 54));
+  scenes.resize(400, 220);
+  scenes.setSceneFolder(root.filePath("previous"), {});
+  settle();
+  require(scenes.count() == 1 && scenes.getPath(0) == ":",
+          "hidden startup list did work or lost New Scene");
+  scenes.show();
+  settle();
+  scenes.hide();
+  scenes.setSceneFolder(root.filePath("current"), {path.getQString()});
+  require(scenes.count() == 1 && scenes.getPath(0) == ":",
+          "switching projects retained rows from the old folder");
+  scenes.show();
+
+  // Wait for real queued delivery without imposing a performance threshold.
+  QEventLoop loop;
+  QTimer poll;
+  bool loaded = false;
+  QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
+    if (scenes.count() != 2 || scenes.getPath(0) != path.getQString() ||
+        scenes.getPath(1) != ":")
+      return;
+    const auto image = scenes.item(0)->icon().pixmap(96, 54).toImage();
+    if (image.isNull() ||
+        image.pixelColor(image.rect().center()) != QColor(Qt::red))
+      return;
+    loaded = true;
+    loop.quit();
+  });
+  poll.start(20);
+  QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+  loop.exec(QEventLoop::ExcludeUserInputEvents);
+  require(loaded, "startup list failed to deliver the current project preview");
 }
 
 bool below(const QString &path, const QString &root) {
@@ -1734,6 +1787,7 @@ int runNativeUiIntegrationTest(QMainWindow *window) {
       return 1;
     }
     exerciseBatchTaskLifetime(testRoot);
+    exerciseStartupSceneList();
     exerciseCustomPanelLoading();
     exerciseUiMemoryOwnership(window);
     QString rasterPasteError;

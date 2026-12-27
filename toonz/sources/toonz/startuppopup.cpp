@@ -48,10 +48,17 @@
 #include <QGroupBox>
 #include <QPainter>
 #include <QScrollBar>
+#include <QFocusEvent>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QDesktopServices>
+#include <QDir>
 #include <QRegularExpression>  // Added for QRegularExpression
+#include <QRunnable>
 #include <QSignalBlocker>
+#include <QStyledItemDelegate>
+#include <QThreadPool>
+#include <QTimer>
 
 using namespace DVGui;
 
@@ -59,6 +66,53 @@ namespace {
 
 // The first value in the preset list
 const QString custom = QObject::tr("<custom>");
+
+// Showing the current project only needs its name. Resolve the other roots
+// before a user action that can open or change the selection.
+class StartupProjectCombo final : public QComboBox {
+  StartupPopup* m_popup;
+
+public:
+  explicit StartupProjectCombo(StartupPopup* popup)
+      : QComboBox(popup), m_popup(popup) {}
+
+  void showPopup() override {
+    m_popup->updateProjectCB();
+    QComboBox::showPopup();
+  }
+
+protected:
+  bool event(QEvent* event) override {
+    if (event->type() == QEvent::FocusIn) {
+      // Window activation may give this widget focus automatically.
+      const auto reason = static_cast<QFocusEvent*>(event)->reason();
+      if (reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason)
+        m_popup->updateProjectCB();
+    } else if (event->type() == QEvent::KeyPress) {
+      if (static_cast<QKeyEvent*>(event)->key() != Qt::Key_Escape)
+        m_popup->updateProjectCB();
+    } else if (event->type() == QEvent::MouseButtonPress ||
+               event->type() == QEvent::Wheel) {
+      m_popup->updateProjectCB();
+    }
+    return QComboBox::event(event);
+  }
+};
+
+// Layout can query every index. Only painting a visible row needs its image.
+class ScenePreviewDelegate final : public QStyledItemDelegate {
+  StartupScenesList* m_list;
+
+public:
+  explicit ScenePreviewDelegate(StartupScenesList* list)
+      : QStyledItemDelegate(list), m_list(list) {}
+
+  void paint(QPainter* painter, const QStyleOptionViewItem& option,
+             const QModelIndex& index) const override {
+    QStyledItemDelegate::paint(painter, option, index);
+    m_list->requestPreview(index.row());
+  }
+};
 
 void removeAll(QLayout *layout) {
   QLayoutItem *child;
@@ -135,7 +189,7 @@ StartupPopup::StartupPopup()
   QPushButton *loadOtherSceneButton =
       new QPushButton(tr("Open Another Scene..."), this);
 
-  m_projectsCB = new QComboBox(this);
+  m_projectsCB = new StartupProjectCombo(this);
   QStringList type;
   type << tr("pixel") << tr("cm") << tr("mm") << tr("inch") << tr("field");
   m_unitsCB->addItems(type);
@@ -377,14 +431,8 @@ StartupPopup::StartupPopup()
 
 void StartupPopup::showEvent(QShowEvent *) {
   loadPresetList();
-  updateProjectCB();
+  resetProjectCB();
   m_nameFld->setFocus();
-  m_pathFld->setPath(TApp::instance()
-                         ->getCurrentScene()
-                         ->getScene()
-                         ->getProject()
-                         ->getScenesPath()
-                         .getQString());
   TDimensionD cameraSize = TApp::instance()
                                ->getCurrentScene()
                                ->getScene()
@@ -497,39 +545,9 @@ void StartupPopup::refreshRecentScenes() {
 //-----------------------------------------------------------------------------
 
 void StartupPopup::refreshExistingScenes() {
-  m_existingList->clearScenes();
-  TFilePathSet files, allFiles;
-
-  TFilePath scenesFolder =
-      TProjectManager::instance()->getCurrentProject()->getScenesPath();
-
-  QFileInfo scenesFolderInfo(toQString(scenesFolder));
-  if (scenesFolderInfo.isSymLink()) {
-    scenesFolder = TFilePath(scenesFolderInfo.symLinkTarget());
-  }
-
-  TFileStatus scenesFolderStatus(scenesFolder);
-  if (scenesFolderStatus.doesExist() && scenesFolderStatus.isDirectory() &&
-      scenesFolderStatus.isReadable()) {
-    try {
-      TSystem::readDirectory(files, allFiles, scenesFolder);
-    } catch (...) {
-    }
-  }
-
-  TFilePathSet::iterator it;
-  for (it = files.begin(); it != files.end(); ++it) {
-    if (it->getType() == "tnz") {
-      QString name = QString::fromStdWString(it->getWideName());
-      QString path = it->getQString();
-      m_existingList->addScene(name, path);
-    }
-  }
-  m_existingList->addScene(tr("New Scene"), ":");
-
-  QList<QString> recentFiles =
-      RecentFiles::instance()->getFilesNameList(RecentFiles::Scene);
-  m_existingList->findFirstScenePath(recentFiles);
+  const auto project = TProjectManager::instance()->getCurrentProject();
+  m_existingList->setSceneFolder(project->getScenesPath().getQString(),
+                                 RecentFiles::instance()->m_recentScenes);
 }
 
 //-----------------------------------------------------------------------------
@@ -627,8 +645,25 @@ void StartupPopup::onCreateButton() {
 
 //-----------------------------------------------------------------------------
 
+void StartupPopup::resetProjectCB() {
+  const QSignalBlocker block(m_projectsCB);
+  const auto project = TProjectManager::instance()->getCurrentProject();
+  m_projectsLoaded   = false;
+  m_projectPaths     = {project->getProjectPath()};
+  m_projectsCB->clear();
+  m_projectsCB->addItem(QString::fromStdString(project->getName().getName()));
+  m_projectsCB->setToolTip(project->getProjectFolder().getQString());
+  m_pathFld->setPath(TApp::instance()
+                         ->getCurrentScene()
+                         ->getScene()
+                         ->getProject()
+                         ->getScenesPath()
+                         .getQString());
+}
+
 void StartupPopup::updateProjectCB() {
-  m_updating = true;
+  if (m_projectsLoaded) return;
+  const QSignalBlocker block(m_projectsCB);
   m_projectPaths.clear();
   m_projectsCB->clear();
 
@@ -650,13 +685,14 @@ void StartupPopup::updateProjectCB() {
 
     TFilePathSet::iterator it;
     for (it = fps.begin(); it != fps.end(); ++it) {
-      TFilePath fp(*it);
-      if (pm->isProject(fp)) {
-        m_projectPaths.push_back(pm->projectFolderToProjectPath(fp));
-        TFilePath prjFile = pm->getProjectPathByProjectFolder(fp);
-        m_projectsCB->addItem(QString::fromStdString(prjFile.getName()));
-        m_projectsCB->setItemData(idx++, fp.getQString(), Qt::ToolTipRole);
-      }
+      // Project lookup can search a directory for several legacy suffixes.
+      // Reuse the same result for the existence check, path and display name.
+      const TFilePath path = pm->projectFolderToProjectPath(*it);
+      if (!TFileStatus(path).doesExist()) continue;
+      m_projectPaths.push_back(path);
+      const TFilePath name = pm->projectPathToProjectName(path);
+      m_projectsCB->addItem(QString::fromStdString(name.getName()));
+      m_projectsCB->setItemData(idx++, it->getQString(), Qt::ToolTipRole);
     }
   }
   // Add in project of current project if outside known Project root folders
@@ -667,28 +703,16 @@ void StartupPopup::updateProjectCB() {
     m_projectsCB->addItem(
         QString::fromStdString(currentProject->getName().getName()));
   }
-  int i;
-  for (i = 0; i < m_projectPaths.size(); i++) {
-    if (pm->getCurrentProjectPath() == m_projectPaths[i]) {
-      m_projectsCB->setCurrentIndex(i);
-      break;
-    }
-  }
+  const int index = m_projectPaths.indexOf(pm->getCurrentProjectPath());
+  if (index >= 0) m_projectsCB->setCurrentIndex(index);
 
-  m_projectsCB->setToolTip(currentProject->getProjectFolder().getQString());
-  m_pathFld->setPath(TApp::instance()
-                         ->getCurrentScene()
-                         ->getScene()
-                         ->getProject()
-                         ->getScenesPath()
-                         .getQString());
-  m_updating = false;
+  m_projectsLoaded = true;
 }
 
 //-----------------------------------------------------------------------------
 
 void StartupPopup::onProjectChanged(int index) {
-  if (m_updating) return;
+  if (index < 0 || index >= m_projectPaths.size()) return;
   TFilePath projectFp = m_projectPaths[index];
 
   TProjectManager *pm = TProjectManager::instance();
@@ -995,7 +1019,7 @@ void StartupPopup::onOpenProjectButtonPressed() {
       pm->setCurrentProjectPath(fp);
 
     setupProjectChange();
-    updateProjectCB();
+    resetProjectCB();
     refreshExistingScenes();
   }
 }
@@ -1012,11 +1036,13 @@ void StartupPopup::onExploreProjectButtonPressed() {
 //-----------------------------------------------------------------------------
 
 void StartupPopup::onSceneChanged() {
+  // The dialog is reused. Its next showEvent will pick up any changes.
+  if (!isVisible()) return;
   // Close the box if a recent scene has been selected
   if (!TApp::instance()->getCurrentScene()->getScene()->isUntitled()) {
     hide();
   } else {
-    updateProjectCB();
+    resetProjectCB();
     refreshExistingScenes();
   }
 }
@@ -1059,6 +1085,7 @@ void StartupPopup::onRecentSceneClicked(int index) {
   } else {
     if (RecentFiles::instance()->getFileProject(index) != "-") {
       QString projectName = RecentFiles::instance()->getFileProject(index);
+      updateProjectCB();
       int projectIndex    = m_projectsCB->findText(projectName);
       if (projectIndex >= 0) {
         TFilePath projectFp = m_projectPaths[projectIndex];
@@ -1216,6 +1243,10 @@ StartupScenesList::StartupScenesList(QWidget *parent, const QSize &iconSize)
   setViewMode(QListWidget::IconMode);
   setIconSize(m_iconSize);
   setUniformItemSizes(true);
+  setItemDelegate(new ScenePreviewDelegate(this));
+  QPixmap placeholder(m_iconSize);
+  placeholder.fill(Qt::white);
+  m_placeholder = QIcon(placeholder);
   setMouseTracking(true);
   horizontalScrollBar()->setCursor(Qt::ArrowCursor);
   verticalScrollBar()->setCursor(Qt::ArrowCursor);
@@ -1229,77 +1260,184 @@ StartupScenesList::StartupScenesList(QWidget *parent, const QSize &iconSize)
 
 StartupScenesList::~StartupScenesList() {}
 
-QPixmap StartupScenesList::createScenePreview(const QString &name,
-                                              const TFilePath &fp) {
-  TFilePath iconPath = ToonzScene::getIconPath(fp);
-  if (TFileStatus(iconPath).doesExist()) {
-    QPixmap scenePreview(iconPath.getQString());
-    if (!scenePreview.isNull()) {
-      QPixmap pixmap(m_iconSize);
-      pixmap.fill(Qt::white);
-      QPainter painter(&pixmap);
-      QPixmap scaledPixmap =
-          scenePreview.scaled(m_iconSize, Qt::AspectRatioMode::KeepAspectRatio);
-      painter.drawPixmap((m_iconSize.width() - scaledPixmap.width()) / 2,
-                         (m_iconSize.height() - scaledPixmap.height()) / 2,
-                         scaledPixmap);
-      QPen pen(palette().text().color());
-      pen.setStyle(Qt::DotLine);
-      painter.setPen(pen);
-      painter.drawRect((m_iconSize.width() - scaledPixmap.width()) / 2,
-                       (m_iconSize.height() - scaledPixmap.height()) / 2,
-                       scaledPixmap.width() - 1, scaledPixmap.height() - 1);
-      return pixmap;
-    }
+void StartupScenesList::setSceneFolder(const QString& folder,
+                                       const QList<QString>& recent) {
+  stopLoading();
+  m_folder      = folder;
+  m_recentPaths = recent;
+  m_scanned     = false;
+  m_paths.clear();
+  clear();
+  // Keep scene creation available even while a network folder is responding.
+  addScene(StartupPopup::tr("New Scene"), ":");
+  if (isVisible())
+    QTimer::singleShot(0, this, &StartupScenesList::startLoading);
+}
+
+void StartupScenesList::showEvent(QShowEvent* event) {
+  QListWidget::showEvent(event);
+  QTimer::singleShot(0, this, &StartupScenesList::startLoading);
+}
+
+void StartupScenesList::hideEvent(QHideEvent* event) {
+  stopLoading();
+  QListWidget::hideEvent(event);
+}
+
+void StartupScenesList::stopLoading() {
+  m_loader.clear();
+  m_previewRows.clear();
+  m_loadingPreview = false;
+}
+
+void StartupScenesList::startLoading() {
+  if (!isVisible() || m_loader || m_folder.isEmpty()) return;
+
+  // A new result channel per folder/show invalidates even queued replies from
+  // a previous visit. Pool tasks only hold a weak reference during file I/O.
+  m_loader         = QSharedPointer<StartupSceneLoader>(new StartupSceneLoader,
+                                                        &QObject::deleteLater);
+  const auto token = m_loader.toWeakRef();
+  connect(
+      m_loader.data(), &StartupSceneLoader::previewReady, this,
+      [this, token](int row, const QImage& image) {
+        if (!m_loader || token.toStrongRef() != m_loader) return;
+        auto* scene = item(row);
+        if (!scene || m_previewRows.isEmpty() || m_previewRows.first() != row)
+          return;
+        scene->setData(Qt::UserRole + 1, true);
+        if (!image.isNull()) scene->setIcon(QIcon(createScenePreview(image)));
+        m_previewRows.removeFirst();
+        m_loadingPreview = false;
+        loadNextPreview();
+      },
+      Qt::QueuedConnection);
+
+  if (m_scanned) {
+    if (!m_paths.isEmpty()) appendScenes();
+    viewport()->update();
+    return;
   }
+  connect(
+      m_loader.data(), &StartupSceneLoader::scenesReady, this,
+      [this, token](const QStringList& paths) {
+        if (!m_loader || token.toStrongRef() != m_loader) return;
+        m_paths   = paths;
+        m_scanned = true;
+        appendScenes();
+      },
+      Qt::QueuedConnection);
+
+  const QString folder = m_folder;
+  auto* scan           = QRunnable::create([token, folder] {
+    if (token.isNull()) return;
+    const QFileInfo info(folder);
+    const QString target = info.isSymLink() ? info.symLinkTarget() : folder;
+    QStringList paths;
+    if (!target.isEmpty()) {
+      const QDir dir(target);
+      paths = dir.entryList({"*.tnz"}, QDir::Files | QDir::Readable,
+                            QDir::Name | QDir::IgnoreCase);
+      for (auto& name : paths) {
+        if (token.isNull()) return;
+        name = QDir::toNativeSeparators(dir.filePath(name));
+      }
+    }
+    if (auto loader = token.toStrongRef()) emit loader->scenesReady(paths);
+  });
+  QThreadPool::globalInstance()->start(scan, -1);
+}
+
+void StartupScenesList::requestPreview(int row) {
+  if (!m_loader || !m_scanned || row < 0 || row >= count() ||
+      getPath(row) == ":" || item(row)->data(Qt::UserRole + 1).toBool() ||
+      m_previewRows.contains(row))
+    return;
+  m_previewRows.append(row);
+  loadNextPreview();
+}
+
+void StartupScenesList::loadNextPreview() {
+  // Keep only one read in flight. Skip rows scrolled out of view while waiting.
+  if (m_loadingPreview || !m_loader) return;
+  while (!m_previewRows.isEmpty()) {
+    const int row = m_previewRows.first();
+    if (!visualItemRect(item(row)).intersects(viewport()->rect())) {
+      m_previewRows.removeFirst();
+      continue;
+    }
+    m_loadingPreview     = true;
+    const auto token     = m_loader.toWeakRef();
+    const TFilePath icon = ToonzScene::getIconPath(TFilePath(getPath(row)));
+    const QString path   = icon.getQString();
+    const QSize size     = m_iconSize;
+    auto* read           = QRunnable::create([token, path, size, row] {
+      if (token.isNull()) return;
+      QImage image(path);
+      if (!image.isNull()) image = image.scaled(size, Qt::KeepAspectRatio);
+      if (auto loader = token.toStrongRef())
+        emit loader->previewReady(row, image);
+    });
+    QThreadPool::globalInstance()->start(read, -1);
+    return;
+  }
+}
+
+QPixmap StartupScenesList::createScenePreview(const QImage& image) {
   QPixmap pixmap(m_iconSize);
   pixmap.fill(Qt::white);
+  QPainter painter(&pixmap);
+  QRect rect = image.rect();
+  rect.moveCenter(pixmap.rect().center());
+  painter.drawImage(rect.topLeft(), image);
+  QPen pen(palette().text().color());
+  pen.setStyle(Qt::DotLine);
+  painter.setPen(pen);
+  painter.drawRect(rect.adjusted(0, 0, -1, -1));
   return pixmap;
 }
 
-void StartupScenesList::clearScenes() { clear(); }
-
 void StartupScenesList::addScene(const QString &name, const QString &path) {
-  QPixmap pixmap;
+  QIcon icon = m_placeholder;
   if (path == ":")
-    pixmap = createQIcon("new_scene", false)
-                 .pixmap(m_iconSize, QIcon::Normal, QIcon::Off);
-  else
-    pixmap = createScenePreview(name, TFilePath(path));
-  QIcon icon(pixmap);
+    icon = QIcon(createQIcon("new_scene", false)
+                     .pixmap(m_iconSize, QIcon::Normal, QIcon::Off));
 
   QListWidgetItem *lw = new QListWidgetItem(name);
   lw->setData(Qt::UserRole, path);
   lw->setToolTip(name);
 
   lw->setIcon(icon);
-  addItem(lw);
+  // Keep the New Scene shortcut last while the scene rows arrive.
+  if (path == ":")
+    addItem(lw);
+  else
+    insertItem(count() - 1, lw);
 }
 
-void StartupScenesList::findFirstScenePath(const QList<QString> paths) {
-  int scenes = count();
-  if (scenes == 0) {
-    clearSelection();
+void StartupScenesList::appendScenes() {
+  // Yield to input between batches on projects with thousands of scenes.
+  int row = count() - 1;
+  for (int i = 0; i < 64 && row < m_paths.size(); ++i, ++row) {
+    const TFilePath fp(m_paths.at(row));
+    addScene(QString::fromStdWString(fp.getWideName()), fp.getQString());
+  }
+  if (row < m_paths.size()) {
+    const auto token = m_loader.toWeakRef();
+    QTimer::singleShot(0, this, [this, token] {
+      if (m_loader && token.toStrongRef() == m_loader) appendScenes();
+    });
     return;
   }
 
-  QList<QString> scenesPaths;
-  for (int i = 0; i < scenes; ++i) {
-    scenesPaths.append(item(i)->data(Qt::UserRole).toString());
-  }
-
   int sceneIndex = 0;
-  int pathsCount = paths.count();
-  for (int i = 0; i < pathsCount; ++i) {
-    QString filename =
-        RecentFiles::instance()->getFilePath(i, RecentFiles::Scene);
-    int index = scenesPaths.indexOf(filename);
-    if (index >= 0) {
-      sceneIndex = index;
-      break;
-    }
+  for (const auto& path : m_recentPaths) {
+    const int index = m_paths.indexOf(path);
+    if (index < 0) continue;
+    sceneIndex = index;
+    break;
   }
-
+  m_paths.clear();
   setCurrentItem(item(sceneIndex));
   clearSelection();
 }
