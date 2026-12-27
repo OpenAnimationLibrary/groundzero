@@ -5,6 +5,7 @@
 // Tnz6 includes
 #include "tapp.h"
 #include "menubarcommandids.h"
+#include "tools/toolhandle.h"
 
 // TnzQt includes
 #include "toonzqt/icongenerator.h"
@@ -48,8 +49,10 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTimer>
+#include <QVariant>
 #include <QVBoxLayout>
 
 // STD includes
@@ -59,6 +62,15 @@
 namespace {
 // remembers the "Camera Thumbnails" option, off by default
 TEnv::IntVar StoryboardCameraThumbnails("StoryboardCameraThumbnails", 0);
+
+constexpr int idleRetryMs = 125;
+
+bool previewsBusy() {
+  TApp* app = TApp::instance();
+  return QApplication::mouseButtons() != Qt::NoButton ||
+         app->getCurrentTool()->isToolBusy() ||
+         app->getCurrentFrame()->isPlaying();
+}
 
 // QDropEvent::pos() is deprecated in Qt 6, position() does not exist in Qt 5.
 template <class Event>
@@ -187,7 +199,6 @@ StoryboardPane::StoryboardPane(QWidget *parent, Qt::WindowFlags flags)
   m_panelList->setSpacing(4);
   // cards are dragged by hand (see eventFilter) to reorder the panels
   m_panelList->viewport()->setAcceptDrops(true);
-  m_panelList->viewport()->installEventFilter(this);
 
   m_captionField = new DVGui::LineEdit(this);
   m_captionField->setToolTip(
@@ -205,7 +216,8 @@ StoryboardPane::StoryboardPane(QWidget *parent, Qt::WindowFlags flags)
 
   m_thumbTimer = new QTimer(this);
   m_thumbTimer->setSingleShot(true);
-  m_thumbTimer->setInterval(500);
+  m_iconTimer = new QTimer(this);
+  m_iconTimer->setSingleShot(true);
 
   QPushButton *newButton = new QPushButton(tr("New Panel at Current Frame"));
   newButton->setToolTip(
@@ -272,7 +284,15 @@ StoryboardPane::StoryboardPane(QWidget *parent, Qt::WindowFlags flags)
   connect(m_notesField, SIGNAL(editingFinished()), this, SLOT(onNotesEdited()));
   connect(m_cameraCheck, SIGNAL(toggled(bool)), this,
           SLOT(onCameraThumbsToggled()));
-  connect(m_thumbTimer, SIGNAL(timeout()), this, SLOT(regenerateThumbnails()));
+  connect(m_thumbTimer, &QTimer::timeout, this,
+          &StoryboardPane::advanceThumbnails);
+  connect(m_iconTimer, &QTimer::timeout, this,
+          &StoryboardPane::updateVisibleIcons);
+  connect(m_panelList->verticalScrollBar(), &QScrollBar::valueChanged, this,
+          &StoryboardPane::scheduleThumbnails);
+  connect(m_panelList->horizontalScrollBar(), &QScrollBar::valueChanged, this,
+          &StoryboardPane::scheduleThumbnails);
+  m_panelList->viewport()->installEventFilter(this);
   connect(newButton, SIGNAL(clicked()), this, SLOT(onNewPanel()));
   connect(m_deleteButton, SIGNAL(clicked()), this, SLOT(onDeletePanel()));
   connect(m_playButton, SIGNAL(clicked()), this, SLOT(onPlayAnimatic()));
@@ -283,20 +303,14 @@ StoryboardPane::StoryboardPane(QWidget *parent, Qt::WindowFlags flags)
 void StoryboardPane::showEvent(QShowEvent *) {
   TApp *app = TApp::instance();
   connect(app->getCurrentScene(), SIGNAL(sceneSwitched()), this,
-          SLOT(refresh()), Qt::UniqueConnection);
-  connect(app->getCurrentScene(), SIGNAL(sceneSwitched()), this,
-          SLOT(scheduleThumbnails()), Qt::UniqueConnection);
+          SLOT(onSheetSwitched()), Qt::UniqueConnection);
   connect(app->getCurrentXsheet(), SIGNAL(xsheetSwitched()), this,
-          SLOT(refresh()), Qt::UniqueConnection);
+          SLOT(onSheetSwitched()), Qt::UniqueConnection);
   connect(app->getCurrentXsheet(), SIGNAL(xsheetChanged()), this,
           SLOT(refresh()), Qt::UniqueConnection);
-  connect(app->getCurrentXsheet(), SIGNAL(xsheetChanged()), this,
-          SLOT(scheduleThumbnails()), Qt::UniqueConnection);
   connect(app->getCurrentFrame(), SIGNAL(frameSwitched()), this,
           SLOT(onFrameSwitched()), Qt::UniqueConnection);
-  connect(IconGenerator::instance(), SIGNAL(iconGenerated()), this,
-          SLOT(onIconGenerated()), Qt::UniqueConnection);
-  refresh();
+  onSheetSwitched();
 }
 
 //-----------------------------------------------------------------------------
@@ -304,30 +318,53 @@ void StoryboardPane::showEvent(QShowEvent *) {
 void StoryboardPane::hideEvent(QHideEvent *) {
   TApp *app = TApp::instance();
   disconnect(app->getCurrentScene(), SIGNAL(sceneSwitched()), this,
-             SLOT(refresh()));
-  disconnect(app->getCurrentScene(), SIGNAL(sceneSwitched()), this,
-             SLOT(scheduleThumbnails()));
+             SLOT(onSheetSwitched()));
   disconnect(app->getCurrentXsheet(), SIGNAL(xsheetSwitched()), this,
-             SLOT(refresh()));
+             SLOT(onSheetSwitched()));
   disconnect(app->getCurrentXsheet(), SIGNAL(xsheetChanged()), this,
              SLOT(refresh()));
-  disconnect(app->getCurrentXsheet(), SIGNAL(xsheetChanged()), this,
-             SLOT(scheduleThumbnails()));
-  m_thumbTimer->stop();
   disconnect(app->getCurrentFrame(), SIGNAL(frameSwitched()), this,
              SLOT(onFrameSwitched()));
-  disconnect(IconGenerator::instance(), SIGNAL(iconGenerated()), this,
-             SLOT(onIconGenerated()));
-
-  // Do not keep the levels alive while the panel is hidden.
-  m_panels.clear();
-  m_panelList->clear();
+  disconnect(m_iconConnection);
+  m_iconConnection = QMetaObject::Connection();
+  clearPanels();
 }
 
 //-----------------------------------------------------------------------------
-/*! Builds the panels of the current xsheet from its navigation tags. The
-    thumbnail of a panel is the drawing exposed at its first frame in the
-    topmost camstand-visible column holding a drawing level.             */
+
+void StoryboardPane::clearPanels() {
+  m_thumbTimer->stop();
+  m_iconTimer->stop();
+  m_visibleRows.clear();
+  m_nextPreview    = 0;
+  m_refreshPending = m_cameraDirty = false;
+  m_frameCount                     = 0;
+  m_captionFrame = m_notesFrame = m_dragIndex = -1;
+  m_panels.clear();
+  m_panelList->clear();
+  m_infoLabel->clear();
+  m_captionField->clear();
+  m_captionField->setPlaceholderText(QString());
+  m_notesField->clear();
+  m_captionField->setEnabled(false);
+  m_notesField->setEnabled(false);
+  m_deleteButton->setEnabled(false);
+  m_playButton->setEnabled(false);
+}
+
+//-----------------------------------------------------------------------------
+
+void StoryboardPane::onSheetSwitched() {
+  // Room restoration can show the pane before the scene has finished loading.
+  // Drop stale edits and references now, then read the current sheet at idle.
+  clearPanels();
+  if (!isVisible()) return;
+  m_refreshPending = true;
+  scheduleThumbnails();
+}
+
+//-----------------------------------------------------------------------------
+/*! Build just the tag metadata. Drawing lookup waits for a visible card. */
 
 void StoryboardPane::buildPanels(std::vector<Panel> &panels,
                                  int &frameCount) const {
@@ -339,6 +376,7 @@ void StoryboardPane::buildPanels(std::vector<Panel> &panels,
   frameCount                            = xsh->getFrameCount();
   std::vector<NavigationTags::Tag> tags = xsh->getNavigationTags()->getTags();
   std::sort(tags.begin(), tags.end());
+  panels.reserve(tags.size());
 
   for (int i = 0; i < (int)tags.size(); i++) {
     Panel panel;
@@ -350,33 +388,54 @@ void StoryboardPane::buildPanels(std::vector<Panel> &panels,
     panel.m_notes = tags[i].m_notes;
     panel.m_color = tags[i].m_color;
 
-    for (int c = xsh->getColumnCount() - 1; c >= 0; c--) {
-      TXshColumn *column = xsh->getColumn(c);
-      if (!column || !column->isCamstandVisible()) continue;
-      TXshCell cell = xsh->getCell(panel.m_r0, c);
-      if (cell.isEmpty() || !cell.m_level || !cell.m_level->getSimpleLevel())
-        continue;
-      panel.m_level = cell.m_level;
-      panel.m_fid   = cell.m_frameId;
-      break;
-    }
     panels.push_back(panel);
   }
 }
 
 //-----------------------------------------------------------------------------
 
+void StoryboardPane::findDrawing(Panel& panel) const {
+  panel.m_level = TXshLevelP();
+  TXsheet* xsh  = TApp::instance()->getCurrentXsheet()->getXsheet();
+  if (!xsh) return;
+
+  // The topmost camstand-visible drawing at the panel's first frame.
+  for (int c = xsh->getColumnCount() - 1; c >= 0; c--) {
+    TXshColumn* column = xsh->getColumn(c);
+    if (!column || !column->isCamstandVisible()) continue;
+    TXshCell cell = xsh->getCell(panel.m_r0, c);
+    if (cell.isEmpty() || !cell.m_level || !cell.m_level->getSimpleLevel())
+      continue;
+    panel.m_level = cell.m_level;
+    panel.m_fid   = cell.m_frameId;
+    break;
+  }
+}
+
+//-----------------------------------------------------------------------------
+
 void StoryboardPane::refresh() {
+  if (!isVisible()) return;
+  if (m_refreshPending || previewsBusy()) {
+    m_refreshPending = true;
+    scheduleThumbnails();
+    return;
+  }
+  m_cameraDirty = m_cameraCheck->isChecked();
   buildPanels(m_panels, m_frameCount);
   rebuildList();
   updateCurrentPanel();
 }
 
 //-----------------------------------------------------------------------------
-/*! Navigation tags toggled from the xsheet do not notify a change, so check
-    them on frame switches too.                                          */
+/*! Check for tag moves that only refreshed the timeline's row header. */
 
 void StoryboardPane::onFrameSwitched() {
+  if (!isVisible()) return;
+  if (m_refreshPending || previewsBusy()) {
+    if (!m_panels.empty()) updateCurrentPanel();
+    return;
+  }
   std::vector<Panel> panels;
   int frameCount;
   buildPanels(panels, frameCount);
@@ -476,6 +535,15 @@ void StoryboardPane::rebuildList() {
   while (m_panelList->count() > count) delete m_panelList->takeItem(count);
   while (m_panelList->count() < count) new QListWidgetItem(m_panelList);
 
+  updateInfoLabel();
+  m_playButton->setEnabled(m_frameCount > 0);
+  scheduleThumbnails();
+  if (count == 0) return;
+
+  if (!m_iconConnection)
+    m_iconConnection =
+        connect(IconGenerator::instance(), &IconGenerator::iconGenerated, this,
+                &StoryboardPane::onIconGenerated);
   TDimension iconSize = IconGenerator::instance()->getIconSize();
   m_panelList->setIconSize(QSize(iconSize.lx, iconSize.ly));
   // room for the caption and the duration lines below the thumbnail
@@ -503,16 +571,15 @@ void StoryboardPane::rebuildList() {
     if (!panel.m_notes.isEmpty()) toolTip += "\n\n" + panel.m_notes;
     item->setToolTip(toolTip);
 
-    // a pending camera thumbnail keeps the previous icon of the card
-    QPixmap pm = panelIcon(i, false);
-    if (!pm.isNull())
-      item->setIcon(QIcon(pm));
-    else if (item->icon().isNull())
-      item->setIcon(QIcon(placeholderIcon(i)));
+    // Reserve the entire card before any icon arrives. Never show the old
+    // frame's preview when reusing a row for a different panel.
+    item->setSizeHint(m_panelList->gridSize());
+    const QVariant previousFrame = item->data(Qt::UserRole);
+    if (!previousFrame.isValid() || previousFrame.toInt() != panel.m_r0) {
+      item->setData(Qt::UserRole, panel.m_r0);
+      item->setIcon(QIcon());
+    }
   }
-
-  updateInfoLabel();
-  m_playButton->setEnabled(m_frameCount > 0);
 }
 
 //-----------------------------------------------------------------------------
@@ -533,10 +600,10 @@ void StoryboardPane::updateInfoLabel() {
 
 int StoryboardPane::currentPanelIndex() const {
   int frame = TApp::instance()->getCurrentFrame()->getFrame();
-  int index = -1;
-  for (int i = 0; i < (int)m_panels.size(); i++)
-    if (m_panels[i].m_r0 <= frame) index = i;
-  return index;
+  auto next = std::upper_bound(
+      m_panels.begin(), m_panels.end(), frame,
+      [](int row, const Panel& panel) { return row < panel.m_r0; });
+  return int(next - m_panels.begin()) - 1;
 }
 
 //-----------------------------------------------------------------------------
@@ -573,7 +640,23 @@ void StoryboardPane::updateCurrentPanel() {
 //-----------------------------------------------------------------------------
 
 void StoryboardPane::onIconGenerated() {
-  for (int i = 0; i < m_panelList->count() && i < (int)m_panels.size(); i++) {
+  // The generator also reports icons for other panes. Coalesce notifications
+  // and only consult the cache for cards requested in the current viewport.
+  if (isVisible() && m_nextPreview > 0 && !m_iconTimer->isActive())
+    m_iconTimer->start(80);
+}
+
+//-----------------------------------------------------------------------------
+
+void StoryboardPane::updateVisibleIcons() {
+  if (!isVisible()) return;
+  if (previewsBusy()) {
+    m_iconTimer->start(idleRetryMs);
+    return;
+  }
+  for (int n = 0; n < m_nextPreview; ++n) {
+    int i = m_visibleRows[n];
+    if (!cardVisible(i)) continue;
     if (!m_cameraCheck->isChecked() && !m_panels[i].m_level) continue;
     // onDemand: only fetch the icons already generated
     QPixmap pm = panelIcon(i, true);
@@ -692,28 +775,97 @@ void StoryboardPane::onPlayAnimatic() {
 
 void StoryboardPane::onCameraThumbsToggled() {
   StoryboardCameraThumbnails = m_cameraCheck->isChecked() ? 1 : 0;
-  rebuildList();
+  m_cameraDirty              = m_cameraCheck->isChecked();
   scheduleThumbnails();
 }
 
 //-----------------------------------------------------------------------------
-/*! The thumbnails are regenerated 500 ms after the last change of the xsheet
-    or a scene switch. Drawing edits (level changes) do not regenerate them,
-    so that a camera render per panel is not queued after every stroke:
-    toggling the option off and on regenerates them on demand.          */
+/*! Rebuild the visible queue after scrolling settles. Only sheet edits and
+    camera mode changes invalidate the cached camera renders. */
 
 void StoryboardPane::scheduleThumbnails() {
-  if (m_cameraCheck->isChecked() && isVisible()) m_thumbTimer->start();
+  m_thumbTimer->stop();
+  m_iconTimer->stop();
+  m_visibleRows.clear();
+  m_nextPreview = 0;
+  if (!isVisible()) return;
+  if (m_refreshPending)
+    m_thumbTimer->start(idleRetryMs);
+  else if (!m_panels.empty())
+    m_thumbTimer->start(m_cameraDirty ? 500 : 250);
 }
 
 //-----------------------------------------------------------------------------
 
-void StoryboardPane::regenerateThumbnails() {
-  if (!m_cameraCheck->isChecked()) return;
-  TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
-  IconGenerator::instance()->removeXsheetFrameIcons(xsh);
-  buildPanels(m_panels, m_frameCount);
-  rebuildList();
+bool StoryboardPane::cardVisible(int index) const {
+  const auto* viewport = m_panelList->viewport();
+  return viewport->isVisible() && index >= 0 && index < (int)m_panels.size() &&
+         viewport->rect().intersects(
+             m_panelList->visualItemRect(m_panelList->item(index)));
+}
+
+//-----------------------------------------------------------------------------
+/*! Adapt Ztoryc's visible preview queue to the native icon worker. The
+    renderer snapshots drawings on the GUI thread, so limit admission to
+    one card per tick and recheck the viewport and input before each one. */
+
+void StoryboardPane::advanceThumbnails() {
+  if (!isVisible()) return;
+  if (previewsBusy()) {
+    m_thumbTimer->start(idleRetryMs);
+    return;
+  }
+  if (m_refreshPending) {
+    m_refreshPending = false;
+    refresh();
+    return;
+  }
+
+  if (m_visibleRows.empty()) {
+    // The fixed grid wraps from top to bottom. Skip entire rows above the
+    // viewport, including when opening a sheet near its last panel.
+    const QRect viewport = m_panelList->viewport()->rect();
+    const auto cardRect  = [this](int i) {
+      return m_panelList->visualItemRect(m_panelList->item(i));
+    };
+    int first = 0, end = m_panelList->count();
+    while (first < end) {
+      int mid = first + (end - first) / 2;
+      if (cardRect(mid).bottom() < viewport.top())
+        first = mid + 1;
+      else
+        end = mid;
+    }
+    std::vector<int> visible;
+    for (int i = first; i < m_panelList->count(); ++i) {
+      QRect rect = cardRect(i);
+      if (rect.top() > viewport.bottom()) break;
+      if (viewport.intersects(rect)) visible.push_back(i);
+    }
+    // A delayed list layout can change a scrollbar and reschedule us.
+    if (m_thumbTimer->isActive() || visible.empty()) return;
+    m_visibleRows.swap(visible);
+  }
+
+  if (m_cameraDirty) {
+    TXsheet* xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+    if (xsh) IconGenerator::instance()->removeXsheetFrameIcons(xsh);
+    m_cameraDirty = false;
+  }
+
+  while (m_nextPreview < (int)m_visibleRows.size()) {
+    int i = m_visibleRows[m_nextPreview++];
+    if (!cardVisible(i)) continue;
+    if (!m_cameraCheck->isChecked()) findDrawing(m_panels[i]);
+    QPixmap pm            = panelIcon(i, false);
+    QListWidgetItem* item = m_panelList->item(i);
+    if (!pm.isNull())
+      item->setIcon(QIcon(pm));
+    else if (item->icon().isNull())
+      item->setIcon(QIcon(placeholderIcon(i)));
+    if (m_nextPreview < (int)m_visibleRows.size()) m_thumbTimer->start(10);
+    return;
+  }
 }
 
 //-----------------------------------------------------------------------------
@@ -739,6 +891,9 @@ bool StoryboardPane::eventFilter(QObject *obj, QEvent *e) {
   static const char *panelMime = "application/x-opentoonz-storyboard-panel";
 
   switch (e->type()) {
+  case QEvent::Resize:
+    scheduleThumbnails();
+    break;
   case QEvent::MouseButtonPress: {
     QMouseEvent *me = static_cast<QMouseEvent *>(e);
     m_dragIndex     = -1;
