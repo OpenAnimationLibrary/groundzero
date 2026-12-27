@@ -1,6 +1,6 @@
 #include "toonzqt/uitranslations.h"
 #include "xshcellviewer.h"
-#include "toonzqt/nativelevelcolors.h"
+#include "toonz/levelcolors.h"
 
 // Tnz6 includes
 #include "xsheetviewer.h"
@@ -2203,16 +2203,13 @@ void CellArea::drawLevelCell(QPainter &p, int row, int col, bool isReference,
   else
     p.fillRect(rect, QBrush(cellColor));
 
-  if (yetToCleanupCell)  // ORIENTATION: what's this?
-  {
+  if (yetToCleanupCell) {
+    QColor scanColor = LevelColors::background(TZI_XSHLEVEL);
+    if (isSelected) scanColor = LevelColors::selected(scanColor);
     if (o->isVerticalTimeline())
-      p.fillRect(rect.adjusted(rect.width() / 2, 0, 0, 0),
-                 (isSelected) ? m_viewer->getSelectedFullcolorColumnColor()
-                              : m_viewer->getFullcolorColumnColor());
+      p.fillRect(rect.adjusted(rect.width() / 2, 0, 0, 0), scanColor);
     else
-      p.fillRect(rect.adjusted(0, rect.height() / 2, 0, 0),
-                 (isSelected) ? m_viewer->getSelectedFullcolorColumnColor()
-                              : m_viewer->getFullcolorColumnColor());
+      p.fillRect(rect.adjusted(0, rect.height() / 2, 0, 0), scanColor);
   }
 
   if (TApp::instance()->getCurrentFrame()->isEditingScene() &&
@@ -2252,8 +2249,7 @@ void CellArea::drawLevelCell(QPainter &p, int row, int col, bool isReference,
   QColor penColor = isRed        ? QColor(m_viewer->getErrorTextColor())
                     : isSelected ? m_viewer->getSelectedTextColor()
                                  : m_viewer->getTextColor();
-  if (!isRed && !isReference && isNativeModelLevel(cell.m_level->getType()))
-    penColor = NativeLevelColors::text();
+  if (!isRed && !isReference) penColor = LevelColors::text(cellColor);
   p.setPen(penColor);
 
   QFont font = p.font();
@@ -2514,7 +2510,7 @@ void CellArea::drawSoundTextCell(QPainter &p, int row, int col) {
   TFrameId fid = cell.m_frameId;
   if (fid.getNumber() - 1 < 0) return;
 
-  p.setPen(Qt::black);
+  p.setPen(LevelColors::text(cellColor));
   QRect nameRect = o->rect(PredefinedRect::CELL_NAME).translated(QPoint(x, y));
   nameRect.adjust(0, 0, -frameAdj.x(), -frameAdj.y());
 
@@ -2643,6 +2639,12 @@ void CellArea::drawSoundTextColumn(QPainter &p, int r0, int r1, int col) {
   QColor cellColor         = m_viewer->getSoundTextColumnColor();
   QColor selectedCellColor = m_viewer->getSelectedSoundTextColumnColor();
   QColor sideColor         = m_viewer->getSoundTextColumnBorderColor();
+  const QColor noteColor   = LevelColors::background(SND_TXT_XSHLEVEL);
+  if (noteColor.isValid()) {
+    cellColor         = noteColor;
+    selectedCellColor = LevelColors::selected(noteColor);
+    sideColor         = LevelColors::border(noteColor);
+  }
 
   TCellSelection *cellSelection     = m_viewer->getCellSelection();
   TColumnSelection *columnSelection = m_viewer->getColumnSelection();
@@ -2732,7 +2734,7 @@ void CellArea::drawSoundTextColumn(QPainter &p, int r0, int r1, int col) {
     }
     int textCount = text.count();
 
-    p.setPen(Qt::black);
+    p.setPen(LevelColors::text(cellColor));
     // Vertical case
     if (o->isVerticalTimeline()) {
       int lettersPerChunk =
@@ -3016,7 +3018,7 @@ void CellArea::drawPaletteCell(QPainter &p, int row, int col,
 
     nameRect.adjust(0, 0, -frameAdj.x(), -frameAdj.y());
     QColor penColor = isRed ? QColor(m_viewer->getErrorTextColor())
-                            : m_viewer->getTextColor();
+                            : LevelColors::text(cellColor);
     p.setPen(penColor);
     // il nome va scritto se e' diverso dalla cella precedente oppure se
     // siamo su una marker line

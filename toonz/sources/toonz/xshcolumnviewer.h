@@ -350,7 +350,7 @@ class ColumnArea final : public QWidget {
     void drawLock() const;
     void drawConfig() const;
     void drawColumnNumber() const;
-    void drawColumnName() const;
+    void drawColumnName(const QColor &background) const;
     void drawThumbnail(QPixmap &iconPixmap) const;
     void drawPegbarName() const;
     void drawParentHandleName() const;

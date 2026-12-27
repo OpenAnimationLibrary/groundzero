@@ -1,5 +1,6 @@
 
 #include "xshcolumnviewer.h"
+#include "toonz/levelcolors.h"
 
 // Tnz6 includes
 #include "xsheetviewer.h"
@@ -892,8 +893,15 @@ void ColumnArea::DrawHeader::paletteColors(QColor &columnColor,
     columnColor = m_viewer->getReferenceColumnColor();
     dragColor   = m_viewer->getReferenceColumnBorderColor();
   } else {
-    columnColor = m_viewer->getPaletteColumnColor();
-    dragColor   = m_viewer->getPaletteColumnBorderColor();
+    columnColor = LevelColors::background(column && column->getSoundTextColumn()
+                                              ? SND_TXT_XSHLEVEL
+                                              : PLT_XSHLEVEL);
+    if (columnColor.isValid()) {
+      dragColor = LevelColors::border(columnColor);
+    } else {
+      columnColor = m_viewer->getPaletteColumnColor();
+      dragColor   = m_viewer->getPaletteColumnBorderColor();
+    }
   }
 }
 
@@ -1196,7 +1204,7 @@ void ColumnArea::DrawHeader::drawColumnNumber() const {
              QString::number(col + 1));
 }
 
-void ColumnArea::DrawHeader::drawColumnName() const {
+void ColumnArea::DrawHeader::drawColumnName(const QColor &background) const {
   if (!o->flag(PredefinedFlag::LAYER_NAME_VISIBLE)) return;
 
   TStageObjectId columnId    = m_viewer->getObjectId(col);
@@ -1263,6 +1271,11 @@ void ColumnArea::DrawHeader::drawColumnName() const {
   } else
     p.setPen((isCurrent) ? m_viewer->getSelectedColumnTextColor()
                          : m_viewer->getColumnTextColor());
+
+  if (col >= 0 && !isEmpty && !nameBacklit && background.isValid() &&
+      (!o->isVerticalTimeline() ||
+       m_viewer->getXsheetLayout() == QString("Classic")))
+    p.setPen(LevelColors::text(background));
 
   if (o->isVerticalTimeline() && col < 0) {
     QString cameraName = QString::fromStdString(name);
@@ -1734,7 +1747,7 @@ void ColumnArea::drawLevelColumnHead(QPainter &p, int col) {
     drawHeader.drawPreviewToggle(column ? column->getOpacity() : 0);
   }
   drawHeader.drawLock();
-  drawHeader.drawColumnName();
+  drawHeader.drawColumnName(columnColor);
   drawHeader.drawColumnNumber();
   QPixmap iconPixmap = getColumnIcon(col);
   drawHeader.drawThumbnail(iconPixmap);
@@ -1761,7 +1774,7 @@ void ColumnArea::drawSoundColumnHead(QPainter &p, int col) {  // AREA
   drawHeader.drawPreviewToggle(sc ? (troundp(255.0 * sc->getVolume())) : 0);
   drawHeader.drawLock();
   drawHeader.drawConfig();
-  drawHeader.drawColumnName();
+  drawHeader.drawColumnName(columnColor);
   drawHeader.drawColumnNumber();
   // Sound columns don't have an image. Passing in an image
   // for argument, but it will be ignored.
@@ -1784,7 +1797,7 @@ void ColumnArea::drawPaletteColumnHead(QPainter &p, int col) {  // AREA
   drawHeader.drawPreviewToggle(0);
   drawHeader.drawLock();
   drawHeader.drawConfig();
-  drawHeader.drawColumnName();
+  drawHeader.drawColumnName(columnColor);
   drawHeader.drawColumnNumber();
   static QPixmap iconPixmap(svgToPixmap(":Resources/palette_header.svg"));
   drawHeader.drawThumbnail(iconPixmap);
@@ -1840,7 +1853,7 @@ void ColumnArea::drawSoundTextColumnHead(QPainter &p, int col) {  // AREA
   drawHeader.drawPreviewToggle(255);
   drawHeader.drawLock();
   drawHeader.drawConfig();
-  drawHeader.drawColumnName();
+  drawHeader.drawColumnName(columnColor);
   drawHeader.drawColumnNumber();
   static QPixmap iconPixmap(svgToPixmap(getIconPath("notelevel")));
   drawHeader.drawThumbnail(iconPixmap);
