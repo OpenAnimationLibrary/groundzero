@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/menus">
+        <file alias="default.xml">../../../stuff/profiles/layouts/rooms/Default/menubar_template.xml</file>
+        <file alias="legacy-windows.xml">legacywindowsmenu.xml</file>
+    </qresource>
+</RCC>

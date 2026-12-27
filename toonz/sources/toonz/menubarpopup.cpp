@@ -2,6 +2,7 @@
 
 #include "toonzqt/uitranslations.h"
 #include "menubarpopup.h"
+#include "windowsmenu.h"
 
 // Tnz includes
 #include "tapp.h"
@@ -29,6 +30,7 @@
 #include <QtDebug>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <QSignalBlocker>
 #include <QDataStream>
 #include <QMimeData>
 #include <QDrag>
@@ -53,7 +55,8 @@ public:
              Qt::ItemIsDropEnabled | Qt::ItemIsEnabled);
     /*- Menu title will be translated if the title is registered in translation
      * file -*/
-    setText(0, StackedMenuBar::tr(title.toStdString().c_str()));
+    QString label = StackedMenuBar::tr(title.toStdString().c_str());
+    setText(0, label.replace(QStringLiteral("&&"), QStringLiteral("&")));
     QIcon subMenuIcon(createQIcon("folder", true));
     setIcon(0, subMenuIcon);
     setToolTip(0, QObject::tr(
@@ -114,7 +117,13 @@ void MenuBarTree::loadMenuTree(const TFilePath& fp) {
           QString title = reader.attributes().value("title").toString();
           auto* menu    = new MenuBarSubmenuItem(nullptr, title);  // use auto
           addTopLevelItem(menu);
-          loadMenuRecursive(reader, menu);
+          if (title == QStringLiteral("Windows")) {
+            QXmlStreamReader windows(WindowsMenu::readLayout(reader));
+            if (windows.readNextStartElement())
+              loadMenuRecursive(windows, menu);
+          } else {
+            loadMenuRecursive(reader, menu);
+          }
         } else if (reader.name().toString() == "command") {
           QString cmdName = reader.readElementText();
           QAction* action = CommandManager::instance()->getAction(
@@ -271,6 +280,21 @@ void MenuBarTree::contextMenuEvent(QContextMenuEvent* event) {
     action = menu.addAction(tr("Insert Submenu"));
 
   connect(action, &QAction::triggered, this, [this] { insertMenu(); });
+
+  auto* top = dynamic_cast<MenuBarSubmenuItem*>(item);
+  if (top && !top->parent() &&
+      top->getOrgTitle() == QStringLiteral("Windows")) {
+    auto* restore = menu.addAction(tr("Restore Grouped Windows Menu"));
+    connect(restore, &QAction::triggered, this, [this, top] {
+      QXmlStreamReader reader(WindowsMenu::standard());
+      if (!reader.readNextStartElement()) return;
+      // Edit just this subtree. Cancel discards the preview as usual.
+      const QSignalBlocker block(this);  // Preserve untranslated source titles.
+      qDeleteAll(top->takeChildren());
+      loadMenuRecursive(reader, top);
+      top->setExpanded(true);
+    });
+  }
 
   if (item) {
     action = menu.addAction(UiTranslations::text(tr("Remove \"%1\"")).arg(item->text(0)));

@@ -370,65 +370,87 @@
         <command>MI_RasterizePli</command>
     </menu>
     <menu title="Windows">
+        <command>MI_OpenCommandPalette</command>
+        <command>MI_OpenFilmStrip</command>
+        <command>MI_OpenSchematic</command>
+        <command>MI_OpenTimelineView</command>
+        <command>MI_OpenLevelView</command>
+        <command>MI_OpenXshView</command>
+        <separator/>
+        <menu title="3D">
+            <command>MI_OpenPrimitiveLibrary</command>
+        </menu>
+        <menu title="Animation &amp;&amp; Rigging">
+            <command>MI_OpenDrawingSubstitutionPanel</command>
+            <command>MI_OpenFunctionEditor</command>
+            <command>MI_OpenMasterControllers</command>
+            <command>MI_OpenMotionPresets</command>
+            <command>MI_OpenOffsetLayers</command>
+            <command>MI_OpenPosesPanel</command>
+            <command>MI_OpenSpacingChart</command>
+            <command>MI_OpenSubstitutionSlider</command>
+        </menu>
+        <menu title="Assets &amp;&amp; Scene">
+            <command>MI_OpenFileBrowser</command>
+            <command>MI_OpenRigLibrary</command>
+            <command>MI_OpenFileBrowser2</command>
+            <command>MI_OpenSymbols</command>
+        </menu>
+        <menu title="Capture &amp;&amp; Audio">
+            <command>MI_AudioRecording</command>
+            <command>MI_ToggleSessionRecordingPanel</command>
+            <command>MI_OpenStopMotionPanel</command>
+        </menu>
+        <menu title="Color &amp;&amp; Palettes">
+            <command>MI_OpenColorModel</command>
+            <command>MI_OpenPalette</command>
+            <command>MI_OpenStudioPalette</command>
+            <command>MI_OpenStyleControl</command>
+        </menu>
+        <command>MI_OpenCustomPanels</command>
+        <menu title="Drawing &amp;&amp; Cleanup">
+            <command>MI_OpenAlignmentPanel</command>
+            <command>MI_OpenArtLayerManager</command>
+            <command>MI_OpenCleanupSettings</command>
+            <command>MI_OpenGuidedDrawingControls</command>
+        </menu>
+        <menu title="FX &amp;&amp; Rendering">
+            <command>MI_OpenBatchServers</command>
+            <command>MI_FxParamEditor</command>
+            <command>MI_OpenTasks</command>
+        </menu>
+        <menu title="Story &amp;&amp; Reference">
+            <command>MI_OpenPreproductionBoard</command>
+            <command>MI_OpenReferencePanel</command>
+            <command>MI_OpenStoryboardPanel</command>
+        </menu>
+        <menu title="Tools &amp;&amp; Toolbars">
+            <command>MI_OpenBrushPresetPanel</command>
+            <command>MI_OpenCommandToolbar</command>
+            <command>MI_OpenToolOptionBar</command>
+            <command>MI_OpenToolPropertiesPanel</command>
+            <command>MI_OpenToolbar</command>
+        </menu>
+        <menu title="Utilities">
+            <command>MI_OpenHistoryPanel</command>
+            <command>MI_OpenLiveAutomationPanel</command>
+            <command>MI_OpenTMessage</command>
+            <command>MI_OpenWidgetInspector</command>
+        </menu>
+        <menu title="Viewers &amp;&amp; Playback">
+            <command>MI_OpenComboViewer</command>
+            <command>MI_OpenFileViewer</command>
+            <command>MI_OpenLocator</command>
+        </menu>
         <menu title="Workspace">
             <command>MI_DockingCheck</command>
+            <command>MI_StartupPopup</command>
+            <command>MI_FullScreenWindow</command>
+            <command>MI_SeeThroughWindow</command>
+            <command>MI_MaximizePanel</command>
             <separator/>
             <command>MI_ResetRoomLayout</command>
         </menu>
-        <separator/>
-        <command>MI_OpenCommandToolbar</command>
-        <command>MI_OpenToolbar</command>
-        <command>MI_OpenToolOptionBar</command>
-        <command>MI_OpenBrushPresetPanel</command>
-        <command>MI_OpenToolPropertiesPanel</command>
-        <separator/>
-        <command>MI_OpenStyleControl</command>
-        <command>MI_OpenPalette</command>
-        <command>MI_OpenStudioPalette</command>
-        <command>MI_OpenColorModel</command>
-        <separator/>
-        <command>MI_OpenComboViewer</command>
-        <command>MI_OpenLevelView</command>
-        <command>MI_OpenFileViewer</command>
-        <separator/>
-        <command>MI_OpenXshView</command>
-        <command>MI_OpenTimelineView</command>
-        <command>MI_OpenFunctionEditor</command>
-        <command>MI_OpenSchematic</command>
-        <command>MI_FxParamEditor</command>
-        <command>MI_OpenFilmStrip</command>
-        <separator/>
-        <command>MI_OpenFileBrowser</command>
-        <command>MI_OpenPreproductionBoard</command>
-        <command>MI_OpenFileBrowser2</command>
-        <separator/>
-        <command>MI_OpenCleanupSettings</command>
-        <command>MI_OpenTasks</command>
-        <command>MI_OpenBatchServers</command>
-        <command>MI_OpenTMessage</command>
-        <command>MI_OpenHistoryPanel</command>
-        <command>MI_AudioRecording</command>
-        <command>MI_OpenStopMotionPanel</command>
-        <command>MI_StartupPopup</command>
-        <command>MI_OpenGuidedDrawingControls</command>
-        <command>MI_OpenAlignmentPanel</command>
-        <command>MI_OpenPrimitiveLibrary</command>
-        <command>MI_OpenPosesPanel</command>
-        <command>MI_OpenDrawingSubstitutionPanel</command>
-        <command>MI_OpenSubstitutionSlider</command>
-        <command>MI_OpenStoryboardPanel</command>
-        <command>MI_OpenMasterControllers</command>
-        <command>MI_OpenOffsetLayers</command>
-        <command>MI_OpenRigLibrary</command>
-        <command>MI_OpenMotionPresets</command>
-        <command>MI_OpenArtLayerManager</command>
-        <command>MI_OpenSymbols</command>
-        <command>MI_OpenReferencePanel</command>
-        <command>MI_OpenCustomPanels</command>
-        <separator/>
-        <command>MI_MaximizePanel</command>
-        <command>MI_FullScreenWindow</command>
-        <command>MI_SeeThroughWindow</command>
     </menu>
     <menu title="Help">
         <command>MI_OpenOnlineManual</command>

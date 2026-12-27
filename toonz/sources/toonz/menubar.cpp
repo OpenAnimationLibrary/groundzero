@@ -1,6 +1,7 @@
 
 
 #include "menubar.h"
+#include "windowsmenu.h"
 #include "themeapplication.h"
 #include "toonzqt/uitranslations.h"
 #include "exrinspector.h"
@@ -583,7 +584,11 @@ QMenuBar *StackedMenuBar::loadMenuBar(const TFilePath &fp) {
             menu->setObjectName("WorkflowMenu");
           UiTranslations::bind(menu, "title", "StackedMenuBar", title);
           menu->setToolTipsVisible(true);
-          if (readMenuRecursive(reader, menu)) {
+          const bool loaded =
+              title == QStringLiteral("Windows")
+                  ? loadWindowsMenu(menu, WindowsMenu::readLayout(reader))
+                  : readMenuRecursive(reader, menu);
+          if (loaded) {
             // Older Windows profiles keep private menu XML files. Add the new
             // built-in command without replacing the user's customized menu.
             if (title == QStringLiteral("File")) {
@@ -600,10 +605,6 @@ QMenuBar *StackedMenuBar::loadMenuBar(const TFilePath &fp) {
             if (title == QStringLiteral("Help")) ensureHelpActions(menu);
             if (title == QStringLiteral("File")) ensureParticleCacheActions(menu);
             if (title == QStringLiteral("File")) ensureAnimatedSvgAction(menu);
-            if (title == QStringLiteral("Windows")) {
-              ensureNewPanelActions(menu);
-              addExrInspector(menu);
-            }
             if (title == QStringLiteral("Render")) ensureCheckSceneAction(menu);
             menuBar->addMenu(menu);
           } else {
@@ -649,11 +650,41 @@ QMenuBar *StackedMenuBar::loadMenuBar(const TFilePath &fp) {
 
 //---------------------------------------------------------------------------------
 
+bool StackedMenuBar::loadWindowsMenu(QMenu* menu, const QByteArray& layout) {
+  QXmlStreamReader reader(layout);
+  if (!reader.readNextStartElement() || !readMenuRecursive(reader, menu))
+    return false;
+
+  const bool standard = layout == WindowsMenu::standard();
+  if (!standard) ensureNewPanelActions(menu);
+  QMenu* fx = WindowsMenu::section(menu, WindowsMenu::rendering);
+  addExrInspector(fx ? fx : menu);
+
+  if (standard) {
+    WindowsMenu::sortOnShow(menu);
+    // The Custom Panels action owns its own menu, including user folders.
+    // Only sort the category menus created by readMenuRecursive.
+    for (QMenu* group :
+         menu->findChildren<QMenu*>(QString(), Qt::FindDirectChildrenOnly)) {
+      if (group->isEmpty())
+        group->menuAction()->setVisible(false);
+      else
+        WindowsMenu::sortOnShow(group);
+    }
+  }
+  return true;
+}
+
+//---------------------------------------------------------------------------------
+
 bool StackedMenuBar::readMenuRecursive(QXmlStreamReader &reader, QMenu *menu) {
   while (reader.readNextStartElement()) {
     if (reader.name().toString() == "menu") {
       QString title  = reader.attributes().value("title").toString();
       QMenu *subMenu = new QMenu(tr(title.toStdString().c_str()), menu);
+      if (title == QLatin1String(WindowsMenu::capture) ||
+          title == QLatin1String(WindowsMenu::rendering))
+        subMenu->setObjectName(title);
       UiTranslations::bind(subMenu, "title", "StackedMenuBar", title);
 
       if (readMenuRecursive(reader, subMenu)) {
@@ -2173,77 +2204,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   QMenu *windowsMenu   = addMenu(tr("Windows"), fullMenuBar);
   UiTranslations::bind(windowsMenu, "title", "StackedMenuBar",
                        QStringLiteral("Windows"));
-  QMenu *workspaceMenu = windowsMenu->addMenu(tr("Workspace"));
-  UiTranslations::bind(workspaceMenu, "title", "StackedMenuBar",
-                       QStringLiteral("Workspace"));
-  {
-    addMenuItem(workspaceMenu, MI_DockingCheck);
-    workspaceMenu->addSeparator();
-    addMenuItem(workspaceMenu, MI_ResetRoomLayout);
-  }
-  addMenuItem(windowsMenu, MI_OpenCommandToolbar);
-  addMenuItem(windowsMenu, MI_OpenToolbar);
-  addMenuItem(windowsMenu, MI_OpenToolOptionBar);
-  addMenuItem(windowsMenu, MI_OpenBrushPresetPanel);
-  addMenuItem(windowsMenu, MI_OpenToolPropertiesPanel);
-  windowsMenu->addSeparator();
-  addMenuItem(windowsMenu, MI_OpenStyleControl);
-  addMenuItem(windowsMenu, MI_OpenPalette);
-  addMenuItem(windowsMenu, MI_OpenStudioPalette);
-  addMenuItem(windowsMenu, MI_OpenColorModel);
-  windowsMenu->addSeparator();
-  addMenuItem(windowsMenu, MI_OpenComboViewer);
-  addMenuItem(windowsMenu, MI_OpenLevelView);
-  addMenuItem(windowsMenu, MI_OpenFileViewer);
-  windowsMenu->addSeparator();
-  addMenuItem(windowsMenu, MI_OpenXshView);
-  addMenuItem(windowsMenu, MI_OpenTimelineView);
-  addMenuItem(windowsMenu, MI_OpenFunctionEditor);
-  addMenuItem(windowsMenu, MI_OpenSchematic);
-  addMenuItem(windowsMenu, MI_FxParamEditor);
-  addMenuItem(windowsMenu, MI_OpenFilmStrip);
-  addMenuItem(windowsMenu, MI_OpenLocator);
-  windowsMenu->addSeparator();
-  addMenuItem(windowsMenu, MI_OpenFileBrowser);
-  addExrInspector(windowsMenu);
-  addMenuItem(windowsMenu, MI_OpenPreproductionBoard);
-  addMenuItem(windowsMenu, MI_OpenFileBrowser2);
-  windowsMenu->addSeparator();
-  addMenuItem(windowsMenu, MI_OpenCleanupSettings);
-  addMenuItem(windowsMenu, MI_OpenTasks);
-  addMenuItem(windowsMenu, MI_OpenBatchServers);
-  addMenuItem(windowsMenu, MI_OpenTMessage);
-  addMenuItem(windowsMenu, MI_OpenHistoryPanel);
-  addMenuItem(windowsMenu, MI_OpenLiveAutomationPanel);
-  addMenuItem(windowsMenu, MI_OpenPrimitiveLibrary);
-  addMenuItem(windowsMenu, MI_AudioRecording);
-#if defined(x64)
-  addMenuItem(windowsMenu, MI_OpenStopMotionPanel);
-#endif
-  addMenuItem(windowsMenu, MI_StartupPopup);
-  addMenuItem(windowsMenu, MI_OpenGuidedDrawingControls);
-  addMenuItem(windowsMenu, MI_OpenAlignmentPanel);
-  addMenuItem(windowsMenu, MI_OpenPosesPanel);
-  addMenuItem(windowsMenu, MI_OpenDrawingSubstitutionPanel);
-  addMenuItem(windowsMenu, MI_OpenSubstitutionSlider);
-  addMenuItem(windowsMenu, MI_OpenStoryboardPanel);
-  addMenuItem(windowsMenu, MI_OpenMasterControllers);
-  addMenuItem(windowsMenu, MI_OpenOffsetLayers);
-  addMenuItem(windowsMenu, MI_OpenRigLibrary);
-  addMenuItem(windowsMenu, MI_OpenMotionPresets);
-  addMenuItem(windowsMenu, MI_OpenArtLayerManager);
-  addMenuItem(windowsMenu, MI_OpenCommandPalette);
-  addMenuItem(windowsMenu, MI_OpenWidgetInspector);
-  addMenuItem(windowsMenu, MI_OpenSpacingChart);
-  addMenuItem(windowsMenu, MI_OpenSymbols);
-  addMenuItem(windowsMenu, MI_OpenReferencePanel);
-  addMenuItem(windowsMenu, MI_OpenCustomPanels);
-  // windowsMenu->addSeparator();
-  // addMenuItem(windowsMenu, MI_OpenExport);
-  windowsMenu->addSeparator();
-  addMenuItem(windowsMenu, MI_MaximizePanel);
-  addMenuItem(windowsMenu, MI_FullScreenWindow);
-  addMenuItem(windowsMenu, MI_SeeThroughWindow);
+  loadWindowsMenu(windowsMenu, WindowsMenu::standard());
 
   // Menu' HELP
   QMenu *helpMenu = addMenu(tr("Help"), fullMenuBar);
