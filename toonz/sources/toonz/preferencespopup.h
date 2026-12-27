@@ -141,6 +141,7 @@ private:
   // Xsheet
   void onShowKeyframesOnCellAreaChanged();
   void onCurrentCellColorChanged();
+  void onLevelColorsChanged();
   void onShowXSheetToolbarClicked();
   void onUnifyColumnVisibilityTogglesChanged();
   void onShowXsheetBreadcrumbsClicked();

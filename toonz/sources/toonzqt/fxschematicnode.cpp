@@ -1,7 +1,7 @@
 #include "tfxconnection.h"
 
 #include "toonzqt/fxschematicnode.h"
-#include "toonzqt/nativelevelcolors.h"
+#include "toonz/levelcolors.h"
 
 // TnzQt includes
 #include "toonzqt/fxtypes.h"
@@ -208,9 +208,8 @@ void FxColumnPainter::paint(QPainter *painter,
     }
   }
 
-  painter->setPen(isNativeModelLevel(levelType) && !m_isReference
-                      ? NativeLevelColors::text()
-                      : viewer->getTextColor());
+  painter->setPen(!m_isReference ? LevelColors::text(nodeColor)
+                                 : viewer->getTextColor());
   painter->setBrush(Qt::NoBrush);
 
   QRectF columnNameRect;
@@ -230,8 +229,7 @@ void FxColumnPainter::paint(QPainter *painter,
   // column name
   if (!m_parent->isNameEditing()) {
     // if this is a current object
-    if (sceneFx->getCurrentFx() == m_parent->getFx() &&
-        (!isNativeModelLevel(levelType) || m_isReference))
+    if (sceneFx->getCurrentFx() == m_parent->getFx() && m_isReference)
       painter->setPen(viewer->getSelectedNodeTextColor());
     QString elidedName =
         elideText(m_name, painter->font(), columnNameRect.width());
@@ -451,7 +449,9 @@ void FxPalettePainter::paint(QPainter *painter,
 
   SchematicViewer *viewer = sceneFx->getSchematicViewer();
 
-  painter->setBrush(viewer->getPaletteColumnColor());
+  QColor paletteColor;
+  viewer->getNodeColor(PLT_XSHLEVEL, paletteColor);
+  painter->setBrush(paletteColor);
 
   painter->setPen(Qt::NoPen);
 
@@ -481,7 +481,7 @@ void FxPalettePainter::paint(QPainter *painter,
   painter->drawPixmap(paletteRect, palettePm);
 
   //! draw the name only if it is not editing
-  painter->setPen(viewer->getTextColor());
+  painter->setPen(LevelColors::text(paletteColor));
 
   if (!m_parent->isNameEditing()) {
     if (sceneFx->getCurrentFx() == m_parent->getFx())
@@ -683,7 +683,8 @@ void FxPainter::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
   painter->setFont(columnFont);
 
   // draw fxId in the bottom part
-  painter->setPen(viewer->getTextColor());
+  painter->setPen(m_type == eZeraryFx ? LevelColors::text(nodeColor)
+                                      : viewer->getTextColor());
   QString label;
   if (m_type == eGroupedFx)
     label = "Group " +
@@ -999,7 +1000,8 @@ void FxPainter::paint_small(QPainter *painter) {
     QFont fnt = painter->font();
     fnt.setPixelSize(fnt.pixelSize() * 2);
     painter->setFont(fnt);
-    painter->setPen(viewer->getTextColor());
+    painter->setPen(m_type == eZeraryFx ? LevelColors::text(nodeColor)
+                                        : viewer->getTextColor());
     FxSchematicScene *sceneFx = dynamic_cast<FxSchematicScene *>(scene());
     if (!sceneFx) return;
     if (sceneFx->getCurrentFx() == m_parent->getFx())

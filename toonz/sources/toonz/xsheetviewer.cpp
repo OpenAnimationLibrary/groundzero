@@ -2,7 +2,7 @@
 
 #include "xsheetviewer.h"
 #include "toonzqt/uitranslations.h"
-#include "toonzqt/nativelevelcolors.h"
+#include "toonz/levelcolors.h"
 #include "sceneviewerevents.h"
 #include "tapp.h"
 #include "floatingpanelcommand.h"
@@ -75,6 +75,12 @@ void XsheetViewer::getCellTypeAndColors(int &ltype, QColor &cellColor,
     ltype = NO_XSHLEVEL;
   else {
     ltype = cell.m_level->getType();
+    const QColor base = LevelColors::background(ltype);
+    if (base.isValid()) {
+      cellColor = isSelected ? LevelColors::selected(base) : base;
+      sideColor = LevelColors::border(base);
+      return;
+    }
     switch (ltype) {
     case TZI_XSHLEVEL:
     case SVG_XSHLEVEL:
@@ -123,11 +129,6 @@ void XsheetViewer::getCellTypeAndColors(int &ltype, QColor &cellColor,
           (isSelected) ? getSelectedMeshColumnColor() : getMeshColumnColor();
       sideColor = getMeshColumnBorderColor();
       break;
-    case AM_XSHLEVEL:
-    case GLB_XSHLEVEL:
-      cellColor = NativeLevelColors::background(isSelected);
-      sideColor = NativeLevelColors::border();
-      break;
     case META_XSHLEVEL:
       cellColor =
           (isSelected) ? getSelectedMetaColumnColor() : getMetaColumnColor();
@@ -153,8 +154,13 @@ void XsheetViewer::getColumnColor(QColor &color, QColor &sideColor, int index,
   if (0 <= r0 && r0 <= r1) {
     // column color depends on the level type in the top-most occupied cell
     if (xsh->getColumn(index)->getSoundColumn()) {
-      color     = m_soundColumnColor;
-      sideColor = m_soundColumnBorderColor;
+      color = LevelColors::background(SND_XSHLEVEL);
+      if (color.isValid()) {
+        sideColor = LevelColors::border(color);
+      } else {
+        color     = m_soundColumnColor;
+        sideColor = m_soundColumnBorderColor;
+      }
     } else {
       TXshCell cell = xsh->getCell(r0, index);
       int ltype;
@@ -1543,7 +1549,7 @@ void XsheetViewer::onPreferenceChanged(const QString &prefName) {
     updateColumnGroupArea();
   } else if (prefName == "XsheetCamera") {
     refreshContentSize(0, 0);
-  } else if (prefName == "CurrentCellColor") {
+  } else if (prefName == "CurrentCellColor" || prefName == "LevelColors") {
     m_cellArea->update();
     m_columnArea->update();
   }

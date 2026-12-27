@@ -2,7 +2,7 @@
 
 // TnzCore includes
 #include "tofflinegl.h"
-#include "toonzqt/nativelevelcolors.h"
+#include "toonz/levelcolors.h"
 #include "tstroke.h"
 #include "tconvert.h"
 #include "tvectorimage.h"
@@ -372,8 +372,8 @@ void ColumnPainter::paint(QPainter *painter,
       painter->drawRect(0, -pixmap.height(), m_width, pixmap.height());
     }
   }
-  painter->setPen(isNativeModelLevel(levelType) && !m_isReference
-                      ? NativeLevelColors::text()
+  painter->setPen(!m_isReference || levelType == PLT_XSHLEVEL
+                      ? LevelColors::text(nodeColor)
                       : viewer->getTextColor());
   painter->setBrush(Qt::NoBrush);
 
@@ -385,7 +385,7 @@ void ColumnPainter::paint(QPainter *painter,
 
     // If this is current object
     if (stageScene->getCurrentObject() == m_parent->getStageObject()->getId() &&
-        (!isNativeModelLevel(levelType) || m_isReference))
+        m_isReference)
       painter->setPen(viewer->getSelectedNodeTextColor());
     QRectF columnNameRect(18, 2, 54, 14);
     QString elidedName =

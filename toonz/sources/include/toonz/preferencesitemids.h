@@ -274,6 +274,21 @@ enum PreferencesItemId {
   // External-program effects (Preferences > Preview/Render), off by default
   runExternalEffectPrograms,
 
+  useThemeLevelColors,
+  levelColorVector,
+  levelColorToonzRaster,
+  levelColorRaster,
+  levelColorSvg,
+  levelColorAm,
+  levelColorGlb,
+  levelColorScan,
+  levelColorChild,
+  levelColorMesh,
+  levelColorPalette,
+  levelColorMeta,
+  levelColorFx,
+  levelColorSound,
+  levelColorNote,
   PreferencesItemCount
 };
 

@@ -1,6 +1,7 @@
 
 
 #include "preferencespopup.h"
+#include "toonz/levelcolors.h"
 #ifdef _WIN32
 #include "recorder/otdevrecorder.h"
 #endif
@@ -1583,6 +1584,7 @@ QString PreferencesPopup::getUIString(PreferencesItemId id) {
       {animatedGuidedDrawing, tr("Vector Guided Style:")},
 
       // Colors
+      {useThemeLevelColors, tr("Use theme colors for standard levels")},
       {viewerBGColor, tr("Viewer BG Color:")},
       {tableColor, tr("Table Color:")},
       {previewBGColor, tr("Preview BG Color:")},
@@ -2855,10 +2857,54 @@ QWidget* PreferencesPopup::createOnionSkinPage() {
 
 //-----------------------------------------------------------------------------
 
+void PreferencesPopup::onLevelColorsChanged() {
+  TApp::instance()->getCurrentScene()->notifyPreferenceChanged("LevelColors");
+}
+
 QWidget* PreferencesPopup::createColorsPage() {
   QWidget* widget  = new QWidget(this);
   QGridLayout* lay = new QGridLayout();
   setupLayout(lay);
+
+  auto* levels = insertGroupBox(tr("Level Colors"), lay);
+  auto* theme  = qobject_cast<QCheckBox*>(createUI(useThemeLevelColors));
+  levels->addWidget(theme, 0, 0, 1, 3);
+  m_onEditedFuncMap.insert(useThemeLevelColors,
+                           &PreferencesPopup::onLevelColorsChanged);
+  QMap<PreferencesItemId, ColorField*> fields;
+  for (const auto& entry : LevelColors::entries) {
+    int row     = levels->rowCount();
+    auto* field = qobject_cast<ColorField*>(createUI(entry.id));
+    fields.insert(entry.id, field);
+    levels->addWidget(new QLabel(tr(entry.label), this), row, 0,
+                      Qt::AlignRight | Qt::AlignVCenter);
+    levels->addWidget(field, row, 1, Qt::AlignLeft);
+    if (entry.hasThemeColor()) {
+      field->setDisabled(theme->isChecked());
+      connect(theme, &QCheckBox::toggled, field, &QWidget::setDisabled);
+    }
+    m_onEditedFuncMap.insert(entry.id, &PreferencesPopup::onLevelColorsChanged);
+  }
+  auto applyColors = [this, fields, theme](
+                         const QMap<PreferencesItemId, QColor>& colors,
+                         bool useTheme) {
+    for (auto it = colors.cbegin(); it != colors.cend(); ++it) {
+      auto* field = fields.value(it.key());
+      QSignalBlocker blocker(field);
+      field->setColor(colorToTPixel(it.value()));
+      m_pref->setValue(it.key(), it.value());
+    }
+    theme->setChecked(useTheme);
+    onLevelColorsChanged();
+  };
+  auto* reset = new QPushButton(tr("Restore Default Level Colors"), this);
+  levels->addWidget(reset, levels->rowCount(), 0, 1, 3, Qt::AlignLeft);
+  connect(reset, &QPushButton::clicked, this, [applyColors]() {
+    QMap<PreferencesItemId, QColor> colors;
+    for (const auto& entry : LevelColors::entries)
+      colors.insert(entry.id, entry.initial());
+    applyColors(colors, false);
+  });
 
   insertUI(viewerBGColor, lay);
   insertUI(tableColor, lay);

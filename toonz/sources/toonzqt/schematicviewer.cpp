@@ -1,6 +1,6 @@
 
 #include "toonzqt/schematicviewer.h"
-#include "toonzqt/nativelevelcolors.h"
+#include "toonz/levelcolors.h"
 
 // TnzQt includes
 #include "toonzqt/fxtypes.h"
@@ -897,6 +897,9 @@ SchematicViewer::~SchematicViewer() {}
 //------------------------------------------------------------------
 
 void SchematicViewer::getNodeColor(int ltype, QColor &nodeColor) {
+  nodeColor = LevelColors::background(
+      ltype == eZeraryFx ? int(ZERARYFX_XSHLEVEL) : ltype);
+  if (nodeColor.isValid()) return;
   switch (ltype) {
   case TZI_XSHLEVEL:
   case SVG_XSHLEVEL:
@@ -917,10 +920,6 @@ void SchematicViewer::getNodeColor(int ltype, QColor &nodeColor) {
     break;
   case MESH_XSHLEVEL:
     nodeColor = getMeshColumnColor();
-    break;
-  case AM_XSHLEVEL:
-  case GLB_XSHLEVEL:
-    nodeColor = NativeLevelColors::background();
     break;
   case META_XSHLEVEL:
     nodeColor = getMetaColumnColor();
@@ -958,6 +957,12 @@ void SchematicViewer::getNodeColor(int ltype, QColor &nodeColor) {
 //------------------------------------------------------------------
 
 void SchematicViewer::setApplication(TApplication *app) {
+  connect(app->getCurrentScene(), &TSceneHandle::preferenceChanged, this,
+          [this](const QString &name) {
+            if (name != "LevelColors") return;
+            m_stageScene->update();
+            m_fxScene->update();
+          });
   m_stageScene->setXsheetHandle(app->getCurrentXsheet());
   m_stageScene->setObjectHandle(app->getCurrentObject());
   m_stageScene->setFxHandle(app->getCurrentFx());

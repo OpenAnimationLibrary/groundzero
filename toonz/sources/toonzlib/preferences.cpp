@@ -1,6 +1,7 @@
 
 
 #include "toonz/preferences.h"
+#include "toonz/levelcolors.h"
 #include "toonz/themenames.h"
 #include "thirdparty.h"
 
@@ -728,6 +729,10 @@ void Preferences::definePreferenceItems() {
          0);  // Arrow Markers
 
   // Colors
+  define(useThemeLevelColors, "useThemeLevelColors", QMetaType::Bool, false);
+  for (const auto &entry : LevelColors::entries)
+    define(entry.id, QStringLiteral("levelColor") + QLatin1String(entry.key),
+           QMetaType::QColor, entry.initial());
   define(viewerBGColor, "viewerBGColor", QMetaType::QColor,
          QColor(128, 128, 128));
   define(tableColor, "tableColor", QMetaType::QColor, QColor(153, 166, 179));
