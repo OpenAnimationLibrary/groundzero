@@ -8,6 +8,8 @@
 #include "trastercm.h"
 #include "tpalette.h"
 #include "tgl.h"
+#include <functional>
+#include <map>
 #include <string>
 
 // TnzExt includes
@@ -148,6 +150,9 @@ struct DVAPI VisitArgs {
   bool m_lightTable;  // fade every column but the current one
   double m_lightTableOpacity;  // factor applied to the faded columns (0..1)
   bool m_outlineView;  // show the columns set to Outline View as outlines
+  // Optional top-level replacements for columns drawn by the interactive
+  // viewer. Run once in normal stage order, outside onion-skin expansion.
+  std::map<int, std::function<void()>> m_columnDrawers;
 #if defined(x64)
   TRasterImageP m_liveViewImage = 0;
   TRasterImageP m_lineupImage   = 0;

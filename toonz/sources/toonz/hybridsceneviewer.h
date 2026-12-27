@@ -7,6 +7,9 @@
 
 class LiveRenderController;
 class QLabel;
+namespace ModelViewer {
+struct Batch;
+}  // namespace ModelViewer
 namespace otglb {
 class LiveGpu;
 struct LiveFrame;
@@ -22,7 +25,8 @@ class HybridSceneViewer final : public SceneViewer {
 
   bool m_liveRender = false, m_liveDirty = true, m_liveFailed = false;
   bool m_livePaused = false;
-  bool m_modelWireframe = true;
+  bool m_modelWireframe = false;
+  std::map<int, std::shared_ptr<const ModelViewer::Batch>> m_modelBatches;
   std::unique_ptr<LiveRenderController> m_liveController;
   std::unique_ptr<otglb::LiveGpu> m_liveGpu;
   std::shared_ptr<const otglb::LiveFrame> m_liveFrame;

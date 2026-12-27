@@ -19,6 +19,9 @@
 #include "toonz/tstageobject.h"
 #include "toonz/stage.h"
 #include "toonz/stageplayer.h"
+#include "trasterimage.h"
+#include "toonz/stagevisitor.h"
+#include "toonz/onionskinmask.h"
 #include "toonz/tcolumnfx.h"
 #include "toonz/vectoraction.h"
 #include "tregion.h"
@@ -43,6 +46,7 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <vector>
 namespace {
 void check(bool result, const char *message) {
   if (!result) throw std::runtime_error(message);
@@ -51,6 +55,59 @@ void nearlyEqual(double a, double b,
                  const char *message = "coordinate/parameter mismatch") {
   check(std::abs(a - b) < 1e-7, message);
 }
+
+// Row zero contains two A:M instances, an overlay drawing and a GLB model.
+void checkModelDrawOrder(ToonzScene &scene) {
+  struct Recorder final : Stage::Visitor {
+    using Stage::Visitor::Visitor;
+    std::vector<int> order;
+    void onImage(const Stage::Player &player) override {
+      check(player.m_column == 2, "model unexpectedly visited as a 2D image");
+      order.push_back(player.m_column);
+    }
+    void onRasterImage(TRasterImage *, const Stage::Player &player) override {
+      onImage(player);
+    }
+    void enableMask() override {}
+    void disableMask() override {}
+    void beginMask() override {}
+    void endMask() override {}
+  };
+  ImagePainter::VisualSettings settings;
+  Recorder recorder(settings);
+  OnionSkinMask onion;
+  onion.setShiftTraceStatus(OnionSkinMask::DISABLED);
+  Stage::VisitArgs args;
+  args.m_scene = &scene;
+  args.m_xsh   = scene.getXsheet();
+  args.m_col   = 2;
+  args.m_osm   = &onion;
+  auto matches = [&](const std::vector<int> &expected) {
+    recorder.order.clear();
+    Stage::visit(recorder, args);
+    return recorder.order == expected;
+  };
+  check(matches({2}), "ordinary stage visit changed without model drawers");
+  for (int col : {0, 1, 3})
+    args.m_columnDrawers[col] = [&, col] { recorder.order.push_back(col); };
+  check(matches({0, 1, 2, 3}),
+        "models did not bracket the drawing exactly once");
+
+  auto *model = args.m_xsh->getStageObject(TStageObjectId::ColumnId(1));
+  model->getParam(TStageObject::T_SO)->setValue(0, 1);
+  check(matches({0, 2, 3, 1}), "model ignored stacking order");
+  model->getParam(TStageObject::T_Z)->setValue(0, -1);
+  check(matches({1, 0, 2, 3}),
+        "model depth did not take priority over stacking order");
+  model->getParam(TStageObject::T_Z)->deleteKeyframe(0);
+  model->getParam(TStageObject::T_SO)->deleteKeyframe(0);
+
+  auto *glb = args.m_xsh->getColumn(3);
+  glb->setCamstandVisible(false);
+  check(matches({0, 1, 2}), "hidden model still drew over the drawing");
+  glb->setCamstandVisible(true);
+}
+
 void checkNativeBones(const QTemporaryDir &temp) {
   const QString path = temp.filePath("bone-model.mdl");
   {
@@ -522,13 +579,20 @@ int main(int argc, char **argv) {
         "GLB column exposure or type isolation failed");
     auto *glbObject = xsheet->getStageObject(TStageObjectId::ColumnId(3));
     check(glbObject->is3DTransformEnabled(), "GLB spatial channels missing");
+    checkModelDrawOrder(scene);
     const auto glbBase = prepareNativeModelGeometry(xsheet, 3, 0, false);
     check(glbBase && !glbBase->triangles.empty() &&
               !prepareAMLevelGeometry(xsheet, 3, 0, false),
           "GLB render geometry failed or was classified as A:M");
+    const auto glbSource = nativeModelSource(xsheet, 3, 0, true, true);
+    check(glbSource.glb == glb->geometry() && !glbSource.am,
+          "Viewer copied the GLB into a new mesh before checking for reuse");
     glbObject->getParam(TStageObject::T_RotationY)->setValue(0, 35);
     glbObject->setKeyframeWithoutUndo(0);
     const auto glbMoved = prepareNativeModelGeometry(xsheet, 3, 0, false);
+    check(nativeModelSource(xsheet, 3, 0, true, true).placement !=
+              glbSource.placement,
+          "Viewer did not notice a same-frame GLB rotation");
     check(glbMoved &&
               glbMoved->triangles[0].vertices != glbBase->triangles[0].vertices,
           "GLB stage rotation did not reach render geometry");

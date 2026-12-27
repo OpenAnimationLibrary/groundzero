@@ -23,6 +23,8 @@
 #include "previewer.h"
 
 #include <array>
+#include <functional>
+#include <map>
 #include <QColor>
 #include <QMatrix4x4>
 #include <QMetaObject>
@@ -348,6 +350,8 @@ protected:
   void drawViewerIndicators();
 
   virtual void drawScene();
+  using ColumnDrawers = std::map<int, std::function<void()>>;
+  void drawSceneWithColumns(const ColumnDrawers &drawers);
   bool isScenePicking() const { return m_isPicking; }
   void drawToolGadgets();
 

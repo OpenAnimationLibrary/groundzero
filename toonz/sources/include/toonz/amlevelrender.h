@@ -43,6 +43,20 @@ DVAPI std::shared_ptr<const otam::Mesh> prepareAMLevelGeometry(
 DVAPI TRasterFx *makeAMLevelRenderFx(
     std::shared_ptr<const otam::Mesh> geometry);
 
+// Sample pose and palette before placing the model. The Viewer can reuse
+// projected triangles while the immutable source and transforms are unchanged.
+namespace otglb {
+struct ViewerGeometry;
+}
+struct NativeModelSource {
+  std::shared_ptr<const otam::Mesh> am;
+  std::shared_ptr<const otglb::ViewerGeometry> glb;
+  otam::Matrix placement{};
+};
+DVAPI NativeModelSource nativeModelSource(TXsheet *xsheet, int column,
+                                          double frame, bool applyPlastic,
+                                          bool applyNativeBones);
+
 // Interactive columns and immutable render-tree snapshots share this contract.
 DVAPI bool isAMModelColumn(TFx *fx);
 DVAPI bool isNativeModelColumn(TFx *fx);

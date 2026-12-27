@@ -119,6 +119,7 @@ public:
       m_currentFrameId;  // The current frame selected in the level or xsheet
   TXsheet *m_xsh;        //!< (not owned) The player's xsheet
   int m_column;          //!< The player's xsheet column
+  bool m_useColumnDrawer = false;
   int m_frame;  //!< The player's xhseet row (could be not the current, due to
                 //! onion skin?)
 

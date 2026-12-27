@@ -4223,7 +4223,7 @@ void MainWindow::defineActions() {
   createViewerAction(MI_Frame3DGroupCamera,
                      QT_TR_NOOP("Frame 3D Group with Camera"), "");
   auto *wireframe3D = createToggle(MI_3DWireframe, QT_TR_NOOP("3D Wireframe"),
-                                   "", true, MenuViewCommandType, "");
+                                   "", false, MenuViewCommandType, "");
   const auto syncWireframe3D = [wireframe3D] {
     auto *viewer =
         dynamic_cast<HybridSceneViewer *>(TApp::instance()->getActiveViewer());
