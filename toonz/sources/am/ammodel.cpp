@@ -541,7 +541,14 @@ Document parse(std::string source, const Limits &limits) {
         }
       } else if (n.name == "GROUP") {
         Group g;
+        const auto readTransparency = [&](const std::string &value) {
+          if (value == "Not Set") return;
+          const auto percent = std::clamp(number<double>(value), 0.0, 100.0);
+          g.opacity          = float(1.0 - percent / 100.0);
+        };
         for (const auto &line : lines(d, n)) {
+          if (line.compare(0, 13, "Transparency=") == 0)
+            readTransparency(trim(line.substr(13)));
           if (line.compare(0, 5, "Name=") == 0) g.name = line.substr(5);
           if (line.compare(0, 13, "DiffuseColor=") == 0) {
             const auto rgb = words(line.substr(13));
@@ -553,14 +560,20 @@ Document parse(std::string source, const Limits &limits) {
             g.hasColor = true;
           }
         }
-        for (auto child : n.children)
-          if (d.nodes[child].name == "CPS")
+        for (auto child : n.children) {
+          const auto &node = d.nodes[child];
+          if (node.name == "Transparency" && node.children.empty())
+            for (const auto &line : lines(d, node))
+              if (line.compare(0, 6, "Value=") == 0)
+                readTransparency(trim(line.substr(6)));
+          if (node.name == "CPS")
             for (const auto &line : lines(d, d.nodes[child]))
               for (const auto &w : words(line)) {
                 if (++records > limits.records)
                   fail("group membership exceeds limit");
                 g.points.push_back(number<Id>(w));
               }
+        }
         m.groups.push_back(std::move(g));
       } else if (n.name == "RELATIONSHIPS" &&
                  (!n.children.empty() || !lines(d, n).empty())) {
@@ -1169,6 +1182,9 @@ Mesh previewMesh(const Model &model, const std::vector<std::string> &warnings,
             {{{a, c, e}}, color, p, colorGroup, {{na, nc, ne}}, true});
       }
   }
+  // Resolve opacity from the same winning group for every patch type.
+  for (auto &t : out.triangles)
+    if (t.colorGroup >= 0) t.opacity = m.groups[t.colorGroup].opacity;
   for (const auto &[edge, patches] : boundaryOwners)
     if (patches.size() == 2)
       out.adjoiningPatches.emplace_back(patches[0], patches[1]);
@@ -1330,7 +1346,8 @@ Mesh projected(const Mesh &mesh, double cx, double cy, double cz, double focus,
                                t.colorGroup,
                                {{normals[0], normals[i], normals[i + 1]}},
                                t.hasNormals,
-                               t.illumination});
+                               t.illumination,
+                               t.opacity});
   }
   return out;
 }

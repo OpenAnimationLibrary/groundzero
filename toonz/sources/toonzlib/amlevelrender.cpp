@@ -496,7 +496,11 @@ class NativeModelRenderFx final : public TRasterFx, public T3DRenderSource {
       mesh.warnings = m_geometry->warnings;
       for (auto &triangle : mesh.triangles) {
         const auto color = input.paletteColors.find(triangle.colorGroup);
-        if (color != input.paletteColors.end()) triangle.color = color->second;
+        if (color != input.paletteColors.end()) {
+          const auto &p    = color->second;
+          triangle.color   = {{p.r / 255.f, p.g / 255.f, p.b / 255.f}};
+          triangle.opacity = p.m / 255.f;
+        }
       }
       result = std::make_shared<otam::Mesh>(
           otam::transformed(mesh, source.placement));
@@ -524,6 +528,8 @@ public:
                        int(3 * sizeof(double)));
         hash.addData(reinterpret_cast<const char *>(triangle.color.data()),
                      int(3 * sizeof(float)));
+        hash.addData(reinterpret_cast<const char *>(&triangle.opacity),
+                     sizeof(triangle.opacity));
         hash.addData(triangle.hasNormals ? "smooth" : "flat");
         if (triangle.hasNormals)
           for (const auto &n : triangle.normals)
@@ -666,6 +672,7 @@ public:
     struct ResolvedSurface {
       otam::Surface surface;
       bool paletteColor;
+      bool inheritOpacity;
     };
     std::vector<ResolvedSurface> surfaces;
     std::map<std::pair<std::size_t, std::size_t>, std::size_t> combinations;
@@ -680,7 +687,8 @@ public:
                                    "; use Supported Attributes Preview to "
                                    "inspect the supported subset");
         const std::size_t base = surfaces.size();
-        surfaces.push_back({binding.material.surface, binding.paletteColor});
+        surfaces.push_back({binding.material.surface, binding.paletteColor,
+                            binding.specularOnly});
         bool matched = false;
         std::set<std::size_t> visited;
         for (const auto &triangle : geometry->triangles) {
@@ -896,17 +904,21 @@ public:
       }
       scene->triangles.push_back(triangle);
     };
+    bool translucent = false;
     for (const auto &t : mesh.triangles) {
       if (canceled && *canceled) return {};
+      translucent |= t.opacity < 1;
       appendTriangle(t.vertices, t.color);
       scene->triangles.back().toonSurface  = true;
       scene->triangles.back().illumination = t.illumination;
     }
-    if (!assigned.empty() || smoothLighting || hasEnvironment || sampleLights) {
+    if (translucent || !assigned.empty() || smoothLighting || hasEnvironment ||
+        sampleLights) {
       struct MaterialSample {
         std::array<otam::Vec3, 3> positions, normals;
         bool hasNormals = false;
         otam::Color color;
+        float opacity;
         int binding = -1;
       };
       std::vector<MaterialSample> samples;
@@ -920,8 +932,16 @@ public:
         sample.color      = sampleLights
                                 ? unlitMesh.triangles.at(samples.size()).color
                                 : triangle.color;
+        sample.opacity    = triangle.opacity;
         auto found        = assigned.find(triangle.patch);
-        if (found != assigned.end()) sample.binding = int(found->second);
+        if (found != assigned.end()) {
+          sample.binding = int(found->second);
+          // A file owns opacity even when its RGB comes from the palette.
+          // A fileless specular adjustment keeps the incoming opacity.
+          const auto &binding = surfaces[found->second];
+          if (!binding.inheritOpacity)
+            sample.opacity = float(1 - binding.surface.transparency);
+        }
         if (m_project)
           for (auto &p : sample.positions) {
             p                     = otam::transform(imageInverse, p);
@@ -954,10 +974,14 @@ public:
                        std::size_t index, const std::array<double, 3> &bary) {
         const auto &sample = samples.at(index);
         if (sample.binding < 0 && rig.environments.empty() && !sampleLights &&
-            !smoothLighting)
-          return otglb::LightingSample{{{otglb::srgbToLinear(sample.color[0]),
-                                        otglb::srgbToLinear(sample.color[1]),
-                                        otglb::srgbToLinear(sample.color[2])}}};
+            !smoothLighting) {
+          otglb::LightingSample result;
+          result.local = {{otglb::srgbToLinear(sample.color[0]),
+                           otglb::srgbToLinear(sample.color[1]),
+                           otglb::srgbToLinear(sample.color[2])}};
+          result.alpha = sample.opacity;
+          return result;
+        }
         auto weights        = bary;
         if (perspective) {
           double sum = 0;
@@ -1024,9 +1048,10 @@ public:
                                   otglb::srgbToLinear(color[1]),
                                   otglb::srgbToLinear(color[2])}};
           result.illumination = illumination;
+          result.alpha        = sample.opacity;
           return result;
         }
-        const ResolvedSurface fallback{otam::Surface(), true};
+        const ResolvedSurface fallback{otam::Surface(), true, true};
         const auto &binding =
             sample.binding < 0 ? fallback : surfaces.at(sample.binding);
         const auto &surface = binding.surface;
@@ -1074,7 +1099,7 @@ public:
         result.blend           = surface.reflectiveBlend;
         result.distanceFalloff = surface.reflectivityFalloff;
         result.diffuseFalloff  = surface.diffuseFalloff;
-        result.alpha           = float(1 - surface.transparency);
+        result.alpha           = sample.opacity;
         if (useRig &&
             (!rig.lights.empty() || rig.ambient > 0 || defaultEnergy > 0)) {
           const auto energy =

@@ -513,6 +513,18 @@ int main() {
           "rich patch metadata lost");
     auto mesh = otam::previewMesh(d, 0, 2);
     check(mesh.triangles.size() == 8, "quad tessellation");
+    const auto opacity = [](const std::string &attribute) {
+      const auto model =
+          otam::parse(replace(source, "<CPS>", attribute + "\n<CPS>"));
+      return otam::previewMesh(model).triangles.front().opacity;
+    };
+    check(mesh.triangles.front().opacity == 1 &&
+              opacity("Transparency=Not Set") == 1 &&
+              opacity("Transparency=0") == 1 &&
+              opacity("Transparency=100") == 0 &&
+              opacity("<Transparency>Value=50</Transparency>") == .5f &&
+              std::abs(opacity("Transparency=78") - .22f) < 1e-6,
+          "constant A:M group transparency");
     testInk(mesh);
     testNativeBones();
     testFivePointPatch();
@@ -616,18 +628,23 @@ int main() {
     normalMesh.triangles[0].vertices = {
         {{{-1, -1, 998}}, {{1, -1, 1002}}, {{0, 1, 998}}}};
     normalMesh.triangles[0].normals = {{{{1, 0, 1}}, {{0, 1, 1}}, {{0, 0, 1}}}};
+    normalMesh.triangles[0].opacity = .25f;
     const auto normalClipped        = otam::projected(normalMesh, 0, 0, 0);
     check(normalClipped.triangles.size() == 2 &&
-              normalClipped.triangles[0].hasNormals,
+              normalClipped.triangles[0].hasNormals &&
+              normalClipped.triangles[0].opacity == .25f &&
+              normalClipped.triangles[1].opacity == .25f,
           "normal clipping");
     near(normalClipped.triangles[0].normals[1][0], .75);
     near(normalClipped.triangles[0].normals[1][1], .25);
     auto overlap  = d;
     auto topGroup = overlap.models[0].groups.front();
     topGroup.name = "Cover";
+    topGroup.opacity = .5f;
     overlap.models[0].groups.push_back(topGroup);
     const auto layered = otam::previewMesh(overlap);
     check(layered.triangles.front().colorGroup == 1 &&
+              layered.triangles.front().opacity == .5f &&
               layered.triangles.front().color == mesh.triangles.front().color,
           "equal RGB values lost the winning group identity");
     check(otam::projected(layered, 0, 0, 0).triangles.front().colorGroup == 1,

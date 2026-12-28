@@ -108,6 +108,68 @@ void checkModelDrawOrder(ToonzScene &scene) {
   glb->setCamstandVisible(true);
 }
 
+void checkPaletteOpacity(const QTemporaryDir &temp) {
+  const auto path = temp.filePath("canopy.mdl");
+  auto writeModel = [&](int transparency) {
+    auto data = QByteArray::fromStdString(amtest::source);
+    data.replace("Name=Red", "Name=Glass - canopy\nTransparency=" +
+                                 QByteArray::number(transparency));
+    QFile file(path);
+    check(file.open(QIODevice::WriteOnly) && file.write(data) == data.size(),
+          "write canopy fixture");
+  };
+  writeModel(78);
+  ToonzScene scene;
+  scene.setScenePath(TFilePath(temp.filePath("canopy.tnz")));
+  auto *loaded = scene.loadLevel(TFilePath(path));
+  auto *level  = loaded ? loaded->getAMLevel() : nullptr;
+  check(level && level->sourceStyleColors().at(2).m == 56 &&
+            level->getPalette()->getStyle(2)->getMainColor().m == 56,
+        "78 percent transparency did not initialize palette alpha 56");
+  const auto original = level->renderMesh();
+  nearlyEqual(original->triangles.front().opacity, .22);
+  auto *style = level->getPalette()->getStyle(2);
+  style->setMainColor(TPixel32(255, 0, 0, 0));
+  check(level->updatePaletteColors() &&
+            level->renderMesh()->triangles.front().opacity == 0,
+        "zero alpha left the canopy visible");
+  style->setMainColor(level->sourceStyleColors().at(2));
+  check(level->updatePaletteColors() && level->renderMesh() == original,
+        "reset did not restore the original surface");
+
+  // Save two alpha keys with identical RGB, then sample in reverse order.
+  auto *palette = level->getPalette();
+  palette->setKeyframe(2, 0);
+  style->setMainColor(TPixel32::Red);
+  palette->setKeyframe(2, 10);
+  check(level->updatePaletteColors(), "opacity keys ignored");
+  const TFilePath saved(temp.filePath("opacity-keys.tnz"));
+  {
+    TOStream out(saved);
+    out << level;
+  }
+  TPersist *persist = nullptr;
+  {
+    TIStream in(saved);
+    in >> persist;
+  }
+  std::unique_ptr<TPersist> owner(persist);
+  auto *reopened = dynamic_cast<TXshAMLevel *>(persist);
+  check(reopened, "could not reopen canopy level");
+  reopened->setScene(&scene);
+  writeModel(0);
+  reopened->load();
+  check(reopened->sourceStyleColors().at(2).m == 255 &&
+            reopened->getPalette()->getKeyframeCount(2) == 2,
+        "reloading the source discarded alpha keys");
+  const auto opaque = reopened->renderMesh(10);
+  const auto tween  = reopened->renderMesh(5);
+  const auto glass  = reopened->renderMesh(0);
+  nearlyEqual(glass->triangles.front().opacity, 56.0 / 255);
+  nearlyEqual(opaque->triangles.front().opacity, 1);
+  check(std::abs(tween->triangles.front().opacity - 155.5 / 255) < 1.0 / 255,
+        "interpolated alpha lost on a held model");
+}
 void checkNativeBones(const QTemporaryDir &temp) {
   const QString path = temp.filePath("bone-model.mdl");
   {
@@ -393,6 +455,7 @@ int main(int argc, char **argv) {
   try {
     QTemporaryDir temp;
     check(temp.isValid(), "temporary directory");
+    checkPaletteOpacity(temp);
     checkNativeBones(temp);
     const QString source =
         temp.path() + QString::fromUtf8("/model-\xc3\xa9.001.MDL");

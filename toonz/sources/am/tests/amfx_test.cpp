@@ -131,6 +131,30 @@ void testViewerBatch(TXsheet *sheet) {
               !solid.matches(source, camera, 200, true, 1000000) &&
               !solid.matches(source, camera, 200, false, 0),
           "stale or unnecessarily rebuilt Viewer triangles");
+
+  // Deliberately submit the near pane first. The invisible face must not
+  // consume the display budget or write depth in front of either pane.
+  auto mesh        = std::make_shared<otam::Mesh>();
+  const auto layer = [&](double z, float opacity) {
+    otam::Triangle face{};
+    face.vertices = {{{{-1, -1, z}}, {{1, -1, z}}, {{0, 1, z}}}};
+    face.color    = {{1, 0, 0}};
+    face.opacity  = opacity;
+    mesh->triangles.push_back(face);
+  };
+  layer(100, .5f);
+  layer(500, 0);
+  layer(0, 1);
+  layer(-100, .25f);
+  const NativeModelSource panes{mesh, nullptr, otam::identity()};
+  for (bool wireframe : {false, true}) {
+    const ModelViewer::Batch batch(panes, AMModelCamera{}, 200, wireframe, 3);
+    const auto &v = batch.vertices;
+    require(!batch.boundsOnly && batch.opaqueVertices == 3 && v.size() == 9 &&
+                v[0].rgba[3] == 200 && v[3].rgba[3] == 50 &&
+                v[6].rgba[3] == 100 && v[3].position[2] < v[6].position[2],
+            "Viewer lost opaque pass, surface alpha or back-to-front order");
+  }
 }
 
 // In a scene the column and its cells are read before any FX that reference
@@ -911,6 +935,58 @@ void testImageBasedLighting(ToonzScene &scene, TFx *column, TRasterFx *snapshot,
   fx.getInputPort(0)->setFx(column);
 }
 
+// This fixture has a single red patch. Change only its alpha, then compare
+// the live column and a render snapshot through linked material/light FX.
+void testMaterialOpacity(TXsheet *xsheet, TXshAMLevel &level,
+                         AMMaterialFx &material, AMMaterialFx &gloss,
+                         TIntEnumParam &diffuse) {
+  TRenderSettings settings;
+  TRasterFxP opaque = makeAMLevelRenderFx(xsheet, 0, 0);
+  auto *style       = level.getPalette()->getStyle(2);
+  require(style && style->getMainColor() == TPixel32::Red,
+          "expected the opaque red surface fixture");
+  style->setMainColor(TPixel32(255, 0, 0, 56));
+  require(level.updatePaletteColors(), "alpha-only surface edit ignored");
+  TRasterFxP translucent = makeAMLevelRenderFx(xsheet, 0, 0);
+  require(
+      opaque && translucent &&
+          opaque->getAlias(0, settings) != translucent->getAlias(0, settings),
+      "alpha-only surface edit reused the native render cache");
+  const auto sample = [](TRasterFx &fx) {
+    return evaluateEnvironmentFloat(fx, 0)->pixels(16)[16];
+  };
+  const auto native = sample(*translucent);
+  require(std::abs(native.m - 56.f / 255) < 1e-5 &&
+              std::abs(native.r - native.m) < 1e-5 && sample(*opaque).m == 1,
+          "native surface alpha, premultiplication or snapshot isolation lost");
+  gloss.getInputPort(0)->setFx(translucent.getPointer());
+  require(std::abs(sample(gloss).m - native.m) < 1e-5,
+          "fileless specular override discarded palette alpha");
+  gloss.getInputPort(0)->setFx(&material);
+
+  TFxP linked = new AMMaterialFx;
+  linked->linkParams(&material);
+  linked->getInputPort(0)->setFx(translucent.getPointer());
+  TRasterFxP light       = new ThreePointLightFx;
+  TRasterFxP linkedLight = new ThreePointLightFx;
+  linkedLight->linkParams(light.getPointer());
+  light->getInputPort(0)->setFx(&material);
+  linkedLight->getInputPort(0)->setFx(linked.getPointer());
+  for (int usePalette : {0, 1}) {
+    diffuse.setValue(usePalette);
+    for (auto *branch : {light.getPointer(), linkedLight.getPointer()}) {
+      const auto p = sample(*branch);
+      require(std::abs(p.m - .5f) < 1e-5,
+              "linked material transparency did not replace palette alpha");
+      require(usePalette ? p.r > .49 && p.b < .001 : p.b > .49,
+              "linked material did not follow the shared diffuse source");
+    }
+  }
+  diffuse.setValue(0);
+  style->setMainColor(TPixel32::Red);
+  require(level.updatePaletteColors(), "could not restore opaque fixture");
+}
+
 void testMaterials(ToonzScene &scene, TXshLevel *level, TFx *column,
                    const QString &path) {
   TFxP owner     = new AMMaterialFx;
@@ -1006,6 +1082,8 @@ void testMaterials(ToonzScene &scene, TXshLevel *level, TFx *column,
   const auto q       = otglb::renderTile(*palette, tile)[16 * 32 + 16];
   require(q.r > .49 && q.b < .001, "level palette color was replaced");
   diffuse->setValue(0);
+  testMaterialOpacity(scene.getXsheet(), *level->getAMLevel(), material, gloss,
+                      *diffuse);
   stringParam("group")->setValue(L"Missing");
   bool rejected = false;
   try {

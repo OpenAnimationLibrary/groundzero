@@ -45,6 +45,35 @@ There is an 8 MiB file limit and 64-assignment chain limit.
 transparency (or inherited-surface status), reflection settings, and
 unsupported attributes at the current frame. **Clear** removes the reference without deleting its source file.
 
+## Palette transparency and material priority
+
+Change **A** on a model's level palette to control a surface's opacity. Zero
+hides the surface and 255 makes it opaque. The ordinary Viewer shows the
+palette result. Preview and rendering also apply the FX chain. Palette keys
+work on held drawings, including keys that change only alpha.
+
+On import, a constant A:M group transparency of 78% initializes the group's
+diffuse style to alpha 56 (about 22% opaque). Groups without transparency
+start opaque. Reloading the model preserves edited alpha and palette keys.
+Older scenes retain the alpha already saved in their palette.
+
+| Surface assignment | Opacity in Preview and rendering |
+| --- | --- |
+| No matching material file | Evaluated palette alpha |
+| Matching A:M Material file | File opacity, even with **Level Palette** selected for RGB. A file with no transparency value is opaque. |
+| **Override Specular** without a file | Incoming opacity from the palette or a preceding material |
+
+A matching file replaces the previous opacity. For example, a surface with
+alpha 56 and a 50% transparent material renders at 50% opacity per surface
+hit. Bypass the material to see the palette value again. Two models with
+linked material nodes follow the same rule independently. To check the
+result, place one behind the other's canopy and compare both states in
+Preview. The opaque hull should stay solid in both cases.
+
+The ordinary Viewer sorts translucent faces by their centers. Intersecting
+faces can change order as the view rotates. Use Preview for per-pixel depth
+ordering within a model.
+
 ## Working on shine
 
 On the **Specular** page, enable **Override Specular** to key Specular Size,
