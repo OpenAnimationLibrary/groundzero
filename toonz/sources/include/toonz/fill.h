@@ -14,6 +14,7 @@
 #endif
 
 #include <set>
+#include <vector>
 #include "ttilesaver.h"
 #include "timage.h"
 #include "tpalette.h"
@@ -102,6 +103,17 @@ DVAPI void inkFill(const TRasterCM32P &r, const TPoint &p, int ink,
 bool DVAPI inkSegment(const TRasterCM32P &r, const TPoint &p, int ink,
                       float growFactor, bool isSelective,
                       TTileSaverCM32 *saver = 0, bool clearInk = false);
+
+// Inclusive coordinates in the supplied raster, including for a subraster.
+struct InkSegmentRun {
+  int y, x0, x1;
+};
+
+// Trace against unchanged ink. A negative style admits any seed, but tracing
+// stays within that seed's ink. Only a single tap can use a search radius.
+DVAPI std::vector<InkSegmentRun> selectInkSegments(
+    const TRasterCM32P &r, const std::vector<TPoint> &seeds, int styleId = -1,
+    int tapRadius = 0);
 
 void DVAPI rectFillInk(const TRasterCM32P &ras, const TRect &r, int color);
 

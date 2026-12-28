@@ -14,6 +14,10 @@
 #include "tenv.h"
 #include <cstdlib>
 #include <stack>
+#include <algorithm>
+#include <mutex>
+#include <cmath>
+#include <unordered_set>
 
 #include "toonz/preferences.h"
 
@@ -698,6 +702,9 @@ public:
   }
 
   //-----------------------------------------------------------------------------
+
+  std::vector<InkSegmentRun> select(const std::vector<TPoint> &seeds,
+                                    int styleId, int tapRadius);
 
   bool compute(const TPoint &pin, int ink, bool isSelective) {
     TPixelCM32 *pix;
@@ -1535,4 +1542,213 @@ bool inkSegment(const TRasterCM32P &r, const TPoint &p, int ink,
   bool ret = is.compute(p, ink, isSelective);
   r->unlock();
   return ret;
+}
+
+//-----------------------------------------------------------------------------
+
+std::vector<InkSegmentRun> InkSegmenter::select(
+    const std::vector<TPoint> &seeds, int styleId, int tapRadius) {
+  // The old Segment Ink operation paints temporary dams in the image. Keep
+  // those in scratch storage for the Eraser so each hit sees the same ink.
+  const auto key   = [this](TPoint p) { return size_t(p.y) * m_wrap + p.x; };
+  const auto point = [this](size_t i) {
+    return TPoint(int(i % m_wrap), int(i / m_wrap));
+  };
+  const auto matches = [&](TPoint p, int style) {
+    if (!m_bBox.contains(p)) return false;
+    const auto &pix = m_buf[key(p)];
+    return !pix.isPurePaint() && (style < 0 || pix.getInk() == style);
+  };
+
+  std::vector<size_t> hits;
+  for (TPoint p : seeds) {
+    if (!m_bBox.contains(p)) continue;
+    if (!matches(p, styleId)) {
+      if (seeds.size() != 1 || tapRadius <= 0 || !m_buf[key(p)].isPurePaint())
+        continue;
+      const int radius = std::min(tapRadius, 8);
+      int best         = radius * radius + 1;
+      TPoint nearPoint;
+      bool tied = false;
+      for (int y = -radius; y <= radius; ++y)
+        for (int x = -radius; x <= radius; ++x) {
+          const int d    = x * x + y * y;
+          const TPoint q = p + TPoint(x, y);
+          if (d > radius * radius || d > best || !matches(q, styleId)) continue;
+          if (d == best) {
+            if (norm2(q - nearPoint) > 2 ||
+                m_buf[key(q)].getInk() != m_buf[key(nearPoint)].getInk())
+              tied = true;
+          } else {
+            best      = d;
+            nearPoint = q;
+            tied      = false;
+          }
+        }
+      if (tied || best > radius * radius) continue;
+      p = nearPoint;
+    }
+    // Prefer the core even when a sweep first touches an antialiased edge.
+    const int style = m_buf[key(p)].getInk();
+    if (m_buf[key(p)].getTone() > 127) {
+      const TPoint origin = p;
+      for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+          const TPoint q = origin + TPoint(x, y);
+          if (matches(q, style) &&
+              m_buf[key(q)].getTone() < m_buf[key(p)].getTone())
+            p = q;
+        }
+    }
+    hits.push_back(key(p));
+  }
+
+  // Stable seed order also makes a reverse sweep resolve the same junctions.
+  std::sort(hits.begin(), hits.end());
+  hits.erase(std::unique(hits.begin(), hits.end()), hits.end());
+  std::unordered_set<size_t> selected;
+  for (size_t hit : hits) {
+    if (selected.count(hit)) continue;
+    const TPoint seed = point(hit);
+    const int style   = m_buf[hit].getInk();
+    const int tone    = std::max(127, m_buf[hit].getTone());
+    const auto core   = [&](TPoint p) {
+      return m_bBox.contains(p) && m_buf[key(p)].getTone() <= tone;
+    };
+    // Three disjoint arcs around a pixel identify a shared junction. Use all
+    // styles for the boundary test, even when the target style is restricted.
+    const auto junction = [&](TPoint p, int radius) {
+      TPoint q      = p - TPoint(radius, radius);
+      bool previous = core(q);
+      int arms      = 0;
+      for (TPoint step :
+           {TPoint(1, 0), TPoint(0, 1), TPoint(-1, 0), TPoint(0, -1)}) {
+        for (int i = 0; i < 2 * radius; ++i) {
+          q += step;
+          const bool present = core(q);
+          if (!previous && present && ++arms >= 3) return true;
+          previous = present;
+        }
+      }
+      return false;
+    };
+    if (junction(seed, 1)) continue;
+
+    // Find a short cross-section through a thick stroke. Following its two
+    // contours uses the same dams as Segment Ink without writing a marker
+    // style. Thin arms have coincident contours and use the junction test.
+    TPoint a = seed, b = seed;
+    int width2 = -1;
+    for (TPoint step :
+         {TPoint(1, 0), TPoint(0, 1), TPoint(1, 1), TPoint(1, -1)}) {
+      TPoint u = seed, v = seed;
+      while (matches(u + step, style)) u += step;
+      while (matches(v - step, style)) v -= step;
+      // Avoid overflow on a long, thin scanline before comparing widths.
+      if (std::abs(u.x - v.x) > 16384 || std::abs(u.y - v.y) > 16384) continue;
+      const int d = norm2(u - v);
+      if (width2 < 0 || d < width2) {
+        a      = u;
+        b      = v;
+        width2 = d;
+      }
+      if (d == 0) break;
+    }
+    if (width2 < 0) continue;
+    std::unordered_set<size_t> dams;
+    if (width2 > 0) {
+      const int radius = std::min(32, 1 + int(std::sqrt(double(width2))));
+      bool ambiguous   = false;
+      for (int r = 2; r <= radius && !ambiguous; ++r)
+        ambiguous = junction(seed, r);
+      if (ambiguous) continue;
+      // A mixed-style edge can lie inside another stroke. The contour
+      // lookup tables use 8 as a sentinel for non-boundary points.
+      const auto validEdge = [&](TPoint p) {
+        const auto code = neighboursCode(m_buf + key(p), p);
+        return FirstPreseedTable[code] < 8 && FirstPreseedTableRev[code] < 8;
+      };
+      if (!validEdge(a) || !validEdge(b)) continue;
+      TPixelCM32 *edge0, *edge1;
+      TPoint p0, p1;
+      const auto markDam = [&](const Boundary &boundary) {
+        for (const auto &pixel : boundary) dams.insert(key(pixel.m_point));
+      };
+      if (!findDam(m_buf + key(a), a, m_buf + key(b), b, width2, edge0, p0,
+                   edge1, p1))
+        continue;
+      const Boundary first = collectBoundary(p0, p1);
+      findDamRev(m_buf + key(a), a, m_buf + key(b), b, width2, edge0, p0, edge1,
+                 p1);
+      const Boundary second = collectBoundary(p0, p1);
+      markDam(first);
+      markDam(second);
+    }
+
+    std::vector<TPoint> todo{seed};
+    std::unordered_set<size_t> touched;
+    std::unordered_set<size_t> fringe;
+    while (!todo.empty()) {
+      const TPoint p = todo.back();
+      todo.pop_back();
+      if (!matches(p, style) || dams.count(key(p))) continue;
+      if (!core(p)) {
+        fringe.insert(key(p));
+        continue;
+      }
+      if (touched.count(key(p)) || junction(p, 1)) continue;
+      touched.insert(key(p));
+      for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+          if (x == 0 && y == 0) continue;
+          // A diagonal step must not bypass a blocked cardinal neighbor.
+          if (x && y &&
+              (core(p + TPoint(x, 0)) || core(p + TPoint(0, y)) ||
+               dams.count(key(p + TPoint(x, 0))) ||
+               dams.count(key(p + TPoint(0, y)))))
+            continue;
+          const TPoint q = p + TPoint(x, y);
+          if (matches(q, style) && !touched.count(key(q))) todo.push_back(q);
+        }
+    }
+    if (touched.empty()) continue;
+    selected.insert(touched.begin(), touched.end());
+    // Retain a shared boundary or fringe. Include a free end cap, including
+    // antialiased pixels, only if no unselected ink continues beyond it.
+    const auto shared = [&](size_t index) {
+      TPoint p = point(index);
+      for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+          TPoint q = p + TPoint(x, y);
+          if (core(q) && !touched.count(key(q)) && !dams.count(key(q)))
+            return true;
+        }
+      return false;
+    };
+    for (size_t i : fringe)
+      if (!shared(i)) selected.insert(i);
+    for (size_t i : dams)
+      if (matches(point(i), style) && !shared(i)) selected.insert(i);
+  }
+
+  std::vector<size_t> ordered(selected.begin(), selected.end());
+  std::sort(ordered.begin(), ordered.end());
+  std::vector<InkSegmentRun> runs;
+  for (size_t i : ordered) {
+    const TPoint p = point(i);
+    if (!runs.empty() && runs.back().y == p.y && runs.back().x1 + 1 == p.x)
+      runs.back().x1 = p.x;
+    else
+      runs.push_back({p.y, p.x, p.x});
+  }
+  return runs;
+}
+
+std::vector<InkSegmentRun> selectInkSegments(const TRasterCM32P &raster,
+                                             const std::vector<TPoint> &seeds,
+                                             int styleId, int tapRadius) {
+  if (!raster || seeds.empty()) return {};
+  std::lock_guard<TRaster> lock(*raster.getPointer());
+  InkSegmenter segmenter(raster, GROW_FACTOR, nullptr, false);
+  return segmenter.select(seeds, styleId, tapRadius);
 }

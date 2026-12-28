@@ -57,7 +57,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <set>
+#include <memory>
+#include <mutex>
+#include <utility>
 
 using namespace ToolUtils;
 
@@ -291,13 +293,27 @@ struct SegmentEraseOptions {
   int styleId;
   bool selective;
   bool saveboxOnly;
+  int tapRadius = 0;
 };
 
 struct SegmentEraseRecord {
-  std::vector<TPoint> points;
-  TRect limitRect;
-  TRect oldSavebox;
-  TRect newSavebox;
+  // Selection is in full raster coordinates, even when Savebox is active.
+  // Replaying the resolved samples avoids retracing a different junction.
+  std::vector<InkSegmentRun> runs;
+  std::vector<TPixelCM32> before, after;
+  TRect oldSavebox, newSavebox;
+
+  void write(const TToonzImageP &image, bool redo) const {
+    TRasterCM32P raster = image->getRaster();
+    std::lock_guard<TRaster> lock(*raster.getPointer());
+    auto src = (redo ? after : before).begin();
+    for (auto run : runs) {
+      const int count = run.x1 - run.x0 + 1;
+      if (run.y < raster->getLy() && run.x1 < raster->getLx())
+        std::copy_n(src, count, raster->pixels(run.y) + run.x0);
+      src += count;
+    }
+  }
 };
 
 struct SegmentFrameTarget {
@@ -307,23 +323,19 @@ struct SegmentFrameTarget {
 
 class RasterSegmentEraseUndo final : public TRasterUndo {
   SegmentEraseRecord m_record;
-  bool m_saveboxOnly;
 
 public:
-  RasterSegmentEraseUndo(TTileSetCM32 *tileSet,
-                         const SegmentEraseRecord &record,
+  RasterSegmentEraseUndo(SegmentEraseRecord record,
                          const SegmentEraseOptions &options)
-      : TRasterUndo(tileSet, options.level, options.frameId, false, false, 0,
+      : TRasterUndo(nullptr, options.level, options.frameId, false, false, 0,
                     false)
-      , m_record(record)
-      , m_saveboxOnly(options.saveboxOnly) {}
+      , m_record(std::move(record)) {}
 
   void undo() const override {
     TTool::Application *app = TTool::getApplication();
     TToonzImageP image      = getImage();
-    if (!app || !image || !m_tiles || m_tiles->getTileCount() == 0) return;
-
-    ToonzImageUtils::paste(image, m_tiles);
+    if (!app || !image) return;
+    m_record.write(image, false);
     image->setSavebox(m_record.oldSavebox);
     removeLevelAndFrameIfNeeded();
     if (m_level) m_level->setDirtyFlag(true);
@@ -334,19 +346,7 @@ public:
   void redo() const override {
     TToonzImageP image = getImage();
     if (!image) return;
-
-    TRasterCM32P raster = image->getRaster();
-    if (m_saveboxOnly) {
-      TRect limit = m_record.limitRect * raster->getBounds();
-      if (limit.isEmpty()) return;
-      raster = raster->extract(limit);
-    }
-
-    for (const TPoint &point : m_record.points) {
-      if (!raster->getBounds().contains(point)) continue;
-      inkSegment(raster, point, 0, 2.51, true, nullptr, true);
-    }
-
+    m_record.write(image, true);
     image->setSavebox(m_record.newSavebox);
     if (m_level) m_level->setDirtyFlag(true);
     TTool::Application *app = TTool::getApplication();
@@ -357,7 +357,9 @@ public:
 
   int getSize() const override {
     return sizeof(*this) + TRasterUndo::getSize() +
-           m_record.points.capacity() * sizeof(TPoint);
+           m_record.runs.capacity() * sizeof(InkSegmentRun) +
+           (m_record.before.capacity() + m_record.after.capacity()) *
+               sizeof(TPixelCM32);
   }
 
   QString getToolName() override {
@@ -376,90 +378,101 @@ TPoint worldToRasterPoint(const TToonzImageP &image, const TPointD &position) {
          image->getRaster()->getCenter();
 }
 
-TRasterCM32P segmentRaster(const TToonzImageP &image, const TRect &limitRect,
-                           bool saveboxOnly) {
-  if (!saveboxOnly) return image->getRaster();
-  TRect extractionRect = limitRect;
-  return image->getRaster()->extract(extractionRect);
-}
+std::vector<InkSegmentRun> selectSegmentRuns(
+    const TToonzImageP &image, const TStroke &stroke,
+    const SegmentEraseOptions &options) {
+  if (!image) return {};
+  TRasterCM32P raster = image->getRaster();
+  if (!raster) return {};
+  TRect limit = raster->getBounds();
+  if (options.saveboxOnly) {
+    limit *= image->getSavebox();
+    if (limit.isEmpty()) return {};
+    raster = raster->extractT(limit);
+  }
 
-bool canEraseSegment(const TPixelCM32 &pixel,
-                     const SegmentEraseOptions &options) {
-  if (pixel.isPurePaint()) return false;
-  return !options.selective || pixel.getInk() == options.styleId;
-}
-
-std::vector<TPoint> eraseSegmentSamples(const TToonzImageP &image,
-                                        const TStroke &stroke,
-                                        const SegmentEraseOptions &options,
-                                        const TRect &limitRect,
-                                        TTileSaverCM32 &tileSaver) {
-  TRasterCM32P raster = segmentRaster(image, limitRect, options.saveboxOnly);
-  TPoint offset = options.saveboxOnly ? limitRect.getP00() : TPoint();
-  std::vector<TPoint> changedPoints;
-  std::set<std::pair<int, int>> visited;
-  double length = stroke.getLength();
-  int steps     = std::max(1, (int)std::ceil(length));
-
+  const TPoint offset = limit.getP00();
+  const double length = stroke.getLength();
+  std::vector<TPoint> seeds;
+  const bool tap = length < 0.5;
+  // Sample more closely than the pixel grid, including the release point.
+  const int steps = tap ? 0 : int(std::ceil(length * 2));
   for (int i = 0; i <= steps; ++i) {
-    double distance = length * i / steps;
-    TPoint point = worldToRasterPoint(image, stroke.getPointAtLength(distance));
-    if (!limitRect.contains(point)) continue;
-
-    TPoint localPoint = point - offset;
-    if (!visited.insert({localPoint.x, localPoint.y}).second) continue;
-    if (!canEraseSegment(raster->pixels(localPoint.y)[localPoint.x], options))
-      continue;
-    if (inkSegment(raster, localPoint, 0, 2.51, true, &tileSaver, true))
-      changedPoints.push_back(localPoint);
+    TPointD pos =
+        tap ? stroke.getPoint(0) : stroke.getPointAtLength(length * i / steps);
+    const TPoint p = worldToRasterPoint(image, pos) - offset;
+    if (seeds.empty() || seeds.back() != p) seeds.push_back(p);
   }
-  return changedPoints;
+  auto runs =
+      selectInkSegments(raster, seeds, options.selective ? options.styleId : -1,
+                        tap ? options.tapRadius : 0);
+  for (auto &run : runs) {
+    run.x0 += offset.x;
+    run.x1 += offset.x;
+    run.y += offset.y;
+  }
+  return runs;
 }
 
-void offsetSegmentTiles(TTileSetCM32 *tileSet, const TPoint &offset) {
-  if (offset == TPoint()) return;
-  for (int i = 0; i < tileSet->getTileCount(); ++i) {
-    TTileSet::Tile *tile = tileSet->editTile(i);
-    tile->m_rasterBounds = tile->m_rasterBounds + offset;
-  }
-}
-
-bool eraseSegmentsAlongStroke(const TToonzImageP &image, const TStroke &stroke,
-                              const SegmentEraseOptions &options) {
-  if (!image || !options.level) return false;
-  TRasterCM32P fullRaster = image->getRaster();
-  if (!fullRaster) return false;
-
+bool applySegmentRuns(const TToonzImageP &image,
+                      std::vector<InkSegmentRun> runs,
+                      const SegmentEraseOptions &options) {
+  if (!image || !options.level || runs.empty()) return false;
   SegmentEraseRecord record;
   record.oldSavebox = image->getSavebox();
-  record.limitRect  = options.saveboxOnly
-                          ? record.oldSavebox * fullRaster->getBounds()
-                          : fullRaster->getBounds();
-  if (record.limitRect.isEmpty()) return false;
-
-  TPoint offset      = options.saveboxOnly ? record.limitRect.getP00()
-                                           : TPoint();
-  TRasterCM32P raster = segmentRaster(image, record.limitRect,
-                                      options.saveboxOnly);
-  auto *tileSet = new TTileSetCM32(raster->getSize());
+  record.runs       = std::move(runs);
   {
-    TTileSaverCM32 tileSaver(raster, tileSet);
-    record.points =
-        eraseSegmentSamples(image, stroke, options, record.limitRect, tileSaver);
+    TRasterCM32P raster = image->getRaster();
+    std::lock_guard<TRaster> lock(*raster.getPointer());
+    for (auto run : record.runs) {
+      const auto *row = raster->pixels(run.y);
+      for (int x = run.x0; x <= run.x1; ++x) {
+        record.before.push_back(row[x]);
+        record.after.emplace_back(0, row[x].getPaint(),
+                                  TPixelCM32::getMaxTone());
+      }
+    }
   }
-
-  if (record.points.empty()) {
-    delete tileSet;
-    return false;
-  }
-
-  offsetSegmentTiles(tileSet, offset);
+  record.write(image, true);
   options.level->setDirtyFlag(true);
   ToolUtils::updateSaveBox(options.level, options.frameId);
   record.newSavebox = image->getSavebox();
   TUndoManager::manager()->add(
-      new RasterSegmentEraseUndo(tileSet, record, options));
+      new RasterSegmentEraseUndo(std::move(record), options));
   return true;
+}
+
+bool eraseSegmentsAlongStroke(const TToonzImageP &image, const TStroke &stroke,
+                              const SegmentEraseOptions &options) {
+  return applySegmentRuns(image, selectSegmentRuns(image, stroke, options),
+                          options);
+}
+
+int segmentTapRadius(double pixelSize) {
+  return std::clamp(int(std::ceil(3 * pixelSize)), 1, 8);
+}
+
+void drawSegmentPreview(const TToonzImageP &image,
+                        const std::vector<InkSegmentRun> &runs) {
+  if (!image || runs.empty()) return;
+  // A row is one raster pixel thick, independent of zoom. Reuse the
+  // placement used to turn gesture positions into raster coordinates.
+  const TDimension size = image->getSize();
+  const double ox       = -0.5 * size.lx;
+  const double oy       = -0.5 * size.ly;
+  glPushAttrib(GL_CURRENT_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glColor4d(1., 0.25, 0.1, 0.7);
+  glBegin(GL_QUADS);
+  for (auto run : runs) {
+    glVertex2d(ox + run.x0, oy + run.y);
+    glVertex2d(ox + run.x1 + 1, oy + run.y);
+    glVertex2d(ox + run.x1 + 1, oy + run.y + 1);
+    glVertex2d(ox + run.x0, oy + run.y + 1);
+  }
+  glEnd();
+  glPopAttrib();
 }
 
 TVectorImageP makeStrokeImage(const TStroke *stroke) {
@@ -755,6 +768,7 @@ private:
   int m_firstSceneRow;
 
   StrokeGenerator m_track;
+  TStroke *segmentGuide(const TPointD &end);
 
   TStroke *m_firstStroke;
 
@@ -931,6 +945,16 @@ TPointD EraserTool::fixMousePos(TPointD pos, bool precise) {
 
 //------------------------------------------------------------------------
 
+TStroke *EraserTool::segmentGuide(const TPointD &end) {
+  if (m_track.isEmpty()) return nullptr;
+  StrokeGenerator guide = m_track;
+  guide.add(TThickPoint(end, m_thick), 0);
+  guide.filterPoints();
+  return guide.makeStroke((30.0 / 11) * getPixelSize());
+}
+
+//------------------------------------------------------------------------
+
 void EraserTool::draw() {
   if (m_eraseType.getValue() == SEGMENTERASE &&
       Preferences::instance()->getFillOnlySavebox()) {
@@ -1003,6 +1027,20 @@ void EraserTool::draw() {
     TPixel color = ToonzCheck::instance()->getChecks() & ToonzCheck::eBlackBg
                        ? TPixel32::White
                        : TPixel32::Black;
+    if (m_eraseType.getValue() == SEGMENTERASE && m_active) {
+      std::unique_ptr<TStroke> stroke(segmentGuide(m_mousePos));
+      if (stroke) {
+        TToonzImageP ti(img);
+        SegmentEraseOptions options{
+            m_level.getPointer(),
+            getFrameId(),
+            TTool::getApplication()->getCurrentLevelStyleIndex(),
+            m_currentStyle.getValue(),
+            Preferences::instance()->getFillOnlySavebox(),
+            m_multi.getIndex() ? 0 : segmentTapRadius(getPixelSize())};
+        drawSegmentPreview(ti, selectSegmentRuns(ti, *stroke, options));
+      }
+    }
     tglColor(color);
     glPushMatrix();
     m_track.drawAllFragments();
@@ -1215,6 +1253,8 @@ void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
 
       m_active = true;
       m_track.clear();
+      m_track.setLoop(false);
+      m_mousePos        = pos;
       m_firstPos        = pos;
       double pixelSize2 = getPixelSize() * getPixelSize();
       m_track.add(TThickPoint(pos, m_thick), pixelSize2);
@@ -1229,7 +1269,10 @@ void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
       invalidateRect = TRectD(pos - halfThick, pos + halfThick);
     }
   }
-  invalidate(invalidateRect.enlarge(2));
+  if (m_eraseType.getValue() == SEGMENTERASE)
+    invalidate();
+  else
+    invalidate(invalidateRect.enlarge(2));
   m_isLeftButtonPressed = true;
 }
 
@@ -1273,7 +1316,10 @@ void EraserTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
         m_eraseType.getValue() == SEGMENTERASE) {
       if (!m_enabled || !m_active) return;
       m_track.add(TThickPoint(pos, m_thick), pixelSize2);
-      invalidate(m_track.getModifiedRegion());
+      if (m_eraseType.getValue() == SEGMENTERASE)
+        invalidate();
+      else
+        invalidate(m_track.getModifiedRegion());
     }
   }
 }
@@ -1444,17 +1490,18 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
       if (!isValid) return;
       if (m_track.isEmpty()) return;
       double pixelSize2 = getPixelSize() * getPixelSize();
-      if (isSegment)
-        m_track.add(TThickPoint(pos, m_thick), 0);
-      else
+      TStroke *stroke   = nullptr;
+      if (isSegment) {
+        stroke = segmentGuide(pos);
+        invalidate();
+      } else {
         m_track.add(TThickPoint(m_firstPos, m_thick), pixelSize2);
-      m_track.filterPoints();
-      double error    = (30.0 / 11) * sqrt(pixelSize2);
-      TStroke *stroke = m_track.makeStroke(error);
-
+        m_track.filterPoints();
+        stroke = m_track.makeStroke((30.0 / 11) * sqrt(pixelSize2));
+      }
+      m_track.clear();
       if (!stroke) return;
       stroke->setStyle(1);
-      m_track.clear();
 
       TTool::Application *app = TTool::getApplication();
       int styleId             = app->getCurrentLevelStyleIndex();
@@ -1512,10 +1559,13 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
         TXshSimpleLevelP simLevel = level->getSimpleLevel();
         TFrameId frameId          = getFrameId();
         if (isSegment) {
-          SegmentEraseOptions options{simLevel.getPointer(), frameId, styleId,
-                                      m_currentStyle.getValue(),
-                                      Preferences::instance()
-                                          ->getFillOnlySavebox()};
+          SegmentEraseOptions options{
+              simLevel.getPointer(),
+              frameId,
+              styleId,
+              m_currentStyle.getValue(),
+              Preferences::instance()->getFillOnlySavebox(),
+              segmentTapRadius(getPixelSize())};
           bool changed = eraseSegmentsAlongStroke(ti, *stroke, options);
           delete stroke;
           if (changed) {
