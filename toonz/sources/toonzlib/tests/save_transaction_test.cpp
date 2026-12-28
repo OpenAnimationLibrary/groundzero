@@ -20,6 +20,9 @@
 #include "tstream.h"
 #include "tthread.h"
 #include "ttoonzimage.h"
+#include "timage_io.h"
+#include "tlevel_io.h"
+#include "toonz/fill.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -137,6 +140,77 @@ void newSceneHasNoSavedVersion(const QDir &dir) {
   scene.save(pathOf(dir.filePath("noversion.tnz")), nullptr, false);
   require(scene.getVersionNumber() == ToonzScene::currentVersionNumber(),
           "a saved scene does not report the current version");
+}
+
+void inkMaskRoundTrip(const QDir &dir) {
+  const auto path = pathOf(dir.filePath("masked.tlv"));
+  TPaletteP palette(new TPalette);
+  TRasterCM32P raster(16, 16);
+  raster->clear();
+  TToonzImageP drawing(raster, raster->getBounds());
+  drawing->setPalette(palette.getPointer());
+  drawing->setDpi(72, 72);
+
+  TToonzImage::InkMask mask;
+  for (int y = 0; y < 16; ++y) {
+    raster->pixels(y)[8] = TPixelCM32(1, 0, 0);
+    mask.push_back({8, y, 1, 0, true});
+  }
+  raster->pixels(4)[9] = TPixelCM32(1, 0, 181);
+  mask.push_back({9, 4, 1, 181, false});
+  drawing->setInkMask(mask);
+  drawing->setSavebox(TRect());
+  mask = drawing->inkMask();
+  require(mask.size() == 17 && drawing->getSavebox().contains(TPoint(8, 15)),
+          "fully masked ink lost its savebox");
+  auto write = [&](const TToonzImageP &frame) {
+    TLevelWriterP writer(path);
+    writer->getFrameWriter(TFrameId(1))->save(TImageP(frame));
+  };
+  auto read = [&]() -> TToonzImageP {
+    TLevelReaderP reader(path);
+    reader->loadInfo();
+    return reader->getFrameReader(TFrameId(1))->load();
+  };
+  write(drawing);
+  TToonzImageP loaded = read();
+  require(loaded && loaded->inkMask() == mask, "masked frame lost its data");
+  require(loaded->getRaster()->pixels(4)[9].isPurePaint() &&
+              loaded->inkRaster()->pixels(4)[9] == TPixelCM32(1, 0, 181),
+          "antialiased sample did not round trip");
+  TToonzImageP hidden = loaded->clone();
+  for (auto &s : mask) s.invisible = false;
+  hidden->setInkMask(mask);
+  require(loaded->inkMask().front().invisible, "clone modified original mask");
+  for (const auto &image : {loaded, hidden}) {
+    auto work = image->inkRaster(true);
+    FillParameters params;
+    params.m_styleId = 1;
+    params.m_p       = TPoint(2, 5);
+    fill(work, params);
+    image->commitFillRaster(work, TPoint());
+    require(image->getRaster()->pixels(5)[2].getPaint() == 1 &&
+                image->getRaster()->pixels(5)[13].getPaint() ==
+                    (image.getPointer() == loaded.getPointer() ? 0 : 1),
+            "Hidden and Invisible did not separate fill behavior");
+    require(image->getRaster()->pixels(5)[8].isPurePaint(),
+            "fill exposed the masked divider");
+  }
+  write(hidden);
+  loaded = read();
+  require(loaded && loaded->inkMask() == mask, "incremental save lost mask");
+  loaded->setInkMask({});
+  require(loaded->getRaster()->pixels(5)[8] == TPixelCM32(1, 1, 0) &&
+              loaded->getRaster()->pixels(4)[9] == TPixelCM32(1, 1, 181),
+          "unhide lost paint or antialiasing");
+  write(loaded);
+  loaded = read();
+  require(loaded && !loaded->hasInkMask(), "old mask survived replacement");
+
+  hidden->getRaster()->pixels(6)[8] = TPixelCM32(1, 1, 37);
+  hidden->setInkMask({});
+  require(hidden->getRaster()->pixels(6)[8].getTone() == 37,
+          "unhide overwrote a newer ink edit");
 }
 
 void paletteFailureAndRetry(const QDir &dir, bool studio) {
@@ -436,6 +510,8 @@ int main(int argc, char **argv) {
       phase = QString("TLV palette save (studio=%1)").arg(studio);
       paletteFailureAndRetry(dir, studio);
     }
+    phase = "TLV Hidden and Invisible round trip";
+    inkMaskRoundTrip(dir);
     phase = "palette style replacement ownership";
     paletteStyleOwnership();
     phase = "palette style insertion ownership";

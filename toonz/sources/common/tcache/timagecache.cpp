@@ -223,10 +223,12 @@ public:
   TPoint m_offset;
   int m_subs;
   TPalette *m_palette;
+  TToonzImage::InkMask m_mask;
 };
 
 ToonzImageInfo::ToonzImageInfo(const TToonzImageP &ti)
     : ImageInfo(ti->getSize()) {
+  m_mask    = ti->inkMask();
   m_palette = ti->getPalette();
   if (m_palette) m_palette->addRef();
 
@@ -241,6 +243,7 @@ void ToonzImageInfo::setInfo(const TToonzImageP &ti) {
   ti->setDpi(m_dpix, m_dpiy);
   ti->setOffset(m_offset);
   ti->setSubsampling(m_subs);
+  if (!m_mask.empty()) ti->setInkMask(m_mask);
 }
 
 #endif
