@@ -24,6 +24,14 @@ interpreter and LLVM 14 backends. A separate clean build excludes test targets.
 - macOS on Apple silicon uses `GroundZero-<version>-macOS-arm64.dmg`, a read-only disk
   image with `GroundZero.app` and a link to `/Applications`.
 
+The Windows build and release workflows use the same list of application programs
+in `.github/scripts/package_windows.py`. Native test drivers and examples stay in
+the CTest build tree. The SeExpr calculator and grapher are command-line utilities
+and remain available. When adding a runtime executable, register its package path
+and update the Windows packaging tests. The portable folder is checked before
+upload and the release ZIP is checked before publication, including recovered
+archives. If a previous archive contains test programs, build a fresh ZIP.
+
 The workflow runs `ci-scripts/mcp_install_cases.py` and `ci-scripts/mcp_installed_faults.py`
 on each archive and saves their reports as workflow artifacts. It verifies the SHA-256
 checksum before attaching the archive and its `.sha256` file. A failed check blocks that

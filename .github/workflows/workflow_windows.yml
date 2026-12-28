@@ -579,9 +579,8 @@ jobs:
           @echo on
           cd toonz\build || exit /b 1
 
-          REM Create Opentoonz directory and copy files from RelWithDebInfo
-          mkdir Opentoonz || exit /b 1
-          copy /Y RelWithDebInfo\*.* Opentoonz\ || exit /b 1
+          REM Keep native test drivers in RelWithDebInfo for CTest.
+          python ..\..\.github\scripts\package_windows.py stage RelWithDebInfo Opentoonz || exit /b 1
           xcopy /Y /E /I licenses Opentoonz\licenses || exit /b 1
           REM Preserve dependency licenses, copyright notices and authors.
           xcopy /Y /E /I ..\..\thirdparty\libmypaint\license Opentoonz\licenses\libmypaint-dependencies || exit /b 1
@@ -1127,24 +1126,6 @@ jobs:
           xcopy /Y /E /I recorder-encoder toonz\build\Opentoonz\otdev-recorder || exit /b 1
           copy /Y .github\ot-dev\recorder\README.md toonz\build\Opentoonz\otdev-recorder\README.md || exit /b 1
 
-      - name: Remove native test drivers from the package
-        shell: pwsh
-        run: |
-          $package = "toonz/build/Opentoonz"
-          $drivers = @("amfx_test", "amlevel_test", "amcamera_test", "seexpr_plugin_test", "seexpr_animation_test", "seexpr_fx_test", "seexpr_fx_ui_test", "seexpr_surface_fx_test", "seexpr_native_animcurve_test", "glbsurface_test", "seexpr_editor_test", "seexpr_controls_test", "seexpr_range_test", "seexpr_batch_fixture", "ui_shellthumbnail_test", "neuralstyle_host_test", "neuralstyle_test", "neuralstyle_editor_test")
-          $suffixes = @(".exe", ".lib", ".exp", ".pdb", ".ilk", ".ipdb", ".iobj", ".exe.manifest")
-          foreach ($driver in $drivers) {
-            foreach ($suffix in $suffixes) {
-              $path = Join-Path $package ($driver + $suffix)
-              if (Test-Path -LiteralPath $path) {
-                Remove-Item -LiteralPath $path -Force -ErrorAction Stop
-              }
-              if (Test-Path -LiteralPath $path) {
-                throw "A native test driver or companion artifact remained in the production package"
-              }
-            }
-          }
-
       - name: Verify test-only native artifacts are absent
         shell: pwsh
         run: |
@@ -1189,6 +1170,7 @@ jobs:
         run: |
           mkdir artifact || exit /b 1
           xcopy toonz\build\Opentoonz artifact\ /E /H /Y || exit /b 1
+          python .github\scripts\package_windows.py verify artifact || exit /b 1
         # Preserve cmd logging and exit handling; fixed paths and environment only.
         shell: cmd # zizmor: ignore[misfeature]
 
