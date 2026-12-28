@@ -211,7 +211,7 @@ void vectorMaskGestures(TTool *tool, const TVectorImageP &image,
     const TFilePath path(directory.filePath("mask.pli"));
     {
       TLevelWriterP writer(path);
-      writer->getFrameWriter(TFrameId(1))->save(image);
+      writer->getFrameWriter(TFrameId(1))->save(TImageP(image.getPointer()));
     }
     TLevelReaderP reader(path);
     TLevelP level          = reader->loadInfo();
