@@ -83,6 +83,80 @@ void floodFollowsAOnePixelRunAwayFromTheBorder() {
                                      TPoint(0, 0), "a flood through column 1");
 }
 
+bool selected(const std::vector<InkSegmentRun>& runs, int x, int y) {
+  for (auto run : runs)
+    if (run.y == y && x >= run.x0 && x <= run.x1) return true;
+  return false;
+}
+
+void segmentCrossingsAndReversedSweep() {
+  TRasterCM32P raster(11, 11);
+  raster->fill(TPixelCM32(0, 2, 255));
+  for (int i = 1; i < 10; ++i) {
+    raster->pixels(5)[i] = TPixelCM32(3, 2, 0);
+    raster->pixels(i)[5] = TPixelCM32(3, 2, 0);
+  }
+  require(selectInkSegments(raster, {{5, 5}}).empty(), "ambiguous crossing");
+  const auto left = selectInkSegments(raster, {{2, 5}, {3, 5}, {2, 5}});
+  require(
+      left.size() == 1 && left[0].x0 == 1 && left[0].x1 == 4 && left[0].y == 5,
+      "one arm should stop before the junction");
+  const auto forward = selectInkSegments(raster, {{2, 5}, {5, 8}});
+  const auto reverse = selectInkSegments(raster, {{5, 8}, {2, 5}});
+  for (int y = 0; y < 11; ++y)
+    for (int x = 0; x < 11; ++x) {
+      const bool target =
+          (y == 5 && x >= 1 && x < 5) || (x == 5 && y > 5 && y <= 9);
+      require(selected(forward, x, y) == target &&
+                  selected(reverse, x, y) == target,
+              "reversed selection or neighboring arm changed");
+      const bool ink =
+          (x == 5 && y >= 1 && y <= 9) || (y == 5 && x >= 1 && x <= 9);
+      require(raster->pixels(y)[x] ==
+                  (ink ? TPixelCM32(3, 2, 0) : TPixelCM32(0, 2, 255)),
+              "a preview must not write ink, paint, tone or temporary dams");
+    }
+}
+
+void segmentSelectiveEdgesAndCroppedRows() {
+  TRasterCM32P raster(14, 8);
+  raster->fill(TPixelCM32(0, 2, 255));
+  for (int x = 1; x <= 12; ++x)
+    raster->pixels(4)[x] = TPixelCM32(x < 8 ? 3 : 4, 2, 0);
+  raster->pixels(5)[5] = TPixelCM32(3, 2, 206);
+  TRect box(3, 2, 10, 6);
+  const auto crop = raster->extractT(box);
+  require(selectInkSegments(crop, {{2, 2}}, 4).empty(),
+          "Selective accepted another ink");
+  const auto runs = selectInkSegments(crop, {{2, 3}}, 3);
+  require(runs.size() == 2 && runs[0].y == 2 && runs[0].x0 == 0 &&
+              runs[0].x1 == 4 && selected(runs, 2, 3),
+          "subraster wrap, style boundary or antialiased edge");
+  require(!selected(runs, 5, 2), "selection leaked across ink styles");
+  require(selectInkSegments(crop, {{-1, 2}}, 3, 2).empty(),
+          "tap outside savebox snapped to an inside edge");
+}
+
+void segmentTapAndDiagonal() {
+  TRasterCM32P raster(13, 13);
+  raster->fill(TPixelCM32());
+  for (int i = 1; i <= 5; ++i) raster->pixels(i)[i] = TPixelCM32(4, 0, 0);
+  raster->pixels(5)[9] = TPixelCM32(4, 0, 0);
+  require(selectInkSegments(raster, {{7, 5}}, -1, 2).empty(),
+          "a tie between disjoint targets must wait for a drag");
+  const auto runs = selectInkSegments(raster, {{6, 5}}, 4, 2);
+  require(runs.size() == 5 && selected(runs, 1, 1) && selected(runs, 5, 5) &&
+              !selected(runs, 9, 5),
+          "tap missed a one-pixel diagonal");
+  for (int i = 1; i < 12; ++i)
+    for (int j = 5; j <= 7; ++j) {
+      raster->pixels(i)[j] = TPixelCM32(4, 0, 0);
+      raster->pixels(j)[i] = TPixelCM32(4, 0, 0);
+    }
+  require(selectInkSegments(raster, {{6, 6}}).empty(),
+          "an ambiguous thick crossing must not flood all its arms");
+}
+
 }  // namespace
 
 int main() {
@@ -91,6 +165,10 @@ int main() {
     const char* name;
     void (*run)();
   } cases[] = {
+      {"segment crossing and reversed sweep", segmentCrossingsAndReversedSweep},
+      {"segment styles, antialiasing and savebox",
+       segmentSelectiveEdgesAndCroppedRows},
+      {"segment taps and diagonals", segmentTapAndDiagonal},
       {"run at the left border, downward",
        floodFollowsAOnePixelRunAtTheLeftBorderDownward},
       {"run at the left border, upward",
