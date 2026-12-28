@@ -157,6 +157,8 @@ void ToolOptionShortcutConnector::visit(TEnumProperty* p) {
   for (it = range.begin(); it != range.end(); ++it, ++index) {
     std::string item           = ::to_string(*it);
     std::string itemActionName = actionName + ":" + item;
+    if (p->getId() == "EraseMode" && item != "Delete")
+      itemActionName = "A_ToolOption_Mode:" + item;
     a = CommandManager::instance()->getAction(itemActionName.c_str());
     if (a) {
       QObject::connect(a, &QAction::triggered, worker,
@@ -362,6 +364,20 @@ void BoolWorker::doCheck(bool checked) {
   // Ignore if it is not the current tool
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
 
+  // A saved Unhide shortcut must never leave the user in Delete mode.
+  if (m_property->getId() == "Unhide" && m_tool->getName() == T_Eraser) {
+    auto* mode = dynamic_cast<TEnumProperty*>(
+        m_tool->getProperties(0)->getProperty("EraseMode:"));
+    if (!mode) return;
+    if (mode->getValue() == L"Delete") {
+      TApp::instance()->getCurrentTool()->setTool(T_HideLine);
+      if (TApp::instance()->getCurrentTool()->getTool() != m_tool ||
+          mode->getValue() == L"Delete")
+        return;
+      checked = true;
+    }
+    m_action->setChecked(checked);
+  }
   if (m_property->getValue() == checked) return;
 
   m_property->setValue(checked);
@@ -379,12 +395,34 @@ void BoolWorker::syncActionState() {
 
 //=============================================================================
 
+namespace {
+TEnumProperty* currentMaskMode(TTool* tool) {
+  if (!tool || tool->getName() != T_Eraser) return nullptr;
+  TPropertyGroup* props = tool->getProperties(0);
+  auto* mode =
+      props ? dynamic_cast<TEnumProperty*>(props->getProperty("EraseMode:"))
+            : nullptr;
+  return mode && mode->getValue() != L"Delete" ? mode : nullptr;
+}
+
+bool availableMaskType(TTool* tool, const std::wstring& type) {
+  return type == L"Segment" || ((tool->getTargetType() & TTool::VectorImage) &&
+                                (type == L"Normal" || type == L"Freehand"));
+}
+}  // namespace
+
 void EnumWorker::cycleOptions() {
   // Ignore if it is not the current tool
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   const TEnumProperty::Range& range = m_property->getRange();
   int theIndex                      = m_property->getIndex() + 1;
   if (theIndex >= (int)range.size()) theIndex = 0;
+  if (m_property->getId() == "Type" && currentMaskMode(m_tool)) {
+    while (theIndex != m_property->getIndex() &&
+           !availableMaskType(m_tool, range[theIndex]))
+      theIndex = (theIndex + 1) % (int)range.size();
+    if (theIndex == m_property->getIndex()) return;
+  }
   doOnActivated(theIndex);
 }
 
@@ -398,6 +436,10 @@ void EnumWorker::doOnActivated(int index) {
   const TEnumProperty::Range& range = m_property->getRange();
   if (index < 0 || index >= (int)range.size()) return;
 
+  if (m_property->getId() == "Type" && currentMaskMode(m_tool) &&
+      (!availableMaskType(m_tool, range[index]) ||
+       !(m_tool->getTargetType() & TTool::VectorImage)))
+    return;
   // Just move the index if the first item is not "Normal"
   if (m_property->indexOf(L"Normal") != 0) {
     m_property->setIndex(index);
@@ -1110,54 +1152,76 @@ void ToolOptionsShortcutInvoker::toggleEraserMultiArc() {
 }
 //---------------------------------------------------------------------------------------
 /*-- Hide Line tool + type/mode/unhide switching shortcuts --*/
+namespace {
+// These aliases target the reversible modes directly. In particular, do not
+// cycle through Delete or trigger the raster Lines/Areas property named Mode.
+TTool* activateHide() {
+  ToolHandle* handle = TApp::instance()->getCurrentTool();
+  if (!currentMaskMode(handle->getTool())) handle->setTool(T_HideLine);
+  return currentMaskMode(handle->getTool()) ? handle->getTool() : nullptr;
+}
+
+void setHideOption(const char* name, const std::wstring& value) {
+  TTool* tool = activateHide();
+  if (!tool ||
+      (std::string(name) == "Type:" && !availableMaskType(tool, value)))
+    return;
+  auto* property =
+      dynamic_cast<TEnumProperty*>(tool->getProperties(0)->getProperty(name));
+  if (!property || !property->isValue(value) || property->getValue() == value)
+    return;
+  property->setValue(value);
+  tool->onPropertyChanged(property->getName());
+  TApp::instance()->getCurrentTool()->notifyToolChanged();
+}
+}  // namespace
+
 void ToolOptionsShortcutInvoker::toggleHideLineNextType() {
-  if (TApp::instance()->getCurrentTool()->getTool()->getName() == T_HideLine)
+  if (currentMaskMode(TApp::instance()->getCurrentTool()->getTool()))
     CommandManager::instance()->getAction("A_ToolOption_Type")->trigger();
   else
-    CommandManager::instance()->getAction(T_HideLine)->trigger();
+    activateHide();
 }
 
 void ToolOptionsShortcutInvoker::toggleHideLineNormal() {
-  CommandManager::instance()->getAction(T_HideLine)->trigger();
-  CommandManager::instance()->getAction("A_ToolOption_Type:Normal")->trigger();
+  setHideOption("Type:", L"Normal");
 }
 
 void ToolOptionsShortcutInvoker::toggleHideLineSegment() {
-  CommandManager::instance()->getAction(T_HideLine)->trigger();
-  CommandManager::instance()->getAction("A_ToolOption_Type:Normal")->trigger();
-  CommandManager::instance()->getAction("A_ToolOption_Type:Segment")->trigger();
+  setHideOption("Type:", L"Segment");
 }
 
 void ToolOptionsShortcutInvoker::toggleHideLineFreehand() {
-  CommandManager::instance()->getAction(T_HideLine)->trigger();
-  CommandManager::instance()->getAction("A_ToolOption_Type:Normal")->trigger();
-  CommandManager::instance()
-      ->getAction("A_ToolOption_Type:Freehand")
-      ->trigger();
+  setHideOption("Type:", L"Freehand");
 }
 
 void ToolOptionsShortcutInvoker::toggleHideLineNextMode() {
-  if (TApp::instance()->getCurrentTool()->getTool()->getName() == T_HideLine)
-    CommandManager::instance()->getAction("A_ToolOption_Mode")->trigger();
+  TEnumProperty* mode =
+      currentMaskMode(TApp::instance()->getCurrentTool()->getTool());
+  if (mode)
+    setHideOption("EraseMode:",
+                  mode->getValue() == L"Hidden" ? L"Invisible" : L"Hidden");
   else
-    CommandManager::instance()->getAction(T_HideLine)->trigger();
+    activateHide();
 }
 
 void ToolOptionsShortcutInvoker::toggleHideLineInvisible() {
-  CommandManager::instance()->getAction(T_HideLine)->trigger();
-  CommandManager::instance()
-      ->getAction("A_ToolOption_Mode:Invisible")
-      ->trigger();
+  setHideOption("EraseMode:", L"Invisible");
 }
 
 void ToolOptionsShortcutInvoker::toggleHideLineHidden() {
-  CommandManager::instance()->getAction(T_HideLine)->trigger();
-  CommandManager::instance()->getAction("A_ToolOption_Mode:Hidden")->trigger();
+  setHideOption("EraseMode:", L"Hidden");
 }
 
 void ToolOptionsShortcutInvoker::toggleHideLineToggleUnhide() {
-  CommandManager::instance()->getAction(T_HideLine)->trigger();
-  CommandManager::instance()->getAction("A_ToolOption_Unhide")->trigger();
+  TTool* tool = activateHide();
+  if (!tool) return;
+  auto* unhide = dynamic_cast<TBoolProperty*>(
+      tool->getProperties(0)->getProperty("Unhide"));
+  if (!unhide) return;
+  unhide->setValue(!unhide->getValue());
+  tool->onPropertyChanged(unhide->getName());
+  TApp::instance()->getCurrentTool()->notifyToolChanged();
 }
 
 //---------------------------------------------------------------------------------------

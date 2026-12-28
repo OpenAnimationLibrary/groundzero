@@ -8,6 +8,8 @@
 #include "tools/artlayer.h"
 #include "tools/vectoreraserbuilder.h"
 #include "vectorsegment.h"
+#include "vectorerasermasks.h"
+#include "tools/toolcommandids.h"
 #include <memory>
 
 // TnzQt includes
@@ -292,7 +294,9 @@ public:
 
   TPropertyGroup *getProperties(int targetType) override { return &m_prop; }
 
-  int getCursorId() const override { return ToolCursor::EraserCursor; }
+  int getCursorId() const override {
+    return m_masking ? ToolCursor::HideLineCursor : ToolCursor::EraserCursor;
+  }
   void onImageChanged() override;
 
   /*-- When the tool is switched during dragging, perform erase termination --*/
@@ -304,11 +308,14 @@ private:
 
   TPropertyGroup m_prop;
 
+  TEnumProperty m_eraseMode;
   TEnumProperty m_eraseType;
   TDoubleProperty m_toolSize;
   TBoolProperty m_selective;
   TBoolProperty m_invertOption;
   TEnumProperty m_multi;
+  std::unique_ptr<VectorEraserMasks> m_masks;
+  bool m_masking = false;
 
   double m_pointSize;
 
@@ -381,8 +388,9 @@ private:
 //-----------------------------------------------------------------------------
 
 EraserTool::EraserTool()
-    : TTool("T_Eraser")
-    , m_eraseType("Type:")  // "W_ToolOptions_Erasetype"
+    : TTool(T_Eraser)
+    , m_eraseMode("EraseMode:")
+    , m_eraseType("Type:")              // "W_ToolOptions_Erasetype"
     , m_toolSize("Size:", 1, 1000, 10)  // "W_ToolOptions_EraserToolSize"
     , m_selective("Selective", false)   // "W_ToolOptions_Selective"
     , m_invertOption("Invert", false)   // "W_ToolOptions_Invert"
@@ -395,7 +403,13 @@ EraserTool::EraserTool()
     , m_thick(5)
     , m_active(false)
     , m_firstTime(true) {
-  bind(TTool::VectorImage);
+  bind(TTool::VectorImage, T_HideLine);
+
+  m_prop.bind(m_eraseMode);
+  m_eraseMode.setId("EraseMode");
+  m_eraseMode.addValue(L"Delete");
+  m_eraseMode.addValue(L"Hidden");
+  m_eraseMode.addValue(L"Invisible");
 
   m_toolSize.setNonLinearSlider();
 
@@ -414,6 +428,8 @@ EraserTool::EraserTool()
   m_multi.addValue(EASE_IN_INTERPOLATION);
   m_multi.addValue(EASE_OUT_INTERPOLATION);
   m_multi.addValue(EASE_IN_OUT_INTERPOLATION);
+  m_masks = makeVectorEraserMasks(*this, m_prop, m_eraseMode, m_eraseType,
+                                  m_toolSize, m_selective, m_multi);
   ArtLayer::bindProperties(m_prop);
 
   m_selective.setId("Selective");
@@ -445,6 +461,9 @@ EraserTool::~EraserTool() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::updateTranslation() {
+  m_masks->updateTranslation();
+  m_eraseMode.setItemUIName(L"Delete", tr("Delete"));
+  m_eraseMode.setItemToolTip(L"Delete", tr("Remove the affected ink"));
   m_toolSize.setQStringName(tr("Size:"));
   m_selective.setQStringName(tr("Selective"));
   m_invertOption.setQStringName(tr("Invert"));
@@ -466,6 +485,7 @@ void EraserTool::updateTranslation() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::draw() {
+  if (m_masking) return m_masks->draw();
   if (m_pointSize <= 0) return;
 
   double pixelSize2 = getPixelSize() * getPixelSize();
@@ -646,6 +666,7 @@ void EraserTool::stopErase(TVectorImageP vi) {
 //-----------------------------------------------------------------------------
 
 void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
+  if (m_masking) return m_masks->leftButtonDown(pos, e);
   m_editRejected = false;
   m_brushPos = m_mousePos = pos;
 
@@ -673,6 +694,7 @@ void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
 //-----------------------------------------------------------------------------
 
 void EraserTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
+  if (m_masking) return m_masks->leftButtonDrag(pos, e);
   m_brushPos = m_mousePos = pos;
 
   if (!m_active) return;
@@ -762,6 +784,7 @@ void EraserTool::multiEraseRect(TFrameId firstFrameId, TFrameId lastFrameId,
 //-----------------------------------------------------------------------------
 
 void EraserTool::onImageChanged() {
+  if (m_masking) return m_masks->onImageChanged();
   if (m_active && m_undo) {
     stopErase(m_activeImage);
   } else if (m_active && m_eraseType.getValue() == SEGMENT_ERASE) {
@@ -798,6 +821,7 @@ void EraserTool::onImageChanged() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
+  if (m_masking) return m_masks->leftButtonUp(pos, e);
   if (!m_active) return;
   m_active = false;
   TImageP image(getImage(true));
@@ -879,6 +903,7 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
   otherwise \b eraseRegion is called*/
 void EraserTool::leftButtonDoubleClick(const TPointD &pos,
                                        const TMouseEvent &e) {
+  if (m_masking) return;
   TVectorImageP vi = getImage(true);
   if (m_eraseType.getValue() == POLYLINE_ERASE) {
     closePolyline(pos);
@@ -910,6 +935,7 @@ void EraserTool::leftButtonDoubleClick(const TPointD &pos,
 //-----------------------------------------------------------------------------
 
 void EraserTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
+  if (m_masking) return m_masks->mouseMove(pos, e);
   struct Locals {
     EraserTool *m_this;
 
@@ -949,10 +975,36 @@ void EraserTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
 //----------------------------------------------------------------------
 
 bool EraserTool::onPropertyChanged(std::string propertyName) {
+  if (propertyName == m_eraseMode.getName()) {
+    const bool masking = m_eraseMode.getValue() != L"Delete";
+    if (masking != m_masking) {
+      // Finish a live brush stroke in its original mode. Never reinterpret
+      // unfinished guides, polyline points or a release in the other mode.
+      onDeactivate();
+      m_active = false;
+      m_track.clear();
+      m_polyline.clear();
+      resetMulti();
+      m_masking = masking;
+      if (m_masking)
+        m_masks->onActivate();
+      else {
+        m_firstTime = true;
+        onEnter();
+      }
+    } else if (m_masking)
+      m_masks->onPropertyChanged(propertyName);
+    getApplication()->getCurrentTool()->notifyToolCursorTypeChanged();
+    invalidate();
+    return true;
+  }
+
   if (ArtLayer::onPropertyChanged(propertyName)) {
+    if (m_masking) m_masks->onPropertyChanged(propertyName);
     invalidate();  // "Show Art:" changes what the viewer shows
     return true;
   }
+  if (m_masking) return m_masks->onPropertyChanged(propertyName);
   EraseVectorType          = ::to_string(m_eraseType.getValue());
   EraseVectorSize          = m_toolSize.getValue();
   EraseVectorSelective     = m_selective.getValue();
@@ -978,6 +1030,7 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
 //-----------------------------------------------------------------------------
 
 void EraserTool::onEnter() {
+  if (m_masking) return;
   if (m_firstTime) {
     m_toolSize.setValue(EraseVectorSize);
     m_eraseType.setValue(::to_wstring(EraseVectorType.getValue()));
@@ -1005,6 +1058,10 @@ void EraserTool::onEnter() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::onLeave() {
+  if (m_masking) {
+    invalidate();
+    return;
+  }
   draw();
   m_pointSize = -1;
 }
@@ -1015,7 +1072,10 @@ void EraserTool::onActivate() {
   ArtLayer::loadSettings();
   resetMulti();
   m_polyline.clear();
-  onEnter();
+  if (m_masking)
+    m_masks->onActivate();
+  else
+    onEnter();
 }
 
 //-----------------------------------------------------------------------------
@@ -1381,24 +1441,11 @@ void EraserTool::multiErase(TStroke *stroke, const TMouseEvent &e,
 /*! When the tool is switched during dragging, Erase end processing is performed
  */
 void EraserTool::onDeactivate() {
+  if (m_masking) return m_masks->onDeactivate();
   if (!m_active) return;
-
   m_active = false;
-  if (m_eraseType.getValue() == SEGMENT_ERASE) {
-    m_track.clear();
-    invalidate();
-  }
-
-  // TODO: Finishing erase procedure is only available for normal type.
-  // Supporting other types is needed. 2016/1/22 shun_iwasawa
-  if (m_eraseType.getValue() != NORMAL_ERASE) return;
-
-  TImageP image(getImage(true));
-  TVectorImageP vi                = image;
-  TTool::Application *application = TTool::getApplication();
-  if (!vi || !application) return;
-
-  stopErase(vi);
+  if (m_undo && m_activeImage) stopErase(m_activeImage);
+  m_track.clear();
 }
 
 // TTool *getEraserTool() {return &eraserTool;}

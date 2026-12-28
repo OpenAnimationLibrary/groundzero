@@ -165,6 +165,79 @@ void boolProperty(TTool *tool, const char *name, bool value) {
   property->setValue(value); tool->onPropertyChanged(name);
 }
 
+void vectorMaskGestures(TTool *tool, const TVectorImageP &image,
+                        const TMouseEvent &mouse) {
+  auto *handle = TApp::instance()->getCurrentTool();
+  auto *undo   = TUndoManager::manager();
+  auto *mode   = dynamic_cast<TEnumProperty *>(
+      tool->getProperties(0)->getProperty("EraseMode:"));
+  require(mode && mode->getValue() == L"Delete", "Eraser must start in Delete");
+  auto before = image->clone();
+  handle->setTool("T_HideLine");
+  require(handle->getTool() == tool && mode->getValue() != L"Delete",
+          "legacy Hide Line selected the wrong tool or a destructive mode");
+  enumProperty(tool, "EraseMode:", L"Invisible");
+  enumProperty(tool, "Type:", L"Segment");
+  enumProperty(tool, "Frame Range:", L"Off");
+  boolProperty(tool, "Selective", false);
+  boolProperty(tool, "Unhide", false);
+  auto cross = [&] {
+    tool->leftButtonDown(TPointD(50, -10), mouse);
+    tool->leftButtonDrag(TPointD(50, 10), mouse);
+    tool->leftButtonUp(TPointD(50, 10), mouse);
+  };
+  cross();
+  require(sameDrawing(image, before) && image->hasHideLineSegments(0) &&
+              strokeParticipatesInFill(image->getHideLineSegments(0)) &&
+              getVisibleStrokeRanges(image->getHideLineSegments(0)).empty(),
+          "Invisible must keep geometry, style, opacity and the fill barrier");
+  enumProperty(tool, "EraseMode:", L"Hidden");
+  handle->notifyToolChanged();
+  cross();
+  require(!strokeParticipatesInFill(image->getHideLineSegments(0)) &&
+              undo->getHistoryCount() == 2,
+          "Hidden must replace Invisible on the same segment");
+  undo->undo();
+  require(image->hasHideLineSegments(0) &&
+              strokeParticipatesInFill(image->getHideLineSegments(0)),
+          "mask undo did not restore the previous barrier");
+  undo->redo();
+  cross();
+  require(undo->getHistoryCount() == 2, "repeating a mask added empty history");
+  {
+    QTemporaryDir directory;
+    require(directory.isValid(),
+            "mask fixture temporary directory unavailable");
+    const TFilePath path(directory.filePath("mask.pli"));
+    {
+      TLevelWriterP writer(path);
+      writer->getFrameWriter(TFrameId(1))->save(image);
+    }
+    TLevelReaderP reader(path);
+    TLevelP level          = reader->loadInfo();
+    TVectorImageP reopened = reader->getFrameReader(TFrameId(1))->load();
+    require(level && reopened && sameDrawing(before, reopened, false) &&
+                reopened->hasHideLineSegments(0) &&
+                !strokeParticipatesInFill(reopened->getHideLineSegments(0)),
+            "PLI reopen lost the mask or its opacity profile");
+  }
+  handle->setTool("T_Eraser");
+  require(
+      mode->getValue() == L"Delete" &&
+          tool->getProperties(0)->getProperty("Type:")->getValueAsString() ==
+              "Normal",
+      "Eraser did not restore the Delete settings");
+  handle->setTool("T_HideLine");
+  require(mode->getValue() == L"Hidden", "K lost the last reversible mode");
+  boolProperty(tool, "Unhide", true);
+  cross();
+  require(!image->hasHideLineSegments(0) && sameDrawing(before, image),
+          "Unhide changed the original drawing");
+  boolProperty(tool, "Unhide", false);
+  handle->setTool("T_Eraser");
+  undo->reset();
+}
+
 void opacityReviewGuards() {
   auto *app = TApp::instance();
   auto *level = app->getCurrentScene()->getScene()->createNewLevel(
@@ -456,6 +529,8 @@ void runStrokeOpacityEditNativeChecks() {
   undo->undo(); require(image->getStroke(0)->getOpacityProfile() == profile, "Eraser opacity undo");
   undo->redo(); require(image->getStroke(0)->getControlPoint(0).x == remainingStart, "Eraser redo geometry");
   undo->undo(); undo->reset();
+
+  vectorMaskGestures(tool, image, mouse);
 
   TVectorImageP taped = imageWith(line(0,40), palette.getPointer());
   taped->addStroke(line(60,100));
