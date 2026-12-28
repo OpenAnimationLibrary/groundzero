@@ -155,8 +155,17 @@ into the folder where the application runs.
 
 ## Running the Program
 ### Setting up the program folder
-1. Copy the contents of `$groundzero/toonz/build/RelWithDebInfo` to a new folder. Delete the
-   `.pdb` files if you do not need debug symbols.
+1. From the repository root, stage the application and its helpers in a new folder.
+   The script creates the destination and refuses to overwrite an existing folder.
+
+   ```bat
+   python .github\scripts\package_windows.py stage toonz\build\RelWithDebInfo toonz\build\Opentoonz
+   ```
+
+   The native test suite runs from the build tree. Leave its executables, test
+   fixtures, linker files and debug symbols there. For a build with tests enabled,
+   CI puts the deployed runtime and Qt on PATH and runs the selected tests with
+   CTest. The application folder is independent of those test programs.
 
 2. Copy these files to the same folder as `OpenToonz.exe` (CI does the same):
    - `$groundzero/thirdparty/glut/3.7.6/lib/glut64.dll`

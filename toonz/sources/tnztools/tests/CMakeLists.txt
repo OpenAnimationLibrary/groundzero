@@ -31,6 +31,7 @@ set_tests_properties(typetooltext PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscr
 
 add_executable(vectorsegment_test vectorsegment_test.cpp)
 add_test(NAME vectorsegment COMMAND vectorsegment_test)
+set_tests_properties(vectorsegment PROPERTIES LABELS regression)
 
 add_executable(vectoralignment_test vectoralignment_test.cpp)
 target_include_directories(vectoralignment_test PRIVATE ../../include)

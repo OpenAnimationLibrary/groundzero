@@ -567,8 +567,7 @@ jobs:
           @echo on
           cd toonz\build || exit /b 1
 
-          mkdir Opentoonz || exit /b 1
-          copy /Y RelWithDebInfo\*.* Opentoonz\ || exit /b 1
+          python ..\..\.github\scripts\package_windows.py stage RelWithDebInfo Opentoonz || exit /b 1
           xcopy /Y /E /I licenses Opentoonz\licenses || exit /b 1
           xcopy /Y /E /I ..\..\thirdparty\libmypaint\license Opentoonz\licenses\libmypaint-dependencies || exit /b 1
           copy /Y ..\..\thirdparty\glut\3.7.6\lib\glut64.dll Opentoonz || exit /b 1
@@ -762,6 +761,8 @@ jobs:
           run-id: ${{ env.BUILD_RUN }}
           name: groundzero-release-win-x64-${{ env.BUILD_SHA }}
           path: out
+      - name: Check Windows programs in the new or recovered ZIP
+        run: python3 .github/scripts/package_windows.py verify out/GroundZero-*-Windows-x64.zip
       - name: Verify and attach the archive
         env:
           GH_TOKEN: ${{ github.token }}
