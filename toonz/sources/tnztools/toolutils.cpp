@@ -3,6 +3,7 @@
 #include "tools/toolutils.h"
 #include "tools/toolhandle.h"
 #include "tools/artlayer.h"
+#include "vectorsegment.h"
 #include "toonzqt/imageutils.h"
 #include "trop.h"
 #include "tools/tool.h"
@@ -1985,123 +1986,112 @@ bool doublePairCompare(DoublePair p1, DoublePair p2) {
 
 }  // namespace
 
+std::unique_ptr<TStroke> ToolUtils::tweenSegmentTap(const TStroke &first,
+                                                    const TStroke &last,
+                                                    double t) {
+  if (first.getLength() > 1e-8 && last.getLength() > 1e-8) return nullptr;
+  const TStroke &source = first.getLength() > 1e-8 ? first : last;
+  auto guide            = std::make_unique<TStroke>(source);
+  const TPointD pos     = (1. - t) * first.getPoint(0) + t * last.getPoint(0);
+  guide->transform(TTranslation(pos - source.getPoint(0)));
+  return guide;
+}
+
 std::vector<ToolUtils::StrokeSegmentRanges>
 ToolUtils::computeSegmentTouchRanges(const TVectorImageP &vi,
-                                     TStroke *lineStroke, bool selective,
-                                     int colorStyle) {
+                                     const TStroke *guide, bool selective,
+                                     int colorStyle, double pixelSize,
+                                     SegmentScope scope) {
   std::vector<StrokeSegmentRanges> result;
-  if (!vi || !lineStroke) return result;
+  if (!vi || !guide) return result;
 
-  int strokeNumber = vi->getStrokeCount();
-  std::vector<int> touchedStrokeIndex;
-  std::vector<std::vector<double>> touchedStrokeW;
-  std::vector<std::vector<DoublePair>> touchedStrokeRanges;
+  // Restrict targets and boundaries alike to the current working context.
+  // Selective restricts edits only. Another ink can still form a junction.
   ArtLayer::Filter artFilter(*vi);
+  std::vector<int> eligible;
+  for (int i = 0; i < (int)vi->getStrokeCount(); ++i)
+    if (vi->inCurrentGroup(i) && artFilter.isEditable(i)) eligible.push_back(i);
 
-  for (int i = 0; i < strokeNumber; ++i) {
-    if (!vi->inCurrentGroup(i) || !artFilter.isEditable(i)) continue;
-    std::vector<DoublePair> intersections;
-    std::vector<double> ws;
-    TStroke *stroke = vi->getStroke(i);
-    bool touched    = false;
+  auto isTarget = [&](int i) {
+    return (!selective || vi->getStroke(i)->getStyle() == colorStyle) &&
+           (scope != SegmentScope::Masked || vi->hasHideLineSegments(i));
+  };
+  auto selectable = [&](int i, double w) {
+    if (scope == SegmentScope::Source) return true;
+    const auto &masks = vi->getHideLineSegments(i);
+    const bool masked = std::any_of(
+        masks.begin(), masks.end(),
+        [w](const THideLineSegment &s) { return s.m_w0 <= w && w <= s.m_w1; });
+    return masked == (scope == SegmentScope::Masked);
+  };
 
-    if (selective && stroke->getStyle() != colorStyle) continue;
-
-    intersect(lineStroke, stroke, intersections, false);
-
-    for (auto &intersection : intersections) {
-      touched = true;
-      ws.push_back(intersection.second);
+  const bool tap = guide->getLength() <= 1e-8;
+  double tapW    = 0;
+  int nearest    = -1;
+  if (tap) {
+    const TPointD point = guide->getPoint(0);
+    const double radius = 4 * pixelSize;
+    double best         = (std::numeric_limits<double>::max)();
+    double next         = best;
+    for (int i : eligible) {
+      const auto *stroke = vi->getStroke(i);
+      if (!isTarget(i) || !stroke->getBBox().enlarge(radius).contains(point))
+        continue;
+      double w, d2;
+      if (!stroke->getNearestW(point, w, d2, false) || d2 > radius * radius ||
+          !selectable(i, w))
+        continue;
+      const double distance = std::sqrt(d2);
+      if (distance < best) {
+        next    = best;
+        best    = distance;
+        nearest = i;
+        tapW    = w;
+      } else {
+        next = std::min(next, distance);
+      }
     }
-
-    if (touched) {
-      touchedStrokeIndex.push_back(i);
-      touchedStrokeW.push_back(ws);
-    }
+    if (nearest < 0 || next - best <= 0.25 * pixelSize) return result;
   }
 
-  if (touchedStrokeIndex.empty()) return result;
+  std::vector<DoublePair> intersections;
+  for (int i : eligible) {
+    if (!isTarget(i) || (tap && nearest != i)) continue;
+    const auto *stroke = vi->getStroke(i);
+    std::vector<double> hits;
+    if (tap)
+      hits.push_back(tapW);
+    else {
+      intersect(guide, stroke, intersections, true);
+      for (const auto &hit : intersections)
+        if (selectable(i, hit.second)) hits.push_back(hit.second);
+    }
+    if (hits.empty()) continue;
 
-  for (int i = 0; i < (int)touchedStrokeIndex.size(); ++i) {
-    std::vector<DoublePair> range;
-    for (auto w : touchedStrokeW[i]) {
-      std::vector<DoublePair> intersections;
-      double lowerW = 0.0, higherW = 1.0;
-      double higherW0 = 1.0, lowerW1 = 0.0;
-
-      int strokeIndex = touchedStrokeIndex[i];
-      TStroke *stroke = vi->getStroke(strokeIndex);
-
-      intersect(stroke, stroke, intersections, false);
-      for (auto &intersection : intersections) {
-        if (areAlmostEqual(intersection.first, 0, 1e-6)) continue;
-        if (areAlmostEqual(intersection.second, 1, 1e-6)) continue;
-
-        if (intersection.first < w)
-          lowerW = std::max(lowerW, intersection.first);
-        else
-          higherW = std::min(higherW, intersection.first);
-
-        if (intersection.second < w)
-          lowerW = std::max(lowerW, intersection.second);
-        else
-          higherW = std::min(higherW, intersection.second);
-
-        lowerW1  = std::max(lowerW1, intersection.first);
-        higherW0 = std::min(higherW0, intersection.first);
-        lowerW1  = std::max(lowerW1, intersection.second);
-        higherW0 = std::min(higherW0, intersection.second);
-      }
-
-      for (int j = 0; j < strokeNumber; ++j) {
-        if (j == strokeIndex || !vi->inCurrentGroup(j)) continue;
-
-        TStroke *intersectedStroke = vi->getStroke(j);
-        intersect(stroke, intersectedStroke, intersections, false);
-        for (auto &intersection : intersections) {
-          if (intersection.first < w)
-            lowerW = std::max(lowerW, intersection.first);
-          else
-            higherW = std::min(higherW, intersection.first);
-          lowerW1  = std::max(lowerW1, intersection.first);
-          higherW0 = std::min(higherW0, intersection.first);
+    // Compute each stroke's cuts once, however many times the guide crosses it.
+    std::vector<double> cuts;
+    for (int j : eligible) {
+      intersect(stroke, vi->getStroke(j), intersections, true);
+      for (const auto &cut : intersections) {
+        if (i == j) {
+          if (cut.first <= 1e-8 && cut.second >= 1 - 1e-8) continue;
+          cuts.push_back(cut.second);
         }
-      }
-
-      range.push_back(std::make_pair(lowerW, higherW));
-      if (stroke->isSelfLoop()) {
-        if (lowerW == 0.0) range.push_back(std::make_pair(lowerW1, 1.0));
-        if (higherW == 1.0) range.push_back(std::make_pair(0.0, higherW0));
+        cuts.push_back(cut.first);
       }
     }
-    touchedStrokeRanges.push_back(range);
-  }
-
-  for (auto &ranges : touchedStrokeRanges) {
-    std::vector<DoublePair> merged;
-    if (ranges.empty()) continue;
-
-    std::sort(ranges.begin(), ranges.end(), doublePairCompare);
-    merged.push_back(ranges[0]);
-    for (auto &range : ranges) {
-      if (merged.back().second < range.first &&
-          !areAlmostEqual(merged.back().second, range.first, 1e-3)) {
-        merged.push_back(range);
-      } else if (merged.back().second < range.second) {
-        merged.back().second = range.second;
-      }
+    auto spans =
+        VectorSegment::touched(std::move(cuts), hits, stroke->isSelfLoop());
+    if (scope != SegmentScope::Source && vi->hasHideLineSegments(i)) {
+      VectorSegment::Ranges masks;
+      for (const auto &mask : vi->getHideLineSegments(i))
+        masks.emplace_back(mask.m_w0, mask.m_w1);
+      if (scope == SegmentScope::Visible)
+        masks = VectorSegment::complement(masks);
+      spans = VectorSegment::clip(spans, masks);
     }
-    ranges = merged;
+    if (!spans.empty()) result.push_back({i, std::move(spans)});
   }
-
-  for (int i = 0; i < (int)touchedStrokeIndex.size(); ++i) {
-    if (touchedStrokeRanges[i].empty()) continue;
-    StrokeSegmentRanges item;
-    item.strokeIndex = touchedStrokeIndex[i];
-    item.ranges      = touchedStrokeRanges[i];
-    result.push_back(item);
-  }
-
   return result;
 }
 

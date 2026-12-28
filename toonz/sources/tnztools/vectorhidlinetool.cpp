@@ -31,6 +31,7 @@
 #include <QMutexLocker>
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <string>
 
 using namespace ToolUtils;
@@ -423,7 +424,8 @@ class HideLineTool final : public TTool {
     if (!vi || !lineStroke) return;
     const int colorStyle = TTool::getApplication()->getCurrentLevelStyleIndex();
     const std::vector<StrokeSegmentRanges> touched = computeSegmentTouchRanges(
-        vi, lineStroke, m_selective.getValue(), colorStyle);
+        vi, lineStroke, m_selective.getValue(), colorStyle, getPixelSize(),
+        isUnhideMode() ? SegmentScope::Masked : SegmentScope::Source);
     for (const StrokeSegmentRanges &item : touched)
       out[item.strokeIndex].insert(out[item.strokeIndex].end(),
                                    item.ranges.begin(), item.ranges.end());
@@ -621,7 +623,8 @@ class HideLineTool final : public TTool {
 
     int colorStyle = TTool::getApplication()->getCurrentLevelStyleIndex();
     std::vector<StrokeSegmentRanges> touched = computeSegmentTouchRanges(
-        vi, lineStroke, m_selective.getValue(), colorStyle);
+        vi, lineStroke, m_selective.getValue(), colorStyle, getPixelSize(),
+        isUnhideMode() ? SegmentScope::Masked : SegmentScope::Source);
     if (touched.empty()) return;
 
     THideLineMode mode = toHideLineMode(m_hideMode.getValue());
@@ -710,6 +713,7 @@ class HideLineTool final : public TTool {
 
       for (size_t p = 0; p < pairCount; ++p) {
         TStroke *guideStroke = nullptr;
+        std::unique_ptr<TStroke> tapGuide;
         TVectorImageP tweenGuide;
         if (t <= 0.0) {
           guideStroke = firstGuides[p]->getStroke(0);
@@ -718,8 +722,12 @@ class HideLineTool final : public TTool {
         } else {
           TStroke *firstS = firstGuides[p]->getStroke(0);
           TStroke *lastS  = lastGuides[p]->getStroke(0);
-          if (!firstS || !lastS || firstS->getLength() < 1e-3 ||
-              lastS->getLength() < 1e-3)
+          if (!firstS || !lastS) continue;
+          if (operation == FrameRangeOperation::Segment)
+            tapGuide = tweenSegmentTap(*firstS, *lastS, t);
+          if (tapGuide)
+            guideStroke = tapGuide.get();
+          else if (firstS->getLength() < 1e-3 || lastS->getLength() < 1e-3)
             guideStroke = t < 0.5 ? firstS : lastS;
           else {
             tweenGuide  = TInbetween(firstGuides[p], lastGuides[p]).tween(t);
@@ -1082,6 +1090,12 @@ public:
     glPushMatrix();
     m_track.drawAllFragments();
     glPopMatrix();
+    if (m_active && m_hideType.getValue() == SEGMENT_HIDE) {
+      std::unique_ptr<TStroke> guide(makeTrackStroke(false));
+      std::map<int, std::vector<DoublePair>> targets;
+      collectSegmentPreviewRanges(vi, guide.get(), targets);
+      drawAffectedPortions(vi, targets, livePairIndex(), true);
+    }
   }
 
   void mouseMove(const TPointD &pos, const TMouseEvent &e) override {
@@ -1133,6 +1147,7 @@ public:
     }
 
     startFreehandTrack(pos);
+    if (m_hideType.getValue() == SEGMENT_HIDE) invalidate();
   }
 
   void leftButtonDrag(const TPointD &pos, const TMouseEvent &) override {
@@ -1156,6 +1171,7 @@ public:
     }
 
     dragFreehandTrack(pos);
+    if (m_hideType.getValue() == SEGMENT_HIDE) invalidate();
   }
 
   void leftButtonUp(const TPointD &pos, const TMouseEvent &e) override {
@@ -1219,6 +1235,11 @@ public:
       }
 
       if (m_stroke) hideSegments(vi, m_stroke);
+      if (!m_undo) {
+        m_track.clear();
+        invalidate();
+        return;
+      }
       finishEdit(vi);
       return;
     }

@@ -23,6 +23,8 @@
 
 #include "historytypes.h"
 
+#include <memory>
+
 // Qt includes
 #include <QString>
 #include <QMenu>
@@ -557,9 +559,16 @@ struct DVAPI StrokeSegmentRanges {
   std::vector<DoublePair> ranges;
 };
 
+enum class SegmentScope { Source, Visible, Masked };
+
+// Source for masking, Visible for deleting, Masked for revealing.
 DVAPI std::vector<StrokeSegmentRanges> computeSegmentTouchRanges(
-    const TVectorImageP &vi, TStroke *lineStroke, bool selective,
-    int colorStyle);
+    const TVectorImageP &vi, const TStroke *guide, bool selective,
+    int colorStyle, double pixelSize, SegmentScope scope);
+
+// No stroke tween is needed for a point guide. Returns null for two sweeps.
+std::unique_ptr<TStroke> tweenSegmentTap(const TStroke &first,
+                                         const TStroke &last, double t);
 
 DVAPI std::vector<DoublePair> computeBrushHiddenRanges(const TStroke *stroke,
                                                        const TPointD &pos,
