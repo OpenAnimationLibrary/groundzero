@@ -21,14 +21,9 @@ namespace {
 const int DefaultStyle = 1;
 const otam::Color DefaultSurface{{0.65f, 0.65f, 0.65f}};
 
-TPixel32 styleColor(const otam::Color &color) {
+TPixel32 styleColor(const otam::Color &color, float opacity = 1.f) {
   return TPixel32(std::lround(color[0] * 255), std::lround(color[1] * 255),
-                  std::lround(color[2] * 255), 255);
-}
-
-TPixel32 opaque(TPixel32 color) {
-  color.m = 255;
-  return color;
+                  std::lround(color[2] * 255), std::lround(opacity * 255));
 }
 
 std::string membershipKey(const otam::Group &group) {
@@ -102,15 +97,24 @@ void TXshAMLevel::loadData(TIStream &is) {
       while (is.matchTag(child)) {
         if (child != "group")
           throw TException("A:M palette: expected a group binding");
-        std::string key;
+        std::string key, token;
+        int alpha                 = 255;
+        const bool hasSourceAlpha = is.getTagParam("sourceAlpha", token);
+        if (hasSourceAlpha) {
+          const auto end    = token.data() + token.size();
+          const auto parsed = std::from_chars(token.data(), end, alpha);
+          if (parsed.ec != std::errc() || parsed.ptr != end || alpha < 0 ||
+              alpha > 255)
+            throw TException("A:M palette: invalid source alpha");
+        }
         int id, red, green, blue;
         is >> key >> id >> red >> green >> blue;
         if (id <= DefaultStyle || id >= 4096 || red < 0 || red > 255 ||
             green < 0 || green > 255 || blue < 0 || blue > 255 ||
             m_groupStyles.size() >= 4094)
           throw TException("A:M palette: invalid group binding");
-        m_groupStyles.emplace(key,
-                              SurfaceStyle{id, TPixel32(red, green, blue)});
+        const TPixel32 source(red, green, blue, alpha);
+        m_groupStyles.emplace(key, SurfaceStyle{id, source, hasSourceAlpha});
         is.closeChild();
       }
     } else if (tag == "controlPointEdits") {
@@ -198,10 +202,17 @@ void TXshAMLevel::saveData(TOStream &os) {
   os.closeChild();
   if (!m_groupStyles.empty()) {
     os.openChild("surfaceStyles");
-    for (const auto &[key, binding] : m_groupStyles)
-      os.child("group") << key << binding.id << int(binding.sourceColor.r)
-                        << int(binding.sourceColor.g)
-                        << int(binding.sourceColor.b);
+    for (const auto &[key, binding] : m_groupStyles) {
+      // Retain the RGB payload so older readers can ignore the new attribute.
+      const auto &source = binding.sourceColor;
+      std::map<std::string, std::string> attributes;
+      if (binding.hasSourceAlpha)
+        attributes["sourceAlpha"] = std::to_string(source.m);
+      os.openChild("group", attributes);
+      os << key << binding.id << int(source.r) << int(source.g)
+         << int(source.b);
+      os.closeChild();
+    }
     os.closeChild();
   }
   if (!m_pointGroups.empty()) {
@@ -487,24 +498,34 @@ void TXshAMLevel::refreshPalette(const otam::Model &model,
     const auto &group = model.groups[i];
     if (key.empty()) continue;
     if (namedCounts[key] > 1) key += ":" + revision + ":" + std::to_string(i);
-    const auto source = styleColor(group.color);
+    const auto source = styleColor(group.color, group.opacity);
     auto old          = previous.find(key);
     int id            = -1;
     if (old != previous.end() && old->second.id < m_palette->getStyleCount() &&
         !usedStyles.count(old->second.id)) {
       id          = old->second.id;
       auto *style = m_palette->getStyle(id);
-      if (!style->hasMainColor() || !m_palette->getStylePage(id))
+      if (!style->hasMainColor() || !m_palette->getStylePage(id)) {
         m_palette->setStyle(id, source);
-      else if (m_palette->getKeyframeCount(id) == 0 &&
-               opaque(style->getMainColor()) == old->second.sourceColor &&
-               source != old->second.sourceColor)
-        style->setMainColor(source);
+      } else if (m_palette->getKeyframeCount(id) == 0) {
+        // Refresh RGB and alpha independently. Without a previous source
+        // alpha, keep the scene's existing palette value on the first load.
+        const auto &before = old->second.sourceColor;
+        const auto current = style->getMainColor();
+        auto updated       = current;
+        if (current.r == before.r && current.g == before.g &&
+            current.b == before.b)
+          updated = source;
+        const bool followAlpha =
+            old->second.hasSourceAlpha && current.m == before.m;
+        updated.m = followAlpha ? source.m : current.m;
+        if (updated != current) style->setMainColor(updated);
+      }
     } else {
       id = m_palette->addStyle(source);
     }
     if (id < 0)
-      continue;  // The palette's style limit leaves source RGB intact.
+      continue;  // The palette's style limit leaves the source surface intact.
     if (!m_palette->getStylePage(id)) page->addStyle(id);
     const auto name = QString::fromStdString(group.name);
     m_palette->getStyle(id)->setName(
@@ -548,7 +569,7 @@ std::map<int, TPixel32> TXshAMLevel::paletteColorOverridesLocked(
     if (id >= palette.getStyleCount() || !palette.getStylePage(id)) return;
     const auto *style = palette.getStyle(id);
     if (!style->hasMainColor()) return;
-    const auto color = opaque(style->getMainColor());
+    const auto color = style->getMainColor();
     if (color != source) overrides.emplace(id, color);
   };
   resolve(DefaultStyle, styleColor(DefaultSurface));
@@ -576,8 +597,9 @@ std::shared_ptr<const otam::Mesh> TXshAMLevel::meshWithColorsLocked(
                           : m_styleByGroup.at(triangle.colorGroup);
     auto color      = overrides.find(style);
     if (color != overrides.end()) {
-      const auto p   = color->second;
-      triangle.color = {{p.r / 255.f, p.g / 255.f, p.b / 255.f}};
+      const auto p     = color->second;
+      triangle.color   = {{p.r / 255.f, p.g / 255.f, p.b / 255.f}};
+      triangle.opacity = p.m / 255.f;
     }
   }
   return colored;
@@ -647,11 +669,11 @@ std::shared_ptr<const otam::Mesh> TXshAMLevel::renderMesh(
     cagePose->animation    = animation;
     cagePose->plasticBones = bones;
     cagePose->boneFrame    = boneFrame;
-    const auto storeColor  = [&](int group, int style) {
+    cagePose->paletteColors.clear();
+    const auto storeColor = [&](int group, int style) {
       const auto color = m_colorOverrides.find(style);
-      if (color == m_colorOverrides.end()) return;
-      const auto &p                  = color->second;
-      cagePose->paletteColors[group] = {p.r / 255.f, p.g / 255.f, p.b / 255.f};
+      if (color != m_colorOverrides.end())
+        cagePose->paletteColors.emplace(group, color->second);
     };
     if (!m_colorOverrides.empty()) {
       storeColor(-1, DefaultStyle);

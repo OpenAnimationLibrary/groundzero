@@ -36,7 +36,7 @@ struct AMLevelCagePose {
   std::shared_ptr<const otam::Model> rest, actionPose;
   std::shared_ptr<const otam::BoneAnimation> animation;
   std::vector<otam::PlasticBone> plasticBones;
-  std::map<int, otam::Color> paletteColors;  // Group index, or -1.
+  std::map<int, TPixel32> paletteColors;  // Straight RGBA by group, or -1.
   double boneFrame = 0;
 };
 
@@ -75,6 +75,7 @@ private:
   struct SurfaceStyle {
     int id;
     TPixel32 sourceColor;
+    bool hasSourceAlpha = true;  // Legacy scenes tracked only source RGB.
   };
   TPaletteP m_palette;
   std::map<std::string, SurfaceStyle> m_groupStyles;

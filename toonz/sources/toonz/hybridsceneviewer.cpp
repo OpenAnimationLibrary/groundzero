@@ -87,7 +87,9 @@ public:
     // range and buffer across all callbacks in this paint.
     if (clearDepth) glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    m_functions->glBlendEquation(GL_FUNC_ADD);
+    m_functions->glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+                                     GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   }
   ~ModelDrawScope() {
     glPopMatrix();
@@ -98,7 +100,7 @@ public:
 };
 
 void drawBatch(const ModelViewer::Batch &batch, double depthCenter,
-               double depthScale) {
+               double depthScale, bool ordered) {
   using Vertex = ModelViewer::Batch::Vertex;
   static_assert(offsetof(Vertex, position) == 4, "GL_C4UB_V3F packing");
   glTranslated(0, 0, (batch.center - depthCenter) * depthScale);
@@ -108,7 +110,14 @@ void drawBatch(const ModelViewer::Batch &batch, double depthCenter,
   QOpenGLContext::currentContext()->functions()->glBindBuffer(GL_ARRAY_BUFFER,
                                                               0);
   glInterleavedArrays(GL_C4UB_V3F, sizeof(Vertex), batch.vertices.data());
-  ::glDrawArrays(GL_TRIANGLES, 0, GLsizei(batch.vertices.size()));
+  ::glDrawArrays(GL_TRIANGLES, 0, GLsizei(batch.opaqueVertices));
+  // The camera stack must finish this column before a higher drawing can
+  // paint over it. Its translucent tail is already sorted in the batch.
+  if (ordered && batch.opaqueVertices < batch.vertices.size()) {
+    glDepthMask(GL_FALSE);
+    ::glDrawArrays(GL_TRIANGLES, GLint(batch.opaqueVertices),
+                   GLsizei(batch.vertices.size() - batch.opaqueVertices));
+  }
   glPopClientAttrib();
 }
 }  // namespace
@@ -601,7 +610,7 @@ void HybridSceneViewer::drawScene() {
     if (view3D) glTranslated(0, 0, item.z);
     tglMultMatrix(item.placement);
     if (item.batch) {
-      drawBatch(*item.batch, depthCenter, depthScale);
+      drawBatch(*item.batch, depthCenter, depthScale, ordered);
       glPopMatrix();
       return;
     }
@@ -676,6 +685,48 @@ void HybridSceneViewer::drawScene() {
   } else {
     ModelDrawScope scope;
     for (const auto &item : items) drawItem(item);
+    // The orbiting Viewer and unstacked geometry share one depth pass.
+    // Restore each batch's local Z origin before comparing eye-space depths.
+    struct Translucent {
+      const ModelViewer::Batch::Vertex *vertices;
+      double center, depth;
+    };
+    std::vector<Translucent> translucent;
+    GLdouble view[16]{};
+    for (const auto &item : items) {
+      if (!item.batch) continue;
+      const auto &batch = *item.batch;
+      if (batch.opaqueVertices == batch.vertices.size()) continue;
+      if (translucent.empty()) glGetDoublev(GL_MODELVIEW_MATRIX, view);
+      for (auto i = batch.opaqueVertices; i < batch.vertices.size(); i += 3) {
+        const auto *vertices = &batch.vertices[i];
+        double depth         = 0;
+        for (int j = 0; j < 3; ++j) {
+          const auto &p = vertices[j].position;
+          depth += view[2] * p[0] + view[6] * p[1] +
+                   view[10] * (p[2] + batch.center);
+        }
+        translucent.push_back({vertices, batch.center, depth});
+      }
+    }
+    if (translucent.empty()) return;
+    std::stable_sort(translucent.begin(), translucent.end(),
+                     [](const Translucent &a, const Translucent &b) {
+                       return a.depth < b.depth;
+                     });
+    if (!view3D) tglMultMatrix(getViewMatrix());
+    glDepthMask(GL_FALSE);
+    glPolygonMode(GL_FRONT_AND_BACK, m_modelWireframe ? GL_LINE : GL_FILL);
+    glBegin(GL_TRIANGLES);
+    for (const auto &entry : translucent) {
+      glColor4ubv(entry.vertices->rgba.data());
+      const double offset = (entry.center - depthCenter) * depthScale;
+      for (int j = 0; j < 3; ++j) {
+        const auto &p = entry.vertices[j].position;
+        glVertex3d(p[0], p[1], p[2] * depthScale + offset);
+      }
+    }
+    glEnd();
   }
 }
 

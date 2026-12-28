@@ -9,6 +9,9 @@
 #include <optional>
 
 namespace ModelViewer {
+inline float surfaceOpacity(const otam::Triangle &t) { return t.opacity; }
+inline float surfaceOpacity(const otglb::ViewerTriangle &) { return 1.f; }
+
 template <class Mesh>
 std::shared_ptr<otglb::ViewerGeometry> viewerBounds(const Mesh &mesh,
                                                     double units = 1) {
@@ -47,6 +50,9 @@ struct Batch {
     std::array<float, 3> position;
   };
   std::vector<Vertex> vertices;
+  // Opaque surfaces are first. The remaining triples blend against their
+  // depth buffer, in camera order or re-sorted for the current orbit.
+  std::size_t opaqueVertices = 0;
   std::weak_ptr<const otam::Mesh> am;
   std::weak_ptr<const otglb::ViewerGeometry> glb;
   otam::Matrix placement;
@@ -89,6 +95,8 @@ struct Batch {
       mesh.triangles.reserve(triangles.size());
       for (const auto &t : triangles) {
         otam::Triangle face{t.vertices, t.color};
+        face.opacity = surfaceOpacity(t);
+        if (face.opacity <= 0) continue;
         for (auto &p : face.vertices) p = otam::transform(placement, p);
         if (!lines) {
           // A soft two-sided key light, constant per face. Compute before
@@ -127,15 +135,37 @@ struct Batch {
       // reciprocal-depth differences into floats.
       center = (nearDepth + farDepth) * 0.5;
       vertices.reserve(triangles.size() * 3);
-      for (const auto &t : triangles) {
-        std::array<unsigned char, 4> color{{0, 0, 0, alpha}};
+      const auto append = [&](const auto &t) {
+        const auto coverage = static_cast<unsigned char>(
+            alpha * std::clamp(surfaceOpacity(t), 0.f, 1.f) + .5f);
+        std::array<unsigned char, 4> color{{0, 0, 0, coverage}};
         for (int k = 0; k < 3; ++k)
           color[k] = static_cast<unsigned char>(
               std::clamp(t.color[k], 0.f, 1.f) * 255.f + 0.5f);
         for (const auto &p : t.vertices)
           vertices.push_back(
               {color, {{float(p[0]), float(p[1]), float(p[2] - center)}}});
+      };
+      std::vector<std::size_t> translucent;
+      for (std::size_t i = 0; i < triangles.size(); ++i) {
+        if (surfaceOpacity(triangles[i]) < 1)
+          translucent.push_back(i);
+        else
+          append(triangles[i]);
       }
+      opaqueVertices = vertices.size();
+      if (camera) {
+        // Reciprocal depth grows towards the camera. Cache the sorted
+        // stream so drawing over the model does not sort again per stroke.
+        const auto depth = [&](std::size_t i) {
+          const auto &v = triangles[i].vertices;
+          return v[0][2] + v[1][2] + v[2][2];
+        };
+        std::stable_sort(
+            translucent.begin(), translucent.end(),
+            [&](std::size_t a, std::size_t b) { return depth(a) < depth(b); });
+      }
+      for (auto i : translucent) append(triangles[i]);
     };
     if (boundsOnly) {
       // Bounds are always lines, independent of the Viewer's wireframe toggle.

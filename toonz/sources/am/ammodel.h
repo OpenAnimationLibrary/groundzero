@@ -59,6 +59,7 @@ struct Group {
   std::vector<Id> points;
   Color color{{0.65f, 0.65f, 0.65f}};
   bool hasColor = false;
+  float opacity = 1;  // Straight alpha of the diffuse style.
 };
 struct NativeBone {
   std::string name, path;
@@ -151,6 +152,7 @@ struct Triangle {
   std::array<Vec3, 3> normals{};
   bool hasNormals = false;
   float illumination = -1;  // Optional linear diffuse energy for Toon Line.
+  float opacity = 1;  // Kept separate from unassociated RGB until compositing.
 };
 struct InkCurve {
   std::array<Vec3, 4> points;
