@@ -244,7 +244,7 @@ void PreviewToggleCommand::clean() {
 //**********************************************************************************
 
 CameraTestToggleCommand::CameraTestToggleCommand()
-    : MenuItemHandler("MI_CameraTest"), m_oldTool(0) {
+    : MenuItemHandler("MI_CameraTest") {
   m_timer.setSingleShot(true);
   m_timer.setInterval(500);
 }
@@ -263,8 +263,8 @@ void CameraTestToggleCommand::execute() {
 
 void CameraTestToggleCommand::enable() {
   /*---既に現在のツールがCameraTestになっている場合はreturn---*/
-  m_oldTool = TApp::instance()->getCurrentTool()->getTool();
-  if (m_oldTool->getName().compare("T_CameraTest") == 0) {
+  m_oldToolEntry = TApp::instance()->getCurrentTool()->getToolEntryForRestore();
+  if (m_oldToolEntry == "T_CameraTest") {
     CameraTestCheck::instance()->setIsEnabled(true);
     disable();
     return;
@@ -308,9 +308,11 @@ void CameraTestToggleCommand::disable() {
 
   TApp::instance()->getCurrentLevel()->notifyLevelChange();
 
-  TApp::instance()->getCurrentTool()->setTool(
-      QString::fromStdString(m_oldTool->getName()));
-  m_oldTool = 0;
+  if (!m_oldToolEntry.isEmpty()) {
+    const QString previous = m_oldToolEntry;
+    m_oldToolEntry.clear();
+    TApp::instance()->getCurrentTool()->setTool(previous);
+  }
 }
 
 //--------------------------------------------------------------------------

@@ -6015,40 +6015,23 @@ void ToolPropertiesPanel::createEraserProperties() {
   if (!tool) return;
   if (!tool->getProperties(0)) return;
 
-  // 1. Size — all variants
-  createSizeProperty();
-
-  // 2. Hardness — Toonz Raster + FullColor
-  createHardnessProperty();
-
-  // 3. Opacity — FullColor only
-  createOpacityProperty();
-
-  // 4. Type: Normal / Rectangular / Freehand / Polyline [/ Segment for vector]
+  createEnumProperty(tr("Mode"), "EraseMode:");
   createEnumProperty(tr("Type"), "Type:");
+  createEnumProperty(tr("Target"), "Mode:");
+  createBoolProperty(tr("Unhide"), "Unhide");
+  createBoolProperty(tr("Lasso"), "Lasso");
+  createBoolProperty(tr("Follow Ink"), "Follow Ink");
 
-  // 5. Mode: Lines / Areas / Lines & Areas — Toonz Raster only
-  createEnumProperty(tr("Mode"), "Mode:");
-
-  // 6. Selective — Vector (propName "Selective")
-  //    Current Style — Toonz Raster (same UI label, different propName)
+  // Use the property-backed sliders so switching profiles refreshes Size.
+  createDoubleSliderByName(tr("Size"), "Size:");
+  createIntSliderByName(tr("Size"), "Size:");
+  createHardnessProperty();
+  createOpacityProperty();
   createBoolProperty(tr("Selective"), "Selective");
-  createBoolProperty(tr("Selective"), "Current Style");
-
-  // 7. Invert — Vector + FullColor
   createBoolProperty(tr("Invert"), "Invert");
-
-  // 8. Frame Range — all variants (TBoolProperty, not the brush enum)
-  createBoolProperty(tr("Frame Range"), "Frame Range");
-
-  // 9. Pencil Mode — Toonz Raster only
+  createEnumProperty(tr("Frame Range"), "Frame Range:");
   createPencilModeProperty();
-
-  // 10. Savebox — Toonz Raster only (enabled in Segment type; mirrors TOB)
   createBoolProperty(tr("Savebox"), "Savebox");
-
-  // 11. Interpolation — Vector only (enabled when Frame Range is checked)
-  createEnumProperty(tr("Interpolation"), "interpolation:");
 
   updateEraserOptionStates();
 }
@@ -6083,45 +6066,60 @@ void ToolPropertiesPanel::updateEraserOptionStates() {
   if (m_currentToolType != QStringLiteral("eraser")) return;
 
   TTool *tool = getCurrentTool();
-  if (!tool || !(tool->getTargetType() & TTool::ToonzImage)) return;
-
+  if (!tool) return;
   TPropertyGroup *props = tool->getProperties(0);
   if (!props) return;
 
-  TEnumProperty *typeProp =
-      dynamic_cast<TEnumProperty *>(props->getProperty("Type:"));
-  TEnumProperty *modeProp =
-      dynamic_cast<TEnumProperty *>(props->getProperty("Mode:"));
-  TBoolProperty *pencilProp =
+  auto *type = dynamic_cast<TEnumProperty *>(props->getProperty("Type:"));
+  if (!type) return;
+  auto *operation =
+      dynamic_cast<TEnumProperty *>(props->getProperty("EraseMode:"));
+  auto *target = dynamic_cast<TEnumProperty *>(props->getProperty("Mode:"));
+  auto *pencil =
       dynamic_cast<TBoolProperty *>(props->getProperty("Pencil Mode"));
-  if (!typeProp) return;
+  const bool masking = operation && operation->getValue() != L"Delete";
+  const bool normal  = type->getValue() == L"Normal";
+  const bool segment = type->getValue() == L"Segment";
+  const bool areas   = target && target->getValue() == L"Areas";
+  auto widget        = [this](const char *name) {
+    return findPropertyWidget(m_propertiesContainer, name);
+  };
+  auto show = [&widget](const char *name, bool visible) {
+    if (auto *w = widget(name)) w->setVisible(visible);
+  };
+  show("Unhide", masking);
+  show("Lasso", masking && normal);
+  show("Follow Ink", masking && !normal);
+  show("Size:", !masking || normal);
+  show("Mode:", !masking);
+  show("Invert", !masking);
+  show("Pencil Mode", !masking);
+  show("Hardness:", !masking);
+  setPropertyWidgetTreeEnabled(widget("Mode:"), !segment);
+  setPropertyWidgetTreeEnabled(widget("Savebox"), segment);
+  setPropertyWidgetTreeEnabled(widget("Invert"), !normal && !segment);
+  setPropertyWidgetTreeEnabled(widget("Frame Range:"), masking || !normal);
+  setPropertyWidgetTreeEnabled(widget("Pencil Mode"), !areas);
+  setPropertyWidgetTreeEnabled(widget("Hardness:"),
+                               !areas && !(pencil && pencil->getValue()));
 
-  const std::wstring typeVal = typeProp->getValue();
-  const bool isNormal        = typeVal == L"Normal";
-  const bool isSegment       = typeVal == L"Segment";
-  const bool modeIsAreas     = modeProp && modeProp->getValue() == L"Areas";
-  const bool pencilOn        = pencilProp && pencilProp->getValue();
-
-  if (QWidget *modeW = findPropertyWidget(m_propertiesContainer, "Mode:"))
-    setPropertyWidgetTreeEnabled(modeW, !isSegment);
-
-  if (QWidget *saveboxW = findPropertyWidget(m_propertiesContainer, "Savebox"))
-    setPropertyWidgetTreeEnabled(saveboxW, isSegment);
-
-  if (QWidget *invertW = findPropertyWidget(m_propertiesContainer, "Invert"))
-    setPropertyWidgetTreeEnabled(invertW, !isNormal && !isSegment);
-
-  if (QWidget *frameW =
-          findPropertyWidget(m_propertiesContainer, "Frame Range"))
-    setPropertyWidgetTreeEnabled(frameW, !isNormal);
-
-  if (QWidget *pencilW =
-          findPropertyWidget(m_propertiesContainer, "Pencil Mode"))
-    setPropertyWidgetTreeEnabled(pencilW, !modeIsAreas);
-
-  if (QWidget *hardnessW =
-          findPropertyWidget(m_propertiesContainer, "Hardness:"))
-    setPropertyWidgetTreeEnabled(hardnessW, !modeIsAreas && !pencilOn);
+  // Both text and icon pickers use the property index as button ID.
+  if (operation && widget("Type:")) {
+    auto *buttons = widget("Type:")->findChild<QButtonGroup *>();
+    if (!buttons) return;
+    const auto &range = type->getRange();
+    for (int i = 0; i < (int)range.size(); ++i) {
+      auto *button = buttons->button(i);
+      if (!button) continue;
+      const auto &value = range[i];
+      const bool available =
+          !masking || value == L"Segment" ||
+          (!target && (value == L"Normal" || value == L"Freehand"));
+      button->setEnabled(available);
+      button->setToolTip(available ? type->getItems()[i].UIName
+                                   : tr("Available in Delete mode"));
+    }
+  }
 }
 
 void ToolPropertiesPanel::updateBrushOptionStates() {

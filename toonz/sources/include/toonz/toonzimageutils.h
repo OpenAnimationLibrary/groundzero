@@ -96,6 +96,11 @@ DVAPI TToonzImageP vectorToToonzImage(
 
 DVAPI TPalette *loadTzPalette(const TFilePath &pltFile);
 
+// Copy mask markers after the CM raster was copied onto a new canvas.
+// Pixels and sparse samples must use the same offset.
+DVAPI void copyInkMask(const TToonzImageP &target, const TToonzImageP &source,
+                       const TPoint &offset);
+
 DVAPI void getUsedStyles(std::set<int> &styles, const TToonzImageP &ti);
 DVAPI void scrambleStyles(const TToonzImageP &ti,
                           std::map<int, int> styleTable);

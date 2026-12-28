@@ -4,6 +4,8 @@
 #include "tools/toolutils.h"
 #include "tools/cursors.h"
 #include "tools/tool.h"
+#include "tools/toolcommandids.h"
+#include "toonz/inksegmentedit.h"
 #include "tools/toolhandle.h"
 #include "tools/toonzrastereraserbuilder.h"
 
@@ -58,6 +60,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <utility>
 
@@ -287,6 +290,8 @@ public:
   int getHistoryType() override { return HistoryType::EraserTool; }
 };
 
+using SegmentAction = InkSegmentEdit::Action;
+
 struct SegmentEraseOptions {
   TXshSimpleLevel *level;
   TFrameId frameId;
@@ -294,6 +299,7 @@ struct SegmentEraseOptions {
   bool selective;
   bool saveboxOnly;
   int tapRadius = 0;
+  SegmentAction action = SegmentAction::Delete;
 };
 
 struct SegmentEraseRecord {
@@ -302,8 +308,14 @@ struct SegmentEraseRecord {
   std::vector<InkSegmentRun> runs;
   std::vector<TPixelCM32> before, after;
   TRect oldSavebox, newSavebox;
+  SegmentAction action = SegmentAction::Delete;
+  TToonzImage::InkMask oldMask, newMask;
 
   void write(const TToonzImageP &image, bool redo) const {
+    if (action != SegmentAction::Delete) {
+      image->setInkMask(redo ? newMask : oldMask);
+      return;
+    }
     TRasterCM32P raster = image->getRaster();
     std::lock_guard<TRaster> lock(*raster.getPointer());
     auto src = (redo ? after : before).begin();
@@ -358,12 +370,23 @@ public:
   int getSize() const override {
     return sizeof(*this) + TRasterUndo::getSize() +
            m_record.runs.capacity() * sizeof(InkSegmentRun) +
+           (m_record.oldMask.capacity() + m_record.newMask.capacity()) *
+               sizeof(TToonzImage::MaskedInk) +
            (m_record.before.capacity() + m_record.after.capacity()) *
                sizeof(TPixelCM32);
   }
 
   QString getToolName() override {
-    return QString("Eraser Tool (Segment)");
+    switch (m_record.action) {
+    case SegmentAction::Hidden:
+      return QString("Eraser Tool (Hidden)");
+    case SegmentAction::Invisible:
+      return QString("Eraser Tool (Invisible)");
+    case SegmentAction::Unhide:
+      return QString("Eraser Tool (Unhide)");
+    default:
+      return QString("Eraser Tool (Segment)");
+    }
   }
   int getHistoryType() override { return HistoryType::EraserTool; }
 };
@@ -381,8 +404,10 @@ TPoint worldToRasterPoint(const TToonzImageP &image, const TPointD &position) {
 std::vector<InkSegmentRun> selectSegmentRuns(
     const TToonzImageP &image, const TStroke &stroke,
     const SegmentEraseOptions &options) {
-  if (!image) return {};
-  TRasterCM32P raster = image->getRaster();
+  if (!image ||
+      (options.action == SegmentAction::Unhide && !image->hasInkMask()))
+    return {};
+  TRasterCM32P raster = image->inkRaster();
   if (!raster) return {};
   TRect limit = raster->getBounds();
   if (options.saveboxOnly) {
@@ -411,7 +436,8 @@ std::vector<InkSegmentRun> selectSegmentRuns(
     run.x1 += offset.x;
     run.y += offset.y;
   }
-  return runs;
+  if (!image->hasInkMask()) return runs;
+  return InkSegmentEdit::affected(runs, image->inkMask(), options.action);
 }
 
 bool applySegmentRuns(const TToonzImageP &image,
@@ -420,8 +446,14 @@ bool applySegmentRuns(const TToonzImageP &image,
   if (!image || !options.level || runs.empty()) return false;
   SegmentEraseRecord record;
   record.oldSavebox = image->getSavebox();
-  record.runs       = std::move(runs);
-  {
+  record.action     = options.action;
+  if (record.action != SegmentAction::Delete) {
+    record.oldMask = image->inkMask();
+    record.newMask = InkSegmentEdit::replace(image->getRaster(), record.oldMask,
+                                             runs, options.action);
+    if (record.oldMask == record.newMask) return false;
+  } else {
+    record.runs         = std::move(runs);
     TRasterCM32P raster = image->getRaster();
     std::lock_guard<TRaster> lock(*raster.getPointer());
     for (auto run : record.runs) {
@@ -434,7 +466,7 @@ bool applySegmentRuns(const TToonzImageP &image,
     }
   }
   record.write(image, true);
-  options.level->setDirtyFlag(true);
+  options.level->touchFrame(options.frameId);
   ToolUtils::updateSaveBox(options.level, options.frameId);
   record.newSavebox = image->getSavebox();
   TUndoManager::manager()->add(
@@ -453,7 +485,8 @@ int segmentTapRadius(double pixelSize) {
 }
 
 void drawSegmentPreview(const TToonzImageP &image,
-                        const std::vector<InkSegmentRun> &runs) {
+                        const std::vector<InkSegmentRun> &runs,
+                        SegmentAction action) {
   if (!image || runs.empty()) return;
   // A row is one raster pixel thick, independent of zoom. Reuse the
   // placement used to turn gesture positions into raster coordinates.
@@ -463,7 +496,20 @@ void drawSegmentPreview(const TToonzImageP &image,
   glPushAttrib(GL_CURRENT_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  glColor4d(1., 0.25, 0.1, 0.7);
+  switch (action) {
+  case SegmentAction::Hidden:
+    glColor4d(0.1, 0.9, 0.35, 0.85);
+    break;
+  case SegmentAction::Invisible:
+    glColor4d(1., 0.55, 0.05, 0.85);
+    break;
+  case SegmentAction::Unhide:
+    glColor4d(0.15, 0.6, 1., 0.9);
+    break;
+  default:
+    glColor4d(1., 0.25, 0.1, 0.7);
+    break;
+  }
   glBegin(GL_QUADS);
   for (auto run : runs) {
     glVertex2d(ox + run.x0, oy + run.y);
@@ -482,13 +528,14 @@ TVectorImageP makeStrokeImage(const TStroke *stroke) {
   return image;
 }
 
-bool eraseSegmentFrame(const TToonzImageP &image, double progress,
-                       const SegmentEraseOptions &options,
-                       const TVectorImageP &firstImage,
-                       const TVectorImageP &lastImage) {
+InkSegmentEdit::Runs selectSegmentFrame(const TToonzImageP &image,
+                                        double progress,
+                                        const SegmentEraseOptions &options,
+                                        const TVectorImageP &firstImage,
+                                        const TVectorImageP &lastImage) {
   if (!image || !firstImage || !lastImage ||
       firstImage->getStrokeCount() != 1 || lastImage->getStrokeCount() != 1)
-    return false;
+    return {};
 
   TVectorImageP tweenImage;
   TStroke *stroke = nullptr;
@@ -497,11 +544,15 @@ bool eraseSegmentFrame(const TToonzImageP &image, double progress,
   else if (progress == 1.0)
     stroke = lastImage->getStroke(0);
   else {
+    if (auto tap = tweenSegmentTap(*firstImage->getStroke(0),
+                                   *lastImage->getStroke(0), progress))
+      return selectSegmentRuns(image, *tap, options);
     tweenImage = TInbetween(firstImage, lastImage).tween(progress);
     if (tweenImage && tweenImage->getStrokeCount() == 1)
       stroke = tweenImage->getStroke(0);
   }
-  return stroke && eraseSegmentsAlongStroke(image, *stroke, options);
+  return stroke ? selectSegmentRuns(image, *stroke, options)
+                : InkSegmentEdit::Runs{};
 }
 
 ToonzRasterEraser::Target eraseTarget(const std::wstring& colorType) {
@@ -749,6 +800,14 @@ private:
 private:
   TPropertyGroup m_prop;
 
+  TEnumProperty m_eraseMode{"EraseMode:"};
+  TBoolProperty m_unhide{"Unhide", false};
+  SegmentAction segmentAction() const {
+    if (m_eraseMode.getValue() == L"Delete") return SegmentAction::Delete;
+    if (m_unhide.getValue()) return SegmentAction::Unhide;
+    return m_eraseMode.getValue() == L"Hidden" ? SegmentAction::Hidden
+                                               : SegmentAction::Invisible;
+  }
   TEnumProperty m_eraseType;
   TIntProperty m_toolSize;
   TDoubleProperty m_hardness;
@@ -831,7 +890,15 @@ EraserTool::EraserTool(std::string name)
     , m_firstTime(true)
     , m_workingFrameId(TFrameId())
     , m_isLeftButtonPressed(false) {
-  bind(TTool::ToonzImage);
+  bind(TTool::ToonzImage, T_HideLine);
+
+  m_eraseMode.addValue(L"Delete");
+  m_eraseMode.addValue(L"Hidden");
+  m_eraseMode.addValue(L"Invisible");
+  m_eraseMode.setId("EraseMode");
+  m_unhide.setId("Unhide");
+  m_prop.bind(m_eraseMode);
+  m_prop.bind(m_unhide);
 
   m_toolSize.setNonLinearSlider();
 
@@ -882,7 +949,15 @@ void EraserTool::updateTranslation() {
   m_eraseType.setItemUIName(POLYLINEERASE, tr("Polyline"));
   m_eraseType.setItemUIName(SEGMENTERASE, tr("Segment"));
 
-  m_colorType.setQStringName(tr("Mode:"));
+  m_eraseMode.setQStringName(tr("Mode:"));
+  m_eraseMode.setItemUIName(L"Delete", tr("Delete"));
+  m_eraseMode.setItemUIName(L"Hidden", tr("Hidden"));
+  m_eraseMode.setItemUIName(L"Invisible", tr("Invisible"));
+  m_eraseMode.setItemToolTip(L"Delete", tr("Remove the affected ink"));
+  m_eraseMode.setItemToolTip(L"Hidden", tr("Fill-through"));
+  m_eraseMode.setItemToolTip(L"Invisible", tr("Fill-block"));
+  m_unhide.setQStringName(tr("Unhide"));
+  m_colorType.setQStringName(tr("Target:"));
   m_colorType.setItemUIName(LINES, tr("Lines"));
   m_colorType.setItemUIName(AREAS, tr("Areas"));
   m_colorType.setItemUIName(ALL, tr("Lines & Areas"));
@@ -976,6 +1051,17 @@ void EraserTool::draw() {
   TImageP img = getImage(false);
   if (!img) return;
 
+  if (m_active && getViewer() && segmentAction() != SegmentAction::Delete) {
+    const bool hidden = segmentAction() == SegmentAction::Hidden;
+    const bool reveal = segmentAction() == SegmentAction::Unhide;
+    const QString label =
+        reveal ? tr("Unhide") : (hidden ? tr("Hidden") : tr("Invisible"));
+    const auto color =
+        reveal ? TPixel32(120, 200, 255)
+               : (hidden ? TPixel32(90, 230, 150) : TPixel32(255, 182, 90));
+    drawBalloon(m_mousePos, label.toStdString(), color, TPoint(24, -25),
+                getPixelSize());
+  }
   if (m_eraseType.getValue() == RECTERASE) {
     TPixel color = TPixel32::Red;
     if (m_multi.getIndex() && m_firstFrameSelected)
@@ -1037,8 +1123,10 @@ void EraserTool::draw() {
             TTool::getApplication()->getCurrentLevelStyleIndex(),
             m_currentStyle.getValue(),
             Preferences::instance()->getFillOnlySavebox(),
-            m_multi.getIndex() ? 0 : segmentTapRadius(getPixelSize())};
-        drawSegmentPreview(ti, selectSegmentRuns(ti, *stroke, options));
+            segmentTapRadius(getPixelSize()),
+            segmentAction()};
+        drawSegmentPreview(ti, selectSegmentRuns(ti, *stroke, options),
+                           options.action);
       }
     }
     tglColor(color);
@@ -1051,6 +1139,8 @@ void EraserTool::draw() {
 //----------------------------------------------------------------------
 
 int EraserTool::getCursorId() const {
+  if (segmentAction() != SegmentAction::Delete)
+    return ToolCursor::HideLineCursor;
   int ret;
   if (m_eraseType.getValue() == NORMALERASE)
     ret = ToolCursor::NormalEraserCursor;
@@ -1209,6 +1299,9 @@ void EraserTool::update(const TToonzImageP &ti, TRectD selArea,
 //----------------------------------------------------------------------
 
 void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
+  if (segmentAction() != SegmentAction::Delete &&
+      m_eraseType.getValue() != SEGMENTERASE)
+    return;
   m_selecting = true;
   TImageP image(getImage(true));
 
@@ -1327,6 +1420,13 @@ void EraserTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
 //----------------------------------------------------------------------
 
 void EraserTool::onImageChanged() {
+  // Release looks up the current drawing. Never carry an unfinished
+  // sweep across a frame or level change. Keep completed range guides.
+  if (m_isLeftButtonPressed && m_eraseType.getValue() == SEGMENTERASE) {
+    m_isLeftButtonPressed = m_active = m_selecting = false;
+    m_track.clear();
+    invalidate();
+  }
   if (!m_multi.getIndex()) return;
   TTool::Application *app = TTool::getApplication();
   TXshSimpleLevel *xshl   = 0;
@@ -1543,6 +1643,8 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
         } else  // first frame
         {
           m_firstStroke  = stroke;
+          m_firstFrameId = m_veryFirstFrameId = getFrameId();
+          m_level         = app->getCurrentLevel()->getSimpleLevel();
           m_isXsheetCell = app->getCurrentFrame()->isEditingScene();
           m_currCell     = std::pair<int, int>(getColumnIndex(), getFrame());
           m_firstSceneRow = getFrame();
@@ -1565,7 +1667,8 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
               styleId,
               m_currentStyle.getValue(),
               Preferences::instance()->getFillOnlySavebox(),
-              segmentTapRadius(getPixelSize())};
+              segmentTapRadius(getPixelSize()),
+              segmentAction()};
           bool changed = eraseSegmentsAlongStroke(ti, *stroke, options);
           delete stroke;
           if (changed) {
@@ -1598,6 +1701,7 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
 
 void EraserTool::leftButtonDoubleClick(const TPointD &pos,
                                        const TMouseEvent &e) {
+  if (segmentAction() != SegmentAction::Delete) return;
   TStroke *stroke;
   TTool::Application *app = TTool::getApplication();
   if (m_polyline.size() <= 1) {
@@ -1677,8 +1781,30 @@ void EraserTool::leftButtonDoubleClick(const TPointD &pos,
 //----------------------------------------------------------------------
 
 bool EraserTool::onPropertyChanged(std::string propertyName) {
-  /*--- Process according to the changed Property ---*/
-  if (propertyName == m_eraseType.getName()) {
+  const bool masking = segmentAction() != SegmentAction::Delete;
+  if (propertyName == m_eraseMode.getName() ||
+      propertyName == m_unhide.getName() ||
+      propertyName == m_eraseType.getName() ||
+      propertyName == m_multi.getName()) {
+    if (m_isLeftButtonPressed) storeUndoAndRefresh();
+    m_track.clear();
+    m_active = m_selecting = false;
+    m_polyline.clear();
+    if (TTool::getApplication()) resetMulti();
+    invalidate();
+  }
+  if (propertyName == m_eraseMode.getName() ||
+      propertyName == m_unhide.getName()) {
+    if (!masking) m_unhide.setValue(false);
+    if (auto *app = TTool::getApplication())
+      app->getCurrentTool()->notifyToolCursorTypeChanged();
+    m_eraseType.setValue(masking ? SEGMENTERASE
+                                 : ::to_wstring(EraseType.getValue()));
+  } else if (propertyName == m_eraseType.getName()) {
+    if (masking) {
+      m_eraseType.setValue(SEGMENTERASE);
+      return true;
+    }
     /*--- When switched to polyline, clear previous polyline selection ---*/
     if (m_eraseType.getValue() == POLYLINEERASE && !m_polyline.empty())
       m_polyline.clear();
@@ -1701,7 +1827,6 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
     EraseSelective = m_currentStyle.getValue();
 
   else if (propertyName == m_multi.getName()) {
-    if (m_multi.getIndex()) resetMulti();
     EraseRange = m_multi.getIndex();
   }
 
@@ -1795,7 +1920,9 @@ void EraserTool::onEnter() {
   if (!ti) return;
   if (m_firstTime) {
     m_toolSize.setValue(EraseSize);
-    m_eraseType.setValue(::to_wstring(EraseType.getValue()));
+    m_eraseType.setValue(segmentAction() == SegmentAction::Delete
+                             ? ::to_wstring(EraseType.getValue())
+                             : SEGMENTERASE);
     m_currentStyle.setValue(EraseSelective ? 1 : 0);
     m_invertOption.setValue(EraseInvert ? 1 : 0);
     m_colorType.setValue(::to_wstring(EraseColorType.getValue()));
@@ -1848,14 +1975,13 @@ void EraserTool::onActivate() {
         });
   }
   m_eraseOnlySavebox.setValue(Preferences::instance()->getFillOnlySavebox());
-  if (m_multi.getIndex()) resetMulti();
-
   /*-- When entering polyline from another tool, clear previous polyline
    * selection --*/
   if (m_eraseType.getValue() == POLYLINEERASE && !m_polyline.empty())
     m_polyline.clear();
 
   onEnter();
+  if (m_multi.getIndex()) resetMulti();
   m_brushPad = ToolUtils::getBrushPad(m_toolSize.getValue(),
                                       m_hardness.getValue() * 0.01);
 }
@@ -1973,18 +2099,42 @@ void EraserTool::eraseSegmentFrameRange(
   int styleId      = TTool::getApplication()->getCurrentLevelStyleIndex();
   bool selective   = m_currentStyle.getValue();
   bool saveboxOnly = Preferences::instance()->getFillOnlySavebox();
-  bool anyChanged  = false;
+  auto algorithm   = TInbetween::LinearInterpolation;
+  if (m_multi.getValue() == EASE_IN_INTERPOLATION)
+    algorithm = TInbetween::EaseInInterpolation;
+  else if (m_multi.getValue() == EASE_OUT_INTERPOLATION)
+    algorithm = TInbetween::EaseOutInterpolation;
+  else if (m_multi.getValue() == EASE_IN_OUT_INTERPOLATION)
+    algorithm = TInbetween::EaseInOutInterpolation;
+
+  SegmentEraseOptions options{sl.getPointer(), targets.front().frameId,
+                              styleId,         selective,
+                              saveboxOnly,     segmentTapRadius(getPixelSize()),
+                              segmentAction()};
+  std::map<TFrameId, InkSegmentEdit::Runs> pending;
+  for (size_t i = 0; i < targets.size(); ++i) {
+    const auto &target = targets[i];
+    const double t =
+        targets.size() > 1 ? double(i) / (targets.size() - 1) : 0.5;
+    const double progress =
+        TInbetween::interpolation(backward ? 1.0 - t : t, algorithm);
+    auto runs = selectSegmentFrame(target.image, progress, options, firstImage,
+                                   lastImage);
+    if (runs.empty()) continue;
+    auto &all = pending[target.frameId];
+    all.insert(all.end(), runs.begin(), runs.end());
+  }
+  if (pending.empty()) return;
+  bool anyChanged = false;
   TUndoManager::manager()->beginBlock();
-  for (int i = 0; i < (int)targets.size(); ++i) {
-    const SegmentFrameTarget &target = targets[i];
-    double t = targets.size() > 1
-                   ? (double)i / (double)(targets.size() - 1)
-                   : 0.5;
-    SegmentEraseOptions options{sl.getPointer(), target.frameId, styleId,
-                                selective, saveboxOnly};
-    bool changed = eraseSegmentFrame(target.image, backward ? 1 - t : t,
-                                     options, firstImage, lastImage);
-    if (!changed) continue;
+  for (const auto &target : targets) {
+    auto found = pending.find(target.frameId);
+    if (found == pending.end()) continue;
+    auto runs = std::move(found->second);
+    pending.erase(found);
+    InkSegmentEdit::unite(runs);
+    options.frameId = target.frameId;
+    if (!applySegmentRuns(target.image, std::move(runs), options)) continue;
     sl->getProperties()->setDirtyFlag(true);
     notifyImageChanged(target.frameId);
     anyChanged = true;

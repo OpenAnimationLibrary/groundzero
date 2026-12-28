@@ -2,6 +2,8 @@
 
 #include "toonz/toonzimageutils.h"
 #include "tstroke.h"
+#include "thidelinesegment.h"
+#include "tvectorimage.h"
 #include "tpalette.h"
 #include "tofflinegl.h"
 #include "tvectorrenderdata.h"
@@ -19,6 +21,11 @@
 #include "tsimplecolorstyles.h"
 
 #include "toonz/preferences.h"
+
+#include <algorithm>
+#include <memory>
+#include <mutex>
+#include <utility>
 
 //-------------------------------------------------------------------
 
@@ -53,6 +60,67 @@ TRect rasterizeStroke(TOfflineGL *&gl, const TRect &rasBounds, TStroke *stroke,
   glFinish();
 
   return rect;
+}
+
+//-------------------------------------------------------------------
+
+// Only one ink can be recorded at a CM32 pixel. Rasterize editable mask
+// samples after all groups so they never displace a visible crossing.
+void rasterizeInkMasks(const TToonzImageP &ti, const TVectorImageP &vi,
+                       const std::vector<int> &indices, const TRectD &clip,
+                       bool antialias) {
+  TRasterCM32P raster = ti->getRaster();
+  TToonzImage::InkMask mask;
+  for (int index : indices) {
+    const TStroke *stroke = vi->getStroke(index);
+    const int ink         = stroke->getStyle();
+    if (ink <= 0 || ink > TPixelCM32::getMaxInk()) continue;
+    for (const auto &segment : vi->getHideLineSegments(index)) {
+      TStroke part = extractStrokePortion(*stroke, segment.m_w0, segment.m_w1);
+      if (!clip.overlaps(part.getBBox())) continue;
+      TOfflineGL *buffer = nullptr;
+      const TRect rect   = rasterizeStroke(buffer, raster->getBounds(), &part,
+                                           ti->getPalette(), clip, antialias);
+      std::unique_ptr<TOfflineGL> gl(buffer);
+      if (!gl) continue;
+      TRaster32P coverage = gl->getRaster();
+      std::lock_guard<TRaster> dstLock(*raster.getPointer());
+      std::lock_guard<TRaster> srcLock(*coverage.getPointer());
+      for (int y = rect.y0; y <= rect.y1; ++y) {
+        const auto *row    = raster->pixels(y);
+        const auto *pixels = coverage->pixels(y - rect.y0);
+        for (int x = rect.x0; x <= rect.x1; ++x) {
+          const auto tone = pixels[x - rect.x0].r;
+          if (!row[x].isPurePaint() || (antialias ? tone == 255 : tone != 0))
+            continue;
+          mask.push_back({x, y, static_cast<unsigned short>(ink), tone,
+                          segment.m_mode == THideLineMode::Invisible});
+        }
+      }
+    }
+  }
+  if (mask.empty()) return;
+
+  // At competing masked crossings keep the fill barrier, then the sample
+  // with stronger coverage. Leave the existing paint untouched.
+  using Sample = TToonzImage::MaskedInk;
+  std::stable_sort(mask.begin(), mask.end(),
+                   [](const Sample &a, const Sample &b) {
+                     if (a.x != b.x || a.y != b.y) return a < b;
+                     if (a.invisible != b.invisible) return a.invisible;
+                     return a.tone < b.tone;
+                   });
+  mask.erase(std::unique(mask.begin(), mask.end(),
+                         [](const Sample &a, const Sample &b) {
+                           return a.x == b.x && a.y == b.y;
+                         }),
+             mask.end());
+  {
+    std::lock_guard<TRaster> lock(*raster.getPointer());
+    for (const auto &sample : mask)
+      raster->pixels(sample.y)[sample.x].setInk(sample.ink);
+  }
+  ti->setInkMask(std::move(mask));
 }
 
 //-------------------------------------------------------------------
@@ -429,6 +497,7 @@ TToonzImageP ToonzImageUtils::vectorToToonzImage(
     }
   }
 
+  std::vector<int> maskedStrokes;
   int k, l;
   for (i = 0; i < strokeCount;) {
     // Draw all regions which have the same group.
@@ -463,13 +532,33 @@ TToonzImageP ToonzImageUtils::vectorToToonzImage(
           if (color.m != 0) visible = true;
         }
       }
-      if (visible)
-        fastAddInkStroke(ti, stroke, std::min(maxStyleId, stroke->getStyle()),
-                         false, false, clip, 
+      if (vi->hasHideLineSegments(l)) {
+        // Match the vector renderer. A direct draw of the whole stroke
+        // would turn masked intervals back into visible ink.
+        if (visible) {
+          for (const auto &range :
+               getVisibleStrokeRanges(vi->getHideLineSegments(l))) {
+            TStroke part =
+                extractStrokePortion(*stroke, range.first, range.second);
+            fastAddInkStroke(
+                ti, &part, std::min(maxStyleId, styleId), false, false, clip,
+                Preferences::instance()->getRasterizeAntialias(), colors);
+          }
+        }
+        // Effect tiles are temporary flattened images. Only drawing and
+        // export conversions need recoverable samples.
+        if (!fxs) maskedStrokes.push_back(l);
+      } else if (visible) {
+        fastAddInkStroke(
+            ti, stroke, std::min(maxStyleId, styleId), false, false, clip,
             Preferences::instance()->getRasterizeAntialias(), colors);
+      }
     }
     i = k;
   }
+  if (!maskedStrokes.empty())
+    rasterizeInkMasks(ti, vi, maskedStrokes, clip,
+                      Preferences::instance()->getRasterizeAntialias());
 
   return ti;
 }
@@ -569,6 +658,19 @@ void ToonzImageUtils::getUsedStyles(std::set<int> &styles,
   ras->unlock();
 }
 
+void ToonzImageUtils::copyInkMask(const TToonzImageP &target,
+                                  const TToonzImageP &source,
+                                  const TPoint &offset) {
+  auto mask = source->inkMask();
+  for (auto &sample : mask) {
+    sample.x += offset.x;
+    sample.y += offset.y;
+  }
+  target->setInkMask(std::move(mask));
+}
+
+//-------------------------------------------------------------------
+
 void ToonzImageUtils::scrambleStyles(const TToonzImageP &ti,
                                      std::map<int, int> styleTable) {
   TRasterCM32P ras = ti->getRaster();
@@ -587,6 +689,9 @@ void ToonzImageUtils::scrambleStyles(const TToonzImageP &ti,
   }
   if (isIdentity) return;
 
+  // A palette remap must update both the marker and the recoverable ink.
+  auto mask = ti->inkMask();
+  if (ti->hasInkMask()) ti->setInkMask({});
   int m  = lut.size();
   int lx = ras->getLx();
   int ly = ras->getLy();
@@ -606,6 +711,14 @@ void ToonzImageUtils::scrambleStyles(const TToonzImageP &ti,
     }
   }
   ras->unlock();
+  if (!mask.empty()) {
+    for (auto &sample : mask) {
+      const int mapped = lut[sample.ink];
+      if (mapped >= 0 && mapped <= TPixelCM32::getMaxInk())
+        sample.ink = static_cast<unsigned short>(mapped);
+    }
+    ti->setInkMask(std::move(mask));
+  }
 }
 
 //----------------------------------------------------------------------------------

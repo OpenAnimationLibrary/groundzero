@@ -473,6 +473,13 @@ ToolOptionsShortcutInvoker* ToolOptionsShortcutInvoker::instance() {
 void ToolOptionsShortcutInvoker::initialize() {
   connect(TApp::instance()->getCurrentTool(), &ToolHandle::toolSwitched, this,
           &ToolOptionsShortcutInvoker::onToolSwitched);
+  auto* handle = TApp::instance()->getCurrentTool();
+  connect(handle, &ToolHandle::toolChanged, this, [this, handle] {
+    auto* tool = handle->getTool();
+    if (!tool || tool->getName() != T_Eraser) return;
+    // A profile switch can change Unhide without changing the active tool.
+    for (auto* worker : m_checkProps.values(tool)) worker->syncActionState();
+  });
   onToolSwitched();
 
   /*-- Animate tool + mode switching shortcuts --*/

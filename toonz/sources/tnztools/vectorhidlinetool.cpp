@@ -7,6 +7,9 @@
 #include "toonzqt/imageutils.h"
 
 #include "toonz/txshlevelhandle.h"
+#include "toonz/txsheethandle.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshcell.h"
 #include "toonz/tframehandle.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/strokegenerator.h"
@@ -128,6 +131,8 @@ public:
   }
 
   bool empty() const { return m_oldSegments.empty(); }
+  TXshSimpleLevelP level() const { return m_level; }
+  const TFrameId &frameId() const { return m_frameId; }
 
   void refreshViewer() const {
     TTool::Application *app = TTool::getApplication();
@@ -213,6 +218,9 @@ class HideLineTool final : public VectorEraserMasks {
   TFrameId m_veryFirstFrameId;
   std::pair<int, int> m_currCell;
   TXshSimpleLevelP m_rangeLevel;
+  TXsheetP m_rangeSheet;
+  int m_firstRangeRow = -1;
+  int m_lastRangeRow  = -1;
   bool m_useExplicitUndoFid;
   TFrameId m_explicitUndoFid;
   bool m_rangeCtrl;
@@ -257,6 +265,9 @@ class HideLineTool final : public VectorEraserMasks {
     m_startRangeRadii.clear();
     m_endRangeRadii.clear();
     m_rangeLevel         = nullptr;
+    m_rangeSheet         = nullptr;
+    m_currCell           = {-1, -1};
+    m_firstRangeRow = m_lastRangeRow = -1;
     m_useExplicitUndoFid = false;
   }
 
@@ -264,10 +275,28 @@ class HideLineTool final : public VectorEraserMasks {
     TTool::Application *app = TTool::getApplication();
     if (!app || !app->getCurrentFrame()) return;
     m_veryFirstFrameId = m_tool.getCurrentFid();
-    if (app->getCurrentFrame()->isEditingScene() && app->getCurrentColumn())
-      m_currCell =
-          std::pair<int, int>(app->getCurrentColumn()->getColumnIndex(),
-                              app->getCurrentFrame()->getFrame());
+    if (app->getCurrentFrame()->isEditingScene() && app->getCurrentColumn() &&
+        app->getCurrentXsheet()) {
+      m_rangeSheet    = app->getCurrentXsheet()->getXsheet();
+      m_firstRangeRow = app->getCurrentFrame()->getFrame();
+      m_currCell = {app->getCurrentColumn()->getColumnIndex(), m_firstRangeRow};
+    }
+  }
+
+  bool sameRangeContext(TXshSimpleLevel *level) const {
+    auto *app = TTool::getApplication();
+    if (!app || !app->getCurrentFrame() || !level ||
+        m_rangeLevel.getPointer() != level)
+      return false;
+    if (app->getCurrentFrame()->isEditingLevel()) return !m_rangeSheet;
+    return m_rangeSheet && app->getCurrentXsheet() && app->getCurrentColumn() &&
+           app->getCurrentXsheet()->getXsheet() == m_rangeSheet.getPointer() &&
+           app->getCurrentColumn()->getColumnIndex() == m_currCell.first;
+  }
+
+  bool atRangeStart() const {
+    return m_rangeSheet ? m_tool.getFrame() == m_firstRangeRow
+                        : m_tool.getCurrentFid() == m_firstRangeFrameId;
   }
 
   double overlayPixelSize() const {
@@ -553,8 +582,7 @@ class HideLineTool final : public VectorEraserMasks {
 
   int livePairIndex() const {
     if (!hasPendingRange()) return 0;
-    if (m_tool.getCurrentFid() == m_firstRangeFrameId)
-      return m_rangeCtrl ? (int)m_startRangeGuides.size() : 0;
+    if (atRangeStart()) return m_rangeCtrl ? (int)m_startRangeGuides.size() : 0;
     return (int)m_endRangeGuides.size();
   }
 
@@ -673,20 +701,11 @@ class HideLineTool final : public VectorEraserMasks {
         m_startRangeGuides.size() != m_endRangeGuides.size())
       return;
 
-    TFrameId firstFrameId = m_firstRangeFrameId;
-    TFrameId endFrameId   = lastFrameId;
-    bool backward         = firstFrameId > endFrameId;
-    TFrameId low          = backward ? endFrameId : firstFrameId;
-    TFrameId high         = backward ? firstFrameId : endFrameId;
-
-    std::vector<TFrameId> allFids;
-    m_rangeLevel->getFids(allFids);
-
-    std::vector<TFrameId> fids;
-    for (const TFrameId &fid : allFids) {
-      if (fid >= low && fid <= high) fids.push_back(fid);
-    }
-    if (fids.empty()) return;
+    const auto samples = vectorEraserSamples(
+        m_rangeLevel.getPointer(), m_rangeSheet.getPointer(), m_currCell.first,
+        m_firstRangeRow, m_lastRangeRow, m_firstRangeFrameId, lastFrameId,
+        interpolationAlgorithm());
+    if (samples.empty()) return;
 
     const size_t pairCount = m_startRangeGuides.size();
     std::vector<TVectorImageP> firstGuides(pairCount);
@@ -698,63 +717,65 @@ class HideLineTool final : public VectorEraserMasks {
       lastGuides[p]->addStroke(new TStroke(*m_endRangeGuides[p]));
     }
 
-    TUndoManager::manager()->beginBlock();
-
-    const int count = (int)fids.size();
-    for (int i = 0; i < count; ++i) {
-      const TFrameId fid  = fids[i];
+    bool started = false;
+    for (const auto &entry : samples) {
+      const TFrameId &fid = entry.first;
       TVectorImageP image = m_rangeLevel->getFrame(fid, true);
       if (!image) continue;
-
-      double t = count > 1 ? (double)i / (double)(count - 1) : 0.5;
-      t        = TInbetween::interpolation(t, interpolationAlgorithm());
-      if (backward) t = 1.0 - t;
 
       m_useExplicitUndoFid = true;
       m_explicitUndoFid    = fid;
 
-      for (size_t p = 0; p < pairCount; ++p) {
-        TStroke *guideStroke = nullptr;
-        std::unique_ptr<TStroke> tapGuide;
-        TVectorImageP tweenGuide;
-        if (t <= 0.0) {
-          guideStroke = firstGuides[p]->getStroke(0);
-        } else if (t >= 1.0) {
-          guideStroke = lastGuides[p]->getStroke(0);
-        } else {
-          TStroke *firstS = firstGuides[p]->getStroke(0);
-          TStroke *lastS  = lastGuides[p]->getStroke(0);
-          if (!firstS || !lastS) continue;
-          if (operation == FrameRangeOperation::Segment)
-            tapGuide = tweenSegmentTap(*firstS, *lastS, t);
-          if (tapGuide)
-            guideStroke = tapGuide.get();
-          else if (firstS->getLength() < 1e-3 || lastS->getLength() < 1e-3)
-            guideStroke = t < 0.5 ? firstS : lastS;
-          else {
-            tweenGuide  = TInbetween(firstGuides[p], lastGuides[p]).tween(t);
-            guideStroke = tweenGuide ? tweenGuide->getStroke(0) : nullptr;
+      for (const double t : entry.second) {
+        for (size_t p = 0; p < pairCount; ++p) {
+          TStroke *guideStroke = nullptr;
+          std::unique_ptr<TStroke> tapGuide;
+          TVectorImageP tweenGuide;
+          if (t <= 0.0) {
+            guideStroke = firstGuides[p]->getStroke(0);
+          } else if (t >= 1.0) {
+            guideStroke = lastGuides[p]->getStroke(0);
+          } else {
+            TStroke *firstS = firstGuides[p]->getStroke(0);
+            TStroke *lastS  = lastGuides[p]->getStroke(0);
+            if (!firstS || !lastS) continue;
+            if (operation == FrameRangeOperation::Segment)
+              tapGuide = tweenSegmentTap(*firstS, *lastS, t);
+            if (tapGuide)
+              guideStroke = tapGuide.get();
+            else if (firstS->getLength() < 1e-3 || lastS->getLength() < 1e-3)
+              guideStroke = t < 0.5 ? firstS : lastS;
+            else {
+              tweenGuide  = TInbetween(firstGuides[p], lastGuides[p]).tween(t);
+              guideStroke = tweenGuide ? tweenGuide->getStroke(0) : nullptr;
+            }
           }
-        }
-        if (!guideStroke) continue;
+          if (!guideStroke) continue;
 
-        if (operation == FrameRangeOperation::Segment)
-          hideSegments(image, guideStroke);
-        else if (operation == FrameRangeOperation::Region)
-          hideRegion(image, guideStroke);
-        else if (operation == FrameRangeOperation::Brush) {
-          const double r0 =
-              p < m_startRangeRadii.size() ? m_startRangeRadii[p] : m_pointSize;
-          const double r1 =
-              p < m_endRangeRadii.size() ? m_endRangeRadii[p] : m_pointSize;
-          hideAlongBrushPath(image, guideStroke, r0 * (1.0 - t) + r1 * t);
-        } else
-          hidePortions(image, guideStroke);
+          if (operation == FrameRangeOperation::Segment)
+            hideSegments(image, guideStroke);
+          else if (operation == FrameRangeOperation::Region)
+            hideRegion(image, guideStroke);
+          else if (operation == FrameRangeOperation::Brush) {
+            const double r0 = p < m_startRangeRadii.size()
+                                  ? m_startRangeRadii[p]
+                                  : m_pointSize;
+            const double r1 =
+                p < m_endRangeRadii.size() ? m_endRangeRadii[p] : m_pointSize;
+            hideAlongBrushPath(image, guideStroke, r0 * (1.0 - t) + r1 * t);
+          } else
+            hidePortions(image, guideStroke);
+        }
       }
 
       if (!m_undo || m_undo->empty()) {
         commitUndo();
         continue;
+      }
+      // Opening even an empty block would discard the redo stack.
+      if (!started) {
+        TUndoManager::manager()->beginBlock();
+        started = true;
       }
       image->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
       commitUndo();
@@ -764,7 +785,7 @@ class HideLineTool final : public VectorEraserMasks {
     }
 
     m_useExplicitUndoFid = false;
-    TUndoManager::manager()->endBlock();
+    if (started) TUndoManager::manager()->endBlock();
     m_tool.invalidate();
   }
 
@@ -798,14 +819,13 @@ class HideLineTool final : public VectorEraserMasks {
 
     const TFrameId fid = m_tool.getCurrentFid();
 
-    if (!hasPendingRange() || !m_rangeLevel ||
-        m_rangeLevel.getPointer() != level.getPointer()) {
+    if (!hasPendingRange() || !sameRangeContext(level.getPointer())) {
       beginRangeGuides(stroke, level, fid, radius);
       m_tool.invalidate();
       return;
     }
 
-    if (fid == m_firstRangeFrameId) {
+    if (atRangeStart()) {
       if (ctrl) {
         m_startRangeGuides.push_back(new TStroke(*stroke));
         m_startRangeRadii.push_back(radius);
@@ -815,12 +835,15 @@ class HideLineTool final : public VectorEraserMasks {
       return;
     }
 
-    if (!m_endRangeGuides.empty() && fid != m_lastRangeFrameId) {
+    const int row = m_rangeSheet ? m_tool.getFrame() : -1;
+    if (!m_endRangeGuides.empty() &&
+        (fid != m_lastRangeFrameId || row != m_lastRangeRow)) {
       deleteRangeGuides(m_endRangeGuides);
       m_endRangeRadii.clear();
     }
 
     m_lastRangeFrameId = fid;
+    m_lastRangeRow     = row;
     m_endRangeGuides.push_back(new TStroke(*stroke));
     m_endRangeRadii.push_back(radius);
 
@@ -832,6 +855,7 @@ class HideLineTool final : public VectorEraserMasks {
         m_startRangeRadii.swap(m_endRangeRadii);
         m_endRangeRadii.clear();
         m_firstRangeFrameId = fid;
+        m_firstRangeRow     = row;
       } else {
         restoreRangeOrigin();
         resetFrameRange();
@@ -873,11 +897,22 @@ class HideLineTool final : public VectorEraserMasks {
 
   void finishEdit(const TVectorImageP &vi) {
     const bool changed = vi && m_undo && !m_undo->empty();
-    if (changed) vi->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
+    // The artist may have switched cells during a live brush gesture.
+    // Dirty the drawing that was actually edited, even on deactivation.
+    TXshSimpleLevelP editedLevel;
+    TFrameId editedFrame;
+    if (changed) {
+      editedLevel = m_undo->level();
+      editedFrame = m_undo->frameId();
+      vi->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
+    }
     commitUndo();
     m_track.clear();
     m_brushImage = TVectorImageP();
-    if (changed) m_tool.notifyImageChanged();
+    if (editedLevel) {
+      editedLevel->touchFrame(editedFrame);
+      m_tool.notifyImageChanged(editedFrame, editedLevel.getPointer());
+    }
     m_tool.invalidate();
   }
 
@@ -986,6 +1021,18 @@ public:
 
     if (!vi) return;
 
+    if (m_active && m_tool.getViewer()) {
+      const bool hidden = m_hideMode.getValue() == HIDDEN_MODE;
+      const auto label  = isUnhideMode()
+                              ? tr("Unhide")
+                              : (hidden ? tr("Hidden") : tr("Invisible"));
+      const auto color  = isUnhideMode() ? TPixel32(120, 200, 255)
+                                         : (hidden ? TPixel32(90, 230, 150)
+                                                   : TPixel32(255, 182, 90));
+      drawBalloon(m_mousePos, label.toStdString(), color, TPoint(24, -25),
+                  m_tool.getPixelSize(), false, &m_rangeBalloons);
+    }
+
     if (isNormalType()) {
       const int pairIndex = livePairIndex();
       if (isLassoMode()) {
@@ -1022,7 +1069,7 @@ public:
     if (useFrameRange() && isFrameRangeType()) {
       int colorIndex = 0;
       if (hasPendingRange()) {
-        if (m_tool.getCurrentFid() == m_firstRangeFrameId)
+        if (atRangeStart())
           colorIndex = m_rangeCtrl ? (int)m_startRangeGuides.size() : 0;
         else
           colorIndex = (int)m_endRangeGuides.size();
@@ -1213,8 +1260,7 @@ public:
     TTool::Application *app = TTool::getApplication();
     if (!app || !app->getCurrentLevel()) return;
     TXshSimpleLevel *level = app->getCurrentLevel()->getSimpleLevel();
-    if (hasPendingRange() && m_rangeLevel && m_rangeLevel.getPointer() != level)
-      resetFrameRange();
+    if (hasPendingRange() && !sameRangeContext(level)) resetFrameRange();
   }
 
   void onDeactivate() override {
@@ -1238,6 +1284,46 @@ public:
 };
 
 }  // namespace
+
+// Resolve in gesture order before easing. A hold contributes one sample.
+// A re-exposure after a gap or another drawing contributes a new sample.
+VectorEraserSamples vectorEraserSamples(TXshSimpleLevel *level, TXsheet *sheet,
+                                        int column, int firstRow, int lastRow,
+                                        const TFrameId &firstFid,
+                                        const TFrameId &lastFid,
+                                        TInbetween::TweenAlgorithm algorithm) {
+  if (!level) return {};
+  std::vector<TFrameId> fids;
+  if (sheet) {
+    const int step = firstRow <= lastRow ? 1 : -1;
+    bool held      = false;
+    for (int row = firstRow;; row += step) {
+      const auto &cell = sheet->getCell(row, column);
+      if (cell.isEmpty() || cell.getSimpleLevel() != level) {
+        held = false;
+      } else {
+        if (!held || fids.back() != cell.getFrameId())
+          fids.push_back(cell.getFrameId());
+        held = true;
+      }
+      if (row == lastRow) break;
+    }
+  } else {
+    std::vector<TFrameId> all;
+    level->getFids(all);
+    const auto &low  = std::min(firstFid, lastFid);
+    const auto &high = std::max(firstFid, lastFid);
+    for (const auto &fid : all)
+      if (fid >= low && fid <= high) fids.push_back(fid);
+    if (firstFid > lastFid) std::reverse(fids.begin(), fids.end());
+  }
+  VectorEraserSamples samples;
+  for (size_t i = 0; i < fids.size(); ++i) {
+    const double t = fids.size() > 1 ? double(i) / (fids.size() - 1) : 0.5;
+    samples[fids[i]].push_back(TInbetween::interpolation(t, algorithm));
+  }
+  return samples;
+}
 
 std::unique_ptr<VectorEraserMasks> makeVectorEraserMasks(
     TTool &owner, TPropertyGroup &properties, TEnumProperty &mode,

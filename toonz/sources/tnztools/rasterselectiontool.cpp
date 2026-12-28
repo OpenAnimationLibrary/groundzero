@@ -1,6 +1,7 @@
 
 
 #include "rasterselectiontool.h"
+#include "rasterselectionmask.h"
 #include "vectorselectiontool.h"
 #include "toonzqt/menubarcommand.h"
 #include "toonzqt/selectioncommandids.h"
@@ -27,8 +28,11 @@ using namespace DragSelectionTool;
 // RasterFreeDeformer
 //-----------------------------------------------------------------------------
 
-RasterFreeDeformer::RasterFreeDeformer(TRasterP ras)
+RasterFreeDeformer::RasterFreeDeformer(TRasterP ras,
+                                       const TToonzImage::InkMask &mask)
     : FreeDeformer(), m_ras(ras), m_newRas(), m_noAntialiasing(false) {
+  if (!mask.empty())
+    m_maskTags = RasterSelectionMask::tags(mask, ras->getSize());
   TRect r       = ras->getBounds();
   m_originalP00 = convert(r.getP00());
   m_originalP11 = convert(r.getP11());
@@ -85,6 +89,15 @@ void RasterFreeDeformer::deformImage() {
                               // TRasterP is not automatic
   distort(newRas, m_ras, dist, destRect.getP00(),
           m_noAntialiasing ? TRop::ClosestPixel : TRop::Bilinear);
+  if (m_maskTags) {
+    TRasterCM32P projected(destRect.getSize());
+    TRasterP tags = projected;
+    distort(tags, m_maskTags, dist, destRect.getP00(), TRop::ClosestPixel);
+    TToonzImageP result(m_newRas, m_newRas->getBounds());
+    RasterSelectionMask::place(result, RasterSelectionMask::samples(projected),
+                               TPoint());
+    m_newMask = result->inkMask();
+  }
 }
 
 //=============================================================================
@@ -101,6 +114,7 @@ DragSelectionTool::UndoRasterDeform::UndoRasterDeform(RasterSelectionTool *tool)
     , m_dim() {
   RasterSelection *selection = (RasterSelection *)tool->getSelection();
   m_oldStrokes               = selection->getStrokes();
+  m_oldMask                  = selection->floatingMask();
   m_oldFloatingImageId =
       "UndoRasterDeform_old_floating_" + std::to_string(m_id++);
   TRasterP floatingRas = selection->getFloatingSelection();
@@ -137,6 +151,7 @@ DragSelectionTool::UndoRasterDeform::~UndoRasterDeform() {
 void DragSelectionTool::UndoRasterDeform::registerRasterDeformation() {
   RasterSelection *selection = (RasterSelection *)m_tool->getSelection();
   m_newStrokes               = selection->getStrokes();
+  m_newMask                  = selection->floatingMask();
   m_newFloatingImageId =
       "UndoRasterDeform_new_floating_" + std::to_string(m_id);
   TRasterP floatingRas = selection->getFloatingSelection();
@@ -162,6 +177,7 @@ void DragSelectionTool::UndoRasterDeform::undo() const {
   if (TToonzImageP ti = (TToonzImageP)(img)) ras = ti->getRaster();
   if (TRasterImageP ri = (TRasterImageP)(img)) ras = ri->getRaster();
   selection->setFloatingSeletion(ras);
+  selection->setFloatingMask(m_oldMask);
   selection->setStrokes(m_oldStrokes);
   m_tool->setBBox(m_oldBBox);
   m_tool->setCenter(m_oldCenter);
@@ -174,10 +190,13 @@ void DragSelectionTool::UndoRasterDeform::undo() const {
 void DragSelectionTool::UndoRasterDeform::redo() const {
   RasterSelection *selection = (RasterSelection *)m_tool->getSelection();
   if (!selection->isFloating()) return;
-  TToonzImageP img = TImageCache::instance()->get(m_newFloatingImageId, false);
+  TImageP img = TImageCache::instance()->get(m_newFloatingImageId, false);
   TRasterP ras;
   if (TToonzImageP ti = (TToonzImageP)(img)) ras = ti->getRaster();
   if (TRasterImageP ri = (TRasterImageP)(img)) ras = ri->getRaster();
+  if (!ras) return;
+  selection->setFloatingSeletion(ras);
+  selection->setFloatingMask(m_newMask);
   selection->setStrokes(m_newStrokes);
   m_tool->setBBox(m_newBBox);
   m_tool->setCenter(m_newCenter);
@@ -188,7 +207,9 @@ void DragSelectionTool::UndoRasterDeform::redo() const {
 //-----------------------------------------------------------------------------
 
 int DragSelectionTool::UndoRasterDeform::getSize() const {
-  return sizeof(*this) + (m_dim.lx * m_dim.ly * m_pixelSize);
+  return clampSize(sizeof(*this) + TINT64(m_dim.lx) * m_dim.ly * m_pixelSize +
+                   (m_oldMask.size() + m_newMask.size()) *
+                       sizeof(TToonzImage::MaskedInk));
 }
 
 //-----------------------------------------------------------------------------
@@ -272,6 +293,7 @@ void DragSelectionTool::RasterDeformTool::applyTransform(FourPoints bbox,
                           realBbox.getP11(), realBbox.getP01());
   freeDeformer->deformImage();
   selection->setFloatingSeletion(freeDeformer->getImage());
+  selection->setFloatingMask(freeDeformer->getMask());
   VectorFreeDeformer *vectorFreeDeformer = tool->getSelectionFreeDeformer();
   if (vectorFreeDeformer) {
     vectorFreeDeformer->setPoints(realBbox.getP00(), realBbox.getP10(),
@@ -519,7 +541,8 @@ void RasterSelectionTool::setNewFreeDeformer() {
 
   if (!isFloating()) m_rasterSelection.makeFloating();
   m_freeDeformers.push_back(
-      new RasterFreeDeformer(m_rasterSelection.getFloatingSelection()));
+      new RasterFreeDeformer(m_rasterSelection.getFloatingSelection(),
+                             m_rasterSelection.floatingMask()));
   std::vector<TStroke> strokes = m_rasterSelection.getOriginalStrokes();
   if (!strokes.empty()) {
     TVectorImage *vi = new TVectorImage();

@@ -51,6 +51,7 @@ class DVAPI RasterSelection final : public TSelection {
   TRasterP m_floatingSelection;
   TRasterP m_originalfloatingSelection;
   TRasterP m_beforeLift;
+  TToonzImage::InkMask m_beforeMask, m_originalMask, m_floatingMask;
   TFrameId m_fid;
   int m_transformationCount;
   bool m_isPastedSelection;
@@ -91,6 +92,12 @@ public:
     m_floatingSelection = floatingSelection;
   }
   TRasterP getFloatingSelection() const { return m_floatingSelection; }
+  const TRasterP &beforeLift() const { return m_beforeLift; }
+  const TToonzImage::InkMask &beforeMask() const { return m_beforeMask; }
+  const TToonzImage::InkMask &floatingMask() const { return m_floatingMask; }
+  void setFloatingMask(const TToonzImage::InkMask &mask) {
+    m_floatingMask = mask;
+  }
   TRasterP getOriginalFloatingSelection() const {
     return m_originalfloatingSelection;
   }

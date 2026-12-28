@@ -1,70 +1,81 @@
-# Hide Line Tool (experimental)
+# Eraser and reversible lines
 
-Hide Line hides parts of **vector** strokes while keeping their geometry editable.
-Use **Unhide** to reveal those parts again. This port is work in progress; the
-options below describe the imported implementation, not a claim that every path
-has been verified in Groundzero.
+Press **E** for the Eraser in **Delete** mode. Press **K** to return to the
+last reversible mode. The first time you use K, the defaults are **Invisible**
+and **Segment**. Existing Hide Line commands and custom bindings still work.
+Use **Mode** to choose what happens to the ink and **Type** to choose the
+gesture. On Toonz Raster the former Lines and Areas control is called **Target**.
 
-The feature originates in [OpenToonz PR #6973](https://github.com/opentoonz/opentoonz/pull/6973)
+## Try a divider
+
+Draw a rectangle and divide it into two with a single line. Make three
+unpainted copies. Turn off gap closing and reference fills. Choose **Segment**
+and cross just the divider. Fill the left half of each copy.
+
+| Mode | Visible result | Where Fill goes | Unhide |
+| --- | --- | --- | --- |
+| **Delete** (default) | Divider removed | Both halves | Use Undo to recover the line |
+| **Hidden** | No divider | Both halves | Restores the divider |
+| **Invisible** | No divider | Left half | Restores the divider |
+
+**Shift+K** toggles **View > Hide Line Indicators**. Orange marks Invisible
+ink and patterned green marks Hidden ink. These are viewer guides. Toggle
+**Unhide** in either reversible mode and repeat the gesture to reveal either
+kind of ink. This preserves paint applied after the line was masked. When
+working with painted vector shapes, opening a boundary can merge regions.
+Use Undo to return to the earlier colors and boundaries.
+
+## Gestures and settings
+
+- **Segment** works on vector and Toonz Raster ink. Cross one or more arms
+  or tap near one. A tie at a crossing can produce no selection. Move onto
+  the arm you want and check the preview. Delete protects already masked
+  portions. Applying the other reversible mode changes the overlap only.
+- **Selective** uses the current palette style. On vector levels, the
+  entered group and active Art Layer limit segment selection. **Savebox**
+  on Toonz Raster shares the Fill preference. Segment always targets lines.
+- For vector masks, **Normal** brushes over part of a line. Use **Size** to
+  change the width or **Lasso** to mask the portions inside a closed guide.
+  **Freehand** masks whole enclosed strokes. **Follow Ink** previews affected
+  ink on Segment and Freehand range guides.
+- **Rectangular** and **Polyline** are Delete gestures. On Toonz Raster the
+  reversible modes use Segment only. Full-color raster keeps its ordinary
+  Eraser.
+
+For **Frame Range**, choose Linear, Ease In, Ease Out or Ease In/Out. Draw a
+start guide, move to the end drawing, and draw a matching guide. In a scene,
+stay in one column and level. A hold counts as a single exposure. Segment
+combines hits when a drawing recurs. In the Level Strip, existing drawing IDs
+determine the order. Both directions work. One Undo restores the range.
+Hold **Shift** at the end to chain another range. When masking vector lines,
+hold **Ctrl** to add more start guides. Match the numbered pairs in order.
+Finish a range before changing tools or modes.
+
+## Saving, converting and exchanging drawings
+
+Groundzero stores vector masks as PLI stroke ranges. A masked Toonz Raster
+drawing stores its original ink style, coverage and mode inside its TLV
+frame. No transparent palette style or companion file is required. A style
+edit still applies when ink is revealed. Save, close and reopen a fully
+masked drawing before using the feature in production.
+
+Whole-drawing conversion from PLI to TLV can preserve editable masks. One
+Toonz Raster pixel holds a single ink, so visible ink wins at a crossing.
+Between two masked samples, Invisible takes precedence to retain the fill
+boundary. Drawing over a masked pixel can replace its original ink. Reducing
+a selection can drop samples. A mask cannot reconstruct ink lost in those
+operations. Individual-stroke transfers, effects and other export paths can
+flatten the result. Inspect converted drawings with indicators and Unhide.
+
+Keep the original PLI or TLV for editing. Stock OpenToonz and older reader
+compatibility is unverified. Other readers may reject a PLI extension or
+discard mask information on resave. For an appearance-only copy, render to
+an RGBA image sequence such as PNG. The exported pixels carry no editable
+mask or indicator colors.
+
+## Origin
+
+The vector feature originates in [OpenToonz PR #6973](https://github.com/opentoonz/opentoonz/pull/6973)
 by [Ahl76](https://github.com/Ahl76), imported from source commit
 [`c548e09a1debad859787391d75e8732622f716af`](https://github.com/Ahl76/opentoonz/commit/c548e09a1debad859787391d75e8732622f716af)
-and adapted to Groundzero. See the [port plan](development/active-opentoonz-prs.md#first-pilot-hide-line-tool)
-for integration notes.
-
-## Start with one drawing
-
-1. Select a drawing in a vector level and choose **Hide Line Tool** from the
-   toolbar (default shortcut **K**).
-2. Choose a **Mode** and **Type**, then draw over or around the ink to hide.
-3. Enable **View > Hide Line Indicators** (default **Shift+K**) to inspect the
-   hidden portions. Enable **Unhide** and repeat the gesture to restore ink.
-   Ordinary Undo/Redo is also available.
-
-| Mode | Ink | Fill boundary |
-| --- | --- | --- |
-| **Invisible** (Fill-block) | Hidden | Still blocks fill, useful for an invisible closing line. |
-| **Hidden** (Fill-through) | Hidden | Lets fill pass through the affected portion; filled regions may change. |
-
-The indicators are editing guides: **solid orange** marks Invisible portions and
-**dashed green** marks Hidden portions. Turning indicators off does not unhide the
-ink. They are intended for the interactive viewer and are excluded from final
-rendering, icons and image-pattern rendering.
-
-## Tool options
-
-| Option | Use |
-| --- | --- |
-| **Normal** | Brush over portions to hide; **Size** controls the brush area. |
-| **Segment** | Cross a line to hide its touched segment between intersections or stroke ends. |
-| **Freehand** | Draw a closed boundary to hide whole strokes contained within it. |
-| **Lasso** | With Normal, draw a closed boundary to hide only the stroke portions inside it. |
-| **Selective** | Restrict changes to strokes using the currently selected palette style. |
-| **Unhide** | Remove hide information from the affected portions, restoring their ordinary ink/fill behavior. |
-| **Follow Ink** | For Segment/Freehand frame-range guides, preview the affected ink rather than only the gesture outline. |
-| **Frame Range** | Apply between paired gestures on existing drawings of the same level. |
-| **Interpolation** | Choose Linear, Ease In, Ease Out or Ease In/Out for frame-range guide movement. |
-
-For **Frame Range**, draw the first guide on one drawing, move to another drawing
-in the same level, and draw its matching end guide. The implementation interpolates
-across existing level drawings between those endpoints. Hold **Ctrl** when adding
-more start guides, then draw the same number of end guides in matching order;
-colored, numbered previews show the pairs. Hold **Shift** when completing the end
-guides to use that endpoint as the start of another range. These extended
-interactions remain experimental.
-
-## Saving and current limits
-
-Hide information is stored with the vector level in a new PLI data tag. Keep an
-original copy when exchanging files with stock OpenToonz or older readers: they
-may reject the new data or lose it when opening/resaving, and visible ink or fill
-behavior may differ. A lossless round trip with those readers is not established.
-
-Conversion to **Toonz Raster** may restore masked portions as ordinary ink. Work
-on a copy and inspect the result; conversion does not preserve editable hide
-ranges. Other conversion/export routes and preservation through complex editing
-operations also remain to be tried in Groundzero.
-
-No local builds or product tests were run for this initial port. Qt 6 and native
-Apple silicon behavior, including the legacy OpenGL editing overlay, has not yet
-been validated for this feature. Known failures and untried paths can be recorded
-and improved incrementally without treating this experimental tool as complete.
+in [Groundzero #214](https://github.com/OpenAnimationLibrary/groundzero/pull/214).

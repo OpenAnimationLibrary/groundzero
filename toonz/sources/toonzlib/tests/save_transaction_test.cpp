@@ -20,9 +20,11 @@
 #include "tstream.h"
 #include "tthread.h"
 #include "ttoonzimage.h"
+#include "trop.h"
 #include "timage_io.h"
 #include "tlevel_io.h"
 #include "toonz/fill.h"
+#include "toonz/toonzimageutils.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -163,6 +165,19 @@ void inkMaskRoundTrip(const QDir &dir) {
   mask = drawing->inkMask();
   require(mask.size() == 17 && drawing->getSavebox().contains(TPoint(8, 15)),
           "fully masked ink lost its savebox");
+  // Resize and clip through the same path used by Canvas Size.
+  {
+    TRasterCM32P cropped(12, 8);
+    cropped->clear();
+    const TPoint offset(-5, -2);
+    cropped->copy(drawing->getRaster(), offset);
+    TToonzImageP resized(cropped, TRect());
+    ToonzImageUtils::copyInkMask(resized, drawing, offset);
+    require(resized->inkMask().size() == 9 &&
+                resized->getSavebox().contains(TPoint(3, 7)) &&
+                resized->inkRaster()->pixels(2)[4] == TPixelCM32(1, 0, 181),
+            "canvas crop detached recoverable ink from its pixel");
+  }
   auto write = [&](const TToonzImageP &frame) {
     TLevelWriterP writer(path);
     writer->getFrameWriter(TFrameId(1))->save(TImageP(frame.getPointer()));
@@ -173,6 +188,13 @@ void inkMaskRoundTrip(const QDir &dir) {
     return reader->getFrameReader(TFrameId(1))->load();
   };
   write(drawing);
+  // Preserve a second, fully masked drawing while replacing the first,
+  // including when the replacement no longer needs a mask extension.
+  const auto otherMask = drawing->inkMask();
+  {
+    TLevelWriterP writer(path);
+    writer->getFrameWriter(TFrameId(5))->save(TImageP(drawing.getPointer()));
+  }
   TToonzImageP loaded = read();
   require(loaded && loaded->inkMask() == mask, "masked frame lost its data");
   require(loaded->getRaster()->pixels(4)[9].isPurePaint() &&
@@ -189,6 +211,11 @@ void inkMaskRoundTrip(const QDir &dir) {
     params.m_p       = TPoint(2, 5);
     fill(work, params);
     image->commitFillRaster(work, TPoint());
+    // Like the Fill tool, expand the saved bounds for new paint beyond
+    // the old divider. The mask still contributes its source bounds.
+    TRect painted;
+    TRop::computeBBox(image->getRaster(), painted);
+    image->setSavebox(painted);
     require(image->getRaster()->pixels(5)[2].getPaint() == 1 &&
                 image->getRaster()->pixels(5)[13].getPaint() ==
                     (image.getPointer() == loaded.getPointer() ? 0 : 1),
@@ -199,6 +226,9 @@ void inkMaskRoundTrip(const QDir &dir) {
   write(hidden);
   loaded = read();
   require(loaded && loaded->inkMask() == mask, "incremental save lost mask");
+  require(loaded->getRaster()->pixels(5)[2].getPaint() == 1 &&
+              loaded->getRaster()->pixels(5)[13].getPaint() == 1,
+          "paint beyond the original masked savebox was cropped");
   loaded->setInkMask({});
   require(loaded->getRaster()->pixels(5)[8] == TPixelCM32(1, 1, 0) &&
               loaded->getRaster()->pixels(4)[9] == TPixelCM32(1, 1, 181),
@@ -206,6 +236,14 @@ void inkMaskRoundTrip(const QDir &dir) {
   write(loaded);
   loaded = read();
   require(loaded && !loaded->hasInkMask(), "old mask survived replacement");
+
+  {
+    TLevelReaderP reader(path);
+    reader->loadInfo();
+    TToonzImageP other = reader->getFrameReader(TFrameId(5))->load();
+    require(other && other->inkMask() == otherMask,
+            "rewriting one drawing damaged another drawing's mask");
+  }
 
   hidden->getRaster()->pixels(6)[8] = TPixelCM32(1, 1, 37);
   hidden->setInkMask({});
