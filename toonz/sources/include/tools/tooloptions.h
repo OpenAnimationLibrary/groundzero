@@ -619,22 +619,11 @@ protected slots:
 class EraserToolOptionsBox final : public ToolOptionsBox {
   Q_OBJECT
 
-  ToolOptionCheckbox *m_pencilMode, *m_invertMode,
-      *m_eraseOnlySavebox;
-  ToolOptionCombo *m_toolType, *m_colorMode, *m_multiFrameMode;
-  QLabel *m_hardnessLabel, *m_colorModeLabel;
-  ToolOptionSlider *m_hardnessField;
-
 public:
   EraserToolOptionsBox(QWidget *parent, TTool *tool, TPaletteHandle *pltHandle,
                        ToolHandle *toolHandle);
 
-  void updateStatus();
-
-protected slots:
-  void onPencilModeToggled(bool);
-  void onToolTypeChanged(int);
-  void onColorModeChanged(int);
+  void updateStatus() override;
 };
 
 //=============================================================================

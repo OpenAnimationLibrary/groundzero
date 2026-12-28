@@ -7,6 +7,10 @@
 #include "tools/cursors.h"
 #include "tools/artlayer.h"
 #include "tools/vectoreraserbuilder.h"
+#include "vectorsegment.h"
+#include "vectorerasermasks.h"
+#include "tools/toolcommandids.h"
+#include <memory>
 
 // TnzQt includes
 #include "toonzqt/imageutils.h"
@@ -290,7 +294,9 @@ public:
 
   TPropertyGroup *getProperties(int targetType) override { return &m_prop; }
 
-  int getCursorId() const override { return ToolCursor::EraserCursor; }
+  int getCursorId() const override {
+    return m_masking ? ToolCursor::HideLineCursor : ToolCursor::EraserCursor;
+  }
   void onImageChanged() override;
 
   /*-- When the tool is switched during dragging, perform erase termination --*/
@@ -302,11 +308,14 @@ private:
 
   TPropertyGroup m_prop;
 
+  TEnumProperty m_eraseMode;
   TEnumProperty m_eraseType;
   TDoubleProperty m_toolSize;
   TBoolProperty m_selective;
   TBoolProperty m_invertOption;
   TEnumProperty m_multi;
+  std::unique_ptr<VectorEraserMasks> m_masks;
+  bool m_masking = false;
 
   double m_pointSize;
 
@@ -354,7 +363,10 @@ private:
 
   void eraseRegion(const TVectorImageP vi, TStroke *stroke);
 
+  std::vector<StrokeSegmentRanges> selectedSegments(const TVectorImageP &vi,
+                                                    const TStroke *guide) const;
   void eraseSegments(const TVectorImageP vi, TStroke *eraseStroke);
+  bool m_segmentChanged = false;
   bool m_validateOnly = false;
   bool m_editRejected = false;
 
@@ -376,8 +388,9 @@ private:
 //-----------------------------------------------------------------------------
 
 EraserTool::EraserTool()
-    : TTool("T_Eraser")
-    , m_eraseType("Type:")  // "W_ToolOptions_Erasetype"
+    : TTool(T_Eraser)
+    , m_eraseMode("EraseMode:")
+    , m_eraseType("Type:")              // "W_ToolOptions_Erasetype"
     , m_toolSize("Size:", 1, 1000, 10)  // "W_ToolOptions_EraserToolSize"
     , m_selective("Selective", false)   // "W_ToolOptions_Selective"
     , m_invertOption("Invert", false)   // "W_ToolOptions_Invert"
@@ -390,7 +403,13 @@ EraserTool::EraserTool()
     , m_thick(5)
     , m_active(false)
     , m_firstTime(true) {
-  bind(TTool::VectorImage);
+  bind(TTool::VectorImage, T_HideLine);
+
+  m_prop.bind(m_eraseMode);
+  m_eraseMode.setId("EraseMode");
+  m_eraseMode.addValue(L"Delete");
+  m_eraseMode.addValue(L"Hidden");
+  m_eraseMode.addValue(L"Invisible");
 
   m_toolSize.setNonLinearSlider();
 
@@ -409,6 +428,8 @@ EraserTool::EraserTool()
   m_multi.addValue(EASE_IN_INTERPOLATION);
   m_multi.addValue(EASE_OUT_INTERPOLATION);
   m_multi.addValue(EASE_IN_OUT_INTERPOLATION);
+  m_masks = makeVectorEraserMasks(*this, m_prop, m_eraseMode, m_eraseType,
+                                  m_toolSize, m_selective, m_multi);
   ArtLayer::bindProperties(m_prop);
 
   m_selective.setId("Selective");
@@ -440,6 +461,9 @@ EraserTool::~EraserTool() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::updateTranslation() {
+  m_masks->updateTranslation();
+  m_eraseMode.setItemUIName(L"Delete", tr("Delete"));
+  m_eraseMode.setItemToolTip(L"Delete", tr("Remove the affected ink"));
   m_toolSize.setQStringName(tr("Size:"));
   m_selective.setQStringName(tr("Selective"));
   m_invertOption.setQStringName(tr("Invert"));
@@ -461,6 +485,7 @@ void EraserTool::updateTranslation() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::draw() {
+  if (m_masking) return m_masks->draw();
   if (m_pointSize <= 0) return;
 
   double pixelSize2 = getPixelSize() * getPixelSize();
@@ -517,6 +542,19 @@ void EraserTool::draw() {
       glPushMatrix();
       m_track.drawAllFragments();
       glPopMatrix();
+      if (m_active && m_eraseType.getValue() == SEGMENT_ERASE) {
+        std::unique_ptr<TStroke> guide(
+            m_track.makeStroke((30.0 / 11) * getPixelSize()));
+        glPushAttrib(GL_CURRENT_BIT | GL_LINE_BIT);
+        tglColor(TPixel32(255, 64, 96));
+        glLineWidth(3.0f);
+        for (const auto &target : selectedSegments(vi, guide.get())) {
+          for (const auto &span : target.ranges)
+            drawStrokeCenterline(*vi->getStroke(target.strokeIndex),
+                                 getPixelSize(), span.first, span.second);
+        }
+        glPopAttrib();
+      }
     }
   }
 }
@@ -628,6 +666,7 @@ void EraserTool::stopErase(TVectorImageP vi) {
 //-----------------------------------------------------------------------------
 
 void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
+  if (m_masking) return m_masks->leftButtonDown(pos, e);
   m_editRejected = false;
   m_brushPos = m_mousePos = pos;
 
@@ -646,6 +685,7 @@ void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
   } else if (m_eraseType.getValue() == FREEHAND_ERASE ||
              m_eraseType.getValue() == SEGMENT_ERASE) {
     startFreehand(pos);
+    if (m_eraseType.getValue() == SEGMENT_ERASE) invalidate();
   } else if (m_eraseType.getValue() == POLYLINE_ERASE) {
     addPointPolyline(pos);
   }
@@ -654,6 +694,7 @@ void EraserTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
 //-----------------------------------------------------------------------------
 
 void EraserTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
+  if (m_masking) return m_masks->leftButtonDrag(pos, e);
   m_brushPos = m_mousePos = pos;
 
   if (!m_active) return;
@@ -670,6 +711,8 @@ void EraserTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
   } else if (m_eraseType.getValue() == FREEHAND_ERASE ||
              m_eraseType.getValue() == SEGMENT_ERASE) {
     freehandDrag(pos);
+    // The segment preview can extend well beyond the gesture bounds.
+    if (m_eraseType.getValue() == SEGMENT_ERASE) invalidate();
   }
 }
 
@@ -741,8 +784,13 @@ void EraserTool::multiEraseRect(TFrameId firstFrameId, TFrameId lastFrameId,
 //-----------------------------------------------------------------------------
 
 void EraserTool::onImageChanged() {
-  if (m_active) {
+  if (m_masking) return m_masks->onImageChanged();
+  if (m_active && m_undo) {
     stopErase(m_activeImage);
+  } else if (m_active && m_eraseType.getValue() == SEGMENT_ERASE) {
+    m_active = false;
+    m_track.clear();
+    invalidate();
   }
   if (!m_multi.getIndex()) return;
   TTool::Application *application = TTool::getApplication();
@@ -773,6 +821,7 @@ void EraserTool::onImageChanged() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
+  if (m_masking) return m_masks->leftButtonUp(pos, e);
   if (!m_active) return;
   m_active = false;
   TImageP image(getImage(true));
@@ -830,7 +879,9 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
     m_track.clear();
   } else if (m_eraseType.getValue() == SEGMENT_ERASE) {
     double error = (30.0 / 11) * sqrt(getPixelSize() * getPixelSize());
-    m_stroke     = m_track.makeStroke(error);
+    delete m_stroke;
+    m_stroke = m_track.isEmpty() ? nullptr : m_track.makeStroke(error);
+    if (!m_stroke) return;
     m_stroke->setStyle(1);
     if (m_multi.getIndex()) {
       multiErase(m_stroke, e, &EraserTool::eraseSegments);
@@ -838,7 +889,7 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
     } else {
       eraseSegments(vi, m_stroke);
       invalidate();
-      if (!m_editRejected) notifyImageChanged();
+      if (m_segmentChanged) notifyImageChanged();
     }
     m_track.clear();
   }
@@ -852,6 +903,7 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
   otherwise \b eraseRegion is called*/
 void EraserTool::leftButtonDoubleClick(const TPointD &pos,
                                        const TMouseEvent &e) {
+  if (m_masking) return;
   TVectorImageP vi = getImage(true);
   if (m_eraseType.getValue() == POLYLINE_ERASE) {
     closePolyline(pos);
@@ -883,6 +935,7 @@ void EraserTool::leftButtonDoubleClick(const TPointD &pos,
 //-----------------------------------------------------------------------------
 
 void EraserTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
+  if (m_masking) return m_masks->mouseMove(pos, e);
   struct Locals {
     EraserTool *m_this;
 
@@ -922,10 +975,36 @@ void EraserTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
 //----------------------------------------------------------------------
 
 bool EraserTool::onPropertyChanged(std::string propertyName) {
+  if (propertyName == m_eraseMode.getName()) {
+    const bool masking = m_eraseMode.getValue() != L"Delete";
+    if (masking != m_masking) {
+      // Finish a live brush stroke in its original mode. Never reinterpret
+      // unfinished guides, polyline points or a release in the other mode.
+      onDeactivate();
+      m_active = false;
+      m_track.clear();
+      m_polyline.clear();
+      resetMulti();
+      m_masking = masking;
+      if (m_masking)
+        m_masks->onActivate();
+      else {
+        m_firstTime = true;
+        onEnter();
+      }
+    } else if (m_masking)
+      m_masks->onPropertyChanged(propertyName);
+    getApplication()->getCurrentTool()->notifyToolCursorTypeChanged();
+    invalidate();
+    return true;
+  }
+
   if (ArtLayer::onPropertyChanged(propertyName)) {
+    if (m_masking) m_masks->onPropertyChanged(propertyName);
     invalidate();  // "Show Art:" changes what the viewer shows
     return true;
   }
+  if (m_masking) return m_masks->onPropertyChanged(propertyName);
   EraseVectorType          = ::to_string(m_eraseType.getValue());
   EraseVectorSize          = m_toolSize.getValue();
   EraseVectorSelective     = m_selective.getValue();
@@ -951,6 +1030,7 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
 //-----------------------------------------------------------------------------
 
 void EraserTool::onEnter() {
+  if (m_masking) return;
   if (m_firstTime) {
     m_toolSize.setValue(EraseVectorSize);
     m_eraseType.setValue(::to_wstring(EraseVectorType.getValue()));
@@ -978,6 +1058,10 @@ void EraserTool::onEnter() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::onLeave() {
+  if (m_masking) {
+    invalidate();
+    return;
+  }
   draw();
   m_pointSize = -1;
 }
@@ -988,7 +1072,10 @@ void EraserTool::onActivate() {
   ArtLayer::loadSettings();
   resetMulti();
   m_polyline.clear();
-  onEnter();
+  if (m_masking)
+    m_masks->onActivate();
+  else
+    onEnter();
 }
 
 //-----------------------------------------------------------------------------
@@ -1056,159 +1143,26 @@ void EraserTool::closePolyline(const TPointD &pos) {
 
 //-----------------------------------------------------------------------------
 
-static bool doublePairCompare(DoublePair p1, DoublePair p2) {
-  return p1.first < p2.first;
+std::vector<StrokeSegmentRanges> EraserTool::selectedSegments(
+    const TVectorImageP &vi, const TStroke *guide) const {
+  return computeSegmentTouchRanges(
+      vi, guide, m_selective.getValue(),
+      TTool::getApplication()->getCurrentLevelStyleIndex(), getPixelSize(),
+      SegmentScope::Visible);
 }
 
 void EraserTool::eraseSegments(const TVectorImageP vi, TStroke *eraseStroke) {
   m_editRejected = false;
-  if (!vi || !eraseStroke) return;
+  m_segmentChanged   = false;
+  const auto targets = selectedSegments(vi, eraseStroke);
+  if (targets.empty()) return;
 
-  int strokeNumber = vi->getStrokeCount();
-  int colorStyle   = TTool::getApplication()->getCurrentLevelStyleIndex();
+  // splitStroke takes the portions to retain. Mask edits use the hits directly.
   std::vector<int> touchedStrokeIndex;
-  std::vector<std::vector<double>> touchedStrokeW;
   std::vector<std::vector<DoublePair>> touchedStrokeRanges;
-  ArtLayer::Filter artFilter(*vi);
-
-  // find all touched strokes and where it is touched
-  for (int i = 0; i < strokeNumber; ++i) {
-    std::vector<DoublePair> intersections;
-    std::vector<double> ws;
-    TStroke *stroke = vi->getStroke(i);
-    bool touched    = false;
-
-    if (m_selective.getValue() && stroke->getStyle() != colorStyle) {
-      continue;
-    }
-    if (!artFilter.isEditable(i)) continue;
-
-    intersect(eraseStroke, stroke, intersections, false);
-
-    for (auto &intersection : intersections) {
-      touched = true;
-      ws.push_back(intersection.second);
-    }
-
-    if (touched) {
-      touchedStrokeIndex.push_back(i);
-      touchedStrokeW.push_back(ws);
-    }
-  }
-
-  // if the eraser did not touch any strokes, return
-  if (touchedStrokeIndex.size() == 0) {
-    return;
-  }
-
-  // find closest intersections of each end of the touched place of each stroke
-  for (int i = 0; i < touchedStrokeIndex.size(); ++i) {
-    std::vector<DoublePair> range;
-    for (auto w : touchedStrokeW[i]) {
-      std::vector<DoublePair> intersections;
-      double lowerW = 0.0, higherW = 1.0;
-      double higherW0 = 1.0,
-             lowerW1  = 0.0;  // these two value are used when the stroke is
-                              // self-loop-ed, it assumes touched W is 0 or 1 to
-                              // find closet intersection
-
-      int strokeIndex = touchedStrokeIndex[i];
-      TStroke *stroke = vi->getStroke(strokeIndex);
-
-      // check self intersection first
-      intersect(stroke, stroke, intersections, false);
-      for (auto &intersection : intersections) {
-        if (areAlmostEqual(intersection.first, 0, 1e-6)) {
-          continue;
-        }
-        if (areAlmostEqual(intersection.second, 1, 1e-6)) {
-          continue;
-        }
-
-        if (intersection.first < w) {
-          lowerW = std::max(lowerW, intersection.first);
-        } else {
-          higherW = std::min(higherW, intersection.first);
-        }
-
-        if (intersection.second < w) {
-          lowerW = std::max(lowerW, intersection.second);
-        } else {
-          higherW = std::min(higherW, intersection.second);
-        }
-
-        lowerW1  = std::max(lowerW1, intersection.first);
-        higherW0 = std::min(higherW0, intersection.first);
-        lowerW1  = std::max(lowerW1, intersection.second);
-        higherW0 = std::min(higherW0, intersection.second);
-      }
-
-      // then check intersection with other strokes
-      for (int j = 0; j < strokeNumber; ++j) {
-        if (j == strokeIndex) {
-          continue;
-        }
-
-        TStroke *intersectedStroke = vi->getStroke(j);
-        intersect(stroke, intersectedStroke, intersections, false);
-        for (auto &intersection : intersections) {
-          if (intersection.first < w) {
-            lowerW = std::max(lowerW, intersection.first);
-          } else {
-            higherW = std::min(higherW, intersection.first);
-          }
-          lowerW1  = std::max(lowerW1, intersection.first);
-          higherW0 = std::min(higherW0, intersection.first);
-        }
-      }
-
-      range.push_back(std::make_pair(lowerW, higherW));
-      if (stroke->isSelfLoop()) {
-        if (lowerW == 0.0) {
-          range.push_back(std::make_pair(lowerW1, 1.0));
-        } else if (higherW == 1.0) {
-          range.push_back(std::make_pair(0.0, higherW0));
-        }
-      }
-    }
-    touchedStrokeRanges.push_back(range);
-  }
-
-  // merge all ranges of the same stroke by using interval merging algorithm
-  for (auto &ranges : touchedStrokeRanges) {
-    std::vector<DoublePair> merged;
-
-    std::sort(ranges.begin(), ranges.end(), doublePairCompare);
-
-    merged.push_back(ranges[0]);
-    for (auto &range : ranges) {
-      if (merged.back().second < range.first &&
-          !areAlmostEqual(merged.back().second, range.first, 1e-3)) {
-        merged.push_back(range);
-      } else if (merged.back().second < range.second) {
-        merged.back().second = range.second;
-      }
-    }
-
-    ranges = merged;
-  }
-
-  // create complement range
-  for (auto &ranges : touchedStrokeRanges) {
-    std::vector<DoublePair> complement;
-
-    double last = 0.0;
-    for (auto &range : ranges) {
-      if (!areAlmostEqual(last, range.first, 1e-3)) {
-        complement.push_back(std::make_pair(last, range.first));
-      }
-      last = range.second;
-    }
-
-    if (!areAlmostEqual(last, 1.0, 1e-3)) {
-      complement.push_back(std::make_pair(last, 1.0));
-    }
-    ranges = complement;
+  for (const auto &target : targets) {
+    touchedStrokeIndex.push_back(target.strokeIndex);
+    touchedStrokeRanges.push_back(VectorSegment::complement(target.ranges));
   }
 
   // calculate how many lines are added for calculating the final index of added
@@ -1272,6 +1226,7 @@ void EraserTool::eraseSegments(const TVectorImageP vi, TStroke *eraseStroke) {
   }
 
   TUndoManager::manager()->add(undo);
+  m_segmentChanged = true;
   m_undo = nullptr;
   return;
 }
@@ -1393,7 +1348,8 @@ void EraserTool::doMultiErase(TFrameId &firstFrameId, TFrameId &lastFrameId,
     }
     doErase(backward ? 1 - t : t, sl, fid, firstImage, lastImage,
             eraseFunction);
-    notifyImageChanged();
+    if (eraseFunction != &EraserTool::eraseSegments || m_segmentChanged)
+      notifyImageChanged();
   }
   TUndoManager::manager()->endBlock();
 }
@@ -1423,6 +1379,13 @@ void EraserTool::doErase(double t, const TXshSimpleLevelP &sl,
   else {
     assert(firstImage->getStrokeCount() == 1);
     assert(lastImage->getStrokeCount() == 1);
+    if (eraseFunction == &EraserTool::eraseSegments) {
+      if (auto guide = tweenSegmentTap(*firstImage->getStroke(0),
+                                       *lastImage->getStroke(0), t)) {
+        eraseSegments(img, guide.get());
+        return;
+      }
+    }
     TVectorImageP vi = TInbetween(firstImage, lastImage).tween(t);
     assert(vi->getStrokeCount() == 1);
     (this->*eraseFunction)(img, vi->getStroke(0));
@@ -1478,20 +1441,11 @@ void EraserTool::multiErase(TStroke *stroke, const TMouseEvent &e,
 /*! When the tool is switched during dragging, Erase end processing is performed
  */
 void EraserTool::onDeactivate() {
+  if (m_masking) return m_masks->onDeactivate();
   if (!m_active) return;
-
   m_active = false;
-
-  // TODO: Finishing erase procedure is only available for normal type.
-  // Supporting other types is needed. 2016/1/22 shun_iwasawa
-  if (m_eraseType.getValue() != NORMAL_ERASE) return;
-
-  TImageP image(getImage(true));
-  TVectorImageP vi                = image;
-  TTool::Application *application = TTool::getApplication();
-  if (!vi || !application) return;
-
-  stopErase(vi);
+  if (m_undo && m_activeImage) stopErase(m_activeImage);
+  m_track.clear();
 }
 
 // TTool *getEraserTool() {return &eraserTool;}

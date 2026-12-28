@@ -5,6 +5,8 @@
 #include "tools/tool.h"
 #include "tools/toolcommandids.h"
 #include "timage.h"
+#include "tenv.h"
+#include "tproperty.h"
 // #include "tapp.h"
 #include "toonzqt/menubarcommand.h"
 #include "toonz/preferences.h"
@@ -12,6 +14,38 @@
 #include <QAction>
 #include <QMap>
 #include <QDebug>
+
+namespace {
+// Keep the existing Hide preference, independently of the Eraser's Delete
+// defaults. A level change or temporary navigation must never turn K into E.
+TEnv::StringVar lastMaskMode("InknpaintHideLineMode", "Invisible");
+
+TEnumProperty *eraseMode(TTool *tool) {
+  if (!tool || tool->getName() != T_Eraser) return nullptr;
+  TPropertyGroup *props = tool->getProperties(0);
+  return props ? dynamic_cast<TEnumProperty *>(props->getProperty("EraseMode:"))
+               : nullptr;
+}
+
+QString toolEntry(TTool *tool, const QString &requested) {
+  TEnumProperty *mode = eraseMode(tool);
+  return mode && mode->getValue() != L"Delete" ? QString(T_HideLine)
+                                               : requested;
+}
+
+bool selectEraserMode(TTool *tool, const QString &entry) {
+  TEnumProperty *mode = eraseMode(tool);
+  if (!mode) return false;
+  const std::wstring value =
+      entry == T_HideLine
+          ? (lastMaskMode.getValue() == "Hidden" ? L"Hidden" : L"Invisible")
+          : L"Delete";
+  if (value == mode->getValue()) return false;
+  mode->setValue(value);
+  tool->onPropertyChanged(mode->getName());
+  return true;
+}
+}  // namespace
 
 //=============================================================================
 // ToolHandle
@@ -22,7 +56,14 @@ ToolHandle::ToolHandle()
     , m_toolName("")
     , m_toolTargetType(TTool::NoTarget)
     , m_storedToolName("")
-    , m_toolIsBusy(false) {}
+    , m_toolIsBusy(false) {
+  connect(this, &ToolHandle::toolChanged, this, [this] {
+    TEnumProperty *mode = eraseMode(m_tool);
+    if (mode && mode->getValue() != L"Delete" &&
+        mode->getValueAsString() != lastMaskMode.getValue())
+      lastMaskMode = mode->getValueAsString();
+  });
+}
 
 //-----------------------------------------------------------------------------
 
@@ -35,15 +76,19 @@ TTool *ToolHandle::getTool() const { return m_tool; }
 //-----------------------------------------------------------------------------
 
 void ToolHandle::setTool(QString name) {
-  const bool toolNameChanged = m_toolName != name;
-  m_oldToolName = m_toolName = name;
-
-  TTool *tool = TTool::getTool(m_toolName.toStdString(),
+  // Resolve the legacy alias first. It is deliberately unbound for full-color
+  // raster, so switching levels with a mask active selects the disabled tool.
+  TTool *tool = TTool::getTool(name.toStdString(),
                                (TTool::ToolTargetType)m_toolTargetType);
+  const QString requested =
+      name == T_HideLine && eraseMode(tool) ? QString(T_Eraser) : name;
+  const bool toolNameChanged = m_toolName != requested;
+  m_oldToolName = m_toolName = requested;
   if (tool == m_tool) {
     // Different requested tools can share the same placeholder instance.
     // Refresh the UI without reactivating an already active tool.
-    if (m_tool && toolNameChanged) emit toolSwitched();
+    if (m_tool && (selectEraserMode(m_tool, name) || toolNameChanged))
+      emit toolSwitched();
     return;
   }
 
@@ -64,6 +109,7 @@ void ToolHandle::setTool(QString name) {
   if (m_tool)  // Should always enter
   {
     m_tool->onActivate();
+    selectEraserMode(m_tool, name);
     emit toolSwitched();
   }
 }
@@ -73,7 +119,7 @@ void ToolHandle::setTool(QString name) {
 void ToolHandle::storeTool() {
   // navigation tools will not be stored
   if (!isViewerNavigationToolSelected()) {
-    m_storedToolName = m_toolName;
+    m_storedToolName = toolEntry(m_tool, m_toolName);
     m_storedToolTime.start();
   }
 }
@@ -84,7 +130,8 @@ void ToolHandle::restoreTool() {
   // qDebug() << m_storedToolTime.elapsed();
   // navigation tools will always return to the stored one even if the key press
   // time is short
-  if (m_storedToolName != m_toolName && m_storedToolName != "" &&
+  if (m_storedToolName != toolEntry(m_tool, m_toolName) &&
+      m_storedToolName != "" &&
       (m_storedToolTime.elapsed() >
            Preferences::instance()->getTempToolSwitchTimer() ||
        isViewerNavigationToolSelected())) {
@@ -102,7 +149,7 @@ bool ToolHandle::isViewerNavigationToolSelected() {
 //-----------------------------------------------------------------------------
 
 void ToolHandle::setPseudoTool(QString name) {
-  QString oldToolName = m_oldToolName;
+  QString oldToolName = toolEntry(m_tool, m_oldToolName);
   setTool(name);
   m_oldToolName = oldToolName;
 }
@@ -165,7 +212,7 @@ void ToolHandle::onImageChanged(TImage::Type imageType) {
 
   if (targetType != m_toolTargetType) {
     m_toolTargetType = targetType;
-    setTool(m_toolName);
+    setTool(toolEntry(m_tool, m_toolName));
   }
 
   if (m_tool) {
