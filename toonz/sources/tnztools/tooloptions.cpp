@@ -71,6 +71,7 @@
 #include <QStackedWidget>
 #include <QDoubleSpinBox>
 #include <QSignalBlocker>
+#include <QStandardItemModel>
 #include <QMenu>
 #include <QWidgetAction>
 #include "toonz/txshcell.h"
@@ -2506,116 +2507,73 @@ void BrushToolOptionsBox::onRemovePreset() {
 EraserToolOptionsBox::EraserToolOptionsBox(QWidget *parent, TTool *tool,
                                            TPaletteHandle *pltHandle,
                                            ToolHandle *toolHandle)
-    : ToolOptionsBox(parent)
-    , m_pencilMode(nullptr)
-    , m_invertMode(nullptr)
-    , m_multiFrameMode(nullptr)
-    , m_eraseOnlySavebox(nullptr)
-    , m_toolType(nullptr)
-    , m_colorMode(nullptr)
-    , m_hardnessLabel(nullptr)
-    , m_colorModeLabel(nullptr)
-    , m_hardnessField(nullptr) {
-  TPropertyGroup *props = tool->getProperties(0);
-  assert(props->getPropertyCount() > 0);
-
+    : ToolOptionsBox(parent) {
   ToolOptionControlBuilder builder(this, tool, pltHandle, toolHandle);
-  if (tool && tool->getProperties(0)) tool->getProperties(0)->accept(builder);
-
+  tool->getProperties(0)->accept(builder);
   hLayout()->addStretch(1);
-
-  m_toolType = dynamic_cast<ToolOptionCombo *>(m_controls.value("Type:"));
-  m_hardnessField =
-      dynamic_cast<ToolOptionSlider *>(m_controls.value("Hardness:"));
-  if (m_hardnessField)
-    m_hardnessLabel = m_labels.value(m_hardnessField->propertyName());
-  m_colorMode  = dynamic_cast<ToolOptionCombo *>(m_controls.value("Mode:"));
-  if (m_colorMode)
-    m_colorModeLabel = m_labels.value(m_colorMode->propertyName());
-  m_invertMode = dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Invert"));
-  m_multiFrameMode =
-      dynamic_cast<ToolOptionCombo *>(m_controls.value("Frame Range:"));
-  m_pencilMode =
-      dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Pencil Mode"));
-  m_eraseOnlySavebox =
-      dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Savebox"));
-
-  bool ret = true;
-  if (m_pencilMode) {
-    ret = ret && connect(m_pencilMode, SIGNAL(toggled(bool)), this,
-                         SLOT(onPencilModeToggled(bool)));
-    ret = ret && connect(m_colorMode, SIGNAL(currentIndexChanged(int)), this,
-                         SLOT(onColorModeChanged(int)));
-  }
-
-  ret = ret && connect(m_toolType, SIGNAL(currentIndexChanged(int)), this,
-                       SLOT(onToolTypeChanged(int)));
-
-  if (m_pencilMode && m_pencilMode->isChecked()) {
-    assert(m_hardnessField && m_hardnessLabel);
-    m_hardnessField->setEnabled(false);
-    m_hardnessLabel->setEnabled(false);
-  }
-
-  if (m_toolType && m_toolType->getProperty()->getValue() == L"Normal") {
-    m_invertMode->setEnabled(false);
-    m_multiFrameMode->setEnabled(false);
-  }
-
-  bool isSegment =
-      m_toolType && m_toolType->getProperty()->getValue() == L"Segment";
-  if (m_colorMode) m_colorMode->setDisabled(isSegment);
-  if (m_colorModeLabel) m_colorModeLabel->setDisabled(isSegment);
-  if (isSegment && m_invertMode) m_invertMode->setEnabled(false);
-  if (m_eraseOnlySavebox) m_eraseOnlySavebox->setEnabled(isSegment);
-
-  if (m_colorMode && m_colorMode->getProperty()->getValue() == L"Areas") {
-    assert(m_hardnessField && m_hardnessLabel && m_pencilMode);
-    m_pencilMode->setEnabled(false);
-    m_hardnessField->setEnabled(false);
-    m_hardnessLabel->setEnabled(false);
-  }
+  updateStatus();
 }
 
 //-----------------------------------------------------------------------------
-
+// Recompute from the properties after both widget changes and shortcuts. The
+// older "Mode:" property remains the CM ink/paint target, independent of the
+// operation. A disabled target must never disable the Segment operation.
 void EraserToolOptionsBox::updateStatus() {
-  QMap<std::string, ToolOptionControl *>::iterator it;
-  for (it = m_controls.begin(); it != m_controls.end(); it++)
-    it.value()->updateStatus();
-}
+  ToolOptionsBox::updateStatus();
+  auto combo = [this](const char *name) {
+    return dynamic_cast<ToolOptionCombo *>(control(name));
+  };
+  auto show = [this](const char *name, bool visible) {
+    if (auto *widget = dynamic_cast<QWidget *>(control(name)))
+      widget->setVisible(visible);
+    if (auto *label = m_labels.value(name)) label->setVisible(visible);
+  };
+  auto enable = [this](const char *name, bool enabled) {
+    if (auto *widget = dynamic_cast<QWidget *>(control(name)))
+      widget->setEnabled(enabled);
+    if (auto *label = m_labels.value(name)) label->setEnabled(enabled);
+  };
 
-//-----------------------------------------------------------------------------
+  auto *type   = combo("Type:");
+  auto *mode   = combo("EraseMode:");
+  auto *target = combo("Mode:");
+  if (!type) return;
+  const bool masking = mode && mode->getProperty()->getValue() != L"Delete";
+  const bool normal  = type->getProperty()->getValue() == L"Normal";
+  const bool segment = type->getProperty()->getValue() == L"Segment";
+  const bool areas   = target && target->getProperty()->getValue() == L"Areas";
 
-void EraserToolOptionsBox::onPencilModeToggled(bool value) {
-  if (m_hardnessField && m_hardnessLabel) {
-    m_hardnessField->setEnabled(!value);
-    m_hardnessLabel->setEnabled(!value);
+  if (mode) {
+    show("Unhide", masking);
+    show("Lasso", masking && normal);
+    show("Follow Ink", masking && !normal);
+    show("Invert", !masking);
+    show("Size:", !masking || normal);
+    show("Mode:", !masking);
+    show("Hardness:", !masking);
+    show("Pencil Mode", !masking);
+    if (auto *model = qobject_cast<QStandardItemModel *>(type->model())) {
+      for (int i = 0; i < type->count(); ++i) {
+        auto *item = model->item(i);
+        if (!item) continue;
+        const QString value = type->itemData(i).toString();
+        const bool available =
+            !masking || value == "Segment" ||
+            (!target && (value == "Normal" || value == "Freehand"));
+        item->setEnabled(available);
+        item->setToolTip(available ? QString()
+                                   : tr("Available in Delete mode"));
+      }
+    }
   }
-}
-
-//-----------------------------------------------------------------------------
-
-void EraserToolOptionsBox::onToolTypeChanged(int index) {
-  const TEnumProperty::Range &range = m_toolType->getProperty()->getRange();
-  bool value                        = range[index] != L"Normal";
-  bool isSegment                    = range[index] == L"Segment";
-  m_invertMode->setEnabled(value && !isSegment);
-  m_multiFrameMode->setEnabled(value);
-  if (m_colorMode) m_colorMode->setDisabled(isSegment);
-  if (m_colorModeLabel) m_colorModeLabel->setDisabled(isSegment);
-  if (m_eraseOnlySavebox) m_eraseOnlySavebox->setEnabled(isSegment);
-}
-
-//-----------------------------------------------------------------------------
-
-void EraserToolOptionsBox::onColorModeChanged(int index) {
-  const TEnumProperty::Range &range = m_colorMode->getProperty()->getRange();
-  bool enabled                      = range[index] != L"Areas";
-  if (m_pencilMode && m_hardnessField && m_hardnessLabel) {
-    m_pencilMode->setEnabled(enabled);
-    m_hardnessField->setEnabled(enabled ? !m_pencilMode->isChecked() : false);
-    m_hardnessLabel->setEnabled(enabled ? !m_pencilMode->isChecked() : false);
+  enable("Invert", !masking && !normal && !segment);
+  enable("Frame Range:", masking || !normal);
+  enable("Mode:", !segment);
+  enable("Savebox", segment);
+  if (auto *pencil =
+          dynamic_cast<ToolOptionCheckbox *>(control("Pencil Mode"))) {
+    pencil->setEnabled(!areas);
+    enable("Hardness:", !areas && !pencil->isChecked());
   }
 }
 

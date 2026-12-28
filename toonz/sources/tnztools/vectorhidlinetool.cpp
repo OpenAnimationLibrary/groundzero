@@ -3,11 +3,9 @@
 #include "tools/toolutils.h"
 #include "tools/artlayer.h"
 #include "tools/tool.h"
-#include "tools/tooloptions.h"
-#include "tools/cursors.h"
-#include "tooloptionscontrols.h"
+#include "vectorerasermasks.h"
+#include "toonzqt/imageutils.h"
 
-#include "toonz/palettecontroller.h"
 #include "toonz/txshlevelhandle.h"
 #include "toonz/tframehandle.h"
 #include "toonz/tcolumnhandle.h"
@@ -37,7 +35,6 @@
 using namespace ToolUtils;
 
 TEnv::StringVar HideLineType("InknpaintHideLineType", "Segment");
-TEnv::StringVar HideLineMode("InknpaintHideLineMode", "Invisible");
 TEnv::IntVar HideLineSelective("InknpaintHideLineSelective", 0);
 TEnv::IntVar HideLineUnhide("InknpaintHideLineUnhide", 0);
 TEnv::IntVar HideLineRange("InknpaintHideLineRange", 0);
@@ -96,10 +93,25 @@ double brushRadiusFromToolSize(double toolSize) {
 class UndoHideLine final : public ToolUtils::TToolUndo {
   std::map<int, std::vector<THideLineSegment>> m_oldSegments;
   std::map<int, std::vector<THideLineSegment>> m_newSegments;
+  // Removing a barrier can merge regions with different paints. Restoring
+  // only the masks would lose their distinct colors on Undo.
+  std::vector<TFilledRegionInf> m_oldFills, m_newFills;
 
 public:
-  UndoHideLine(TXshSimpleLevel *level, const TFrameId &frameId)
-      : ToolUtils::TToolUndo(level, frameId) {}
+  UndoHideLine(TXshSimpleLevel *level, const TFrameId &frameId,
+               const TVectorImageP &image)
+      : ToolUtils::TToolUndo(level, frameId) {
+    ImageUtils::getFillingInformationInArea(image, m_oldFills,
+                                            image->getBBox());
+  }
+
+  void onAdd() override {
+    TToolUndo::onAdd();
+    TVectorImageP image = m_level->getFrame(m_frameId, false);
+    if (image)
+      ImageUtils::getFillingInformationInArea(image, m_newFills,
+                                              image->getBBox());
+  }
 
   void addStrokeChange(int index, const std::vector<THideLineSegment> &oldSegs,
                        const std::vector<THideLineSegment> &newSegs) {
@@ -134,6 +146,8 @@ public:
         continue;
       image->setHideLineSegments(kv.first, kv.second);
     }
+    if (!m_oldFills.empty())
+      ImageUtils::assignFillingInformation(*image, m_oldFills);
     notifyImageChanged();
     refreshViewer();
   }
@@ -148,64 +162,43 @@ public:
         continue;
       image->setHideLineSegments(kv.first, kv.second);
     }
+    if (!m_newFills.empty())
+      ImageUtils::assignFillingInformation(*image, m_newFills);
     notifyImageChanged();
     refreshViewer();
   }
 
-  int getSize() const override { return sizeof(*this) + 500; }
+  int getSize() const override {
+    size_t bytes = sizeof(*this) + (m_oldFills.size() + m_newFills.size()) *
+                                       sizeof(TFilledRegionInf);
+    for (const auto &kv : m_oldSegments)
+      bytes += sizeof(kv) + kv.second.size() * sizeof(THideLineSegment);
+    for (const auto &kv : m_newSegments)
+      bytes += sizeof(kv) + kv.second.size() * sizeof(THideLineSegment);
+    return static_cast<int>(bytes);
+  }
 
-  QString getToolName() override { return QString("Hide Line Tool"); }
+  QString getToolName() override { return QString("Eraser Tool (Hide Line)"); }
 };
 
 //-----------------------------------------------------------------------------
 
-class HideLineToolOptionsBox final : public GenericToolOptionsBox {
-  TEnumProperty *m_hideType;
-  QWidget *m_lasso;
-  QWidget *m_followInk;
-
-public:
-  HideLineToolOptionsBox(QWidget *parent, TTool *tool,
-                         TPaletteHandle *pltHandle, ToolHandle *toolHandle,
-                         TEnumProperty *hideType)
-      : GenericToolOptionsBox(parent, tool, pltHandle, 0, toolHandle)
-      , m_hideType(hideType)
-      , m_lasso(dynamic_cast<ToolOptionCheckbox *>(control("Lasso")))
-      , m_followInk(dynamic_cast<ToolOptionCheckbox *>(control("Follow Ink"))) {
-    updateTypeDependentOptions();
-  }
-
-  void updateStatus() override {
-    GenericToolOptionsBox::updateStatus();
-    updateTypeDependentOptions();
-  }
-
-private:
-  void updateTypeDependentOptions() {
-    if (!m_hideType) return;
-    const bool isNormal = m_hideType->getValue() == NORMAL_HIDE;
-    if (m_lasso) m_lasso->setEnabled(isNormal);
-    if (m_followInk) m_followInk->setEnabled(!isNormal);
-  }
-};
-
-//-----------------------------------------------------------------------------
-
-class HideLineTool final : public TTool {
+// Keep the translation context and setting keys from Ahl76's Hide Line Tool.
+class HideLineTool final : public VectorEraserMasks {
   Q_DECLARE_TR_FUNCTIONS(HideLineTool)
 
   enum class FrameRangeOperation { Segment, Region, Brush, Portion };
 
-  TPropertyGroup m_prop;
-  TEnumProperty m_hideType;
-  TEnumProperty m_hideMode;
+  TTool &m_tool;
+  TEnumProperty &m_hideMode;
+  TEnumProperty &m_hideType;
+  TDoubleProperty &m_toolSize;
+  TBoolProperty &m_selective;
+  TEnumProperty &m_interpolation;
   TBoolProperty m_unhide;
-  TBoolProperty m_selective;
   TBoolProperty m_lasso;
   TBoolProperty m_followInk;
-  TBoolProperty m_frameRange;
-  TEnumProperty m_interpolation;
-  TDoubleProperty m_toolSize;
+  TVectorImageP m_brushImage;
 
   StrokeGenerator m_track;
   TStroke *m_stroke;
@@ -226,7 +219,6 @@ class HideLineTool final : public TTool {
   std::vector<TRectD> m_rangeBalloons;
 
   bool m_active;
-  bool m_firstTime;
   double m_thick;
   double m_pointSize;
   double m_distance2;
@@ -240,20 +232,21 @@ class HideLineTool final : public TTool {
     m_pointSize = brushRadiusFromToolSize(m_toolSize.getValue());
   }
 
-  void loadToolOptionsIfNeeded() {
-    if (!m_firstTime) return;
-    m_toolSize.setValue(HideLineSize);
-    std::wstring hideType = ::to_wstring(HideLineType.getValue());
-    if (hideType == L"Lasso") hideType = NORMAL_HIDE;
-    m_hideType.setValue(hideType);
-    m_hideMode.setValue(::to_wstring(HideLineMode.getValue()));
-    m_unhide.setValue(HideLineUnhide ? 1 : 0);
-    m_selective.setValue(HideLineSelective ? 1 : 0);
-    m_lasso.setValue(HideLineLasso ? 1 : 0);
-    m_followInk.setValue(HideLineFollowInk ? 1 : 0);
-    m_frameRange.setValue(HideLineRange ? 1 : 0);
-    m_interpolation.setValue(::to_wstring(HideLineInterpolation.getValue()));
-    m_firstTime = false;
+  bool useFrameRange() const { return m_interpolation.getIndex() > 0; }
+
+  void loadMaskSettings() {
+    m_toolSize.setValue(HideLineSize, true);
+    std::wstring type = ::to_wstring(HideLineType.getValue());
+    if (type == L"Lasso") type = NORMAL_HIDE;
+    if (type != NORMAL_HIDE && type != FREEHAND_HIDE) type = SEGMENT_HIDE;
+    m_hideType.setValue(type);
+    m_unhide.setValue(HideLineUnhide != 0);
+    m_selective.setValue(HideLineSelective != 0);
+    m_lasso.setValue(HideLineLasso != 0);
+    m_followInk.setValue(HideLineFollowInk != 0);
+    auto ease = ::to_wstring(HideLineInterpolation.getValue());
+    if (!m_interpolation.isValue(ease)) ease = LINEAR_INTERPOLATION;
+    m_interpolation.setValue(HideLineRange ? ease : L"Off");
   }
 
   bool hasPendingRange() const { return !m_startRangeGuides.empty(); }
@@ -270,7 +263,7 @@ class HideLineTool final : public TTool {
   void rememberRangeOrigin() {
     TTool::Application *app = TTool::getApplication();
     if (!app || !app->getCurrentFrame()) return;
-    m_veryFirstFrameId = getCurrentFid();
+    m_veryFirstFrameId = m_tool.getCurrentFid();
     if (app->getCurrentFrame()->isEditingScene() && app->getCurrentColumn())
       m_currCell =
           std::pair<int, int>(app->getCurrentColumn()->getColumnIndex(),
@@ -278,14 +271,14 @@ class HideLineTool final : public TTool {
   }
 
   double overlayPixelSize() const {
-    return std::min(1.0, std::max(0.05, getPixelSize()));
+    return std::min(1.0, std::max(0.05, m_tool.getPixelSize()));
   }
 
   void drawRangeIndex(const TPointD &p, int index) {
     TPixel32 color = rangeGuideColor(index);
     color.m        = 220;
     drawBalloon(p, std::to_string(index + 1), color, TPoint(24, 22),
-                getPixelSize(), false, &m_rangeBalloons);
+                m_tool.getPixelSize(), false, &m_rangeBalloons);
   }
 
   TPointD firstPortionPoint(
@@ -424,7 +417,8 @@ class HideLineTool final : public TTool {
     if (!vi || !lineStroke) return;
     const int colorStyle = TTool::getApplication()->getCurrentLevelStyleIndex();
     const std::vector<StrokeSegmentRanges> touched = computeSegmentTouchRanges(
-        vi, lineStroke, m_selective.getValue(), colorStyle, getPixelSize(),
+        vi, lineStroke, m_selective.getValue(), colorStyle,
+        m_tool.getPixelSize(),
         isUnhideMode() ? SegmentScope::Masked : SegmentScope::Source);
     for (const StrokeSegmentRanges &item : touched)
       out[item.strokeIndex].insert(out[item.strokeIndex].end(),
@@ -499,7 +493,7 @@ class HideLineTool final : public TTool {
       app->getCurrentFrame()->setFid(m_veryFirstFrameId);
   }
 
-  UndoHideLine *ensureUndo() {
+  UndoHideLine *ensureUndo(const TVectorImageP &image) {
     if (m_undo) return m_undo;
     TXshSimpleLevel *level =
         TTool::getApplication()->getCurrentLevel()->getSimpleLevel();
@@ -507,8 +501,8 @@ class HideLineTool final : public TTool {
     if (!level) return nullptr;
 
     const TFrameId fid =
-        m_useExplicitUndoFid ? m_explicitUndoFid : getCurrentFid();
-    m_undo = new UndoHideLine(level, fid);
+        m_useExplicitUndoFid ? m_explicitUndoFid : m_tool.getCurrentFid();
+    m_undo = new UndoHideLine(level, fid, image);
     return m_undo;
   }
 
@@ -525,6 +519,8 @@ class HideLineTool final : public TTool {
                            const std::vector<DoublePair> &ranges,
                            THideLineMode mode, bool unhide) {
     if (ranges.empty()) return;
+    UndoHideLine *undo = ensureUndo(vi);
+    if (!undo) return;
     std::vector<THideLineSegment> oldSegs =
         vi->getHideLineSegments(strokeIndex);
     if (unhide) {
@@ -532,10 +528,15 @@ class HideLineTool final : public TTool {
     } else {
       vi->appendHideLineSegmentsDuringEdit(strokeIndex, ranges, mode);
     }
-    UndoHideLine *undo = ensureUndo();
-    if (undo)
-      undo->addStrokeChange(strokeIndex, oldSegs,
-                            vi->getHideLineSegments(strokeIndex));
+    const auto &updated = vi->getHideLineSegments(strokeIndex);
+    if (updated.size() == oldSegs.size() &&
+        std::equal(updated.begin(), updated.end(), oldSegs.begin(),
+                   [](const THideLineSegment &a, const THideLineSegment &b) {
+                     return a.m_mode == b.m_mode && a.m_w0 == b.m_w0 &&
+                            a.m_w1 == b.m_w1;
+                   }))
+      return;
+    undo->addStrokeChange(strokeIndex, oldSegs, updated);
   }
 
   void applyRangesToStroke(const TVectorImageP &vi, int strokeIndex,
@@ -552,7 +553,7 @@ class HideLineTool final : public TTool {
 
   int livePairIndex() const {
     if (!hasPendingRange()) return 0;
-    if (getCurrentFid() == m_firstRangeFrameId)
+    if (m_tool.getCurrentFid() == m_firstRangeFrameId)
       return m_rangeCtrl ? (int)m_startRangeGuides.size() : 0;
     return (int)m_endRangeGuides.size();
   }
@@ -623,7 +624,8 @@ class HideLineTool final : public TTool {
 
     int colorStyle = TTool::getApplication()->getCurrentLevelStyleIndex();
     std::vector<StrokeSegmentRanges> touched = computeSegmentTouchRanges(
-        vi, lineStroke, m_selective.getValue(), colorStyle, getPixelSize(),
+        vi, lineStroke, m_selective.getValue(), colorStyle,
+        m_tool.getPixelSize(),
         isUnhideMode() ? SegmentScope::Masked : SegmentScope::Source);
     if (touched.empty()) return;
 
@@ -750,18 +752,20 @@ class HideLineTool final : public TTool {
           hidePortions(image, guideStroke);
       }
 
-      if (m_undo && !m_undo->empty())
-        image->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
+      if (!m_undo || m_undo->empty()) {
+        commitUndo();
+        continue;
+      }
+      image->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
       commitUndo();
       m_rangeLevel->setFrame(fid, image);
       m_rangeLevel->touchFrame(fid);
+      m_tool.notifyImageChanged(fid, m_rangeLevel.getPointer());
     }
 
     m_useExplicitUndoFid = false;
     TUndoManager::manager()->endBlock();
-
-    notifyImageChanged();
-    invalidate();
+    m_tool.invalidate();
   }
 
   void beginRangeGuides(TStroke *stroke, const TXshSimpleLevelP &level,
@@ -792,12 +796,12 @@ class HideLineTool final : public TTool {
       return;
     }
 
-    const TFrameId fid = getCurrentFid();
+    const TFrameId fid = m_tool.getCurrentFid();
 
     if (!hasPendingRange() || !m_rangeLevel ||
         m_rangeLevel.getPointer() != level.getPointer()) {
       beginRangeGuides(stroke, level, fid, radius);
-      invalidate();
+      m_tool.invalidate();
       return;
     }
 
@@ -807,7 +811,7 @@ class HideLineTool final : public TTool {
         m_startRangeRadii.push_back(radius);
       } else
         beginRangeGuides(stroke, level, fid, radius);
-      invalidate();
+      m_tool.invalidate();
       return;
     }
 
@@ -833,24 +837,26 @@ class HideLineTool final : public TTool {
         resetFrameRange();
       }
     }
-    invalidate();
+    m_tool.invalidate();
   }
 
   void startFreehandTrack(const TPointD &pos) {
     m_track.clear();
     m_firstPos = pos;
-    m_track.add(TThickPoint(pos, m_thick), getPixelSize() * getPixelSize());
+    m_track.add(TThickPoint(pos, m_thick),
+                m_tool.getPixelSize() * m_tool.getPixelSize());
   }
 
   void dragFreehandTrack(const TPointD &pos) {
-    m_track.add(TThickPoint(pos, m_thick), getPixelSize() * getPixelSize());
-    invalidate(m_track.getModifiedRegion());
+    m_track.add(TThickPoint(pos, m_thick),
+                m_tool.getPixelSize() * m_tool.getPixelSize());
+    m_tool.invalidate(m_track.getModifiedRegion());
   }
 
   void closeFreehandTrack() {
     if (m_track.isEmpty()) return;
     m_track.add(TThickPoint(m_firstPos, m_thick),
-                getPixelSize() * getPixelSize());
+                m_tool.getPixelSize() * m_tool.getPixelSize());
     m_track.filterPoints();
   }
 
@@ -858,145 +864,90 @@ class HideLineTool final : public TTool {
     if (m_track.isEmpty()) return nullptr;
     if (closeLoop) closeFreehandTrack();
 
-    double error    = (30.0 / 11) * sqrt(getPixelSize() * getPixelSize());
+    double error =
+        (30.0 / 11) * sqrt(m_tool.getPixelSize() * m_tool.getPixelSize());
     TStroke *stroke = m_track.makeStroke(error);
     if (stroke) stroke->setStyle(1);
     return stroke;
   }
 
   void finishEdit(const TVectorImageP &vi) {
-    if (vi && m_undo && !m_undo->empty())
-      vi->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
+    const bool changed = vi && m_undo && !m_undo->empty();
+    if (changed) vi->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
     commitUndo();
     m_track.clear();
-    if (vi) {
-      notifyImageChanged();
-      invalidate(vi->getBBox());
-    } else {
-      invalidate();
-    }
+    m_brushImage = TVectorImageP();
+    if (changed) m_tool.notifyImageChanged();
+    m_tool.invalidate();
   }
 
 public:
-  HideLineTool()
-      : TTool("T_HideLine")
-      , m_hideType("Type:")
-      , m_hideMode("Mode:")
+  HideLineTool(TTool &owner, TPropertyGroup &properties, TEnumProperty &mode,
+               TEnumProperty &type, TDoubleProperty &size,
+               TBoolProperty &selective, TEnumProperty &frameRange)
+      : m_tool(owner)
+      , m_hideMode(mode)
+      , m_hideType(type)
+      , m_toolSize(size)
+      , m_selective(selective)
+      , m_interpolation(frameRange)
       , m_unhide("Unhide", false)
-      , m_selective("Selective", false)
       , m_lasso("Lasso", false)
       , m_followInk("Follow Ink", false)
-      , m_frameRange("Frame Range", false)
-      , m_interpolation("interpolation:")
-      , m_toolSize("Size:", 1, 100, 10)
       , m_stroke(nullptr)
       , m_undo(nullptr)
       , m_currCell(-1, -1)
       , m_useExplicitUndoFid(false)
       , m_rangeCtrl(false)
       , m_active(false)
-      , m_firstTime(true)
       , m_thick(1.0)
       , m_pointSize(-1)
       , m_distance2(0.0) {
-    bind(TTool::VectorImage);
-
-    m_toolSize.setNonLinearSlider();
-
-    m_prop.bind(m_toolSize);
-    m_prop.bind(m_hideType);
-    m_hideType.addValue(NORMAL_HIDE);
-    m_hideType.addValue(SEGMENT_HIDE);
-    m_hideType.addValue(FREEHAND_HIDE);
-    m_prop.bind(m_hideMode);
-    m_hideMode.addValue(INVISIBLE_MODE);
-    m_hideMode.addValue(HIDDEN_MODE);
-    m_prop.bind(m_unhide);
-    m_prop.bind(m_selective);
-    m_prop.bind(m_lasso);
-    m_prop.bind(m_followInk);
-    m_prop.bind(m_frameRange);
-    m_prop.bind(m_interpolation);
-    m_interpolation.addValue(LINEAR_INTERPOLATION);
-    m_interpolation.addValue(EASE_IN_INTERPOLATION);
-    m_interpolation.addValue(EASE_OUT_INTERPOLATION);
-    m_interpolation.addValue(EASE_IN_OUT_INTERPOLATION);
-
-    m_hideType.setId("Type");
-    m_hideMode.setId("Mode");
+    properties.bind(m_unhide);
+    properties.bind(m_lasso);
+    properties.bind(m_followInk);
     m_unhide.setId("Unhide");
-    m_selective.setId("Selective");
     m_lasso.setId("Lasso");
     m_followInk.setId("FollowInk");
-    m_frameRange.setId("FrameRange");
-    m_interpolation.setId("Interpolation");
-    m_toolSize.setId("Size");
-
-    updateBrushSize();
   }
 
-  ~HideLineTool() {
+  ~HideLineTool() override {
     resetFrameRange();
-    if (m_stroke) delete m_stroke;
-    if (m_undo) delete m_undo;
+    delete m_stroke;
+    delete m_undo;
   }
-
-  ToolType getToolType() const override { return TTool::LevelWriteTool; }
-
-  ToolOptionsBox *createOptionsBox() override {
-    TPaletteHandle *currPalette = TTool::getApplication()
-                                      ->getPaletteController()
-                                      ->getCurrentLevelPalette();
-    ToolHandle *currTool = TTool::getApplication()->getCurrentTool();
-    return new HideLineToolOptionsBox(0, this, currPalette, currTool,
-                                      &m_hideType);
-  }
-
-  TPropertyGroup *getProperties(int) override { return &m_prop; }
-
-  int getCursorId() const override { return ToolCursor::HideLineCursor; }
 
   bool onPropertyChanged(std::string propertyName) override {
-    if (hasPendingRange() && propertyName != m_interpolation.getName() &&
+    if (m_active && propertyName != m_toolSize.getName() &&
         propertyName != m_followInk.getName())
+      onDeactivate();
+    if (hasPendingRange() && propertyName != m_followInk.getName() &&
+        (propertyName != m_interpolation.getName() || !useFrameRange()))
       resetFrameRange();
+    // Presets and shortcuts may bypass the disabled combo entries.
+    if (!isFrameRangeType()) m_hideType.setValue(SEGMENT_HIDE);
 
     HideLineSize          = m_toolSize.getValue();
     HideLineType          = ::to_string(m_hideType.getValue());
-    HideLineMode          = ::to_string(m_hideMode.getValue());
     HideLineSelective     = m_selective.getValue();
     HideLineUnhide        = m_unhide.getValue();
     HideLineLasso         = m_lasso.getValue();
     HideLineFollowInk     = m_followInk.getValue();
-    HideLineRange         = m_frameRange.getValue();
-    HideLineInterpolation = ::to_string(m_interpolation.getValue());
+    HideLineRange         = useFrameRange();
+    if (useFrameRange())
+      HideLineInterpolation = ::to_string(m_interpolation.getValue());
     updateBrushSize();
-    invalidate();
+    m_tool.invalidate();
     return true;
   }
 
   void onActivate() override {
-    loadToolOptionsIfNeeded();
+    loadMaskSettings();
     updateBrushSize();
-    invalidate();
-  }
-
-  void onEnter() override {
-    updateBrushSize();
-    invalidate();
-  }
-
-  void onLeave() override {
-    m_pointSize = -1;
-    invalidate();
+    m_tool.invalidate();
   }
 
   void updateTranslation() override {
-    m_toolSize.setQStringName(tr("Size:"));
-    m_hideType.setQStringName(tr("Type:"));
-    m_hideType.setItemUIName(NORMAL_HIDE, tr("Normal"));
-    m_hideType.setItemUIName(SEGMENT_HIDE, tr("Segment"));
-    m_hideType.setItemUIName(FREEHAND_HIDE, tr("Freehand"));
     m_lasso.setQStringName(tr("Lasso"));
     m_followInk.setQStringName(tr("Follow Ink"));
     m_hideMode.setQStringName(tr("Mode:"));
@@ -1005,22 +956,15 @@ public:
     m_hideMode.setItemToolTip(INVISIBLE_MODE, tr("Fill-block"));
     m_hideMode.setItemToolTip(HIDDEN_MODE, tr("Fill-through"));
     m_unhide.setQStringName(tr("Unhide"));
-    m_selective.setQStringName(tr("Selective"));
-    m_frameRange.setQStringName(tr("Frame Range"));
-    m_interpolation.setQStringName(tr(""));
-    m_interpolation.setItemUIName(LINEAR_INTERPOLATION, tr("Linear"));
-    m_interpolation.setItemUIName(EASE_IN_INTERPOLATION, tr("Ease In"));
-    m_interpolation.setItemUIName(EASE_OUT_INTERPOLATION, tr("Ease Out"));
-    m_interpolation.setItemUIName(EASE_IN_OUT_INTERPOLATION, tr("Ease In/Out"));
   }
 
   void draw() override {
     updateBrushSize();
     m_rangeBalloons.clear();
 
-    TVectorImageP vi = getImage(false);
+    TVectorImageP vi = TImageP(TTool::getImage(false));
 
-    if (m_frameRange.getValue() && hasPendingRange()) {
+    if (useFrameRange() && hasPendingRange()) {
       const int nextIndex = (int)m_endRangeGuides.size();
       for (int i = 0; i < (int)m_startRangeGuides.size(); ++i) {
         const double radius =
@@ -1037,7 +981,7 @@ public:
 
     if (m_pointSize <= 0 && !isLassoMode()) return;
 
-    double pixelSize2 = getPixelSize() * getPixelSize();
+    double pixelSize2 = m_tool.getPixelSize() * m_tool.getPixelSize();
     m_thick           = pixelSize2 / 2.0;
 
     if (!vi) return;
@@ -1046,8 +990,8 @@ public:
       const int pairIndex = livePairIndex();
       if (isLassoMode()) {
         if (!m_track.isEmpty()) {
-          tglColor(m_frameRange.getValue() ? rangeGuideColor(pairIndex)
-                                           : TPixel32::Black);
+          tglColor(useFrameRange() ? rangeGuideColor(pairIndex)
+                                   : TPixel32::Black);
           glPushMatrix();
           m_track.drawAllFragments();
           glPopMatrix();
@@ -1056,15 +1000,15 @@ public:
       }
 
       if (m_pointSize > 0) {
-        if (m_frameRange.getValue())
+        if (useFrameRange())
           tglColor(rangeGuideColor(pairIndex));
         else
           tglColor(TPixel32(255, 0, 255));
         tglDrawCircle(m_brushPos, m_pointSize);
-        if (m_frameRange.getValue()) drawRangeIndex(m_brushPos, pairIndex);
+        if (useFrameRange()) drawRangeIndex(m_brushPos, pairIndex);
       }
 
-      if (m_frameRange.getValue() && !m_track.isEmpty()) {
+      if (useFrameRange() && !m_track.isEmpty()) {
         TStroke *live = makeTrackStroke(false);
         if (live) {
           drawRangeBrushEffect(vi, *live, m_pointSize, pairIndex, false, false);
@@ -1075,10 +1019,10 @@ public:
     }
 
     if (m_track.isEmpty()) return;
-    if (m_frameRange.getValue() && isFrameRangeType()) {
+    if (useFrameRange() && isFrameRangeType()) {
       int colorIndex = 0;
       if (hasPendingRange()) {
-        if (getCurrentFid() == m_firstRangeFrameId)
+        if (m_tool.getCurrentFid() == m_firstRangeFrameId)
           colorIndex = m_rangeCtrl ? (int)m_startRangeGuides.size() : 0;
         else
           colorIndex = (int)m_endRangeGuides.size();
@@ -1127,7 +1071,7 @@ public:
     }
 
     m_oldMousePos = m_mousePos = pos;
-    invalidate();
+    m_tool.invalidate();
   }
 
   void leftButtonDown(const TPointD &pos, const TMouseEvent &e) override {
@@ -1138,16 +1082,17 @@ public:
     if (isNormalType()) {
       m_oldMousePos = pos;
       m_distance2   = 0;
-      if (isLassoMode() || m_frameRange.getValue()) {
+      if (isLassoMode() || useFrameRange()) {
         startFreehandTrack(pos);
         return;
       }
-      if (TVectorImageP vi = getImage(true)) hideAtBrush(vi, pos);
+      m_brushImage = TImageP(TTool::getImage(true));
+      if (m_brushImage) hideAtBrush(m_brushImage, pos);
       return;
     }
 
     startFreehandTrack(pos);
-    if (m_hideType.getValue() == SEGMENT_HIDE) invalidate();
+    if (m_hideType.getValue() == SEGMENT_HIDE) m_tool.invalidate();
   }
 
   void leftButtonDrag(const TPointD &pos, const TMouseEvent &) override {
@@ -1155,23 +1100,25 @@ public:
     m_brushPos = m_mousePos = pos;
 
     if (isNormalType()) {
-      if (isLassoMode() || m_frameRange.getValue()) {
+      if (isLassoMode() || useFrameRange()) {
         dragFreehandTrack(pos);
         return;
       }
       m_distance2 += tdistance2(m_oldMousePos, pos);
-      if (m_distance2 < minDistance2 * getPixelSize() * getPixelSize()) return;
+      if (m_distance2 <
+          minDistance2 * m_tool.getPixelSize() * m_tool.getPixelSize())
+        return;
       m_distance2   = 0;
       m_oldMousePos = pos;
-      if (TVectorImageP vi = getImage(true)) {
-        hideAtBrush(vi, pos);
-        invalidate(vi->getBBox());
+      if (m_brushImage) {
+        hideAtBrush(m_brushImage, pos);
+        m_tool.invalidate(m_brushImage->getBBox());
       }
       return;
     }
 
     dragFreehandTrack(pos);
-    if (m_hideType.getValue() == SEGMENT_HIDE) invalidate();
+    if (m_hideType.getValue() == SEGMENT_HIDE) m_tool.invalidate();
   }
 
   void leftButtonUp(const TPointD &pos, const TMouseEvent &e) override {
@@ -1179,11 +1126,11 @@ public:
     m_active   = false;
     m_brushPos = m_mousePos = pos;
 
-    TVectorImageP vi = getImage(true);
+    TVectorImageP vi = TImageP(TTool::getImage(true));
     if (!vi) {
       commitUndo();
       m_track.clear();
-      invalidate();
+      m_tool.invalidate();
       return;
     }
 
@@ -1191,11 +1138,11 @@ public:
       if (isLassoMode()) {
         if (m_stroke) delete m_stroke;
         m_stroke = makeTrackStroke(true);
-        if (m_stroke && m_frameRange.getValue()) {
+        if (m_stroke && useFrameRange()) {
           handleFrameRange(m_stroke, FrameRangeOperation::Portion,
                            e.isShiftPressed(), e.isCtrlPressed());
           m_track.clear();
-          invalidate();
+          m_tool.invalidate();
           return;
         }
         if (m_stroke) hidePortions(vi, m_stroke);
@@ -1203,7 +1150,7 @@ public:
         return;
       }
 
-      if (m_frameRange.getValue()) {
+      if (useFrameRange()) {
         if (m_stroke) delete m_stroke;
         m_stroke = makeTrackStroke(false);
         if (!m_stroke) {
@@ -1215,7 +1162,7 @@ public:
         handleFrameRange(m_stroke, FrameRangeOperation::Brush,
                          e.isShiftPressed(), e.isCtrlPressed(), m_pointSize);
         m_track.clear();
-        invalidate();
+        m_tool.invalidate();
         return;
       }
       finishEdit(vi);
@@ -1226,18 +1173,18 @@ public:
       if (m_stroke) delete m_stroke;
       m_stroke = makeTrackStroke(false);
 
-      if (m_stroke && m_frameRange.getValue() && isFrameRangeType()) {
+      if (m_stroke && useFrameRange() && isFrameRangeType()) {
         handleFrameRange(m_stroke, FrameRangeOperation::Segment,
                          e.isShiftPressed(), e.isCtrlPressed());
         m_track.clear();
-        invalidate();
+        m_tool.invalidate();
         return;
       }
 
       if (m_stroke) hideSegments(vi, m_stroke);
       if (!m_undo) {
         m_track.clear();
-        invalidate();
+        m_tool.invalidate();
         return;
       }
       finishEdit(vi);
@@ -1248,11 +1195,11 @@ public:
       if (m_stroke) delete m_stroke;
       m_stroke = makeTrackStroke(true);
 
-      if (m_stroke && m_frameRange.getValue() && isFrameRangeType()) {
+      if (m_stroke && useFrameRange() && isFrameRangeType()) {
         handleFrameRange(m_stroke, FrameRangeOperation::Region,
                          e.isShiftPressed(), e.isCtrlPressed());
         m_track.clear();
-        invalidate();
+        m_tool.invalidate();
         return;
       }
 
@@ -1262,6 +1209,7 @@ public:
   }
 
   void onImageChanged() override {
+    if (m_active) onDeactivate();
     TTool::Application *app = TTool::getApplication();
     if (!app || !app->getCurrentLevel()) return;
     TXshSimpleLevel *level = app->getCurrentLevel()->getSimpleLevel();
@@ -1271,19 +1219,30 @@ public:
 
   void onDeactivate() override {
     m_active = false;
+    // Finish live Normal ink before switching modes. A guide or lasso still
+    // awaiting release has no edits and can simply be discarded.
+    if (m_brushImage) {
+      TVectorImageP image = m_brushImage;
+      finishEdit(image);
+    }
     m_track.clear();
     resetFrameRange();
     if (m_stroke) {
       delete m_stroke;
       m_stroke = nullptr;
     }
-    if (m_undo) {
-      delete m_undo;
-      m_undo = nullptr;
-    }
+    commitUndo();
     m_pointSize = -1;
-    invalidate();
+    m_tool.invalidate();
   }
-} hideLineTool;
+};
 
 }  // namespace
+
+std::unique_ptr<VectorEraserMasks> makeVectorEraserMasks(
+    TTool &owner, TPropertyGroup &properties, TEnumProperty &mode,
+    TEnumProperty &type, TDoubleProperty &size, TBoolProperty &selective,
+    TEnumProperty &frameRange) {
+  return std::make_unique<HideLineTool>(owner, properties, mode, type, size,
+                                        selective, frameRange);
+}
