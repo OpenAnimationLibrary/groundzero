@@ -165,7 +165,7 @@ void inkMaskRoundTrip(const QDir &dir) {
           "fully masked ink lost its savebox");
   auto write = [&](const TToonzImageP &frame) {
     TLevelWriterP writer(path);
-    writer->getFrameWriter(TFrameId(1))->save(TImageP(frame));
+    writer->getFrameWriter(TFrameId(1))->save(TImageP(frame.getPointer()));
   };
   auto read = [&]() -> TToonzImageP {
     TLevelReaderP reader(path);
