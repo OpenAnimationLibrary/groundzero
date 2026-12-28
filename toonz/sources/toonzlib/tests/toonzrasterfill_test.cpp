@@ -158,6 +158,44 @@ void segmentTapAndDiagonal() {
           "an ambiguous thick crossing must not flood all its arms");
 }
 
+void segmentFollowsSaveboxEdges() {
+  TRasterCM32P raster(24, 24);
+  raster->fill(TPixelCM32(3, 2, 0));
+  for (TRect box : {TRect(2, 4, 21, 6), TRect(4, 2, 6, 21)}) {
+    const auto crop = raster->extractT(box);
+    const TPoint seed((crop->getLx() - 1) / 2, (crop->getLy() - 1) / 2);
+    const auto runs = selectInkSegments(crop, {seed});
+    require(static_cast<int>(runs.size()) == crop->getLy(),
+            "the contour walk stopped on the savebox border");
+    for (int y = 0; y < crop->getLy(); ++y)
+      require(
+          runs[y].y == y && runs[y].x0 == 0 && runs[y].x1 == crop->getLx() - 1,
+          "a tight savebox lost part of a thick arm");
+  }
+}
+
+void segmentThinTipIntoThickArm() {
+  TRasterCM32P raster(14, 14);
+  raster->fill(TPixelCM32());
+  const TPixelCM32 ink(3, 2, 0);
+  for (int x = 1; x <= 4; ++x) raster->pixels(6)[x] = ink;
+  for (int x = 5; x <= 12; ++x)
+    for (int y = 5; y <= 7; ++y) raster->pixels(y)[x] = ink;
+  const auto taper = selectInkSegments(raster, {{2, 6}});
+  for (int y = 5; y <= 7; ++y)
+    for (int x = y == 6 ? 1 : 5; x <= 12; ++x)
+      require(selected(taper, x, y), "straight taper cut short");
+
+  for (int x = 8; x <= 10; ++x)
+    for (int y = 1; y <= 12; ++y) raster->pixels(y)[x] = ink;
+  const auto arm = selectInkSegments(raster, {{2, 6}});
+  require(selected(arm, 2, 6) && selected(arm, 6, 6),
+          "a thin seed failed to enter the widening arm");
+  for (int y = 1; y <= 12; ++y)
+    for (int x = 8; x <= 12; ++x)
+      require(!selected(arm, x, y), "thin seed flooded a thick junction");
+}
+
 void reversibleSegments() {
   using namespace InkSegmentEdit;
   TRasterCM32P raster(10, 4);
@@ -217,6 +255,8 @@ int main() {
       {"segment styles, antialiasing and savebox",
        segmentSelectiveEdgesAndCroppedRows},
       {"segment taps and diagonals", segmentTapAndDiagonal},
+      {"segment savebox borders", segmentFollowsSaveboxEdges},
+      {"segment taper into a thick crossing", segmentThinTipIntoThickArm},
       {"run at the left border, downward",
        floodFollowsAOnePixelRunAtTheLeftBorderDownward},
       {"run at the left border, upward",

@@ -316,6 +316,9 @@ void vectorMaskGestures(TTool *tool, const TVectorImageP &image,
       "Eraser did not restore the Delete settings");
   handle->setTool("T_HideLine");
   require(mode->getValue() == L"Hidden", "K lost the last reversible mode");
+  require(handle->getRequestedToolName() == "T_Eraser" &&
+              handle->getToolEntryForRestore() == "T_HideLine",
+          "temporary tool restoration would silently return to Delete");
   boolProperty(tool, "Unhide", true);
   cross();
   require(!image->hasHideLineSegments(0) && sameDrawing(before, image),

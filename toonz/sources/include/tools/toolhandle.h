@@ -50,6 +50,10 @@ public:
 
   const QString &getRequestedToolName() const { return m_toolName; }
 
+  // Remember which entry to invoke after a temporary tool. The toolbar
+  // identifies the Eraser by its canonical name even while masking.
+  QString getToolEntryForRestore() const;
+
   // used to change tool for a short while (e.g. while keeping pressed a
   // short-key)
   void storeTool();

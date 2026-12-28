@@ -150,12 +150,7 @@ void getFrameIdToInsert(std::set<TFrameId> &frames, TXshSimpleLevel *sl,
 void copyMaskedDrawing(const TToonzImageP &target, const TToonzImageP &source,
                        const TPoint &offset) {
   target->getRaster()->copy(source->getRaster(), offset);
-  auto mask = source->inkMask();
-  for (auto &sample : mask) {
-    sample.x += offset.x;
-    sample.y += offset.y;
-  }
-  target->setInkMask(std::move(mask));
+  ToonzImageUtils::copyInkMask(target, source, offset);
 }
 
 //-----------------------------------------------------------------------------

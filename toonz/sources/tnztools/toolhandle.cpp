@@ -116,10 +116,16 @@ void ToolHandle::setTool(QString name) {
 
 //-----------------------------------------------------------------------------
 
+QString ToolHandle::getToolEntryForRestore() const {
+  return toolEntry(m_tool, m_toolName);
+}
+
+//-----------------------------------------------------------------------------
+
 void ToolHandle::storeTool() {
   // navigation tools will not be stored
   if (!isViewerNavigationToolSelected()) {
-    m_storedToolName = toolEntry(m_tool, m_toolName);
+    m_storedToolName = getToolEntryForRestore();
     m_storedToolTime.start();
   }
 }
@@ -130,8 +136,7 @@ void ToolHandle::restoreTool() {
   // qDebug() << m_storedToolTime.elapsed();
   // navigation tools will always return to the stored one even if the key press
   // time is short
-  if (m_storedToolName != toolEntry(m_tool, m_toolName) &&
-      m_storedToolName != "" &&
+  if (m_storedToolName != getToolEntryForRestore() && m_storedToolName != "" &&
       (m_storedToolTime.elapsed() >
            Preferences::instance()->getTempToolSwitchTimer() ||
        isViewerNavigationToolSelected())) {
@@ -212,7 +217,7 @@ void ToolHandle::onImageChanged(TImage::Type imageType) {
 
   if (targetType != m_toolTargetType) {
     m_toolTargetType = targetType;
-    setTool(toolEntry(m_tool, m_toolName));
+    setTool(getToolEntryForRestore());
   }
 
   if (m_tool) {

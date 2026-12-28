@@ -39,6 +39,7 @@
 // TnzCore includes
 #include "trasterimage.h"
 #include "ttoonzimage.h"
+#include "toonz/toonzimageutils.h"
 #include "trop.h"
 #include "tundo.h"
 #include "timagecache.h"
@@ -1424,7 +1425,7 @@ void CanvasSizePopup::showEvent(QShowEvent *e) {
   if (th) {
     const QString &currentTool = th->getRequestedToolName();
     if (currentTool != T_CanvasSize && !isNavigationToolName(currentTool))
-      m_preSessionToolName = currentTool;
+      m_preSessionToolName = th->getToolEntryForRestore();
   }
   if (th && th->getRequestedToolName() != T_CanvasSize)
     th->setPseudoTool(T_CanvasSize);
@@ -1733,6 +1734,7 @@ void CanvasSizePopup::onOkBtn() {
           TRect box;
           TRop::computeBBox(newRas, box);
           TToonzImageP newImg(newRas, box);
+          if (ti->hasInkMask()) ToonzImageUtils::copyInkMask(newImg, ti, pos);
           double xdpi, ydpi;
           ti->getDpi(xdpi, ydpi);
           newImg->setDpi(xdpi, ydpi);

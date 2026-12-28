@@ -672,6 +672,7 @@ class InkSegmenter {
   int m_displaceVector[8];
   TPixelCM32 *m_buf;
   TRect m_bBox;
+  TRect m_walkBounds;
   TRasterCM32P m_r;
   TTileSaverCM32 *m_saver;
   float m_growFactor;
@@ -687,6 +688,7 @@ public:
       , m_wrap(r->getWrap())
       , m_buf((TPixelCM32 *)r->getRawData())
       , m_bBox(r->getBounds())
+      , m_walkBounds(m_bBox.enlarge(-1))
       , m_saver(saver)
       , m_growFactor(growFactor)
       , m_clearInk(clearInk)
@@ -1312,7 +1314,7 @@ int InkSegmenter::rearrangePoints(TPixelCM32 *&master, TPoint &mp,
                                   TPoint &sp, int walk) {
   int s_next;
 
-  while (walk-- && sp.x > 0 && sp.x < m_lx - 1 && sp.y > 0 && sp.y < m_ly - 1) {
+  while (walk-- && m_walkBounds.contains(sp)) {
     s_next =
         NextPointTableRev[((neighboursCode(slave, sp)) << 3) | s_prewalker];
 
@@ -1331,7 +1333,7 @@ int InkSegmenter::rearrangePointsRev(TPixelCM32 *&master, TPoint &mp,
                                      TPoint &sp, int walk) {
   int s_next;
 
-  while (walk-- && sp.x > 0 && sp.x < m_lx - 1 && sp.y > 0 && sp.y < m_ly - 1) {
+  while (walk-- && m_walkBounds.contains(sp)) {
     s_next = NextPointTable[((neighboursCode(slave, sp)) << 3) | s_prewalker];
     // s_next = NEXT_POINT_24(*slave, s_prewalker);
 
@@ -1354,7 +1356,7 @@ int InkSegmenter::dragSlave(TPoint mp, TPixelCM32 *&slave, int &s_prewalker,
 
   s_next = stepForward(slave, s_prewalker, new_distance, mp, sp);
 
-  while (sp.x > 0 && sp.x < m_lx - 1 && sp.y > 0 && sp.y < m_ly - 1 &&
+  while (m_walkBounds.contains(sp) &&
          (new_distance < distance ||
           nextPointIsGood(mp, sp, slave + m_displaceVector[s_next],
                           (~s_next) & 0x7, distance))) {
@@ -1380,7 +1382,7 @@ int InkSegmenter::dragSlaveRev(TPoint mp, TPixelCM32 *&slave, int &s_prewalker,
 
   s_next = stepReversed(slave, s_prewalker, new_distance, mp, sp);
 
-  while (sp.x > 0 && sp.x < m_lx - 1 && sp.y > 0 && sp.y < m_ly - 1 &&
+  while (m_walkBounds.contains(sp) &&
          (new_distance < distance ||
           nextPointIsGoodRev(mp, sp, slave + m_displaceVector[s_next],
                              (~s_next) & 0x7, distance))) {
@@ -1424,8 +1426,7 @@ bool InkSegmenter::findDam(TPixelCM32 *master, TPoint mp, TPixelCM32 *slave,
     s_prewalker = next;
   }
 
-  while (mp.x > 0 && mp.x < m_lx - 1 && mp.y > 0 && mp.y < m_ly - 1 &&
-         distance < ref_distance &&
+  while (m_walkBounds.contains(mp) && distance < ref_distance &&
          !(((m_next = NextPointTable[((neighboursCode(master, mp)) << 3) |
                                      m_prewalker]) == s_prewalker) &&
            master == slave)) {
@@ -1481,8 +1482,7 @@ void InkSegmenter::findDamRev(TPixelCM32 *master, TPoint mp, TPixelCM32 *slave,
   } else
     s_prewalker = FirstPreseedTable[neighboursCode(slave, sp)];
 
-  while (mp.x > 0 && mp.x < m_lx - 1 && mp.y > 0 && mp.y < m_ly - 1 &&
-         distance < ref_distance &&
+  while (m_walkBounds.contains(mp) && distance < ref_distance &&
          !(((m_next = NextPointTableRev[((neighboursCode(master, mp)) << 3) |
                                         m_prewalker]) == s_prewalker) &&
            master == slave)) {
@@ -1548,6 +1548,11 @@ bool inkSegment(const TRasterCM32P &r, const TPoint &p, int ink,
 
 std::vector<InkSegmentRun> InkSegmenter::select(
     const std::vector<TPoint> &seeds, int styleId, int tapRadius) {
+  // A savebox can coincide with both contours of a stroke. The read-only
+  // walk can follow them to the edge because neighboursCode treats every
+  // off-canvas neighbor as empty. Keep the inset for legacy Segment Ink.
+  m_walkBounds = m_bBox;
+
   // The old Segment Ink operation paints temporary dams in the image. Keep
   // those in scratch storage for the Eraser so each hit sees the same ink.
   const auto key   = [this](TPoint p) { return size_t(p.y) * m_wrap + p.x; };
@@ -1639,8 +1644,9 @@ std::vector<InkSegmentRun> InkSegmenter::select(
     // style. Thin arms have coincident contours and use the junction test.
     TPoint a = seed, b = seed;
     int width2 = -1;
-    for (TPoint step :
-         {TPoint(1, 0), TPoint(0, 1), TPoint(1, 1), TPoint(1, -1)}) {
+    const TPoint axes[] = {TPoint(1, 0), TPoint(0, 1), TPoint(1, 1),
+                           TPoint(1, -1)};
+    for (TPoint step : axes) {
       TPoint u = seed, v = seed;
       while (matches(u + step, style)) u += step;
       while (matches(v - step, style)) v -= step;
@@ -1655,9 +1661,11 @@ std::vector<InkSegmentRun> InkSegmenter::select(
       if (d == 0) break;
     }
     if (width2 < 0) continue;
+    constexpr int maxRadius = 32;
     std::unordered_set<size_t> dams;
     if (width2 > 0) {
-      const int radius = std::min(32, 1 + int(std::sqrt(double(width2))));
+      const int radius =
+          std::min(maxRadius, 1 + int(std::sqrt(double(width2))));
       bool ambiguous   = false;
       for (int r = 2; r <= radius && !ambiguous; ++r)
         ambiguous = junction(seed, r);
@@ -1685,6 +1693,27 @@ std::vector<InkSegmentRun> InkSegmenter::select(
       markDam(second);
     }
 
+    // A thin tip has no paired contours. As its stroke widens, inspect
+    // rings up to the local cross-section, capped like the seed probe.
+    // A straight taper still has at most two exits. A broad intersection
+    // can look completely solid in the immediate 8-neighborhood.
+    const auto atJunction = [&](TPoint p) {
+      if (junction(p, 1)) return true;
+      if (width2 > 0) return false;
+      for (TPoint step : axes)
+        if (!core(p + step) && !core(p - step)) return false;
+      int span = maxRadius - 1;
+      for (TPoint step : axes) {
+        int n = 0;
+        for (TPoint q = p + step; n < span && core(q); q += step) ++n;
+        for (TPoint q = p - step; n < span && core(q); q -= step) ++n;
+        span = n;
+      }
+      for (int r = 2; r <= span + 1; ++r)
+        if (junction(p, r)) return true;
+      return false;
+    };
+
     std::vector<TPoint> todo{seed};
     std::unordered_set<size_t> touched;
     std::unordered_set<size_t> fringe;
@@ -1696,7 +1725,7 @@ std::vector<InkSegmentRun> InkSegmenter::select(
         fringe.insert(key(p));
         continue;
       }
-      if (touched.count(key(p)) || junction(p, 1)) continue;
+      if (touched.count(key(p)) || atJunction(p)) continue;
       touched.insert(key(p));
       for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x) {

@@ -466,7 +466,7 @@ bool applySegmentRuns(const TToonzImageP &image,
     }
   }
   record.write(image, true);
-  options.level->setDirtyFlag(true);
+  options.level->touchFrame(options.frameId);
   ToolUtils::updateSaveBox(options.level, options.frameId);
   record.newSavebox = image->getSavebox();
   TUndoManager::manager()->add(
@@ -1051,6 +1051,17 @@ void EraserTool::draw() {
   TImageP img = getImage(false);
   if (!img) return;
 
+  if (m_active && getViewer() && segmentAction() != SegmentAction::Delete) {
+    const bool hidden = segmentAction() == SegmentAction::Hidden;
+    const bool reveal = segmentAction() == SegmentAction::Unhide;
+    const QString label =
+        reveal ? tr("Unhide") : (hidden ? tr("Hidden") : tr("Invisible"));
+    const auto color =
+        reveal ? TPixel32(120, 200, 255)
+               : (hidden ? TPixel32(90, 230, 150) : TPixel32(255, 182, 90));
+    drawBalloon(m_mousePos, label.toStdString(), color, TPoint(24, -25),
+                getPixelSize());
+  }
   if (m_eraseType.getValue() == RECTERASE) {
     TPixel color = TPixel32::Red;
     if (m_multi.getIndex() && m_firstFrameSelected)
@@ -1409,6 +1420,13 @@ void EraserTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
 //----------------------------------------------------------------------
 
 void EraserTool::onImageChanged() {
+  // Release looks up the current drawing. Never carry an unfinished
+  // sweep across a frame or level change. Keep completed range guides.
+  if (m_isLeftButtonPressed && m_eraseType.getValue() == SEGMENTERASE) {
+    m_isLeftButtonPressed = m_active = m_selecting = false;
+    m_track.clear();
+    invalidate();
+  }
   if (!m_multi.getIndex()) return;
   TTool::Application *app = TTool::getApplication();
   TXshSimpleLevel *xshl   = 0;
@@ -1778,6 +1796,8 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
   if (propertyName == m_eraseMode.getName() ||
       propertyName == m_unhide.getName()) {
     if (!masking) m_unhide.setValue(false);
+    if (auto *app = TTool::getApplication())
+      app->getCurrentTool()->notifyToolCursorTypeChanged();
     m_eraseType.setValue(masking ? SEGMENTERASE
                                  : ::to_wstring(EraseType.getValue()));
   } else if (propertyName == m_eraseType.getName()) {

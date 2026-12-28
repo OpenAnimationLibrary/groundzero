@@ -13,6 +13,7 @@
 #include "toonzqt/menubarcommand.h"
 
 // Qt includes
+#include <QString>
 #include <QTimer>
 
 //========================================================
@@ -63,7 +64,7 @@ protected slots:
 class CameraTestToggleCommand final : public MenuItemHandler {
   Q_OBJECT
 
-  TTool *m_oldTool;
+  QString m_oldToolEntry;
 
   TXshSimpleLevelP m_sl;
   std::vector<TFrameId> m_fids;

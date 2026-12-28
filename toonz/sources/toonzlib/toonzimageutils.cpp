@@ -74,7 +74,7 @@ void rasterizeInkMasks(const TToonzImageP &ti, const TVectorImageP &vi,
   for (int index : indices) {
     const TStroke *stroke = vi->getStroke(index);
     const int ink         = stroke->getStyle();
-    if (ink < 0 || ink > TPixelCM32::getMaxInk()) continue;
+    if (ink <= 0 || ink > TPixelCM32::getMaxInk()) continue;
     for (const auto &segment : vi->getHideLineSegments(index)) {
       TStroke part = extractStrokePortion(*stroke, segment.m_w0, segment.m_w1);
       if (!clip.overlaps(part.getBBox())) continue;
@@ -657,6 +657,19 @@ void ToonzImageUtils::getUsedStyles(std::set<int> &styles,
   }
   ras->unlock();
 }
+
+void ToonzImageUtils::copyInkMask(const TToonzImageP &target,
+                                  const TToonzImageP &source,
+                                  const TPoint &offset) {
+  auto mask = source->inkMask();
+  for (auto &sample : mask) {
+    sample.x += offset.x;
+    sample.y += offset.y;
+  }
+  target->setInkMask(std::move(mask));
+}
+
+//-------------------------------------------------------------------
 
 void ToonzImageUtils::scrambleStyles(const TToonzImageP &ti,
                                      std::map<int, int> styleTable) {

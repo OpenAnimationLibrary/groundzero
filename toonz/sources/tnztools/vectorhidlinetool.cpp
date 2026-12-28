@@ -131,6 +131,8 @@ public:
   }
 
   bool empty() const { return m_oldSegments.empty(); }
+  TXshSimpleLevelP level() const { return m_level; }
+  const TFrameId &frameId() const { return m_frameId; }
 
   void refreshViewer() const {
     TTool::Application *app = TTool::getApplication();
@@ -895,11 +897,22 @@ class HideLineTool final : public VectorEraserMasks {
 
   void finishEdit(const TVectorImageP &vi) {
     const bool changed = vi && m_undo && !m_undo->empty();
-    if (changed) vi->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
+    // The artist may have switched cells during a live brush gesture.
+    // Dirty the drawing that was actually edited, even on deactivation.
+    TXshSimpleLevelP editedLevel;
+    TFrameId editedFrame;
+    if (changed) {
+      editedLevel = m_undo->level();
+      editedFrame = m_undo->frameId();
+      vi->notifyHideLineFillChanged(m_undo->changedStrokeIndices());
+    }
     commitUndo();
     m_track.clear();
     m_brushImage = TVectorImageP();
-    if (changed) m_tool.notifyImageChanged();
+    if (editedLevel) {
+      editedLevel->touchFrame(editedFrame);
+      m_tool.notifyImageChanged(editedFrame, editedLevel.getPointer());
+    }
     m_tool.invalidate();
   }
 

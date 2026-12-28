@@ -514,7 +514,7 @@ void TApp::onImageChanged() {
   if (isEditAssistantsAutoSwitchAndKeepEnabled()) {
     if (isAssistantLevel) {
       if (currentToolName != T_EditAssistants) {
-        m_toolBeforeAssistantLevel = currentToolName;
+        m_toolBeforeAssistantLevel = m_currentTool->getToolEntryForRestore();
         m_currentTool->setTool(T_EditAssistants);
       }
     } else {
