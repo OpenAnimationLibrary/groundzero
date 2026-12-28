@@ -2099,6 +2099,33 @@ void RasterPainter::onToonzImage(TToonzImage *ti, const Stage::Player &player) {
     m_nodes.back().m_imageId      = player.m_sl->getImageId(player.m_fid);
     m_nodes.back().m_gpuCacheable = isGpuCacheable(player);
   }
+
+  // Use the same viewer-only gate as PLI indicators. Keep the guides out
+  // of thumbnails, texture caches and the drawing itself.
+  if (ti->hasInkMask() && m_checkFlags && !m_vs.m_forSceneIcon &&
+      (player.m_onionSkinDistance == c_noOnionSkin ||
+       player.m_onionSkinDistance == 0) &&
+      Preferences::instance()->getShowHideLineStrokes()) {
+    const auto mask = ti->inkMask();
+    if (mask.empty()) return;
+    TRect bounds;
+    for (const auto &ink : mask) bounds += TRect(ink.x, ink.y, ink.x, ink.y);
+    TRaster32P overlay(bounds.getLx(), bounds.getLy());
+    overlay->clear();
+    overlay->lock();
+    for (const auto &ink : mask) {
+      const bool bright = ((ink.x / 4) + (ink.y / 4)) % 2 == 0;
+      overlay->pixels(ink.y - bounds.y0)[ink.x - bounds.x0] =
+          ink.invisible ? TPixel32(255, 142, 0)
+          : bright      ? TPixel32(40, 235, 89)
+                        : TPixel32(10, 75, 28, 85);
+    }
+    overlay->unlock();
+    m_nodes.push_back(Node(
+        overlay, nullptr, alpha, aff * TTranslation(convert(bounds.getP00())),
+        overlay->getBounds(), bbox, player.m_frame, player.m_isCurrentColumn,
+        onionMode, false, false, false, TPixel32::Black));
+  }
 }
 
 //**********************************************************************************************

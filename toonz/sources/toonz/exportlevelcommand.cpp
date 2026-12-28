@@ -5,6 +5,7 @@
 #include "tsystem.h"
 #include "tpalette.h"
 #include "tvectorimage.h"
+#include "ttoonzimage.h"
 #include "tropcm.h"
 #include "timage_io.h"
 #include "tlevel_io.h"
@@ -37,6 +38,7 @@
 
 // STD includes
 #include <deque>
+#include <utility>
 
 // tcg includes
 #include "tcg/tcg_numeric_ops.h"
@@ -342,7 +344,15 @@ TToonzImageP ImageExporter::exportedToonzImage(TVectorImageP vi) {
 
   if (m_opts.m_noAntialias) {
     TRasterCM32P ras = ti->getRaster();
+    // Apply No Antialias to the recoverable line as well as visible ink.
+    // Samples filtered out by this threshold must stay absent on Unhide.
+    auto mask = ti->inkMask();
+    if (!mask.empty()) ti->setInkMask({});
     flattenTones(ras, ras);
+    if (!mask.empty()) {
+      for (auto &sample : mask) sample.tone = sample.tone < 128 ? 0 : 255;
+      ti->setInkMask(std::move(mask));
+    }
   }
 
   return ti;

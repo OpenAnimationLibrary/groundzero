@@ -18,10 +18,12 @@ class VectorFreeDeformer;
 class RasterFreeDeformer final : public FreeDeformer {
   TRasterP m_ras;
   TRasterP m_newRas;
+  TRasterCM32P m_maskTags;
+  TToonzImage::InkMask m_newMask;
   bool m_noAntialiasing;
 
 public:
-  RasterFreeDeformer(TRasterP ras);
+  RasterFreeDeformer(TRasterP ras, const TToonzImage::InkMask &mask);
   ~RasterFreeDeformer();
 
   /*! Set \b index point to \b p, with index from 0 to 3. */
@@ -30,6 +32,7 @@ public:
   void setPoints(const TPointD &p0, const TPointD &p1, const TPointD &p2,
                  const TPointD &p3) override;
   TRasterP getImage() const { return m_newRas; }
+  const TToonzImage::InkMask &getMask() const { return m_newMask; }
   void deformImage() override;
   void setNoAntialiasing(bool value) { m_noAntialiasing = value; }
 };
@@ -50,6 +53,7 @@ class UndoRasterDeform final : public TUndo {
   std::string m_oldFloatingImageId, m_newFloatingImageId;
   std::vector<TStroke> m_newStrokes;
   std::vector<TStroke> m_oldStrokes;
+  TToonzImage::InkMask m_oldMask, m_newMask;
   DragSelectionTool::DeformValues m_oldDeformValues, m_newDeformValues;
   FourPoints m_oldBBox, m_newBBox;
   TPointD m_oldCenter, m_newCenter;

@@ -7,6 +7,7 @@
 // and what lies beyond stayed unpainted.
 
 #include "toonz/fill.h"
+#include "toonz/inksegmentedit.h"
 #include "tpixelcm.h"
 #include "trastercm.h"
 
@@ -157,6 +158,52 @@ void segmentTapAndDiagonal() {
           "an ambiguous thick crossing must not flood all its arms");
 }
 
+void reversibleSegments() {
+  using namespace InkSegmentEdit;
+  TRasterCM32P raster(10, 4);
+  raster->fill(TPixelCM32());
+  for (int x = 1; x <= 8; ++x) raster->pixels(2)[x] = TPixelCM32(7, 3, x * 11);
+  TToonzImageP image(raster, raster->getBounds());
+
+  // Repeated non-adjacent exposures can select intersecting parts of one line.
+  Runs runs{{2, 5, 6}, {2, 2, 4}, {2, 3, 5}, {2, 2, 2}};
+  unite(runs);
+  require(runs.size() == 1 && runs[0].x0 == 2 && runs[0].x1 == 6,
+          "repeated drawing edited twice");
+  auto hidden = replace(raster, {}, runs, Action::Hidden);
+  image->setInkMask(hidden);
+  require(image->inkMask().size() == 5 && raster->pixels(2)[4].isPurePaint() &&
+              raster->pixels(2)[4].getPaint() == 3 &&
+              affected(runs, hidden, Action::Hidden).empty(),
+          "Hidden must keep paint and skip repeated hits");
+  auto visible = affected({{2, 1, 8}}, hidden, Action::Delete);
+  require(visible.size() == 2 && visible[0].x1 == 1 && visible[1].x0 == 7,
+          "Delete targeted masked ink");
+  auto mixed = replace(raster, hidden, {{2, 4, 7}}, Action::Invisible);
+  image->setInkMask(mixed);
+  require(
+      mixed.size() == 6 && !mixed[1].invisible && mixed[2].invisible &&
+          image->inkRaster(true)->pixels(2)[3].isPurePaint() &&
+          image->inkRaster(true)->pixels(2)[4].getTone() == 44,
+      "replacing a portion of a mask lost coverage or changed its neighbor");
+  raster->pixels(2)[4].setPaint(12);
+  auto unhide = affected({{2, 1, 8}}, mixed, Action::Unhide);
+  require(unhide.size() == 1 && unhide[0].x0 == 2 && unhide[0].x1 == 7,
+          "Unhide preview must include both modes and exclude visible ink");
+  image->setInkMask(replace(raster, mixed, unhide, Action::Unhide));
+  require(!image->hasInkMask() && raster->pixels(2)[4].getPaint() == 12 &&
+              raster->pixels(2)[4].getTone() == 44 &&
+              raster->pixels(2)[4].getInk() == 7,
+          "Unhide lost the later paint or original ink");
+  image->setInkMask(mixed);
+  require(image->inkMask() == mixed, "restoring mixed mask failed");
+  raster->pixels(2)[3] = TPixelCM32(8, 3, 0);
+  image->setInkMask({});
+  require(
+      raster->pixels(2)[3].getInk() == 8 && raster->pixels(2)[3].getTone() == 0,
+      "Unhide revived overwritten ink");
+}
+
 }  // namespace
 
 int main() {
@@ -165,6 +212,7 @@ int main() {
     const char* name;
     void (*run)();
   } cases[] = {
+      {"reversible segment edits", reversibleSegments},
       {"segment crossing and reversed sweep", segmentCrossingsAndReversedSweep},
       {"segment styles, antialiasing and savebox",
        segmentSelectiveEdgesAndCroppedRows},

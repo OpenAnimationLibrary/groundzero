@@ -2,6 +2,7 @@
 
 #include "tools/rasterselection.h"
 #include "rasterselectionrestore.h"
+#include "rasterselectionmask.h"
 #include "rasterselectionplacement.h"
 #include "selectioncanvas.h"
 #include "tdoubleparam.h"
@@ -67,6 +68,49 @@ TStroke getStrokeByRect(TRectD r);
 
 const char *const DrawingClipboardFormat =
     "application/x-opentoonz-raster-selection-v1";
+
+using SelectionInkMask          = TToonzImage::InkMask;
+const char *const InkMaskFormat = "application/x-groundzero-selection-ink-v1";
+
+// Keep the v1 drawing and its external preview readable by older clients.
+// The CM pixels carry the ink IDs, so palette remapping on paste applies to
+// the masks as well. The extra stream holds only position, tone and mode.
+QByteArray encodeInkMask(const SelectionInkMask &mask) {
+  QByteArray bytes;
+  QDataStream stream(&bytes, QIODevice::WriteOnly);
+  for (const auto &s : mask)
+    stream << qint32(s.x) << qint32(s.y) << quint8(s.tone)
+           << quint8(s.invisible);
+  return stream.status() == QDataStream::Ok ? bytes : QByteArray();
+}
+
+SelectionInkMask decodeInkMask(const QMimeData *mime, const TRasterCM32P &ras) {
+  SelectionInkMask mask;
+  if (!ras || !mime || !mime->hasFormat(InkMaskFormat)) return mask;
+  QByteArray bytes         = mime->data(InkMaskFormat);
+  constexpr int recordSize = 10;
+  if (bytes.size() > 256 * 1024 * 1024 || bytes.size() % recordSize ||
+      bytes.size() / recordSize > qint64(ras->getLx()) * ras->getLy())
+    return {};
+  QDataStream stream(&bytes, QIODevice::ReadOnly);
+  std::lock_guard<TRaster> lock(*ras.getPointer());
+  while (!stream.atEnd()) {
+    qint32 x, y;
+    quint8 tone, mode;
+    stream >> x >> y >> tone >> mode;
+    if (stream.status() != QDataStream::Ok || tone == 255 || mode > 1 ||
+        !ras->getBounds().contains(TPoint(x, y)))
+      return {};
+    const auto &pixel = ras->pixels(y)[x];
+    TToonzImage::MaskedInk sample{
+        x, y, static_cast<unsigned short>(pixel.getInk()), tone, mode != 0};
+    if (!pixel.isPurePaint() || !pixel.getInk() ||
+        (!mask.empty() && !(mask.back() < sample)))
+      return {};
+    mask.push_back(sample);
+  }
+  return mask;
+}
 
 // Keep the palette in the payload, so a Toonz raster selection can be pasted
 // into another process without relying on pointers owned by the first one.
@@ -209,6 +253,8 @@ std::unique_ptr<RasterImageData> decodeDrawing(const QMimeData *mime) {
          : static_cast<RasterImageData *>(new FullColorImageData));
   result->setData(raster, palette, dpiX, dpiY, raster->getSize(), rects,
                   strokes, strokes, affine);
+  if (cm && mime->hasFormat(InkMaskFormat))
+    result->QMimeData::setData(InkMaskFormat, mime->data(InkMaskFormat));
   return result;
 }
 //-----------------------------------------------------------------------------
@@ -373,11 +419,15 @@ TRasterPT<PIXEL1> getImageFromSelection(TRasterPT<PIXEL2> &ras,
 
 //-----------------------------------------------------------------------------
 
-TRasterP getImageFromSelection(const TImageP &image,
-                               RasterSelection &selection) {
+TRasterP getImageFromSelection(const TImageP &image, RasterSelection &selection,
+                               SelectionInkMask *mask = nullptr) {
   if (TToonzImageP toonzImage = (TToonzImageP)image) {
-    TRasterPT<TPixelCM32> ras = toonzImage->getRaster();
-    return getImageFromSelection<TPixelCM32, TPixelCM32>(ras, selection);
+    TRasterCM32P ras = mask ? toonzImage->inkRaster() : toonzImage->getRaster();
+    auto part = getImageFromSelection<TPixelCM32, TPixelCM32>(ras, selection);
+    if (mask)
+      *mask = RasterSelectionMask::lift(toonzImage, part,
+                                        selection.getStartPosition());
+    return part;
   }
   if (TRasterImageP rasterImage = (TRasterImageP)image) {
     TRasterP ras = rasterImage->getRaster();
@@ -446,6 +496,8 @@ void deleteSelectionWithoutUndo(const TImageP &image,
   if (TToonzImageP toonzImage = (TToonzImageP)image) {
     TRasterPT<TPixelCM32> ras = toonzImage->getRaster();
     deleteSelectionWithoutUndo<TPixelCM32>(ras, strokes, TPixelCM32());
+    // Prune removed samples before a later paste can reuse their ink ID.
+    if (toonzImage->hasInkMask()) toonzImage->setInkMask(toonzImage->inkMask());
   }
   if (TRasterImageP rasterImage = (TRasterImageP)image) {
     TRasterP ras = rasterImage->getRaster();
@@ -463,7 +515,8 @@ void pasteFloatingSelectionWithoutUndo(const TImageP &image,
                                        const TRasterP &floatingSelection,
                                        const TAffine &transformation,
                                        const TRectD &wSelectionBound,
-                                       bool noAntialiasing) {
+                                       bool noAntialiasing,
+                                       const SelectionInkMask &mask) {
   TRasterImageP ri = (TRasterImageP)image;
   TToonzImageP ti  = (TToonzImageP)image;
 
@@ -471,9 +524,15 @@ void pasteFloatingSelectionWithoutUndo(const TImageP &image,
   if (!targetRaster || !floatingSelection) return;
 
   TRect rSelectionBound = convertWorldToRaster(wSelectionBound, targetRaster);
+  auto projected        = RasterSelectionMask::transform(
+      mask, floatingSelection->getSize(), transformation,
+      targetRaster->getBounds() - rSelectionBound.getP00());
   TRop::over(targetRaster, floatingSelection, rSelectionBound.getP00(),
              transformation,
              noAntialiasing ? TRop::ClosestPixel : TRop::Triangle);
+  if (ti)
+    RasterSelectionMask::place(ti, std::move(projected),
+                               rSelectionBound.getP00());
 }
 
 //=============================================================================
@@ -487,6 +546,7 @@ class KeepSelectionUndo final : public TUndo {
   TXshCell m_source, m_result;
   int m_row, m_parent, m_column;
   TRasterP m_before;
+  SelectionInkMask m_beforeMask;
   TPoint m_origin;
   std::vector<TStroke> m_strokes;
   RasterSelectionPlacement::Channels m_channels;
@@ -504,6 +564,7 @@ public:
       , m_parent(parent)
       , m_column(sheet->getColumnCount())
       , m_before(before)
+      , m_beforeMask(selection.beforeMask())
       , m_origin(selection.getStartPosition())
       , m_strokes(selection.getOriginalStrokes())
       , m_channels(channels)
@@ -553,11 +614,13 @@ public:
 
   void undo() const override {
     if (m_sheet->getCell(m_row, m_column) != m_result) return;
-    TRasterP target = getRaster(m_source.getImage(true, 1));
+    TImageP image   = m_source.getImage(true, 1);
+    TRasterP target = getRaster(image);
     if (!target || target->getPixelSize() != m_before->getPixelSize()) return;
     const bool linear = target->isLinear();
     target->copy(m_before, m_origin);
     target->setLinear(linear);
+    if (TToonzImageP ti = image) ti->setInkMask(m_beforeMask);
     m_sheet->removeColumn(m_column);
     m_sheet->getScene()->getLevelSet()->removeLevel(
         m_result.m_level.getPointer());
@@ -580,9 +643,10 @@ public:
   }
 
   int getSize() const override {
-    return clampSize(sizeof(*this) +
-                     getRasterMemorySize(m_before.getPointer()) + m_imageBytes +
-                     m_rows.size() * sizeof(int));
+    return clampSize(
+        sizeof(*this) + getRasterMemorySize(m_before.getPointer()) +
+        m_imageBytes + m_rows.size() * sizeof(int) +
+        m_beforeMask.size() * sizeof(SelectionInkMask::value_type));
   }
 
   QString getHistoryString() override {
@@ -737,6 +801,7 @@ class UndoDeleteSelection final : public TUndo {
   TXshSimpleLevelP m_level;
   TFrameId m_frameId;
   std::string m_erasedImageId;
+  SelectionInkMask m_beforeMask;
   TPoint m_erasePoint;
   std::vector<TStroke> m_strokes;
   TTool *m_tool;
@@ -756,6 +821,17 @@ public:
       erasedRas = TRasterP(getImageFromSelection(image, *selection));
     else
       erasedRas = TRasterP(selection->getOriginalFloatingSelection());
+    if (TToonzImageP ti = image) {
+      m_beforeMask =
+          selection->isFloating() ? selection->beforeMask() : ti->inkMask();
+      if (erasedRas && !m_beforeMask.empty()) {
+        // A transparent ink-only marker is skipped by over(). Save the raw
+        // rectangle instead, including all pixels outside a freehand lasso.
+        TRect rect(selection->getStartPosition(), erasedRas->getSize());
+        erasedRas = selection->isFloating() ? selection->beforeLift()
+                                            : ras->extract(rect)->clone();
+      }
+    }
     TImageP erasedImage;
     if (TRasterCM32P toonzRas = (TRasterCM32P)(erasedRas))
       erasedImage = TToonzImageP(toonzRas, toonzRas->getBounds());
@@ -780,7 +856,12 @@ public:
     TImageP erasedImage = TImageCache::instance()->get(m_erasedImageId, false);
     if (!erasedImage) return;
     TRasterP erasedRaster = getRaster(erasedImage);
-    TRop::over(ras, erasedRaster, m_erasePoint);
+    if (!m_beforeMask.empty()) {
+      RasterSelectionRestore::restoreIfUnchanged(
+          ras, erasedRaster, m_erasePoint, TAffine(), false);
+      if (TToonzImageP ti = image) ti->setInkMask(m_beforeMask);
+    } else
+      TRop::over(ras, erasedRaster, m_erasePoint);
 
     ToolUtils::updateSaveBox(m_level, m_frameId);
 
@@ -802,7 +883,9 @@ public:
   }
 
   int getSize() const override {
-    return clampSize((TINT64)sizeof(*this) + m_erasedSize);
+    return clampSize((TINT64)sizeof(*this) + m_erasedSize +
+                     m_beforeMask.size() *
+                         sizeof(SelectionInkMask::value_type));
   }
 };
 
@@ -866,6 +949,8 @@ class UndoPasteFloatingSelection final : public ToolUtils::TToolUndo {
   TRectD m_selectionRect;
   TAffine m_transformation;
   TPoint m_startPos;
+  SelectionInkMask m_beforeMask, m_floatingMask;
+  TRasterP m_beforeLift;
   bool m_isPastedSelection;
   bool m_noAntialiasing;
 
@@ -889,6 +974,7 @@ public:
       , m_strokes(currentSelection->getOriginalStrokes())
       , m_selectionRect(currentSelection->getSelectionBbox())
       , m_transformation(currentSelection->getTransformation())
+      , m_floatingMask(currentSelection->floatingMask())
       , m_isPastedSelection(currentSelection->isPastedSelection())
       , m_noAntialiasing(noAntialiasing)
       , m_undoImageId("")
@@ -896,6 +982,11 @@ public:
     TImageP image(currentSelection->getCurrentImage());
     if (!image) return;
 
+    if (TToonzImageP ti = image) {
+      m_beforeMask =
+          m_isPastedSelection ? ti->inkMask() : currentSelection->beforeMask();
+      if (!m_beforeMask.empty()) m_beforeLift = currentSelection->beforeLift();
+    }
     m_imageId = "UndoPasteImage_" + std::to_string(m_id);
     TImageCache::instance()->add(m_imageId, image, false);
 
@@ -969,19 +1060,24 @@ public:
     if (!m_undoImageId.empty()) {
       TImageP undoImage = TImageCache::instance()->get(m_undoImageId, false);
       if (!undoImage) return;
+      if (TToonzImageP ti = image) ti->setInkMask({});
       rasImage->copy(getRaster(undoImage), rRect.getP00());
     }
 
     TXshSimpleLevelP sl(m_imageCell.getSimpleLevel());
     const TFrameId &fid = m_imageCell.m_frameId;
 
-    if (!m_isPastedSelection) {
+    if (m_beforeLift) {
+      RasterSelectionRestore::restoreIfUnchanged(rasImage, m_beforeLift,
+                                                 m_startPos, TAffine(), false);
+    } else if (!m_isPastedSelection) {
       TImageP floatingImage =
           TImageCache::instance()->get(m_oldFloatingImageId, false);
       if (!floatingImage) return;
       TRasterP floatingRaster = getRaster(floatingImage);
       TRop::over(rasImage, floatingRaster, m_startPos);
     }
+    if (TToonzImageP ti = image) ti->setInkMask(m_beforeMask);
 
     ToolUtils::updateSaveBox(sl, fid);
 
@@ -1018,7 +1114,8 @@ public:
 
     TRasterP ras = getRaster(image);
     pasteFloatingSelectionWithoutUndo(image, floatingRas, m_transformation,
-                                      m_selectionRect, m_noAntialiasing);
+                                      m_selectionRect, m_noAntialiasing,
+                                      m_floatingMask);
 
     ToolUtils::updateSaveBox(sl, fid);
 
@@ -1032,7 +1129,11 @@ public:
   }
 
   int getSize() const override {
-    return clampSize((TINT64)sizeof(*this) + m_cachedSize);
+    return clampSize(
+        (TINT64)sizeof(*this) + m_cachedSize +
+        (m_beforeMask.size() + m_floatingMask.size()) *
+            sizeof(SelectionInkMask::value_type) +
+        (m_beforeLift ? getRasterMemorySize(m_beforeLift.getPointer()) : 0));
   }
 
   QString getHistoryString() override { return QObject::tr("Paste"); }
@@ -1356,6 +1457,7 @@ RasterSelection::RasterSelection()
 RasterSelection::RasterSelection(const RasterSelection &src)
     : TSelection()
     , m_currentImage(src.m_currentImage)
+    , m_currentImageCell(src.m_currentImageCell)
     , m_oldPalette(src.m_oldPalette)
     , m_selectionBbox(src.m_selectionBbox)
     , m_strokes(src.m_strokes)
@@ -1363,6 +1465,9 @@ RasterSelection::RasterSelection(const RasterSelection &src)
     , m_affine(src.m_affine)
     , m_startPosition(src.m_startPosition)
     , m_beforeLift(src.m_beforeLift)
+    , m_beforeMask(src.m_beforeMask)
+    , m_originalMask(src.m_originalMask)
+    , m_floatingMask(src.m_floatingMask)
     , m_fid(src.m_fid)
     , m_transformationCount(src.m_transformationCount)
     , m_isPastedSelection(src.m_isPastedSelection)
@@ -1420,6 +1525,9 @@ void RasterSelection::selectNone() {
   m_floatingSelection         = TRasterP();
   m_originalfloatingSelection = TRasterP();
   m_beforeLift                = TRasterP();
+  m_beforeMask.clear();
+  m_originalMask.clear();
+  m_floatingMask.clear();
   m_transformationCount       = 0;
   m_isPastedSelection         = false;
   m_oldPalette                = 0;
@@ -1504,7 +1612,11 @@ void RasterSelection::makeFloating() {
 
   if (!isEditable()) return;
 
-  m_floatingSelection = getImageFromSelection(m_currentImage, *this);
+  m_floatingSelection =
+      getImageFromSelection(m_currentImage, *this, &m_floatingMask);
+  if (!m_floatingSelection) return;
+  m_originalMask = m_floatingMask;
+  if (TToonzImageP ti = m_currentImage) m_beforeMask = ti->inkMask();
   // Affine edits only change placement. Deformers produce a separate raster,
   // so keep the masked source for undo and use the second buffer for the
   // unmasked pixels before the cut (including transparent RGB and CM tones).
@@ -1543,10 +1655,12 @@ void RasterSelection::pasteFloatingSelection() {
         this, m_currentImageCell.getSimpleLevel(), m_oldPalette.getPointer(),
         m_noAntialiasing));
 
-  if (!restored)
+  if (restored) {
+    if (TToonzImageP ti = m_currentImage) ti->setInkMask(m_beforeMask);
+  } else
     pasteFloatingSelectionWithoutUndo(m_currentImage, m_floatingSelection,
                                       m_affine, getSelectionBbox(),
-                                      m_noAntialiasing);
+                                      m_noAntialiasing, m_floatingMask);
 
   ToolUtils::updateSaveBox(m_currentImageCell.getSimpleLevel(),
                            m_currentImageCell.getFrameId());
@@ -1713,6 +1827,10 @@ void RasterSelection::cancelTransform(bool keepSelection) {
   RasterSelectionRestore::restoreIfUnchanged(getRaster(m_currentImage),
                                              m_beforeLift, m_startPosition,
                                              TAffine(), false);
+  if (TToonzImageP ti = m_currentImage) ti->setInkMask(m_beforeMask);
+  m_beforeMask.clear();
+  m_originalMask.clear();
+  m_floatingMask.clear();
   m_floatingSelection         = TRasterP();
   m_originalfloatingSelection = TRasterP();
   m_beforeLift                = TRasterP();
@@ -1768,6 +1886,7 @@ bool RasterSelection::keepInColumn(const TPointD &p00, const TPointD &p10,
   if (TRasterCM32P cm = (TRasterCM32P)pixels) {
     // Let updateSaveBox measure the artwork independently of the canvas.
     TToonzImageP ti(cm, TRect());
+    RasterSelectionMask::place(ti, m_originalMask, m_startPosition);
     ti->setDpi(dpi.x, dpi.y);
     image = ti;
     type  = TZP_XSHLEVEL;
@@ -1849,10 +1968,13 @@ void RasterSelection::deleteSelection() {
 void RasterSelection::copySelection() {
   if (isEmpty() || !m_currentImage) return;
   TRasterP ras;
+  SelectionInkMask mask;
   if (!isFloating())
-    ras = getImageFromSelection(m_currentImage, *this);
-  else
+    ras = getImageFromSelection(m_currentImage, *this, &mask);
+  else {
     ras = m_floatingSelection;
+    mask = m_floatingMask;
+  }
 
   double dpix, dpiy;
   std::vector<TRectD> rect;
@@ -1866,6 +1988,8 @@ void RasterSelection::copySelection() {
     ti->getDpi(dpix, dpiy);
     data->setData(ras, ti->getPalette(), dpix, dpiy, ti->getSize(), rect,
                   m_strokes, m_originalStrokes, m_affine);
+    if (!mask.empty())
+      data->QMimeData::setData(InkMaskFormat, encodeInkMask(mask));
     data->setImageData(clipboardImage(ras, ti->getPalette()));
     QByteArray payload =
         encodeDrawing(ras, ti->getPalette(), dpix, dpiy, bounds, m_affine);
@@ -1915,6 +2039,8 @@ bool RasterSelection::pasteSelection(const RasterImageData *riData) {
                     m_affine, m_currentImage->getPalette());
     if (!cmRas) return false;
     m_floatingSelection = cmRas;
+    m_floatingMask      = decodeInkMask(toonzImageData, cmRas);
+    m_originalMask      = m_floatingMask;
   } else if (TRasterImageP ri = (TRasterImageP)m_currentImage) {
     ri->getDpi(currentDpiX, currentDpiY);
     TRasterP ras;

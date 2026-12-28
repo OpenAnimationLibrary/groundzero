@@ -21,6 +21,7 @@
 #include "toonz/tframehandle.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/txsheethandle.h"
+#include "toonz/txsheet.h"
 #include "toonz/strokegenerator.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/stage2.h"
@@ -333,6 +334,8 @@ private:
   TFrameId m_firstFrameId, m_veryFirstFrameId;
 
   TXshSimpleLevelP m_level;
+  TXsheetP m_segmentSheet;
+  int m_firstSegmentRow = -1;
   std::pair<int, int> m_currCell;
 
   StrokeGenerator m_track;  //!< Freehand selection generator.
@@ -367,7 +370,14 @@ private:
                                                     const TStroke *guide) const;
   void eraseSegments(const TVectorImageP vi, TStroke *eraseStroke);
   bool m_segmentChanged = false;
-  bool m_validateOnly = false;
+  void eraseSegmentRange(const TXshSimpleLevelP &level, const TFrameId &lastFid,
+                         const TVectorImageP &first, const TVectorImageP &last,
+                         TInbetween::TweenAlgorithm algorithm);
+  bool prepareSegmentSplits(const TVectorImageP &image,
+                            std::vector<StrokeSegmentRanges> &targets);
+  void applySegmentSplits(const TVectorImageP &image,
+                          const std::vector<StrokeSegmentRanges> &splits,
+                          TXshSimpleLevel *level, const TFrameId &fid);
   bool m_editRejected = false;
 
   void multiEraseRect(TFrameId firstFrameId, TFrameId lastFrameId,
@@ -562,6 +572,8 @@ void EraserTool::draw() {
 //-----------------------------------------------------------------------------
 
 void EraserTool::resetMulti() {
+  m_segmentSheet       = nullptr;
+  m_firstSegmentRow    = -1;
   m_firstFrameSelected = false;
   m_firstRect.empty();
 
@@ -806,7 +818,16 @@ void EraserTool::onImageChanged() {
         m_eraseType.getValue() == SEGMENT_ERASE) &&
        !m_firstStroke))
     resetMulti();
-  else if (m_firstFrameId == getCurrentFid())
+  else if (m_eraseType.getValue() == SEGMENT_ERASE) {
+    const bool scene = application->getCurrentFrame()->isEditingScene();
+    if (scene != static_cast<bool>(m_segmentSheet) ||
+        (scene && (getXsheet() != m_segmentSheet.getPointer() ||
+                   getColumnIndex() != m_currCell.first)))
+      resetMulti();
+    else
+      m_firstFrameSelected = scene ? m_firstSegmentRow != getFrame()
+                                   : m_firstFrameId != getCurrentFid();
+  } else if (m_firstFrameId == getCurrentFid())
     m_firstFrameSelected = false;  // If I passed to state 1 and return to the
                                    // initial image, return to initial state
   else {                           // Change state.
@@ -999,6 +1020,13 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
     return true;
   }
 
+  if (!m_masking &&
+      (propertyName == m_eraseType.getName() ||
+       (propertyName == m_multi.getName() && !m_multi.getIndex()))) {
+    onDeactivate();
+    m_polyline.clear();
+    resetMulti();
+  }
   if (ArtLayer::onPropertyChanged(propertyName)) {
     if (m_masking) m_masks->onPropertyChanged(propertyName);
     invalidate();  // "Show Art:" changes what the viewer shows
@@ -1152,83 +1180,138 @@ std::vector<StrokeSegmentRanges> EraserTool::selectedSegments(
 }
 
 void EraserTool::eraseSegments(const TVectorImageP vi, TStroke *eraseStroke) {
-  m_editRejected = false;
-  m_segmentChanged   = false;
-  const auto targets = selectedSegments(vi, eraseStroke);
-  if (targets.empty()) return;
+  m_segmentChanged = false;
+  auto targets     = selectedSegments(vi, eraseStroke);
+  if (targets.empty() || !prepareSegmentSplits(vi, targets)) return;
+  applySegmentSplits(vi, targets,
+                     getApplication()->getCurrentLevel()->getSimpleLevel(),
+                     getCurrentFid());
+  m_segmentChanged = true;
+}
 
-  // splitStroke takes the portions to retain. Mask edits use the hits directly.
-  std::vector<int> touchedStrokeIndex;
-  std::vector<std::vector<DoublePair>> touchedStrokeRanges;
-  for (const auto &target : targets) {
-    touchedStrokeIndex.push_back(target.strokeIndex);
-    touchedStrokeRanges.push_back(VectorSegment::complement(target.ranges));
-  }
-
-  // calculate how many lines are added for calculating the final index of added
-  // strokes
-  int added = 0;
-  for (int i = touchedStrokeIndex.size() - 1; i >= 0; --i) {
-    bool willbeJoined = !touchedStrokeRanges[i].empty() &&
-                        vi->getStroke(touchedStrokeIndex[i])->isSelfLoop() &&
-                        touchedStrokeRanges[i][0].first == 0.0 &&
-                        touchedStrokeRanges[i].back().second == 1.0;
-
-    added += touchedStrokeRanges[i].size();
-    if (willbeJoined) {
-      --added;
-    }
-  }
-
-  // do the erasing and construct the undo action
+// Convert the union of touched intervals to retained intervals exactly once.
+// Validate against the original geometry before altering any drawing.
+bool EraserTool::prepareSegmentSplits(
+    const TVectorImageP &image, std::vector<StrokeSegmentRanges> &targets) {
   try {
-    for (size_t i = 0; i < touchedStrokeIndex.size(); ++i)
-      if (!touchedStrokeRanges[i].empty())
-        vi->validateStrokeSplit(touchedStrokeIndex[i], touchedStrokeRanges[i]);
+    for (auto &target : targets) {
+      std::sort(target.ranges.begin(), target.ranges.end());
+      target.ranges = VectorSegment::complement(target.ranges);
+      if (!target.ranges.empty())
+        image->validateStrokeSplit(target.strokeIndex, target.ranges);
+    }
   } catch (const std::exception &error) {
     m_editRejected = true;
     DVGui::warning(QString::fromUtf8(error.what()));
-    return;
+    return false;
   }
-  if (m_validateOnly) return;
-  TXshSimpleLevel *level =
-      TTool::getApplication()->getCurrentLevel()->getSimpleLevel();
-  // Release the previous stroke if it exists
-  if (m_undo) {
-    delete m_undo;
-    m_undo = nullptr;
-  }
-  UndoEraser *undo = new UndoEraser(level, getCurrentFid());
-  for (int i = touchedStrokeIndex.size() - 1; i >= 0; --i) {
-    undo->addOldStroke(touchedStrokeIndex[i],
-                       vi->getVIStroke(touchedStrokeIndex[i]));
+  return true;
+}
 
-    if (touchedStrokeRanges[i].size() == 0) {
-      vi->deleteStroke(touchedStrokeIndex[i]);
+void EraserTool::applySegmentSplits(
+    const TVectorImageP &image, const std::vector<StrokeSegmentRanges> &splits,
+    TXshSimpleLevel *level, const TFrameId &fid) {
+  auto *undo = new UndoEraser(level, fid);
+  // Split from the right so pending indices stay valid. Record the actual
+  // piece counts, including any joined seam on a self-loop.
+  std::vector<int> counts(splits.size(), 0);
+  for (int i = static_cast<int>(splits.size()) - 1; i >= 0; --i) {
+    const int index = splits[i].strokeIndex;
+    undo->addOldStroke(index, image->getVIStroke(index));
+    if (splits[i].ranges.empty()) {
+      image->deleteStroke(index);
     } else {
-      bool willbeJoined = vi->getStroke(touchedStrokeIndex[i])->isSelfLoop() &&
-                          touchedStrokeRanges[i][0].first == 0.0 &&
-                          touchedStrokeRanges[i].back().second == 1.0;
-
-      vi->splitStroke(touchedStrokeIndex[i], touchedStrokeRanges[i]);
-
-      int size = touchedStrokeRanges[i].size();
-      if (willbeJoined) {
-        --size;
-      }
-      added -= size;
-      for (int j = 0; j < size; ++j) {
-        int finalIndex   = touchedStrokeIndex[i] + j - i + added;
-        int currentIndex = touchedStrokeIndex[i] + j;
-        undo->addNewStroke(finalIndex, vi->getVIStroke(currentIndex));
-      }
+      const int before = image->getStrokeCount();
+      image->splitStroke(index, splits[i].ranges);
+      counts[i] = static_cast<int>(image->getStrokeCount()) - before + 1;
     }
   }
-
+  int offset = 0;
+  for (size_t i = 0; i < splits.size(); ++i) {
+    const int start = splits[i].strokeIndex + offset;
+    for (int j = 0; j < counts[i]; ++j)
+      undo->addNewStroke(start + j, image->getVIStroke(start + j));
+    offset += counts[i] - 1;
+  }
   TUndoManager::manager()->add(undo);
-  m_segmentChanged = true;
-  m_undo = nullptr;
-  return;
+}
+
+void EraserTool::eraseSegmentRange(const TXshSimpleLevelP &level,
+                                   const TFrameId &lastFid,
+                                   const TVectorImageP &first,
+                                   const TVectorImageP &last,
+                                   TInbetween::TweenAlgorithm algorithm) {
+  const auto samples = vectorEraserSamples(
+      level.getPointer(), m_segmentSheet.getPointer(), m_currCell.first,
+      m_firstSegmentRow, getFrame(), m_firstFrameId, lastFid, algorithm);
+  struct Drawing {
+    TFrameId fid;
+    TVectorImageP image;
+    std::vector<StrokeSegmentRanges> splits;
+  };
+  std::vector<Drawing> drawings;
+  for (const auto &entry : samples) {
+    TVectorImageP image = level->getFrame(entry.first, false);
+    if (!image) {
+      m_editRejected = true;
+      DVGui::warning(
+          tr("A drawing in the erase range could not be loaded. The erase was "
+             "canceled."));
+      return;
+    }
+
+    // All exposures of a drawing must be hit-tested before the first cut.
+    std::map<int, std::vector<DoublePair>> byStroke;
+    for (double t : entry.second) {
+      std::unique_ptr<TStroke> tap;
+      TVectorImageP tween;
+      const TStroke *guide = nullptr;
+      if (t <= 0.)
+        guide = first->getStroke(0);
+      else if (t >= 1.)
+        guide = last->getStroke(0);
+      else {
+        tap = tweenSegmentTap(*first->getStroke(0), *last->getStroke(0), t);
+        if (tap)
+          guide = tap.get();
+        else {
+          tween = TInbetween(first, last).tween(t);
+          if (tween && tween->getStrokeCount()) guide = tween->getStroke(0);
+        }
+      }
+      if (!guide) continue;
+      for (const auto &hit : selectedSegments(image, guide)) {
+        auto &spans = byStroke[hit.strokeIndex];
+        spans.insert(spans.end(), hit.ranges.begin(), hit.ranges.end());
+      }
+    }
+    if (byStroke.empty()) continue;
+    Drawing drawing{entry.first, image, {}};
+    for (auto &target : byStroke)
+      drawing.splits.push_back({target.first, std::move(target.second)});
+    if (!prepareSegmentSplits(image, drawing.splits)) return;
+    drawings.push_back(std::move(drawing));
+  }
+  if (drawings.empty()) return;
+
+  for (auto &drawing : drawings) {
+    drawing.image = level->getFrame(drawing.fid, true);
+    if (!drawing.image) {
+      m_editRejected = true;
+      DVGui::warning(
+          tr("A drawing in the erase range could not be loaded. The erase was "
+             "canceled."));
+      return;
+    }
+  }
+  TUndoManager::manager()->beginBlock();
+  for (const auto &drawing : drawings) {
+    applySegmentSplits(drawing.image, drawing.splits, level.getPointer(),
+                       drawing.fid);
+    level->touchFrame(drawing.fid);
+    notifyImageChanged(drawing.fid, level.getPointer());
+  }
+  TUndoManager::manager()->endBlock();
 }
 
 //-----------------------------------------------------------------------------
@@ -1278,6 +1361,18 @@ void EraserTool::doMultiErase(TFrameId &firstFrameId, TFrameId &lastFrameId,
   firstImage->addStroke(first.release());  // Transfere posse para a imagem
   lastImage->addStroke(last.release());    // Transfere posse para a imagem
 
+  enum TInbetween::TweenAlgorithm algorithm = TInbetween::LinearInterpolation;
+  if (m_multi.getValue() == EASE_IN_INTERPOLATION) {
+    algorithm = TInbetween::EaseInInterpolation;
+  } else if (m_multi.getValue() == EASE_OUT_INTERPOLATION) {
+    algorithm = TInbetween::EaseOutInterpolation;
+  } else if (m_multi.getValue() == EASE_IN_OUT_INTERPOLATION) {
+    algorithm = TInbetween::EaseInOutInterpolation;
+  }
+
+  if (eraseFunction == &EraserTool::eraseSegments)
+    return eraseSegmentRange(sl, lastFrameId, firstImage, lastImage, algorithm);
+
   bool backward = false;
   if (firstFrameId > lastFrameId) {
     std::swap(firstFrameId, lastFrameId);
@@ -1307,31 +1402,6 @@ void EraserTool::doMultiErase(TFrameId &firstFrameId, TFrameId &lastFrameId,
     column->getLevelRange(currentRow, startRowInXSheet, endRowInXSheet);
   }
 
-  enum TInbetween::TweenAlgorithm algorithm = TInbetween::LinearInterpolation;
-  if (m_multi.getValue() == EASE_IN_INTERPOLATION) {
-    algorithm = TInbetween::EaseInInterpolation;
-  } else if (m_multi.getValue() == EASE_OUT_INTERPOLATION) {
-    algorithm = TInbetween::EaseOutInterpolation;
-  } else if (m_multi.getValue() == EASE_IN_OUT_INTERPOLATION) {
-    algorithm = TInbetween::EaseInOutInterpolation;
-  }
-
-  if (eraseFunction == &EraserTool::eraseSegments) {
-    // Validate every drawing before changing the current frame or starting an
-    // undo block. A dense envelope on the last drawing cannot leave earlier
-    // drawings erased after the operation is rejected.
-    m_validateOnly = true;
-    struct ResetValidation { bool &flag; ~ResetValidation() { flag = false; } } reset{m_validateOnly};
-    for (int i = 0; i < m; ++i) {
-      double t = m > 1 ? double(i) / double(m - 1) : .5;
-      t = TInbetween::interpolation(t, algorithm);
-      doErase(backward ? 1. - t : t, sl, fids[i], firstImage, lastImage, eraseFunction);
-      if (m_editRejected) {
-        if (backward) std::swap(firstFrameId, lastFrameId);
-        return;
-      }
-    }
-  }
   TUndoManager::manager()->beginBlock();
   for (int i = 0; i < m; ++i) {
     TFrameId fid = fids[i];
@@ -1348,8 +1418,7 @@ void EraserTool::doMultiErase(TFrameId &firstFrameId, TFrameId &lastFrameId,
     }
     doErase(backward ? 1 - t : t, sl, fid, firstImage, lastImage,
             eraseFunction);
-    if (eraseFunction != &EraserTool::eraseSegments || m_segmentChanged)
-      notifyImageChanged();
+    notifyImageChanged();
   }
   TUndoManager::manager()->endBlock();
 }
@@ -1366,7 +1435,7 @@ void EraserTool::doErase(double t, const TXshSimpleLevelP &sl,
                          const TFrameId &fid, const TVectorImageP &firstImage,
                          const TVectorImageP &lastImage,
                          EraserTool::EraseFunction eraseFunction) {
-  TVectorImageP img = sl->getFrame(fid, !m_validateOnly);
+  TVectorImageP img = sl->getFrame(fid, true);
   if (!img) {
     m_editRejected = true;
     DVGui::warning(tr("A drawing in the erase range could not be loaded. The erase was canceled."));
@@ -1379,13 +1448,6 @@ void EraserTool::doErase(double t, const TXshSimpleLevelP &sl,
   else {
     assert(firstImage->getStrokeCount() == 1);
     assert(lastImage->getStrokeCount() == 1);
-    if (eraseFunction == &EraserTool::eraseSegments) {
-      if (auto guide = tweenSegmentTap(*firstImage->getStroke(0),
-                                       *lastImage->getStroke(0), t)) {
-        eraseSegments(img, guide.get());
-        return;
-      }
-    }
     TVectorImageP vi = TInbetween(firstImage, lastImage).tween(t);
     assert(vi->getStrokeCount() == 1);
     (this->*eraseFunction)(img, vi->getStroke(0));
@@ -1415,6 +1477,7 @@ void EraserTool::multiErase(TStroke *stroke, const TMouseEvent &e,
         delete m_firstStroke;
       }
       m_firstStroke  = new TStroke(*stroke);
+      if (m_segmentSheet) m_firstSegmentRow = getFrame();
       m_firstFrameId = getCurrentFid();
     } else {
       if (application->getCurrentFrame()->isEditingScene()) {
@@ -1429,6 +1492,14 @@ void EraserTool::multiErase(TStroke *stroke, const TMouseEvent &e,
     if (m_firstStroke) {
       delete m_firstStroke;
     }
+    if (eraseFunction == &EraserTool::eraseSegments) {
+      m_firstFrameId = m_veryFirstFrameId = getCurrentFid();
+      m_level = application->getCurrentLevel()->getSimpleLevel();
+      if (application->getCurrentFrame()->isEditingScene()) {
+        m_segmentSheet    = getXsheet();
+        m_firstSegmentRow = getFrame();
+      }
+    }
     m_firstStroke = new TStroke(*stroke);
     if (application->getCurrentFrame()->isEditingScene())
       m_currCell =
@@ -1442,6 +1513,7 @@ void EraserTool::multiErase(TStroke *stroke, const TMouseEvent &e,
  */
 void EraserTool::onDeactivate() {
   if (m_masking) return m_masks->onDeactivate();
+  if (m_firstStroke) resetMulti();
   if (!m_active) return;
   m_active = false;
   if (m_undo && m_activeImage) stopErase(m_activeImage);

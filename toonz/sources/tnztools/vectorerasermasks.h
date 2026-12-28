@@ -2,7 +2,22 @@
 
 #include "tools/tool.h"
 #include "tproperty.h"
+#include "tfilepath.h"
+#include "tinbetween.h"
+#include <map>
 #include <memory>
+
+class TXsheet;
+class TXshSimpleLevel;
+
+// Each drawing gets all of its eased guide positions in gesture order.
+// A null sheet means the user is working in the level strip.
+using VectorEraserSamples = std::map<TFrameId, std::vector<double>>;
+VectorEraserSamples vectorEraserSamples(TXshSimpleLevel *level, TXsheet *sheet,
+                                        int column, int firstRow, int lastRow,
+                                        const TFrameId &firstFid,
+                                        const TFrameId &lastFid,
+                                        TInbetween::TweenAlgorithm algorithm);
 
 // The vector Eraser owns the viewer, command and shared controls. Its mask
 // gesture retains the Hide Line guide pairs, previews and mask-only undo.

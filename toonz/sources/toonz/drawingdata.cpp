@@ -145,6 +145,21 @@ void getFrameIdToInsert(std::set<TFrameId> &frames, TXshSimpleLevel *sl,
 
 //-----------------------------------------------------------------------------
 
+// Both callers create a fresh target drawing. Use the same integer
+// displacement for CM32 pixels and mask samples, clipping at the new canvas.
+void copyMaskedDrawing(const TToonzImageP &target, const TToonzImageP &source,
+                       const TPoint &offset) {
+  target->getRaster()->copy(source->getRaster(), offset);
+  auto mask = source->inkMask();
+  for (auto &sample : mask) {
+    sample.x += offset.x;
+    sample.y += offset.y;
+  }
+  target->setInkMask(std::move(mask));
+}
+
+//-----------------------------------------------------------------------------
+
 void rasterize(TToonzImageP &target, const TVectorImageP &source,
                const std::map<int, int> &styleTable) {
   double dpix, dpiy;
@@ -161,7 +176,10 @@ void rasterize(TToonzImageP &target, const TVectorImageP &source,
   TToonzImageP app = ToonzImageUtils::vectorToToonzImage(
       source, sc, source->getPalette(), bbox.getP00(), size, 0, true);
   TRect rBbox = ToonzImageUtils::convertWorldToRaster(bbox, target);
-  target->getCMapped()->copy(app->getCMapped(), rBbox.getP00());
+  if (app->hasInkMask())
+    copyMaskedDrawing(target, app, rBbox.getP00());
+  else
+    target->getCMapped()->copy(app->getCMapped(), rBbox.getP00());
 
   ToonzImageUtils::scrambleStyles(target, styleTable);
 }
@@ -420,8 +438,13 @@ TImageP DrawingData::getImage(QString imageId, TXshSimpleLevel *sl,
       ToonzImageUtils::scrambleStyles(newImg, styleTable);
       TRasterCM32P slRaster  = slTi->getRaster();
       TRasterCM32P imgRaster = newImg->getRaster();
-      TRop::over(slRaster, imgRaster, TTranslation(slRaster->getCenterD() -
-                                                   imgRaster->getCenterD()));
+      if (newImg->hasInkMask())
+        copyMaskedDrawing(slTi, newImg,
+                          slRaster->getCenter() - imgRaster->getCenter());
+      else
+        TRop::over(
+            slRaster, imgRaster,
+            TTranslation(slRaster->getCenterD() - imgRaster->getCenterD()));
       TRect savebox;
       TRop::computeBBox(slTi->getRaster(), savebox);
       slTi->setSavebox(savebox);

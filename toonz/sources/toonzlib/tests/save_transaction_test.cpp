@@ -173,6 +173,13 @@ void inkMaskRoundTrip(const QDir &dir) {
     return reader->getFrameReader(TFrameId(1))->load();
   };
   write(drawing);
+  // Preserve a second, fully masked drawing while replacing the first,
+  // including when the replacement no longer needs a mask extension.
+  const auto otherMask = drawing->inkMask();
+  {
+    TLevelWriterP writer(path);
+    writer->getFrameWriter(TFrameId(5))->save(TImageP(drawing.getPointer()));
+  }
   TToonzImageP loaded = read();
   require(loaded && loaded->inkMask() == mask, "masked frame lost its data");
   require(loaded->getRaster()->pixels(4)[9].isPurePaint() &&
@@ -206,6 +213,14 @@ void inkMaskRoundTrip(const QDir &dir) {
   write(loaded);
   loaded = read();
   require(loaded && !loaded->hasInkMask(), "old mask survived replacement");
+
+  {
+    TLevelReaderP reader(path);
+    reader->loadInfo();
+    TToonzImageP other = reader->getFrameReader(TFrameId(5))->load();
+    require(other && other->inkMask() == otherMask,
+            "rewriting one drawing damaged another drawing's mask");
+  }
 
   hidden->getRaster()->pixels(6)[8] = TPixelCM32(1, 1, 37);
   hidden->setInkMask({});

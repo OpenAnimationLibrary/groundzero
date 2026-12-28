@@ -19,6 +19,8 @@
 #include "toonz/tcolumnhandle.h"
 #include "toonz/tframehandle.h"
 #include "tvectorimage.h"
+#include "ttoonzimage.h"
+#include "toonz/toonzimageutils.h"
 #include "tstroke.h"
 #include "tpalette.h"
 #include "tcolorstyles.h"
@@ -165,6 +167,70 @@ void boolProperty(TTool *tool, const char *name, bool value) {
   property->setValue(value); tool->onPropertyChanged(name);
 }
 
+void vectorMaskSceneRange(TTool *tool, const TMouseEvent &mouse) {
+  auto *app   = TApp::instance();
+  auto *sheet = app->getCurrentXsheet()->getXsheet();
+  auto *level = app->getCurrentLevel()->getSimpleLevel();
+  auto *frame = app->getCurrentFrame();
+  auto *undo  = TUndoManager::manager();
+  undo->reset();
+
+  TVectorImageP repeated = imageWith(line(0, 100), level->getPalette());
+  repeated->addStroke(line(0, 100, 50));
+  repeated->addStroke(line(0, 100, 100));
+  TVectorImageP middle = repeated->clone();
+  level->setFrame(TFrameId(3), repeated);
+  level->setFrame(TFrameId(4), middle);
+  // Draw backwards over a hold and two exposures of the same drawing.
+  sheet->setCell(1, 0, TXshCell(level, TFrameId(3)));
+  sheet->setCell(2, 0, TXshCell(level, TFrameId(3)));
+  sheet->setCell(3, 0, TXshCell(level, TFrameId(4)));
+  sheet->setCell(4, 0, TXshCell(level, TFrameId(3)));
+  enumProperty(tool, "Frame Range:", L"Linear");
+  auto cross = [&](int row, double y) {
+    frame->setFrame(row);
+    tool->onImageChanged();
+    tool->leftButtonDown(TPointD(50, y - 10), mouse);
+    tool->leftButtonDrag(TPointD(50, y + 10), mouse);
+    tool->leftButtonUp(TPointD(50, y + 10), mouse);
+  };
+  cross(4, 0.);
+  require(!repeated->hasHideLineSegments(0) && undo->getHistoryCount() == 0,
+          "first range guide edited the drawing");
+  cross(1, 100.);
+  require(frame->getFrame() == 4 && undo->getHistoryCount() == 1 &&
+              repeated->hasHideLineSegments(0) &&
+              repeated->hasHideLineSegments(2) &&
+              !repeated->hasHideLineSegments(1) &&
+              middle->hasHideLineSegments(1),
+          "backwards range lost a repeat, counted a hold or missed its origin");
+  undo->undo();
+  require(!repeated->hasHideLineSegments(0) &&
+              !repeated->hasHideLineSegments(2) &&
+              !middle->hasHideLineSegments(1),
+          "one range undo must restore every exposure");
+  enumProperty(tool, "Frame Range:", L"Off");
+  undo->reset();
+  app->getCurrentTool()->setTool("T_Eraser");
+  enumProperty(tool, "Type:", L"Segment");
+  enumProperty(tool, "Frame Range:", L"Linear");
+  cross(4, 0.);
+  cross(1, 100.);
+  require(frame->getFrame() == 4 && undo->getHistoryCount() == 1 &&
+              repeated->getStrokeCount() == 1 &&
+              approximatelyEqual(repeated->getStroke(0)->getPoint(0).y, 50.) &&
+              middle->getStrokeCount() == 2,
+          "Delete did not combine repeated hits on the original drawing");
+  undo->undo();
+  require(repeated->getStrokeCount() == 3 && middle->getStrokeCount() == 3,
+          "one range undo must restore both deleted drawings");
+  enumProperty(tool, "Type:", L"Normal");
+  enumProperty(tool, "Frame Range:", L"Off");
+  frame->setFrame(0);
+  for (int row = 1; row <= 4; ++row) sheet->setCell(row, 0, TXshCell());
+  undo->reset();
+}
+
 void vectorMaskGestures(TTool *tool, const TVectorImageP &image,
                         const TMouseEvent &mouse) {
   auto *handle = TApp::instance()->getCurrentTool();
@@ -221,6 +287,27 @@ void vectorMaskGestures(TTool *tool, const TVectorImageP &image,
                 !strokeParticipatesInFill(reopened->getHideLineSegments(0)),
             "PLI reopen lost the mask or its opacity profile");
   }
+  {
+    // Export an opaque copy so the no-antialias threshold cannot discard
+    // a half-opacity stroke. The original PLI profile stays untouched.
+    TVectorImageP source = imageWith(line(0, 100), image->getPalette());
+    source->setHideLineSegments(0, image->getHideLineSegments(0));
+    TToonzImageP converted = ToonzImageUtils::vectorToToonzImage(
+        source, TAffine(), source->getPalette(), TPointD(-10, -10),
+        TDimension(120, 20));
+    require(converted && converted->hasInkMask(),
+            "PLI to TLV conversion lost editable ink");
+    const auto mask = converted->inkMask();
+    require(!mask.empty() && !mask.front().invisible && mask.front().ink == 1,
+            "conversion changed the mask mode or ink");
+    const auto &pixel = mask.front();
+    require(converted->getRaster()->pixels(pixel.y)[pixel.x].isPurePaint(),
+            "conversion exposed masked ink");
+    converted->setInkMask({});
+    require(converted->getRaster()->pixels(pixel.y)[pixel.x].getTone() ==
+                pixel.tone,
+            "converted sample could not be revealed");
+  }
   handle->setTool("T_Eraser");
   require(
       mode->getValue() == L"Delete" &&
@@ -234,6 +321,7 @@ void vectorMaskGestures(TTool *tool, const TVectorImageP &image,
   require(!image->hasHideLineSegments(0) && sameDrawing(before, image),
           "Unhide changed the original drawing");
   boolProperty(tool, "Unhide", false);
+  vectorMaskSceneRange(tool, mouse);
   handle->setTool("T_Eraser");
   undo->reset();
 }
