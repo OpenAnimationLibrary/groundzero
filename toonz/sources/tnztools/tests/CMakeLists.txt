@@ -29,6 +29,9 @@ target_link_libraries(typetooltext_test PRIVATE ${TEST_QT_LIBS})
 add_test(NAME typetooltext COMMAND typetooltext_test)
 set_tests_properties(typetooltext PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(vectorsegment_test vectorsegment_test.cpp)
+add_test(NAME vectorsegment COMMAND vectorsegment_test)
+
 add_executable(vectoralignment_test vectoralignment_test.cpp)
 target_include_directories(vectoralignment_test PRIVATE ../../include)
 add_test(NAME vectoralignment COMMAND vectoralignment_test)
