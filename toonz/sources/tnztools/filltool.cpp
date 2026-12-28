@@ -346,6 +346,16 @@ public:
 // RasterFillUndo
 //-----------------------------------------------------------------------------
 
+// Keep the live raster flat for tile snapshots and display. Only the working
+// copy used by area fills sees the original Invisible boundary.
+TRasterCM32P fillView(const TToonzImageP &image, const TRasterCM32P &target,
+                      const TPoint &origin) {
+  if (!image->hasInkMask()) return target;
+  TRasterCM32P work = image->inkRaster(true);
+  TRect bounds      = target->getBounds() + origin;
+  return work->extract(bounds);
+}
+
 class RasterFillUndo final : public TRasterUndo {
   FillParameters m_params;
   bool m_saveboxOnly;
@@ -399,7 +409,11 @@ public:
     if (m_params.m_fillType == ALL || m_params.m_fillType == AREAS) {
       if (!m_refGapFill) {
         TTileSaverCM32 saver = TTileSaverCM32(r, TRasterUndo::m_tiles);
-        fill(r, m_params, &saver);
+        const TPoint origin =
+            m_saveboxOnly ? image->getSavebox().getP00() : TPoint();
+        TRasterCM32P work = fillView(image, r, origin);
+        fill(work, m_params, &saver);
+        image->commitFillRaster(work, origin);
         recomputeSavebox =
             !image->getSavebox().contains(TRasterUndo::m_tiles->getBBox());
       } else if (m_tileSet) {
@@ -491,7 +505,9 @@ public:
     if (m_tileSet) {
       ToonzImageUtils::paste(ti, m_tileSet);
     } else {
-      AreaFiller filler(ras, TRaster32P(), m_palette);
+      const TPoint origin = r.isEmpty() ? TPoint() : r.getP00();
+      TRasterCM32P work   = fillView(ti, ras, origin);
+      AreaFiller filler(work, TRaster32P(), m_palette);
       if (!m_s)
         filler.rectFill(m_fillArea, m_paintId, m_onlyUnfilled,
                         m_colorType != LINES, m_colorType != AREAS,
@@ -500,6 +516,7 @@ public:
         filler.strokeFill(m_fillArea, m_s, m_paintId, m_onlyUnfilled,
                           m_colorType != LINES, m_colorType != AREAS,
                           m_fillAllautoPaintLines);
+      ti->commitFillRaster(work, origin);
     }
     TTool::Application *app = TTool::getApplication();
     if (app) {
@@ -884,7 +901,8 @@ void fillAreaWithUndo(const TImageP &img, const TRaster32P &ref,
     TRect auxFillArea  = auxStrokeBox * auxBounds;
     if (auxFillArea.isEmpty()) return;
 
-    AreaFiller filler(raux, ref, plt);
+    TRasterCM32P work = fillView(ti, raux, offs);
+    AreaFiller filler(work, ref, plt);
     if (!stroke) {
       bool ret =
           filler.rectFill(auxFillArea, cs, onlyUnfilled, colorType != LINES,
@@ -893,6 +911,7 @@ void fillAreaWithUndo(const TImageP &img, const TRaster32P &ref,
         delete rasTileSet;
         return;
       }
+      ti->commitFillRaster(work, offs);
       TUndoManager::manager()->add(new RasterRectFillUndo(
           rasTileSet, stroke, rasSaveBox, auxFillArea, cs, sl, colorType,
           onlyUnfilled, fid, ref.getPointer(), plt, fillAllautoPaintLines));
@@ -904,6 +923,7 @@ void fillAreaWithUndo(const TImageP &img, const TRaster32P &ref,
                         colorType != LINES, colorType != AREAS,
                         fillAllautoPaintLines);
 
+      ti->commitFillRaster(work, offs);
       TUndoManager::manager()->add(new RasterRectFillUndo(
           rasTileSet, stroke, rasSaveBox, auxFillArea, cs, sl, colorType,
           onlyUnfilled, fid, ref.getPointer(), plt, fillAllautoPaintLines));
@@ -1105,7 +1125,9 @@ void doRefFill(const TImageP &img, const TRaster32P &refImg, const TPointD &pos,
     // !autoPaintLines temporarily disables autopaint line feature
     if (plt && hasAutoInks(plt) && autopaintLines) params.m_palette = plt;
     if (params.m_fillType == ALL || params.m_fillType == AREAS) {
-      fill(ras, params, &tileSaver, refImg);
+      TRasterCM32P work = fillView(ti, ras, offs);
+      fill(work, params, &tileSaver, refImg);
+      ti->commitFillRaster(work, offs);
       TRect tileBBox   = tileSaver.getTileSet()->getBBox();
       TRect tiBBox     = ti->getSavebox() - offs;
       recomputeSavebox = !tiBBox.contains(tileBBox);

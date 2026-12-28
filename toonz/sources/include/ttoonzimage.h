@@ -6,6 +6,7 @@
 #include "trastercm.h"
 #include "tthreadmessage.h"
 #include "timage.h"
+#include <vector>
 
 #undef DVAPI
 #undef DVVAR
@@ -38,6 +39,33 @@ class DVAPI TToonzImage final : public TImage {
   TThread::Mutex m_mutex;
 
 public:
+  // A masked pixel retains its palette reference and current paint. Tone 255
+  // makes the ordinary CM raster the flattened image for every renderer.
+  struct MaskedInk {
+    int x, y;
+    unsigned short ink;
+    unsigned char tone;
+    bool invisible;  // Invisible blocks Fill. Hidden lets it pass.
+    bool operator<(const MaskedInk &other) const {
+      return y < other.y || (y == other.y && x < other.x);
+    }
+    bool operator==(const MaskedInk &other) const {
+      return x == other.x && y == other.y && ink == other.ink &&
+             tone == other.tone && invisible == other.invisible;
+    }
+  };
+  using InkMask = std::vector<MaskedInk>;
+
+  bool hasInkMask() const { return !m_inkMask.empty(); }
+  // A later ink write supersedes a masked sample. Ordinary tile undo can
+  // restore the old sample, so filter against the live raster on access.
+  InkMask inkMask() const;
+  void setInkMask(InkMask mask);
+  // Return an independent raster if masked, otherwise the original raster.
+  // For Fill, restore only Invisible ink and clear Hidden ink references.
+  TRasterCM32P inkRaster(bool forFill = false) const;
+  void commitFillRaster(const TRasterCM32P &work, const TPoint &origin);
+
   TToonzImage();
   TToonzImage(const TRasterCM32P &raster, const TRect &saveBox);
 
@@ -113,6 +141,7 @@ public:
 private:
   //! Image dimension
   TDimension m_size;
+  InkMask m_inkMask;
 };
 
 //-------------------------------------------------------------------

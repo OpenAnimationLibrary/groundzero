@@ -22,6 +22,8 @@
 #include "trasterimage.h"
 
 #include <QByteArray>
+#include <QtEndian>
+#include <utility>
 
 #if !defined(TNZ_LITTLE_ENDIAN)
 TNZ_LITTLE_ENDIAN undefined !!
@@ -482,6 +484,82 @@ QByteArray readRasterPacket(FILE *chan, TINT32 size, int lx, int ly) {
     throw TException("Loading tlv: truncated compressed raster.");
   validateRasterHeader(compressed, lx, ly);
   return compressed;
+}
+
+// The v14/15 index records frame length separately from the compressed
+// raster length. Store masks in that frame's tail. Older readers still
+// decompress the normal, flattened packet. Icons never contain masks.
+constexpr int frameHeaderSize = 5 * sizeof(TINT32) + 2 * sizeof(double);
+constexpr int maskHeaderSize  = 12;
+constexpr int maskSampleSize  = 8;
+
+QByteArray encodeInkMask(const TToonzImageP &ti) {
+  const auto samples = ti->inkMask();
+  if (samples.empty()) return {};
+  if (samples.size() >
+      (std::numeric_limits<int>::max() - maskHeaderSize) / maskSampleSize)
+    throw TException("Saving tlv: ink mask exceeds frame size.");
+  QByteArray data(maskHeaderSize + int(samples.size()) * maskSampleSize, '\0');
+  std::memcpy(data.data(), "GZIM", 4);
+  qToLittleEndian<quint32>(1, data.data() + 4);
+  qToLittleEndian<quint32>(quint32(samples.size()), data.data() + 8);
+  char *out           = data.data() + maskHeaderSize;
+  const quint32 width = ti->getSize().lx;
+  for (const auto &s : samples) {
+    qToLittleEndian<quint32>(s.y * width + s.x, out);
+    qToLittleEndian<quint32>(
+        s.ink | (quint32(s.tone) << 12) | (quint32(s.invisible) << 20),
+        out + 4);
+    out += maskSampleSize;
+  }
+  return data;
+}
+
+void readInkMask(FILE *chan, qint64 remaining, const TToonzImageP &ti) {
+  if (remaining < 4) return;
+  char header[maskHeaderSize];
+  if (fread(header, 1, 4, chan) != 4 || std::memcmp(header, "GZIM", 4))
+    return;  // No recognised extension.
+  if (remaining < maskHeaderSize || fread(header + 4, 1, 8, chan) != 8 ||
+      qFromLittleEndian<quint32>(header + 4) != 1)
+    throw TException("Loading tlv: invalid ink mask header.");
+  const quint32 count = qFromLittleEndian<quint32>(header + 8);
+  const TRect box     = ti->getSavebox();
+  const quint32 width = ti->getSize().lx;
+  if (!width || !count || count > qint64(box.getLx()) * box.getLy() ||
+      remaining != maskHeaderSize + qint64(count) * maskSampleSize)
+    throw TException("Loading tlv: inconsistent ink mask length.");
+
+  TToonzImage::InkMask mask;
+  // Grow only as samples are actually read. Offsets must increase strictly.
+  for (quint32 i = 0; i < count; ++i) {
+    char entry[maskSampleSize];
+    if (fread(entry, 1, maskSampleSize, chan) != maskSampleSize)
+      throw TException("Loading tlv: truncated ink mask.");
+    const quint32 offset = qFromLittleEndian<quint32>(entry);
+    const quint32 packed = qFromLittleEndian<quint32>(entry + 4);
+    if (offset >= qint64(width) * ti->getSize().ly || (packed >> 21))
+      throw TException("Loading tlv: invalid ink mask sample.");
+    TToonzImage::MaskedInk sample{
+        int(offset % width), int(offset / width),
+        static_cast<unsigned short>(packed & 4095),
+        static_cast<unsigned char>((packed >> 12) & 255), (packed >> 20) != 0};
+    if (sample.tone == 255 || !box.contains(TPoint(sample.x, sample.y)) ||
+        (!mask.empty() && !(mask.back() < sample)))
+      throw TException("Loading tlv: invalid ink mask position.");
+    mask.push_back(sample);
+  }
+  TRasterCM32P ras = ti->getRaster();
+  ras->lock();
+  for (const auto &sample : mask) {
+    const auto &pixel = ras->pixels(sample.y)[sample.x];
+    if (!pixel.isPurePaint() || pixel.getInk() != sample.ink) {
+      ras->unlock();
+      throw TException("Loading tlv: ink mask disagrees with frame.");
+    }
+  }
+  ras->unlock();
+  ti->setInkMask(std::move(mask));
 }
 
 }  // namespace
@@ -975,6 +1053,7 @@ void TLevelWriterTzl::saveImage(const TImageP &img, const TFrameId &_fid,
   else
     m_res = ti->getSize();
 
+  const QByteArray mask = isIcon ? QByteArray() : encodeInkMask(ti);
   TRect sb = ti->getSavebox();
 
   TINT32 sbx0 = sb.x0, sby0 = sb.y0, sblx = sb.getLx(), sbly = sb.getLy();
@@ -1009,6 +1088,9 @@ void TLevelWriterTzl::saveImage(const TImageP &img, const TFrameId &_fid,
     return;
   }
 
+  if (qint64(rCompressed->getLx()) + mask.size() + frameHeaderSize >
+      std::numeric_limits<TINT32>::max())
+    throw TException("Saving tlv: frame exceeds size limit.");
   rCompressed->lock();
 
   buffSize = rCompressed->getLx();
@@ -1055,7 +1137,7 @@ void TLevelWriterTzl::saveImage(const TImageP &img, const TFrameId &_fid,
 
   TINT32 length = 0;
   if (!isIcon)
-    length = 5 * sizeof(TINT32) + 2 * sizeof(double) + theBuffSize;
+    length = frameHeaderSize + theBuffSize + int(mask.size());
   else
     length = 3 * sizeof(TINT32) + theBuffSize;
 
@@ -1095,7 +1177,12 @@ void TLevelWriterTzl::saveImage(const TImageP &img, const TFrameId &_fid,
     tfwrite(&buffSize, 1, m_chan);
     tfwrite(&xdpi, 1, m_chan);
     tfwrite(&ydpi, 1, m_chan);
-    tfwrite(buff, theBuffSize, m_chan);
+    if (tfwrite(buff, theBuffSize, m_chan) != theBuffSize ||
+        (!mask.isEmpty() &&
+         tfwrite(mask.constData(), mask.size(), m_chan) != mask.size())) {
+      rCompressed->unlock();
+      throw TException("Saving tlv: could not write frame data.");
+    }
   } else {
     TINT32 iconLx = getIconSize().lx;
     TINT32 iconLy = getIconSize().ly;
@@ -2265,6 +2352,8 @@ TImageP TImageReaderTzl::load14() {
   }
 
   TToonzImageP ti(ras, savebox);
+  readInkMask(
+      chan, qint64(it->second.m_length) - frameHeaderSize - actualBuffSize, ti);
   // if(dpiflag)
   ti->setDpi(xdpi, ydpi);
   // m_lrp->m_level->setFrame(TFrameId(m_frameIndex+1), ti);

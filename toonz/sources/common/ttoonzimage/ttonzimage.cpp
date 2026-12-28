@@ -2,6 +2,9 @@
 
 #include "ttoonzimage.h"
 #include "tpalette.h"
+#include <algorithm>
+#include <utility>
+#include <mutex>
 //#include "ttile.h"
 //#include "transparencyCheck.h"
 
@@ -44,7 +47,8 @@ TToonzImage::TToonzImage(const TToonzImage &src)
     , m_savebox(src.m_savebox)
     //, m_hPos(src.m_hPos)
     , m_offset(src.m_offset)
-    , m_size(src.m_size) {
+    , m_size(src.m_size)
+    , m_inkMask(src.m_inkMask) {
   if (src.m_ras)  // src non e' compressa
   {
     m_ras = src.m_ras->clone();
@@ -85,6 +89,14 @@ void TToonzImage::setSavebox(const TRect &rect) {
   // assert(m_lockCount>0);
   assert(m_ras);
   m_savebox = TRect(m_size) * rect;
+  if (hasInkMask()) {
+    std::lock_guard<TRaster> lock(*m_ras.getPointer());
+    for (const auto &sample : m_inkMask) {
+      const auto &pixel = m_ras->pixels(sample.y)[sample.x];
+      if (pixel.isPurePaint() && pixel.getInk() == sample.ink)
+        m_savebox += TRect(sample.x, sample.y, sample.x, sample.y);
+    }
+  }
   assert(TRect(m_size).contains(m_savebox));
 }
 
@@ -226,6 +238,7 @@ else
 
 void TToonzImage::setCMapped(const TRasterCM32P &ras) {
   QMutexLocker sl(&m_mutex);
+  if (m_ras.getPointer() != ras.getPointer()) m_inkMask.clear();
   m_ras     = ras;
   m_size    = ras->getSize();
   m_savebox = ras->getBounds();
@@ -245,4 +258,86 @@ void TToonzImage::getCMapped(const TRasterCM32P &ras) {
 else
 decompress(ras);
 */
+}
+
+namespace {
+
+bool activeMask(const TToonzImage::MaskedInk &sample, const TPixelCM32 &pixel) {
+  return pixel.isPurePaint() && pixel.getInk() == sample.ink;
+}
+
+}  // namespace
+
+TToonzImage::InkMask TToonzImage::inkMask() const {
+  InkMask live;
+  if (!hasInkMask()) return live;
+  live.reserve(m_inkMask.size());
+  std::lock_guard<TRaster> guard(*m_ras.getPointer());
+  for (const auto &sample : m_inkMask)
+    if (activeMask(sample, m_ras->pixels(sample.y)[sample.x]))
+      live.push_back(sample);
+  return live;
+}
+
+void TToonzImage::setInkMask(InkMask mask) {
+  if (!m_ras) return;
+  if (!std::is_sorted(mask.begin(), mask.end()))
+    std::sort(mask.begin(), mask.end());
+  std::lock_guard<TRaster> guard(*m_ras.getPointer());
+  // Never undo intervening paint edits when revealing a masked line.
+  for (const auto &sample : m_inkMask) {
+    auto &pixel = m_ras->pixels(sample.y)[sample.x];
+    if (activeMask(sample, pixel)) pixel.setTone(sample.tone);
+  }
+  auto out = mask.begin();
+  for (const auto &sample : mask) {
+    if (!m_ras->getBounds().contains(TPoint(sample.x, sample.y)) ||
+        sample.ink > TPixelCM32::getMaxInk() || sample.tone == 255 ||
+        (out != mask.begin() && !(*(out - 1) < sample)))
+      continue;
+    auto &pixel = m_ras->pixels(sample.y)[sample.x];
+    if (pixel.getInk() != sample.ink ||
+        (!pixel.isPurePaint() && pixel.getTone() != sample.tone))
+      continue;
+    pixel.setTone(255);
+    m_savebox += TRect(sample.x, sample.y, sample.x, sample.y);
+    *out++ = sample;
+  }
+  mask.erase(out, mask.end());
+  m_inkMask = std::move(mask);
+}
+
+TRasterCM32P TToonzImage::inkRaster(bool forFill) const {
+  if (!hasInkMask()) return m_ras;
+  TRasterCM32P work = m_ras->clone();
+  std::lock_guard<TRaster> guard(*work.getPointer());
+  for (const auto &sample : m_inkMask) {
+    auto &pixel = work->pixels(sample.y)[sample.x];
+    if (!activeMask(sample, pixel)) continue;
+    if (!forFill || sample.invisible)
+      pixel.setTone(sample.tone);
+    else
+      pixel.setInk(0);
+  }
+  return work;
+}
+
+void TToonzImage::commitFillRaster(const TRasterCM32P &work,
+                                   const TPoint &origin) {
+  if (!hasInkMask() || !work || work.getPointer() == m_ras.getPointer()) return;
+  // The tile saver watches the flattened destination while Fill runs on a
+  // private copy. Restore its mask markers before publishing changed paint.
+  {
+    std::lock_guard<TRaster> src(*m_ras.getPointer());
+    std::lock_guard<TRaster> dst(*work.getPointer());
+    for (const auto &sample : m_inkMask) {
+      const TPoint p = TPoint(sample.x, sample.y) - origin;
+      if (!work->getBounds().contains(p)) continue;
+      const auto &old = m_ras->pixels(sample.y)[sample.x];
+      if (!activeMask(sample, old)) continue;
+      auto &pixel = work->pixels(p.y)[p.x];
+      pixel       = TPixelCM32(old.getInk(), pixel.getPaint(), 255);
+    }
+  }
+  m_ras->copy(work, origin);
 }
