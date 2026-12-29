@@ -277,10 +277,11 @@ void FileSelection::addToBatchRenderList() {
   std::vector<TFilePath> files;
   getSelectedFiles(files);
 
+  bool added = false;
   for (const TFilePath &fp : files)
-    BatchesController::instance()->addComposerTask(fp);
+    if (BatchesController::instance()->addComposerTask(fp)) added = true;
 
-  DVGui::info(QObject::tr("Task added to the Batch Render List."));
+  if (added) DVGui::info(QObject::tr("Task added to the Batch Render List."));
 }
 
 void FileSelection::addToBatchCleanupList() {

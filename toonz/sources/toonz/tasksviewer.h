@@ -182,6 +182,7 @@ public:
 
   void update() override;
 
+  static void showTask(const QString &id);
   void setSelected(TFarmTask *task);
   const std::vector<QAction *> &getActions() const;
 

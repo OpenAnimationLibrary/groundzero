@@ -12,6 +12,9 @@
 #include "previewfxmanager.h"
 #include "iocommand.h"
 #include "scenecheckpane.h"
+#include "menubarcommandids.h"
+#include "batches.h"
+#include "tasksviewer.h"
 #include "activechecks.h"
 
 // TnzQt includes
@@ -64,6 +67,7 @@
 #include <QPointer>
 #include <QTimer>
 
+#include <exception>
 #include <memory>
 
 //---------------------------------------------------------
@@ -253,6 +257,7 @@ public:
     setCommandHandler("MI_Render", this, &RenderCommand::onRender);
     setCommandHandler("MI_SaveAndRender", this,
                       &RenderCommand::onSaveAndRender);
+    setCommandHandler(MI_RenderInTasks, this, &RenderCommand::onRenderInTasks);
     setCommandHandler("MI_FastRender", this, &RenderCommand::onFastRender);
     setCommandHandler("MI_Preview", this, &RenderCommand::onPreview);
   }
@@ -262,6 +267,7 @@ public:
   void multimediaRender();
   void onRender();
   void onSaveAndRender();
+  void onRenderInTasks();
   void onFastRender();
   void onPreview();
   static void resetBgColor();
@@ -942,6 +948,28 @@ void RenderCommand::onRender() {
 void RenderCommand::onSaveAndRender() {
   if (!IoCmd::saveAll()) return;
   doRender(false);
+}
+
+void RenderCommand::onRenderInTasks() {
+  IoCmd::SceneTransitionGuard transition;
+  if (!transition.isAdmitted()) return;
+  auto *handle = TApp::instance()->getCurrentScene();
+  auto *scene  = handle->getScene();
+  if (!scene) return;
+
+  try {
+    auto *controller = BatchesController::instance();
+    controller->checkRenderTask(*scene);
+    if (!checkSceneBeforeRender() || handle->getScene() != scene) return;
+    // Workers read the saved scene and levels. There is no unsaved fallback.
+    if (!IoCmd::saveAll() || handle->getScene() != scene) return;
+    TasksViewer::showTask(controller->startRenderTask(*scene));
+  } catch (const TException &e) {
+    DVGui::warning(QString::fromStdWString(e.getMessage()));
+  } catch (const std::exception &e) {
+    DVGui::warning(QObject::tr("Could not start the render task.\n%1")
+                       .arg(QString::fromLocal8Bit(e.what())));
+  }
 }
 
 void RenderCommand::onFastRender() {

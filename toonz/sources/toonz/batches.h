@@ -15,6 +15,7 @@
 #include "filebrowserpopup.h"
 
 class TFarmController;
+class ToonzScene;
 struct BatchExecutionState;
 struct BatchExecutionRecord;
 namespace BatchTaskExecution {
@@ -42,7 +43,9 @@ public:
   void setDirtyFlag(bool state);
   bool getDirtyFlag() const { return m_dirtyFlag; }
   QString getListName() const;
-  void addComposerTask(const TFilePath &taskFilePath);
+  bool addComposerTask(const TFilePath &taskFilePath);
+  void checkRenderTask(const ToonzScene &scene) const;
+  QString startRenderTask(const ToonzScene &savedScene);
   void addCleanupTask(const TFilePath &taskFilePath);
 
   void addTask(const QString &id, TFarmTask *task, bool doUpdate = true);
@@ -133,6 +136,8 @@ private:
   void connectExitPrompt();
   static inline QString taskBusyStr();
   std::shared_ptr<BatchTaskExecution::Plan> captureTask(TFarmTask* task);
+  QString addComposerTask(const TFilePath &taskFilePath,
+                          const ToonzScene &scene);
   void startFarmTask(TFarmTask* task);
   void suspendFarmTask(const QString& id);
   void submitAllTasks();

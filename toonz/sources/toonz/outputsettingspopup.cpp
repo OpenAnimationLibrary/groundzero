@@ -267,15 +267,20 @@ OutputSettingsPopup::OutputSettingsPopup(bool isPreview)
   QPushButton *renderButton = new QPushButton(tr("Render"), this);
   renderButton->setIcon(createQIcon("render"));
   renderButton->setIconSize(QSize(20, 20));
-  renderButton->setFixedWidth(200);
 
   QPushButton *saveAndRenderButton =
       new QPushButton(tr("Save and Render"), this);
   saveAndRenderButton->setIcon(createQIcon("render"));
   saveAndRenderButton->setIconSize(QSize(20, 20));
-  saveAndRenderButton->setFixedWidth(200);
   saveAndRenderButton->setToolTip(
       tr("Save the scene and all its resources, then render."));
+
+  auto *taskButton = new QPushButton(tr("Save and Render in Tasks"), this);
+  taskButton->setIcon(createQIcon("tasks"));
+  taskButton->setIconSize(QSize(20, 20));
+  taskButton->setToolTip(
+      tr("Save the scene and all its resources, then start only this render "
+         "in the Tasks panel."));
 
   m_topLayout->setContentsMargins(5, 5, 5, 5);
   {
@@ -304,13 +309,18 @@ OutputSettingsPopup::OutputSettingsPopup(bool isPreview)
     m_topLayout->addSpacing(5);
     QHBoxLayout *renderButtonsLayout = new QHBoxLayout();
     renderButtonsLayout->addStretch();
-    renderButtonsLayout->addWidget(renderButton);
-    renderButtonsLayout->addWidget(saveAndRenderButton);
+    for (auto *button : {renderButton, saveAndRenderButton, taskButton}) {
+      button->setMaximumWidth(qMax(200, button->sizeHint().width()));
+      renderButtonsLayout->addWidget(button, 1);
+    }
     renderButtonsLayout->addStretch();
     m_topLayout->addLayout(renderButtonsLayout);
   }
 
   bool ret = true;
+  ret      = ret && connect(taskButton, &QPushButton::clicked, this, []() {
+          CommandManager::instance()->execute(MI_RenderInTasks);
+        });
   ret = ret && connect(saveAndRenderButton, &QPushButton::clicked, this, []() {
           CommandManager::instance()->execute(MI_SaveAndRender);
         });

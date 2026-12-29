@@ -859,8 +859,8 @@ void exerciseMovieBatchSetup() {
           "movie batch fixture exposure could not be created");
   auto* output = scene.getProperties()->getOutputProperties();
   output->setRange(0, 4, 1);
-  for (const char* extension :
-       {"mov", "avi", "3gp", "mp4", "webm", "apng", "png"}) {
+  for (const char *extension : {"mov", "avi", "3gp", "mp4", "webm", "apng",
+                                "gif", "spritesheet", "png"}) {
     const TFilePath outputPath(
         directory.filePath(QString("output.%1").arg(extension)));
     output->setPath(outputPath);
@@ -876,15 +876,16 @@ void exerciseMovieBatchSetup() {
         loaded.getProperties()->getOutputProperties()->getPath());
     require(effectiveOutput == expectedOutput,
             "saved movie batch output changed its platform compatibility path");
-    controller->addComposerTask(scenePath);
+    require(controller->addComposerTask(scenePath),
+            "could not add a saved scene to the batch list");
     TFarmTaskGroup* group = nullptr;
     for (int i = 0; i < controller->getTaskCount(); ++i) {
       auto* candidate = dynamic_cast<TFarmTaskGroup*>(controller->getTask(i));
       if (candidate && candidate->m_taskFilePath == batchScenePath)
         group = candidate;
     }
-    require(group && group->m_stepCount == 5 && group->m_from == 1 &&
-                group->m_to == 5,
+    require(group && group->m_status == Suspended && group->m_stepCount == 5 &&
+                group->m_from == 1 && group->m_to == 5,
             "movie batch fixture did not load its saved frame range");
     const bool imageSequence = effectiveOutput.getType() == "png" ||
                                effectiveOutput.getType() == "tif";

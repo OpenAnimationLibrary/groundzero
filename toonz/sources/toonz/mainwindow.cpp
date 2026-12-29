@@ -3141,6 +3141,8 @@ void MainWindow::defineActions() {
                          "render");
   createMenuRenderAction(MI_SaveAndRender, QT_TR_NOOP("&Save and Render"), "",
                          "render");
+  createMenuRenderAction(MI_RenderInTasks,
+                         QT_TR_NOOP("Save and Render in Tasks"), "", "tasks");
   createMenuRenderAction(MI_FastRender, QT_TR_NOOP("&Fast Render to MP4"),
                          "Alt+R", "fast_render_mp4");
   QAction *liveRender = createToggle(MI_LiveRender, QT_TR_NOOP("Live Render"),
