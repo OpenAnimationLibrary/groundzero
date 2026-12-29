@@ -1,4 +1,28 @@
-# Optional local batch renderer
+# Rendering in Tasks
+
+Choose **Render > Save and Render in Tasks** or click **Save and Render in
+Tasks** in **Output Settings**. Groundzero runs the optional scene check,
+saves the scene and its resources, then submits one render job. An untitled
+scene opens Save As. Canceling the check or save, or a failed save, leaves
+the task list alone.
+
+The Tasks panel selects the new job so you can follow its progress or stop
+it. Existing jobs keep their state. If a local job is running, the new job can
+wait for a worker. To add a saved scene without starting it, use **Add
+Render** in the Tasks panel.
+
+Tasks uses the saved scene's top-level Xsheet and Output Settings. Local jobs
+use the configured batch renderer. A connected render farm uses its own
+workers. Image sequences can run in chunks. Each chunk reads the saved files
+again, so saving changes during a render can affect later frames. Wait for
+the render to finish before overwriting those files. The command checks for
+active tasks using the same scene or output. Use **Render** for EXR render
+passes.
+
+The command uses the existing scene and task list formats. It adds no data
+that would affect compatibility with OpenToonz.
+
+## Optional local batch renderer
 
 **The main renderer remains the standard `tcomposer.exe`** (`tcomposer` on
 macOS/Linux). This option selects an alternate executable for local Tasks/batch

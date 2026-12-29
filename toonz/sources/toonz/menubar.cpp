@@ -758,6 +758,13 @@ bool StackedMenuBar::readMenuRecursive(QXmlStreamReader &reader, QMenu *menu) {
   if (repeat && redoIndex >= 0 && !actions.contains(repeat))
     menu->insertAction(actions.value(redoIndex + 1), repeat);
 
+  // Saved layouts can put Render in the File menu or a custom submenu.
+  auto *commands        = CommandManager::instance();
+  auto *renderTask      = commands->getAction(MI_RenderInTasks);
+  const int renderIndex = actions.indexOf(commands->getAction(MI_Render));
+  if (renderTask && renderIndex >= 0 && !actions.contains(renderTask))
+    menu->insertAction(actions.value(renderIndex + 1), renderTask);
+
   const int index    = actions.indexOf(safeArea);
   if (guide && index >= 0 && !actions.contains(guide))
     menu->insertMenu(
@@ -1064,6 +1071,7 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
   addMenuItem(renderMenu, MI_OutputSettings);
   addMenuItem(renderMenu, MI_CheckScene);
   addMenuItem(renderMenu, MI_Render);
+  addMenuItem(renderMenu, MI_RenderInTasks);
 
   //---Windows Menu
   QMenu *windowsMenu = addMenu(tr("Windows"), pltEditMenuBar);
@@ -1548,6 +1556,7 @@ QMenuBar *StackedMenuBar::createXsheetMenuBar() {
   addMenuItem(renderMenu, MI_OutputSettings);
   addMenuItem(renderMenu, MI_CheckScene);
   addMenuItem(renderMenu, MI_Render);
+  addMenuItem(renderMenu, MI_RenderInTasks);
   renderMenu->addSeparator();
   addMenuItem(renderMenu, MI_Link);
 
@@ -2167,6 +2176,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   addMenuItem(renderMenu, MI_OutputSettings);
   addMenuItem(renderMenu, MI_CheckScene);
   addMenuItem(renderMenu, MI_Render);
+  addMenuItem(renderMenu, MI_RenderInTasks);
   renderMenu->addSeparator();
   addMenuItem(renderMenu, MI_FastRender);
 

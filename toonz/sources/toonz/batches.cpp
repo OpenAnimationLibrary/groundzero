@@ -20,6 +20,7 @@
 #include "filebrowserpopup.h"
 #include "tmsgcore.h"
 #include "toonz/toonzscene.h"
+#include "toonz/txsheet.h"
 #include "toonz/sceneproperties.h"
 #include "toonz/preferences.h"
 #include "toonz/tcomposerrenderer.h"
@@ -121,10 +122,8 @@ bool LoadTaskPopup::execute() {
     return false;
   }
 
-  if (m_isRenderTask)
-    BatchesController::instance()->addComposerTask(fp);
-  else
-    BatchesController::instance()->addCleanupTask(fp);
+  if (m_isRenderTask) return BatchesController::instance()->addComposerTask(fp);
+  BatchesController::instance()->addCleanupTask(fp);
 
   return true;
 }
@@ -819,74 +818,135 @@ void BatchesController::addCleanupTask(const TFilePath &taskFilePath) {
 
 //------------------------------------------------------------------------------
 
-void BatchesController::addComposerTask(const TFilePath &_taskFilePath) {
-  setDirtyFlag(true);
-  TFilePath taskFilePath;
-  try {
-    taskFilePath = TSystem::toUNC(_taskFilePath);
-  } catch (TException &) {
-  }
+namespace {
 
+TFilePath renderTaskOutput(const ToonzScene& scene) {
+  TFilePath path = scene.decodeFilePath(
+      scene.getProperties()->getOutputProperties()->getPath());
+  if (path.getWideName().empty())
+    path = path.withName(scene.getScenePath().getWideName());
+  return path;
+}
+
+}  // namespace
+
+bool BatchesController::addComposerTask(const TFilePath& path) {
   ToonzScene scene;
   try {
+    const TFilePath taskFilePath = TSystem::toUNC(path);
     scene.loadNoResources(taskFilePath);
+    addComposerTask(taskFilePath, scene);
+    return true;
+  } catch (const TException& e) {
+    DVGui::warning(QString::fromStdWString(e.getMessage()));
   } catch (...) {
-    return;
+    DVGui::warning(
+        tr("Could not load the render task for %1.").arg(toQString(path)));
   }
+  return false;
+}
 
-  TSceneProperties *sprop      = scene.getProperties();
-  const TOutputProperties &out = *sprop->getOutputProperties();
-  const TRenderSettings &rs    = out.getRenderSettings();
+// Check before Save All so a second click cannot rewrite a running job's input.
+// Check again at submission because Save As can change both paths.
+void BatchesController::checkRenderTask(const ToonzScene& scene) const {
+  if (!scene.getTopXsheet() || scene.getTopXsheet()->getFrameCount() <= 0)
+    throw TException(tr("The scene is empty. There are no frames to render.")
+                         .toStdWString());
 
-  QString name = QString::fromStdString(taskFilePath.getName());
+  const auto* output = scene.getProperties()->getOutputProperties();
+  if (output->getPath().getType() == "exr" && output->getExrPasses())
+    throw TException(tr("Use Render for EXR render passes. Tasks cannot render "
+                        "these passes.")
+                         .toStdWString());
+
+  if (scene.isUntitled() || m_tasks.empty()) return;
+  const TFilePath path =
+      TSystem::toUNC(scene.decodeFilePath(scene.getScenePath()));
+  const TFilePath destination = renderTaskOutput(scene);
+  for (const auto& entry : m_tasks) {
+    const auto* task = entry.second;
+    if (!task->m_isComposerTask || !task->m_parentId.isEmpty()) continue;
+    if ((task->m_taskFilePath == path || task->m_outputPath == destination) &&
+        !canEditTask(entry.first))
+      throw TException(tr("A task is already rendering this scene or output. "
+                          "Stop it or wait for it to finish.")
+                           .toStdWString());
+  }
+}
+
+QString BatchesController::startRenderTask(const ToonzScene& scene) {
+  const TFilePath path = scene.isUntitled()
+                             ? TFilePath()
+                             : scene.decodeFilePath(scene.getScenePath());
+  if (path.getType() != "tnz" || !TFileStatus(path).isReadable())
+    throw TException(
+        tr("Save the scene before rendering in Tasks.").toStdWString());
+  checkRenderTask(scene);
+
+  // Use the just-saved settings without parsing a second copy of the scene.
+  // Start by ID, independent of the selection in any open Tasks panel.
+  const bool wasDirty = getDirtyFlag();
+  const QString id    = addComposerTask(TSystem::toUNC(path), scene);
+  try {
+    TMsgCore::instance()->openConnection();
+    start(id);
+  } catch (...) {
+    // Leave accepted work under the controller's ownership until retirement.
+    if (!m_controller && canEditTask(id) && getTaskStatus(id) == Suspended) {
+      removeTask(id);
+      setDirtyFlag(wasDirty);
+    }
+    throw;
+  }
+  return id;
+}
+
+QString BatchesController::addComposerTask(const TFilePath& taskFilePath,
+                                           const ToonzScene& scene) {
+  const TOutputProperties& out = *scene.getProperties()->getOutputProperties();
+  // tcomposer opens the complete scene even when editing a sub-xsheet.
+  const int sceneFrameCount = scene.getTopXsheet()->getFrameCount();
   int r0, r1, step;
-  out.getRange(r0, r1, step);
+  if (!out.getRange(r0, r1, step)) r1 = sceneFrameCount - 1;
+  r0 = std::max(0, r0);
+  r1 = std::min(r1, sceneFrameCount - 1);
+  if (r1 < r0 || step < 1)
+    throw TException(
+        tr("The scene has no valid frame range to render.").toStdWString());
 
-  int sceneFrameCount = scene.getFrameCount();
-  if (r0 < 0) r0 = 0;
-  if (r1 >= sceneFrameCount)
-    r1 = sceneFrameCount - 1;
-  else if (r1 < r0)
-    r1 = sceneFrameCount - 1;
+  if (out.getThreadIndex() < 0 || out.getThreadIndex() > 2 ||
+      out.getMaxTileSizeIndex() < 0 || out.getMaxTileSizeIndex() > 3)
+    throw TException(tr("Check the CPU and tile settings in Output Settings.")
+                         .toStdWString());
 
-  r0++, r1++;
-  double shrink = rs.m_shrinkX;
-
-  int multimedia       = out.getMultimediaRendering();
-  int threadsIndex     = out.getThreadIndex();
-  int maxTileSizeIndex = out.getMaxTileSizeIndex();
-
-  TFilePath outputPath =
-      scene.decodeFilePath(sprop->getOutputProperties()->getPath());
-  if (outputPath.getWideName() == L"")
-    outputPath = outputPath.withName(scene.getScenePath().getName());
-  int taskChunkSize;
-  if (isMovieType(outputPath.getType()))
-    taskChunkSize = sceneFrameCount;
-  else {
-    int size = Preferences::instance()->getDefaultTaskChunkSize();
-    if (r1 - r0 + 1 < size)
-      taskChunkSize = r1 - r0 + 1;
-    else
-      taskChunkSize = size;
+  const TFilePath outputPath = renderTaskOutput(scene);
+  const auto& settings       = out.getRenderSettings();
+  // A single-file writer needs the entire range. Time stretch also rounds
+  // the number of frames per invocation, so splitting can lose frames.
+  int taskChunkSize = sceneFrameCount;
+  if (!isMultipleFrameType(outputPath) &&
+      outputPath.getType() != "spritesheet" &&
+      settings.m_timeStretchFrom == settings.m_timeStretchTo) {
+    const int size = Preferences::instance()->getDefaultTaskChunkSize();
+    // Each worker starts at its chunk's first frame. Keep steps in phase.
+    taskChunkSize = std::min(r1 - r0 + 1, std::max(1, size / step) * step);
   }
 
   QString id = QString::number(TaskCounter++);
-  while (BatchesController::instance()->getTask(id))
-    id = QString::number(TaskCounter++);
+  while (getTask(id)) id = QString::number(TaskCounter++);
 
-  TFarmTaskGroup *taskGroup = new TFarmTaskGroup(
-      id, name, TSystem::getUserName(), TSystem::getHostName(), sceneFrameCount,
-      50, taskFilePath, outputPath, r0, r1, step, shrink, multimedia,
-      taskChunkSize, threadsIndex, maxTileSizeIndex);
-
-  try {
-    BatchesController::instance()->addTask(id, taskGroup);
-  } catch (TException &) {
-    // TMessage::error(toString(e.getMessage()));
-  }
-  // m_data->m_scene.setProject( mainprogramProj);
-  // TModalPopup::closePopup();
+  auto group = std::make_unique<TFarmTaskGroup>(
+      id, QString::fromStdWString(taskFilePath.getWideName()),
+      TSystem::getUserName(), TSystem::getHostName(), sceneFrameCount, 50,
+      taskFilePath, outputPath, r0 + 1, r1 + 1, step, settings.m_shrinkX,
+      out.getMultimediaRendering(), taskChunkSize, out.getThreadIndex(),
+      out.getMaxTileSizeIndex());
+  addTask(id, group.get(), false);
+  group.release();
+  connectExitPrompt();
+  m_dirtyFlag = true;
+  update();
+  return id;
 }
 
 //-------------------------------------------------------------------------------------------------------

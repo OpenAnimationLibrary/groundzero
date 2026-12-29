@@ -54,6 +54,7 @@
 #define MI_PreviewSettings "MI_PreviewSettings"
 #define MI_Render "MI_Render"
 #define MI_SaveAndRender "MI_SaveAndRender"
+#define MI_RenderInTasks "MI_RenderInTasks"
 #define MI_FastRender "MI_FastRender"
 #define MI_Preview "MI_Preview"
 #define MI_SoundTrack "MI_SoundTrack"

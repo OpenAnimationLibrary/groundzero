@@ -335,6 +335,7 @@
         <command>MI_OutputSettings</command>
         <command>MI_CheckScene</command>
         <command>MI_Render</command>
+        <command>MI_RenderInTasks</command>
         <separator/>
         <command>MI_FastRender</command>
     </menu>

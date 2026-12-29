@@ -8,6 +8,9 @@
 #include "menubarcommandids.h"
 #include "batches.h"
 #include "floatingpanelcommand.h"
+#include "mainwindow.h"
+#include "pane.h"
+#include "tapp.h"
 #include "tsystem.h"
 
 // TnzQt includes
@@ -22,6 +25,7 @@
 
 // Qt includes
 #include <QTreeWidget>
+#include <QItemSelectionModel>
 #include <QGridLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -998,6 +1002,39 @@ TaskSheet::TaskSheet(TasksViewer *owner) : QScrollArea(owner) {
 }
 
 //=============================================================================
+
+void TasksViewer::showTask(const QString &id) {
+  auto *room = TApp::instance()->getCurrentRoom();
+  if (!room) return;
+  TasksViewer *viewer = nullptr;
+  for (auto *candidate : room->findChildren<TasksViewer *>()) {
+    if (candidate->isVisible()) {
+      viewer = candidate;
+      break;
+    }
+  }
+  if (!viewer) {
+    auto *panel = OpenFloatingPanel::getOrOpenFloatingPanel("Tasks");
+    if (!panel) return;
+    viewer = panel->findChild<TasksViewer *>();
+  }
+  if (!viewer) return;
+
+  auto *tree             = viewer->m_treeView;
+  auto *model            = tree->model();
+  const QModelIndex list = model->index(0, 0);
+  for (int row = 0; row < model->rowCount(list); ++row) {
+    const QModelIndex index = model->index(row, 0, list);
+    auto *item = static_cast<TaskTreeModel::Item *>(index.internalPointer());
+    auto *task = item->getTask();
+    if (!task || task->m_id != id) continue;
+    tree->selectionModel()->setCurrentIndex(
+        index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    tree->scrollTo(index);
+    viewer->setSelected(task);
+    return;
+  }
+}
 
 void TasksViewer::setSelected(TFarmTask *task) { m_taskSheet->update(task); }
 

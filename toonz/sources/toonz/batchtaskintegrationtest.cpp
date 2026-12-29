@@ -3,11 +3,24 @@
 #include "batches.h"
 #include "batchtaskexecution.h"
 #include "batchtaskviewintegrationtest.h"
+#include "menubarcommandids.h"
+#include "tapp.h"
 #include "texception.h"
 #include "tfarmtask.h"
+#include "toutputproperties.h"
 #include "tstream.h"
+#include "tsystem.h"
+#include "tvectorimage.h"
 #include "toonz/preferences.h"
+#include "toonz/sceneproperties.h"
 #include "toonz/tcomposerrenderer.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/txshcell.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshleveltypes.h"
+#include "toonz/txshsimplelevel.h"
+#include "toonzqt/menubarcommand.h"
 
 #include <QApplication>
 #include <QByteArray>
@@ -19,6 +32,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QProcess>
+#include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
 #include <QWaitCondition>
@@ -259,6 +273,87 @@ public:
     observed->requireReleased(submissions);
   }
 };
+
+void exerciseRenderInTasks(const QString& root) {
+  Fixture fixture(root);
+  auto* controller = fixture.controller;
+  auto* idle       = fixture.task("unrelated-render", true);
+  require(CommandManager::instance()->getAction(MI_RenderInTasks),
+          "Render in Tasks command is missing");
+  QTemporaryDir dir(root + "/render task-XXXXXX");
+  require(dir.isValid(), "could not create render task directory");
+  ToonzScene scene;
+  scene.setProject(
+      TApp::instance()->getCurrentScene()->getScene()->getProject());
+  const TFilePath path(dir.filePath("current scene.tnz"));
+  scene.setScenePath(path);
+  auto* level = scene.createNewLevel(PLI_XSHLEVEL, L"Task")->getSimpleLevel();
+  require(level, "could not create render task level");
+  level->setPath(TFilePath(dir.filePath("drawing.pli")));
+  level->setFrame(TFrameId(1), TVectorImageP(new TVectorImage));
+  require(scene.getXsheet()->setCell(7, 0, TXshCell(level, TFrameId(1))),
+          "could not create render task exposure");
+  auto* output = scene.getProperties()->getOutputProperties();
+  const TFilePath destination(dir.filePath("output..png"));
+  output->setPath(destination);
+  output->setRange(1, 7, 2);
+
+  const auto rejectsSubmission = [&] {
+    const int count = controller->getTaskCount();
+    try {
+      controller->startRenderTask(scene);
+    } catch (const TException&) {
+      return controller->getTaskCount() == count;
+    }
+    return false;
+  };
+  require(rejectsSubmission() && controller->pendingExecutionCount() == 0,
+          "a missing scene was submitted");
+  scene.saveCopy(path);
+  struct RestoreChunkSize {
+    int size = Preferences::instance()->getDefaultTaskChunkSize();
+    ~RestoreChunkSize() {
+      Preferences::instance()->setValue(taskchunksize, size, false);
+    }
+  } restore;
+  Preferences::instance()->setValue(taskchunksize, 5, false);
+  auto gate                 = fixture.gate();
+  fixture.hooks->runEntered = [gate] { gate->block(); };
+  const QString id          = controller->startRenderTask(scene);
+  gate->await();
+  auto* group = controller->getTask(id);
+  require(group && group->m_taskFilePath == TSystem::toUNC(path) &&
+              group->m_outputPath == destination && group->m_from == 2 &&
+              group->m_to == 8 && group->m_step == 2 &&
+              group->getTaskCount() == 2 && group->getTask(0)->m_to == 5 &&
+              group->getTask(1)->m_from == 6,
+          "render task lost its scene, output or stepped frame range");
+  require(controller->getDirtyFlag() && rejectsSubmission() &&
+              controller->pendingExecutionCount() == 1 &&
+              idle->m_status == Suspended,
+          "render task started unrelated work or accepted a duplicate");
+  gate->open();
+  fixture.drained(1);
+  require(group->m_status == Completed && idle->m_status == Suspended &&
+              fixture.observed->launchedIds() ==
+                  QStringList{group->getTask(0)->m_id, group->getTask(1)->m_id},
+          "only the new render task's chunks should have run");
+  controller->checkRenderTask(scene);
+  controller->setDirtyFlag(false);
+  const int count                      = controller->getTaskCount();
+  fixture.hooks->throwBeforeAcceptance = true;
+  bool threw                           = false;
+  try {
+    controller->startRenderTask(scene);
+  } catch (const std::runtime_error&) {
+    threw = true;
+  }
+  fixture.drained(2);
+  require(threw && controller->getTaskCount() == count &&
+              !controller->getDirtyFlag() && idle->m_status == Suspended,
+          "failed render submission left a task or changed the previous list");
+  checkpoint("batch current scene submission passed");
+}
 
 void exerciseQueuedWithdrawal(const QString& root) {
   Fixture fixture(root);
@@ -1186,6 +1281,7 @@ int runBatchTaskFixtureChild() {
 }
 
 void exerciseBatchTaskLifetime(const QString& testRoot) {
+  exerciseRenderInTasks(testRoot);
   exerciseQueuedWithdrawal(testRoot);
   exerciseAssignedCancellation(testRoot);
   exerciseTerminalRetention(testRoot);
