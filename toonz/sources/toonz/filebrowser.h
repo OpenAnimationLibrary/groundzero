@@ -265,6 +265,7 @@ private:
   void readInfo(Item &item);
   void refreshCurrentFolderItems();
   void appendFile(const TFilePath &path);
+  void restoreBackup(const TFilePath &backup);
 
   DvItemListModel::Status getItemVersionControlStatus(const Item &item);
 
