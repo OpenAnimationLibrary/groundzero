@@ -1451,8 +1451,8 @@ class BrowserFactory final : public TPanelFactory {
 public:
   BrowserFactory() : TPanelFactory("Browser") {}
   void initialize(TPanel *panel) override {
-    FileBrowser *browser =
-        new FileBrowser(panel, Qt::WindowFlags(), false, true);
+    FileBrowser *browser = new FileBrowser(
+        panel, Qt::WindowFlags(), false, true, FileBrowser::Mode::BrowserPanel);
     panel->setWidget(browser);
     UiTranslations::setCaption(panel, "windowTitle", QObject::tr("File Browser"));
     TFilePath currentProjectFolder =

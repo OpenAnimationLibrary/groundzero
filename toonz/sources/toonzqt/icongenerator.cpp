@@ -46,16 +46,22 @@
 #include "trop.h"
 
 // TnzQt includes
+#include "toonzqt/browserbackup.h"
 #include "toonzqt/gutil.h"
 
 #include "toonzqt/icongenerator.h"
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <map>
 #include <utility>
 #include <vector>
@@ -1080,7 +1086,8 @@ std::string FileIconRenderer::getId(const TFilePath &path,
                                     const TFrameId &fid) {
   std::string type(path.getType());
 
-  if (type == "tab" || type == "tnz" ||
+  // Backups have individual contents even though they share one extension.
+  if (type == "bak" || type == "tab" || type == "tnz" ||
       type == "mesh" ||  // meshes are not currently viewable
       TFileType::isViewable(TFileType::getInfo(path))) {
     std::string fidNumber;
@@ -1320,18 +1327,97 @@ TRaster32P IconGenerator::generateSceneFileIcon(const TFilePath &path,
 
 //-----------------------------------------------------------------------------
 
+namespace {
+
+// Some native readers select their decoder from the filename. Give them a
+// private, correctly suffixed name without touching the original's directory.
+bool stagePreviewFile(const QString &source, const QString &target) {
+  const QFileInfo info(source);
+  if (!info.isFile() || info.isSymLink()) return false;
+
+  // Removing a read-only hard link on Windows can change the shared file's
+  // permissions. Use a private copy in that case.
+  if (info.isWritable()) {
+    std::error_code error;
+    std::filesystem::create_hard_link(source.toStdU16String(),
+                                      target.toStdU16String(), error);
+    if (!error) return true;
+  }
+
+  // A temp directory on a different volume cannot share a hard link. Don't
+  // copy an unbounded movie or level just to show its thumbnail.
+  constexpr qint64 maxCopyBytes = 128 * 1024 * 1024;
+  return info.size() <= maxCopyBytes && QFile::copy(source, target);
+}
+
+TRaster32P readLevelIcon(const TFilePath &path, const TDimension &size,
+                         const TFrameId &fid) {
+  if (path.getType() == "pli")
+    return IconGenerator::generateVectorFileIcon(path, size, fid);
+  if (path.getType() == "mesh")
+    return IconGenerator::generateMeshFileIcon(path, size, fid);
+  return IconGenerator::generateRasterFileIcon(path, size, fid);
+}
+
+TRaster32P readBackupIcon(const TFilePath &backup, const TFilePath &original,
+                          const TDimension &size, const TFrameId &fid) {
+  const QString source    = backup.getQString();
+  const std::string type  = original.getType();
+  const QByteArray format = QByteArray::fromStdString(type);
+  // Read common images directly, including a single numbered frame. Never
+  // ask a sequence reader to find the first frame in the live directory.
+  if (fid == TFrameId::NO_FRAME &&
+      QImageReader::supportedImageFormats().contains(format)) {
+    QFile file(source);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    QImageReader reader(&file, format);
+    reader.setAutoDetectImageFormat(false);
+    const QSize bounds(size.lx, size.ly);
+    const QSize dimensions = reader.size();
+    if (!dimensions.isEmpty())
+      reader.setScaledSize(dimensions.scaled(bounds, Qt::KeepAspectRatio)
+                               .expandedTo(QSize(1, 1)));
+    const QImage image = reader.read();
+    if (!image.isNull())
+      return rasterFromQImage(image.convertToFormat(QImage::Format_ARGB32));
+  }
+
+  QTemporaryDir temp;
+  if (!temp.isValid()) return {};
+  const QString staged =
+      temp.filePath("preview." + QString::fromStdString(type));
+  if (!stagePreviewFile(source, staged)) return {};
+  if (type == "tlv" || type == "tzl") {
+    // The palette lives outside a Toonz raster level.
+    const QString palette = original.withNoFrame().withType("tpl").getQString();
+    const QString saved   = palette + ".bak";
+    stagePreviewFile(QFileInfo::exists(saved) ? saved : palette,
+                     temp.filePath("preview.tpl"));
+  }
+  return readLevelIcon(TFilePath(staged), size, fid);
+}
+
+}  // namespace
+
 void FileIconRenderer::runIcon() {
   TDimension iconSize(getIconSize());
   try {
     TRaster32P iconRaster;
-    std::string type(m_path.getType());
+    const bool backup = m_path.getType() == "bak";
+    const TFilePath original =
+        backup ? TFilePath(BrowserBackup::originalName(m_path.getQString()))
+               : m_path;
+    const std::string type = original.getType();
 
-    if (type == "tnz" || type == "tab")
+    if (backup && (type == "tnz" || type == "tab")) {
+      // Scene backups don't include the sceneIcons PNG. The live scene's
+      // thumbnail may depict a later save, so show a scene icon instead.
+      const QImage scene = svgToImage(":Resources/browser_scene_close.svg",
+                                      QSize(iconSize.lx, iconSize.ly));
+      if (!scene.isNull()) iconRaster = rasterFromQImage(scene, false);
+    } else if (type == "tnz" || type == "tab")
       iconRaster = IconGenerator::generateSceneFileIcon(m_path, iconSize,
                                                         m_fid.getNumber() - 1);
-    else if (type == "pli")
-      iconRaster =
-          IconGenerator::generateVectorFileIcon(m_path, iconSize, m_fid);
     else if (type == "tpl") {
       QImage palette(":Resources/paletteicon.svg");
       setIcon(rasterFromQImage(palette));
@@ -1348,7 +1434,7 @@ void FileIconRenderer::runIcon() {
       QImage palette(":Resources/tzuicon.png");
       setIcon(rasterFromQImage(palette));
       return;
-    } else if (TFileType::getInfo(m_path) == TFileType::AUDIO_LEVEL) {
+    } else if (TFileType::getInfo(original) == TFileType::AUDIO_LEVEL) {
       QImage loudspeaker(getIconPath("audio_icon"));
       setIcon(rasterFromQImage(loudspeaker));
       return;
@@ -1360,11 +1446,10 @@ void FileIconRenderer::runIcon() {
       QImage psdPath(getIconPath("psd_icon"));
       setIcon(rasterFromQImage(psdPath));
       return;
-    } else if (type == "mesh")
-      iconRaster = IconGenerator::generateMeshFileIcon(m_path, iconSize, m_fid);
-    else if (TFileType::isViewable(TFileType::getInfo(m_path)) || type == "tlv")
-      iconRaster =
-          IconGenerator::generateRasterFileIcon(m_path, iconSize, m_fid);
+    } else if (type == "pli" || type == "mesh" || type == "tlv" ||
+               TFileType::isViewable(TFileType::getInfo(original)))
+      iconRaster = backup ? readBackupIcon(m_path, original, iconSize, m_fid)
+                          : readLevelIcon(m_path, iconSize, m_fid);
     else if (type == "mpath") {
       QImage motionPath(getIconPath("motionpath_icon"));
       setIcon(rasterFromQImage(motionPath));

@@ -17,6 +17,7 @@
 #include "tapp.h"
 
 // TnzQt includes
+#include "toonzqt/browserbackup.h"
 #include "toonzqt/dvdialog.h"
 #include "toonzqt/icongenerator.h"
 #include "toonzqt/menubarcommand.h"
@@ -61,6 +62,7 @@
 #include <QDirModel>  // not in Qt 6 (and unused)
 #endif
 #include <QDir>
+#include <QPainter>
 #include <QPixmap>
 #include <QUrl>
 #include <QScrollBar>
@@ -144,6 +146,7 @@ struct FCData {
 //=============================================================================
 
 namespace {
+TEnv::IntVar BrowserShowBackups("BrowserShowBackups", 0);
 std::set<FileBrowser *> activeBrowsers;
 std::map<TFilePath, FCData> frameCountMap;
 QMutex frameCountMapMutex;
@@ -155,7 +158,8 @@ QMutex levelFileMutex;
 //-----------------------------------------------------------------------------
 
 FileBrowser::FileBrowser(QWidget *parent, Qt::WindowFlags flags,
-                         bool noContextMenu, bool multiSelectionEnabled)
+                         bool noContextMenu, bool multiSelectionEnabled,
+                         Mode mode)
     : QFrame(parent), m_folderName(nullptr), m_itemViewer(nullptr) {
   // style sheet
   setObjectName("FileBrowser");
@@ -206,6 +210,24 @@ FileBrowser::FileBrowser(QWidget *parent, Qt::WindowFlags flags,
     {
       folderLay->addWidget(folderLabel, 0);
       folderLay->addWidget(m_folderName, 1);
+      if (mode == Mode::BrowserPanel) {
+        m_showBackups = new QCheckBox(tr("Show Backups"), this);
+        m_showBackups->setObjectName("ShowBackups");
+        m_showBackups->setToolTip(
+            tr("Show .bak files alongside the originals"));
+        m_showBackups->setChecked(BrowserShowBackups != 0);
+        folderLay->addSpacing(6);
+        folderLay->addWidget(m_showBackups);
+        connect(m_showBackups, &QCheckBox::toggled, this,
+                [this, itemViewPlayDelegate](bool checked) {
+                  BrowserShowBackups = checked ? 1 : 0;
+                  if (m_folder.isEmpty()) return;
+                  itemViewPlayDelegate->resetPlayWidget();
+                  selectNone();
+                  refreshCurrentFolderItems();
+                  m_itemViewer->updateContentSize();
+                });
+      }
     }
     mainLayout->addLayout(folderLay, 0);
 
@@ -520,6 +542,48 @@ void FileBrowser::removeFilterType(const QString &type) {
 
 //-----------------------------------------------------------------------------
 
+std::string FileBrowser::Item::displayType() const {
+  const std::string type = m_path.getType();
+  if (m_isFolder || type != "bak") return type;
+  return TFilePath(BrowserBackup::originalName(m_path.getQString())).getType();
+}
+
+//-----------------------------------------------------------------------------
+
+void FileBrowser::appendFile(const TFilePath &path) {
+#ifdef _WIN32
+  if (path.getType() == "lnk") {
+    TFileStatus info(path);
+    if (info.isLink() && info.isDirectory())
+      m_items.emplace_back(path, true, true,
+                           QString::fromStdString(path.getName()));
+    return;
+  }
+#endif
+
+  // Use the original extension only for presentation and filtering. Selection,
+  // drag and all file operations must keep the actual path, even for frames.
+  const bool backup = path.getType() == "bak";
+  if (backup && (!m_showBackups || !m_showBackups->isChecked())) return;
+  const TFilePath displayPath =
+      backup ? TFilePath(BrowserBackup::originalName(path.getQString())) : path;
+  const std::string type = displayPath.getType();
+  if (type == "plt") return;
+  if (m_filter.isEmpty()) {
+    if (type != "tnz" && type != "scr" && type != "tnzbat" && type != "mpath" &&
+        type != "curve" && type != "tpl" &&
+        TFileType::getInfo(displayPath) == TFileType::UNKNOW_FILE)
+      return;
+  } else if (!m_filter.contains(QString::fromStdString(type)))
+    return;
+
+  // A new save can replace a backup without changing its name.
+  if (backup) IconGenerator::instance()->remove(path);
+  m_items.emplace_back(path);
+}
+
+//-----------------------------------------------------------------------------
+
 void FileBrowser::refreshCurrentFolderItems() {
   m_items.clear();
 
@@ -548,8 +612,7 @@ void FileBrowser::refreshCurrentFolderItems() {
         }
       }
     }
-  } else
-    setUnregisteredFolder(m_folder);
+  }
 
   // register the file items
   if (m_folder != TFilePath()) {
@@ -567,37 +630,20 @@ void FileBrowser::refreshCurrentFolderItems() {
         fpStatus.isReadable()) {
       try {
         TSystem::readDirectory(files, all_files, m_folder);
+        // Folders outside the tree (e.g. UNC paths) need a directory listing.
+        // Their files use the same filtering and grouping as every other
+        // folder.
+        if (!currentIndex.isValid()) {
+          TFilePathSet folders;
+          TSystem::readDirectory_Dir_ReadExe(folders, m_folder);
+          for (const TFilePath &dir : folders)
+            m_items.emplace_back(dir, true, TFileStatus(dir).isLink());
+        }
       } catch (...) {
       }
     }
 
-    for (const TFilePath &it : files) {
-#ifdef _WIN32
-      // include folder shortcut items
-      if (it.getType() == "lnk") {
-        TFileStatus info(it);
-        if (info.isLink() && info.isDirectory()) {
-          m_items.emplace_back(it, true, true,
-                               QString::fromStdString(it.getName()));
-        }
-        continue;
-      }
-#endif
-      // skip the plt file (Palette file for TOONZ 4.6 and earlier)
-      if (it.getType() == "plt") continue;
-
-      // filter the file
-      else if (m_filter.isEmpty()) {
-        if (it.getType() != "tnz" && it.getType() != "scr" &&
-            it.getType() != "tnzbat" && it.getType() != "mpath" &&
-            it.getType() != "curve" && it.getType() != "tpl" &&
-            TFileType::getInfo(it) == TFileType::UNKNOW_FILE)
-          continue;
-      } else if (!m_filter.contains(QString::fromStdString(it.getType())))
-        continue;
-      // store the filtered file paths
-      m_items.emplace_back(it);
-    }
+    for (const TFilePath &it : files) appendFile(it);
 
     // update the m_multiFileItemMap
     m_multiFileItemMap.clear();
@@ -641,9 +687,12 @@ void FileBrowser::refreshCurrentFolderItems() {
   DvDirVersionControlNode *node = dynamic_cast<DvDirVersionControlNode *>(
       m_folderTreeView->getCurrentNode());
   if (node) {
-    QList<TFilePath> list = node->getMissingFiles();
-    missingItemCount      = list.size();
-    for (int i = 0; i < missingItemCount; ++i) m_items.emplace_back(list.at(i));
+    const QList<TFilePath> list = node->getMissingFiles();
+    for (const TFilePath &path : list) {
+      if (path.getType() == "bak") continue;
+      m_items.emplace_back(path);
+      ++missingItemCount;
+    }
   }
 
   // Refresh Data (fill Item field)
@@ -690,98 +739,6 @@ void FileBrowser::setFolder(const TFilePath &fp, bool expandNode,
 }
 
 //-----------------------------------------------------------------------------
-/*! process when inputting the folder which is not registered in the folder tree
-   (e.g. UNC path in Windows)
- */
-void FileBrowser::setUnregisteredFolder(const TFilePath &fp) {
-  if (fp != TFilePath()) {
-    TFileStatus fpStatus(fp);
-    // if the item is link, then set the link target of it
-    if (fpStatus.isLink()) {
-      QFileInfo info(toQString(fp));
-      setFolder(TFilePath(info.symLinkTarget().toStdWString()));
-      return;
-    }
-
-    // get both the folder & file list by readDirectory and
-    // readDirectory_Dir_ReadExe
-    TFilePathSet folders;
-    TFilePathSet files;
-    // for updating m_multiFileItemMap
-    TFilePathSet all_files;
-
-    if (fpStatus.doesExist() && fpStatus.isDirectory() &&
-        fpStatus.isReadable()) {
-      try {
-        TSystem::readDirectory(files, all_files, fp);
-        TSystem::readDirectory_Dir_ReadExe(folders, fp);
-      } catch (...) {
-      }
-    }
-
-    // register all folder items
-    for (const TFilePath &it : folders) {
-      if (TFileStatus(it).isLink())
-        m_items.emplace_back(it, true, true);
-      else
-        m_items.emplace_back(it, true, false);
-    }
-
-    for (const TFilePath &it : files) {
-#ifdef _WIN32
-      // include folder shortcut items
-      if (it.getType() == "lnk") {
-        TFileStatus info(it);
-        if (info.isLink() && info.isDirectory()) {
-          m_items.emplace_back(it, true, true,
-                               QString::fromStdString(it.getName()));
-        }
-        continue;
-      }
-#endif
-      // skip the plt file (Palette file for TOONZ 4.6 and earlier)
-      if (it.getType() == "plt") continue;
-
-      // filtering
-      else if (m_filter.isEmpty()) {
-        if (it.getType() != "tnz" && it.getType() != "scr" &&
-            it.getType() != "tnzbat" && it.getType() != "mpath" &&
-            it.getType() != "curve" && it.getType() != "tpl" &&
-            TFileType::getInfo(it) == TFileType::UNKNOW_FILE)
-          continue;
-      } else if (!m_filter.contains(QString::fromStdString(it.getType())))
-        continue;
-
-      m_items.emplace_back(it);
-    }
-
-    // update the m_multiFileItemMap
-    m_multiFileItemMap.clear();
-    for (const TFilePath &it : all_files) {
-      TFilePath levelName(it.getLevelName());
-      if (levelName.isLevelName()) {
-        Item &levelItem = m_multiFileItemMap[levelName];
-        levelItem.m_frameIds.push_back(it.getFrame());
-        levelItem.m_frameCount++;
-      }
-    }
-  }
-  // for all items in the folder, retrieve the file names(m_name) from the
-  // paths(m_path)
-  refreshData();
-
-  // update the ordering rules
-  bool discendentOrder     = isDiscendentOrder();
-  DataType currentDataType = getCurrentOrderType();
-  setOrderType(Name);
-  setIsDiscendentOrder(true);
-  sortByDataModel(currentDataType, discendentOrder);
-
-  m_itemViewer->repaint();
-}
-
-//-----------------------------------------------------------------------------
-
 void FileBrowser::setHistoryDay(std::string dayDateString) {
   m_folder                = TFilePath();
   m_dayDateString         = dayDateString;
@@ -793,7 +750,9 @@ void FileBrowser::setHistoryDay(std::string dayDateString) {
     m_folderName->setText(QString::fromStdString(dayDateString));
     std::vector<TFilePath> files;
     day->getFiles(files);
-    for (const TFilePath &it : files) m_items.emplace_back(it);
+    for (const TFilePath &it : files) {
+      if (it.getType() != "bak") m_items.emplace_back(it);
+    }
   }
   refreshData();
 }
@@ -824,9 +783,9 @@ void FileBrowser::readInfo(Item &item) {
     if (!item.m_creationDate.isValid())
       item.m_creationDate = info.metadataChangeTime();
     item.m_modifiedDate = info.lastModified();
-    item.m_fileType     = info.suffix();
+    item.m_fileType     = QString::fromStdString(item.displayType());
     item.m_fileSize     = info.size();
-    if (fp.getType() == "tnz") {
+    if (item.m_fileType == "tnz") {
       ToonzScene scene;
       try {
         item.m_frameCount = scene.loadFrameCount(fp);
@@ -916,7 +875,20 @@ QVariant FileBrowser::getItemData(int index, DataType dataType,
       pixmap = QPixmap(iconSize);
       pixmap.fill(Qt::white);
     }
-    return scalePixmapKeepingAspectRatio(pixmap, iconSize, Qt::transparent);
+    pixmap = scalePixmapKeepingAspectRatio(pixmap, iconSize, Qt::transparent);
+    if (item.isBackup()) {
+      // Decorate the scaled copy only. The cached icon stays unmarked.
+      QPainter painter(&pixmap);
+      QFont font = painter.font();
+      font.setBold(true);
+      font.setPixelSize(10);
+      painter.setFont(font);
+      const QRect band(0, iconSize.height() - 16, iconSize.width(), 15);
+      painter.fillRect(band, QColor(30, 21, 45, 218));
+      painter.setPen(Qt::white);
+      painter.drawText(band, Qt::AlignCenter, tr("BACKUP"));
+    }
+    return pixmap;
   } else if (dataType == Icon)
     return QVariant();
   else if (dataType == ToolTip || dataType == FullPath)
@@ -938,13 +910,14 @@ QVariant FileBrowser::getItemData(int index, DataType dataType,
     else if (item.m_isFolder)
       return QString("<DIR>");
     else
-      return QString::fromStdString(item.m_path.getType()).toUpper();
+      return QString::fromStdString(item.displayType()).toUpper();
   } else if (dataType == FileSize)
     return (item.m_fileSize == -1) ? QVariant() : item.m_fileSize;
   else if (dataType == FrameCount) {
     if (item.m_frameCount == -1) readFrameCount(item);
     return item.m_frameCount;
   } else if (dataType == PlayAvailable) {
+    if (item.isBackup()) return false;
     std::string type = item.m_path.getType();
     if (item.m_frameCount > 1 && type != "tzp" && type != "tzu") return true;
     return false;
@@ -958,7 +931,7 @@ QVariant FileBrowser::getItemData(int index, DataType dataType,
 
 bool FileBrowser::isSceneItem(int index) const {
   return 0 <= index && index < getItemCount() &&
-         m_items[index].m_path.getType() == "tnz";
+         m_items[index].displayType() == "tnz";
 }
 
 //-----------------------------------------------------------------------------
