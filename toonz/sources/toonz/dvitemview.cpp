@@ -111,10 +111,10 @@ TEnv::IntVar BrowserModifiedDateisVisible("BrowserModifiedDateisVisible", 1);
 TEnv::IntVar BrowserFileTypeisVisible("BrowserFileTypeisVisible", 1);
 TEnv::IntVar BrowserVersionControlStatusisVisible(
     "BrowserVersionControlStatusisVisible", 1);
-TEnv::IntVar BrowserPreviewOnHover("BrowserPreviewOnHover", 0);
-TEnv::IntVar CastPreviewOnHover("CastPreviewOnHover", 0);
-TEnv::IntVar BrowserAdvancedDisplay("BrowserAdvancedDisplay", 0);
-TEnv::IntVar CastAdvancedDisplay("CastAdvancedDisplay", 0);
+TEnv::IntVar BrowserPreviewOnHover("BrowserPreviewOnHover", 1);
+TEnv::IntVar CastPreviewOnHover("CastPreviewOnHover", 1);
+TEnv::IntVar BrowserAdvancedDisplay("BrowserAdvancedDisplay", 1);
+TEnv::IntVar CastAdvancedDisplay("CastAdvancedDisplay", 1);
 TEnv::IntVar BrowserThumbnailWidth("BrowserThumbnailWidth", 80);
 TEnv::IntVar CastThumbnailWidth("CastThumbnailWidth", 80);
 
