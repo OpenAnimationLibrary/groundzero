@@ -59,10 +59,13 @@ class FileBrowser final : public QFrame, public DvItemListModel {
   Q_OBJECT
 
 public:
+  enum class Mode { FileDialog, BrowserPanel };
+
   explicit FileBrowser(QWidget *parent,
                        Qt::WindowFlags flags      = Qt::WindowFlags(),
                        bool noContextMenu         = false,
-                       bool multiSelectionEnabled = false);
+                       bool multiSelectionEnabled = false,
+                       Mode mode                  = Mode::FileDialog);
   ~FileBrowser();
 
   void sortByDataModel(DataType dataType, bool isDiscendent) override;
@@ -96,9 +99,6 @@ types to be displayed in the file browser.
 
   void setFolder(const TFilePath &fp, bool expandNode = false,
                  bool forceUpdate = false);
-  // process when inputting the folder which is not registered in the folder
-  // tree (e.g. UNC path in Windows)
-  void setUnregisteredFolder(const TFilePath &fp);
 
   void setHistoryDay(std::string dayDateString);
 
@@ -221,8 +221,11 @@ private:
     TFilePath m_path;
     bool m_validInfo;
 
-    bool m_isFolder;
-    bool m_isLink;
+    bool m_isFolder = false;
+    bool m_isLink   = false;
+
+    bool isBackup() const { return !m_isFolder && m_path.getType() == "bak"; }
+    std::string displayType() const;
     // calling loadInfo to the level with sequential frames is time consuming.
     // so keep the list of frameIds at the first time and try to reuse it.
     std::vector<TFrameId> m_frameIds;
@@ -243,6 +246,7 @@ private:
   DvDirTreeView *m_folderTreeView;
   QSplitter *m_mainSplitter;
   QLineEdit *m_folderName;
+  QCheckBox *m_showBackups = nullptr;
   DvItemViewer *m_itemViewer;
   FrameCountReader m_frameCountReader;
 
@@ -260,6 +264,7 @@ private:
   void readFrameCount(Item &item);
   void readInfo(Item &item);
   void refreshCurrentFolderItems();
+  void appendFile(const TFilePath &path);
 
   DvItemListModel::Status getItemVersionControlStatus(const Item &item);
 

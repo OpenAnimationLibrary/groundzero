@@ -1,4 +1,5 @@
 #include "iconlifecycleintegrationtest.h"
+#include "filebrowser.h"
 #include "nativeuiintegrationtest.h"
 #include "tapp.h"
 #include "iocommand.h"
@@ -1522,7 +1523,84 @@ void invalidateCostReport(IconGenerator *icons) {
             << " us for both icons" << std::endl;
 }
 
+void browserBackupIconCheck(IconGenerator *icons) {
+  QTemporaryDir dir;
+  require(dir.isValid(), "Cannot create backup preview fixture");
+  const QString name   = "drawing.v2.png";
+  const QString backup = name + ".BAK";
+  const QString frame  = "other.0002.png.bak";
+  const auto save      = [&](const QString &leaf, Qt::GlobalColor color) {
+    QImage image(80, 60, QImage::Format_ARGB32);
+    image.fill(color);
+    require(image.save(dir.filePath(leaf), "PNG"),
+                 "Cannot write backup fixture");
+  };
+  save(name, Qt::red);
+  save(backup, Qt::blue);
+  save(frame, Qt::green);
+  save(name + ".bak1", Qt::yellow);
+
+  FileBrowser browser(nullptr, Qt::WindowFlags(), false, true,
+                      FileBrowser::Mode::BrowserPanel);
+  auto *toggle = browser.findChild<QCheckBox *>("ShowBackups");
+  require(toggle, "Missing Browser backup option");
+  const bool previous = toggle->isChecked();
+  toggle->setChecked(false);
+  browser.setFolder(TFilePath(dir.path()));
+  const auto row = [&](const QString &leaf) {
+    int found = -1;
+    for (int i = 0; i < browser.getItemCount(); ++i) {
+      if (browser.getItemData(i, FileBrowser::Name).toString() == leaf) {
+        require(found < 0, "Duplicate Browser entry");
+        found = i;
+      }
+    }
+    return found;
+  };
+  require(row(name) >= 0 && row(backup) < 0 && row(frame) < 0,
+          "Hidden backups leaked into the Browser");
+  toggle->setChecked(true);
+  const int index = row(backup);
+  require(index >= 0 && row(frame) >= 0 && row(name + ".bak1") < 0 &&
+              browser.getItemData(index, FileBrowser::FileType).toString() ==
+                  "PNG" &&
+              browser.getItemData(index, FileBrowser::FullPath).toString() ==
+                  TFilePath(dir.filePath(backup)).getQString(),
+          "Backup type, name, or path is wrong");
+
+  const auto preview = [&](const QString &leaf) {
+    const TFilePath path(dir.filePath(leaf));
+    waitUntil([&]() { return !icons->getIcon(path).isNull(); },
+              "Browser backup preview did not finish");
+    return browser.getItemData(row(leaf), FileBrowser::Thumbnail)
+        .value<QPixmap>()
+        .toImage();
+  };
+  const QImage original = preview(name);
+  const QImage saved    = preview(backup);
+  const QImage orphan   = preview(frame);
+  require(original.pixelColor(40, 30) == QColor(Qt::red),
+          "Browser preview lost the original's dotted file name");
+  require(saved.pixelColor(40, 30) == QColor(Qt::blue),
+          "Browser preview did not read the selected backup's bytes");
+  require(orphan.pixelColor(40, 30) == QColor(Qt::green),
+          "Browser preview failed for a backup without its original");
+  require(original.pixelColor(2, 50) == QColor(Qt::red) &&
+              saved.pixelColor(2, 50) != QColor(Qt::blue) &&
+              icons->getIcon(TFilePath(dir.filePath(backup)))
+                      .toImage()
+                      .pixelColor(2, 50) == QColor(Qt::blue),
+          "Backup overlay missing or applied to cached imagery");
+  toggle->setChecked(false);
+  require(row(backup) < 0 && row(frame) < 0 && row(name) >= 0,
+          "Browser did not hide backups on toggle");
+  toggle->setChecked(previous);
+  for (const QString &leaf : {name, backup, frame})
+    icons->remove(TFilePath(dir.filePath(leaf)));
+}
+
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
+  browserBackupIconCheck(icons);
   for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
     cachedDrawingSnapshotCheck(icons, *kind);
     unloadedDrawingSnapshotCheck(icons, *kind);
