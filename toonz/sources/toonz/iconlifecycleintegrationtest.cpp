@@ -55,6 +55,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QThreadStorage>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -1534,7 +1535,8 @@ void browserBackupIconCheck(IconGenerator *icons) {
   const QString backup = name + ".BAK";
   const QString frame  = "other.0002.png.bak";
   const auto save      = [&](const QString &leaf, Qt::GlobalColor color) {
-    QImage image(80, 60, QImage::Format_ARGB32);
+    QImage image(leaf == backup ? QSize(384, 288) : QSize(80, 60),
+                 QImage::Format_ARGB32);
     image.fill(color);
     require(image.save(dir.filePath(leaf), "PNG"),
                  "Cannot write backup fixture");
@@ -1546,6 +1548,11 @@ void browserBackupIconCheck(IconGenerator *icons) {
 
   FileBrowser browser(nullptr, Qt::WindowFlags(), false, true,
                       FileBrowser::Mode::BrowserPanel);
+  auto *viewer = browser.findChild<DvItemViewer *>();
+  require(viewer, "File Browser has no item viewer");
+  auto *panel         = viewer->getPanel();
+  const bool advanced = panel->isAdvancedDisplay();
+  panel->setAdvancedDisplay(false);
   auto *toggle = browser.findChild<QCheckBox *>("ShowBackups");
   require(toggle, "Missing Browser backup option");
   const bool previous = toggle->isChecked();
@@ -1596,9 +1603,46 @@ void browserBackupIconCheck(IconGenerator *icons) {
                       .pixelColor(2, 50) == QColor(Qt::blue),
           "Backup overlay missing or applied to cached imagery");
 
-  auto *viewer = browser.findChild<DvItemViewer *>();
-  require(viewer, "File Browser has no item viewer");
-  auto *selection = viewer->getPanel()->getSelection();
+  panel->setAdvancedDisplay(true);
+  auto *slider = browser.findChild<QSlider *>("browserThumbSizeSlider");
+  require(slider && slider->minimum() == 40 && slider->maximum() == 400,
+          "Browser thumbnail size slider missing or out of range");
+  const int priorWidth = slider->value();
+  slider->setValue(192);
+  const QSize size(192, 144);
+  require(panel->getIconSize() == size, "Slider did not resize Browser cells");
+  waitUntil([&]() { return panel->getRenderIconSize() == size; },
+            "Browser did not commit its new thumbnail resolution");
+
+  // Ask through the Browser, then inspect the cache without queuing work.
+  const TFilePath path(dir.filePath(backup));
+  const QSize pixels = size * panel->devicePixelRatioF();
+  const TDimension dim(pixels.width(), pixels.height());
+  browser.getItemData(index, FileBrowser::Thumbnail);
+  waitUntil([&]() { return !icons->peekSizedIcon(path, dim).isNull(); },
+            "Browser did not request a full-size backup preview");
+  const QImage large = browser.getItemData(index, FileBrowser::Thumbnail)
+                           .value<QPixmap>()
+                           .toImage();
+  const QImage cached = icons->peekSizedIcon(path, dim).toImage();
+  const QPoint band(2,
+                    pixels.height() - qRound(8 * panel->devicePixelRatioF()));
+  require(large.size() == pixels && cached.width() > 80 &&
+              large.pixelColor(large.rect().center()) == QColor(Qt::blue) &&
+              large.pixelColor(band) != QColor(Qt::blue) &&
+              cached.pixelColor(band) == QColor(Qt::blue),
+          "Large backup preview lost its content or marked the cached image");
+  icons->remove(path);
+  require(icons->peekSizedIcon(path, dim).isNull() &&
+              icons->peekSizedIcon(path, TDimension(80, 60)).isNull(),
+          "Removing a backup did not invalidate all preview sizes");
+  slider->setValue(priorWidth);
+  panel->setAdvancedDisplay(false);
+  require(panel->getIconSize() == QSize(80, 60),
+          "Disabling Advanced Display did not restore standard thumbnails");
+  panel->setAdvancedDisplay(advanced);
+
+  auto *selection = panel->getSelection();
   std::unique_ptr<QMenu> menu;
   const auto restoreAction = [&](int clicked) {
     menu.reset(browser.getContextMenu(&browser, clicked));

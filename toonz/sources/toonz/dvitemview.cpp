@@ -42,8 +42,59 @@
 #include <qdrawutil.h>
 #include <QMimeData>
 #include <QActionGroup>
+#include <QTimer>
+#include <QSlider>
+#include <QSignalBlocker>
+#include <QToolButton>
+#include <QHBoxLayout>
+#include <QHash>
 
 #include <stdint.h>  // for uint64_t
+
+namespace {
+const int kBrowserIconQuantStep    = 16;
+const int kBrowserRenderDebounceMs = 280;
+const int kBrowserThumbMinWidth    = 40;
+const int kBrowserThumbMaxWidth    = 400;
+const int kBrowserThumbDefaultW    = 80;
+const int kBrowserThumbDefaultH    = 60;
+const int kBrowserSvgCacheMax      = 24;
+
+TDimension toIconDim(const QSize &size, qreal dpr) {
+  return TDimension(qMax(1, qRound(size.width() * dpr)),
+                    qMax(1, qRound(size.height() * dpr)));
+}
+
+void drawThumbnail(QPainter &painter, const QRect &area, const QPixmap &image) {
+  if (image.isNull()) return;
+  QRect dest(QPoint(), image.size()
+                           .scaled(area.size(), Qt::KeepAspectRatio)
+                           .expandedTo(QSize(1, 1)));
+  dest.moveCenter(area.center());
+  painter.save();
+  painter.setRenderHint(QPainter::SmoothPixmapTransform);
+  painter.drawPixmap(dest, image);
+  painter.restore();
+}
+
+std::set<const DvItemViewerPanel *> &fileIconPanels() {
+  static std::set<const DvItemViewerPanel *> panels;
+  return panels;
+}
+}  // namespace
+
+QPixmap cachedSvgThumbnail(const QString &svgPath, const QSize &size) {
+  static QHash<QString, QPixmap> cache;
+  const QString key = svgPath + QLatin1Char('@') +
+                      QString::number(size.width()) + QLatin1Char('x') +
+                      QString::number(size.height());
+  const auto it = cache.constFind(key);
+  if (it != cache.cend()) return it.value();
+  if (cache.size() >= kBrowserSvgCacheMax) cache.clear();
+  QPixmap pm = svgToPixmap(svgPath, size, Qt::KeepAspectRatio, Qt::transparent);
+  cache.insert(key, pm);
+  return pm;
+}
 
 TEnv::IntVar BrowserView("BrowserView", 1);
 TEnv::IntVar CastView("CastView", 1);
@@ -54,6 +105,10 @@ TEnv::IntVar BrowserModifiedDateisVisible("BrowserModifiedDateisVisible", 1);
 TEnv::IntVar BrowserFileTypeisVisible("BrowserFileTypeisVisible", 1);
 TEnv::IntVar BrowserVersionControlStatusisVisible(
     "BrowserVersionControlStatusisVisible", 1);
+TEnv::IntVar BrowserAdvancedDisplay("BrowserAdvancedDisplay", 0);
+TEnv::IntVar CastAdvancedDisplay("CastAdvancedDisplay", 0);
+TEnv::IntVar BrowserThumbnailWidth("BrowserThumbnailWidth", 80);
+TEnv::IntVar CastThumbnailWidth("CastThumbnailWidth", 80);
 
 //************************************************************************
 //    Local namespace  stuff
@@ -378,63 +433,42 @@ void DvItemSelection::enableCommands() {
 //
 //-----------------------------------------------------------------------------
 
-ItemViewPlayWidget::PlayManager::PlayManager()
-    : m_path(TFilePath())
-    , m_currentFidIndex(0)
-    , m_pixmap(QPixmap())
-    , m_iconSize(QSize()) {}
+ItemViewPlayWidget::PlayManager::PlayManager() : m_currentFidIndex(0) {}
 
 //-----------------------------------------------------------------------------
 
 void ItemViewPlayWidget::PlayManager::reset() {
-  int i;
-  for (i = 1; i < m_fids.size(); i++)
+  for (size_t i = 1; i < m_fids.size(); ++i)
     IconGenerator::instance()->remove(m_path, m_fids[i]);
   m_fids.clear();
   m_path            = TFilePath();
+  m_currentFidIndex = 0;
+  m_pixmap          = QPixmap();
+  m_panel           = nullptr;
+}
+
+//-----------------------------------------------------------------------------
+
+void ItemViewPlayWidget::PlayManager::setInfo(DvItemListModel *model, int index,
+                                              DvItemViewerPanel *panel) {
+  assert(model && index >= 0);
+  const TFilePath path(model->getItemData(index, DvItemListModel::FullPath)
+                           .toString()
+                           .toStdWString());
+  if (m_fids.empty() || path != m_path) {
+    reset();
+    m_path = path;
+    getFileFids(m_path, m_fids);
+  }
+  m_panel           = panel;
   m_currentFidIndex = 0;
   m_pixmap          = QPixmap();
 }
 
 //-----------------------------------------------------------------------------
 
-void ItemViewPlayWidget::PlayManager::setInfo(DvItemListModel *model,
-                                              int index) {
-  assert(!!model && index >= 0);
-  QString string =
-      model->getItemData(index, DvItemListModel::FullPath).toString();
-  TFilePath path = TFilePath(string.toStdWString());
-  if (!m_path.isEmpty() && !m_fids.empty() &&
-      path == m_path)  // Ho gia' il path e i frameId settati correttamente
-  {
-    m_currentFidIndex = 0;
-    m_pixmap          = QPixmap();
-    return;
-  }
-
-  reset();
-  m_pixmap =
-      model->getItemData(index, DvItemListModel::Thumbnail).value<QPixmap>();
-  if (!m_pixmap.isNull()) m_iconSize = m_pixmap.size();
-  m_path = path;
-  getFileFids(m_path, m_fids);
-}
-
-//-----------------------------------------------------------------------------
-
 bool ItemViewPlayWidget::PlayManager::increaseCurrentFrame() {
-  QPixmap pixmap;
-  if (m_currentFidIndex == 0)  // Il primo fid deve essere calcolato senza tener
-                               // conto del frameId (dovrebbe esistere)
-    pixmap = (m_pixmap.isNull()) ? IconGenerator::instance()->getIcon(m_path)
-                                 : m_pixmap;
-  else
-    pixmap =
-        IconGenerator::instance()->getIcon(m_path, m_fids[m_currentFidIndex]);
-  if (pixmap.isNull())
-    return false;  // Se non ha ancora finito di calcolare l'icona ritorno
-  assert(!m_iconSize.isEmpty());
-  m_pixmap = scalePixmapKeepingAspectRatio(pixmap, m_iconSize, Qt::transparent);
+  if (!getCurrentFrame()) return false;
   ++m_currentFidIndex;
   return true;
 }
@@ -442,17 +476,21 @@ bool ItemViewPlayWidget::PlayManager::increaseCurrentFrame() {
 //-----------------------------------------------------------------------------
 
 bool ItemViewPlayWidget::PlayManager::getCurrentFrame() {
+  if (!isFrameIndexInRange()) return false;
+  const TFrameId fid =
+      m_currentFidIndex == 0 ? TFrameId::NO_FRAME : m_fids[m_currentFidIndex];
+  // Use the panel's committed size even when resized during playback.
   QPixmap pixmap;
-  if (m_currentFidIndex == 0)  // Il primo fid deve essere calcolato senza tener
-                               // conto del frameId (dovrebbe esistere)
-    pixmap = IconGenerator::instance()->getIcon(m_path);
-  else
-    pixmap =
-        IconGenerator::instance()->getIcon(m_path, m_fids[m_currentFidIndex]);
-  if (pixmap.isNull())
-    return false;  // Se non ha ancora finito di calcolare l'icona ritorno
-  assert(!m_iconSize.isEmpty());
-  m_pixmap = scalePixmapKeepingAspectRatio(pixmap, m_iconSize, Qt::transparent);
+  if (m_panel && m_panel->isAdvancedDisplay()) {
+    const qreal dpr = qMax(1.0, m_panel->devicePixelRatioF());
+    pixmap          = IconGenerator::instance()->getSizedIcon(
+                 m_path, toIconDim(m_panel->getRenderIconSize(), dpr), fid);
+    if (!pixmap.isNull()) pixmap.setDevicePixelRatio(dpr);
+  } else {
+    pixmap = IconGenerator::instance()->getIcon(m_path, fid);
+  }
+  if (pixmap.isNull()) return false;
+  m_pixmap = pixmap;
   return true;
 }
 
@@ -466,9 +504,9 @@ bool ItemViewPlayWidget::PlayManager::isFrameIndexInRange() {
 
 bool ItemViewPlayWidget::PlayManager::setCurrentFrameIndexFromXValue(
     int xValue, int length) {
-  if (m_fids.size() == 0) return false;
+  if (m_fids.size() < 2 || length <= 0) return false;
   double d     = (double)length / (double)(m_fids.size() - 1);
-  int newIndex = tround((double)xValue / d);
+  int newIndex = tround(qBound(0, xValue, length) / d);
   if (newIndex == m_currentFidIndex) return false;
   m_currentFidIndex = newIndex;
   assert(isFrameIndexInRange());
@@ -478,7 +516,7 @@ bool ItemViewPlayWidget::PlayManager::setCurrentFrameIndexFromXValue(
 //-----------------------------------------------------------------------------
 
 double ItemViewPlayWidget::PlayManager::currentFrameIndexToXValue(int length) {
-  if (m_fids.size() == 0) return false;
+  if (m_fids.size() < 2 || length <= 0) return 0;
   double d = (double)length / (double)(m_fids.size() - 1);
   return d * m_currentFidIndex;
 }
@@ -497,13 +535,13 @@ ItemViewPlayWidget::ItemViewPlayWidget(QWidget *parent)
     : QWidget(parent)
     , m_currentItemIndex(-1)
     , m_timerId(0)
-    , m_isSliderMode(false) {
-  m_playManager = new PlayManager();
-}
+    , m_isSliderMode(false) {}
 
 //-----------------------------------------------------------------------------
 
-void ItemViewPlayWidget::play() { m_timerId = startTimer(100); }
+void ItemViewPlayWidget::play() {
+  if (!m_timerId) m_timerId = startTimer(100);
+}
 
 //-----------------------------------------------------------------------------
 
@@ -519,7 +557,7 @@ void ItemViewPlayWidget::stop() {
 void ItemViewPlayWidget::clear() {
   m_isSliderMode = false;
   if (m_currentItemIndex != -1) stop();
-  m_playManager->reset();
+  m_playManager.reset();
 }
 
 //-----------------------------------------------------------------------------
@@ -534,9 +572,11 @@ void ItemViewPlayWidget::setIsPlaying(DvItemListModel *model, int index) {
     m_isSliderMode = false;
   }
 
-  if (m_currentItemIndex == -1) {
+  if (m_currentItemIndex != index) {
+    if (m_currentItemIndex != -1) stop();
     m_currentItemIndex = index;
-    m_playManager->setInfo(model, index);
+    m_playManager.setInfo(model, index,
+                          qobject_cast<DvItemViewerPanel *>(parentWidget()));
   }
   play();
 }
@@ -548,11 +588,13 @@ void ItemViewPlayWidget::setIsPlayingCurrentFrameIndex(DvItemListModel *model,
                                                        int length) {
   m_isSliderMode = true;
 
-  if (m_currentItemIndex == -1) {
+  if (m_currentItemIndex != index) {
+    if (m_currentItemIndex != -1) stop();
     m_currentItemIndex = index;
-    m_playManager->setInfo(model, index);
+    m_playManager.setInfo(model, index,
+                          qobject_cast<DvItemViewerPanel *>(parentWidget()));
   }
-  if (!m_playManager->setCurrentFrameIndexFromXValue(xValue, length)) return;
+  if (!m_playManager.setCurrentFrameIndexFromXValue(xValue, length)) return;
   stop();  // Devo fare stop prima di cambiare il frame corrente
   play();
 }
@@ -560,36 +602,35 @@ void ItemViewPlayWidget::setIsPlayingCurrentFrameIndex(DvItemListModel *model,
 //-----------------------------------------------------------------------------
 
 int ItemViewPlayWidget::getCurrentFramePosition(int length) {
-  if (m_playManager->isFrameIndexInRange())
-    return m_playManager->currentFrameIndexToXValue(length);
+  if (m_playManager.isFrameIndexInRange())
+    return m_playManager.currentFrameIndexToXValue(length);
   return 0;
 }
 
 //-----------------------------------------------------------------------------
 
 void ItemViewPlayWidget::paint(QPainter *painter, QRect rect) {
-  QPixmap pixmap = m_playManager->getCurrentPixmap();
-  if (pixmap.isNull()) return;
-  painter->drawPixmap(rect.adjusted(2, 2, -1, -1), pixmap);
+  drawThumbnail(*painter, rect.adjusted(2, 2, -1, -1),
+                m_playManager.getCurrentPixmap());
 }
 
 //-----------------------------------------------------------------------------
 
 void ItemViewPlayWidget::timerEvent(QTimerEvent *event) {
-  if (!m_playManager->isFrameIndexInRange()) {
+  if (!m_playManager.isFrameIndexInRange()) {
     stop();
     parentWidget()->update();
     return;
   }
   if (m_isSliderMode)  // Modalita' slider
   {
-    if (!m_playManager->getCurrentFrame()) return;
+    if (!m_playManager.getCurrentFrame()) return;
     parentWidget()->update();
     stop();
     return;
   }
   // Modalita' play
-  if (!m_playManager->increaseCurrentFrame())
+  if (!m_playManager.increaseCurrentFrame())
     return;
   else
     parentWidget()->update();
@@ -695,7 +736,11 @@ DvItemViewerPanel::DvItemViewerPanel(DvItemViewer *viewer, bool noContextMenu,
     , m_itemSpacing(0)
     , m_itemPerRow(0)
     , m_itemSize(0, 0)
-    , m_iconSize(80, 60)
+    , m_iconSize(kBrowserThumbDefaultW, kBrowserThumbDefaultH)
+    , m_renderIconSize(kBrowserThumbDefaultW, kBrowserThumbDefaultH)
+    , m_prevRenderIconSize(kBrowserThumbDefaultW, kBrowserThumbDefaultH)
+    , m_advancedDisplay(false)
+    , m_renderSizeTimer(nullptr)
     , m_currentIndex(-1)
     , m_singleColumnEnabled(false)
     , m_centerAligned(false)
@@ -716,6 +761,10 @@ DvItemViewerPanel::DvItemViewerPanel(DvItemViewer *viewer, bool noContextMenu,
   connect(IconGenerator::instance(), SIGNAL(iconGenerated()), this,
           SLOT(update()));
 
+  m_renderSizeTimer = new QTimer(this);
+  m_renderSizeTimer->setSingleShot(true);
+  connect(m_renderSizeTimer, &QTimer::timeout, this,
+          &DvItemViewerPanel::commitRenderIconSize);
   m_editFld = new DVGui::LineEdit(this);
   m_editFld->hide();
   connect(m_editFld, SIGNAL(editingFinished()), this, SLOT(rename()));
@@ -727,6 +776,7 @@ DvItemViewerPanel::DvItemViewerPanel(DvItemViewer *viewer, bool noContextMenu,
 //-----------------------------------------------------------------------------
 
 DvItemViewerPanel::~DvItemViewerPanel() {
+  fileIconPanels().erase(this);
   // The panel owns the selection. Parent models may already be tearing down,
   // so detach commands without delivering item-selection callbacks to them.
   m_selection->blockSignals(true);
@@ -955,7 +1005,7 @@ int DvItemViewerPanel::getContentMinimumWidth() {
     return 600;
     break;
   case ThumbnailView:
-    return 120;
+    return qMax(120, m_iconSize.width() + 20);
     break;
   default:
     return 120;
@@ -1015,16 +1065,15 @@ void DvItemViewerPanel::setMissingTextColor(const QColor &color) {
 //-----------------------------------------------
 
 void DvItemViewerPanel::paintThumbnailItem(QPainter &p, int index) {
-  // Get Version Control Status
-  int status = getModel()
-                   ->getItemData(index, DvItemListModel::VersionControlStatus)
-                   .toInt();
+  const QRect rect = index2pos(index);
+  if (!getModel() || !visibleRegion().intersects(rect)) return;
 
-  bool isSelected = m_selection->isSelected(index);
-  QRect rect      = index2pos(index);
-  if (!visibleRegion().intersects(rect)) return;
-  if (!getModel()) return;
-
+  // Cast status may request a preview of an unsaved drawing.
+  const int status =
+      getModel()
+          ->getItemData(index, DvItemListModel::VersionControlStatus)
+          .toInt();
+  const bool isSelected = m_selection->isSelected(index);
   QRect iconRect(rect.left() + (rect.width() - m_iconSize.width()) / 2,
                  rect.top(), m_iconSize.width(), m_iconSize.height());
   QRect textRect(iconRect.left(), iconRect.bottom(), iconRect.width(),
@@ -1037,21 +1086,23 @@ void DvItemViewerPanel::paintThumbnailItem(QPainter &p, int index) {
     p.fillRect(textRect.adjusted(-2, 3, 2, 0), getSelectedItemBackground());
   }
 
-  // Draw Pixmap
-  // if(status != DvItemListModel::VC_Missing)
-  //{
-
-  QPixmap thumbnail =
+  const QPixmap thumbnail =
       getModel()
           ->getItemData(index, DvItemListModel::Thumbnail, isSelected)
           .value<QPixmap>();
-  if (!thumbnail.isNull()) p.drawPixmap(iconRect.topLeft(), thumbnail);
-  //}
-  else {
+  if (!thumbnail.isNull()) {
+    if (m_advancedDisplay)
+      drawThumbnail(p, iconRect, thumbnail);
+    else
+      p.drawPixmap(iconRect.topLeft(), thumbnail);
+  } else {
     static QPixmap missingPixmap(getIconPath("missing_icon"));
     QRect pixmapRect(rect.left() + (rect.width() - missingPixmap.width()) / 2,
                      rect.top(), missingPixmap.width(), missingPixmap.height());
-    p.drawPixmap(pixmapRect.topLeft(), missingPixmap);
+    if (m_advancedDisplay)
+      drawThumbnail(p, iconRect, missingPixmap);
+    else
+      p.drawPixmap(pixmapRect.topLeft(), missingPixmap);
   }
 
   // Draw Text
@@ -1431,6 +1482,219 @@ void DvItemViewerPanel::setThumbnailsView() {
 
 //-----------------------------------------------------------------------------
 
+// Only viewers with a browser toolbar participate. The Export Panel also
+// uses DvItemViewer, but its clip list keeps its own geometry.
+void DvItemViewerPanel::restoreThumbnailSettings() {
+  const bool isCast = isCastPanel();
+  if (!isCast) fileIconPanels().insert(this);
+  m_advancedDisplay =
+      isCast ? CastAdvancedDisplay != 0 : BrowserAdvancedDisplay != 0;
+  if (m_advancedDisplay) {
+    const int width =
+        isCast ? (int)CastThumbnailWidth : (int)BrowserThumbnailWidth;
+    m_iconSize       = sizeFromWidth(width > 0 ? width : kBrowserThumbDefaultW);
+    m_renderIconSize = quantizeRenderSize(m_iconSize);
+    m_prevRenderIconSize = m_renderIconSize;
+  }
+  if (!isCast && m_advancedDisplay)
+    m_viewer->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+}
+
+//-----------------------------------------------------------------------------
+
+QSize DvItemViewerPanel::sizeFromWidth(int width) const {
+  width = qBound(kBrowserThumbMinWidth, width, kBrowserThumbMaxWidth);
+  const int height =
+      qMax(1, width * kBrowserThumbDefaultH / kBrowserThumbDefaultW);
+  return QSize(width, height);
+}
+
+//-----------------------------------------------------------------------------
+
+QSize DvItemViewerPanel::quantizeRenderSize(const QSize &layout) const {
+  if (layout.width() <= 0 || layout.height() <= 0)
+    return QSize(kBrowserThumbDefaultW, kBrowserThumbDefaultH);
+  const int q =
+      ((layout.width() + kBrowserIconQuantStep / 2) / kBrowserIconQuantStep) *
+      kBrowserIconQuantStep;
+  const int w = qMax(kBrowserIconQuantStep, q);
+  const int h = qMax(1, w * kBrowserThumbDefaultH / kBrowserThumbDefaultW);
+  return QSize(w, h);
+}
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerPanel::setIconSize(QSize size) {
+  if (size.width() <= 0 || size.height() <= 0) return;
+  if (m_iconSize == size) return;
+
+  // Keep the item under the middle of the view in place while the cells grow.
+  int anchorIndex = -1;
+  if (m_viewer && m_viewType == ThumbnailView && m_itemPerRow > 0 &&
+      !m_itemSize.isEmpty()) {
+    const QPoint viewCenter = m_viewer->viewport()->rect().center();
+    const QPoint contentPos = mapFrom(m_viewer->viewport(), viewCenter);
+    anchorIndex             = pos2index(contentPos);
+  }
+
+  m_iconSize = size;
+  if (m_advancedDisplay) {
+    if (isCastPanel())
+      CastThumbnailWidth = m_iconSize.width();
+    else
+      BrowserThumbnailWidth = m_iconSize.width();
+  }
+  if (m_viewer) m_viewer->updateContentSize();
+
+  if (m_viewer && anchorIndex >= 0 && anchorIndex < getItemCount()) {
+    const QRect itemRect = index2pos(anchorIndex);
+    const QPoint target  = itemRect.center();
+    const int viewH      = m_viewer->viewport()->height();
+    const int viewW      = m_viewer->viewport()->width();
+    if (QScrollBar *vsb = m_viewer->verticalScrollBar())
+      vsb->setValue(qBound(0, target.y() - viewH / 2, vsb->maximum()));
+    if (QScrollBar *hsb = m_viewer->horizontalScrollBar()) {
+      if (hsb->maximum() > 0)
+        hsb->setValue(qBound(0, target.x() - viewW / 2, hsb->maximum()));
+    }
+  }
+
+  scheduleRenderSizeCommit();
+  emit thumbnailSizeChanged(m_iconSize);
+  update();
+}
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerPanel::setThumbnailWidth(int width) {
+  setIconSize(sizeFromWidth(width));
+}
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerPanel::setAdvancedDisplay(bool on) {
+  if (m_advancedDisplay == on) return;
+  m_advancedDisplay = on;
+  const bool isCast = isCastPanel();
+  if (isCast) {
+    CastAdvancedDisplay = on ? 1 : 0;
+  } else {
+    BrowserAdvancedDisplay = on ? 1 : 0;
+    m_viewer->setHorizontalScrollBarPolicy(on ? Qt::ScrollBarAsNeeded
+                                              : Qt::ScrollBarAlwaysOff);
+  }
+  if (!on) {
+    m_iconSize           = QSize(kBrowserThumbDefaultW, kBrowserThumbDefaultH);
+    m_renderIconSize     = m_iconSize;
+    m_prevRenderIconSize = m_iconSize;
+    m_renderSizeTimer->stop();
+    if (!isCast) purgeUnusedFileIcons();
+  } else {
+    const int width =
+        isCast ? (int)CastThumbnailWidth : (int)BrowserThumbnailWidth;
+    m_iconSize = sizeFromWidth(width > 0 ? width : kBrowserThumbDefaultW);
+    commitRenderIconSize();
+  }
+  if (m_viewer) m_viewer->updateContentSize();
+  emit advancedDisplayChanged(on);
+  emit thumbnailSizeChanged(m_iconSize);
+  update();
+}
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerPanel::applyThumbnailSizePreset(int preset) {
+  switch (preset) {
+  case SizeList:
+    setTableView();
+    return;
+  case SizeSmall:
+    setThumbnailWidth(64);
+    break;
+  case SizeMedium:
+    setThumbnailWidth(80);
+    break;
+  case SizeLarge:
+    setThumbnailWidth(128);
+    break;
+  case SizeExtraLarge:
+    setThumbnailWidth(192);
+    break;
+  case SizeHuge:
+    setThumbnailWidth(320);
+    break;
+  default:
+    return;
+  }
+  if (m_viewType != ThumbnailView) setThumbnailsView();
+  commitRenderIconSize();
+}
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerPanel::scheduleRenderSizeCommit() {
+  if (!m_advancedDisplay) return;
+  m_renderSizeTimer->start(kBrowserRenderDebounceMs);
+}
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerPanel::commitRenderIconSize() {
+  m_renderSizeTimer->stop();
+  const QSize next = m_advancedDisplay
+                         ? quantizeRenderSize(m_iconSize)
+                         : QSize(kBrowserThumbDefaultW, kBrowserThumbDefaultH);
+  if (next == m_renderIconSize) {
+    update();
+    return;
+  }
+  m_prevRenderIconSize = m_renderIconSize;
+  m_renderIconSize     = next;
+
+  // The Cast draws level icons, which do not use the file icon cache.
+  // The shared executor also serves unrelated panels, so keep it running.
+  if (!isCastPanel()) purgeUnusedFileIcons();
+  update();
+}
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerPanel::purgeUnusedFileIcons() {
+  std::vector<TDimension> keep;
+  for (const DvItemViewerPanel *panel : fileIconPanels()) {
+    if (!panel->isAdvancedDisplay()) continue;
+    const qreal dpr = qMax(1.0, panel->devicePixelRatioF());
+    keep.push_back(toIconDim(panel->m_renderIconSize, dpr));
+    keep.push_back(toIconDim(panel->m_prevRenderIconSize, dpr));
+  }
+  IconGenerator::instance()->purgeResponsiveFileIconsExcept(keep);
+}
+
+//-----------------------------------------------------------------------------
+
+bool DvItemViewerPanel::isCastPanel() const {
+  return m_viewer && m_viewer->m_windowType == DvItemViewer::Cast;
+}
+
+//-----------------------------------------------------------------------------
+
+QPixmap DvItemViewerPanel::getSizedThumbnail(const TFilePath &path) const {
+  const qreal dpr          = qMax(1.0, devicePixelRatioF());
+  IconGenerator *generator = IconGenerator::instance();
+
+  QPixmap pix = generator->getSizedIcon(path, toIconDim(m_renderIconSize, dpr));
+  if (pix.isNull() && m_prevRenderIconSize != m_renderIconSize)
+    pix = generator->peekSizedIcon(path, toIconDim(m_prevRenderIconSize, dpr));
+  if (!pix.isNull()) {
+    if (dpr > 1.0) pix.setDevicePixelRatio(dpr);
+    return pix;
+  }
+  return generator->peekSizedIcon(
+      path, TDimension(kBrowserThumbDefaultW, kBrowserThumbDefaultH));
+}
+
+//-----------------------------------------------------------------------------
+
 void DvItemViewerPanel::exportFileList() {
   auto project      = TProjectManager::instance()->getCurrentProject();
   ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
@@ -1513,7 +1777,7 @@ void DvItemViewer::setModel(DvItemListModel *model) {
 
 void DvItemViewer::updateContentSize() {
   int w = m_panel->getContentMinimumWidth();
-  if (w < width()) w = width();
+  w     = qMax(w, m_panel->isAdvancedDisplay() ? viewport()->width() : width());
   int h = m_panel->getContentHeight(w) +
           20;  // 20 is margin for showing the empty area
   if (h < height()) h = height();
@@ -1838,7 +2102,7 @@ void DvItemViewerTitleBar::paintEvent(QPaintEvent *) {
 
 DvItemViewerButtonBar::DvItemViewerButtonBar(DvItemViewer *itemViewer,
                                              QWidget *parent)
-    : QToolBar(parent) {
+    : QToolBar(parent), m_viewer(itemViewer) {
   setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   setObjectName("buttonBar");
   setIconSize(QSize(16, 16));
@@ -1903,6 +2167,7 @@ DvItemViewerButtonBar::DvItemViewerButtonBar(DvItemViewer *itemViewer,
   exportFileListAction->setIcon(createQIcon("export"));
   addAction(exportFileListAction);
 
+  installThumbnailSizeControls(this, itemViewer);
   if (itemViewer->m_windowType == DvItemViewer::Browser &&
       !Preferences::instance()->isWatchFileSystemEnabled()) {
     addAction(CommandManager::instance()->getAction("MI_RefreshTree"));
@@ -1918,6 +2183,15 @@ DvItemViewerButtonBar::DvItemViewerButtonBar(DvItemViewer *itemViewer,
           SLOT(setThumbnailsView()));
   connect(listView, SIGNAL(triggered()), itemViewer->getPanel(),
           SLOT(setTableView()));
+  connect(itemViewer->getPanel(), &DvItemViewerPanel::viewTypeChange, this,
+          [thumbView, listView](DvItemViewerPanel::ViewType viewType) {
+            if (viewType == DvItemViewerPanel::ThumbnailView &&
+                !thumbView->isChecked())
+              thumbView->setChecked(true);
+            else if (viewType == DvItemViewerPanel::TableView &&
+                     !listView->isChecked())
+              listView->setChecked(true);
+          });
   //	connect(listView      , SIGNAL(triggered()), itemViewer->getPanel(),
   // SLOT(setListView()));
   //	connect(tableView     , SIGNAL(triggered()), itemViewer->getPanel(),
@@ -1931,6 +2205,133 @@ DvItemViewerButtonBar::DvItemViewerButtonBar(DvItemViewer *itemViewer,
             SIGNAL(preferenceChanged(const QString &)), this,
             SLOT(onPreferenceChanged(const QString &)));
   }
+}
+
+//-----------------------------------------------------------------------------
+
+void installThumbnailSizeControls(QToolBar *bar, DvItemViewer *viewer) {
+  if (!bar || !viewer || !viewer->getPanel()) return;
+  DvItemViewerPanel *panel = viewer->getPanel();
+  panel->restoreThumbnailSettings();
+
+  QWidget *sliderWrap = new QWidget(bar);
+  sliderWrap->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+  QHBoxLayout *layout = new QHBoxLayout(sliderWrap);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(0);
+
+  const QString zoomStyle =
+      QStringLiteral("QToolButton { padding: 0; margin: 0; border: none; }");
+  QToolButton *zoomOut = new QToolButton(sliderWrap);
+  zoomOut->setIcon(createQIcon("zoom_out"));
+  zoomOut->setAutoRaise(true);
+  zoomOut->setFocusPolicy(Qt::NoFocus);
+  zoomOut->setIconSize(QSize(15, 15));
+  zoomOut->setFixedSize(QSize(16, 16));
+  zoomOut->setStyleSheet(zoomStyle);
+  zoomOut->setToolTip(QObject::tr("Smaller thumbnails"));
+  layout->addWidget(zoomOut, 0, Qt::AlignVCenter);
+
+  QSlider *slider = new QSlider(Qt::Horizontal, sliderWrap);
+  slider->setObjectName("browserThumbSizeSlider");
+  slider->setRange(kBrowserThumbMinWidth, kBrowserThumbMaxWidth);
+  slider->setSingleStep(kBrowserIconQuantStep);
+  slider->setPageStep(kBrowserIconQuantStep);
+  slider->setFixedWidth(81);
+  slider->setFixedHeight(16);
+  slider->setFocusPolicy(Qt::ClickFocus);
+  slider->setToolTip(QObject::tr("Thumbnail Size"));
+  slider->setAccessibleName(QObject::tr("Thumbnail Size"));
+  slider->setStyleSheet(
+      QStringLiteral("QSlider#browserThumbSizeSlider { padding: 0; margin: 0; }"
+                     "QSlider#browserThumbSizeSlider::groove:horizontal {"
+                     "  height: 3px; margin: 0; }"
+                     "QSlider#browserThumbSizeSlider::handle:horizontal {"
+                     "  width: 10px; margin: -5px 0; }"));
+  layout->addWidget(slider, 0, Qt::AlignVCenter);
+
+  QToolButton *zoomIn = new QToolButton(sliderWrap);
+  zoomIn->setIcon(createQIcon("zoom_in"));
+  zoomIn->setAutoRaise(true);
+  zoomIn->setFocusPolicy(Qt::NoFocus);
+  zoomIn->setIconSize(QSize(15, 15));
+  zoomIn->setFixedSize(QSize(16, 16));
+  zoomIn->setStyleSheet(zoomStyle);
+  zoomIn->setToolTip(QObject::tr("Larger thumbnails"));
+  layout->addWidget(zoomIn, 0, Qt::AlignVCenter);
+  sliderWrap->setFixedWidth(16 + 81 + 16);
+
+  QToolButton *sizeButton = new QToolButton(bar);
+  sizeButton->setIcon(createQIcon("menu"));
+  sizeButton->setToolTip(QObject::tr("View Mode"));
+  sizeButton->setAccessibleName(QObject::tr("View Mode"));
+  sizeButton->setPopupMode(QToolButton::InstantPopup);
+  sizeButton->setAutoRaise(true);
+  sizeButton->setFocusPolicy(Qt::NoFocus);
+  sizeButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
+  QMenu *sizeMenu = new QMenu(sizeButton);
+  const struct {
+    const char *label;
+    int preset;
+  } presets[] = {{QT_TR_NOOP("List"), DvItemViewerPanel::SizeList},
+                 {QT_TR_NOOP("Small"), DvItemViewerPanel::SizeSmall},
+                 {QT_TR_NOOP("Medium"), DvItemViewerPanel::SizeMedium},
+                 {QT_TR_NOOP("Large"), DvItemViewerPanel::SizeLarge},
+                 {QT_TR_NOOP("Extra Large"), DvItemViewerPanel::SizeExtraLarge},
+                 {QT_TR_NOOP("Huge"), DvItemViewerPanel::SizeHuge}};
+  for (const auto &preset : presets) {
+    QAction *action = sizeMenu->addAction(QObject::tr(preset.label));
+    const int value = preset.preset;
+    QObject::connect(action, &QAction::triggered, panel, [panel, value]() {
+      panel->applyThumbnailSizePreset(value);
+    });
+  }
+  sizeButton->setMenu(sizeMenu);
+
+  QAction *sliderAct = bar->addWidget(sliderWrap);
+  QAction *sizeAct   = bar->addWidget(sizeButton);
+
+  slider->setValue(panel->getIconSize().width());
+  sliderAct->setVisible(panel->isAdvancedDisplay());
+  sizeAct->setVisible(panel->isAdvancedDisplay());
+
+  QObject::connect(panel, &DvItemViewerPanel::advancedDisplayChanged, sliderAct,
+                   &QAction::setVisible);
+  QObject::connect(panel, &DvItemViewerPanel::advancedDisplayChanged, sizeAct,
+                   &QAction::setVisible);
+  QObject::connect(slider, &QSlider::valueChanged, panel,
+                   &DvItemViewerPanel::setThumbnailWidth);
+  QObject::connect(panel, &DvItemViewerPanel::thumbnailSizeChanged, slider,
+                   [slider](const QSize &size) {
+                     const QSignalBlocker blocker(slider);
+                     slider->setValue(size.width());
+                   });
+  QObject::connect(zoomOut, &QToolButton::clicked, slider, [slider]() {
+    slider->setValue(slider->value() - kBrowserIconQuantStep);
+  });
+  QObject::connect(zoomIn, &QToolButton::clicked, slider, [slider]() {
+    slider->setValue(slider->value() + kBrowserIconQuantStep);
+  });
+}
+
+//-----------------------------------------------------------------------------
+
+void showAdvancedDisplayMenu(DvItemViewer *viewer, QWidget *parent,
+                             const QPoint &globalPos) {
+  if (!viewer || !viewer->getPanel()) return;
+  QMenu menu(parent);
+  QAction *advanced = menu.addAction(QObject::tr("Advanced Display"));
+  advanced->setCheckable(true);
+  advanced->setChecked(viewer->getPanel()->isAdvancedDisplay());
+  if (menu.exec(globalPos) == advanced)
+    viewer->getPanel()->setAdvancedDisplay(advanced->isChecked());
+}
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerButtonBar::contextMenuEvent(QContextMenuEvent *event) {
+  showAdvancedDisplayMenu(m_viewer, this, event->globalPos());
+  event->accept();
 }
 
 //-----------------------------------------------------------------------------

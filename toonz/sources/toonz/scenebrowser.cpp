@@ -55,6 +55,7 @@
 #include <QLabel>
 #include <QByteArray>
 #include <QMenu>
+#include <QContextMenuEvent>
 #include <QDateTime>
 #include <QInputDialog>
 #include <QDesktopServices>
@@ -115,7 +116,7 @@ QMutex levelFileMutex;
 
 SceneBrowserButtonBar::SceneBrowserButtonBar(DvItemViewer *itemViewer,
                                              QWidget *parent)
-    : QToolBar(parent) {
+    : QToolBar(parent), m_viewer(itemViewer) {
   setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   setIconSize(QSize(17, 17));
   setObjectName("buttonBar");
@@ -128,6 +129,15 @@ SceneBrowserButtonBar::SceneBrowserButtonBar(DvItemViewer *itemViewer,
   // Modern signal/slot connection
   connect(newScene, &QAction::triggered, this,
           &SceneBrowserButtonBar::newScene);
+
+  installThumbnailSizeControls(this, itemViewer);
+}
+
+//-----------------------------------------------------------------------------
+
+void SceneBrowserButtonBar::contextMenuEvent(QContextMenuEvent *event) {
+  showAdvancedDisplayMenu(m_viewer, this, event->globalPos());
+  event->accept();
 }
 
 //=============================================================================
@@ -152,7 +162,6 @@ SceneBrowser::SceneBrowser(QWidget *parent, Qt::WindowFlags flags,
       new SceneBrowserButtonBar(m_itemViewer, box);
   DvItemViewerPanel *viewerPanel = m_itemViewer->getPanel();
   viewerPanel->setThumbnailsView();
-  viewerPanel->setIconSize(QSize(80, 60));
   viewerPanel->addColumn(DvItemListModel::FileType, 50);
   viewerPanel->addColumn(DvItemListModel::FrameCount, 50);
   viewerPanel->addColumn(DvItemListModel::FileSize, 50);
@@ -812,24 +821,24 @@ QVariant SceneBrowser::getItemData(int index, DataType dataType,
     else
       return item.m_name;
   } else if (dataType == Thumbnail) {
-    QSize iconSize = m_itemViewer->getPanel()->getIconSize();
+    DvItemViewerPanel *panel = m_itemViewer->getPanel();
+    QSize iconSize           = panel->getIconSize();
     // parent folder icons
-    if (item.m_path == m_folder.getParentDir()) {
-      static QPixmap folderUpPixmap(svgToPixmap(":Resources/folderup_icon.svg",
-                                                iconSize, Qt::KeepAspectRatio));
-      return folderUpPixmap;
-    }
+    if (item.m_path == m_folder.getParentDir())
+      return cachedSvgThumbnail(getIconPath("folder_browser_up"), iconSize);
     // folder icons
     else if (item.m_isFolder) {
-      if (item.m_isLink) {
-        static QPixmap linkIcon(svgToPixmap(":Resources/link_icon.svg",
-                                            iconSize, Qt::KeepAspectRatio));
-        return linkIcon;
-      } else {
-        static QPixmap folderIcon(svgToPixmap(":Resources/folder_icon.svg",
-                                              iconSize, Qt::KeepAspectRatio));
-        return folderIcon;
-      }
+      if (item.m_isLink)
+        return cachedSvgThumbnail(getIconPath("folder_browser_link"), iconSize);
+      return cachedSvgThumbnail(getIconPath("folder_browser"), iconSize);
+    }
+
+    if (panel->isAdvancedDisplay()) {
+      QPixmap sized = panel->getSizedThumbnail(item.m_path);
+      if (!sized.isNull()) return sized;
+      QPixmap blank(iconSize);
+      blank.fill(Qt::white);
+      return blank;
     }
 
     QPixmap pixmap = IconGenerator::instance()->getIcon(item.m_path);
