@@ -56,6 +56,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QPainter>
+#include <QSvgRenderer>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <algorithm>
@@ -140,8 +142,14 @@ bool getIcon(const std::string &iconName, QPixmap &pix,
       return true;
     }
     assert(!(TRasterGR8P)img->getRaster());
-    const TRaster32P &ras = img->getRaster();
-    bool isHighDpi        = false;
+    const TRaster32P ras = img->getRaster();
+    if (!ras || ras->getLx() <= 0 || ras->getLy() <= 0) {
+      TImageCache::instance()->remove(iconName);
+      iconsMap.erase(iconName);
+      pix = QPixmap();
+      return false;
+    }
+    bool isHighDpi = false;
     // If the icon raster obtained in higher resolution than the standard
     // icon size, it may be icon displayed in high dpi monitors.
     // In such case set the device pixel ratio to the pixmap.
@@ -277,6 +285,17 @@ void makeChessBackground(const TRaster32P &ras) {
 
 namespace {
 
+// clear() has made the per-thread context current. Its backing surface may
+// still be larger than this request after rendering a larger thumbnail.
+void prepareIconGL(const TDimension &iconSize) {
+  glViewport(0, 0, iconSize.lx, iconSize.ly);
+  glMatrixMode(GL_PROJECTION);
+  glLoadIdentity();
+  gluOrtho2D(0, iconSize.lx, 0, iconSize.ly);
+  glMatrixMode(GL_MODELVIEW);
+  glLoadIdentity();
+}
+
 TRaster32P convertToIcon(TVectorImageP vimage, int frame,
                          const TDimension &iconSize,
                          const IconGenerator::Settings &settings) {
@@ -285,9 +304,6 @@ TRaster32P convertToIcon(TVectorImageP vimage, int frame,
   TPalette *plt = vimage->getPalette()->clone();
   if (!plt) return TRaster32P();
   plt->setFrame(frame);
-
-  TOfflineGL *glContext =
-      IconGenerator::instance()->getOfflineGLContext(iconSize);
 
   // Image bounding box with a small margin to prevent issues with empty images
   TRectD imageBox;
@@ -298,22 +314,31 @@ TRaster32P convertToIcon(TVectorImageP vimage, int frame,
 
   TPointD imageCenter = (imageBox.getP00() + imageBox.getP11()) * 0.5;
 
-  // Calculate transformation matrix to fit the image inside the icon
-  const int margin = 10;
-  double scx       = (iconSize.lx - margin) / imageBox.getLx();
-  double scy       = (iconSize.ly - margin) / imageBox.getLy();
+  // Large vector icons are drawn finer, then reduced, so strokes stay smooth.
+  const int ss = (iconSize.lx > 80 || iconSize.ly > 60) && iconSize.lx <= 512 &&
+                         iconSize.ly <= 512
+                     ? 2
+                     : 1;
+  const TDimension glSize(iconSize.lx * ss, iconSize.ly * ss);
+  TOfflineGL *glContext =
+      IconGenerator::instance()->getOfflineGLContext(glSize);
+
+  const int margin = 10 * ss;
+  double scx       = (glSize.lx - margin) / imageBox.getLx();
+  double scy       = (glSize.ly - margin) / imageBox.getLy();
   double sc        = std::min(scx, scy);
   //  The center point of the image is at the point middle of the pixmap.
-  TPointD iconCenter(iconSize.lx * 0.5, iconSize.ly * 0.5);
+  TPointD iconCenter(glSize.lx * 0.5, glSize.ly * 0.5);
   TAffine aff = TScale(sc).place(imageCenter, iconCenter);
 
   // Initialize VectorRenderData
-  TVectorRenderData rd(aff, TRect(iconSize), plt, 0, true);
+  TVectorRenderData rd(aff, TRect(glSize), plt, 0, true);
 
   rd.m_tcheckEnabled  = settings.m_transparencyCheck;
   rd.m_blackBgEnabled = settings.m_blackBgCheck;
-  rd.m_drawRegions    = !settings.m_inksOnly;
-  rd.m_isIcon         = true;
+  rd.m_drawRegions     = !settings.m_inksOnly;
+  rd.m_isIcon          = true;
+  rd.m_regionAntialias = (ss > 1);
 
   // Sync Check Flags
   rd.m_inkCheckEnabled   = settings.m_inkCheckEnabled;
@@ -338,15 +363,22 @@ TRaster32P convertToIcon(TVectorImageP vimage, int frame,
   // Draw the vector image to the offline GL context
   glContext->makeCurrent();
   glContext->clear(rd.m_blackBgEnabled ? TPixel::Black : TPixel32::White);
+  prepareIconGL(glSize);
   glContext->draw(vimage, rd);
 
   // Retrieve the rendered raster
-  TRaster32P ras(iconSize);
+  TRaster32P ras(glSize);
   glContext->getRaster(ras);
   glContext->doneCurrent();
 
   delete plt;
-  return ras;
+  if (ss == 1) return ras;
+
+  TRaster32P icon(iconSize);
+  icon->fill(rd.m_blackBgEnabled ? TPixel::Black : TPixel32::White);
+  TAffine down = TScale(1.0 / ss).place(ras->getCenterD(), icon->getCenterD());
+  TRop::resample(icon, ras, down, TRop::Triangle);
+  return icon;
 }
 
 //-------------------------------------------------------------------------
@@ -392,6 +424,7 @@ TRaster32P convertToIcon(TMeshImageP mi, int frame, const TDimension &iconSize,
 
   glContext->makeCurrent();
   glContext->clear(settings.m_blackBgCheck ? TPixel::Black : TPixel32::White);
+  prepareIconGL(iconSize);
 
   glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
   glEnable(GL_BLEND);
@@ -704,6 +737,7 @@ TRaster32P SplineIconRenderer::generateRaster(
       IconGenerator::instance()->getOfflineGLContext(iconSize);
   glContext->makeCurrent();
   glContext->clear(TPixel32::White);
+  prepareIconGL(iconSize);
 
   const TStroke *stroke = m_spline->getStroke();
   assert(stroke);
@@ -785,18 +819,18 @@ void RasterImageIconRenderer::runIcon() {
 class ToonzImageIconRenderer final : public IconRenderer {
   TXshSimpleLevelP m_sl;
   TFrameId m_fid;
-  IconGenerator::Settings m_settings;
+  bool m_fitSource;
 
   TRasterCM32P m_tnzImgIcon;
 
 public:
   ToonzImageIconRenderer(const std::string &id, const TDimension &iconSize,
                          TXshSimpleLevelP sl, const TFrameId &fid,
-                         const IconGenerator::Settings &settings)
+                         bool fitSource = false)
       : IconRenderer(id, iconSize)
       , m_sl(sl)
       , m_fid(fid)
-      , m_settings(settings)
+      , m_fitSource(fitSource)
       , m_tnzImgIcon(0) {}
 
   void runIcon() override;
@@ -810,7 +844,11 @@ public:
 void ToonzImageIconRenderer::runIcon() {
   if (!m_sl->isFid(m_fid)) return;
 
-  TImageP image = m_sl->getFrameIcon(m_fid);
+  // A responsive thumbnail or hover needs the original, even if the TLV
+  // happens to contain an icon of the requested dimensions.
+  TImageP image = m_fitSource
+                      ? m_sl->getFrame(m_fid, ImageManager::dontPutInCache, 1)
+                      : m_sl->getFrameIcon(m_fid);
   if (!image) return;
 
   TRasterImageP rimage(image);
@@ -835,20 +873,11 @@ void ToonzImageIconRenderer::runIcon() {
   TRasterCM32P rasCM32 = timage->getRaster();
   if (!rasCM32.getPointer()) return;
 
-  int lx     = rasCM32->getSize().lx;
-  int ly     = rasCM32->getSize().ly;
-  int iconLx = iconSize.lx, iconLy = iconSize.ly;
-
-  TRaster32P icon(iconSize);
-
-  icon->fill(m_settings.m_blackBgCheck ? TPixel::Black : TPixel::White);
-
-  if (lx != iconLx && ly != iconLy) {
+  if (!m_fitSource && rasCM32->getSize() != iconSize) {
     // The icons stored in the tlv file don't have the required size.
     // Fetch the original and iconize it.
 
-    image = m_sl->getFrame(m_fid, ImageManager::dontPutInCache,
-                           0);  // 0 uses the level properties' subsampling
+    image = m_sl->getFrame(m_fid, ImageManager::dontPutInCache, 0);
     if (!image) return;
 
     timage = (TToonzImageP)image;
@@ -862,8 +891,19 @@ void ToonzImageIconRenderer::runIcon() {
 
     rasCM32 = timage->getRaster();
     if (!rasCM32.getPointer()) return;
+  }
 
-    TRasterCM32P auxCM32(icon->getSize());
+  if (m_fitSource) {
+    // makeIcon reduces each axis independently and cannot enlarge a raster.
+    // Let the view center a proportional image, including small drawings.
+    const QSize source(rasCM32->getLx(), rasCM32->getLy());
+    if (source.isEmpty()) return;
+    const QSize fitted = source.scaled(
+        QSize(iconSize.lx, iconSize.ly).boundedTo(source), Qt::KeepAspectRatio);
+    iconSize = TDimension(qMax(1, fitted.width()), qMax(1, fitted.height()));
+  }
+  if (rasCM32->getSize() != iconSize) {
+    TRasterCM32P auxCM32(iconSize);
     auxCM32->clear();
 
     TRop::makeIcon(auxCM32, rasCM32);
@@ -1069,22 +1109,34 @@ void XsheetIconRenderer::runIcon() {
 class FileIconRenderer final : public IconRenderer {
   TFilePath m_path;
   TFrameId m_fid;
+  bool m_preview = false;
 
 public:
   FileIconRenderer(const TDimension &iconSize, const TFilePath &path,
                    const TFrameId &fid)
-      : IconRenderer(getId(path, fid), iconSize), m_path(path), m_fid(fid) {}
+      : IconRenderer(getId(path, fid, iconSize), iconSize)
+      , m_path(path)
+      , m_fid(fid) {}
 
-  static std::string getId(const TFilePath &path, const TFrameId &fid);
+  FileIconRenderer(const std::string &previewId, const TDimension &size,
+                   const TFilePath &path)
+      : IconRenderer(previewId, size)
+      , m_path(path)
+      , m_fid(TFrameId::NO_FRAME)
+      , m_preview(true) {}
+
+  static std::string getId(const TFilePath &path, const TFrameId &fid,
+                           const TDimension &iconSize = TDimension(80, 60));
 
   void runIcon() override;
 };
 
 //-----------------------------------------------------------------------------
 
-std::string FileIconRenderer::getId(const TFilePath &path,
-                                    const TFrameId &fid) {
+std::string FileIconRenderer::getId(const TFilePath &path, const TFrameId &fid,
+                                    const TDimension &iconSize) {
   std::string type(path.getType());
+  std::string id;
 
   // Backups have individual contents even though they share one extension.
   if (type == "bak" || type == "tab" || type == "tnz" ||
@@ -1093,33 +1145,39 @@ std::string FileIconRenderer::getId(const TFilePath &path,
     std::string fidNumber;
     if (fid != TFrameId::NO_FRAME)
       fidNumber = "frame:" + fid.expand(TFrameId::NO_PAD);
-    return "$:" + ::to_string(path) + fidNumber;
+    id = "$:" + ::to_string(path) + fidNumber;
   }
 
   // All the other types whose icon is the same for file type, get the same id
   // per type.
   else if (type == "tpl")
-    return "$:tpl";
+    id = "$:tpl";
   else if (type == "tzp")
-    return "$:tzp";
+    id = "$:tzp";
   else if (type == "svg")
-    return "$:svg";
+    id = "$:svg";
   else if (type == "tzu")
-    return "$:tzu";
+    id = "$:tzu";
   else if (TFileType::getInfo(path) == TFileType::AUDIO_LEVEL)
-    return "$:audio";
+    id = "$:audio";
   else if (type == "scr")
-    return "$:scr";
+    id = "$:scr";
   else if (type == "mpath")
-    return "$:mpath";
+    id = "$:mpath";
   else if (type == "curve")
-    return "$:curve";
+    id = "$:curve";
   else if (type == "cln")
-    return "$:cln";
-  else if (type == "tnzbat")
-    return "$:tnzbat";
+    id = "$:cln";
+  else if (type == "tnzbat" || type == "xdts" || type == "js" ||
+           type == "json" || type == "psd")
+    id = "$:" + type;
   else
-    return "$:unknown";
+    id = "$:unknown";
+
+  if (iconSize.lx != 80 || iconSize.ly != 60)
+    id +=
+        "_r_" + std::to_string(iconSize.lx) + "x" + std::to_string(iconSize.ly);
+  return id;
 }
 
 //-----------------------------------------------------------------------------
@@ -1174,8 +1232,10 @@ TRaster32P IconGenerator::generateRasterFileIcon(const TFilePath &path,
       if (shrink > 1) ir->setShrink(shrink);
     }
     bool isDll = QCoreApplication::applicationName() == "ToonzPreview";
-    img        = (toUpper(path.getType()) == "TLV" && !isDll) ? ir->loadIcon()
-                                                              : ir->load();
+    // loadIcon() is only sharp enough for small thumbs.
+    const bool tlvSmallIcon = toUpper(path.getType()) == "TLV" && !isDll &&
+                              iconSize.lx <= 80 && iconSize.ly <= 60;
+    img = tlvSmallIcon ? ir->loadIcon() : ir->load();
   } catch (...) {
   }
 
@@ -1225,18 +1285,19 @@ Qt::transparent)
   double sy = double(iconSize.ly) / ras32->getLy();
   double sc = std::min(sx, sy);
 
-  TDimension finalIconSize(tround(ras32->getLx() * sc),
-                           tround(ras32->getLy() * sc));
+  TDimension finalIconSize(std::max(1, tround(ras32->getLx() * sc)),
+                           std::max(1, tround(ras32->getLy() * sc)));
 
   TRaster32P icon(finalIconSize);
 
   TAffine aff = TScale(sc).place(ras32->getCenterD(), icon->getCenterD());
 
-  // Fill with transparent color (no bands/borders needed in this mode)
-  icon->fill(TPixel32::Magenta);
+  icon->fill(TPixel32::White);
 
-  // Perform resampling and scaling
-  TRop::resample(icon, ras32, aff, TRop::ClosestPixel);
+  const TRop::ResampleFilterType filter = (iconSize.lx > 80 || iconSize.ly > 60)
+                                              ? TRop::Triangle
+                                              : TRop::ClosestPixel;
+  TRop::resample(icon, ras32, aff, filter);
 
   if (icon) {
     if (::isUnpremultiplied(icon))  // APPALLING. I'm not touching this, but
@@ -1308,18 +1369,20 @@ TRaster32P IconGenerator::generateSceneFileIcon(const TFilePath &path,
     // obsolete
     ToonzScene scene;
     try {
-      scene.load(path);
+      scene.setIsLoading(true);
+      scene.loadNoResources(path);
       // Headless thumbnail processes need not have an installed Sandbox.
       // loadNoResources leaves the scene path empty when it cannot resolve a
       // project, without reading the TNZ. Load that standalone scene using the
       // existing empty-project asset rules ($scenefolder and relative aliases).
       // Normal project loading and all thrown parse/project errors stay intact.
-      if (scene.getScenePath().isEmpty()) {
-        scene.setIsLoading(true);
-        scene.loadTnzFile(path);
-        scene.loadResources(false);
-        scene.setIsLoading(false);
-      }
+      if (scene.getScenePath().isEmpty()) scene.loadTnzFile(path);
+      // Read the backup above, but expand $scenename and $scenepath for
+      // its drawings exactly as the original scene would.
+      const QString original = BrowserBackup::originalName(path.getQString());
+      if (!original.isEmpty()) scene.setScenePath(TFilePath(original));
+      scene.loadResources(false);
+      scene.setIsLoading(false);
     } catch (...) {
       scene.setIsLoading(false);
       scene.clear();
@@ -1357,6 +1420,20 @@ bool stagePreviewFile(const QString &source, const QString &target) {
 
 TRaster32P readLevelIcon(const TFilePath &path, const TDimension &size,
                          const TFrameId &fid) {
+  if (path.getType() == "svg") {
+    QSvgRenderer renderer(path.getQString());
+    if (!renderer.isValid()) return {};
+    QSize bounds = renderer.defaultSize();
+    if (bounds.isEmpty()) bounds = renderer.viewBox().size();
+    if (bounds.isEmpty()) return {};
+    bounds.scale(size.lx, size.ly, Qt::KeepAspectRatio);
+    QImage image(bounds.expandedTo(QSize(1, 1)), QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    renderer.render(&painter);
+    painter.end();
+    return rasterFromQImage(image);
+  }
   if (path.getType() == "pli")
     return IconGenerator::generateVectorFileIcon(path, size, fid);
   if (path.getType() == "mesh")
@@ -1406,6 +1483,37 @@ TRaster32P readBackupIcon(const TFilePath &backup, const TFilePath &original,
 
 void FileIconRenderer::runIcon() {
   TDimension iconSize(getIconSize());
+  const QSize qSize(iconSize.lx, iconSize.ly);
+
+  // Hover requests never use the small cached thumbnail or a file-type icon.
+  if (m_preview) {
+    try {
+      if (m_path.getType() == "bak") {
+        const TFilePath original(
+            BrowserBackup::originalName(m_path.getQString()));
+        setIcon(readBackupIcon(m_path, original, iconSize, m_fid));
+      } else {
+        setIcon(readLevelIcon(m_path, iconSize, m_fid));
+      }
+    } catch (...) {
+      // Missing and unreadable levels leave the ordinary text tooltip.
+    }
+    return;
+  }
+
+  auto setSvgDecoration = [this, &qSize](const QString &svgPath) {
+    QImage img =
+        svgToImage(svgPath, qSize, Qt::KeepAspectRatio, Qt::transparent);
+    if (!img.isNull()) setIcon(rasterFromQImage(img, false));
+  };
+  auto setRasterDecoration = [this, &qSize](const QString &imgPath) {
+    QImage img(imgPath);
+    if (img.isNull()) return;
+    if (img.size() != qSize)
+      img = img.scaled(qSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    setIcon(rasterFromQImage(img.convertToFormat(QImage::Format_ARGB32)));
+  };
+
   try {
     TRaster32P iconRaster;
     const bool backup = m_path.getType() == "bak";
@@ -1424,88 +1532,66 @@ void FileIconRenderer::runIcon() {
       iconRaster = IconGenerator::generateSceneFileIcon(m_path, iconSize,
                                                         m_fid.getNumber() - 1);
     else if (type == "tpl") {
-      QImage palette(":Resources/paletteicon.svg");
-      setIcon(rasterFromQImage(palette));
+      setSvgDecoration(QStringLiteral(":Resources/paletteicon.svg"));
       return;
     } else if (type == "tzp") {
-      QImage palette(":Resources/tzpicon.png");
-      setIcon(rasterFromQImage(palette));
+      setRasterDecoration(QStringLiteral(":Resources/tzpicon.png"));
       return;
     } else if (type == "svg") {
-      QImage svg(getIconPath("svg_icon"));
-      setIcon(rasterFromQImage(svg));
+      setSvgDecoration(getIconPath("svg_icon"));
       return;
     } else if (type == "tzu") {
-      QImage palette(":Resources/tzuicon.png");
-      setIcon(rasterFromQImage(palette));
+      setRasterDecoration(QStringLiteral(":Resources/tzuicon.png"));
       return;
     } else if (TFileType::getInfo(original) == TFileType::AUDIO_LEVEL) {
-      QImage loudspeaker(getIconPath("audio_icon"));
-      setIcon(rasterFromQImage(loudspeaker));
+      setSvgDecoration(getIconPath("audio_icon"));
       return;
     } else if (type == "scr") {
-      QImage screensaver(":Resources/savescreen.png");
-      setIcon(rasterFromQImage(screensaver));
+      setRasterDecoration(QStringLiteral(":Resources/savescreen.png"));
       return;
     } else if (type == "psd") {
-      QImage psdPath(getIconPath("psd_icon"));
-      setIcon(rasterFromQImage(psdPath));
+      setSvgDecoration(getIconPath("psd_icon"));
       return;
     } else if (type == "pli" || type == "mesh" || type == "tlv" ||
                TFileType::isViewable(TFileType::getInfo(original)))
       iconRaster = backup ? readBackupIcon(m_path, original, iconSize, m_fid)
                           : readLevelIcon(m_path, iconSize, m_fid);
     else if (type == "mpath") {
-      QImage motionPath(getIconPath("motionpath_icon"));
-      setIcon(rasterFromQImage(motionPath));
+      setSvgDecoration(getIconPath("motionpath_icon"));
       return;
     } else if (type == "curve") {
-      QImage curve(getIconPath("curve_icon"));
-      setIcon(rasterFromQImage(curve));
+      setSvgDecoration(getIconPath("curve_icon"));
       return;
     } else if (type == "cln") {
-      QImage cln(getIconPath("cleanup_icon"));
-      setIcon(rasterFromQImage(cln));
+      setSvgDecoration(getIconPath("cleanup_icon"));
       return;
     } else if (type == "tnzbat") {
-      QImage tnzBat(getIconPath("tasklist_icon"));
-      setIcon(rasterFromQImage(tnzBat));
-      return;
-    } else if (type == "tls") {
-      QImage tls(":Resources/magpie.svg");
-      setIcon(rasterFromQImage(tls));
+      setSvgDecoration(getIconPath("tasklist_icon"));
       return;
     } else if (type == "xdts") {
-      QImage xdts(getIconPath("xdts_icon"));
-      setIcon(rasterFromQImage(xdts));
+      setSvgDecoration(getIconPath("xdts_icon"));
       return;
     } else if (type == "js") {
-      QImage script(getIconPath("script_icon"));
-      setIcon(rasterFromQImage(script));
+      setSvgDecoration(getIconPath("script_icon"));
       return;
     } else if (type == "json") {
-      QImage json(getIconPath("json_icon"));
-      setIcon(rasterFromQImage(json));
+      setSvgDecoration(getIconPath("json_icon"));
       return;
     }
 
     else {
-      QImage unknown(getIconPath("unknown_icon"));
-      setIcon(rasterFromQImage(unknown));
+      setSvgDecoration(getIconPath("unknown_icon"));
       return;
     }
     if (!iconRaster) {
-      QImage broken(getIconPath("broken_icon"));
-      setIcon(rasterFromQImage(broken));
+      setSvgDecoration(getIconPath("broken_icon"));
       return;
     }
     setIcon(iconRaster);
   } catch (const TImageVersionException &) {
-    QImage unknown(getIconPath("unknown_icon"));
-    setIcon(rasterFromQImage(unknown));
+    setSvgDecoration(getIconPath("unknown_icon"));
   } catch (...) {
-    QImage broken(getIconPath("broken_icon"));
-    setIcon(rasterFromQImage(broken));
+    setSvgDecoration(getIconPath("broken_icon"));
   }
 }
 
@@ -1759,8 +1845,7 @@ QPixmap IconGenerator::getIcon(TXshLevel *xl, const TFrameId &fid,
       if (status == TXshSimpleLevel::Scanned)
         addTask(id, new RasterImageIconRenderer(id, iconSize, sl, fid));
       else
-        addTask(id,
-                new ToonzImageIconRenderer(id, iconSize, sl, fid, settings));
+        addTask(id, new ToonzImageIconRenderer(id, iconSize, sl, fid));
       break;
     case MESH_XSHLEVEL:
       addTask(id, new MeshImageIconRenderer(id, iconSize, sl, fid, settings));
@@ -1819,7 +1904,10 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
     id += newId;
 
     QPixmap pix;
-    if (::getIcon(id, pix, xl->getSimpleLevel())) return pix;
+    if (::getIcon(id, pix, sl)) {
+      if (!pix.isNull() || m_pendingRequests.count(id)) return pix;
+      removeIcon(id);
+    }
 
     // if (onDemand) return pix;
 
@@ -1851,8 +1939,8 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
       if (status == TXshSimpleLevel::Scanned)
         addTask(id, new RasterImageIconRenderer(id, iconSize, sl, fid));
       else
-        addTask(id,
-                new ToonzImageIconRenderer(id, iconSize, sl, fid, m_settings));
+        addTask(id, new ToonzImageIconRenderer(id, iconSize, sl, fid,
+                                               !newId.empty()));
       break;
     case MESH_XSHLEVEL:
       addTask(id, new MeshImageIconRenderer(id, iconSize, sl, fid, m_settings));
@@ -1915,8 +2003,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
       if (sl->getFrameStatus(fid) == TXshSimpleLevel::Scanned)
         addTask(id, new RasterImageIconRenderer(id, getIconSize(), sl, fid));
       else
-        addTask(id, new ToonzImageIconRenderer(id, getIconSize(), sl, fid,
-                                               m_settings));
+        addTask(id, new ToonzImageIconRenderer(id, getIconSize(), sl, fid));
       break;
     case MESH_XSHLEVEL:
       meshCopy = MeshImageIconRenderer::copyCachedMesh(sl, fid);
@@ -1955,8 +2042,8 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
         addTask(id,
                 new RasterImageIconRenderer(id, TDimension(80, 60), sl, fid));
       else
-        addTask(id, new ToonzImageIconRenderer(id, TDimension(80, 60), sl, fid,
-                                               m_settings));
+        addTask(id,
+                new ToonzImageIconRenderer(id, TDimension(80, 60), sl, fid));
       break;
     case MESH_XSHLEVEL:
       addTask(id, new MeshImageIconRenderer(id, TDimension(80, 60), sl, fid,
@@ -2035,18 +2122,137 @@ void IconGenerator::remove(TStageObjectSpline *spline) {
 
 //-----------------------------------------------------------------------------
 
+namespace {
+
+std::string sizedFileIconSuffix(const std::string &id) {
+  const size_t pos = id.rfind("_r_");
+  if (pos == std::string::npos) return std::string();
+  auto skipDigits = [&id](size_t i) {
+    const size_t start = i;
+    while (i < id.size() && id[i] >= '0' && id[i] <= '9') ++i;
+    return i == start ? std::string::npos : i;
+  };
+  size_t i = skipDigits(pos + 3);
+  if (i == std::string::npos || i >= id.size() || id[i] != 'x')
+    return std::string();
+  i = skipDigits(i + 1);
+  return i == id.size() ? id.substr(pos) : std::string();
+}
+
+void removeSizedFileIcons(const std::string &baseId) {
+  const std::string prefix = baseId + "_r_";
+  std::vector<std::string> toRemove;
+  for (auto it = iconsMap.lower_bound(prefix);
+       it != iconsMap.end() && it->compare(0, prefix.size(), prefix) == 0; ++it)
+    if (it->rfind("_r_") == baseId.size() && !sizedFileIconSuffix(*it).empty())
+      toRemove.push_back(*it);
+  for (const std::string &key : toRemove) removeIcon(key);
+}
+
+}  // namespace
+
+//-----------------------------------------------------------------------------
+
+void IconGenerator::requestLevelPreview(
+    QObject *receiver, const TFilePath &path, TXshSimpleLevel *level,
+    const TDimension &size, std::function<void(const QPixmap &)> done) {
+  if (!receiver || !done) return;
+  if (m_shuttingDown || m_sceneChangePaused || size.lx <= 0 || size.ly <= 0) {
+    done(QPixmap());
+    return;
+  }
+
+  // A fresh key keeps the result independent of grid sizes and of newer
+  // hovers over the same file. The job follows normal scene-change drains.
+  const std::string suffix = "_hover_" + std::to_string(m_nextRequest + 1);
+  std::string id;
+  if (level) {
+    const TFrameId fid =
+        level->hasCastCover() && level->isFid(level->getCastCover())
+            ? level->getCastCover()
+            : level->getFirstFid();
+    id = filmstripIconBaseId(level, fid) + suffix;
+    getSizedIcon(level, fid, suffix, size);
+  } else {
+    id = "$:" + suffix;
+    addTask(id, new FileIconRenderer(id, size, path));
+  }
+  auto it = m_pendingRequests.find(id);
+  if (it == m_pendingRequests.end()) {
+    removeIcon(id);
+    done(QPixmap());
+    return;
+  }
+  const quint64 request = it->second;
+  connect(receiver, &QObject::destroyed, this, [id]() { removeIcon(id); });
+  connect(this, &IconGenerator::iconRequestFinished, receiver,
+          [id, request, level, done](quint64 token, bool generated) {
+            if (token != request) return;
+            QPixmap pixmap;
+            if (generated) ::getIcon(id, pixmap, level);
+            removeIcon(id);
+            done(pixmap);
+          });
+}
+
+//-----------------------------------------------------------------------------
+
 QPixmap IconGenerator::getIcon(const TFilePath &path, const TFrameId &fid) {
-  std::string id = FileIconRenderer::getId(path, fid);
+  return getSizedIcon(path, TDimension(80, 60), fid);
+}
+
+//-----------------------------------------------------------------------------
+
+QPixmap IconGenerator::getSizedIcon(const TFilePath &path,
+                                    const TDimension &dim,
+                                    const TFrameId &fid) {
+  TDimension fileIconSize =
+      (dim.lx > 0 && dim.ly > 0) ? dim : TDimension(80, 60);
+  std::string id = FileIconRenderer::getId(path, fid, fileIconSize);
 
   QPixmap pix;
-  TDimension fileIconSize(80, 60);
-  // Here the fileIconSize is input in order to check if the icon is obtained
-  // with high-dpi (i.e. devPixRatio > 1.0).
-  if (::getIcon(id, pix, 0, fileIconSize)) return pix;
+  if (::getIcon(id, pix, nullptr, fileIconSize)) {
+    // A pending request and an evicted raster both have a key but no pixels.
+    if (!pix.isNull() || m_pendingRequests.count(id)) return pix;
+    removeIcon(id);
+  }
 
   addTask(id, new FileIconRenderer(fileIconSize, path, fid));
-
   return QPixmap();
+}
+
+//-----------------------------------------------------------------------------
+
+QPixmap IconGenerator::peekSizedIcon(const TFilePath &path,
+                                     const TDimension &dim,
+                                     const TFrameId &fid) {
+  TDimension fileIconSize =
+      (dim.lx > 0 && dim.ly > 0) ? dim : TDimension(80, 60);
+  std::string id = FileIconRenderer::getId(path, fid, fileIconSize);
+  QPixmap pix;
+  ::getIcon(id, pix, nullptr, fileIconSize);
+  return pix;
+}
+
+//-----------------------------------------------------------------------------
+
+void IconGenerator::purgeResponsiveFileIconsExcept(
+    const std::vector<TDimension> &keep) {
+  std::set<std::string> keepSuffixes;
+  for (const TDimension &d : keep)
+    if (d.lx > 0 && d.ly > 0)
+      keepSuffixes.insert("_r_" + std::to_string(d.lx) + "x" +
+                          std::to_string(d.ly));
+
+  // File icons share the "$:" prefix.
+  std::vector<std::string> toRemove;
+  const auto end = iconsMap.lower_bound("$;");
+  for (auto it = iconsMap.lower_bound("$:"); it != end; ++it) {
+    const std::string suf = sizedFileIconSuffix(*it);
+    if (suf.empty() || keepSuffixes.count(suf)) continue;
+    toRemove.push_back(*it);
+  }
+  for (const std::string &key : toRemove) removeIcon(key);
 }
 
 //-----------------------------------------------------------------------------
@@ -2054,13 +2260,16 @@ QPixmap IconGenerator::getIcon(const TFilePath &path, const TFrameId &fid) {
 void IconGenerator::invalidate(const TFilePath &path, const TFrameId &fid) {
   std::string id = FileIconRenderer::getId(path, fid);
   removeIcon(id);
+  removeSizedFileIcons(id);
   addTask(id, new FileIconRenderer(TDimension(80, 60), path, fid));
 }
 
 //-----------------------------------------------------------------------------
 
 void IconGenerator::remove(const TFilePath &path, const TFrameId &fid) {
-  removeIcon(FileIconRenderer::getId(path, fid));
+  std::string id = FileIconRenderer::getId(path, fid);
+  removeIcon(id);
+  removeSizedFileIcons(id);
 }
 
 //-----------------------------------------------------------------------------

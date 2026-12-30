@@ -431,6 +431,7 @@ void FileBrowser::onFileSystemChanged(const QString &folderPath) {
 //-----------------------------------------------------------------------------
 
 void FileBrowser::sortByDataModel(DataType dataType, bool isDiscendent) {
+  m_itemViewer->getPanel()->dismissHoverPreview();
   struct locals {
     static inline bool itemLess(int aIdx, int bIdx, FileBrowser &fb,
                                 DataType dataType) {
@@ -763,6 +764,7 @@ void FileBrowser::setHistoryDay(std::string dayDateString) {
  * paths(m_path)
  */
 void FileBrowser::refreshData() {
+  m_itemViewer->getPanel()->dismissHoverPreview();
   for (Item &it : m_items) {
     if (it.m_name.isEmpty())
       it.m_name = toQString(it.m_path.withoutParentDir());
@@ -854,42 +856,56 @@ QVariant FileBrowser::getItemData(int index, DataType dataType,
     else
       return item.m_name;
   } else if (dataType == Thumbnail) {
-    QSize iconSize = m_itemViewer->getPanel()->getIconSize();
-    // parent folder icons
+    DvItemViewerPanel *panel = m_itemViewer->getPanel();
+    QSize iconSize           = panel->getIconSize();
     if (item.m_path == m_folder.getParentDir()) {
-      static QPixmap folderUpPixmap(getIconPath("folder_browser_up"));
-      return folderUpPixmap;
-    }
-    // folder icons
-    else if (item.m_isFolder) {
-      if (item.m_isLink) {
-        static QPixmap folderLinkPixmap(getIconPath("folder_browser_link"));
-        return folderLinkPixmap;
-      } else {
-        static QPixmap folderPixmap(getIconPath("folder_browser"));
-        return folderPixmap;
-      }
+      return cachedSvgThumbnail(getIconPath("folder_browser_up"), iconSize);
+    } else if (item.m_isFolder) {
+      if (item.m_isLink)
+        return cachedSvgThumbnail(getIconPath("folder_browser_link"), iconSize);
+      return cachedSvgThumbnail(getIconPath("folder_browser"), iconSize);
     }
 
-    QPixmap pixmap = IconGenerator::instance()->getIcon(item.m_path);
+    QPixmap pixmap = panel->isAdvancedDisplay()
+                         ? panel->getSizedThumbnail(item.m_path)
+                         : IconGenerator::instance()->getIcon(item.m_path);
     if (pixmap.isNull()) {
       pixmap = QPixmap(iconSize);
       pixmap.fill(Qt::white);
     }
-    pixmap = scalePixmapKeepingAspectRatio(pixmap, iconSize, Qt::transparent);
-    if (item.isBackup()) {
-      // Decorate the scaled copy only. The cached icon stays unmarked.
-      QPainter painter(&pixmap);
-      QFont font = painter.font();
-      font.setBold(true);
-      font.setPixelSize(10);
-      painter.setFont(font);
-      const QRect band(0, iconSize.height() - 16, iconSize.width(), 15);
-      painter.fillRect(band, QColor(30, 21, 45, 218));
-      painter.setPen(Qt::white);
-      painter.drawText(band, Qt::AlignCenter, tr("BACKUP"));
+    if (!item.isBackup()) {
+      if (panel->isAdvancedDisplay()) return pixmap;
+      return scalePixmapKeepingAspectRatio(pixmap, iconSize, Qt::transparent);
     }
-    return pixmap;
+
+    // Place the band on a copy at the layout size. The cached preview may
+    // have a different aspect ratio or still be at the previous resolution.
+    const qreal dpr =
+        panel->isAdvancedDisplay() ? panel->devicePixelRatioF() : 1.0;
+    QPixmap marked(iconSize * dpr);
+    marked.setDevicePixelRatio(dpr);
+    marked.fill(Qt::transparent);
+    QPainter painter(&marked);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    QRect dest(QPoint(), pixmap.size()
+                             .scaled(iconSize, Qt::KeepAspectRatio)
+                             .expandedTo(QSize(1, 1)));
+    dest.moveCenter(QRect(QPoint(), iconSize).center());
+    painter.drawPixmap(dest, pixmap);
+    QFont font = painter.font();
+    font.setBold(true);
+    font.setPixelSize(10);
+    const QString label  = tr("BACKUP");
+    const int labelWidth = QFontMetrics(font).horizontalAdvance(label);
+    if (labelWidth > iconSize.width() - 2)
+      font.setPixelSize(qMax(1, 10 * (iconSize.width() - 2) / labelWidth));
+    painter.setFont(font);
+    const QRect band(0, iconSize.height() - 16, iconSize.width(), 15);
+    painter.fillRect(band, QColor(30, 21, 45, 218));
+    painter.setPen(Qt::white);
+    painter.drawText(band, Qt::AlignCenter, label);
+    painter.end();
+    return marked;
   } else if (dataType == Icon)
     return QVariant();
   else if (dataType == ToolTip || dataType == FullPath)

@@ -132,9 +132,20 @@ public:
                   bool onlyFilmStrip = false);
   void remove(TXshLevel *sl, const TFrameId &fid, bool onlyFilmStrip = false);
 
+  // One-shot, source-sized preview for a file or an in-memory Cast drawing.
+  // Destroying the receiver discards late results and releases the pixels.
+  void requestLevelPreview(QObject *receiver, const TFilePath &path,
+                           TXshSimpleLevel *level, const TDimension &size,
+                           std::function<void(const QPixmap &)> done);
+
   // icons from files
   QPixmap getIcon(const TFilePath &path,
                   const TFrameId &fid = TFrameId::NO_FRAME);
+  QPixmap getSizedIcon(const TFilePath &path, const TDimension &dim,
+                       const TFrameId &fid = TFrameId::NO_FRAME);
+  QPixmap peekSizedIcon(const TFilePath &path, const TDimension &dim,
+                        const TFrameId &fid = TFrameId::NO_FRAME);
+  void purgeResponsiveFileIconsExcept(const std::vector<TDimension> &keep);
   void invalidate(const TFilePath &path,
                   const TFrameId &fid = TFrameId::NO_FRAME);
   void remove(const TFilePath &path, const TFrameId &fid = TFrameId::NO_FRAME);

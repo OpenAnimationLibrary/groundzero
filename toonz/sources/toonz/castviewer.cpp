@@ -798,6 +798,7 @@ CastBrowser::~CastBrowser() {
 //-----------------------------------------------------------------------------
 
 void CastBrowser::sortByDataModel(DataType dataType, bool descending) {
+  m_itemViewer->getPanel()->dismissHoverPreview();
   if (!m_rebuilding) rememberSelection();
   ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
   std::map<const CastItem *, QString> keys;
@@ -1166,6 +1167,14 @@ int CastBrowser::getItemCount() const { return m_castItems->getItemCount(); }
 
 //-----------------------------------------------------------------------------
 
+TXshSimpleLevel *CastBrowser::previewLevel(int index) const {
+  if (index < 0 || index >= getItemCount()) return nullptr;
+  auto *item = m_castItems->getItem(index);
+  return item->getModelLevel() ? nullptr : item->getSimpleLevel();
+}
+
+//-----------------------------------------------------------------------------
+
 QVariant CastBrowser::getItemData(int index, DataType dataType,
                                   bool isSelected) {
   if (index < 0 || index >= getItemCount()) return QVariant();
@@ -1173,12 +1182,21 @@ QVariant CastBrowser::getItemData(int index, DataType dataType,
   if (dataType == Name)
     return item->getName();
   else if (dataType == Thumbnail) {
+    // Size retained items on demand. Refreshing the Cast on every size
+    // change would also rescan disk status and scene usage.
+    const auto *panel = m_itemViewer->getPanel();
+    const bool sizedDrawing =
+        panel->isAdvancedDisplay() && item->getSimpleLevel();
+    const qreal dpr = sizedDrawing ? panel->devicePixelRatioF() : 1.0;
+    item->setIconSize(panel->getRenderIconSize() * dpr);
     QPixmap pixmap = item->getPixmap(isSelected);
+    if (sizedDrawing && !pixmap.isNull()) pixmap.setDevicePixelRatio(dpr);
     const auto badge = m_statusBadge.find(item->getLevel());
     if (badge != m_statusBadge.end() && !pixmap.isNull()) {
       QPainter painter(&pixmap);
       painter.setRenderHint(QPainter::Antialiasing);
-      QRect area(std::max(0, pixmap.width() - 19), 2, 17, 17);
+      const int width = qRound(pixmap.width() / pixmap.devicePixelRatio());
+      QRect area(std::max(0, width - 19), 2, 17, 17);
       painter.setPen(Qt::black);
       painter.setBrush(badge->second == '!' ? QColor(255, 180, 100) : QColor(240, 225, 130));
       painter.drawEllipse(area);

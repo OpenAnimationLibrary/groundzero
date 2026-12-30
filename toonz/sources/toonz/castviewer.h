@@ -123,6 +123,7 @@ public:
 
   int getItemCount() const override;
   void refreshData() override;
+  TXshSimpleLevel *previewLevel(int index) const override;
   QVariant getItemData(int index, DataType dataType,
                        bool isSelected = false) override;
   QMenu *getContextMenu(QWidget *parent, int index) override;

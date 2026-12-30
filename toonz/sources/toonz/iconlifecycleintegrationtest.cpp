@@ -1,5 +1,6 @@
 #include "iconlifecycleintegrationtest.h"
 #include "filebrowser.h"
+#include "browserscenepreview.h"
 #include "tests/browserbackuprestore_test.h"
 #include "nativeuiintegrationtest.h"
 #include "tapp.h"
@@ -46,6 +47,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QHelpEvent>
 #include <QImage>
 #include <QLabel>
 #include <QMainWindow>
@@ -55,6 +57,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QThreadStorage>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -98,10 +101,11 @@ public:
 }  // namespace
 
 namespace {
-void waitUntil(const std::function<bool()> &ready, const char *message) {
+void waitUntil(const std::function<bool()> &ready, const char *message,
+               int timeoutMs = 10000) {
   QElapsedTimer deadline;
   deadline.start();
-  while (!ready() && deadline.elapsed() < 10000)
+  while (!ready() && deadline.elapsed() < timeoutMs)
     QApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 10);
   require(ready(), message);
 }
@@ -998,6 +1002,26 @@ void toonzRasterIconCheck(IconGenerator *icons) {
   SnapshotProbe probe(icons, level);
   require(hasInk(probe.render()), "A Toonz raster drawing's icon shows no ink");
   icons->remove(level, TFrameId(1));
+
+  // A wide Cast cover must fit inside the popup without stretching, even
+  // when the level's first drawing has the same shape as the popup.
+  TRasterCM32P wide(640, 360);
+  wide->fill(TPixelCM32(1, 0, 0));
+  TToonzImageP cover(new TToonzImage(wide, wide->getBounds()));
+  cover->setPalette(level->getPalette());
+  level->setFrame(TFrameId(2), cover);
+  level->setCastCover(TFrameId(2));
+  QImage preview;
+  bool finished = false;
+  QObject owner;
+  icons->requestLevelPreview(&owner, TFilePath(), level, TDimension(384, 288),
+                             [&](const QPixmap &pixmap) {
+                               preview  = pixmap.toImage();
+                               finished = true;
+                             });
+  waitUntil([&] { return finished; }, "Cast hover did not finish");
+  require(preview.size() == QSize(384, 216) && hasInk(preview),
+          "Cast hover did not preserve the selected Toonz raster cover");
   std::cout << "icon-snapshot-native: Toonz raster icon PASS" << std::endl;
 }
 
@@ -1527,6 +1551,50 @@ void invalidateCostReport(IconGenerator *icons) {
             << " us for both icons" << std::endl;
 }
 
+void browserScenePreviewCheck() {
+  QTemporaryDir dir;
+  require(dir.isValid(), "Cannot prepare scene hover fixture");
+  const TFilePath scenePath(dir.filePath("hover.tnz"));
+  const TFilePath drawingPath(dir.filePath("hover.pli"));
+  auto *current = TApp::instance()->getCurrentScene()->getScene();
+  {
+    ToonzScene saved;
+    saved.setProject(TProjectManager::instance()->getCurrentProject());
+    saved.setScenePath(scenePath);
+    auto level = makeTransitionLevel(&saved, L"Hover drawing");
+    saved.getCurrentCamera()->setRes(TDimension(640, 480));
+    saved.getProperties()->setBgColor(TPixel32::White);
+    level->setPath(drawingPath, true);
+    level->getProperties()->setDirtyFlag(true);
+    level->getPalette()->setDirtyFlag(true);
+    level->save(drawingPath);
+    saved.saveCopy(scenePath);
+  }
+
+  // No sceneIcons PNG exists. Only loading the TNZ and its PLI can yield ink.
+  require(!QFileInfo::exists(ToonzScene::getIconPath(scenePath).getQString()),
+          "Scene hover fixture unexpectedly has a thumbnail");
+  const auto checkPreview = [&](const QString &path) {
+    bool finished = false;
+    QImage preview;
+    QObject owner;
+    BrowserScenePreview::request(&owner, path, 384, [&](const QImage &image) {
+      preview  = image;
+      finished = true;
+    });
+    waitUntil([&] { return finished; }, "Scene hover renderer did not finish",
+              ShellThumbnail::TimeoutMs + 5000);
+    require(preview.size() == QSize(384, 288) && hasInk(preview) &&
+                TApp::instance()->getCurrentScene()->getScene() == current,
+            "Scene hover did not render the saved drawing independently");
+  };
+  checkPreview(scenePath.getQString());
+  const QString backup = scenePath.getQString() + ".bak";
+  require(QFile::rename(scenePath.getQString(), backup),
+          "Cannot prepare the scene backup hover fixture");
+  checkPreview(backup);
+}
+
 void browserBackupIconCheck(IconGenerator *icons) {
   QTemporaryDir dir;
   require(dir.isValid(), "Cannot create backup preview fixture");
@@ -1534,7 +1602,8 @@ void browserBackupIconCheck(IconGenerator *icons) {
   const QString backup = name + ".BAK";
   const QString frame  = "other.0002.png.bak";
   const auto save      = [&](const QString &leaf, Qt::GlobalColor color) {
-    QImage image(80, 60, QImage::Format_ARGB32);
+    QImage image(leaf == backup ? QSize(384, 288) : QSize(80, 60),
+                 QImage::Format_ARGB32);
     image.fill(color);
     require(image.save(dir.filePath(leaf), "PNG"),
                  "Cannot write backup fixture");
@@ -1546,6 +1615,11 @@ void browserBackupIconCheck(IconGenerator *icons) {
 
   FileBrowser browser(nullptr, Qt::WindowFlags(), false, true,
                       FileBrowser::Mode::BrowserPanel);
+  auto *viewer = browser.findChild<DvItemViewer *>();
+  require(viewer, "File Browser has no item viewer");
+  auto *panel         = viewer->getPanel();
+  const bool advanced = panel->isAdvancedDisplay();
+  panel->setAdvancedDisplay(false);
   auto *toggle = browser.findChild<QCheckBox *>("ShowBackups");
   require(toggle, "Missing Browser backup option");
   const bool previous = toggle->isChecked();
@@ -1596,9 +1670,85 @@ void browserBackupIconCheck(IconGenerator *icons) {
                       .pixelColor(2, 50) == QColor(Qt::blue),
           "Backup overlay missing or applied to cached imagery");
 
-  auto *viewer = browser.findChild<DvItemViewer *>();
-  require(viewer, "File Browser has no item viewer");
-  auto *selection = viewer->getPanel()->getSelection();
+  panel->setAdvancedDisplay(true);
+  auto *slider = browser.findChild<QSlider *>("browserThumbSizeSlider");
+  require(slider && slider->minimum() == 40 && slider->maximum() == 400,
+          "Browser thumbnail size slider missing or out of range");
+  const int priorWidth = slider->value();
+  slider->setValue(192);
+  const QSize size(192, 144);
+  require(panel->getIconSize() == size, "Slider did not resize Browser cells");
+  waitUntil([&]() { return panel->getRenderIconSize() == size; },
+            "Browser did not commit its new thumbnail resolution");
+
+  // Ask through the Browser, then inspect the cache without queuing work.
+  const TFilePath path(dir.filePath(backup));
+  const QSize pixels = size * panel->devicePixelRatioF();
+  const TDimension dim(pixels.width(), pixels.height());
+  browser.getItemData(index, FileBrowser::Thumbnail);
+  waitUntil([&]() { return !icons->peekSizedIcon(path, dim).isNull(); },
+            "Browser did not request a full-size backup preview");
+  const QImage large = browser.getItemData(index, FileBrowser::Thumbnail)
+                           .value<QPixmap>()
+                           .toImage();
+  const QImage cached = icons->peekSizedIcon(path, dim).toImage();
+  const QPoint band(2,
+                    pixels.height() - qRound(8 * panel->devicePixelRatioF()));
+  require(large.size() == pixels && cached.width() > 80 &&
+              large.pixelColor(large.rect().center()) == QColor(Qt::blue) &&
+              large.pixelColor(band) != QColor(Qt::blue) &&
+              cached.pixelColor(band) == QColor(Qt::blue),
+          "Large backup preview lost its content or marked the cached image");
+  icons->remove(path);
+  require(icons->peekSizedIcon(path, dim).isNull() &&
+              icons->peekSizedIcon(path, TDimension(80, 60)).isNull(),
+          "Removing a backup did not invalidate all preview sizes");
+  slider->setValue(priorWidth);
+  panel->setAdvancedDisplay(false);
+  require(panel->getIconSize() == QSize(80, 60),
+          "Disabling Advanced Display did not restore standard thumbnails");
+
+  const bool hover = panel->previewOnHover();
+  panel->setPreviewOnHover(true);
+  viewer->updateContentSize();
+  const auto selected = panel->getSelectedIndices();
+  const QRect cell    = panel->index2pos(index);
+  QHelpEvent help(QEvent::ToolTip, cell.center(),
+                  panel->mapToGlobal(cell.center()));
+  QApplication::sendEvent(panel, &help);
+  QPointer<QFrame> popup;
+  waitUntil(
+      [&]() {
+        popup = panel->findChild<QFrame *>("BrowserHoverPreview");
+        if (!popup || popup->isHidden()) return false;
+        auto *image = popup->findChild<QLabel *>("BrowserHoverImage");
+        if (!image) return false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        const QImage shown = image->pixmap().toImage();
+#else
+        const QImage shown = image->pixmap(Qt::ReturnByValue).toImage();
+#endif
+        return shown.width() > 80 &&
+               shown.pixelColor(shown.rect().center()) == QColor(Qt::blue);
+      },
+      "Hover did not load a large preview of the backup");
+  auto *caption = popup->findChild<QLabel *>("BrowserHoverCaption");
+  require(caption && caption->text().startsWith("BACKUP") &&
+              caption->text().contains(backup),
+          "Hover preview did not identify the backup");
+  require(panel->getSelectedIndices() == selected &&
+              panel->index2pos(index) == cell &&
+              panel->getIconSize() == QSize(80, 60) &&
+              !panel->isAdvancedDisplay(),
+          "Hover changed the Browser selection or thumbnail layout");
+  QEvent leave(QEvent::Leave);
+  QApplication::sendEvent(panel, &leave);
+  require(!popup || popup->isHidden(),
+          "Leaving the Browser kept its preview open");
+  panel->setPreviewOnHover(hover);
+  panel->setAdvancedDisplay(advanced);
+
+  auto *selection = panel->getSelection();
   std::unique_ptr<QMenu> menu;
   const auto restoreAction = [&](int clicked) {
     menu.reset(browser.getContextMenu(&browser, clicked));
@@ -1661,6 +1811,7 @@ void browserBackupIconCheck(IconGenerator *icons) {
 
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
   browserBackupIconCheck(icons);
+  browserScenePreviewCheck();
   runBrowserBackupRestoreTest();
   for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
     cachedDrawingSnapshotCheck(icons, *kind);

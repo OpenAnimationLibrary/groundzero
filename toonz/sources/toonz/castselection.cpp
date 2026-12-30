@@ -111,8 +111,13 @@ QPixmap LevelCastItem::getPixmap(bool isSelected) const {
     onDemand = !isSelected;
   const TFrameId cover = sl->hasCastCover() && sl->isFid(sl->getCastCover())
                              ? sl->getCastCover() : sl->getFirstFid();
-  QPixmap icon = IconGenerator::instance()->getIcon(sl, cover,
-                                                    false, onDemand);
+  auto *icons          = IconGenerator::instance();
+  if (!onDemand && m_itemPixmapSize != QSize(80, 60)) {
+    const TDimension dim(m_itemPixmapSize.width(), m_itemPixmapSize.height());
+    QPixmap sized = icons->getResponsiveIcon(sl, cover, dim);
+    if (!sized.isNull()) return sized;
+  }
+  QPixmap icon = icons->getIcon(sl, cover, false, onDemand);
   return scalePixmapKeepingAspectRatio(icon, m_itemPixmapSize, Qt::transparent);
 }
 
@@ -160,10 +165,7 @@ int SoundCastItem::getFrameCount() const {
 //-----------------------------------------------------------------------------
 
 QPixmap SoundCastItem::getPixmap(bool isSelected) const {
-  static QPixmap loudspeaker =
-      createQIcon("audio_icon")
-          .pixmap(QSize(64, 64), QIcon::Normal, QIcon::Off);
-  return loudspeaker;
+  return cachedSvgThumbnail(getIconPath("audio_icon"), m_itemPixmapSize);
 }
 
 //-----------------------------------------------------------------------------
@@ -198,9 +200,7 @@ int PaletteCastItem::getFrameCount() const {
 //-----------------------------------------------------------------------------
 
 QPixmap PaletteCastItem::getPixmap(bool isSelected) const {
-  static QPixmap palette(svgToPixmap(":Resources/paletteicon.svg",
-                                     m_itemPixmapSize, Qt::KeepAspectRatio));
-  return palette;
+  return cachedSvgThumbnail(":Resources/paletteicon.svg", m_itemPixmapSize);
 }
 
 bool PaletteCastItem::exists() const {
