@@ -56,6 +56,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QPainter>
+#include <QSvgRenderer>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <algorithm>
@@ -817,18 +819,18 @@ void RasterImageIconRenderer::runIcon() {
 class ToonzImageIconRenderer final : public IconRenderer {
   TXshSimpleLevelP m_sl;
   TFrameId m_fid;
-  IconGenerator::Settings m_settings;
+  bool m_fitSource;
 
   TRasterCM32P m_tnzImgIcon;
 
 public:
   ToonzImageIconRenderer(const std::string &id, const TDimension &iconSize,
                          TXshSimpleLevelP sl, const TFrameId &fid,
-                         const IconGenerator::Settings &settings)
+                         bool fitSource = false)
       : IconRenderer(id, iconSize)
       , m_sl(sl)
       , m_fid(fid)
-      , m_settings(settings)
+      , m_fitSource(fitSource)
       , m_tnzImgIcon(0) {}
 
   void runIcon() override;
@@ -842,7 +844,11 @@ public:
 void ToonzImageIconRenderer::runIcon() {
   if (!m_sl->isFid(m_fid)) return;
 
-  TImageP image = m_sl->getFrameIcon(m_fid);
+  // A responsive thumbnail or hover needs the original, even if the TLV
+  // happens to contain an icon of the requested dimensions.
+  TImageP image = m_fitSource
+                      ? m_sl->getFrame(m_fid, ImageManager::dontPutInCache, 1)
+                      : m_sl->getFrameIcon(m_fid);
   if (!image) return;
 
   TRasterImageP rimage(image);
@@ -867,20 +873,11 @@ void ToonzImageIconRenderer::runIcon() {
   TRasterCM32P rasCM32 = timage->getRaster();
   if (!rasCM32.getPointer()) return;
 
-  int lx     = rasCM32->getSize().lx;
-  int ly     = rasCM32->getSize().ly;
-  int iconLx = iconSize.lx, iconLy = iconSize.ly;
-
-  TRaster32P icon(iconSize);
-
-  icon->fill(m_settings.m_blackBgCheck ? TPixel::Black : TPixel::White);
-
-  if (lx != iconLx || ly != iconLy) {
+  if (!m_fitSource && rasCM32->getSize() != iconSize) {
     // The icons stored in the tlv file don't have the required size.
     // Fetch the original and iconize it.
 
-    image = m_sl->getFrame(m_fid, ImageManager::dontPutInCache,
-                           iconLx > 80 || iconLy > 60 ? 1 : 0);
+    image = m_sl->getFrame(m_fid, ImageManager::dontPutInCache, 0);
     if (!image) return;
 
     timage = (TToonzImageP)image;
@@ -894,8 +891,19 @@ void ToonzImageIconRenderer::runIcon() {
 
     rasCM32 = timage->getRaster();
     if (!rasCM32.getPointer()) return;
+  }
 
-    TRasterCM32P auxCM32(icon->getSize());
+  if (m_fitSource) {
+    // makeIcon reduces each axis independently and cannot enlarge a raster.
+    // Let the view center a proportional image, including small drawings.
+    const QSize source(rasCM32->getLx(), rasCM32->getLy());
+    if (source.isEmpty()) return;
+    const QSize fitted = source.scaled(
+        QSize(iconSize.lx, iconSize.ly).boundedTo(source), Qt::KeepAspectRatio);
+    iconSize = TDimension(qMax(1, fitted.width()), qMax(1, fitted.height()));
+  }
+  if (rasCM32->getSize() != iconSize) {
+    TRasterCM32P auxCM32(iconSize);
     auxCM32->clear();
 
     TRop::makeIcon(auxCM32, rasCM32);
@@ -1361,18 +1369,20 @@ TRaster32P IconGenerator::generateSceneFileIcon(const TFilePath &path,
     // obsolete
     ToonzScene scene;
     try {
-      scene.load(path);
+      scene.setIsLoading(true);
+      scene.loadNoResources(path);
       // Headless thumbnail processes need not have an installed Sandbox.
       // loadNoResources leaves the scene path empty when it cannot resolve a
       // project, without reading the TNZ. Load that standalone scene using the
       // existing empty-project asset rules ($scenefolder and relative aliases).
       // Normal project loading and all thrown parse/project errors stay intact.
-      if (scene.getScenePath().isEmpty()) {
-        scene.setIsLoading(true);
-        scene.loadTnzFile(path);
-        scene.loadResources(false);
-        scene.setIsLoading(false);
-      }
+      if (scene.getScenePath().isEmpty()) scene.loadTnzFile(path);
+      // Read the backup above, but expand $scenename and $scenepath for
+      // its drawings exactly as the original scene would.
+      const QString original = BrowserBackup::originalName(path.getQString());
+      if (!original.isEmpty()) scene.setScenePath(TFilePath(original));
+      scene.loadResources(false);
+      scene.setIsLoading(false);
     } catch (...) {
       scene.setIsLoading(false);
       scene.clear();
@@ -1410,6 +1420,20 @@ bool stagePreviewFile(const QString &source, const QString &target) {
 
 TRaster32P readLevelIcon(const TFilePath &path, const TDimension &size,
                          const TFrameId &fid) {
+  if (path.getType() == "svg") {
+    QSvgRenderer renderer(path.getQString());
+    if (!renderer.isValid()) return {};
+    QSize bounds = renderer.defaultSize();
+    if (bounds.isEmpty()) bounds = renderer.viewBox().size();
+    if (bounds.isEmpty()) return {};
+    bounds.scale(size.lx, size.ly, Qt::KeepAspectRatio);
+    QImage image(bounds.expandedTo(QSize(1, 1)), QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    renderer.render(&painter);
+    painter.end();
+    return rasterFromQImage(image);
+  }
   if (path.getType() == "pli")
     return IconGenerator::generateVectorFileIcon(path, size, fid);
   if (path.getType() == "mesh")
@@ -1821,8 +1845,7 @@ QPixmap IconGenerator::getIcon(TXshLevel *xl, const TFrameId &fid,
       if (status == TXshSimpleLevel::Scanned)
         addTask(id, new RasterImageIconRenderer(id, iconSize, sl, fid));
       else
-        addTask(id,
-                new ToonzImageIconRenderer(id, iconSize, sl, fid, settings));
+        addTask(id, new ToonzImageIconRenderer(id, iconSize, sl, fid));
       break;
     case MESH_XSHLEVEL:
       addTask(id, new MeshImageIconRenderer(id, iconSize, sl, fid, settings));
@@ -1881,7 +1904,10 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
     id += newId;
 
     QPixmap pix;
-    if (::getIcon(id, pix, xl->getSimpleLevel())) return pix;
+    if (::getIcon(id, pix, sl)) {
+      if (!pix.isNull() || m_pendingRequests.count(id)) return pix;
+      removeIcon(id);
+    }
 
     // if (onDemand) return pix;
 
@@ -1913,8 +1939,8 @@ QPixmap IconGenerator::getSizedIcon(TXshLevel *xl, const TFrameId &fid,
       if (status == TXshSimpleLevel::Scanned)
         addTask(id, new RasterImageIconRenderer(id, iconSize, sl, fid));
       else
-        addTask(id,
-                new ToonzImageIconRenderer(id, iconSize, sl, fid, m_settings));
+        addTask(id, new ToonzImageIconRenderer(id, iconSize, sl, fid,
+                                               !newId.empty()));
       break;
     case MESH_XSHLEVEL:
       addTask(id, new MeshImageIconRenderer(id, iconSize, sl, fid, m_settings));
@@ -1977,8 +2003,7 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
       if (sl->getFrameStatus(fid) == TXshSimpleLevel::Scanned)
         addTask(id, new RasterImageIconRenderer(id, getIconSize(), sl, fid));
       else
-        addTask(id, new ToonzImageIconRenderer(id, getIconSize(), sl, fid,
-                                               m_settings));
+        addTask(id, new ToonzImageIconRenderer(id, getIconSize(), sl, fid));
       break;
     case MESH_XSHLEVEL:
       meshCopy = MeshImageIconRenderer::copyCachedMesh(sl, fid);
@@ -2017,8 +2042,8 @@ void IconGenerator::invalidate(TXshLevel *xl, const TFrameId &fid,
         addTask(id,
                 new RasterImageIconRenderer(id, TDimension(80, 60), sl, fid));
       else
-        addTask(id, new ToonzImageIconRenderer(id, TDimension(80, 60), sl, fid,
-                                               m_settings));
+        addTask(id,
+                new ToonzImageIconRenderer(id, TDimension(80, 60), sl, fid));
       break;
     case MESH_XSHLEVEL:
       addTask(id, new MeshImageIconRenderer(id, TDimension(80, 60), sl, fid,

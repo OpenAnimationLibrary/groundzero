@@ -101,10 +101,11 @@ public:
 }  // namespace
 
 namespace {
-void waitUntil(const std::function<bool()> &ready, const char *message) {
+void waitUntil(const std::function<bool()> &ready, const char *message,
+               int timeoutMs = 10000) {
   QElapsedTimer deadline;
   deadline.start();
-  while (!ready() && deadline.elapsed() < 10000)
+  while (!ready() && deadline.elapsed() < timeoutMs)
     QApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 10);
   require(ready(), message);
 }
@@ -1001,6 +1002,26 @@ void toonzRasterIconCheck(IconGenerator *icons) {
   SnapshotProbe probe(icons, level);
   require(hasInk(probe.render()), "A Toonz raster drawing's icon shows no ink");
   icons->remove(level, TFrameId(1));
+
+  // A wide Cast cover must fit inside the popup without stretching, even
+  // when the level's first drawing has the same shape as the popup.
+  TRasterCM32P wide(640, 360);
+  wide->fill(TPixelCM32(1, 0, 0));
+  TToonzImageP cover(new TToonzImage(wide, wide->getBounds()));
+  cover->setPalette(level->getPalette());
+  level->setFrame(TFrameId(2), cover);
+  level->setCastCover(TFrameId(2));
+  QImage preview;
+  bool finished = false;
+  QObject owner;
+  icons->requestLevelPreview(&owner, TFilePath(), level, TDimension(384, 288),
+                             [&](const QPixmap &pixmap) {
+                               preview  = pixmap.toImage();
+                               finished = true;
+                             });
+  waitUntil([&] { return finished; }, "Cast hover did not finish");
+  require(preview.size() == QSize(384, 216) && hasInk(preview),
+          "Cast hover did not preserve the selected Toonz raster cover");
   std::cout << "icon-snapshot-native: Toonz raster icon PASS" << std::endl;
 }
 
@@ -1553,18 +1574,25 @@ void browserScenePreviewCheck() {
   // No sceneIcons PNG exists. Only loading the TNZ and its PLI can yield ink.
   require(!QFileInfo::exists(ToonzScene::getIconPath(scenePath).getQString()),
           "Scene hover fixture unexpectedly has a thumbnail");
-  QObject owner;
-  bool finished = false;
-  QImage preview;
-  BrowserScenePreview::request(&owner, scenePath.getQString(), 384,
-                               [&](const QImage &image) {
-                                 preview  = image;
-                                 finished = true;
-                               });
-  waitUntil([&] { return finished; }, "Scene hover renderer did not finish");
-  require(preview.size() == QSize(384, 288) && hasInk(preview) &&
-              TApp::instance()->getCurrentScene()->getScene() == current,
-          "Scene hover did not render the saved drawing independently");
+  const auto checkPreview = [&](const QString &path) {
+    bool finished = false;
+    QImage preview;
+    QObject owner;
+    BrowserScenePreview::request(&owner, path, 384, [&](const QImage &image) {
+      preview  = image;
+      finished = true;
+    });
+    waitUntil([&] { return finished; }, "Scene hover renderer did not finish",
+              ShellThumbnail::TimeoutMs + 5000);
+    require(preview.size() == QSize(384, 288) && hasInk(preview) &&
+                TApp::instance()->getCurrentScene()->getScene() == current,
+            "Scene hover did not render the saved drawing independently");
+  };
+  checkPreview(scenePath.getQString());
+  const QString backup = scenePath.getQString() + ".bak";
+  require(QFile::rename(scenePath.getQString(), backup),
+          "Cannot prepare the scene backup hover fixture");
+  checkPreview(backup);
 }
 
 void browserBackupIconCheck(IconGenerator *icons) {
