@@ -1,5 +1,6 @@
 #include "iconlifecycleintegrationtest.h"
 #include "filebrowser.h"
+#include "tests/browserbackuprestore_test.h"
 #include "nativeuiintegrationtest.h"
 #include "tapp.h"
 #include "iocommand.h"
@@ -48,6 +49,9 @@
 #include <QImage>
 #include <QLabel>
 #include <QMainWindow>
+#include <QMenu>
+#include <QMessageBox>
+#include <QInputDialog>
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -1589,6 +1593,62 @@ void browserBackupIconCheck(IconGenerator *icons) {
                       .toImage()
                       .pixelColor(2, 50) == QColor(Qt::blue),
           "Backup overlay missing or applied to cached imagery");
+
+  auto *viewer = browser.findChild<DvItemViewer *>();
+  require(viewer, "File Browser has no item viewer");
+  auto *selection = viewer->getPanel()->getSelection();
+  std::unique_ptr<QMenu> menu;
+  const auto restoreAction = [&](int clicked) {
+    menu.reset(browser.getContextMenu(&browser, clicked));
+    return menu ? menu->findChild<QAction *>("RestoreBackup") : nullptr;
+  };
+  selection->select(row(name));
+  require(!restoreAction(row(name)), "Restore appeared for an original");
+  selection->select(index);
+  require(!restoreAction(index), "Restore appeared for a mixed selection");
+  selection->select(row(name), false);
+  QAction *action = restoreAction(index);
+  require(action, "Restore missing from a backup's context menu");
+
+  // Accept the proposed name, then cancel at the actual overwrite warning.
+  bool prefilled = false;
+  bool warned    = false;
+  QTimer poll;
+  QObject::connect(&poll, &QTimer::timeout, &browser, [&]() {
+    auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    if (auto *input = qobject_cast<QInputDialog *>(dialog)) {
+      if (!prefilled && input->textValue() == name) {
+        prefilled = true;
+        input->accept();
+        return;
+      }
+    } else if (auto *warning = qobject_cast<QMessageBox *>(dialog)) {
+      warned = warning->icon() == QMessageBox::Warning &&
+               warning->text().contains(name) &&
+               warning->defaultButton() == warning->button(QMessageBox::Cancel);
+    }
+    dialog->reject();
+  });
+  poll.start(10);
+  action->trigger();
+  poll.stop();
+  require(prefilled && warned && QFile::exists(dir.filePath(backup)) &&
+              QImage(dir.filePath(name)).pixelColor(40, 30) == QColor(Qt::red),
+          "Canceling the overwrite warning failed to protect both files");
+
+  selection->selectNone();
+  selection->select(row(frame));
+  action = restoreAction(row(frame));
+  require(action, "Restore missing for a backup without its original");
+  poll.start(10);  // Dismiss an unexpected error instead of blocking the runner.
+  action->trigger();
+  poll.stop();
+  require(!QFile::exists(dir.filePath(frame)) &&
+              QImage(dir.filePath("other.0002.png")).pixelColor(40, 30) ==
+                  QColor(Qt::green),
+          "Restore failed to move only the selected backup frame");
+
   toggle->setChecked(false);
   require(row(backup) < 0 && row(frame) < 0 && row(name) >= 0,
           "Browser did not hide backups on toggle");
@@ -1599,6 +1659,7 @@ void browserBackupIconCheck(IconGenerator *icons) {
 
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
   browserBackupIconCheck(icons);
+  runBrowserBackupRestoreTest();
   for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
     cachedDrawingSnapshotCheck(icons, *kind);
     unloadedDrawingSnapshotCheck(icons, *kind);

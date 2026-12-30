@@ -2,6 +2,7 @@
 
 #include "toonzqt/uitranslations.h"
 #include "filebrowser.h"
+#include "browserbackuprestore.h"
 
 // Tnz6 includes
 #include "dvdirtreeview.h"
@@ -1236,6 +1237,70 @@ bool FileBrowser::renameFile(TFilePath &fp, QString newName) {
 
 //-----------------------------------------------------------------------------
 
+void FileBrowser::restoreBackup(const TFilePath &backup) {
+  using BrowserBackup::restore;
+  using Result = BrowserBackup::RestoreResult;
+
+  const QString title  = tr("Restore Backup");
+  const QString source = backup.getQString();
+  const QFileInfo info(source);
+  QString name  = BrowserBackup::originalName(info.fileName());
+  Result result = restore(source, name);
+  while (result == Result::Conflict || result == Result::InvalidName) {
+    const QString prompt =
+        result == Result::Conflict
+            ? tr("A file with this name already exists.\nRestore as:")
+            : tr("Enter a valid file name in the same folder:");
+    bool ok = false;
+    name = QInputDialog::getText(this, title, prompt, QLineEdit::Normal, name,
+                                 &ok);
+    if (!ok) return;
+    result = restore(source, name);
+    if (result != Result::Conflict) continue;
+
+    QMessageBox warning(QMessageBox::Warning, title, QString(),
+                        QMessageBox::Cancel, this);
+    warning.setTextFormat(Qt::PlainText);
+    warning.setText(
+        tr("Overwrite %1?")
+            .arg(QDir::toNativeSeparators(info.absoluteDir().filePath(name))));
+    warning.setInformativeText(
+        tr("Restoring this backup will replace the existing file. "
+           "This cannot be undone."));
+    auto *overwrite =
+        warning.addButton(tr("Overwrite"), QMessageBox::DestructiveRole);
+    warning.setDefaultButton(QMessageBox::Cancel);
+    warning.exec();
+    if (warning.clickedButton() != overwrite) return;
+    result = restore(source, name, true);
+  }
+
+  if (result != Result::Restored) {
+    QMessageBox::warning(
+        this, title,
+        result == Result::InvalidSource
+            ? tr("The selected backup is no longer available.")
+            : tr("Could not restore the backup. Check the folder permissions "
+                 "and close any application using the files."));
+    return;
+  }
+
+  const TFilePath restored(info.absoluteDir().filePath(name));
+  auto *icons = IconGenerator::instance();
+  icons->remove(backup);
+  icons->remove(restored);
+  if (restored.getDots() == "..") icons->remove(restored.withFrame());
+  {
+    QMutexLocker lock(&frameCountMapMutex);
+    frameCountMap.erase(restored);
+  }
+  selectNone();
+  refreshFolder(backup.getParentDir());
+  m_itemViewer->refresh();
+}
+
+//-----------------------------------------------------------------------------
+
 QMenu *FileBrowser::getContextMenu(QWidget *parent, int index) {
   auto isOldLevelType = [](const TFilePath &path) -> bool {
     return path.getType() == "tzp" || path.getType() == "tzu";
@@ -1276,6 +1341,20 @@ QMenu *FileBrowser::getContextMenu(QWidget *parent, int index) {
       menu->addAction(cm->getAction(MI_RefreshTree));
     }
     return menu.release();
+  }
+
+  if (files.size() == 1 && index >= 0 && index < getItemCount() &&
+      m_items[index].isBackup() && files.front() == m_items[index].m_path) {
+    const TFilePath backup = files.front();
+    const QFileInfo info(backup.getQString());
+    if (info.isFile() && !info.isSymLink()) {
+      QAction *action = menu->addAction(tr("Restore Backup"));
+      action->setObjectName("RestoreBackup");
+      // A directory notification can reorder the list while the menu is open.
+      connect(action, &QAction::triggered, this,
+              [this, backup]() { restoreBackup(backup); });
+      menu->addSeparator();
+    }
   }
 
   if (files.size() == 1 && files[0].getType() == "tnz") {
