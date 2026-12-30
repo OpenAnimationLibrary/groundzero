@@ -1579,10 +1579,12 @@ void browserBackupIconCheck(IconGenerator *icons) {
   const QImage original = preview(name);
   const QImage saved    = preview(backup);
   const QImage orphan   = preview(frame);
-  require(original.pixelColor(40, 30) == QColor(Qt::red) &&
-              saved.pixelColor(40, 30) == QColor(Qt::blue) &&
-              orphan.pixelColor(40, 30) == QColor(Qt::green),
-          "Browser preview did not read the selected file's bytes");
+  require(original.pixelColor(40, 30) == QColor(Qt::red),
+          "Browser preview lost the original's dotted file name");
+  require(saved.pixelColor(40, 30) == QColor(Qt::blue),
+          "Browser preview did not read the selected backup's bytes");
+  require(orphan.pixelColor(40, 30) == QColor(Qt::green),
+          "Browser preview failed for a backup without its original");
   require(original.pixelColor(2, 50) == QColor(Qt::red) &&
               saved.pixelColor(2, 50) != QColor(Qt::blue) &&
               icons->getIcon(TFilePath(dir.filePath(backup)))
