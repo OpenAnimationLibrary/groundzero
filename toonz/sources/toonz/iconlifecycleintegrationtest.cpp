@@ -1,5 +1,6 @@
 #include "iconlifecycleintegrationtest.h"
 #include "filebrowser.h"
+#include "browserscenepreview.h"
 #include "tests/browserbackuprestore_test.h"
 #include "nativeuiintegrationtest.h"
 #include "tapp.h"
@@ -46,6 +47,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QHelpEvent>
 #include <QImage>
 #include <QLabel>
 #include <QMainWindow>
@@ -1528,6 +1530,43 @@ void invalidateCostReport(IconGenerator *icons) {
             << " us for both icons" << std::endl;
 }
 
+void browserScenePreviewCheck() {
+  QTemporaryDir dir;
+  require(dir.isValid(), "Cannot prepare scene hover fixture");
+  const TFilePath scenePath(dir.filePath("hover.tnz"));
+  const TFilePath drawingPath(dir.filePath("hover.pli"));
+  auto *current = TApp::instance()->getCurrentScene()->getScene();
+  {
+    ToonzScene saved;
+    saved.setProject(TProjectManager::instance()->getCurrentProject());
+    saved.setScenePath(scenePath);
+    auto level = makeTransitionLevel(&saved, L"Hover drawing");
+    saved.getCurrentCamera()->setRes(TDimension(640, 480));
+    saved.getProperties()->setBgColor(TPixel32::White);
+    level->setPath(drawingPath, true);
+    level->getProperties()->setDirtyFlag(true);
+    level->getPalette()->setDirtyFlag(true);
+    level->save(drawingPath);
+    saved.saveCopy(scenePath);
+  }
+
+  // No sceneIcons PNG exists. Only loading the TNZ and its PLI can yield ink.
+  require(!QFileInfo::exists(ToonzScene::getIconPath(scenePath).getQString()),
+          "Scene hover fixture unexpectedly has a thumbnail");
+  QObject owner;
+  bool finished = false;
+  QImage preview;
+  BrowserScenePreview::request(&owner, scenePath.getQString(), 384,
+                               [&](const QImage &image) {
+                                 preview  = image;
+                                 finished = true;
+                               });
+  waitUntil([&] { return finished; }, "Scene hover renderer did not finish");
+  require(preview.size() == QSize(384, 288) && hasInk(preview) &&
+              TApp::instance()->getCurrentScene()->getScene() == current,
+          "Scene hover did not render the saved drawing independently");
+}
+
 void browserBackupIconCheck(IconGenerator *icons) {
   QTemporaryDir dir;
   require(dir.isValid(), "Cannot create backup preview fixture");
@@ -1640,6 +1679,45 @@ void browserBackupIconCheck(IconGenerator *icons) {
   panel->setAdvancedDisplay(false);
   require(panel->getIconSize() == QSize(80, 60),
           "Disabling Advanced Display did not restore standard thumbnails");
+
+  const bool hover = panel->previewOnHover();
+  panel->setPreviewOnHover(true);
+  viewer->updateContentSize();
+  const auto selected = panel->getSelectedIndices();
+  const QRect cell    = panel->index2pos(index);
+  QHelpEvent help(QEvent::ToolTip, cell.center(),
+                  panel->mapToGlobal(cell.center()));
+  QApplication::sendEvent(panel, &help);
+  QPointer<QFrame> popup;
+  waitUntil(
+      [&]() {
+        popup = panel->findChild<QFrame *>("BrowserHoverPreview");
+        if (!popup || popup->isHidden()) return false;
+        auto *image = popup->findChild<QLabel *>("BrowserHoverImage");
+        if (!image) return false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        const QImage shown = image->pixmap().toImage();
+#else
+        const QImage shown = image->pixmap(Qt::ReturnByValue).toImage();
+#endif
+        return shown.width() > 80 &&
+               shown.pixelColor(shown.rect().center()) == QColor(Qt::blue);
+      },
+      "Hover did not load a large preview of the backup");
+  auto *caption = popup->findChild<QLabel *>("BrowserHoverCaption");
+  require(caption && caption->text().startsWith("BACKUP") &&
+              caption->text().contains(backup),
+          "Hover preview did not identify the backup");
+  require(panel->getSelectedIndices() == selected &&
+              panel->index2pos(index) == cell &&
+              panel->getIconSize() == QSize(80, 60) &&
+              !panel->isAdvancedDisplay(),
+          "Hover changed the Browser selection or thumbnail layout");
+  QEvent leave(QEvent::Leave);
+  QApplication::sendEvent(panel, &leave);
+  require(!popup || popup->isHidden(),
+          "Leaving the Browser kept its preview open");
+  panel->setPreviewOnHover(hover);
   panel->setAdvancedDisplay(advanced);
 
   auto *selection = panel->getSelection();
@@ -1705,6 +1783,7 @@ void browserBackupIconCheck(IconGenerator *icons) {
 
 void runIconSnapshotNativeChecks(IconGenerator *icons) {
   browserBackupIconCheck(icons);
+  browserScenePreviewCheck();
   runBrowserBackupRestoreTest();
   for (const DrawingKind *kind : {&vectorKind, &meshKind}) {
     cachedDrawingSnapshotCheck(icons, *kind);

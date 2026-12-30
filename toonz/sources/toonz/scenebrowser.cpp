@@ -384,6 +384,7 @@ void SceneBrowser::onFileSystemChanged(const QString &folderPath) {
 //-----------------------------------------------------------------------------
 
 void SceneBrowser::sortByDataModel(DataType dataType, bool isDiscendent) {
+  m_itemViewer->getPanel()->dismissHoverPreview();
   struct locals {
     static inline bool itemLess(int aIdx, int bIdx, SceneBrowser &fb,
                                 DataType dataType) {
@@ -733,6 +734,7 @@ void SceneBrowser::setHistoryDay(std::string dayDateString) {
  * paths(m_path)
  */
 void SceneBrowser::refreshData() {
+  m_itemViewer->getPanel()->dismissHoverPreview();
   std::vector<Item>::iterator it;
   for (it = m_items.begin(); it != m_items.end(); ++it) {
     if (it->m_name == QString(""))

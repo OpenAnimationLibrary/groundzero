@@ -36,7 +36,12 @@ int runShellThumbnail(int argc, char **argv) {
   if (!validSize || size == 0 || size > ShellThumbnail::MaxSide ||
       !input.isAbsolute() || !input.isFile() || !output.isAbsolute() ||
       output.exists() || !output.dir().exists()) return 2;
-  const QString type = input.suffix().toLower();
+  // Browser hover reads the actual saved backup beside its scene resources.
+  // Keep the .bak path intact so the live scene can never be substituted.
+  const QString type =
+      input.fileName().endsWith(".tnz.bak", Qt::CaseInsensitive)
+          ? QStringLiteral("tnz")
+          : input.suffix().toLower();
   if (type != "pli" && type != "tnz" && type != "tlv" && type != "tga") return 2;
   try {
     TThread::init();

@@ -875,12 +875,12 @@ void ToonzImageIconRenderer::runIcon() {
 
   icon->fill(m_settings.m_blackBgCheck ? TPixel::Black : TPixel::White);
 
-  if (lx != iconLx && ly != iconLy) {
+  if (lx != iconLx || ly != iconLy) {
     // The icons stored in the tlv file don't have the required size.
     // Fetch the original and iconize it.
 
     image = m_sl->getFrame(m_fid, ImageManager::dontPutInCache,
-                           0);  // 0 uses the level properties' subsampling
+                           iconLx > 80 || iconLy > 60 ? 1 : 0);
     if (!image) return;
 
     timage = (TToonzImageP)image;
@@ -1101,6 +1101,7 @@ void XsheetIconRenderer::runIcon() {
 class FileIconRenderer final : public IconRenderer {
   TFilePath m_path;
   TFrameId m_fid;
+  bool m_preview = false;
 
 public:
   FileIconRenderer(const TDimension &iconSize, const TFilePath &path,
@@ -1108,6 +1109,13 @@ public:
       : IconRenderer(getId(path, fid, iconSize), iconSize)
       , m_path(path)
       , m_fid(fid) {}
+
+  FileIconRenderer(const std::string &previewId, const TDimension &size,
+                   const TFilePath &path)
+      : IconRenderer(previewId, size)
+      , m_path(path)
+      , m_fid(TFrameId::NO_FRAME)
+      , m_preview(true) {}
 
   static std::string getId(const TFilePath &path, const TFrameId &fid,
                            const TDimension &iconSize = TDimension(80, 60));
@@ -1452,6 +1460,22 @@ TRaster32P readBackupIcon(const TFilePath &backup, const TFilePath &original,
 void FileIconRenderer::runIcon() {
   TDimension iconSize(getIconSize());
   const QSize qSize(iconSize.lx, iconSize.ly);
+
+  // Hover requests never use the small cached thumbnail or a file-type icon.
+  if (m_preview) {
+    try {
+      if (m_path.getType() == "bak") {
+        const TFilePath original(
+            BrowserBackup::originalName(m_path.getQString()));
+        setIcon(readBackupIcon(m_path, original, iconSize, m_fid));
+      } else {
+        setIcon(readLevelIcon(m_path, iconSize, m_fid));
+      }
+    } catch (...) {
+      // Missing and unreadable levels leave the ordinary text tooltip.
+    }
+    return;
+  }
 
   auto setSvgDecoration = [this, &qSize](const QString &svgPath) {
     QImage img =
@@ -2101,6 +2125,50 @@ void removeSizedFileIcons(const std::string &baseId) {
 }
 
 }  // namespace
+
+//-----------------------------------------------------------------------------
+
+void IconGenerator::requestLevelPreview(
+    QObject *receiver, const TFilePath &path, TXshSimpleLevel *level,
+    const TDimension &size, std::function<void(const QPixmap &)> done) {
+  if (!receiver || !done) return;
+  if (m_shuttingDown || m_sceneChangePaused || size.lx <= 0 || size.ly <= 0) {
+    done(QPixmap());
+    return;
+  }
+
+  // A fresh key keeps the result independent of grid sizes and of newer
+  // hovers over the same file. The job follows normal scene-change drains.
+  const std::string suffix = "_hover_" + std::to_string(m_nextRequest + 1);
+  std::string id;
+  if (level) {
+    const TFrameId fid =
+        level->hasCastCover() && level->isFid(level->getCastCover())
+            ? level->getCastCover()
+            : level->getFirstFid();
+    id = filmstripIconBaseId(level, fid) + suffix;
+    getSizedIcon(level, fid, suffix, size);
+  } else {
+    id = "$:" + suffix;
+    addTask(id, new FileIconRenderer(id, size, path));
+  }
+  auto it = m_pendingRequests.find(id);
+  if (it == m_pendingRequests.end()) {
+    removeIcon(id);
+    done(QPixmap());
+    return;
+  }
+  const quint64 request = it->second;
+  connect(receiver, &QObject::destroyed, this, [id]() { removeIcon(id); });
+  connect(this, &IconGenerator::iconRequestFinished, receiver,
+          [id, request, level, done](quint64 token, bool generated) {
+            if (token != request) return;
+            QPixmap pixmap;
+            if (generated) ::getIcon(id, pixmap, level);
+            removeIcon(id);
+            done(pixmap);
+          });
+}
 
 //-----------------------------------------------------------------------------
 

@@ -1,6 +1,9 @@
 
 
 #include "dvitemview.h"
+#include "browserscenepreview.h"
+#include "toonzqt/browserbackup.h"
+#include "toonz/txshsimplelevel.h"
 
 // Tnz6 includes
 #include "menubarcommandids.h"
@@ -28,6 +31,9 @@
 #include "tsystem.h"
 
 // Qt includes
+#include <QApplication>
+#include <QLabel>
+#include <QScreen>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QToolTip>
@@ -105,6 +111,8 @@ TEnv::IntVar BrowserModifiedDateisVisible("BrowserModifiedDateisVisible", 1);
 TEnv::IntVar BrowserFileTypeisVisible("BrowserFileTypeisVisible", 1);
 TEnv::IntVar BrowserVersionControlStatusisVisible(
     "BrowserVersionControlStatusisVisible", 1);
+TEnv::IntVar BrowserPreviewOnHover("BrowserPreviewOnHover", 0);
+TEnv::IntVar CastPreviewOnHover("CastPreviewOnHover", 0);
 TEnv::IntVar BrowserAdvancedDisplay("BrowserAdvancedDisplay", 0);
 TEnv::IntVar CastAdvancedDisplay("CastAdvancedDisplay", 0);
 TEnv::IntVar BrowserThumbnailWidth("BrowserThumbnailWidth", 80);
@@ -776,6 +784,7 @@ DvItemViewerPanel::DvItemViewerPanel(DvItemViewer *viewer, bool noContextMenu,
 //-----------------------------------------------------------------------------
 
 DvItemViewerPanel::~DvItemViewerPanel() {
+  dismissHoverPreview();
   fileIconPanels().erase(this);
   // The panel owns the selection. Parent models may already be tearing down,
   // so detach commands without delivering item-selection callbacks to them.
@@ -1325,6 +1334,8 @@ void DvItemViewerPanel::mousePressEvent(QMouseEvent *event) {
 //-----------------------------------------------------------------------------
 
 void DvItemViewerPanel::mouseMoveEvent(QMouseEvent *event) {
+  if (m_preview && !index2pos(m_previewIndex).contains(event->pos()))
+    dismissHoverPreview();
   if (event->buttons() == Qt::MiddleButton) {
     QPoint d       = event->globalPos() - m_lastMousePos;
     m_lastMousePos = event->globalPos();
@@ -1420,33 +1431,199 @@ void DvItemViewerPanel::contextMenuEvent(QContextMenuEvent *event) {
 
 //-----------------------------------------------------------------------------
 
-bool DvItemViewerPanel::event(QEvent *event) {
-  if (event->type() == QEvent::ToolTip) {
-    // getModel()->refreshData();
-    QHelpEvent *helpEvent = static_cast<QHelpEvent *>(event);
-    int index             = pos2index(helpEvent->pos());
-    if (0 <= index && index < getItemCount()) {
-      QRect rect      = index2pos(index);
-      QPoint iconSize = QPoint(18, 18);
-      QPoint point    = rect.topLeft() - QPoint(1, 4);
-      QRect pixmapRect(point.x(), point.y(), iconSize.x(), iconSize.y());
-      if (pixmapRect.contains(helpEvent->pos()))
-        QToolTip::showText(helpEvent->globalPos(),
-                           getModel()->getItemDataAsString(
-                               index, DvItemListModel::VersionControlStatus));
-      else {
-        QVariant data =
-            getModel()->getItemData(index, DvItemListModel::ToolTip);
-        if (data == QVariant())
-          QToolTip::hideText();
-        else
-          QToolTip::showText(helpEvent->globalPos(), data.toString());
-      }
-    } else
-      QToolTip::hideText();
-  }
-  return QWidget::event(event);
+void DvItemViewerPanel::setPreviewOnHover(bool enabled) {
+  m_previewOnHover = enabled;
+  if (isCastPanel())
+    CastPreviewOnHover = enabled;
+  else
+    BrowserPreviewOnHover = enabled;
+  if (!enabled) dismissHoverPreview();
 }
+
+//-----------------------------------------------------------------------------
+
+void DvItemViewerPanel::dismissHoverPreview() {
+  if (!m_preview) return;
+  auto *popup    = m_preview;
+  m_preview      = nullptr;
+  m_previewIndex = -1;
+  qApp->removeEventFilter(this);
+  setMouseTracking(false);
+  popup->hide();
+  popup->deleteLater();
+}
+
+//-----------------------------------------------------------------------------
+
+bool DvItemViewerPanel::eventFilter(QObject *object, QEvent *event) {
+  // A tooltip does not take keyboard focus. Observe dismissal only while
+  // one is pending or visible, and let the editor handle the input normally.
+  if (m_preview && (event->type() == QEvent::KeyPress ||
+                    event->type() == QEvent::MouseButtonPress ||
+                    event->type() == QEvent::Wheel ||
+                    event->type() == QEvent::ApplicationDeactivate))
+    dismissHoverPreview();
+  return QFrame::eventFilter(object, event);
+}
+
+//-----------------------------------------------------------------------------
+
+bool DvItemViewerPanel::showHoverPreview(int index, const QPoint &globalPos) {
+  if (m_preview && m_previewIndex == index) return true;
+  dismissHoverPreview();
+  auto *model = getModel();
+  if (model->getItemData(index, DvItemListModel::IsFolder).toBool())
+    return false;
+
+  TXshSimpleLevel *level = model->previewLevel(index);
+  if (isCastPanel() && (!level || level->getFrameCount() == 0)) return false;
+  const QString path =
+      model->getItemData(index, DvItemListModel::FullPath).toString();
+  const QString original = BrowserBackup::originalName(path);
+  const bool backup      = !original.isEmpty() && !level;
+  const TFilePath source(backup ? original : path);
+  const auto type  = source.getType();
+  const bool scene = !level && type == "tnz";
+  if (!level && !scene && type != "mesh" && type != "tlv" &&
+      !TFileType::isViewable(TFileType::getInfo(source)))
+    return false;
+
+  QScreen *screen = QGuiApplication::screenAt(globalPos);
+  if (!screen) screen = screenForWidget(this);
+  if (!screen) return false;
+  const QRect available = screen->availableGeometry().adjusted(8, 8, -8, -8);
+  const QSize box       = QSize(512, 384).scaled(
+            QSize(512, 384).boundedTo(available.size() - QSize(32, 96)),
+            Qt::KeepAspectRatio);
+  if (box.isEmpty()) return false;
+  const qreal dpr = qMax(1.0, screen->devicePixelRatio());
+  const int side =
+      qMin(int(ShellThumbnail::MaxSide), qRound(box.width() * dpr));
+  const QSize requestSize =
+      QSize(side, qMax(1, qRound(double(side) * box.height() / box.width())));
+  const QString name =
+      model->getItemData(index, DvItemListModel::Name).toString();
+  const QString details =
+      model->getItemData(index, DvItemListModel::ToolTip).toString();
+
+  QToolTip::hideText();
+  m_previewIndex = index;
+  auto *popup    = new QFrame(this, Qt::ToolTip | Qt::WindowDoesNotAcceptFocus);
+  m_preview      = popup;
+  popup->setObjectName("BrowserHoverPreview");
+  popup->setAttribute(Qt::WA_ShowWithoutActivating);
+  popup->setAttribute(Qt::WA_TransparentForMouseEvents);
+  popup->setFrameShape(QFrame::StyledPanel);
+  popup->setPalette(QToolTip::palette());
+  popup->setBackgroundRole(QPalette::ToolTipBase);
+  popup->setAutoFillBackground(true);
+  auto *layout = new QVBoxLayout(popup);
+  layout->setContentsMargins(8, 8, 8, 8);
+  layout->setSpacing(5);
+  auto *image = new QLabel(popup);
+  image->setObjectName("BrowserHoverImage");
+  image->setAlignment(Qt::AlignCenter);
+  layout->addWidget(image);
+  auto addLine = [&](const QString &text, bool bold) {
+    auto *label = new QLabel(popup);
+    label->setTextFormat(Qt::PlainText);
+    label->setForegroundRole(QPalette::ToolTipText);
+    auto font = label->font();
+    font.setBold(bold);
+    label->setFont(font);
+    label->setText(
+        label->fontMetrics().elidedText(text, Qt::ElideMiddle, box.width()));
+    layout->addWidget(label);
+    return label;
+  };
+  addLine(backup ? tr("BACKUP  %1").arg(name) : name, true)
+      ->setObjectName("BrowserHoverCaption");
+  addLine(details.simplified(), false);
+  setMouseTracking(true);
+  qApp->installEventFilter(this);
+
+  // The popup owns the callback. A different row, a scroll or a folder
+  // change retires it, even if the original preview is still rendering.
+  auto showPreview = [this, popup, image, globalPos, available, box, dpr,
+                      details](const QPixmap &pixels) {
+    if (m_preview != popup) return;
+    if (pixels.isNull()) {
+      dismissHoverPreview();
+      QToolTip::showText(globalPos, details, this);
+      return;
+    }
+    auto scaled = pixels.scaled((box * dpr).boundedTo(pixels.size()),
+                                Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    scaled.setDevicePixelRatio(dpr);
+    image->setPixmap(scaled);
+    popup->adjustSize();
+    const QSize size = popup->size();
+    int x = globalPos.x() + 18, y = globalPos.y() + 18;
+    if (x + size.width() > available.right())
+      x = globalPos.x() - size.width() - 18;
+    if (y + size.height() > available.bottom())
+      y = globalPos.y() - size.height() - 18;
+    popup->move(qMax(available.left(), x), qMax(available.top(), y));
+    popup->show();
+  };
+
+  if (scene) {
+    BrowserScenePreview::request(popup, path, side,
+                                 [showPreview](const QImage &image) {
+                                   showPreview(QPixmap::fromImage(image));
+                                 });
+  } else {
+    IconGenerator::instance()->requestLevelPreview(
+        popup, TFilePath(path), level,
+        TDimension(requestSize.width(), requestSize.height()), showPreview);
+  }
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
+bool DvItemViewerPanel::event(QEvent *event) {
+  if (m_preview &&
+      (event->type() == QEvent::Leave || event->type() == QEvent::Hide ||
+       event->type() == QEvent::Move || event->type() == QEvent::Resize ||
+       event->type() == QEvent::WindowDeactivate))
+    dismissHoverPreview();
+
+  if (event->type() == QEvent::ToolTip) {
+    // Use Qt's standard hover delay. Passing over an item queues no work.
+    auto *help = static_cast<QHelpEvent *>(event);
+    if (m_itemPerRow <= 0 || m_itemSize.isEmpty()) return false;
+    const int index = pos2index(help->pos());
+    if (index >= 0 && index < getItemCount() &&
+        index2pos(index).contains(help->pos())) {
+      const QRect badge(index2pos(index).topLeft() - QPoint(1, 4),
+                        QSize(18, 18));
+      const bool status =
+          badge.contains(help->pos()) &&
+          getModel()
+                  ->getItemData(index, DvItemListModel::VersionControlStatus)
+                  .toInt() != DvItemListModel::VC_None;
+      if (!status && m_previewOnHover &&
+          QApplication::mouseButtons() == Qt::NoButton &&
+          showHoverPreview(index, help->globalPos()))
+        return true;
+      dismissHoverPreview();
+      const QString text =
+          status ? getModel()->getItemDataAsString(
+                       index, DvItemListModel::VersionControlStatus)
+                 : getModel()
+                       ->getItemData(index, DvItemListModel::ToolTip)
+                       .toString();
+      QToolTip::showText(help->globalPos(), text, this, index2pos(index));
+    } else {
+      dismissHoverPreview();
+      QToolTip::hideText();
+    }
+    return true;
+  }
+  return QFrame::event(event);
+}
+
 //-----------------------------------------------------------------------------
 
 void DvItemViewerPanel::setListView() {
@@ -1487,6 +1664,8 @@ void DvItemViewerPanel::setThumbnailsView() {
 void DvItemViewerPanel::restoreThumbnailSettings() {
   const bool isCast = isCastPanel();
   if (!isCast) fileIconPanels().insert(this);
+  m_previewOnHover =
+      isCast ? CastPreviewOnHover != 0 : BrowserPreviewOnHover != 0;
   m_advancedDisplay =
       isCast ? CastAdvancedDisplay != 0 : BrowserAdvancedDisplay != 0;
   if (m_advancedDisplay) {
@@ -2323,8 +2502,14 @@ void showAdvancedDisplayMenu(DvItemViewer *viewer, QWidget *parent,
   QAction *advanced = menu.addAction(QObject::tr("Advanced Display"));
   advanced->setCheckable(true);
   advanced->setChecked(viewer->getPanel()->isAdvancedDisplay());
-  if (menu.exec(globalPos) == advanced)
+  QAction *hover = menu.addAction(QObject::tr("Preview on Hover"));
+  hover->setCheckable(true);
+  hover->setChecked(viewer->getPanel()->previewOnHover());
+  QAction *selected = menu.exec(globalPos);
+  if (selected == advanced)
     viewer->getPanel()->setAdvancedDisplay(advanced->isChecked());
+  else if (selected == hover)
+    viewer->getPanel()->setPreviewOnHover(hover->isChecked());
 }
 
 //-----------------------------------------------------------------------------

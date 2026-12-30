@@ -798,6 +798,7 @@ CastBrowser::~CastBrowser() {
 //-----------------------------------------------------------------------------
 
 void CastBrowser::sortByDataModel(DataType dataType, bool descending) {
+  m_itemViewer->getPanel()->dismissHoverPreview();
   if (!m_rebuilding) rememberSelection();
   ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
   std::map<const CastItem *, QString> keys;
@@ -1163,6 +1164,14 @@ void CastBrowser::showActions() {
 //-----------------------------------------------------------------------------
 
 int CastBrowser::getItemCount() const { return m_castItems->getItemCount(); }
+
+//-----------------------------------------------------------------------------
+
+TXshSimpleLevel *CastBrowser::previewLevel(int index) const {
+  if (index < 0 || index >= getItemCount()) return nullptr;
+  auto *item = m_castItems->getItem(index);
+  return item->getModelLevel() ? nullptr : item->getSimpleLevel();
+}
 
 //-----------------------------------------------------------------------------
 

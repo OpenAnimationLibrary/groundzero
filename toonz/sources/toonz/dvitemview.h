@@ -27,6 +27,7 @@ class DvItemViewerPanel;
 class DvItemSelection;
 class QMimeData;
 class QTimer;
+class TXshSimpleLevel;
 
 //==============================================================
 
@@ -92,6 +93,7 @@ public:
   virtual bool canRenameItem(int index) const { return false; }
   virtual void renameItem(int index, const QString &newName) {}
   virtual bool isSceneItem(int index) const { return false; }
+  virtual TXshSimpleLevel *previewLevel(int index) const { return nullptr; }
   virtual bool acceptDrop(const QMimeData *data) const { return false; }
   virtual bool drop(const QMimeData *data) { return false; }
 
@@ -296,6 +298,10 @@ private:
   QSize m_renderIconSize;
   QSize m_prevRenderIconSize;
   bool m_advancedDisplay;
+  bool m_previewOnHover = false;
+  QFrame *m_preview     = nullptr;
+  int m_previewIndex    = -1;
+  bool showHoverPreview(int index, const QPoint &globalPos);
   QTimer *m_renderSizeTimer;
   bool m_noContextMenu;
   QSize sizeFromWidth(int width) const;
@@ -344,6 +350,9 @@ public:
   QSize getItemSize() const;
 
   void restoreThumbnailSettings();
+  bool previewOnHover() const { return m_previewOnHover; }
+  void setPreviewOnHover(bool enabled);
+  void dismissHoverPreview();
   QSize getIconSize() const { return m_iconSize; }
   QSize getRenderIconSize() const { return m_renderIconSize; }
   QPixmap getSizedThumbnail(const TFilePath &path) const;
@@ -389,6 +398,7 @@ protected:
   void mouseDoubleClickEvent(QMouseEvent *) override;
   void contextMenuEvent(QContextMenuEvent *) override;
   bool event(QEvent *event) override;
+  bool eventFilter(QObject *object, QEvent *event) override;
 
 signals:
   void viewTypeChange(DvItemViewerPanel::ViewType viewType);

@@ -431,6 +431,7 @@ void FileBrowser::onFileSystemChanged(const QString &folderPath) {
 //-----------------------------------------------------------------------------
 
 void FileBrowser::sortByDataModel(DataType dataType, bool isDiscendent) {
+  m_itemViewer->getPanel()->dismissHoverPreview();
   struct locals {
     static inline bool itemLess(int aIdx, int bIdx, FileBrowser &fb,
                                 DataType dataType) {
@@ -763,6 +764,7 @@ void FileBrowser::setHistoryDay(std::string dayDateString) {
  * paths(m_path)
  */
 void FileBrowser::refreshData() {
+  m_itemViewer->getPanel()->dismissHoverPreview();
   for (Item &it : m_items) {
     if (it.m_name.isEmpty())
       it.m_name = toQString(it.m_path.withoutParentDir());
