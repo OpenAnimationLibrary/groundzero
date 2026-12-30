@@ -1159,7 +1159,12 @@ TRaster32P IconGenerator::generateRasterFileIcon(const TFilePath &path,
     if (fid == TFrameId::NO_FRAME)  // In case no frame was specified, pick the
       frameId = level->begin()->first;  // first level frame
 
-    TImageReaderP ir = lr->getFrameReader(frameId);
+    // A single raster has no frame component to substitute. Going through
+    // withFrame(NO_FRAME) can turn e.g. drawing.v2.png into drawing.png.
+    const bool singleImage = frameId.isNoFrame() && TFileType::getInfo(path) ==
+                                                        TFileType::RASTER_IMAGE;
+    TImageReaderP ir =
+        singleImage ? TImageReaderP(path) : lr->getFrameReader(frameId);
 
     if (const TImageInfo *ii = ir->getImageInfo()) {
       int shrinkX = ii->m_lx / iconSize.lx;
