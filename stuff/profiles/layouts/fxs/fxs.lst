@@ -70,6 +70,8 @@
   <Image_Adjust>
     STD_celSmootherFx
     STD_celSmoother2Fx
+    STD_hdrGainMapFx
+    STD_applyHDRGainMapFx
     STD_iwa_AdjustExposureFx
     STD_adjustLevelsFx 
     STD_brightContFx 

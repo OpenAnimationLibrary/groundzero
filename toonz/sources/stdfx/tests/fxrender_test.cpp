@@ -13,6 +13,7 @@
 // The PNG files store the raw premultiplied pixel values as if they were
 // straight RGBA, so they compare exactly.
 
+#include "../hdrgainmapmath.h"
 #include "tfx.h"
 #include "trasterfx.h"
 #include "trenderer.h"
@@ -30,6 +31,7 @@
 #include <QSurfaceFormat>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
@@ -102,6 +104,31 @@ TFxP binary(const std::string &id, const TFxP &input0, const TFxP &input1) {
   connect(fx, 0, input0);
   connect(fx, 1, input1);
   return fx;
+}
+
+// A PNG reference would clamp the reconstructed highlights. Check the
+// linear, premultiplied float values directly, including partial coverage.
+bool checkGainMap() {
+  const TPixelF base(0.125f, 0.25f, 0.375f, 0.5f);
+  const TPixelF hdr(1.25f, 0.125f, 0.75f, 0.5f);
+  const TPixelF transparent(0.f, 0.f, 0.f, 0.f);
+  const auto close = [](const TPixelF &a, const TPixelF &b) {
+    return std::abs(a.r - b.r) < 1e-5f && std::abs(a.g - b.g) < 1e-5f &&
+           std::abs(a.b - b.b) < 1e-5f && a.m == b.m;
+  };
+
+  HDRGainMap::Encoding settings;
+  settings.gamma = 1.5;
+  const auto map = HDRGainMap::generate(base, hdr, settings, HDRGainMap::RGB);
+  if (!close(HDRGainMap::apply(base, map, settings, 1.0), hdr) ||
+      !close(HDRGainMap::apply(base, map, settings, 0.0), base))
+    return false;
+
+  // Zero stops lies outside this range. Missing HDR must still preserve SDR.
+  settings.minStops = 1.0;
+  const auto empty =
+      HDRGainMap::generate(base, transparent, settings, HDRGainMap::RGB);
+  return close(HDRGainMap::apply(base, empty, settings, 1.0), base);
 }
 
 struct Case {
@@ -230,6 +257,10 @@ int main(int argc, char **argv) {
   if (!checkOpenGL()) return 1;
   TThread::init();
   initStdFx();
+  if (!checkGainMap()) {
+    std::cerr << "HDR gain map reconstruction failed" << std::endl;
+    return 1;
+  }
 
   const bool generate = QString::fromLocal8Bit(argv[1]) == "--generate";
   const QDir referenceDir(QString::fromLocal8Bit(argv[1]));
