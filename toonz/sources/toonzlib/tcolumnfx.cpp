@@ -529,7 +529,7 @@ static std::vector<int> getAllBut(std::vector<int> &colorIds) {
 
 static TImageP applyCmappedFx(TToonzImageP &ti,
                               const std::vector<TRasterFxRenderDataP> &fxs,
-                              int frame, double scale) {
+                              int frame, double scale, bool fromVector) {
   TImageP result = ti;
   TTile resultTile;  // Just a quick wrapper to the ImageCache
   TPalette *inPalette, *tempPlt;
@@ -772,9 +772,14 @@ static TImageP applyCmappedFx(TToonzImageP &ti,
             std::stod(std::string(sandorData->m_argv[7])) * scale * dpi;
         argv[7] = strsave(std::to_string(thickness).c_str());
 
+        // Rasterized vector groups and native Toonz Raster levels both use
+        // CM32 here. Only vector outlines need the thin-stroke correction.
+        const bool preserveThinLines =
+            fromVector && sandorData->m_type == OutBorder &&
+            sandorData->m_callParams.m_preserveThinVectorLines;
         calligraph(oldRasterIn, oldRasterOut, sandorData->m_border,
                    sandorData->m_argc, argv, sandorData->m_shrink,
-                   sandorData->m_type == OutBorder);
+                   sandorData->m_type == OutBorder, preserveThinLines);
 
         break;
       }
@@ -1544,7 +1549,7 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
       // Use the imageInfo's dpi
       ti->setDpi(imageInfo.m_dpix, imageInfo.m_dpiy);
 
-      TImageP newImg = applyTzpFxs(ti, frame, info);
+      TImageP newImg = applyTzpFxs(ti, frame, info, false);
 
       ri = newImg;
       ti = newImg;
@@ -1654,7 +1659,8 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
 //-------------------------------------------------------------------
 
 TImageP TLevelColumnFx::applyTzpFxs(TToonzImageP &ti, double frame,
-                                    const TRenderSettings &info) {
+                                    const TRenderSettings &info,
+                                    bool fromVector) {
   double scale = sqrt(fabs(info.m_affine.det()));
 
   if (info.m_activeChecks.appliesTo(getIdentifier())) {
@@ -1675,7 +1681,7 @@ TImageP TLevelColumnFx::applyTzpFxs(TToonzImageP &ti, double frame,
     ti = checked;
     // Keep the private palette at the rendered frame, including when level
     // antialiasing converts the complete image before the normal tile path.
-    return applyCmappedFx(ti, info.m_data, (int)frame, scale);
+    return applyCmappedFx(ti, info.m_data, (int)frame, scale, fromVector);
   }
 
   int prevFrame = ti->getPalette()->getFrame();
@@ -1685,7 +1691,8 @@ TImageP TLevelColumnFx::applyTzpFxs(TToonzImageP &ti, double frame,
 
   TPaletteP palette(ti->getPalette());
   palette->setFrame((int)frame);
-  TImageP newImg = applyCmappedFx(ti, info.m_data, (int)frame, scale);
+  TImageP newImg =
+      applyCmappedFx(ti, info.m_data, (int)frame, scale, fromVector);
   palette->setFrame(prevFrame);
 
   if (!m_isCachable) palette->mutex()->unlock();
@@ -1745,7 +1752,7 @@ void TLevelColumnFx::applyTzpFxsOnVector(const TVectorImageP &vi, TTile &tile,
         TDimension(groupBBox.getLx(), groupBBox.getLy()), &info.m_data, true);
 
     // Apply the tzp fxs to the converted Toonz image
-    TImageP groupResult = applyTzpFxs(groupTi, frame, info);
+    TImageP groupResult = applyTzpFxs(groupTi, frame, info, true);
 
     // If necessary, convert the result to fullcolor
     TRasterImageP groupRi = groupResult;

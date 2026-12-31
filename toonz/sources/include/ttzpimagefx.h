@@ -195,6 +195,7 @@ public:
   double m_doWDiagonal;
   double m_accuracy;
   double m_noise;
+  bool m_preserveThinVectorLines = false;
 
 public:
   CalligraphicParams()

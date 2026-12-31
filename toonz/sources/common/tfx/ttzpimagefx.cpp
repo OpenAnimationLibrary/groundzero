@@ -266,7 +266,9 @@ bool SandorFxRenderData::operator==(const TRasterFxRenderData &data) const {
             theData->m_callParams.m_horizontal == m_callParams.m_horizontal &&
             theData->m_callParams.m_vertical == m_callParams.m_vertical &&
             theData->m_callParams.m_accuracy == m_callParams.m_accuracy &&
-            theData->m_callParams.m_upWDiagonal == m_callParams.m_upWDiagonal);
+            theData->m_callParams.m_upWDiagonal == m_callParams.m_upWDiagonal &&
+            theData->m_callParams.m_preserveThinVectorLines ==
+                m_callParams.m_preserveThinVectorLines);
 
   if (m_type == ArtAtContour)
     return (
@@ -313,6 +315,7 @@ std::string SandorFxRenderData::toString() const {
     alias += std::to_string(m_callParams.m_upWDiagonal) + " ";
     alias += std::to_string(m_callParams.m_horizontal) + " ";
     alias += std::to_string(m_callParams.m_thickness);
+    if (m_callParams.m_preserveThinVectorLines) alias += " thinVectorLines";
     return alias;
   }
 

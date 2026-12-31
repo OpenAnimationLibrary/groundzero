@@ -26,9 +26,17 @@
 #include "CallCircle.h"
 #include "CallParam.h"
 #include "calligraph.h"
+#include "outlineink.h"
 //#include "tmsg.h"
 
 using namespace std;
+
+static int includeAntialiasedOnlyInkPixels(const RASTER &ras, UCHAR *mask,
+                                           const CCIL &ink) {
+  return OutlineInk::addThinLines(
+      static_cast<const std::uint32_t *>(ras.buffer), ras.lx, ras.ly, ras.wrap,
+      mask, ink);
+}
 
 #ifdef __cplusplus
 
@@ -43,8 +51,7 @@ extern "C" {
 // ----- CALLIGRAPH for UCHAR pixels (range 0-255) --------------------------
 static void calligraphUC(
     const RASTER *inr, RASTER *outr, CCallParam &par, const int border,
-    bool isOutBorder)  // throw(SMemAllocError,SWriteRasterError)
-{
+    bool isOutBorder, bool preserveThinLines) {
   try {
     SRECT rect = {border, border, inr->lx - border - 1, inr->ly - border - 1};
     SPOINT p   = {0, 0};
@@ -54,6 +61,9 @@ static void calligraphUC(
     ipUC.initSel();
     // Selection of pixels using CM
     int nbSel = ipUC.makeSelectionCMAP(par.m_ink, par.m_paint);
+    if (preserveThinLines)
+      nbSel +=
+          includeAntialiasedOnlyInkPixels(*inr, ipUC.m_sel.get(), par.m_ink);
     if (nbSel > 0) {
       // Calculation of 'DIRECTION MAP'
       double fSize = par.m_accuracy / 5.0;
@@ -94,8 +104,7 @@ static void calligraphUC(
 // ----- CALLIGRAPH for USHORT pixels (range 0-65535) ------------------------
 static void calligraphUS(
     const RASTER *inr, RASTER *outr, CCallParam &par, const int border,
-    bool isOutBorder)  // throw(SMemAllocError,SWriteRasterError)
-{
+    bool isOutBorder, bool preserveThinLines) {
   try {
     SRECT rect = {border, border, inr->lx - border - 1, inr->ly - border - 1};
     SPOINT p   = {0, 0};
@@ -105,6 +114,9 @@ static void calligraphUS(
     ipUS.initSel();
     // Selection of pixels using CM
     int nbSel = ipUS.makeSelectionCMAP(par.m_ink, par.m_paint);
+    if (preserveThinLines)
+      nbSel +=
+          includeAntialiasedOnlyInkPixels(*inr, ipUS.m_sel.get(), par.m_ink);
     if (nbSel > 0) {
       // Calculation of 'DIRECTION MAP'
       double fSize = par.m_accuracy / 5.0;
@@ -143,7 +155,8 @@ static void calligraphUS(
 }
 
 int calligraph(const RASTER *inr, RASTER *outr, const int border, int argc,
-               const char *argv[], const int shrink, bool isOutBorder) {
+               const char *argv[], const int shrink, bool isOutBorder,
+               bool preserveThinLines) {
   // The input raster must be RAS_CM16 or RAS_CM32!!!!
   CSTPic<UC_PIXEL> tP;
   if (inr->type != RAS_CM32) {
@@ -158,9 +171,9 @@ int calligraph(const RASTER *inr, RASTER *outr, const int border, int argc,
     }
     srand(10);
     if (outr->type == RAS_RGBM) {
-      calligraphUC(inr, outr, callP, border, isOutBorder);
+      calligraphUC(inr, outr, callP, border, isOutBorder, preserveThinLines);
     } else if (outr->type == RAS_RGBM64) {
-      calligraphUS(inr, outr, callP, border, isOutBorder);
+      calligraphUS(inr, outr, callP, border, isOutBorder, preserveThinLines);
     } else {
       COPY_RASTER(inr, outr, border);
       return 0;
