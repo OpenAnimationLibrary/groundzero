@@ -21,6 +21,7 @@
 #endif
 
 // TnzCore includes
+#include "tenv.h"
 #include "tlevel_io.h"
 #include "tproperty.h"
 #include "timageinfo.h"
@@ -29,6 +30,7 @@
 #include "movsettings.h"
 
 // Qt includes
+#include <QAbstractButton>
 #include <QComboBox>
 #include <QLabel>
 #include <QHBoxLayout>
@@ -321,6 +323,14 @@ void FormatSettingsPopup::buildPropertyCheckBox(int index,
   m_mainLayout->addWidget(v, m_mainLayout->rowCount(), 1);
 
   v->setChecked(prop->getValue());
+
+  // Loading a scene or preset must not change the user's default.
+  if (m_format == "gif" && prop->getName() == "Optimize") {
+    connect(v, &QAbstractButton::clicked, this, [](bool checked) {
+      TEnv::IntVar gifOptimize("GifOptimize");
+      gifOptimize = checked ? 1 : 0;
+    });
+  }
 }
 
 //-----------------------------------------------------------------------------
