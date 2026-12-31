@@ -1946,6 +1946,7 @@
   <item>"STD_outBorderFx.Thickness"			"Thickness"		</item>
   <item>"STD_outBorderFx.Accuracy"			"Smoothness"		</item>
   <item>"STD_outBorderFx.Noise"			"Noise"			</item>
+  <item>"STD_outBorderFx.preserveThinVectorLines"	"Preserve Thin Vector Lines"	</item>
   <item>"STD_outBorderFx.Horizontal"			"Horizontal"		</item>
   <item>"STD_outBorderFx.upWDiagonal"		"Up Diagonal"	</item>
   <item>"STD_outBorderFx.Vertical"			"Vertical"		</item>

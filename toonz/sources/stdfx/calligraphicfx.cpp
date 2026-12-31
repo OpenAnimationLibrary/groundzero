@@ -201,6 +201,7 @@ class OutBorderFx final : public TStandardRasterFx {
   TDoubleParamP m_doWDiagonal;
   TDoubleParamP m_accuracy;
   TDoubleParamP m_noise;
+  TBoolParamP m_preserveThinVectorLines;
 
 public:
   OutBorderFx()
@@ -210,7 +211,8 @@ public:
       , m_vertical(100.0)
       , m_doWDiagonal(100.0)
       , m_accuracy(50.0)
-      , m_noise(0.0) {
+      , m_noise(0.0)
+      , m_preserveThinVectorLines(false) {
     m_thickness->setMeasureName("fxLength");
     addInputPort("Source", m_input);
     bindParam(this, "Thickness", m_thickness);
@@ -220,6 +222,7 @@ public:
     bindParam(this, "upWDiagonal", m_upWDiagonal);
     bindParam(this, "Vertical", m_vertical);
     bindParam(this, "doWDiagonal", m_doWDiagonal);
+    bindParam(this, "preserveThinVectorLines", m_preserveThinVectorLines);
     m_thickness->setValueRange(0.0, 30.0);
     m_horizontal->setValueRange(0.0, 100.0);
     m_upWDiagonal->setValueRange(0.0, 100.0);
@@ -252,6 +255,7 @@ public:
       params.m_doWDiagonal       = m_doWDiagonal->getValue(frame);
       params.m_thickness         = m_thickness->getValue(frame);
       params.m_vertical          = m_vertical->getValue(frame);
+      params.m_preserveThinVectorLines = m_preserveThinVectorLines->getValue();
       info2.m_data.push_back(outBorderData);
 
       return m_input->doGetBBox(frame, bBox, info2);
@@ -317,6 +321,7 @@ private:
     params.m_doWDiagonal       = m_doWDiagonal->getValue(frame);
     params.m_thickness         = m_thickness->getValue(frame);
     params.m_vertical          = m_vertical->getValue(frame);
+    params.m_preserveThinVectorLines = m_preserveThinVectorLines->getValue();
     ri2.m_data.push_back(outBorderData);
     m_input->compute(tile, frame, ri2);
   }
@@ -344,6 +349,7 @@ private:
     params.m_doWDiagonal       = m_doWDiagonal->getValue(frame);
     params.m_thickness         = m_thickness->getValue(frame);
     params.m_vertical          = m_vertical->getValue(frame);
+    params.m_preserveThinVectorLines = m_preserveThinVectorLines->getValue();
     infoOnInput.m_data.push_back(outBorderData);
   }
 };

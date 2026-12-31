@@ -4,6 +4,7 @@
 
     <control>Accuracy</control>
     <control>Noise</control>
+    <control>preserveThinVectorLines</control>
 
     <separator label="Thickness variation"/>
 

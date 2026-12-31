@@ -162,7 +162,7 @@ private:
                     TFrameId frameId);
 
   TImageP applyTzpFxs(TToonzImageP &ti, double frame,
-                      const TRenderSettings &info);
+                      const TRenderSettings &info, bool fromVector);
   void applyTzpFxsOnVector(const TVectorImageP &vi, TTile &tile, double frame,
                            const TRenderSettings &info);
 
