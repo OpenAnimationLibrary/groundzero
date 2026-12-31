@@ -11,6 +11,7 @@
 #include "toonz/castworkflow.h"
 #include "tapp.h"
 #include "menubarcommandids.h"
+#include "exportlevelcommand.h"
 #include "floatingpanelcommand.h"
 #include "iocommand.h"
 #include "filmstripcommand.h"
@@ -1450,6 +1451,9 @@ QMenu *CastBrowser::getContextMenu(QWidget *parent, int index) {
     menu->addAction(cm->getAction(MI_EditLevel));
   if (!amSelected && !paletteSelected)
     menu->addAction(cm->getAction(MI_SaveLevel));
+  if (indices.size() == 1 && vectorLevelSelected)
+    IoCmd::addExportToSvgAction(
+        *menu, m_castItems->getItem(*indices.begin())->getSimpleLevel());
   menu->addSeparator();
   // MI_ConvertToVectors if only non-vector layers were selected
   if (!amSelected && !audioSelected && !paletteSelected && !vectorLevelSelected)

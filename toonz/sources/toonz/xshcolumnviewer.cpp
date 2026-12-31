@@ -6,6 +6,7 @@
 #include "xsheetviewer.h"
 #include "tapp.h"
 #include "menubarcommandids.h"
+#include "exportlevelcommand.h"
 #include "columnselection.h"
 #include "xsheetdragtool.h"
 #include "columncommand.h"
@@ -3235,6 +3236,13 @@ void ColumnArea::contextMenuEvent(QContextMenuEvent *event) {
     if (!xsh->isColumnEmpty(col)) {
       menu.addAction(cmdManager->getAction(MI_ReplaceLevel));
       menu.addAction(cmdManager->getAction(MI_ReplaceParentDirectory));
+      if (col >= 0) {
+        std::set<TXshLevel *> levels;
+        TColumnSelection::getLevelSetFromColumnIndices({col}, levels);
+        if (levels.size() == 1)
+          IoCmd::addExportToSvgAction(menu,
+                                      (*levels.begin())->getSimpleLevel());
+      }
     }
 
     if (o->isVerticalTimeline()) {

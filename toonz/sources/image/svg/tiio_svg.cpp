@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <memory>
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
@@ -1923,7 +1924,9 @@ TLevelWriterSvg::TLevelWriterSvg(const TFilePath &path, TPropertyGroup *winfo)
 static void writeRegion(TRegion *r, TPalette *plt, QTextStream &out,
                         double ly) {
   if (r->getEdgeCount() == 0 || !r->getStyle()) return;
-  std::vector<const TQuadratic *> quadsOutline;
+  // Store the trimmed curves by value so reversed edges and split
+  // segments can be released immediately during long exports.
+  std::vector<TQuadratic> quadsOutline;
 
   for (int i = 0; i < (int)r->getEdgeCount(); i++) {
     TEdge *e   = r->getEdge(i);
@@ -1932,13 +1935,14 @@ static void writeRegion(TRegion *r, TPalette *plt, QTextStream &out,
     double t0, t1;
     double w0 = e->m_w0, w1 = e->m_w1;
 
+    std::unique_ptr<TStroke> reversed;
     if (w0 > w1) {
-      TStroke *s1 = new TStroke(*s);
-      s1->changeDirection();
+      reversed = std::make_unique<TStroke>(*s);
+      reversed->changeDirection();
       double totalLength = s->getLength();
-      w0 = s1->getParameterAtLength(totalLength - s->getLength(w0));
-      w1 = s1->getParameterAtLength(totalLength - s->getLength(w1));
-      s  = s1;
+      w0 = reversed->getParameterAtLength(totalLength - s->getLength(w0));
+      w1 = reversed->getParameterAtLength(totalLength - s->getLength(w1));
+      s  = reversed.get();
 
       assert(w0 <= w1);
     }
@@ -1947,15 +1951,15 @@ static void writeRegion(TRegion *r, TPalette *plt, QTextStream &out,
     s->getChunkAndT(w1, index1, t1);
 
     for (int j = index0; j <= index1; j++) {
-      const TQuadratic *q = s->getChunk(j);
+      TQuadratic q = *s->getChunk(j);
       if (j == index0 && t0 != 0) {
-        TQuadratic q1, *q2 = new TQuadratic();
-        q->split(t0, q1, *q2);
+        TQuadratic q1, q2;
+        q.split(t0, q1, q2);
         q = q2;
       }
       if (j == index1 && t1 != 1) {
-        TQuadratic *q1 = new TQuadratic(), q2;
-        q->split(t1, *q1, q2);
+        TQuadratic q1, q2;
+        q.split(t1, q1, q2);
         q = q1;
       }
       quadsOutline.push_back(q);
@@ -1970,13 +1974,13 @@ static void writeRegion(TRegion *r, TPalette *plt, QTextStream &out,
 
   out << "style=\"fill:rgb(" << col.r << "," << col.g << "," << col.b
       << ");fill-opacity:" << (col.m / 255.0) << "\" \n";
-  out << "d=\"M " << quadsOutline[0]->getP0().x << " "
-      << ly - quadsOutline[0]->getP0().y << "\n";
+  out << "d=\"M " << quadsOutline[0].getP0().x << " "
+      << ly - quadsOutline[0].getP0().y << "\n";
 
   for (int i = 0; i < quadsOutline.size(); i++)
-    out << "Q " << quadsOutline[i]->getP1().x << ","
-        << ly - quadsOutline[i]->getP1().y << "," << quadsOutline[i]->getP2().x
-        << "," << ly - quadsOutline[i]->getP2().y << "\n";
+    out << "Q " << quadsOutline[i].getP1().x << ","
+        << ly - quadsOutline[i].getP1().y << "," << quadsOutline[i].getP2().x
+        << "," << ly - quadsOutline[i].getP2().y << "\n";
   out << "Z \" /> \n";
   for (int i = 0; i < (int)r->getSubregionCount(); i++)
     writeRegion(r->getSubregion(i), plt, out, ly);
@@ -2101,6 +2105,7 @@ static void writeOutlineStroke(TStroke *s, TPalette *plt, QTextStream &out,
         << ly - quadsOutline[i]->getP1().y << "," << quadsOutline[i]->getP2().x
         << "," << ly - quadsOutline[i]->getP2().y << "\n";
   out << "Z \" /> \n";
+  for (auto *curve : quadsOutline) delete curve;
 }
 
 //----------------------------------------------------------

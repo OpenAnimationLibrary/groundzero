@@ -7,6 +7,7 @@
     <command>MI_SaveAll</command>
     <command>MI_OpenRecentLevel</command>
     <command>MI_ExportLevel</command>
+    <command>MI_ExportToSVG</command>
     <command>MI_LevelSettings</command>
     <command>MI_CanvasSize</command>
     <separator/>

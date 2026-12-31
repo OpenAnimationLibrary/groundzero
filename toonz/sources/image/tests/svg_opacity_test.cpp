@@ -7,6 +7,7 @@
 #include "tpalette.h"
 #include "tproperty.h"
 #include "tenv.h"
+#include "../svg/plisvgexport.h"
 #include <QApplication>
 #include <QDir>
 #include <QFile>
@@ -18,10 +19,83 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 static void require(bool ok, const char *message) {
   if (!ok) throw std::runtime_error(message);
 }
+
+static void checkPliExport(const QDir &dir) {
+  const QString single = dir.filePath("bird.v2.svg");
+  const TFrameId last(7, 'b');
+  require(PliSvg::outputPaths(dir.filePath("bird.v2"), {last}) ==
+              QStringList{single},
+          "A single SVG should keep its exact name");
+  const auto paths = PliSvg::outputPaths(single, {1, last});
+  require(paths == QStringList{dir.filePath("bird.v2.0001.svg"),
+                               dir.filePath("bird.v2.0007b.svg")},
+          "SVG sequence lost a dotted name or sparse drawing ID");
+  bool rejected = false;
+  try {
+    PliSvg::outputPaths(single, {last, TFrameId(7, 'B')});
+  } catch (const TImageException &) {
+    rejected = true;
+  }
+  require(rejected, "Duplicate SVG destinations were accepted");
+
+  TPaletteP palette     = new TPalette;
+  TVectorImageP drawing = new TVectorImage;
+  drawing->setPalette(palette.getPointer());
+  auto *stroke = new TStroke(std::vector<TThickPoint>{
+      {-13.125, 7.625, 8}, {36.875, 7.625, 8}, {86.875, 7.625, 8}});
+  stroke->setStyle(palette->addStyle(TPixel32(200, 50, 30, 255)));
+  drawing->addStroke(stroke);
+  const TRectD bounds    = drawing->getBBox();
+  const QString viewport = QString("0 0 %1 %2")
+                               .arg(QString::number(bounds.getLx(), 'g', 17),
+                                    QString::number(bounds.getLy(), 'g', 17));
+
+  for (bool outline : {false, true}) {
+    const QString path = outline ? paths.back() : single;
+    PliSvg::writeDrawing(TFilePath(path), last, drawing, outline);
+    QFile document(path);
+    require(document.open(QIODevice::ReadOnly), "Missing exported SVG");
+    QXmlStreamReader xml(&document);
+    require(xml.readNextStartElement() && xml.name() == QLatin1String("svg") &&
+                xml.attributes().value("viewBox") == viewport,
+            "SVG viewport lost its drawing bounds");
+    bool hasPath = false;
+    while (!xml.atEnd()) {
+      if (xml.readNext() == QXmlStreamReader::StartElement &&
+          xml.name() == QLatin1String("path")) {
+        const QString style = xml.attributes().value("style").toString();
+        hasPath |= style.contains(outline ? "fill:" : "stroke:");
+      }
+    }
+    require(!xml.hasError() && hasPath, "Missing exported vector stroke");
+  }
+
+  // A blank drawing must replace any old artwork at the same destination.
+  TVectorImageP blank = new TVectorImage;
+  blank->setPalette(palette.getPointer());
+  PliSvg::writeDrawing(TFilePath(single), last, blank, false);
+  QFile emptySvg(single);
+  require(emptySvg.open(QIODevice::ReadOnly), "Missing blank SVG");
+  QXmlStreamReader xml(&emptySvg);
+  require(xml.readNextStartElement() && xml.name() == QLatin1String("svg") &&
+              !xml.readNextStartElement() && !xml.hasError(),
+          "Blank drawing retained old artwork");
+
+  require(dir.mkdir("blocked.svg"), "Could not create a blocked destination");
+  try {
+    PliSvg::writeDrawing(TFilePath(dir.filePath("blocked.svg")), last, drawing,
+                         false);
+  } catch (const TImageException &) {
+    return;
+  }
+  throw std::runtime_error("SVG write failure went unreported");
+}
+
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   try {
@@ -32,6 +106,7 @@ int main(int argc, char **argv) {
     TEnv::setStuffDir(TFilePath(stuff));
     TEnv::setApplicationFullName("svg_opacity_test");
     initImageIo();
+    checkPliExport(QDir(dir.path()));
     const TFilePath path(dir.filePath("drawing..svg"));
     require(path.isLevelName(), "SVG sequence pattern not recognized");
     for (int number : {1, 7}) {
@@ -91,5 +166,11 @@ int main(int argc, char **argv) {
       }
     }
     std::cout << "Native SVG export independently rendered opacity passed\n";
-  } catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }
+  } catch (const TException &error) {
+    std::wcerr << error.getMessage() << L'\n';
+    return 1;
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
 }
