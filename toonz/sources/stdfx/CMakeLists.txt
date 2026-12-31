@@ -16,6 +16,7 @@ set(HEADERS
     perlinnoise.h
     pins.h
     stdfx.h
+    hdrgainmapmath.h
     celsmoothing.h
     t3dsource.h
     ../include/tfxaovsource.h
@@ -330,6 +331,7 @@ set(SOURCES
     ino_spin_blur.cpp
     ino_warp_hv.cpp
     iwa_adjustexposurefx.cpp
+    hdrgainmapfx.cpp
     iwa_directionalblurfx.cpp
     iwa_gradientwarpfx.cpp
     iwa_motionblurfx.cpp
