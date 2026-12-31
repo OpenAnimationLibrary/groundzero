@@ -64,6 +64,9 @@ void testLutEdits() {
   require(edit && error && error->isHidden(), "Invalid initial LUT field");
   auto *history = TUndoManager::manager();
   history->reset();
+  // Without application startup the undo budget is zero, so the second edit
+  // would evict the first before we could check both entries.
+  history->setUndoMemorySize(1);
   int previews = 0, commits = 0;
   QObject::connect(&field, &ParamField::currentParamChanged, &field,
                    [&] { ++previews; });
@@ -92,9 +95,10 @@ void testLutEdits() {
   edit->clear();
   edit->editingFinished();
   require(error->isHidden() && actual->getValue().empty() &&
-              current->getValue().empty() && previews == 2 && commits == 2 &&
-              history->getHistoryCount() == 2,
+              current->getValue().empty(),
           "Clearing the field must restore bypass and dismiss the error");
+  require(previews == 2 && commits == 2 && history->getHistoryCount() == 2,
+          "Clearing the field must preview, commit and add one undo entry");
   require(history->undo(), "Missing undo for clearing the path");
   field.update(0);
   require(actual->getValue() == saved && edit->text() == path,
