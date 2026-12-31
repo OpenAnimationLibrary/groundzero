@@ -15,8 +15,12 @@
 #include "toonzqt/dvdialog.h"
 
 // TnzLib includes
+#include "toonz/tframehandle.h"
 #include "toonz/tscenehandle.h"
+#include "toonz/txshcell.h"
 #include "toonz/txshlevelhandle.h"
+#include "toonz/txshleveltypes.h"
+#include "toonz/txshsimplelevel.h"
 
 // TnzCore includes
 #include "tvectorimage.h"
@@ -153,6 +157,161 @@ public:
 
   QString getToolName() override { return QObject::tr("Ungroup"); }
 };
+
+// Recursive Ungroup, adapted from OpenAnimationLibrary/opentoonz-dev #15.
+// Selection-scoped behavior follows Tahoma2D PR #2064 by @manongjohn:
+// https://github.com/tahoma2d/tahoma2d/pull/2064
+//
+// Only whole children of the current editing context may be flattened. All
+// their descendants become direct strokes of the parent. Those strokes and
+// the existing direct strokes must form a single run or PLI reload can
+// rearrange the drawing.
+bool canUngroupSelectedAll(const TVectorImage& image,
+                           const StrokeSelection& selection) {
+  if (selection.isEmpty()) return false;
+  const int depth     = image.isInsideGroup();
+  const int count     = static_cast<int>(image.getStrokeCount());
+  const auto& indexes = selection.getSelection();
+  if (*indexes.begin() < 0 || *indexes.rbegin() >= count) return false;
+
+  int previous = -1;
+  for (int i = 0; i < count; ++i) {
+    const bool selected = selection.isSelected(i);
+    if (selected && (!image.isEnteredGroupStroke(i) ||
+                     image.getGroupDepth(i) <= depth))
+      return false;
+    if (i && selected != selection.isSelected(i - 1) &&
+        image.sameSubGroup(i - 1, i))
+      return false;
+    if (depth && image.isEnteredGroupStroke(i) &&
+        (selected || image.getGroupDepth(i) == depth)) {
+      if (previous >= 0 && i != previous + 1) return false;
+      previous = i;
+    }
+  }
+  return true;
+}
+
+// Capture only the affected ranges, in parent-before-child order. Siblings
+// with equal depth are distinguished by the depth of their common parent.
+struct RecursiveUngroup {
+  std::vector<UngroupedRange> groups;
+  int strokeCount;
+  int enteredDepth;
+  int enteredStroke = -1;
+  bool selectedOnly;
+
+  RecursiveUngroup(const TVectorImage& image, const StrokeSelection* selection)
+      : strokeCount(static_cast<int>(image.getStrokeCount()))
+      , enteredDepth(image.isInsideGroup())
+      , selectedOnly(selection != nullptr) {
+    const int preserve = selectedOnly ? enteredDepth : 0;
+    std::vector<size_t> open;
+    for (int i = 0; i <= strokeCount; ++i) {
+      if (i < strokeCount && enteredDepth && enteredStroke < 0 &&
+          image.isEnteredGroupStroke(i))
+        enteredStroke = i;
+      const bool include =
+          i < strokeCount && (!selection || selection->isSelected(i));
+      const int common = include && !open.empty()
+                             ? image.getCommonGroupDepth(i - 1, i)
+                             : 0;
+      while (!open.empty() && groups[open.back()].parentDepth >= common) {
+        auto& range = groups[open.back()];
+        range.count = i - range.first;
+        open.pop_back();
+      }
+      if (!include) continue;
+      const int depth = image.getGroupDepth(i);
+      for (int parent = std::max(preserve, common); parent < depth; ++parent) {
+        open.push_back(groups.size());
+        groups.push_back({i, 0, parent});
+      }
+    }
+  }
+
+  void apply(TVectorImage& image, bool restore) const {
+    while (image.isInsideGroup()) image.exitGroup();
+    if (restore) {
+      for (const auto& group : groups)
+        image.group(group.first, group.count, group.parentDepth);
+    } else {
+      // Remove children before their parents so every recorded depth stays
+      // valid, including groups with exactly the same extent.
+      for (auto it = groups.rbegin(); it != groups.rend(); ++it)
+        image.ungroup(it->first, it->parentDepth);
+    }
+    if ((restore || selectedOnly) && enteredStroke >= 0)
+      for (int depth = 0; depth < enteredDepth; ++depth)
+        if (!image.enterGroup(enteredStroke)) break;
+  }
+};
+
+class RecursiveUngroupUndo final : public ToolUtils::TToolUndo {
+  RecursiveUngroup m_edit;
+
+  void apply(bool restore) const {
+    if (!m_level->isFid(m_frameId)) return;
+    TVectorImageP image = m_level->getFrame(m_frameId, true);
+    if (!image) return;
+    {
+      QMutexLocker lock(image->getMutex());
+      if (static_cast<int>(image->getStrokeCount()) != m_edit.strokeCount)
+        return;
+      m_edit.apply(*image, restore);
+    }
+    notifyImageChanged();
+  }
+
+public:
+  RecursiveUngroupUndo(TXshSimpleLevel* level, const TFrameId& fid,
+                       RecursiveUngroup edit)
+      : ToolUtils::TToolUndo(level, fid), m_edit(std::move(edit)) {}
+
+  void undo() const override { apply(true); }
+  void redo() const override { apply(false); }
+  int getSize() const override {
+    return clampSize(sizeof(*this) +
+                     m_edit.groups.capacity() * sizeof(UngroupedRange));
+  }
+  QString getToolName() override {
+    return m_edit.selectedOnly ? QObject::tr("Ungroup All")
+                               : QObject::tr("Ungroup All in Drawing");
+  }
+};
+
+void ungroupRecursively(StrokeSelection* selection, bool selectedOnly) {
+  auto* app  = TTool::getApplication();
+  auto* tool = app->getCurrentTool()->getTool();
+  if (!selection || !tool || !tool->isEnabled() ||
+      app->getCurrentFrame()->isPlaying() || TUndoManager::manager()->isBusy())
+    return;
+  const TXshCell cell = tool->getImageCell();
+  auto* level         = cell.getSimpleLevel();
+  if (!level || level->getType() != PLI_XSHLEVEL ||
+      level != app->getCurrentLevel()->getSimpleLevel() ||
+      tool->isShapeTweenCell())
+    return;
+  const TVectorImageP image = selection->getImage();
+  if (!image || image.getPointer() != tool->getImage(false)) return;
+  if (!selection->isEditable()) {
+    DVGui::error(
+        QObject::tr("The drawing cannot be ungrouped. It is not editable."));
+    return;
+  }
+
+  {
+    QMutexLocker lock(image->getMutex());
+    if (selectedOnly && !canUngroupSelectedAll(*image, *selection)) return;
+    RecursiveUngroup edit(*image, selectedOnly ? selection : nullptr);
+    if (edit.groups.empty() || image.getPointer() != tool->getImage(true))
+      return;
+    edit.apply(*image, false);
+    TUndoManager::manager()->add(
+        new RecursiveUngroupUndo(level, cell.getFrameId(), std::move(edit)));
+  }
+  tool->notifyImageChanged();
+}
 
 //=============================================================================
 // MoveGroupUndo
@@ -369,7 +528,14 @@ selezionato
           }
    */
 
-  if (strokeIndexes.empty()) return 0;  // no stroke selected
+  for (i = 0; i < vimg->getStrokeCount(); ++i)
+    if (vimg->isStrokeGrouped(i)) {
+      mask |= UNGROUP_ALL;
+      break;
+    }
+  if (canUngroupSelectedAll(*vimg, *m_sel)) mask |= UNGROUP_ALL_SELECTED;
+
+  if (strokeIndexes.empty()) return mask;  // no stroke selected
 
   int strokeIndex = vimg->getStrokeIndex(strokeIndexes[0].first);
 
@@ -658,6 +824,12 @@ void TGroupCommand::exitGroup() {
 
 //-----------------------------------------------------------------------------
 
+void TGroupCommand::ungroupAll() { ungroupRecursively(m_sel, false); }
+
+void TGroupCommand::ungroupSelectedAll() { ungroupRecursively(m_sel, true); }
+
+//-----------------------------------------------------------------------------
+
 void TGroupCommand::ungroup() {
   if (!(getGroupingOptions() & UNGROUP)) return;
   TTool *tool = TTool::getApplication()->getCurrentTool()->getTool();
@@ -914,7 +1086,14 @@ void TGroupCommand::addMenuItems(QMenu *menu) {
   if (optionMask & TGroupCommand::UNGROUP)
     menu->addAction(cm->getAction(MI_Ungroup));
 
-  if (optionMask & (TGroupCommand::GROUP | TGroupCommand::UNGROUP) &&
+  if (optionMask & TGroupCommand::UNGROUP_ALL_SELECTED)
+    menu->addAction(cm->getAction(MI_UngroupAllSelected));
+
+  if (optionMask & TGroupCommand::UNGROUP_ALL)
+    menu->addAction(cm->getAction(MI_UngroupAll));
+
+  if (optionMask & (TGroupCommand::GROUP | TGroupCommand::UNGROUP |
+                    TGroupCommand::UNGROUP_ALL) &&
       optionMask & (TGroupCommand::FORWARD | TGroupCommand::BACKWARD))
     menu->addSeparator();
 
