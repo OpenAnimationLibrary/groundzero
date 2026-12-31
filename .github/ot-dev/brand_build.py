@@ -141,13 +141,17 @@ def main():
         source_path = args.source_root / "toonz/sources/toonz/mainwindow.cpp"
         source = brand_window(source_path.read_text(encoding="utf-8"), fields["BUILD_LABEL"])
         startup_path = args.source_root / "toonz/sources/toonz/main.cpp"
-        startup = brand_startup(startup_path.read_text(encoding="utf-8"), external_png)
+        startup = startup_path.read_text(encoding="utf-8")
         resource_path = args.source_root / "toonz/sources/toonz/Resources/splash.svg"
         if not resource_path.is_file():
             raise ValueError("Unable to locate the compiled OpenToonz splash resource")
+        # Current builds own their embedded artwork and use the profile
+        # selection. Keep the old overlay path for packaging older checkouts.
+        if "SplashImage::current()" not in startup:
+            startup = brand_startup(startup, external_png)
+            startup_path.write_text(startup, encoding="utf-8")
+            resource_path.write_text(compiled_svg, encoding="utf-8")
         source_path.write_text(source, encoding="utf-8")
-        startup_path.write_text(startup, encoding="utf-8")
-        resource_path.write_text(compiled_svg, encoding="utf-8")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(svg, encoding="utf-8")
     if external_png:

@@ -7,7 +7,14 @@ to `OpenAnimationLibrary/groundzero` and stays out of upstream proposals.
 The application display name is **OAL Groundzero**. Local and non-Windows builds
 use the compiled Groundzero splash and About text; the live build overlay is specific to CI. Screen Recorder is part of every Windows build.
 
-## Replace the artwork
+## Change the startup image
+
+Current builds always embed the default from `toonz/sources/toonz/Resources/splash.svg`.
+Use **Help → About Groundzero → Browse** to choose a different image or
+**Restore Default** to clear the override. The packaging overlay keeps the
+compiled default intact. See [Splash images](../../doc/splash_images.md).
+
+## Legacy packages
 
 | Package path | Purpose |
 | --- | --- |
@@ -17,12 +24,12 @@ use the compiled Groundzero splash and About text; the live build overlay is spe
 | `otdev-recorder/` | Encoder, matching sources, licenses, and README |
 | `otdev-build.json` | Source, infrastructure, and package identity |
 
-Replace `portablestuff/splash.png` with a valid PNG and restart the application.
+On older builds with automatic external artwork, replace `portablestuff/splash.png` with a valid PNG and restart the application.
 No SVG edit or rebuild is needed. Both external assets resolve from the
 executable directory. The compiled splash embeds the same artwork and build
 metadata as a fallback when either external file is missing.
 
-For future builds, replace `.github/ot-dev/ot-dev-splash-artwork.png`.
+To change the legacy overlay artwork, replace `.github/ot-dev/ot-dev-splash-artwork.png`.
 Edit `splash-template-area10.svg` only to change its layout or templating.
 The original artwork was supplied by Rodney Baker. The preserved legacy SVG
 layouts remain reference assets; they are not the active Groundzero template.
