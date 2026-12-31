@@ -10,10 +10,15 @@
 #include "saveloadqsettings.h"
 #include "tinbetween.h"
 #include "tvectorimage.h"
+#include "toonz/txshsimplelevel.h"
 
 // Qt includes
 #include <QScrollArea>
 #include <QKeyEvent>
+#include <QPointer>
+#include <cstdint>
+#include <set>
+#include <string>
 
 // STD includes
 #include <vector>
@@ -74,6 +79,7 @@ public:
   // Level displayed by this strip. The application current level remains
   // the active editing context.
   TXshSimpleLevel *getLevel() const;
+  void startCopyPasteFrameRange();
   void setLevel(TXshSimpleLevel *level);
   void setActive(bool active);
   void setSynchronized(bool synchronized);
@@ -184,6 +190,8 @@ protected:
   void timerEvent(QTimerEvent *) override;
   TFrameId getCurrentFrameId();
   void contextMenuEvent(QContextMenuEvent *event) override;
+  bool eventFilter(QObject *watched, QEvent *event) override;
+  void cancelCopyPasteFrameRange();
   QRect cadmiumReferenceRect(int index) const;
 
   void startDragDrop();
@@ -231,6 +239,16 @@ private:
   QObject *m_viewportResizeFilter;
   InbetweenDialog *m_inbetweenDialog;
   SceneViewer *m_viewer;
+
+  QPointer<SceneViewer> m_rangeViewer;
+  TXshSimpleLevelP m_rangeLevel;
+  std::set<TFrameId> m_rangeFids;
+  std::wstring m_rangeLevelName;
+  TPointD m_rangeFirstPoint, m_rangeLastPoint;
+  std::uint64_t m_rangeGeneration = 0;
+  int m_rangeClicks              = 0;
+  bool m_rangePressed            = false;
+
   bool m_isActive              = false;
   bool m_isSynchronized        = true;
   bool m_dragInProgress        = false;
