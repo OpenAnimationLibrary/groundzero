@@ -289,6 +289,8 @@ enum PreferencesItemId {
   levelColorFx,
   levelColorSound,
   levelColorNote,
+
+  xsheetHoverFramePreviewEnabled,
   PreferencesItemCount
 };
 

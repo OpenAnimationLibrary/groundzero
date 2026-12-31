@@ -33,6 +33,7 @@
 #include "toonzqt/tselectionhandle.h"
 #include "historytypes.h"
 #include "toonzqt/menubarcommand.h"
+#include "toonzqt/icongenerator.h"
 
 // TnzLib includes
 #include "toonz/tscenehandle.h"
@@ -83,6 +84,17 @@
 #include <QClipboard>
 #include <QRegularExpression>
 #include <QActionGroup>
+#include <QCursor>
+#include <QKeyEvent>
+#include <QPaintEvent>
+#include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QTimer>
+
+#include <algorithm>
+#include <functional>
+#include <utility>
 
 namespace {
 
@@ -588,6 +600,43 @@ public:
     return UiTranslations::text(QObject::tr("Rename Cell  at Column %1  Frame %2"))
         .arg(QString::number(m_col + 1))
         .arg(QString::number(m_row + 1));
+  }
+  int getHistoryType() override { return HistoryType::Xsheet; }
+};
+
+// A preview changes only one existing exposure, even in the middle of a hold.
+class ChangeExposureUndo final : public TUndo {
+  TXsheetP m_sheet;
+  int m_row, m_col;
+  TXshCell m_before, m_after;
+
+  void apply(const TXshCell &expected, const TXshCell &cell) const {
+    TApp *app = TApp::instance();
+    if (app->getCurrentXsheet()->getXsheet() != m_sheet.getPointer() ||
+        m_sheet->getCell(m_row, m_col) != expected ||
+        !m_sheet->setCell(m_row, m_col, cell))
+      return;
+    app->getCurrentScene()->setDirtyFlag(true);
+    app->getCurrentXsheet()->notifyXsheetChanged();
+  }
+
+public:
+  ChangeExposureUndo(TXsheet *sheet, int row, int col, const TXshCell &before,
+                     const TXshCell &after)
+      : m_sheet(sheet)
+      , m_row(row)
+      , m_col(col)
+      , m_before(before)
+      , m_after(after) {}
+
+  void undo() const override { apply(m_after, m_before); }
+  void redo() const override { apply(m_before, m_after); }
+  int getSize() const override { return sizeof *this; }
+  QString getHistoryString() override {
+    return UiTranslations::text(
+               QObject::tr("Change Exposure at Column %1 Frame %2"))
+        .arg(m_col + 1)
+        .arg(m_row + 1);
   }
   int getHistoryType() override { return HistoryType::Xsheet; }
 };
@@ -1259,6 +1308,240 @@ void RenameCellField::onXsheetChanged() {
 // CellArea
 //-----------------------------------------------------------------------------
 
+namespace {
+
+// Limit the picker to drawing levels. Native model, assistant and mesh
+// levels have their own editing and column rules.
+bool isPreviewLevel(TXshSimpleLevel *level) {
+  if (!level || level->getFrameCount() <= 0) return false;
+  switch (level->getType()) {
+  case PLI_XSHLEVEL:
+  case TZP_XSHLEVEL:
+  case OVL_XSHLEVEL:
+  case TZI_XSHLEVEL:
+  case SVG_XSHLEVEL:
+    return true;
+  default:
+    return false;
+  }
+}
+
+TXshCell previewCell(TXsheet *sheet, int row, int col) {
+  if (!sheet || row < 0 || col < 0) return TXshCell();
+  TXshColumn *column = sheet->getColumn(col);
+  if (!column || column->isLocked()) return TXshCell();
+  // A tween uses both its initial hold and the following key drawing.
+  TXshLevelColumn *drawings = column->getLevelColumn();
+  if (!drawings || drawings->getShapeTween(row) ||
+      (row > 0 && drawings->getShapeTween(row - 1)))
+    return TXshCell();
+  const TXshCell &cell = sheet->getCell(row, col);
+  return isPreviewLevel(cell.getSimpleLevel()) ? cell : TXshCell();
+}
+
+// Only the two nearest usable Cast neighbors are needed. Avoid sorting the
+// entire Cast and repeatedly converting its names on every hover.
+std::vector<TXshSimpleLevel *> previewLevels(TLevelSet *cast,
+                                             TXshSimpleLevel *current) {
+  const auto less = [](const QString &a, const QString &b) {
+    const int order = QString::compare(a, b, Qt::CaseInsensitive);
+    return order != 0 ? order < 0 : a < b;
+  };
+  const QString currentName = QString::fromStdWString(current->getName());
+  TXshSimpleLevel *prev = nullptr, *next = nullptr;
+  QString prevName, nextName;
+  const int count = cast->getLevelCount();
+  for (int i = 0; i < count; ++i) {
+    TXshLevel *level = cast->getLevel(i);
+    if (!level || level == current) continue;
+    TXshSimpleLevel *candidate = level->getSimpleLevel();
+    if (!isPreviewLevel(candidate)) continue;
+    const QString name = QString::fromStdWString(level->getName());
+    if (less(name, currentName) && (!prev || less(prevName, name))) {
+      prev     = candidate;
+      prevName = name;
+    } else if (less(currentName, name) && (!next || less(name, nextName))) {
+      next     = candidate;
+      nextName = name;
+    }
+  }
+
+  std::vector<TXshSimpleLevel *> result;
+  if (prev) result.push_back(prev);
+  result.push_back(current);
+  if (next) result.push_back(next);
+  return result;
+}
+
+void choosePreviewFrame(TXsheet *sheet, int row, int col,
+                        const TXshCell &original, const TXshCell &selected) {
+  TApp *app         = TApp::instance();
+  ToonzScene *scene = app->getCurrentScene()->getScene();
+  if (!scene || !Preferences::instance()->isXsheetHoverFramePreviewEnabled() ||
+      TUndoManager::manager()->isBusy() ||
+      app->getCurrentFrame()->isPlaying() ||
+      sheet != app->getCurrentXsheet()->getXsheet() || original == selected ||
+      previewCell(sheet, row, col) != original)
+    return;
+  TXshSimpleLevel *level = selected.getSimpleLevel();
+  if (!isPreviewLevel(level) || !level->isFid(selected.getFrameId()) ||
+      (level != original.getSimpleLevel() &&
+       scene->getLevelSet()->getLevel(level->getName()) != level))
+    return;
+  if (!sheet->setCell(row, col, selected)) return;
+  TUndoManager::manager()->add(
+      new ChangeExposureUndo(sheet, row, col, original, selected));
+  app->getCurrentScene()->setDirtyFlag(true);
+  app->getCurrentXsheet()->notifyXsheetChanged();
+}
+
+// The preview draws only visible thumbnails and uses the same icon cache as
+// the Level Strip. It does not change the Level Strip's level or selection.
+class FramePreviewContents final : public QWidget {
+  struct Row {
+    TXshLevel *level;
+    TFrameId fid;
+    QString name;
+    int offset;
+    bool header;
+  };
+
+  XsheetViewer *m_viewer;
+  std::vector<TXshLevelP> m_levels;
+  std::vector<Row> m_rows;
+  TXshLevel *m_currentLevel;
+  TFrameId m_current;
+  bool m_horizontal;
+  std::function<void(TXshCell)> m_choose;
+  int m_currentSectionStart = 0;
+  int m_currentSectionEnd   = 0;
+  int m_currentFrameStart   = 0;
+
+  int rowExtent() const { return m_horizontal ? 112 : 82; }
+  int headerExtent() const { return m_horizontal ? 84 : 24; }
+
+  auto rowAt(int position) const {
+    auto it = std::upper_bound(
+        m_rows.begin(), m_rows.end(), position,
+        [](int pos, const Row &entry) { return pos < entry.offset; });
+    if (it != m_rows.begin()) --it;
+    return it;
+  }
+
+public:
+  FramePreviewContents(XsheetViewer *viewer,
+                       const std::vector<TXshSimpleLevel *> &levels,
+                       TXshLevel *currentLevel, const TFrameId &current,
+                       bool horizontal, std::function<void(TXshCell)> choose)
+      : m_viewer(viewer)
+      , m_currentLevel(currentLevel)
+      , m_current(current)
+      , m_horizontal(horizontal)
+      , m_choose(std::move(choose)) {
+    int offset = 0;
+    for (TXshSimpleLevel *level : levels) {
+      m_levels.emplace_back(level);
+      if (level == currentLevel) m_currentSectionStart = offset;
+      m_rows.push_back({level, TFrameId(),
+                        QString::fromStdWString(level->getName()), offset,
+                        true});
+      offset += headerExtent();
+      for (const TFrameId &fid : level->getFids()) {
+        if (level == currentLevel && fid == current)
+          m_currentFrameStart = offset;
+        m_rows.push_back({level, fid, QString(), offset, false});
+        offset += rowExtent();
+      }
+      if (level == currentLevel) m_currentSectionEnd = offset;
+    }
+    setFixedSize(m_horizontal ? QSize(offset, 106) : QSize(112, offset));
+    connect(IconGenerator::instance(), &IconGenerator::iconGenerated, this,
+            QOverload<>::of(&QWidget::update));
+  }
+
+  int currentSectionExtent() const {
+    return m_currentSectionEnd - m_currentSectionStart;
+  }
+
+  int initialScrollValue(int viewportExtent) const {
+    const int lastStart =
+        std::max(m_currentSectionStart,
+                 m_currentSectionEnd - viewportExtent);
+    return std::max(m_currentSectionStart,
+                    std::min(m_currentFrameStart -
+                                 (viewportExtent - rowExtent()) / 2,
+                             lastStart));
+  }
+
+protected:
+  void paintEvent(QPaintEvent *event) override {
+    QPainter painter(this);
+    painter.fillRect(event->rect(), palette().base());
+    const int visibleStart =
+        m_horizontal ? event->rect().left() : event->rect().top();
+    const int visibleEnd =
+        m_horizontal ? event->rect().right() : event->rect().bottom();
+    for (auto it = rowAt(visibleStart);
+         it != m_rows.end() && it->offset <= visibleEnd; ++it) {
+      const Row &entry = *it;
+      const int extent = entry.header ? headerExtent() : rowExtent();
+
+      QRect row = m_horizontal
+                      ? QRect(entry.offset + 2, 2, extent - 4, height() - 4)
+                      : QRect(2, entry.offset + 2, width() - 4, extent - 4);
+      if (entry.header) {
+        painter.fillRect(row, palette().alternateBase());
+        painter.setPen(palette().text().color());
+        painter.drawText(row.adjusted(5, 0, -5, 0), Qt::AlignCenter,
+                         painter.fontMetrics().elidedText(
+                             entry.name, Qt::ElideRight, row.width() - 10));
+        continue;
+      }
+      const bool current =
+          entry.level == m_currentLevel && entry.fid == m_current;
+      if (current) {
+        painter.fillRect(row, palette().highlight());
+        painter.setPen(palette().highlightedText().color());
+      } else {
+        painter.setPen(palette().text().color());
+      }
+
+      QRect iconRect(row.left() + 6, row.top() + 2, 96, 58);
+      QPixmap icon =
+          IconGenerator::instance()->getIcon(entry.level, entry.fid);
+      if (!icon.isNull()) {
+        icon = icon.scaled(iconRect.size(), Qt::KeepAspectRatio,
+                           Qt::SmoothTransformation);
+        QRect target(QPoint(), icon.size());
+        target.moveCenter(iconRect.center());
+        painter.drawPixmap(target.topLeft(), icon);
+      }
+      if (!entry.fid.isNoFrame() && !entry.fid.isEmptyFrame()) {
+        const int n = entry.fid.getNumber();
+        const QString label =
+            Preferences::instance()->isShowFrameNumberWithLettersEnabled()
+                ? m_viewer->getFrameNumberWithLetters(n)
+                : QString::number(n) + entry.fid.getLetter();
+        painter.drawText(row.adjusted(4, 60, -4, 0), Qt::AlignCenter, label);
+      }
+      if (current) painter.drawRect(row.adjusted(0, 0, -1, -1));
+    }
+  }
+
+  void mousePressEvent(QMouseEvent *event) override {
+    if (event->button() != Qt::LeftButton) return;
+    const int pos = m_horizontal ? event->pos().x() : event->pos().y();
+    auto it       = rowAt(pos);
+    if (it == m_rows.end() || it->header) return;
+    event->accept();
+    // Closing the popup can invalidate its rows during the selection callback.
+    auto choose = m_choose;
+    choose(TXshCell(TXshLevelP(it->level), it->fid));
+  }
+};
+
+}  // namespace
+
 CellArea::CellArea(XsheetViewer *parent, Qt::WindowFlags flags)
     : QWidget(parent, flags)
     , m_viewer(parent)
@@ -1268,17 +1551,156 @@ CellArea::CellArea(XsheetViewer *parent, Qt::WindowFlags flags)
     , m_isMousePressed(false)
     , m_pos(-1, -1)
     , m_tooltip(tr(""))
-    , m_renameCell(new RenameCellField(this, m_viewer)) {
+    , m_renameCell(new RenameCellField(this, m_viewer))
+    , m_framePreviewTimer(new QTimer(this)) {
   setAcceptDrops(true);
   setMouseTracking(true);
   m_renameCell->hide();
   setFocusPolicy(Qt::NoFocus);
   setObjectName("XsheetCellArea");
+  m_framePreviewTimer->setSingleShot(true);
+  m_framePreviewTimer->setInterval(750);
+  connect(m_framePreviewTimer, &QTimer::timeout, this,
+          &CellArea::showFramePreview);
+  TApp *app = TApp::instance();
+  connect(app->getCurrentXsheet(), &TXsheetHandle::xsheetSwitched, this,
+          &CellArea::dismissFramePreview);
+  connect(app->getCurrentXsheet(), &TXsheetHandle::xsheetChanged, this,
+          &CellArea::dismissFramePreview);
+  connect(app->getCurrentScene(), &TSceneHandle::sceneSwitched, this,
+          &CellArea::dismissFramePreview);
+  connect(app->getCurrentScene(), &TSceneHandle::castChanged, this,
+          &CellArea::dismissFramePreview);
+  connect(app->getCurrentFrame(), &TFrameHandle::isPlayingStatusChanged, this,
+          &CellArea::dismissFramePreview);
+  connect(m_viewer, &XsheetViewer::orientationChanged, this,
+          &CellArea::dismissFramePreview);
 }
 
 //-----------------------------------------------------------------------------
 
-CellArea::~CellArea() {}
+CellArea::~CellArea() { dismissFramePreview(); }
+
+void CellArea::cancelFramePreviewTimer() {
+  m_framePreviewTimer->stop();
+  m_previewRow = m_previewCol = -1;
+}
+
+void CellArea::dismissFramePreview() {
+  cancelFramePreviewTimer();
+  if (!m_framePreview) return;
+  QWidget *popup = m_framePreview.data();
+  m_framePreview.clear();
+  if (qApp) qApp->removeEventFilter(this);
+  popup->close();
+}
+
+void CellArea::updateFramePreviewHover(int row, int col) {
+  if (!Preferences::instance()->isXsheetHoverFramePreviewEnabled()) {
+    if (m_framePreview || m_framePreviewTimer->isActive())
+      dismissFramePreview();
+    return;
+  }
+  if (row == m_previewRow && col == m_previewCol) return;
+  cancelFramePreviewTimer();
+  if (m_isMousePressed || m_renameCell->isVisible() ||
+      TApp::instance()->getCurrentFrame()->isPlaying() ||
+      previewCell(m_viewer->getXsheet(), row, col).isEmpty())
+    return;
+
+  m_previewRow = row;
+  m_previewCol = col;
+  m_framePreviewTimer->start();
+}
+
+void CellArea::showFramePreview() {
+  const int row = m_previewRow, col = m_previewCol;
+  cancelFramePreviewTimer();
+  const QPoint pos = mapFromGlobal(QCursor::pos());
+  if (!Preferences::instance()->isXsheetHoverFramePreviewEnabled() ||
+      row < 0 || col < 0 || m_isMousePressed || getDragTool() ||
+      m_renameCell->isVisible() || !visibleRegion().contains(pos) ||
+      QApplication::mouseButtons() != Qt::NoButton ||
+      QApplication::activePopupWidget() || QApplication::activeModalWidget() ||
+      QGuiApplication::applicationState() != Qt::ApplicationActive ||
+      TApp::instance()->getCurrentFrame()->isPlaying())
+    return;
+  const CellPosition hovered = m_viewer->xyToPosition(pos);
+  if (hovered.frame() != row || hovered.layer() != col) return;
+
+  TXsheet *sheet      = m_viewer->getXsheet();
+  const TXshCell cell = previewCell(sheet, row, col);
+  ToonzScene *scene   = TApp::instance()->getCurrentScene()->getScene();
+  if (cell.isEmpty() || !scene) return;
+  TXshSimpleLevel *level = cell.getSimpleLevel();
+  const auto levels      = previewLevels(scene->getLevelSet(), level);
+
+  dismissFramePreview();
+  QToolTip::hideText();
+  auto *popup = new QScrollArea(this);
+  popup->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint |
+                        Qt::WindowDoesNotAcceptFocus);
+  popup->setAttribute(Qt::WA_DeleteOnClose);
+  popup->setAttribute(Qt::WA_ShowWithoutActivating);
+  popup->setFrameShape(QFrame::StyledPanel);
+  const bool horizontal = !m_viewer->orientation()->isVerticalTimeline();
+  popup->setHorizontalScrollBarPolicy(
+      horizontal ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+  popup->setVerticalScrollBarPolicy(
+      horizontal ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
+  auto *contents = new FramePreviewContents(
+      m_viewer, levels, level, cell.getFrameId(), horizontal,
+      [this, popup, sheet, row, col, cell](TXshCell selected) {
+        if (m_framePreview.data() != popup) return;
+        dismissFramePreview();
+        choosePreviewFrame(sheet, row, col, cell, selected);
+      });
+  popup->setWidget(contents);
+
+  const QPoint origin  = m_viewer->positionToXY(CellPosition(row, col));
+  const QPoint cellEnd = m_viewer->positionToXY(CellPosition(row + 1, col + 1));
+  const QRect cellRect = QRect(origin, cellEnd).normalized();
+  const QPoint anchor  = mapToGlobal(cellRect.topRight());
+  QScreen *screen      = QGuiApplication::screenAt(anchor);
+  const QRect available =
+      screen ? screen->availableGeometry()
+             : QGuiApplication::primaryScreen()->availableGeometry();
+  const int width = horizontal
+                        ? std::min({642, contents->currentSectionExtent() + 2,
+                                    available.width() - 20})
+                        : 132;
+  const int height = horizontal
+                         ? 130
+                         : std::min({482, contents->currentSectionExtent() + 2,
+                                     available.height() - 20});
+  popup->setFixedSize(width, height);
+  QPoint location;
+  if (horizontal) {
+    location = QPoint(mapToGlobal(cellRect.center()).x() - width / 2,
+                      mapToGlobal(cellRect.topLeft()).y() - height - 4);
+    if (location.y() < available.top())
+      location.setY(mapToGlobal(cellRect.bottomLeft()).y() + 4);
+  } else {
+    location = QPoint(anchor.x() + 4, anchor.y());
+    if (location.x() + width > available.right())
+      location.setX(mapToGlobal(cellRect.topLeft()).x() - width - 4);
+  }
+  location.setX(std::max(available.left(),
+                         std::min(location.x(), available.right() - width)));
+  location.setY(std::max(available.top(),
+                         std::min(location.y(), available.bottom() - height)));
+  m_previewRow   = row;
+  m_previewCol   = col;
+  m_framePreview = popup;
+  popup->move(location);
+  popup->show();
+  if (m_framePreview.data() != popup) return;
+  qApp->installEventFilter(this);
+  QScrollBar *scrollbar = horizontal ? popup->horizontalScrollBar()
+                                     : popup->verticalScrollBar();
+  scrollbar->setValue(contents->initialScrollValue(
+      horizontal ? popup->viewport()->width() : popup->viewport()->height()));
+}
 
 //-----------------------------------------------------------------------------
 
@@ -3413,6 +3835,7 @@ bool CellArea::isKeyFrameArea(int col, int row, QPoint mouseInCell) {
 }
 
 void CellArea::mousePressEvent(QMouseEvent *event) {
+  dismissFramePreview();
   const Orientation *o = m_viewer->orientation();
 
   m_viewer->setQtModifiers(event->modifiers());
@@ -3646,6 +4069,7 @@ void CellArea::mouseMoveEvent(QMouseEvent *event) {
 
   m_pos = pos;
   if (getDragTool()) {
+    cancelFramePreviewTimer();
     getDragTool()->onDrag(event);
     return;
   }
@@ -3653,6 +4077,7 @@ void CellArea::mouseMoveEvent(QMouseEvent *event) {
   CellPosition cellPosition = m_viewer->xyToPosition(pos);
   int row                   = cellPosition.frame();
   int col                   = cellPosition.layer();
+  updateFramePreviewHover(row, col);
   QPoint cellTopLeft        = m_viewer->positionToXY(CellPosition(row, col));
   int x                     = m_pos.x() - cellTopLeft.x();
   int y                     = m_pos.y() - cellTopLeft.y();
@@ -3958,7 +4383,10 @@ void CellArea::dropEvent(QDropEvent *e) {
 
 bool CellArea::event(QEvent *event) {
   QEvent::Type type = event->type();
+  if (type == QEvent::Leave) cancelFramePreviewTimer();
+  if (type == QEvent::Hide) dismissFramePreview();
   if (type == QEvent::ToolTip) {
+    if (m_framePreview) return true;
     if (!m_tooltip.isEmpty())
       QToolTip::showText(mapToGlobal(m_pos), m_tooltip);
     else
@@ -3971,6 +4399,38 @@ bool CellArea::event(QEvent *event) {
   }
   return QWidget::event(event);
 }
+
+bool CellArea::eventFilter(QObject *watched, QEvent *event) {
+  if (!m_framePreview) return QWidget::eventFilter(watched, event);
+
+  if (event->type() == QEvent::MouseButtonPress) {
+    QWidget *target = qobject_cast<QWidget *>(watched);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const auto clickPos =
+        static_cast<QMouseEvent *>(event)->globalPosition().toPoint();
+#else
+    const QPoint clickPos = static_cast<QMouseEvent *>(event)->globalPos();
+#endif
+    const bool insidePreview =
+        target == m_framePreview ||
+        (target && m_framePreview->isAncestorOf(target)) ||
+        m_framePreview->frameGeometry().contains(clickPos);
+    if (!insidePreview) {
+      // Keep the event for the clicked widget, so the first click selects the
+      // Xsheet cell instead of merely dismissing the preview.
+      dismissFramePreview();
+    }
+  } else if (event->type() == QEvent::ApplicationStateChange &&
+             QGuiApplication::applicationState() != Qt::ApplicationActive) {
+    dismissFramePreview();
+  } else if (event->type() == QEvent::KeyPress &&
+             static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
+    dismissFramePreview();
+    return true;
+  }
+  return QWidget::eventFilter(watched, event);
+}
+
 //-----------------------------------------------------------------------------
 
 void CellArea::onControlPressed(bool pressed) {
