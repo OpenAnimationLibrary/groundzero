@@ -162,22 +162,60 @@ void testParser(const QString &path) {
   require(!lut.load(path + ".missing", &error), "Missing file accepted");
 }
 void test3dl(const QString &path) {
-  QString text;
-  QTextStream stream(&text);
-  stream << "3DMESH\nMesh 1 16\n0 512 1023\n";
+  const QString header = "3DMESH\nMesh 1 16\n";
+  QString table;
+  QTextStream stream(&table);
   for (int r = 0; r < 3; ++r)
     for (int g = 0; g < 3; ++g)
       for (int b = 0; b < 3; ++b)
         stream << qRound(r * 65535.0 / 2) << " " << qRound(g * 65535.0 / 2)
                << " " << qRound(b * 65535.0 / 2) << "\n";
-  writeFile(path, text);
   Lut3D lut;
-  require(lut.load(path), "3dl load failed");
-  float r = 0.25f, g = 0.5f, b = 0.75f;
-  lut.convert(r, g, b);
-  expectClose(r, 0.25f);
-  expectClose(g, 0.5f);
-  expectClose(b, 0.75f);
+  const QString identity  = header + "0 512 1023\n" + table;
+  const QStringList valid = {
+      identity,
+      header + "0 127 255\n" + table,
+      header + "0 2048 4095\n" + table,
+      header + "0 32768 65535\n" + table,
+      // Allow one code value of rounding in the endpoint and midpoint.
+      header + "0 510 1022\n" + table,
+      header + "0 513 1024\n" + table,
+      identity + "LUT8\n",
+      identity + "# footer\nLUT8\n\ngamma 1.0\n# end\n",
+  };
+  for (const QString &text : valid) {
+    writeFile(path, text);
+    require(lut.load(path), "3dl load failed");
+    float r = 0.25f, g = 0.5f, b = 0.75f;
+    lut.convert(r, g, b);
+    expectClose(r, 0.25f);
+    expectClose(g, 0.5f);
+    expectClose(b, 0.75f);
+  }
+
+  const auto reject = [&](const QString &text, const QString &reason) {
+    writeFile(path, text);
+    QString error;
+    require(!lut.load(path, &error) && !lut.isValid(),
+            "Invalid 3dl accepted or stale data retained");
+    if (!error.contains(reason))
+      throw std::runtime_error(QString("Expected '%1' in 3dl diagnostic: %2")
+                                   .arg(reason, error)
+                                   .toStdString());
+  };
+  reject("0 512 1023\n" + table, "Flame");
+  reject(header + "0 1023\n" + table, "wrong size");
+  for (const char *grid :
+       {"0 x 1023", "-1 512 1023", "0 0 1023", "0 1024 1023"})
+    reject(header + grid + "\n" + table, "strictly increasing");
+  reject(header + "1 512 1023\n" + table, "full-range");
+  reject(header + "0 510 1021\n" + table, "full-range");
+  reject(header + "0 513 1023\n" + table, "Nonuniform");
+  reject(identity + "0 0 0\n", "after the .3dl color table");
+  reject(identity + "gamma 1\n", "after the .3dl color table");
+  reject(identity + "LUT8\ngamma 2.2\n", "Only gamma 1");
+  reject(identity + "LUT8\ngamma NaN\n", "Only gamma 1");
+  reject(identity + "LUT8\ngamma 1\n0 0 0\n", "after the .3dl footer");
 }
 template <class PIXEL>
 void testRaster(const QString &path) {
