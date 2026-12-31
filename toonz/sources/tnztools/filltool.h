@@ -161,6 +161,7 @@ public:
 
   void onActivate() override;
   void onDeactivate() override;
+  void addContextMenuItems(QMenu *menu) override;
 
   int getCursorId() const override;
 

@@ -1,6 +1,7 @@
 
 
 #include "filltool.h"
+#include "setsaveboxtool.h"
 
 #include "toonz/tframehandle.h"
 #include "toonz/tcolumnhandle.h"
@@ -59,6 +60,8 @@
 
 // For Qt translation support
 #include <QCoreApplication>
+#include <QAction>
+#include <QMenu>
 
 using namespace ToolUtils;
 
@@ -346,6 +349,19 @@ public:
 // RasterFillUndo
 //-----------------------------------------------------------------------------
 
+// Use integer bounds throughout. A one-pixel-wide Savebox is still a crop,
+// while an empty Savebox falls back to the entire drawing.
+TRect fillSavebox(const TToonzImageP &image) {
+  return Preferences::instance()->getFillOnlySavebox() ? image->getSavebox()
+                                                       : TRect();
+}
+
+// extractT clips its rectangle in place. Pass a copy to preserve the
+// original offset and the bounds stored by the undo command.
+TRasterCM32P fillRaster(const TRasterCM32P &raster, TRect bounds) {
+  return bounds.isEmpty() ? raster : raster->extractT(bounds);
+}
+
 // Keep the live raster flat for tile snapshots and display. Only the working
 // copy used by area fills sees the original Invisible boundary.
 TRasterCM32P fillView(const TToonzImageP &image, const TRasterCM32P &target,
@@ -356,69 +372,94 @@ TRasterCM32P fillView(const TToonzImageP &image, const TRasterCM32P &target,
   return work->extract(bounds);
 }
 
-class RasterFillUndo final : public TRasterUndo {
+// A fill outside the old bounds (including an empty Savebox) can expand them.
+// Undo restores the artist's exact bounds, regardless of the current preference
+// for minimizing the Savebox after edits.
+class RasterFillUndoBase : public TRasterUndo {
+  TRect m_originalSavebox;
+  mutable TRect m_filledSavebox;
+
+  void restoreBounds(const TToonzImageP &image, const TRect &bounds) const {
+    if (image->getSavebox() == bounds) return;
+    image->setSavebox(bounds);
+    if (auto *info = m_level->getFrameInfo(m_frameId, true))
+      ImageBuilder::setImageInfo(*info, image.getPointer());
+  }
+
+protected:
+  RasterFillUndoBase(TTileSetCM32 *tiles, TXshSimpleLevel *level,
+                     const TFrameId &fid)
+      : TRasterUndo(tiles, level, fid, false, false, 0, false) {
+    if (TToonzImageP image = getImage())
+      m_originalSavebox = image->getSavebox();
+  }
+
+  void finishRedo(const TToonzImageP &image) const {
+    restoreBounds(image, m_filledSavebox);
+    m_level->setDirtyFlag(true);
+    if (auto *app = TTool::getApplication()) {
+      app->getCurrentXsheet()->notifyXsheetChanged();
+      notifyImageChanged();
+    }
+  }
+
+public:
+  void undo() const override {
+    if (TToonzImageP image = getImage()) {
+      m_filledSavebox = image->getSavebox();
+      restoreBounds(image, m_originalSavebox);
+    }
+    TRasterUndo::undo();
+  }
+};
+
+class RasterFillUndo final : public RasterFillUndoBase {
   FillParameters m_params;
-  bool m_saveboxOnly;
   TRect m_savebox;
   bool m_refGapFill;
   TTileSetCM32 *m_tileSet = nullptr;
   int m_column, m_row;
 
 public:
-  ~RasterFillUndo() {
-    //   if (m_tileSet) delete m_tileSet;
-  }
+  ~RasterFillUndo() { delete m_tileSet; }
   RasterFillUndo(TTileSetCM32 *tileSet, const FillParameters &params,
-                 TXshSimpleLevel *sl, const TFrameId &fid, bool saveboxOnly,
+                 TXshSimpleLevel *sl, const TFrameId &fid, const TRect &savebox,
                  bool refGapFill)
-      : TRasterUndo(tileSet, sl, fid, false, false, 0)
+      : RasterFillUndoBase(tileSet, sl, fid)
       , m_params(params)
-      , m_saveboxOnly(saveboxOnly)
+      , m_savebox(savebox)
       , m_refGapFill(refGapFill) {
-    m_savebox          = TRect();
-    TToonzImageP image = getImage();
-    if (!image)
-      m_savebox = sl->getProperties()->getImageRes();
-    else
-      m_savebox = convert(image->getBBox());
-
     if (refGapFill) {
+      TToonzImageP image = getImage();
+      if (!image) return;
       m_tileSet = new TTileSetCM32(image->getRaster()->getSize());
       m_tileSet->add(image->getRaster(), TRasterUndo::m_tiles->getBBox());
     }
   }
   void undo() const override {
-    TRasterUndo::undo();
-    TToonzImageP image = getImage();
-    if (m_refGapFill) TRop::eraseRefInks(image->getRaster());
-    if (!image) return;
-    if (m_saveboxOnly && !m_savebox.isEmpty()) image->setSavebox(m_savebox);
+    RasterFillUndoBase::undo();
+    if (m_refGapFill) {
+      if (TToonzImageP image = getImage())
+        TRop::eraseRefInks(image->getRaster());
+    }
   }
   void redo() const override {
     TToonzImageP image = getImage();
     if (!image) return;
-    TRasterCM32P r;
-    if (m_saveboxOnly) {
-      TRectD temp = image->getBBox();
-      TRect ttemp = convert(temp);
-      r           = image->getRaster()->extract(ttemp);
-    } else
-      r = image->getRaster();
+    TRasterCM32P r = fillRaster(image->getRaster(), m_savebox);
+    if (!r) return;
 
-    bool recomputeSavebox = false;
     if (m_params.m_fillType == ALL || m_params.m_fillType == AREAS) {
       if (!m_refGapFill) {
-        TTileSaverCM32 saver = TTileSaverCM32(r, TRasterUndo::m_tiles);
         const TPoint origin =
-            m_saveboxOnly ? image->getSavebox().getP00() : TPoint();
+            m_savebox.isEmpty() ? TPoint() : m_savebox.getP00();
         TRasterCM32P work = fillView(image, r, origin);
-        fill(work, m_params, &saver);
+        // Undo already owns the original tiles in full-image coordinates.
+        // Re-saving tiles here would append crop-local coordinates to it.
+        fill(work, m_params);
         image->commitFillRaster(work, origin);
-        recomputeSavebox =
-            !image->getSavebox().contains(TRasterUndo::m_tiles->getBBox());
       } else if (m_tileSet) {
         ToonzImageUtils::paste(image, m_tileSet);
-        recomputeSavebox = !image->getSavebox().contains(m_tileSet->getBBox());
       }
     }
     if (m_params.m_fillType == ALL || m_params.m_fillType == LINES) {
@@ -428,13 +469,7 @@ public:
         inkFill(r, m_params.m_p, m_params.m_styleId, 2);
     }
 
-    if (recomputeSavebox) ToolUtils::updateSaveBox();
-
-    TTool::Application *app = TTool::getApplication();
-    if (app) {
-      app->getCurrentXsheet()->notifyXsheetChanged();
-      notifyImageChanged();
-    }
+    finishRedo(image);
   }
 
   int getSize() const override {
@@ -453,7 +488,7 @@ public:
 // RasterRectFillUndo
 //-----------------------------------------------------------------------------
 
-class RasterRectFillUndo final : public TRasterUndo {
+class RasterRectFillUndo final : public RasterFillUndoBase {
   TRect m_saveBox;
   TRect m_fillArea;
   int m_paintId;
@@ -476,7 +511,7 @@ public:
                      std::wstring colorType, bool onlyUnfilled,
                      const TFrameId &fid, bool refImgPut, TPalette *palette,
                      bool fillAllautoPaintLines)
-      : TRasterUndo(tileSet, level, fid, false, false, 0, false)
+      : RasterFillUndoBase(tileSet, level, fid)
       , m_saveBox(oldSaveBox)
       , m_fillArea(fillArea)
       , m_paintId(paintId)
@@ -484,11 +519,11 @@ public:
       , m_onlyUnfilled(onlyUnfilled)
       , m_palette(palette)
       , m_fillAllautoPaintLines(fillAllautoPaintLines) {
-    TToonzImageP image = getImage();
-
     if (refImgPut) {
-      m_tileSet = new TTileSetCM32(image->getRaster()->getSize());
-      m_tileSet->add(image->getRaster(), TRasterUndo::m_tiles->getBBox());
+      if (TToonzImageP image = getImage()) {
+        m_tileSet = new TTileSetCM32(image->getRaster()->getSize());
+        m_tileSet->add(image->getRaster(), TRasterUndo::m_tiles->getBBox());
+      }
     }
     m_s = s ? new TStroke(*s) : 0;
   }
@@ -496,16 +531,12 @@ public:
   void redo() const override {
     TToonzImageP ti = getImage();
     if (!ti) return;
-    TRasterCM32P ras;
-    TRect r = m_saveBox;
-    if (r.isEmpty())
-      ras = ti->getRaster();
-    else
-      ras = ti->getRaster()->extract(r);
+    TRasterCM32P ras = fillRaster(ti->getRaster(), m_saveBox);
+    if (!ras) return;
     if (m_tileSet) {
       ToonzImageUtils::paste(ti, m_tileSet);
     } else {
-      const TPoint origin = r.isEmpty() ? TPoint() : r.getP00();
+      const TPoint origin = m_saveBox.isEmpty() ? TPoint() : m_saveBox.getP00();
       TRasterCM32P work   = fillView(ti, ras, origin);
       AreaFiller filler(work, TRaster32P(), m_palette);
       if (!m_s)
@@ -518,11 +549,7 @@ public:
                           m_fillAllautoPaintLines);
       ti->commitFillRaster(work, origin);
     }
-    TTool::Application *app = TTool::getApplication();
-    if (app) {
-      app->getCurrentXsheet()->notifyXsheetChanged();
-      notifyImageChanged();
-    }
+    finishRedo(ti);
   }
 
   int getSize() const override {
@@ -866,11 +893,10 @@ void fillAreaWithUndo(const TImageP &img, const TRaster32P &ref,
                       bool fillAllautoPaintLines) {
   TRectD selArea = stroke ? stroke->getBBox().enlarge(1) : area;
   if (TToonzImageP ti = img) {
-    // Expand savebox by 1 so rectfill of entire image does a single fill
-    TRasterCM32P ras;
-    ras = ti->getRaster();
-
-    TRect rasBounds    = ras->getBounds();
+    TRasterCM32P ras       = ti->getRaster();
+    const TRect rasSaveBox = fillSavebox(ti);
+    const TRect rasBounds =
+        rasSaveBox.isEmpty() ? ras->getBounds() : rasSaveBox;
     TRect rasStrokeBox = ToonzImageUtils::convertWorldToRaster(selArea, ti);
     TRect rasFillArea  = rasStrokeBox * rasBounds;
     if (rasFillArea.isEmpty()) return;
@@ -885,22 +911,9 @@ void fillAreaWithUndo(const TImageP &img, const TRaster32P &ref,
     // !autopaintLines temporarily disables autopaint line feature
     if ((plt && !hasAutoInks(plt)) || !autopaintLines) plt = 0;
 
-    TPoint offs(0, 0);
-    TRect rasSaveBox;
-    TRasterCM32P raux;
-    if (Preferences::instance()->getFillOnlySavebox()) {
-      TRectD bbox = ti->getBBox();
-      rasSaveBox  = convert(bbox);
-      offs        = rasSaveBox.getP00();
-      raux        = ti->getRaster()->extract(rasSaveBox);
-    } else
-      raux = ti->getRaster();
-
-    TRect auxStrokeBox = rasStrokeBox - offs;
-    TRect auxBounds    = ras->getBounds();
-    TRect auxFillArea  = auxStrokeBox * auxBounds;
-    if (auxFillArea.isEmpty()) return;
-
+    const TPoint offs       = rasBounds.getP00();
+    const TRect auxFillArea = rasFillArea - offs;
+    TRasterCM32P raux       = fillRaster(ras, rasSaveBox);
     TRasterCM32P work = fillView(ti, raux, offs);
     AreaFiller filler(work, ref, plt);
     if (!stroke) {
@@ -932,7 +945,8 @@ void fillAreaWithUndo(const TImageP &img, const TRaster32P &ref,
       stroke->transform(TTranslation(-total));
     }
 
-    // ToolUtils::updateSaveBox(sl, fid);
+    if (!ti->getSavebox().contains(rasFillArea))
+      ToolUtils::updateSaveBox(sl, fid);
 
   } else if (TVectorImageP vi = img) {
     TPalette *palette = vi->getPalette();
@@ -1084,27 +1098,16 @@ void doRefFill(const TImageP &img, const TRaster32P &refImg, const TPointD &pos,
   TTool::Application *app = TTool::getApplication();
   if (!app) return;
   if (TToonzImageP ti = TToonzImageP(img)) {
-    TPoint offs(0, 0);
-    TRasterCM32P ras = ti->getRaster();
-
-    if (Preferences::instance()->getFillOnlySavebox()) {
-      TRectD bbox = ti->getBBox();
-      if (!bbox.isEmpty()) {
-        TRect ibbox = convert(bbox);
-        offs        = ibbox.getP00();
-        ras         = ti->getRaster()->extract(ibbox);
-      }
-    }
+    if (!sl) return;
+    const TRect savebox = fillSavebox(ti);
+    const TPoint offs   = savebox.isEmpty() ? TPoint() : savebox.getP00();
+    TRasterCM32P ras    = fillRaster(ti->getRaster(), savebox);
 
     bool recomputeSavebox = false;
     TPalette *plt         = ti->getPalette();
 
     if (!ras.getPointer() || ras->isEmpty()) return;
 
-    ras->lock();
-
-    TTileSetCM32 *tileSet = new TTileSetCM32(ras->getSize());
-    TTileSaverCM32 tileSaver(ras, tileSet);
     TDimension imageSize = ti->getSize();
     TPointD p(imageSize.lx % 2 ? 0.0 : 0.5, imageSize.ly % 2 ? 0.0 : 0.5);
 
@@ -1116,11 +1119,11 @@ void doRefFill(const TImageP &img, const TRaster32P &refImg, const TPointD &pos,
     params.m_p -= offs;
     params.m_shiftFill = isShiftFill;
 
-    TRect rasRect(ras->getSize());
-    if (!rasRect.contains(params.m_p)) {
-      ras->unlock();
-      return;
-    }
+    if (!ras->getBounds().contains(params.m_p)) return;
+
+    ras->lock();
+    TTileSetCM32 *tileSet = new TTileSetCM32(ras->getSize());
+    TTileSaverCM32 tileSaver(ras, tileSet);
 
     // !autoPaintLines temporarily disables autopaint line feature
     if (plt && hasAutoInks(plt) && autopaintLines) params.m_palette = plt;
@@ -1148,20 +1151,23 @@ void doRefFill(const TImageP &img, const TRaster32P &refImg, const TPointD &pos,
           t->m_rasterBounds = t->m_rasterBounds + offs;
         }
       TUndoManager::manager()->add(new RasterFillUndo(
-          tileSet, params, sl, fid,
-          Preferences::instance()->getFillOnlySavebox(), refImg.getPointer()));
+          tileSet, params, sl, fid, savebox, refImg.getPointer()));
+      sl->setDirtyFlag(true);
+      if (recomputeSavebox) ToolUtils::updateSaveBox(sl, fid);
+    } else {
+      delete tileSet;
+      ras->unlock();
+      return;
     }
 
-    // Instead of updateFrame:
-
-    TXshLevel *xl = app->getCurrentLevel()->getLevel();
-    if (!xl) return;
-
-    TXshSimpleLevel *sl = xl->getSimpleLevel();
-    sl->getProperties()->setDirtyFlag(true);
-    if (recomputeSavebox) ToolUtils::updateSaveBox(sl, fid);
-
     ras->unlock();
+    if (auto *tool = app->getCurrentTool()->getTool()) {
+      if (tool->getImageCell() == TXshCell(sl, fid))
+        tool->notifyImageChanged();
+      else
+        tool->notifyImageChanged(fid, sl);
+    }
+    return;
   } else if (TVectorImageP vi = TImageP(img)) {
     int oldStyleId;
     QMutexLocker lock(vi->getMutex());
@@ -2006,7 +2012,7 @@ public:
 
 FillTool::FillTool(int targetType)
     : TTool("T_Fill")
-    , m_frameRange("Frame Range:")        // W_ToolOptions_FrameRange
+    , m_frameRange("Frame Range:")  // W_ToolOptions_FrameRange
     , m_fillType("Type:")
     , m_emptyOnly("Empty Only", false)
     , m_colorType("Mode:")
@@ -2076,6 +2082,17 @@ FillTool::FillTool(int targetType)
   m_extendFill.setId("ExtendFill");
   m_fillOnlySavebox.setId("FillOnlySavebox");
 }
+//-----------------------------------------------------------------------------
+
+void FillTool::addContextMenuItems(QMenu *menu) {
+  if (m_targetType != TTool::ToonzImage) return;
+  auto *fit = menu->addAction(tr("Fit Savebox to Drawing"));
+  fit->setObjectName("fillFitSavebox");
+  fit->setEnabled(SetSaveboxTool(this).canEdit());
+  connect(fit, &QAction::triggered, this,
+          [this] { SetSaveboxTool(this).fitToDrawing(); });
+}
+
 //-----------------------------------------------------------------------------
 
 int FillTool::getCursorId() const {
@@ -2181,29 +2198,22 @@ void FillTool::computeRefImgsIfNeeded(const FillParameters &params) {
     }
   }
 
-  // Calculate every refImg
-  bool fillOnlySavebox = Preferences::instance()->getFillOnlySavebox();
-  //  TPointD cameraDpi =
-  //      app->getCurrentScene()->getScene()->getCurrentCamera()->getDpi();
+  // The writable fill target is always full resolution. Keep both the
+  // reference image and its crop offset in that same pixel space.
   for (auto [sl, fid] : m_slFidsPairs) {
-    if (sl->getType() != TXshLevelType::TZP_XSHLEVEL) continue;
-
-    auto img        = sl->getFrame(fid, false);
-    TToonzImageP ti = (TToonzImageP)img;
+    if (!sl || sl->getType() != TXshLevelType::TZP_XSHLEVEL) continue;
+    TToonzImageP ti = sl->getFullsampledFrame(fid, ImageManager::none);
     if (!ti) continue;
 
-    auto raux = ti->getRaster();
+    const auto imgId    = sl->getImageId(fid, 0);
+    const TRect savebox = fillSavebox(ti);
+    TRasterCM32P raux   = fillRaster(ti->getRaster(), savebox);
+    if (!raux) continue;
+    TPointD saveboxOffset;
+    if (!savebox.isEmpty())
+      saveboxOffset = ti->getRaster()->getCenterD() - raux->getCenterD() -
+                      convert(savebox.getP00());
     raux->lock();
-    auto imgId            = sl->getImageId(fid, 0);
-    TPointD saveboxOffset = TPointD(0, 0);
-    if (fillOnlySavebox) {
-      TRectD bbox    = ti->getBBox();
-      TRect ibbox    = convert(bbox);
-      TDimension res = ti->getSize();
-      saveboxOffset  = TPointD(res.lx / 2, res.ly / 2) - bbox.getP11() / 2 -
-                      bbox.getP00() / 2;
-      raux = ti->getRaster()->extract(ibbox);
-    }
     TRaster32P ras(raux->getSize());
     ras->clear();
 
@@ -2656,9 +2666,8 @@ void FillTool::onFrameSwitched() {
 void FillTool::draw() {
   if (Preferences::instance()->getFillOnlySavebox()) {
     TToonzImageP ti = (TToonzImageP)getImage(false);
-    if (ti) {
-      TRectD bbox =
-          ToonzImageUtils::convertRasterToWorld(convert(ti->getBBox()), ti);
+    if (ti && !ti->getSavebox().isEmpty()) {
+      TRectD bbox = ToonzImageUtils::convertRasterToWorld(ti->getSavebox(), ti);
       drawRect(bbox * ti->getSubsampling(), TPixel32(210, 210, 210), 0xF0F0,
                true);
     }

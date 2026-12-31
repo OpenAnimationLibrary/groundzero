@@ -8,6 +8,7 @@
 #include "nativeuiintegrationtest.h"
 #include "tools/tool.h"
 #include "tools/toolhandle.h"
+#include "tools/tooloptions.h"
 #include "tools/strokeselection.h"
 #include "tools/vectorimagesnapshot.h"
 #include "toonzqt/selectioncommandids.h"
@@ -23,6 +24,8 @@
 #include "toonz/levelset.h"
 #include "toonz/imagemanager.h"
 #include "toonz/morphhints.h"
+#include "toonz/preferences.h"
+#include "ttoonzimage.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshcell.h"
 #include "toonz/txsheethandle.h"
@@ -47,6 +50,7 @@
 #include <QImage>
 #include <QComboBox>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QPushButton>
 #include <QTimer>
 #include <QTableWidget>
@@ -791,6 +795,142 @@ void morphCallerChecks() {
           "morph New Scene cancellation restored the discarded scene");
   std::cout << "vector-morph-caller: PASS" << std::endl;
 }
+}
+
+void runFillSaveboxNativeChecks() {
+  // The raster paste fixture leaves a clean, disposable scene.
+  auto *app               = TApp::instance();
+  const auto previousTool = app->getCurrentTool()->getRequestedToolName();
+  auto *level             = app->getCurrentScene()
+                    ->getScene()
+                    ->createNewLevel(TZP_XSHLEVEL, L"FillSaveboxFixture")
+                    ->getSimpleLevel();
+  TPaletteP palette = new TPalette;
+  level->setPalette(palette.getPointer());
+  level->getProperties()->setImageRes(TDimension(128, 128));
+  level->getProperties()->setImageDpi(TPointD(72, 72));
+  const TToonzImage::InkMask mask{{121, 105, 1, 0, true}};
+  const TPixelCM32 ink(1, 0, 0);
+  auto *sheet = app->getCurrentXsheet()->getXsheet();
+  for (int row = 0; row < 2; ++row) {
+    TRasterCM32P raster(128, 128);
+    raster->fill(TPixelCM32());
+    TToonzImageP image(raster, raster->getBounds());
+    image->setDpi(72, 72);
+    if (row == 0) {
+      raster->pixels(8)[6] = raster->pixels(105)[121] = ink;
+      image->setInkMask(mask);
+    }
+    level->setFrame(TFrameId(row + 1), image);
+    sheet->setCell(row, 0, TXshCell(level, TFrameId(row + 1)));
+  }
+  app->getCurrentXsheet()->notifyXsheetChanged();
+  app->getCurrentColumn()->setColumnIndex(0);
+  app->getCurrentFrame()->setFrame(0);
+  app->getCurrentLevel()->setLevel(level);
+  app->getCurrentTool()->setTool("T_Fill");
+  auto *tool = app->getCurrentTool()->getTool();
+  require(tool && tool == TTool::getTool("T_Fill", TTool::ToonzImage),
+          "Toonz Raster Fill Tool unavailable");
+  auto *undo = TUndoManager::manager();
+  undo->reset();
+  auto check = [&](const TRect &box) {
+    TToonzImageP image = level->getFrame(TFrameId(1), false);
+    TToonzImageP other = level->getFrame(TFrameId(2), false);
+    require(image && image->getSavebox() == box && image->inkMask() == mask &&
+                image->getRaster()->pixels(8)[6] == ink,
+            "Savebox changed pixels, lost masked ink or used the wrong bounds");
+    require(other && other->getSavebox() == TRect(0, 0, 127, 127),
+            "Savebox history changed the other drawing");
+  };
+  auto *prefs         = Preferences::instance();
+  const bool original = prefs->getFillOnlySavebox();
+  prefs->setValue(PreferencesItemId::FillOnlysavebox, !original);
+  auto *checkbox = dynamic_cast<TBoolProperty *>(
+      tool->getProperties(0)->getProperty(std::string("Savebox")));
+  require(checkbox && checkbox->getValue() == !original,
+          "Savebox checkbox did not follow Preferences");
+  checkbox->setValue(original);
+  tool->onPropertyChanged("Savebox", false);
+  require(prefs->getFillOnlySavebox() == original,
+          "Savebox checkbox did not restore the shared preference");
+
+  const TRect fitted(6, 8, 121, 105);
+  const TRect resized(21, 8, 121, 105);
+  {
+    QMenu menu;
+    tool->addContextMenuItems(&menu);
+    auto *fit = menu.findChild<QAction *>("fillFitSavebox");
+    require(fit && fit->isEnabled() &&
+                !menu.findChild<QAction *>("fillEditSavebox") &&
+                !menu.findChild<QAction *>("fillLimitSavebox") &&
+                !menu.findChild<QAction *>("fillMinimizeSavebox"),
+            "Fill should offer Fit without duplicating Savebox controls");
+    fit->trigger();
+    fit->trigger();
+    check(fitted);
+    require(undo->getHistoryCount() == 1, "Redundant Savebox Fit undo");
+  }
+
+  // Manual resizing belongs to the Selection Tool. Exercise its actual
+  // checkbox and drag the left edge past the visible pixel at (6, 8).
+  TMouseEvent mouse;
+  mouse.m_button  = Qt::LeftButton;
+  mouse.m_buttons = Qt::LeftButton;
+  app->getCurrentTool()->setTool("T_Selection");
+  {
+    ToolOptions options;
+    options.onToolSwitched();
+    auto *edit = options.findChild<QAbstractButton *>("selectionModifySavebox");
+    require(edit, "Selection Tool is missing Modify Savebox");
+    const bool wasEditing = edit->isChecked();
+    if (!wasEditing) edit->click();
+    auto *selection = app->getCurrentTool()->getTool();
+    selection->leftButtonDown(TPointD(-58, 0), mouse);
+    selection->leftButtonDrag(TPointD(-43, 0), mouse);
+    selection->leftButtonUp(TPointD(-43, 0), mouse);
+    if (!wasEditing) edit->click();
+    check(resized);
+  }
+  app->getCurrentFrame()->setFrame(1);
+  require(undo->undo(), "Cannot undo Savebox resize");
+  check(fitted);
+  require(undo->undo(), "Cannot undo Fit Savebox");
+  check(TRect(0, 0, 127, 127));
+  require(undo->redo() && undo->redo(), "Cannot redo Savebox edits");
+  check(resized);
+
+  // The original tiles must stay in full-image coordinates on a second undo.
+  app->getCurrentFrame()->setFrame(0);
+  app->getCurrentTool()->setTool("T_Fill");
+  prefs->setValue(PreferencesItemId::FillOnlysavebox, true);
+  app->setCurrentLevelStyleIndex(1);
+  tool->leftButtonDown(TPointD(0, 0), mouse);
+  tool->leftButtonUp(TPointD(0, 0), mouse);
+  auto checkPaint = [&](int paint) {
+    check(resized);
+    TToonzImageP image = level->getFrame(TFrameId(1), false);
+    auto raster        = image->getRaster();
+    require(raster->pixels(64)[64].getPaint() == paint &&
+                raster->pixels(64)[20].getPaint() == 0 &&
+                raster->pixels(0)[0] == TPixelCM32(),
+            "Fill or its history crossed the Savebox boundary");
+  };
+  checkPaint(1);
+  app->getCurrentFrame()->setFrame(1);
+  prefs->setValue(PreferencesItemId::FillOnlysavebox, false);
+  require(undo->undo(), "Cannot undo a cropped fill");
+  checkPaint(0);
+  require(undo->redo(), "Cannot redo a cropped fill");
+  checkPaint(1);
+  require(undo->undo(), "Cannot undo a cropped fill twice");
+  checkPaint(0);
+  prefs->setValue(PreferencesItemId::FillOnlysavebox, original);
+  app->getCurrentTool()->setTool(previousTool);
+  QString error;
+  if (!resetNativeUiIntegrationScene(&error))
+    throw std::runtime_error(error.toStdString());
+  std::cout << "fill-savebox-native: PASS" << std::endl;
 }
 
 // Runs in the real application's native UI fixture, with its tool, level,

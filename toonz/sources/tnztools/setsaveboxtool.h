@@ -5,6 +5,7 @@
 
 #include "ttoonzimage.h"
 #include "tools/tool.h"
+#include "toonz/txshcell.h"
 
 //=============================================================================
 // SetSaveboxTool
@@ -14,6 +15,7 @@ class SetSaveboxTool {
   TTool *m_tool;
   TPointD m_pos;
   TRectD m_modifiedRect;
+  TXshCell m_dragCell;
 
   enum Moviment {
     eNone      = 0x1,
@@ -22,15 +24,19 @@ class SetSaveboxTool {
     eMoveRight = 0x8,
     eMoveUp    = 0x10,
     eMoveDown  = 0x20
-  } m_movementType;
+  } m_movementType = eNone;
 
-  TToonzImage *getImage();
-  int getDragType(const TPointD &pos);
+  TToonzImageP getImage() const;
+  int getDragType(const TPointD &pos) const;
+  void commit(bool fit);
+  void cancel();
 
 public:
   SetSaveboxTool(TTool *tool);
 
-  int getCursorId(const TPointD &pos);
+  int getCursorId(const TPointD &pos) const;
+  bool canEdit() const;
+  void fitToDrawing();
 
   void leftButtonDown(const TPointD &pos);
   void leftButtonDrag(const TPointD &pos);
