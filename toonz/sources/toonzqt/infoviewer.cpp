@@ -26,6 +26,7 @@
 #include <QLabel>
 #include <QTextEdit>
 #include <QDateTime>
+#include <memory>
 
 using namespace DVGui;
 
@@ -287,7 +288,7 @@ QString InfoViewerImp::getTypeString() {
     return "Toonz Meta Level";
   else if (ext == "pic")
     return "Pic File";
-  else if (Tiio::makeReader(ext.toStdString()))
+  else if (std::unique_ptr<Tiio::Reader>(Tiio::makeReader(ext.toStdString())))
     return (m_fids.size() == 1) ? "Single Raster Image" : "Raster Image Level";
   else if (ext == "psd")
     return "Photoshop Image";
@@ -563,7 +564,7 @@ bool InfoViewerImp::setItem(const TLevelP &level, TPalette *palette,
   QString ext = QString::fromStdString(m_path.getType());
 
   if (m_path != TFilePath() && !m_formats.contains(ext) &&
-      !Tiio::makeReader(m_path.getType())) {
+      !std::unique_ptr<Tiio::Reader>(Tiio::makeReader(m_path.getType()))) {
     // e' un file non  di immagine (plt, tnz, ...)
     assert(!m_level);
 

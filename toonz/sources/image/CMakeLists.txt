@@ -1,4 +1,6 @@
 set(HEADERS
+    jxlcodec.h
+    tiio_jxl.h
     sgi/tiio_sgi.h
     pli/pli_io.h
     pli/tiio_pli.h
@@ -31,6 +33,8 @@ set(HEADERS
 
 set(SOURCES
     tiio.cpp
+    jxlcodec.cpp
+    tiio_jxl.cpp
     sgi/filesgi.cpp
     pli/pli_io.cpp
     pli/tags.cpp
@@ -213,6 +217,17 @@ target_link_libraries(image
     ${PNG_LIB}
     ${EXTRA_LIBS}
 )
+
+if(BUILD_RELIABILITY_TESTS)
+    add_executable(tiio_jxl_test tests/tiio_jxl_test.cpp)
+    target_link_libraries(tiio_jxl_test PRIVATE image toonzlib tnzbase tnzcore)
+    add_test(NAME tiio_jxl COMMAND tiio_jxl_test)
+    set_tests_properties(tiio_jxl PROPERTIES TIMEOUT 60 LABELS regression)
+    if(JXL_TEST_TOOLS_DIR)
+        add_test(NAME tiio_jxl_roundtrip COMMAND tiio_jxl_test "${JXL_TEST_TOOLS_DIR}")
+        set_tests_properties(tiio_jxl_roundtrip PROPERTIES TIMEOUT 180 LABELS regression)
+    endif()
+endif()
 
 if(BUILD_EXR_TESTS)
     add_executable(tiio_exr_test tests/tiio_exr_test.cpp)

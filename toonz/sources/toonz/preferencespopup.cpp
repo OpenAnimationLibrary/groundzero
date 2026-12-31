@@ -1104,6 +1104,13 @@ QWidget* PreferencesPopup::createUI(PreferencesItemId id,
           combo, &QFontComboBox::currentFontChanged, this,
           [this](const QFont& font) { onInterfaceFontChanged(font.family()); });
       widget = combo;
+    } else if (id == jxlPath) {
+      // Tool locations are independent of scene and project aliases.
+      FileField* field =
+          new FileField(this, item.value.toString(), false, false, false);
+      connect(field, &FileField::pathChanged, this,
+              &PreferencesPopup::onChange);
+      widget = field;
     } else if (id == tcomposerPath) {
       FileField* field =
           new FileField(this, item.value.toString(), false, false, false);
@@ -1452,6 +1459,10 @@ QString PreferencesPopup::getUIString(PreferencesItemId id) {
        tr("Use QuickTime to decode/code .mov and .3gp (If Installed)")},
       {rhubarbPath, tr("Rhubarb Path:")},
       {rhubarbTimeout, tr("Rhubarb Timeout:")},
+      {jxlPath, tr("JPEG XL Tools Path:")},
+      {jxlTimeout, tr("JPEG XL Timeout (seconds):")},
+      {jxlExperimental,
+       tr("Use JPEG XL tools for other formats (Experimental)")},
 
       // Drawing
       {DefRasterFormat, tr("Default Raster / Scan Level Format:")},
@@ -2334,6 +2345,24 @@ QWidget* PreferencesPopup::createCodecPage() {
       lay);
   insertUI(ffmpegMultiThread, lay);
   insertUI(quickTimeBackend, lay);
+
+  putLabel("", lay);
+  putLabel(tr("For JPEG XL import and export, select the folder containing "
+              "cjxl, djxl and jxlinfo."),
+           lay);
+  insertUI(jxlPath, lay);
+  getUI<FileField*>(jxlPath)->setToolTip(
+      tr("Install the three JPEG XL tools separately. Relative paths start "
+         "at the application folder."));
+  insertUI(jxlTimeout, lay);
+  getUI<DVGui::IntLineEdit*>(jxlTimeout)
+      ->setToolTip(
+          tr("Maximum time to wait for each JPEG XL tool invocation."));
+  insertUI(jxlExperimental, lay);
+  getUI<CheckBox*>(jxlExperimental)
+      ->setToolTip(tr(
+          "Enable PPM, PGM, PNM, PAM and PGX. Try the tools for PNG and JPEG "
+          "with native fallback. JPEG XL files always use the tools."));
 
   lay->setRowStretch(lay->rowCount(), 1);
   insertFootNote(lay);
