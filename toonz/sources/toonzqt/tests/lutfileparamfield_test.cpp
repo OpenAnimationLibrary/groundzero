@@ -41,7 +41,8 @@ void testFieldFactory() {
 void testLutEdits() {
   QTemporaryDir dir;
   require(dir.isValid(), "Cannot create a temporary LUT directory");
-  const QString path = dir.filePath(QStringLiteral("look \u8272.cube"));
+  const QString path = dir.filePath(QStringLiteral("look ") + QChar(0x8272) +
+                                    QStringLiteral(".cube"));
   QFile file(path);
   const QByteArray data =
       "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n"
