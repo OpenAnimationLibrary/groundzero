@@ -11,6 +11,7 @@
 #include "filmstripselection.h"
 #include "castselection.h"
 #include "menubarcommandids.h"
+#include "exportlevelcommand.h"
 #include "processprogress.h"
 #include "floatingpanelcommand.h"
 #include "iocommand.h"
@@ -1220,6 +1221,7 @@ QMenu *SceneBrowser::getContextMenu(QWidget *parent, int index) {
     }
     if (j == files.size()) {
       menu->addAction(cm->getAction(MI_ConvertFiles));
+      if (files.size() == 1) IoCmd::addExportToSvgAction(*menu, files.front());
     }
     if (areFullcolor) menu->addAction(cm->getAction(MI_SeparateColors));
 

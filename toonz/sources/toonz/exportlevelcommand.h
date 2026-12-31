@@ -20,11 +20,16 @@ class TXshSimpleLevel;
 class TCamera;
 class TPropertyGroup;
 
+class QMenu;
 class QString;
 
 //=============================================
 
 namespace IoCmd {
+
+void addExportToSvgAction(QMenu &menu, TXshSimpleLevel *level,
+                          TFrameId fid = TFrameId());
+void addExportToSvgAction(QMenu &menu, const TFilePath &source);
 
 //************************************************************************************
 //    Export Level  callbacks

@@ -47,6 +47,22 @@
 // Qt includes
 #include <QApplication>
 #include "exportlevelcommand.h"
+#include "../image/svg/plisvgexport.h"
+#include "castselection.h"
+#include "fileselection.h"
+#include "menubarcommandids.h"
+#include "selectionutils.h"
+#include "toonz/tcolumnhandle.h"
+#include "toonz/tframehandle.h"
+#include "toonz/txsheet.h"
+#include "toonz/txsheethandle.h"
+#include "toonzqt/menubarcommand.h"
+#include "toonzqt/selection.h"
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QProgressDialog>
+#include <algorithm>
+#include <exception>
 
 using namespace DVGui;
 
@@ -575,4 +591,188 @@ bool IoCmd::exportLevel(const TFilePath &path, TXshSimpleLevel *sl,
   } catch (...) {
     return false;
   }
+}
+
+//-----------------------------------------------------------------------------
+
+namespace {
+
+TFrameId currentDrawing(TXshSimpleLevel *level) {
+  auto *app   = TApp::instance();
+  auto *frame = app->getCurrentFrame();
+  if (frame->isEditingLevel())
+    return level == app->getCurrentLevel()->getSimpleLevel() ? frame->getFid()
+                                                             : TFrameId();
+  const int col = app->getCurrentColumn()->getColumnIndex();
+  if (col < 0 || frame->getFrame() < 0) return TFrameId();
+  const auto cell =
+      app->getCurrentXsheet()->getXsheet()->getCell(frame->getFrame(), col);
+  return cell.getSimpleLevel() == level ? cell.getFrameId() : TFrameId();
+}
+
+// Use a single save dialog for the destination, scope and stroke mode.
+void exportPliSvg(TXshSimpleLevelP level, TFilePath source, TFrameId drawing) {
+  const QString title = QObject::tr("Export to SVG");
+  try {
+    std::vector<TFrameId> fids;
+    TLevelReaderP reader;
+    TLevelP info;
+    if (level && level->getType() == PLI_XSHLEVEL) {
+      fids   = level->getFids();
+      source = TApp::instance()->getCurrentScene()->getScene()->decodeFilePath(
+          level->getPath());
+      if (drawing.isEmptyFrame()) drawing = currentDrawing(level.getPointer());
+    } else if (!level && source.getType() == "pli" &&
+               QFileInfo(source.getQString()).isFile()) {
+      // Browser exports read the selected file, without loading it into the
+      // cast.
+      reader = TLevelReaderP(source);
+      if (reader) info = reader->loadInfo();
+      if (!reader || !info || info->isPartialLoad())
+        throw TImageException(source, "Cannot read the complete PLI level");
+      for (const auto &entry : *info) fids.push_back(entry.first);
+    } else {
+      DVGui::warning(
+          QObject::tr("Select one Toonz Vector (PLI) level to export."));
+      return;
+    }
+    if (fids.empty()) {
+      DVGui::warning(QObject::tr("The level has no drawings to export."));
+      return;
+    }
+
+    const bool sequence = fids.size() > 1;
+    const QString scope =
+        sequence
+            ? QObject::tr("SVG sequence of %1 drawings").arg(int(fids.size()))
+            : QObject::tr("SVG");
+    const auto outlines    = QObject::tr("%1 - Outlines (*.svg)");
+    const auto centerlines = QObject::tr("%1 - Centerlines (*.svg)");
+    // Match the native writer's editable centerline default.
+    QStringList filters{centerlines.arg(scope), outlines.arg(scope)};
+    if (sequence &&
+        std::find(fids.begin(), fids.end(), drawing) != fids.end()) {
+      const QString single =
+          QObject::tr("SVG drawing %1 only")
+              .arg(QString::fromStdString(drawing.expand(TFrameId::NO_PAD)));
+      filters << centerlines.arg(single) << outlines.arg(single);
+    }
+
+    const QString suggested =
+        source.isEmpty() ? QString::fromStdWString(level->getName()) + ".svg"
+                         : source.withType("svg").getQString();
+    QString selected   = filters.first();
+    auto *parent       = QApplication::activeWindow();
+    const QString name = QFileDialog::getSaveFileName(
+        parent, title, suggested, filters.join(";;"), &selected,
+        QFileDialog::DontConfirmOverwrite);
+    if (name.isEmpty()) return;
+    const int choice = filters.indexOf(selected);
+    if (choice < 0) {
+      DVGui::error(QObject::tr("Could not determine the SVG export option."));
+      return;
+    }
+    if (choice >= 2) fids = {drawing};
+    const bool outline = choice == 1 || choice == 3;
+    const auto paths   = PliSvg::outputPaths(name, fids);
+
+    // Check every output before writing, including collisions late in a
+    // sequence.
+    QStringList existing;
+    for (const QString &path : paths) {
+      const QFileInfo file(path);
+      if (file.isSymLink() || (file.exists() && !file.isFile()))
+        throw TImageException(TFilePath(path), "Choose a regular SVG file");
+      if (file.exists()) existing << path;
+    }
+    if (!existing.isEmpty()) {
+      const QString question =
+          existing.size() == 1
+              ? QObject::tr("Replace the existing file?\n%1")
+                    .arg(existing.first())
+              : QObject::tr("Replace %1 existing SVG files, including %2?")
+                    .arg(existing.size())
+                    .arg(existing.first());
+      if (QMessageBox::question(parent, title, question,
+                                QMessageBox::Yes | QMessageBox::No,
+                                QMessageBox::No) != QMessageBox::Yes)
+        return;
+    }
+
+    QProgressDialog progress(QObject::tr("Exporting SVG drawings..."),
+                             QObject::tr("Cancel"), 0, paths.size(), parent);
+    progress.setWindowModality(Qt::ApplicationModal);
+    for (int i = 0; i < paths.size(); ++i) {
+      progress.setValue(i);
+      if (progress.wasCanceled()) return;
+      const auto &fid = fids[i];
+      TVectorImageP image;
+      if (level) {
+        // Keep unsaved edits and the original PLI path and dirty state intact.
+        image = level->getFullsampledFrame(fid, ImageManager::dontPutInCache);
+      } else {
+        TImageReaderP frame = reader->getFrameReader(fid);
+        if (frame) image = frame->load();
+        if (image && info->getPalette()) image->setPalette(info->getPalette());
+      }
+      PliSvg::writeDrawing(TFilePath(paths.at(i)), fid, image, outline);
+    }
+  } catch (const TException &e) {
+    DVGui::error(QString::fromStdWString(e.getMessage()));
+  } catch (const std::exception &e) {
+    DVGui::error(
+        QObject::tr("SVG export failed.\n%1").arg(QString::fromUtf8(e.what())));
+  } catch (...) {
+    DVGui::error(QObject::tr("SVG export failed."));
+  }
+}
+
+class ExportToSvgCommand final : public MenuItemHandler {
+public:
+  ExportToSvgCommand() : MenuItemHandler(MI_ExportToSVG) {}
+
+  void execute() override {
+    auto *selection = TSelection::getCurrent();
+    if (auto *files = dynamic_cast<FileSelection *>(selection)) {
+      std::vector<TFilePath> paths;
+      files->getSelectedFiles(paths);
+      if (!paths.empty()) {
+        exportPliSvg(nullptr, paths.size() == 1 ? paths.front() : TFilePath(),
+                     TFrameId());
+        return;
+      }
+    }
+
+    TXshSimpleLevel *level =
+        TApp::instance()->getCurrentLevel()->getSimpleLevel();
+    if (selection && !selection->isEmpty()) {
+      std::set<TXshLevel *> levels;
+      const bool fromSheet = SelectionUtils::getSelectedLevels(levels);
+      if (fromSheet || !levels.empty() ||
+          dynamic_cast<CastSelection *>(selection))
+        level =
+            levels.size() == 1 ? (*levels.begin())->getSimpleLevel() : nullptr;
+    }
+    exportPliSvg(level, TFilePath(), TFrameId());
+  }
+} exportToSvgCommand;
+
+}  // namespace
+
+// Right-clicks can leave an unrelated level current. Bind the target when
+// the menu is built, without changing the scene or the user's selection.
+void IoCmd::addExportToSvgAction(QMenu &menu, TXshSimpleLevel *sl,
+                                 TFrameId fid) {
+  if (!sl || sl->getType() != PLI_XSHLEVEL || sl->isEmpty()) return;
+  const TXshSimpleLevelP level(sl);
+  auto *action = CommandManager::instance()->getAction(MI_ExportToSVG);
+  menu.addAction(action->icon(), action->text(), &menu,
+                 [level, fid] { exportPliSvg(level, TFilePath(), fid); });
+}
+
+void IoCmd::addExportToSvgAction(QMenu &menu, const TFilePath &source) {
+  if (source.getType() != "pli") return;
+  auto *action = CommandManager::instance()->getAction(MI_ExportToSVG);
+  menu.addAction(action->icon(), action->text(), &menu,
+                 [source] { exportPliSvg(nullptr, source, TFrameId()); });
 }

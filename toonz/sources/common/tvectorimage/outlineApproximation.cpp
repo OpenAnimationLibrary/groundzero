@@ -545,7 +545,6 @@ static void makeOutline(const TStroke *stroke, int startQuad, int endQuad,
   assert(startQuad >= 0);
   assert(endQuad < stroke->getChunkCount());
   assert(startQuad <= endQuad);
-  TThickQuadratic *tq;
   std::vector<TQuadratic *> arrayUp, arrayDown;
   TQuadratic arc;
 
@@ -576,7 +575,7 @@ static void makeOutline(const TStroke *stroke, int startQuad, int endQuad,
   }
 
   for (int i = startQuad; i <= endQuad; ++i) {
-    tq             = (TThickQuadratic *)stroke->getChunk(i);
+    const TThickQuadratic *tq = stroke->getChunk(i);
     TThickPoint p0 = tq->getThickP0();
     TThickPoint p1 = tq->getThickP1();
     TThickPoint p2 = tq->getThickP2();
@@ -613,6 +612,8 @@ static void makeOutline(const TStroke *stroke, int startQuad, int endQuad,
   // come sopra ultimo pezzo di arco
   //	if (endQuad==stroke->getChunkCount()-1)
   {
+    // The working curve for a folded segment may already have been freed.
+    const TThickQuadratic *tq = stroke->getChunk(endQuad);
     arc = getCircleQuarter(tq, QUARTER_END);
     splitCircularArcIntoQuadraticCurves(tq->getP2(), arc.getP1(), arc.getP0(),
                                         arrayUp);
