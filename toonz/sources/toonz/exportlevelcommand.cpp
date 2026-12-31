@@ -588,6 +588,9 @@ bool IoCmd::exportLevel(const TFilePath &path, TXshSimpleLevel *sl,
   try {
     return (path.getType() == "tlv") ? assert(sl->getType() == PLI_XSHLEVEL),
            locals.exportToTlv() : locals.exportToMultifile();
+  } catch (const TException &e) {
+    DVGui::error(QString::fromStdWString(e.getMessage()));
+    return false;
   } catch (...) {
     return false;
   }

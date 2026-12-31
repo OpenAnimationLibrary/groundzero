@@ -247,7 +247,8 @@ ExportLevelPopup::ExportLevelPopup()
           << "jpg"
           << "bmp"
           << "tif"
-          << "tga";
+          << "tga"
+          << "jxl";
   // formats.sort();
   m_format->addItems(formats);
   onformatChanged(m_format->currentText());
@@ -698,6 +699,7 @@ bool ExportLevelPopup::execute() {
 
     ret = IoCmd::exportLevel(FilePath.withType(ext).withFrame(tmplFId),
                              *outputLevels.begin(), opts, 0, 0);
+    if (!ret) return false;
     m_levelExportedCount = 1;
   }
 

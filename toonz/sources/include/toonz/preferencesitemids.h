@@ -291,6 +291,9 @@ enum PreferencesItemId {
   levelColorNote,
 
   xsheetHoverFramePreviewEnabled,
+  jxlPath,
+  jxlTimeout,
+  jxlExperimental,
   PreferencesItemCount
 };
 

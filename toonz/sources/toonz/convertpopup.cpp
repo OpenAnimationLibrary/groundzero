@@ -399,7 +399,7 @@ ConvertPopup::ConvertPopup(bool specifyInput)
            << "pict"
            << "rgb"
            << "sgi"
-           << "png";
+           << "jxl";
     m_convertFileFld->setFilters(filter);
     m_okBtn->setEnabled(false);
   }

@@ -13,6 +13,10 @@
 #include "tfilepath_io.h"
 #include "tpixelutils.h"
 
+#include <QFile>
+#include <QSaveFile>
+#include <QTemporaryDir>
+
 #include <memory>
 
 // boost includes
@@ -135,7 +139,10 @@ void TImageReader::open() {
     } catch (TException &e) {
       close();  // close() chiude il file e setta m_file a NULL.
       QString msg = QString::fromStdWString(e.getMessage());
-      if (msg == QString("Old 4.1 Palette")) throw e;
+      // Keep the diagnostic for external formats with no native fallback.
+      if (type == "jxl" || type == "ppm" || type == "pgm" || type == "pnm" ||
+          type == "pam" || type == "pgx" || msg == QString("Old 4.1 Palette"))
+        throw;
     } catch (std::string str) {
       if (str == "Tiff file closed") m_file = NULL;
     }
@@ -586,6 +593,25 @@ static void convertForWriting(TRasterP &ras, const TRasterP &rin, int bpp) {
 
 namespace {
 
+// Only publish a complete external conversion. A failed copy or commit
+// must leave the previous image in place, even on a full disk.
+void publishImage(const TFilePath &path, const QString &stagedPath) {
+  QFile source(stagedPath);
+  QSaveFile destination(path.getQString());
+  destination.setDirectWriteFallback(false);
+  if (!source.open(QIODevice::ReadOnly) || source.size() == 0 ||
+      !destination.open(QIODevice::WriteOnly))
+    throw TImageException(path, "Cannot open staged image for saving");
+
+  while (!source.atEnd()) {
+    const QByteArray data = source.read(65536);
+    if (data.isEmpty() || destination.write(data) != data.size())
+      throw TImageException(path, "Cannot write staged image");
+  }
+  if (source.error() != QFile::NoError || !destination.commit())
+    throw TImageException(path, "Cannot commit staged image");
+}
+
 // The file a save writes, closed however the save ends: a writer that throws
 // (a full disk) must not leave it open, or on Windows it cannot be removed
 // while this process lives.
@@ -615,6 +641,8 @@ void TImageWriter::save(const TImageP &img) {
 
   // Declared before the writer, so the writer, which may still write to the
   // file as it ends, goes first and the file is closed after it.
+  std::unique_ptr<QTemporaryDir> staging;
+  QString stagedPath;
   OwnedFile file;
   std::unique_ptr<Tiio::Writer> writer(Tiio::makeWriter(type));
   if (!writer)
@@ -622,7 +650,15 @@ void TImageWriter::save(const TImageP &img) {
 
   writer->setProperties(m_properties);
 
-  file.reset(fopen(m_path, "wb"));
+  if (writer->requiresAtomicSave()) {
+    staging = std::make_unique<QTemporaryDir>();
+    if (!staging->isValid())
+      throw TImageException(m_path, "Cannot create temporary image folder");
+    stagedPath = staging->filePath("output");
+    file.reset(fopen(TFilePath(stagedPath), "wb"));
+  } else {
+    file.reset(fopen(m_path, "wb"));
+  }
   if (!file) throw TImageException(m_path, "Can't write file");
 
   if (TRasterImageP ri = img) {
@@ -716,28 +752,30 @@ void TImageWriter::save(const TImageP &img) {
       }  // for other bpp values, do nothing for now
     }
 
-    const RasterLock locked(ras);
+    {
+      const RasterLock locked(ras);
 
-    if (writer->getRowOrder() == Tiio::BOTTOM2TOP) {
-      if (bpp == 1 || bpp == 8 || bpp == 24 || bpp == 32 || bpp == 16)
-        for (int i = 0; i < ras->getLy(); i++)
-          writer->writeLine((char *)ras->getRawData(0, i));
-      else if (bpp == 96 || bpp == 128)
-        for (int i = 0; i < ras->getLy(); i++)
-          writer->writeLine((float *)ras->getRawData(0, i));
-      else
-        for (int i = 0; i < ras->getLy(); i++)
-          writer->writeLine((short *)ras->getRawData(0, i));
-    } else {
-      if (bpp == 1 || bpp == 8 || bpp == 24 || bpp == 32 || bpp == 16)
-        for (int i = ras->getLy() - 1; i >= 0; i--)
-          writer->writeLine((char *)ras->getRawData(0, i));
-      else if (bpp == 96 || bpp == 128)
-        for (int i = ras->getLy() - 1; i >= 0; i--)
-          writer->writeLine((float *)ras->getRawData(0, i));
-      else
-        for (int i = ras->getLy() - 1; i >= 0; i--)
-          writer->writeLine((short *)ras->getRawData(0, i));
+      if (writer->getRowOrder() == Tiio::BOTTOM2TOP) {
+        if (bpp == 1 || bpp == 8 || bpp == 24 || bpp == 32 || bpp == 16)
+          for (int i = 0; i < ras->getLy(); i++)
+            writer->writeLine((char *)ras->getRawData(0, i));
+        else if (bpp == 96 || bpp == 128)
+          for (int i = 0; i < ras->getLy(); i++)
+            writer->writeLine((float *)ras->getRawData(0, i));
+        else
+          for (int i = 0; i < ras->getLy(); i++)
+            writer->writeLine((short *)ras->getRawData(0, i));
+      } else {
+        if (bpp == 1 || bpp == 8 || bpp == 24 || bpp == 32 || bpp == 16)
+          for (int i = ras->getLy() - 1; i >= 0; i--)
+            writer->writeLine((char *)ras->getRawData(0, i));
+        else if (bpp == 96 || bpp == 128)
+          for (int i = ras->getLy() - 1; i >= 0; i--)
+            writer->writeLine((float *)ras->getRawData(0, i));
+        else
+          for (int i = ras->getLy() - 1; i >= 0; i--)
+            writer->writeLine((short *)ras->getRawData(0, i));
+      }
     }
 
     writer->flush();
@@ -758,6 +796,7 @@ void TImageWriter::save(const TImageP &img) {
   // where the save fails, and a file cut short must not count as saved.
   if (fclose(file.release()) != 0)
     throw TImageException(m_path, "Can't write file");
+  if (staging) publishImage(m_path, stagedPath);
 }
 
 //-----------------------------------------------------------
