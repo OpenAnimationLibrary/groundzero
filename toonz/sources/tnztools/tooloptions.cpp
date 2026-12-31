@@ -2266,6 +2266,19 @@ BrushToolOptionsBox::BrushToolOptionsBox(QWidget *parent, TTool *tool,
   m_pencilMode = dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Pencil"));
   m_presetCombo = dynamic_cast<ToolOptionCombo *>(m_controls.value("Preset:"));
 
+  auto *assistants =
+      dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Assistants"));
+  auto *guides =
+      dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Vector Guides"));
+  if (assistants && guides) {
+    guides->setToolTip(
+        tr("Follow visible vector strokes in adjacent columns "
+           "when no assistant or replicator is active."));
+    guides->setEnabled(assistants->isChecked());
+    connect(assistants, &QAbstractButton::toggled, guides,
+            &QWidget::setEnabled);
+  }
+
   // Connect the Preset combo to refresh when the preset list changes
   // (bi-directional sync: BrushPresetPanel add/remove <-> ToolOptionBar dropdown)
   if (m_presetCombo && toolHandle) {
@@ -2387,9 +2400,10 @@ void BrushToolOptionsBox::filterControls() {
   for (QMap<std::string, QLabel *>::iterator it = m_labels.begin();
        it != m_labels.end(); it++) {
     bool isModifier = (it.key().substr(0, 8) == "Modifier");
-    bool isCommon   = (it.key() == "Lock Alpha" || it.key() == "Pressure" ||
-                     it.key() == "Assistants" || it.key() == "Preset:" ||
-                     it.key() == "Tip:" || it.key() == "Smooth:");
+    bool isCommon =
+        (it.key() == "Lock Alpha" || it.key() == "Pressure" ||
+         it.key() == "Assistants" || it.key() == "Vector Guides" ||
+         it.key() == "Preset:" || it.key() == "Tip:" || it.key() == "Smooth:");
     bool visible    = isCommon || (isModifier == showModifiers);
     it.value()->setVisible(visible);
   }
@@ -2397,9 +2411,10 @@ void BrushToolOptionsBox::filterControls() {
   for (QMap<std::string, ToolOptionControl *>::iterator it = m_controls.begin();
        it != m_controls.end(); it++) {
     bool isModifier = (it.key().substr(0, 8) == "Modifier");
-    bool isCommon   = (it.key() == "Lock Alpha" || it.key() == "Pressure" ||
-                     it.key() == "Assistants" || it.key() == "Preset:" ||
-                     it.key() == "Tip:" || it.key() == "Smooth:");
+    bool isCommon =
+        (it.key() == "Lock Alpha" || it.key() == "Pressure" ||
+         it.key() == "Assistants" || it.key() == "Vector Guides" ||
+         it.key() == "Preset:" || it.key() == "Tip:" || it.key() == "Smooth:");
     bool visible    = isCommon || (isModifier == showModifiers);
     if (QWidget *widget = dynamic_cast<QWidget *>(it.value()))
       widget->setVisible(visible);

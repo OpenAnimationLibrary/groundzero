@@ -9,7 +9,7 @@
 #include "tools/toolhandle.h"
 #include "tools/toolutils.h"
 #include "tools/tooloptions.h"
-#include "tools/replicator.h"
+#include "tools/modifiers/modifierassistants.h"
 #include "tools/cursors.h"
 
 // TnzQt includes
@@ -73,6 +73,7 @@ TEnv::StringVar TlvBrushTip("TlvBrushTip", "<round>");
 TEnv::StringVar RasterBrushPreset("RasterBrushPreset", "<custom>");
 TEnv::IntVar BrushLockAlpha("InknpaintBrushLockAlpha", 0);
 TEnv::IntVar RasterBrushAssistants("RasterBrushAssistants", 1);
+TEnv::IntVar RasterBrushVectorGuides("RasterBrushVectorGuides", 0);
 
 //-------------------------------------------------------------------
 #define CUSTOM_WSTR L"<custom>"
@@ -158,14 +159,13 @@ ToonzRasterBrushTool::ToonzRasterBrushTool(std::string name, int targetType)
     , m_eraserMode("ModifierEraserMode")
     , m_modifierLockAlpha("Lock Alpha", false)
     , m_assistants("Assistants", true)
+    , m_vectorGuides("Vector Guides", false)
     , m_targetType(targetType)
     , m_enabled(false)
     , m_isPrompting(false)
     , m_firstTime(true)
     , m_presetsLoaded(false)
     , m_notifier(0) {
-  m_gesture.setAssistantSource(
-      std::make_shared<TModifierAssistants::ToolSource>(this));
   bind(targetType);
 
   m_rasThickness.setNonLinearSlider();
@@ -182,6 +182,8 @@ ToonzRasterBrushTool::ToonzRasterBrushTool(std::string name, int targetType)
   m_prop[0].bind(m_modifierLockAlpha);
   m_prop[0].bind(m_pencil);
   m_prop[0].bind(m_assistants);
+  m_prop[0].bind(m_vectorGuides);
+  m_vectorGuides.setId("VectorGuides");
   m_pencil.setId("PencilMode");
 
   m_drawOrder.addValue(L"Over All");
@@ -419,6 +421,7 @@ void ToonzRasterBrushTool::updateTranslation() {
   m_eraserMode.setItemUIName(L"Lines & Areas", tr("Lines & Areas"));
   m_modifierLockAlpha.setQStringName(tr("Lock Alpha"));
   m_assistants.setQStringName(tr("Assistants"));
+  m_vectorGuides.setQStringName(tr("Vector Guides"));
 }
 
 //---------------------------------------------------------------------------------------------------
@@ -448,6 +451,7 @@ void ToonzRasterBrushTool::onActivate() {
 
   if (m_firstTime) {
     m_firstTime = false;
+    m_vectorGuides.setValue(RasterBrushVectorGuides != 0);
 
     std::wstring wpreset =
         QString::fromStdString(RasterBrushPreset.getValue()).toStdWString();
@@ -485,9 +489,8 @@ void ToonzRasterBrushTool::updateModifiers() {
   ToonzRasterBrush::GestureSetup setup;
   setup.smoothRadius = m_smooth.getValue();
   setup.assistants   = m_assistants.getValue();
-  if (setup.assistants)
-    TReplicator::scanReplicators(this, nullptr, &setup.replicators, false, true,
-                                 false, false, nullptr);
+  m_gesture.setAssistantSource(TModifierAssistants::ToolSource::forBrush(
+      this, setup.assistants, m_vectorGuides.getValue(), setup.replicators));
   m_gesture.setup(setup);
 }
 
@@ -920,6 +923,10 @@ void ToonzRasterBrushTool::setWorkAndBackupImages() {
 
 bool ToonzRasterBrushTool::onPropertyChanged(std::string propertyName) {
   if (m_propertyUpdating) return true;
+  if (propertyName == m_vectorGuides.getName()) {
+    RasterBrushVectorGuides = m_vectorGuides.getValue();
+    return true;
+  }
 
   if (propertyName == m_tip.getName()) {
     updateTip();

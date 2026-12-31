@@ -6,6 +6,9 @@
 #include "tools/vectorbrushbuilder.h"
 #include "toonz/tcamera.h"
 #include "toonz/toonzscene.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshcolumn.h"
+#include "thidelinesegment.h"
 #include "tregion.h"
 #include "tstroke.h"
 #include "tundo.h"
@@ -68,6 +71,7 @@ void vectorBrush(Fixture& f) {
   f.setEnum("Range:", 0);
   f.setEnum("Sensitivity:", 0);
   f.setBool("Assistants", true);
+  f.setBool("Vector Guides", false);
   f.setBool("Auto Close", false);
   f.setBool("Auto Group", false);
   f.setBool("Auto Fill", false);
@@ -418,6 +422,48 @@ public:
   }
 };
 
+// Replay through the real Brush with a neighboring PLI. Ordinary assistant
+// and replicator results must remain identical with Vector Guides enabled.
+void checkVectorGuideInput(Fixture& f) {
+  enum Reference { Visible, Hidden, Invisible, ColumnOff, Ruler, Mirror };
+  auto draw = [&](Reference reference, bool enabled, bool assistants = true) {
+    f.begin();
+    f.newVectorLevel();
+    TVectorImageP guide = f.image();
+    guide->addStroke(strokeThrough({{-80, 0}, {80, 0}}, 1.5, 1));
+    if (reference == Hidden || reference == Invisible)
+      guide->setHideLineSegments(
+          0, {{0., 1.,
+               reference == Hidden ? THideLineMode::Hidden
+                                   : THideLineMode::Invisible}});
+    auto* column = f.app.sheet.getXsheet()->getColumn(0);
+    column->setCamstandVisible(reference != ColumnOff);
+    column->setPreviewVisible(false);
+    vectorBrush(f);
+    f.setBool("Assistants", assistants);
+    f.setBool("Vector Guides", enabled);
+    if (reference == Ruler) f.addMetaColumn({lineAssistant()});
+    if (reference == Mirror) f.addMetaColumn({mirrorReplicator()});
+    f.play("line");
+    Record record;
+    recordVector(record, "drawing", f.image());
+    require(record.lines.size() > 1, "No vector stroke was committed");
+    return record.lines;
+  };
+  const auto plain = draw(Visible, false);
+  require(draw(Visible, true) != plain, "Adjacent PLI did not guide the brush");
+  require(draw(Visible, true, false) == plain,
+          "Assistants off attracted input");
+  for (Reference ref : {Hidden, Invisible, ColumnOff})
+    require(draw(ref, true) == plain, "An invisible guide attracted input");
+  for (Reference ref : {Ruler, Mirror}) {
+    const auto expected = draw(ref, false);
+    require(draw(ref, true) == expected,
+            "Vector Guides displaced an enabled assistant or replicator");
+  }
+  f.setBool("Vector Guides", false);
+}
+
 struct AloneVariant {
   const char* name;
   const char* gesture;
@@ -442,6 +488,7 @@ void feed(TInputManager& manager, const Gesture& samples) {
 }
 
 void checkVectorBuilderAlone(Fixture& f) {
+  checkVectorGuideInput(f);
   const AloneVariant variants[] = {
       {"pressure", "curve", 0, 0, false, nullptr},
       {"smooth and fluid", "zigzag", 12, 50, true, nullptr},

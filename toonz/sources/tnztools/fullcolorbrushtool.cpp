@@ -8,7 +8,7 @@
 #include "tools/toolutils.h"
 #include "tools/toolhandle.h"
 #include "tools/tooloptions.h"
-#include "tools/replicator.h"
+#include "tools/modifiers/modifierassistants.h"
 
 #include "mypainttoonzbrush.h"
 
@@ -68,6 +68,7 @@ TEnv::DoubleVar FullcolorModifierOpacity("FullcolorModifierOpacity", 100);
 TEnv::IntVar FullcolorModifierEraser("FullcolorModifierEraser", 0);
 TEnv::IntVar FullcolorModifierLockAlpha("FullcolorModifierLockAlpha", 0);
 TEnv::IntVar FullcolorAssistants("FullcolorAssistants", 1);
+TEnv::IntVar FullcolorBrushVectorGuides("FullcolorBrushVectorGuides", 0);
 TEnv::StringVar FullcolorBrushPreset("FullcolorBrushPreset", "<custom>");
 TEnv::StringVar FullcolorBrushTip("FullcolorBrushTip", "<round>");
 
@@ -143,6 +144,7 @@ FullColorBrushTool::FullColorBrushTool(std::string name)
     , m_modifierEraser("ModifierEraser", false)
     , m_modifierLockAlpha("Lock Alpha", false)
     , m_assistants("Assistants", true)
+    , m_vectorGuides("Vector Guides", false)
     , m_tip("Tip:")
     , m_preset("Preset:")
     , m_enabledPressure(false)
@@ -154,8 +156,6 @@ FullColorBrushTool::FullColorBrushTool(std::string name)
     , m_firstTime(true)
     , m_strokeFrameId()
     , m_strokeLevel() {
-  m_gesture.setAssistantSource(
-      std::make_shared<TModifierAssistants::ToolSource>(this));
   bind(TTool::RasterImage | TTool::EmptyTarget);
   m_thickness.setNonLinearSlider();
 
@@ -168,6 +168,8 @@ FullColorBrushTool::FullColorBrushTool(std::string name)
   m_prop.bind(m_modifierLockAlpha);
   m_prop.bind(m_pressure);
   m_prop.bind(m_assistants);
+  m_prop.bind(m_vectorGuides);
+  m_vectorGuides.setId("VectorGuides");
   m_prop.bind(m_tip);
   m_prop.bind(m_preset);
 
@@ -228,6 +230,7 @@ void FullColorBrushTool::updateTranslation() {
   m_modifierEraser.setQStringName(tr("Eraser"));
   m_modifierLockAlpha.setQStringName(tr("Lock Alpha"));
   m_assistants.setQStringName(tr("Assistants"));
+  m_vectorGuides.setQStringName(tr("Vector Guides"));
 }
 
 //---------------------------------------------------------------------------------------------------
@@ -240,6 +243,7 @@ void FullColorBrushTool::onActivate() {
 
   if (m_firstTime) {
     m_firstTime = false;
+    m_vectorGuides.setValue(FullcolorBrushVectorGuides != 0);
 
     std::wstring wpreset =
         QString::fromStdString(FullcolorBrushPreset.getValue()).toStdWString();
@@ -275,9 +279,8 @@ void FullColorBrushTool::onDeactivate() {
 void FullColorBrushTool::updateModifiers() {
   FullColorBrush::GestureSetup setup;
   setup.assistants = m_assistants.getValue();
-  if (setup.assistants)
-    TReplicator::scanReplicators(this, nullptr, &setup.replicators, false, true,
-                                 false, false, nullptr);
+  m_gesture.setAssistantSource(TModifierAssistants::ToolSource::forBrush(
+      this, setup.assistants, m_vectorGuides.getValue(), setup.replicators));
   m_gesture.setup(setup);
 }
 
@@ -641,6 +644,10 @@ void FullColorBrushTool::setWorkAndBackupImages() {
 
 bool FullColorBrushTool::onPropertyChanged(std::string propertyName) {
   if (m_propertyUpdating) return true;
+  if (propertyName == m_vectorGuides.getName()) {
+    FullcolorBrushVectorGuides = m_vectorGuides.getValue();
+    return true;
+  }
 
   updateCurrentStyle();
 

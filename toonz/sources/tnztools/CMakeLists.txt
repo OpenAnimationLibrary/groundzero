@@ -75,6 +75,7 @@ set(HEADERS
     ../include/tools/track.h
     ../include/tools/inputmanager.h
     ../include/tools/assistant.h
+    ../include/tools/vectorassistants.h
     ../include/tools/editassistantstool.h
     ../include/tools/replicator.h
     ../include/tools/modifiers/modifierassistants.h

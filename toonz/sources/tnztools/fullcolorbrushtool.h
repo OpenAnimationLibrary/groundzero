@@ -120,6 +120,7 @@ protected:
   TBoolProperty m_modifierEraser;
   TBoolProperty m_modifierLockAlpha;
   TBoolProperty m_assistants;
+  TBoolProperty m_vectorGuides;
   TEnumProperty m_tip;  //!< Brush tip: round dab or an image of the library
   TEnumProperty m_preset;
 

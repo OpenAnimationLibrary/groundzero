@@ -7,7 +7,7 @@
 #include "tools/toolhandle.h"
 #include "tools/toolutils.h"
 #include "tools/tooloptions.h"
-#include "tools/replicator.h"
+#include "tools/modifiers/modifierassistants.h"
 #include "tools/artlayer.h"
 #include "tools/vectorpaintclip.h"
 #include "tools/vectorbrushbuilder.h"
@@ -88,6 +88,7 @@ TEnv::IntVar V_VectorBrushFrameRange("VectorBrushFrameRange", 0);
 TEnv::IntVar V_VectorBrushSnap("VectorBrushSnap", 0);
 TEnv::IntVar V_VectorBrushSnapSensitivity("VectorBrushSnapSensitivity", 0);
 TEnv::IntVar V_VectorBrushAssistants("VectorBrushAssistants", 1);
+TEnv::IntVar VectorBrushVectorGuides("VectorBrushVectorGuides", 0);
 TEnv::IntVar V_VectorBrushAutoClose("VectorBrushAutoClose", 0);
 TEnv::IntVar V_VectorBrushAutoGroup("VectorBrushAutoGroup", 0);
 TEnv::IntVar V_VectorBrushAutoFill("VectorBrushAutoFill", 0);
@@ -265,6 +266,7 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
     , m_joinStyle("Join")
     , m_miterJoinLimit("Miter:", 0, 100, 4)
     , m_assistants("Assistants", true)
+    , m_vectorGuides("Vector Guides", false)
     , m_autoClose("Auto Close", false)
     , m_autoGroup("Auto Group", false)
     , m_autoFill("Auto Fill", false)
@@ -287,8 +289,6 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
     , m_presetsLoaded()
     , m_firstFrameRange(true)
     , m_propertyUpdating() {
-  m_gesture.setAssistantSource(
-      std::make_shared<TModifierAssistants::ToolSource>(this));
   bind(targetType);
 
   m_thickness.setNonLinearSlider();
@@ -332,6 +332,8 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
   m_snapSensitivity.addValue(HIGH_WSTR);
 
   m_prop[0].bind(m_assistants);
+  m_prop[0].bind(m_vectorGuides);
+  m_vectorGuides.setId("VectorGuides");
   m_prop[0].bind(m_autoClose);
   m_prop[0].bind(m_autoGroup);
   m_prop[0].bind(m_autoFill);
@@ -421,6 +423,7 @@ void ToonzVectorBrushTool::updateTranslation() {
   m_snap.setQStringName(tr("Snap"));
   m_snapSensitivity.setQStringName("");
   m_assistants.setQStringName(tr("Assistants"));
+  m_vectorGuides.setQStringName(tr("Vector Guides"));
   m_autoClose.setQStringName(tr("Auto Close"));
   m_autoGroup.setQStringName(tr("Auto Group"));
   m_autoFill.setQStringName(tr("Auto Fill"));
@@ -447,6 +450,7 @@ void ToonzVectorBrushTool::onActivate() {
   ArtLayer::loadSettings();
   if (m_firstTime) {
     m_firstTime = false;
+    m_vectorGuides.setValue(VectorBrushVectorGuides != 0);
 
     std::wstring wpreset =
         QString::fromStdString(V_VectorBrushPreset.getValue()).toStdWString();
@@ -900,9 +904,8 @@ void ToonzVectorBrushTool::updateModifiers() {
   setup.smoothRadius = (int)round(m_smooth.getValue());
   setup.assistants   = m_assistants.getValue();
   setup.fluidWidth   = m_fluidWidth.getValue();
-  if (setup.assistants)
-    TReplicator::scanReplicators(this, nullptr, &setup.replicators, false, true,
-                                 false, false, nullptr);
+  m_gesture.setAssistantSource(TModifierAssistants::ToolSource::forBrush(
+      this, setup.assistants, m_vectorGuides.getValue(), setup.replicators));
   m_gesture.setup(setup);
 }
 
@@ -1406,6 +1409,10 @@ void ToonzVectorBrushTool::resetFrameRange() {
 
 bool ToonzVectorBrushTool::onPropertyChanged(std::string propertyName) {
   if (m_propertyUpdating) return true;
+  if (propertyName == m_vectorGuides.getName()) {
+    VectorBrushVectorGuides = m_vectorGuides.getValue();
+    return true;
+  }
   if (ArtLayer::onPropertyChanged(propertyName)) {
     invalidate();  // "Show Art:" changes what the viewer shows
     return true;
