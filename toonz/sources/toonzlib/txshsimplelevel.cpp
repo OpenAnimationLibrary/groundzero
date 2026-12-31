@@ -1832,6 +1832,15 @@ void TXshSimpleLevel::saveSimpleLevel(const TFilePath& decodedFp,
     TDimension oldRes(0, 0);
     bool fileOrLevelRemoved = false;
     if (TSystem::doesExistFileOrLevel(decodedFp)) {
+      // Both the TLV writer and the palette-only path can replace the TPL.
+      // Back it up once, before a resolution change can remove the level.
+      if (isPaletteModified && overwritePalette &&
+          decodedFp.getType() == "tlv" &&
+          Preferences::instance()->isBackupEnabled()) {
+        const TFilePath palettePath = decodedFp.withNoFrame().withType("tpl");
+        if (TSystem::doesExistFileOrLevel(palettePath)) saveBackup(palettePath);
+      }
+
       TLevelReaderP lr(decodedFp);
       lr->doReadPalette(false);
       try {
@@ -1926,9 +1935,6 @@ void TXshSimpleLevel::saveSimpleLevel(const TFilePath& decodedFp,
         lw = TLevelWriterP();
       } else if (isPaletteModified && overwritePalette) {
         TFilePath palettePath = decodedFp.withNoFrame().withType("tpl");
-        if (Preferences::instance()->isBackupEnabled() &&
-            TSystem::doesExistFileOrLevel(palettePath))
-          saveBackup(palettePath);
         // Keep the last palette intact until the replacement is fully written.
         // Any failure must leave the palette dirty so the next save retries it.
         const bool paletteExists = TFileStatus(palettePath).doesExist();
