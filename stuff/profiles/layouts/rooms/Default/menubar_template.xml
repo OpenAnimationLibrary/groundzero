@@ -32,6 +32,7 @@
         <menu title="Export">
             <command>MI_ExportPDF</command>
             <command>MI_ExportCurrentScene</command>		
+            <command>MI_ExportProductionArchive</command>
             <command>MI_SoundTrack</command>
             <command>MI_ExportXDTS</command>
             <command>MI_ExportSXF</command>
