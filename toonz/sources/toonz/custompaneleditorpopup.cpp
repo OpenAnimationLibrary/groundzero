@@ -49,6 +49,8 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QFile>
+#include <QDesktopServices>
+#include <QUrl>
 #include <algorithm>
 
 namespace {
@@ -1581,9 +1583,20 @@ CustomPanelEditorPopup::CustomPanelEditorPopup()
   m_fieldsScrollArea->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
   m_fieldsScrollArea->setWidget(m_UiFieldsContainer);
 
+  QPushButton* templateFolderButton =
+      new QPushButton(tr("Templates Folder"), this);
+  QPushButton* activePanelsFolderButton =
+      new QPushButton(tr("Active Panels Folder"), this);
   QPushButton* registerButton = new QPushButton(tr("Register"), this);
   QPushButton* removeButton   = new QPushButton(tr("Remove"), this);
   QPushButton* cancelButton   = new QPushButton(tr("Cancel"), this);
+
+  const QIcon folderIcon = templateFolderIcon();
+  templateFolderButton->setIcon(folderIcon);
+  activePanelsFolderButton->setIcon(folderIcon);
+  templateFolderButton->setToolTip(tr("Open the templates folder."));
+  activePanelsFolderButton->setToolTip(
+      tr("Open the folder containing registered custom panels."));
 
   m_previewArea->setStyleSheet("background-color: black;");
 
@@ -1595,6 +1608,13 @@ CustomPanelEditorPopup::CustomPanelEditorPopup()
   {
     leftLay->addWidget(m_templateHeader, 0);
     leftLay->addWidget(m_templateBrowser, 0);
+    QHBoxLayout* folderLay = new QHBoxLayout();
+    folderLay->setContentsMargins(0, 0, 0, 0);
+    folderLay->setSpacing(5);
+    folderLay->addWidget(templateFolderButton, 0);
+    folderLay->addWidget(activePanelsFolderButton, 0);
+    folderLay->addStretch(1);
+    leftLay->addLayout(folderLay, 0);
     leftLay->addWidget(m_fieldsScrollArea, 0);
     leftLay->addWidget(m_previewArea, 1);
   }
@@ -1643,6 +1663,19 @@ CustomPanelEditorPopup::CustomPanelEditorPopup()
           &CustomPanelEditorPopup::onRegister);
   connect(removeButton, &QPushButton::clicked, this,
           &CustomPanelEditorPopup::onRemove);
+  const auto openFolder = [](const TFilePath& folder) {
+    const QString path = folder.getQString();
+    if (path.isEmpty() || !QDir().mkpath(path)) {
+      DVGui::warning(tr("Unable to create folder %1.").arg(path));
+      return;
+    }
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+      DVGui::warning(tr("Unable to open folder %1.").arg(path));
+  };
+  connect(templateFolderButton, &QPushButton::clicked, this,
+          [openFolder]() { openFolder(customPaneTemplateFolderPath()); });
+  connect(activePanelsFolderButton, &QPushButton::clicked, this,
+          [openFolder]() { openFolder(customPaneFolderPath()); });
   connect(searchEdit, &QLineEdit::textChanged, this,
           &CustomPanelEditorPopup::onSearchTextChanged);
 
