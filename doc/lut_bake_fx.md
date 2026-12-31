@@ -2,15 +2,15 @@
 
 Add **Image Adjust > 3D LUT Bake** in the FX Schematic. Connect the completed
 composition to **Source**, and connect this FX to the output. Use **Browse...**
-to select a `.cube` or `.3dl`, or **Use Preferences LUT** to copy the LUT path
-configured for the current monitor in Preferences. An empty path passes through.
-The standard FX Intensity control can blend the effect with its source.
+to select a `.cube` or `.3dl`, or copy the current monitor's LUT path from
+Preferences. An empty path passes through. The standard FX Intensity control
+can blend the effect with its source. Open **Help** in FX Settings for the
+[illustrated guide](../stuff/doc/3DLUTBakeFx.pdf).
 
-The path is saved in the scene. Changing or disabling the Preferences LUT later
-does not change the FX. The file must remain available at the saved location on
-every rendering machine. LUT files are not packaged with the application and
-project aliases are not resolved. Copy the LUT and reselect its path when moving
-a scene.
+The scene saves the path, so later Preferences changes do not affect the FX.
+Render copies resolve scene and project aliases such as
+`$scenefolder/looks/dusk.cube` and `+extras/dusk.cube`. The LUT stays external.
+When sharing a scene, supply the file at a path each render computer can read.
 
 ## Comparing the look
 
@@ -19,17 +19,29 @@ a scene.
    **Toggle Active LUT**. Otherwise the look is applied twice in the Viewer.
 3. Render the output. Inspect the rendered file with the same display LUT disabled.
 
-A LUT that compensates for a particular physical monitor is not normally a
-portable creative look. Select a LUT intended for the delivered image. This FX
-applies a forward transform; it cannot recover colors clipped by a baked LUT.
-Keep the original scene/source for an unbaked version.
+Keep your normal monitor calibration active when it is different from the
+creative LUT. A monitor correction depends on the display it was made for.
+Save the unbaked source, since a forward LUT cannot recover clipped colors.
+
+## File compatibility
+
+Preferences and the FX share a parser and a trilinear sampler. They accept
+3D `.cube` tables with 2 to 129 points per axis, including input domains or
+`LUT_3D_INPUT_RANGE`. The FX does not perform automatic log, gamut or OCIO
+conversions.
+
+For Lustre `.3dl`, use a `3DMESH` header and a strictly increasing uniform
+grid from zero to 255, 1023, 4095 or 65535. A one-code rounding difference
+is allowed at the upper endpoint and interior points. The optional `LUT8`
+footer may include `gamma 1`. A headerless Flame table, a nonuniform shaper,
+a limited-range grid or unexpected trailing data produces a diagnostic.
+
+**Existing projects** may reference a file for which earlier builds ignored
+the grid values or footer. If validation fails, re-export the intended
+transform as a supported table and reselect it. The scene format and the
+sampling of supported LUTs are unchanged.
 
 ## Processing
-
-The FX shares its parser and trilinear sampler with Preferences. Supported formats
-are the existing 3DMESH `.3dl` variant and 3D `.cube` tables, with 2–129 points per
-axis. Cube domains and `LUT_3D_INPUT_RANGE` are honored. 1D/shaper LUTs and automatic
-log/gamut/OCIO conversions are not supported.
 
 The LUT is evaluated in OpenToonz's nonlinear RGB, matching the display path.
 When linear rendering is enabled, the existing FX framework converts around this
