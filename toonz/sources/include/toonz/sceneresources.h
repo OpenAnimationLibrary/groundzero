@@ -56,6 +56,9 @@ public:
   virtual void setResolvedFilePath(const TFilePath &path) = 0;
 };
 
+// Decode scene-relative FX paths consistently in file fields and render clones.
+DVAPI TFilePath decodedFxPath(const ToonzScene *scene, const TFilePath &coded);
+
 // Resolve only the supplied effect and its contained macro effects, never its
 // input graph (which can still contain the original scene nodes during cloning).
 DVAPI void resolveSceneFxResources(TFx *fx, const ToonzScene *scene);

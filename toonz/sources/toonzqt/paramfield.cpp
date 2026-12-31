@@ -14,14 +14,15 @@
 #include "toonzqt/tonecurvefield.h"
 #include "toonzqt/checkbox.h"
 #include "toonzqt/menubarcommand.h"
-#include "toonzqt/lutcalibrator.h"
+#include "toonzqt/lineedit.h"
 #include "toonzqt/dvdialog.h"
 #include "toonzqt/fontstyletranslation.h"
 #include "toonzqt/seexpreditor.h"
 #include "toonzqt/seexprcontrols.h"
 #include "tseexprfx.h"
 #include "texception.h"
-#include "toonz/preferences.h"
+#include "toonz/sceneresources.h"
+#include "toonz/tscenehandle.h"
 #include "toonz/txshlevelhandle.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/toonzfolders.h"
@@ -2287,7 +2288,8 @@ StringParamField::StringParamField(QWidget *parent, QString name,
   m_paramName = str.fromStdString(param->getName());
 
   bool ret = true;
-  if (param->getName() == "seexprDocument") {
+  const bool isFile = dynamic_cast<TFilePathParam *>(param.getPointer());
+  if (!isFile && param->getName() == "seexprDocument") {
     m_seExprEditor = new SeExprEditor(this);
     m_seExprEditor->setMinimumSize(360, 260);
     m_seExprEditor->setDocument(QString::fromStdWString(param->getValue()), true);
@@ -2298,7 +2300,7 @@ StringParamField::StringParamField(QWidget *parent, QString name,
     connect(m_seExprEditor, &SeExprEditor::documentApplied, this,
             [this](const QString &) { onChange(); });
     m_layout->addWidget(m_seExprEditor);
-  } else if (param->isMultiLineEnabled()) {
+  } else if (!isFile && param->isMultiLineEnabled()) {
     m_multiTextFld = new component::MyTextEdit(name, this);
     m_multiTextFld->setFixedHeight(80);
     m_multiTextFld->setAcceptRichText(false);
@@ -2357,59 +2359,6 @@ void StringParamField::enableNeuralStyleControls() {
   });
   connect(clear, &QPushButton::clicked, this, [this] {m_textFld->clear();onChange();});
 }
-
-void StringParamField::enableLutFileControls() {
-  if (!m_textFld || m_lutFileControls) return;
-  m_lutFileControls = true;
-  auto column       = new QVBoxLayout();
-  column->setContentsMargins(0, 0, 0, 0);
-  m_layout->removeWidget(m_textFld);
-  column->addWidget(m_textFld);
-  auto buttons        = new QHBoxLayout();
-  auto browse         = new QPushButton(tr("Browse..."), this);
-  auto usePreferences = new QPushButton(tr("Use Preferences LUT"), this);
-  buttons->addWidget(browse);
-  buttons->addWidget(usePreferences);
-  column->addLayout(buttons);
-  m_layout->addLayout(column);
-  m_textFld->setToolTip(
-      tr("Apply the LUT once, at the end of the FX chain. "
-         "Disable the same display LUT when inspecting the "
-         "baked result to avoid applying it twice."));
-  usePreferences->setToolTip(
-      tr("Copy the configured Preferences LUT path into "
-         "this scene. Later preference changes do not "
-         "change the rendered look."));
-
-  const auto assignPath = [this](const QString &path) {
-    if (path.isEmpty()) return;
-    Lut3D lut;
-    QString error;
-    if (!lut.load(path, &error)) {
-      DVGui::warning(UiTranslations::text(tr("Cannot load LUT: %1\n%2")).arg(path, error));
-      return;
-    }
-    m_textFld->setText(QFileInfo(path).absoluteFilePath());
-    onChange();
-  };
-  connect(browse, &QPushButton::clicked, this, [this, assignPath]() {
-    assignPath(QFileDialog::getOpenFileName(this, tr("Load 3D LUT"),
-                                            m_textFld->text(),
-                                            tr("3D LUT files (*.cube *.3dl)")));
-  });
-  connect(usePreferences, &QPushButton::clicked, this, [this, assignPath]() {
-    QString monitor = LutManager::instance()->getMonitorName();
-    const QString path =
-        Preferences::instance()->getColorCalibrationLutPath(monitor);
-    if (path.isEmpty()) {
-      DVGui::warning(tr("No LUT file is configured in Preferences."));
-      return;
-    }
-    assignPath(path);
-  });
-}
-
-//-----------------------------------------------------------------------------
 
 void StringParamField::enableGlbFileControls() {
   if (!m_textFld || m_glbFileControls) return;
@@ -2845,6 +2794,44 @@ void StringParamField::update(int frame) {
     if (m_multiTextFld->toPlainText() == strValue) return;
     m_multiTextFld->setPlainText(strValue);
   }
+}
+
+//=============================================================================
+// FilePathParamField
+//-----------------------------------------------------------------------------
+
+FilePathParamField::FilePathParamField(QWidget *parent, QString name,
+                                       const TFilePathParamP &param)
+    : StringParamField(parent, name, TStringParamP(param.getPointer())) {
+  auto browse = new QPushButton(tr("Browse..."), this);
+  m_layout->addWidget(browse);
+  connect(browse, &QPushButton::clicked, this, [this]() {
+    auto *param = dynamic_cast<TFilePathParam *>(m_actualParam.getPointer());
+    if (!param) return;
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Select File"), resolvedPath(m_textFld->text()),
+        QString::fromStdString(param->getFileFilter()));
+    if (!path.isEmpty()) setPath(path);
+  });
+}
+
+QString FilePathParamField::resolvedPath(const QString &path) const {
+  if (path.isEmpty() || QFileInfo(path).isAbsolute()) return path;
+  // The same page can be reused after switching scenes. Resolve at edit time
+  // and keep the user's coded path in the parameter, just as the renderer does.
+  for (auto *widget = parentWidget(); widget; widget = widget->parentWidget()) {
+    auto *settings = qobject_cast<FxSettings *>(widget);
+    if (!settings || !settings->getSceneHandle()) continue;
+    const auto *scene = settings->getSceneHandle()->getScene();
+    if (scene) return decodedFxPath(scene, TFilePath(path)).getQString();
+  }
+  return path;
+}
+
+void FilePathParamField::setPath(const QString &path) {
+  if (!m_actualParam) return;
+  m_textFld->setText(path);
+  onChange();
 }
 
 //=============================================================================
@@ -3340,6 +3327,8 @@ ParamField *ParamField::create(QWidget *parent, QString name,
     return new BoolParamField(parent, name, boolParam);
   else if (TSpectrumParamP spectrumParam = param)
     return new SpectrumParamField(parent, name, spectrumParam);
+  else if (TFilePathParamP pathParam = param)
+    return new FilePathParamField(parent, name, pathParam);
   else if (TStringParamP stringParam = param)
     return new StringParamField(parent, name, stringParam);
   else if (TToneCurveParamP toneCurveParam = param)

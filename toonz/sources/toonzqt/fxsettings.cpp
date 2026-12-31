@@ -20,6 +20,7 @@
 #include "tenv.h"
 #include "tsystem.h"
 #include "docklayout.h"
+#include "lutfileparamfield.h"
 
 #include "toonz/tcamera.h"
 #include "toonz/toonzfolders.h"
@@ -59,6 +60,16 @@
 #include <QUrl>
 
 namespace {
+ParamField *createFxField(QWidget *parent, const std::string &key,
+                          const QString &label, const TParamP &param,
+                          bool widthCurve = false) {
+  if (key == "STD_lut3DBakeFx.lutFile") {
+    if (TFilePathParamP fileParam = param)
+      return new LutFileParamField(parent, label, fileParam);
+  }
+  return ParamField::create(parent, label, param, widthCurve);
+}
+
 std::string pluginParameterLayout(const TFxP& fx) {
   if (auto* plugin = dynamic_cast<RasterFxPluginHost*>(fx.getPointer()))
     return std::to_string(
@@ -343,15 +354,12 @@ void ParamsPage::setPageField(TIStream &is, const TFxP &fx, bool isVertical) {
         std::string paramName = fx->getFxType() + "." + name;
         QString str =
             QString::fromStdWString(TStringTable::translate(paramName));
-        ParamField *field = ParamField::create(this, str, param, widthCurve);
+        ParamField *field =
+            createFxField(this, paramName, str, param, widthCurve);
         // The style ids of the Colour Override Fx are picked from the palette
         if (paramName.rfind("STD_colourOverrideFx.style", 0) == 0) {
           if (auto intField = dynamic_cast<IntParamField *>(field))
             intField->enableStyleSwatch();
-        }
-        if (paramName == "STD_lut3DBakeFx.lutFile") {
-          if (auto stringField = dynamic_cast<StringParamField *>(field))
-            stringField->enableLutFileControls();
         }
         if (paramName == "STD_referenceColorMatchFx.profile") {
           if (auto stringField = dynamic_cast<StringParamField *>(field))
@@ -919,7 +927,7 @@ void ParamsPage::addExposedParam(int fxIndex, const TFxP& fx,
   const std::string translationKey = fx->getFxType() + "." + paramName;
   const QString label =
       QString::fromStdWString(TStringTable::translate(translationKey));
-  ParamField* field = ParamField::create(this, label, param);
+  ParamField *field = createFxField(this, translationKey, label, param);
   if (!field) return;
   if (fx->requiresFullPrecisionSerialization())
     field->setProperty("preserveColorPrecision", true);

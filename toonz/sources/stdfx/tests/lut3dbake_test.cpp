@@ -278,7 +278,9 @@ void testPersistence(const QString &file, const QString &lutPath) {
   std::unique_ptr<TPersist> owner(loaded);
   auto *fx = dynamic_cast<Lut3DBakeFx *>(loaded);
   require(fx != nullptr, "FX type failed to reload");
-  TStringParamP path = TParamP(fx->getParams()->getParam("lutFile"));
+  TFilePathParamP path = TParamP(fx->getParams()->getParam("lutFile"));
+  require(path && path->getFileFilter() == "3D LUT files (*.cube *.3dl)",
+          "Reload lost the LUT file field or its filter");
   require(path->getValue() == lutPath.toStdWString(),
           "LUT path did not persist");
 }

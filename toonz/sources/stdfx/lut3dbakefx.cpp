@@ -104,7 +104,8 @@ class Lut3DBakeFx final : public GlobalControllableFx, public SceneFxFile {
   }
 
 public:
-  Lut3DBakeFx() : m_lutPath(L"") {
+  Lut3DBakeFx()
+      : m_lutPath(new TFilePathParam(L"", "3D LUT files (*.cube *.3dl)")) {
     addInputPort("Source", m_input);
     bindParam(this, "lutFile", m_lutPath);
     enableComputeInFloat(true);

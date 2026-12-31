@@ -39,7 +39,6 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 
-namespace {
 TFilePath decodedFxPath(const ToonzScene *scene, const TFilePath &coded) {
   TFilePath actual = coded.isEmpty() ? coded : scene->decodeFilePath(coded);
   if (!actual.isEmpty() && !actual.isAbsolute())
@@ -47,6 +46,7 @@ TFilePath decodedFxPath(const ToonzScene *scene, const TFilePath &coded) {
   return actual;
 }
 
+namespace {
 // Use physical identity to share a cache imported by several FX nodes.
 TFilePath physicalFxPath(const TFilePath &path) {
   const QFileInfo info(path.getQString());
