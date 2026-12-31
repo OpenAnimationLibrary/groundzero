@@ -67,9 +67,14 @@ class Lut3DBakeFx final : public GlobalControllableFx, public SceneFxFile {
 
   TRasterFxPort m_input;
   TStringParamP m_lutPath;
-  mutable std::shared_ptr<const Lut3D> m_lut;
-  mutable QString m_loadedRevision;
-  mutable QMutex m_lutMutex;
+  struct LutCache {
+    QMutex mutex;
+    QString revision;
+    QString error;
+    std::shared_ptr<const Lut3D> lut;
+  };
+  std::shared_ptr<LutCache> m_cache = std::make_shared<LutCache>();
+
   // The decoded path the scene builder gave a render clone, good for the coded
   // path it was decoded from
   TFilePath m_resolvedPath, m_resolvedFor;
@@ -83,24 +88,27 @@ class Lut3DBakeFx final : public GlobalControllableFx, public SceneFxFile {
     return QString::fromStdWString(m_lutPath->getValue());
   }
 
-  QString fileRevision() const {
-    const QFileInfo info(lutFile());
+  static QString fileRevision(const QString &path) {
+    const QFileInfo info(path);
     return info.absoluteFilePath() + ":" +
            QString::number(info.lastModified().toMSecsSinceEpoch()) + ":" +
            QString::number(info.size()) + ":" +
            QString::number(info.isFile() && info.isReadable());
   }
 
-  std::shared_ptr<const Lut3D> loadCurrentLut(QString &error) const {
-    const QString path     = lutFile();
-    const QString revision = fileRevision();
-    QMutexLocker lock(&m_lutMutex);
-    if (revision == m_loadedRevision && m_lut) return m_lut;
-    auto loaded = std::make_shared<Lut3D>();
-    if (!loaded->load(path, &error)) return nullptr;
-    m_lut            = loaded;
-    m_loadedRevision = revision;
-    return m_lut;
+  std::shared_ptr<const Lut3D> loadCurrentLut(const QString &path,
+                                              QString &error) const {
+    QMutexLocker lock(&m_cache->mutex);
+    const QString revision = fileRevision(path);
+    if (revision != m_cache->revision) {
+      auto loaded = std::make_shared<Lut3D>();
+      QString loadError;
+      m_cache->lut      = loaded->load(path, &loadError) ? loaded : nullptr;
+      m_cache->error    = loadError;
+      m_cache->revision = revision;
+    }
+    error = m_cache->error;
+    return m_cache->lut;
   }
 
 public:
@@ -119,6 +127,9 @@ public:
   }
   TFx *clone(bool recursive = true) const override {
     auto *copy = static_cast<Lut3DBakeFx *>(GlobalControllableFx::clone(recursive));
+    // The cache key includes the physical path, so each clone can still
+    // resolve the same project alias against its own scene.
+    copy->m_cache        = m_cache;
     copy->m_resolvedPath = m_resolvedPath;
     copy->m_resolvedFor  = m_resolvedFor;
     return copy;
@@ -135,7 +146,7 @@ public:
   std::string getAlias(double frame,
                        const TRenderSettings &info) const override {
     return TRasterFx::getAlias(frame, info) +
-           "[LUT:" + fileRevision().toUtf8().toStdString() + "]";
+           "[LUT:" + fileRevision(lutFile()).toUtf8().toStdString() + "]";
   }
 
   bool doGetBBox(double frame, TRectD &bbox,
@@ -150,15 +161,20 @@ public:
   void doCompute(TTile &tile, double frame,
                  const TRenderSettings &ri) override {
     if (!m_input.isConnected()) return;
-    m_input->compute(tile, frame, ri);
-    if (m_lutPath->getValue().empty()) return;
     const QString path = lutFile();
+    if (path.isEmpty()) {
+      m_input->compute(tile, frame, ri);
+      return;
+    }
     QString error;
-    const auto lut = loadCurrentLut(error);
+    const auto lut = loadCurrentLut(path, error);
     if (!lut)
       throw TException(QString("3D LUT Bake [%1]: %2\n%3")
                            .arg(QString::fromStdWString(getFxId()), path, error)
                            .toStdWString());
+
+    // Validate the external file before spending work on the input graph.
+    m_input->compute(tile, frame, ri);
 
     // Keep an immutable snapshot alive while other render tiles run or reload.
     // Do not hold the file-cache mutex during pixel processing.

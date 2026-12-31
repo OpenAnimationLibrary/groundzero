@@ -305,6 +305,62 @@ TRasterFP renderPixel(Lut3DBakeFx &fx) {
   fx.doCompute(tile, 0, ri);
   return output;
 }
+// Give two different files exactly the same revision on purpose. A fresh
+// load would see the second file, while a render clone must reuse its snapshot.
+void testCloneCache(const QString &path) {
+  TRasterFP input(1, 1);
+  input->pixels(0)[0] = TPixelF(0.25f, 0.125f, 0.375f, 0.5f);
+  Lut3DBakeFx original;
+  setPath(original, path);
+  connectSource(original, input);
+  const auto cloneFx = [&]() {
+    TFxP owner = original.clone(false);
+    auto *fx   = dynamic_cast<Lut3DBakeFx *>(owner.getPointer());
+    require(fx != nullptr, "Missing render clone");
+    connectSource(*fx, input);
+    return owner;
+  };
+  const auto renderClone = [&]() {
+    TFxP owner = cloneFx();
+    return renderPixel(*static_cast<Lut3DBakeFx *>(owner.getPointer()));
+  };
+  const auto assignRevision = [&](const QString &contents) {
+    writeFile(path, contents);
+    QFile file(path);
+    require(
+        file.open(QIODevice::ReadWrite) &&
+            file.setFileTime(QDateTime::fromMSecsSinceEpoch(1600000000000LL),
+                             QFileDevice::FileModificationTime),
+        "Could not set the fixture revision");
+  };
+
+  const QString inverted = cube(2, 2);
+  QString invalid        = inverted;
+  invalid.replace("LUT_3D_SIZE", "BAD_3D_SIZE");
+  assignRevision(inverted);
+  expectClose(renderPixel(original)->pixels(0)[0].g, 0.375f);
+  assignRevision(invalid);
+  expectClose(renderClone()->pixels(0)[0].g, 0.375f);
+
+  // A changed revision must discard the old success. The error, too, must
+  // survive cloning, but must not prevent recovery once the file changes.
+  const auto failure = [&]() -> std::wstring {
+    try {
+      renderClone();
+    } catch (const TException &e) {
+      return e.getMessage();
+    }
+    throw std::runtime_error("A failed LUT revision unexpectedly rendered");
+  };
+  assignRevision(invalid + "# v2\n");
+  const auto error = failure();
+  require(error.find(L"BAD_3D_SIZE") != std::wstring::npos,
+          "Missing original LUT diagnostic");
+  assignRevision(inverted + "# v2\n");
+  require(failure() == error, "Render clone did not reuse the cached failure");
+  writeFile(path, cube(2) + "# repaired\n");
+  expectClose(renderClone()->pixels(0)[0].g, 0.125f);
+}
 void testDecodedScenePath(const QString &root) {
   auto project = makeProject(root + "/project");
   ToonzScene scene;
@@ -372,6 +428,7 @@ int main(int argc, char **argv) {
     testRaster<TPixel64>(path);
     testFloatAndReload(path);
     testPersistence(dir.filePath("bake.fx"), path);
+    testCloneCache(dir.filePath("revision.cube"));
     testDecodedScenePath(dir.path());
     std::cout
         << "PASS: LUT formats, domains, interpolation, invalid files, "
