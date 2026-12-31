@@ -1,6 +1,7 @@
 
 
 #include "filltool.h"
+#include "setsaveboxtool.h"
 
 #include "toonz/tframehandle.h"
 #include "toonz/tcolumnhandle.h"
@@ -355,6 +356,12 @@ TRect fillSavebox(const TToonzImageP &image) {
                                                        : TRect();
 }
 
+// extractT clips its rectangle in place. Pass a copy to preserve the
+// original offset and the bounds stored by the undo command.
+TRasterCM32P fillRaster(const TRasterCM32P &raster, TRect bounds) {
+  return bounds.isEmpty() ? raster : raster->extractT(bounds);
+}
+
 // Keep the live raster flat for tile snapshots and display. Only the working
 // copy used by area fills sees the original Invisible boundary.
 TRasterCM32P fillView(const TToonzImageP &image, const TRasterCM32P &target,
@@ -370,6 +377,14 @@ TRasterCM32P fillView(const TToonzImageP &image, const TRasterCM32P &target,
 // for minimizing the Savebox after edits.
 class RasterFillUndoBase : public TRasterUndo {
   TRect m_originalSavebox;
+  mutable TRect m_filledSavebox;
+
+  void restoreBounds(const TToonzImageP &image, const TRect &bounds) const {
+    if (image->getSavebox() == bounds) return;
+    image->setSavebox(bounds);
+    if (auto *info = m_level->getFrameInfo(m_frameId, true))
+      ImageBuilder::setImageInfo(*info, image.getPointer());
+  }
 
 protected:
   RasterFillUndoBase(TTileSetCM32 *tiles, TXshSimpleLevel *level,
@@ -379,13 +394,20 @@ protected:
       m_originalSavebox = image->getSavebox();
   }
 
+  void finishRedo(const TToonzImageP &image) const {
+    restoreBounds(image, m_filledSavebox);
+    m_level->setDirtyFlag(true);
+    if (auto *app = TTool::getApplication()) {
+      app->getCurrentXsheet()->notifyXsheetChanged();
+      notifyImageChanged();
+    }
+  }
+
 public:
   void undo() const override {
-    TToonzImageP image = getImage();
-    if (image && image->getSavebox() != m_originalSavebox) {
-      image->setSavebox(m_originalSavebox);
-      if (auto *info = m_level->getFrameInfo(m_frameId, true))
-        ImageBuilder::setImageInfo(*info, image.getPointer());
+    if (TToonzImageP image = getImage()) {
+      m_filledSavebox = image->getSavebox();
+      restoreBounds(image, m_originalSavebox);
     }
     TRasterUndo::undo();
   }
@@ -424,10 +446,9 @@ public:
   void redo() const override {
     TToonzImageP image = getImage();
     if (!image) return;
-    TRasterCM32P r = image->getRaster();
-    if (!m_savebox.isEmpty()) r = r->extract(m_savebox);
+    TRasterCM32P r = fillRaster(image->getRaster(), m_savebox);
+    if (!r) return;
 
-    bool recomputeSavebox = false;
     if (m_params.m_fillType == ALL || m_params.m_fillType == AREAS) {
       if (!m_refGapFill) {
         const TPoint origin =
@@ -437,11 +458,8 @@ public:
         // Re-saving tiles here would append crop-local coordinates to it.
         fill(work, m_params);
         image->commitFillRaster(work, origin);
-        recomputeSavebox =
-            !image->getSavebox().contains(TRasterUndo::m_tiles->getBBox());
       } else if (m_tileSet) {
         ToonzImageUtils::paste(image, m_tileSet);
-        recomputeSavebox = !image->getSavebox().contains(m_tileSet->getBBox());
       }
     }
     if (m_params.m_fillType == ALL || m_params.m_fillType == LINES) {
@@ -451,13 +469,7 @@ public:
         inkFill(r, m_params.m_p, m_params.m_styleId, 2);
     }
 
-    if (recomputeSavebox) ToolUtils::updateSaveBox(m_level, m_frameId);
-
-    TTool::Application *app = TTool::getApplication();
-    if (app) {
-      app->getCurrentXsheet()->notifyXsheetChanged();
-      notifyImageChanged();
-    }
+    finishRedo(image);
   }
 
   int getSize() const override {
@@ -519,16 +531,12 @@ public:
   void redo() const override {
     TToonzImageP ti = getImage();
     if (!ti) return;
-    TRasterCM32P ras;
-    TRect r = m_saveBox;
-    if (r.isEmpty())
-      ras = ti->getRaster();
-    else
-      ras = ti->getRaster()->extract(r);
+    TRasterCM32P ras = fillRaster(ti->getRaster(), m_saveBox);
+    if (!ras) return;
     if (m_tileSet) {
       ToonzImageUtils::paste(ti, m_tileSet);
     } else {
-      const TPoint origin = r.isEmpty() ? TPoint() : r.getP00();
+      const TPoint origin = m_saveBox.isEmpty() ? TPoint() : m_saveBox.getP00();
       TRasterCM32P work   = fillView(ti, ras, origin);
       AreaFiller filler(work, TRaster32P(), m_palette);
       if (!m_s)
@@ -541,13 +549,7 @@ public:
                           m_fillAllautoPaintLines);
       ti->commitFillRaster(work, origin);
     }
-    if (!ti->getSavebox().contains(m_tiles->getBBox()))
-      ToolUtils::updateSaveBox(m_level, m_frameId);
-    TTool::Application *app = TTool::getApplication();
-    if (app) {
-      app->getCurrentXsheet()->notifyXsheetChanged();
-      notifyImageChanged();
-    }
+    finishRedo(ti);
   }
 
   int getSize() const override {
@@ -911,8 +913,7 @@ void fillAreaWithUndo(const TImageP &img, const TRaster32P &ref,
 
     const TPoint offs       = rasBounds.getP00();
     const TRect auxFillArea = rasFillArea - offs;
-    TRasterCM32P raux       = ras;
-    if (!rasSaveBox.isEmpty()) raux = ras->extract(rasSaveBox);
+    TRasterCM32P raux       = fillRaster(ras, rasSaveBox);
     TRasterCM32P work = fillView(ti, raux, offs);
     AreaFiller filler(work, ref, plt);
     if (!stroke) {
@@ -1100,8 +1101,7 @@ void doRefFill(const TImageP &img, const TRaster32P &refImg, const TPointD &pos,
     if (!sl) return;
     const TRect savebox = fillSavebox(ti);
     const TPoint offs   = savebox.isEmpty() ? TPoint() : savebox.getP00();
-    TRasterCM32P ras = ti->getRaster();
-    if (!savebox.isEmpty()) ras = ras->extract(savebox);
+    TRasterCM32P ras    = fillRaster(ti->getRaster(), savebox);
 
     bool recomputeSavebox = false;
     TPalette *plt         = ti->getPalette();
@@ -1156,9 +1156,18 @@ void doRefFill(const TImageP &img, const TRaster32P &refImg, const TPointD &pos,
       if (recomputeSavebox) ToolUtils::updateSaveBox(sl, fid);
     } else {
       delete tileSet;
+      ras->unlock();
+      return;
     }
 
     ras->unlock();
+    if (auto *tool = app->getCurrentTool()->getTool()) {
+      if (tool->getImageCell() == TXshCell(sl, fid))
+        tool->notifyImageChanged();
+      else
+        tool->notifyImageChanged(fid, sl);
+    }
+    return;
   } else if (TVectorImageP vi = TImageP(img)) {
     int oldStyleId;
     QMutexLocker lock(vi->getMutex());
@@ -1510,12 +1519,7 @@ int AreaFillTool::pick(const TImageP &image, const TPointD &pos,
   return picker.pickStyleId(pickPos, 10.0, scale2, mode);
 }
 
-void AreaFillTool::resetMulti(bool cancelGesture) {
-  if (cancelGesture) {
-    m_selecting = m_isLeftButtonPressed = false;
-    m_polyline.clear();
-    m_track.clear();
-  }
+void AreaFillTool::resetMulti() {
   m_firstFrameSelected = false;
   m_firstRect.empty();
   m_selectingRect.empty();
@@ -2024,8 +2028,7 @@ FillTool::FillTool(int targetType)
     , m_autopaintLines("Autopaint Lines", true)
     , m_referFill("Refer Fill", false)
     , m_extendFill("Extend Fill", true)
-    , m_fillOnlySavebox("Savebox", false)
-    , m_setSaveboxTool(this) {
+    , m_fillOnlySavebox("Savebox", false) {
   m_areaFillTool       = new AreaFillTool(this);
   m_normalLineFillTool = new NormalLineFillTool(this);
 
@@ -2083,64 +2086,16 @@ FillTool::FillTool(int targetType)
 
 void FillTool::addContextMenuItems(QMenu *menu) {
   if (m_targetType != TTool::ToonzImage) return;
-  // The viewer has other commands. Right-clicking the checkbox opens these
-  // actions directly.
-  if (!menu->isEmpty()) menu = menu->addMenu(tr("Savebox"));
-  auto *preferences  = Preferences::instance();
-  const bool canEdit = m_setSaveboxTool.canEdit();
-
-  auto *limit = menu->addAction(tr("Limit Fill to Savebox"));
-  limit->setObjectName("fillLimitSavebox");
-  limit->setCheckable(true);
-  limit->setChecked(preferences->getFillOnlySavebox());
-  connect(limit, &QAction::triggered, this, [preferences](bool enabled) {
-    preferences->setValue(PreferencesItemId::FillOnlysavebox, enabled);
-  });
-
-  auto *edit = menu->addAction(tr("Edit Savebox"));
-  edit->setObjectName("fillEditSavebox");
-  edit->setCheckable(true);
-  edit->setChecked(m_editSavebox);
-  edit->setEnabled(canEdit || m_editSavebox);
-  edit->setStatusTip(
-      tr("Drag the Savebox or its handles. Press Esc to finish. "
-         "Only pixels inside the Savebox are saved to disk."));
-  connect(edit, &QAction::triggered, this, &FillTool::setSaveboxEditMode);
-
   auto *fit = menu->addAction(tr("Fit Savebox to Drawing"));
   fit->setObjectName("fillFitSavebox");
-  fit->setEnabled(canEdit);
+  fit->setEnabled(SetSaveboxTool(this).canEdit());
   connect(fit, &QAction::triggered, this,
-          [this] { m_setSaveboxTool.fitToDrawing(); });
-
-  menu->addSeparator();
-  auto *minimize = menu->addAction(tr("Minimize Savebox after Editing"));
-  minimize->setObjectName("fillMinimizeSavebox");
-  minimize->setCheckable(true);
-  minimize->setChecked(preferences->isMinimizeSaveboxAfterEditing());
-  connect(minimize, &QAction::triggered, this, [preferences](bool enabled) {
-    preferences->setValue(PreferencesItemId::minimizeSaveboxAfterEditing,
-                          enabled);
-  });
-}
-
-//-----------------------------------------------------------------------------
-
-void FillTool::setSaveboxEditMode(bool enabled) {
-  if (m_editSavebox == enabled || (enabled && !m_setSaveboxTool.canEdit()))
-    return;
-  m_editSavebox = enabled;
-  m_setSaveboxTool.cancel();
-  resetMulti();
-  m_areaFillTool->resetMulti(true);
-  invalidate();
-  getApplication()->getCurrentTool()->notifyToolChanged();
+          [this] { SetSaveboxTool(this).fitToDrawing(); });
 }
 
 //-----------------------------------------------------------------------------
 
 int FillTool::getCursorId() const {
-  if (m_editSavebox) return m_setSaveboxTool.getCursorId(m_mousePos);
   int ret;
   if (m_colorType.getValue() == LINES)
     ret = ToolCursor::FillCursorL;
@@ -2243,27 +2198,21 @@ void FillTool::computeRefImgsIfNeeded(const FillParameters &params) {
     }
   }
 
-  // Calculate every refImg
-  //  TPointD cameraDpi =
-  //      app->getCurrentScene()->getScene()->getCurrentCamera()->getDpi();
+  // The writable fill target is always full resolution. Keep both the
+  // reference image and its crop offset in that same pixel space.
   for (auto [sl, fid] : m_slFidsPairs) {
-    if (sl->getType() != TXshLevelType::TZP_XSHLEVEL) continue;
-
-    auto img        = sl->getFrame(fid, false);
-    TToonzImageP ti = (TToonzImageP)img;
+    if (!sl || sl->getType() != TXshLevelType::TZP_XSHLEVEL) continue;
+    TToonzImageP ti = sl->getFullsampledFrame(fid, ImageManager::none);
     if (!ti) continue;
 
-    auto raux = ti->getRaster();
-    auto imgId            = sl->getImageId(fid, 0);
-    TPointD saveboxOffset = TPointD(0, 0);
-    const TRect savebox   = fillSavebox(ti);
-    if (!savebox.isEmpty()) {
-      TRectD bbox    = convert(savebox);
-      TDimension res = ti->getSize();
-      saveboxOffset  = TPointD(res.lx / 2, res.ly / 2) - bbox.getP11() / 2 -
-                      bbox.getP00() / 2;
-      raux = ti->getRaster()->extract(savebox);
-    }
+    const auto imgId    = sl->getImageId(fid, 0);
+    const TRect savebox = fillSavebox(ti);
+    TRasterCM32P raux   = fillRaster(ti->getRaster(), savebox);
+    if (!raux) continue;
+    TPointD saveboxOffset;
+    if (!savebox.isEmpty())
+      saveboxOffset = ti->getRaster()->getCenterD() - raux->getCenterD() -
+                      convert(savebox.getP00());
     raux->lock();
     TRaster32P ras(raux->getSize());
     ras->clear();
@@ -2335,11 +2284,6 @@ FillParameters FillTool::getFillParameters() const {
 //-----------------------------------------------------------------------------
 
 void FillTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
-  m_saveboxGesture = m_editSavebox;
-  if (m_editSavebox) {
-    m_setSaveboxTool.leftButtonDown(pos);
-    return;
-  }
   m_isAltPressed = e.isAltPressed();
   if (m_isAltPressed)
     Preferences::instance()->setValue(PreferencesItemId::DefRegionWithPaint,
@@ -2417,7 +2361,6 @@ void FillTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
 //-----------------------------------------------------------------------------
 
 void FillTool::leftButtonDoubleClick(const TPointD &pos, const TMouseEvent &e) {
-  if (m_editSavebox || m_saveboxGesture) return;
   if (m_fillType.getValue() != NORMALFILL) {
     buildFillInfo(getFillParameters());
     m_areaFillTool->leftButtonDoubleClick(pos, e);
@@ -2428,12 +2371,6 @@ void FillTool::leftButtonDoubleClick(const TPointD &pos, const TMouseEvent &e) {
 //-----------------------------------------------------------------------------
 
 void FillTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
-  // After Esc, keep consuming the canceled drag until the button is released.
-  if (m_editSavebox || m_saveboxGesture) {
-    if (m_editSavebox) m_setSaveboxTool.leftButtonDrag(pos);
-    invalidate();
-    return;
-  }
   // Area mode
   if (m_fillType.getValue() != NORMALFILL) {
     m_areaFillTool->leftButtonDrag(pos, e);
@@ -2484,12 +2421,6 @@ void FillTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
 //-----------------------------------------------------------------------------
 
 void FillTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
-  if (m_editSavebox || m_saveboxGesture) {
-    if (m_editSavebox) m_setSaveboxTool.leftButtonUp(pos);
-    m_saveboxGesture = false;
-    invalidate();
-    return;
-  }
   FillParameters params = getFillParameters();
   // Area mode
   if (m_fillType.getValue() != NORMALFILL) {
@@ -2527,10 +2458,6 @@ void FillTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
 
 bool FillTool::keyDown(QKeyEvent *e) {
   if (e && e->key() == Qt::Key_Escape) {
-    if (m_editSavebox) {
-      setSaveboxEditMode(false);
-      return true;
-    }
     if (m_fillType.getValue() != NORMALFILL)
       m_areaFillTool->resetMulti();
     else
@@ -2698,9 +2625,8 @@ bool FillTool::onPropertyChanged(std::string propertyName, bool addToUndo) {
 //-----------------------------------------------------------------------------
 
 void FillTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
-  m_mousePos = pos;
-  if (m_editSavebox) return;
   if (m_fillType.getValue() != NORMALFILL) m_areaFillTool->mouseMove(pos, e);
+  m_mousePos = pos;
 }
 
 //-----------------------------------------------------------------------------
@@ -2724,7 +2650,6 @@ void FillTool::onImageChanged() {
 //-----------------------------------------------------------------------------
 
 void FillTool::onFrameSwitched() {
-  if (m_editSavebox) m_setSaveboxTool.cancel();
   m_frameSwitched = true;
   if (TVectorImageP vi = getImage(true)) {
     if (m_maxGapDistance.getValue() != vi->getAutocloseTolerance()) {
@@ -2739,10 +2664,6 @@ void FillTool::onFrameSwitched() {
 //-----------------------------------------------------------------------------
 
 void FillTool::draw() {
-  if (m_editSavebox) {
-    m_setSaveboxTool.draw();
-    return;
-  }
   if (Preferences::instance()->getFillOnlySavebox()) {
     TToonzImageP ti = (TToonzImageP)getImage(false);
     if (ti && !ti->getSavebox().isEmpty()) {
@@ -2967,9 +2888,6 @@ void FillTool::onActivate() {
 //-----------------------------------------------------------------------------
 
 void FillTool::onDeactivate() {
-  m_setSaveboxTool.cancel();
-  m_editSavebox    = false;
-  m_saveboxGesture = false;
   disconnect(TTool::m_application->getCurrentFrame(),
              &TFrameHandle::frameSwitched, this, &FillTool::onFrameSwitched);
   disconnect(TTool::m_application->getCurrentScene(),

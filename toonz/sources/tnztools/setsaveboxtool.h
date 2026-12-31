@@ -29,6 +29,7 @@ class SetSaveboxTool {
   TToonzImageP getImage() const;
   int getDragType(const TPointD &pos) const;
   void commit(bool fit);
+  void cancel();
 
 public:
   SetSaveboxTool(TTool *tool);
@@ -36,7 +37,6 @@ public:
   int getCursorId(const TPointD &pos) const;
   bool canEdit() const;
   void fitToDrawing();
-  void cancel();
 
   void leftButtonDown(const TPointD &pos);
   void leftButtonDrag(const TPointD &pos);

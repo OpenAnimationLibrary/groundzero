@@ -1476,9 +1476,14 @@ SelectionToolOptionsBox::SelectionToolOptionsBox(QWidget *parent, TTool *tool,
   if (rasterSelectionTool) {
     TBoolProperty *modifySetSaveboxProp =
         rasterSelectionTool->getModifySaveboxProperty();
-    if (modifySetSaveboxProp)
+    if (modifySetSaveboxProp) {
       m_setSaveboxCheckbox =
           new ToolOptionCheckbox(rasterSelectionTool, modifySetSaveboxProp);
+      m_setSaveboxCheckbox->setObjectName("selectionModifySavebox");
+      m_setSaveboxCheckbox->setToolTip(
+          tr("Drag the Savebox or its handles. Pixels outside the Savebox "
+             "may be lost when saving a TLV."));
+    }
   }
 
   m_hFlipButton = new QPushButton(this);
@@ -2136,8 +2141,8 @@ FillToolOptionsBox::FillToolOptionsBox(QWidget *parent, TTool *tool,
   if (auto *savebox =
           dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Savebox"))) {
     savebox->setToolTip(
-        tr("Limit Fill to Savebox. Right-click for Savebox options.\n"
-           "Only pixels inside the Savebox are saved to disk."));
+        tr("Limit Fill to the Savebox. Right-click to fit it to the drawing. "
+           "Use Modify Savebox in the Selection Tool to resize it."));
     savebox->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(savebox, &QWidget::customContextMenuRequested, savebox,
             [tool, savebox](const QPoint &pos) {
