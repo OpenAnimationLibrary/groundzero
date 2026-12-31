@@ -1,13 +1,23 @@
 #include "toonz/levelupdater.h"
+#include "toonz/movierenderer.h"
+#include "toonz/sceneproperties.h"
+#include "toonz/tcamera.h"
+#include "toonz/toonzscene.h"
 #include "movierenderoutput.h"
 #include "tenv.h"
 #include "texception.h"
+#include "toutputproperties.h"
 #include "tproperty.h"
+#include "tsystem.h"
+#include "tthread.h"
+#include "ttile.h"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include <iostream>
 #include <stdexcept>
@@ -33,6 +43,8 @@ QByteArray readFile(const QString &path) {
 struct Probe {
   bool failFrame = false;
   bool failFinalize = false;
+  int saves                   = 0;
+  int interrupts              = 0;
   int finalizeCalls = 0;
   int abortCalls = 0;
   int destructorFinalizations = 0;
@@ -47,6 +59,7 @@ public:
   ProbeFrameWriter(const TFilePath &path, Probe &probe)
       : TImageWriter(path), m_probe(probe) {}
   void save(const TImageP &) override {
+    ++m_probe.saves;
     if (m_probe.failFrame) throw TException("Injected frame failure");
   }
 };
@@ -82,6 +95,7 @@ public:
     ++m_probe.abortCalls;
     m_done = true;
   }
+  void requestAbort() noexcept override { ++m_probe.interrupts; }
 };
 
 TLevelWriter *createProbeWriter(const TFilePath &path,
@@ -150,6 +164,104 @@ void ffmpegReplacementKeepsCancelOwnership(const QString &path) {
           "aborted FFmpeg replacement published output during cleanup");
 }
 
+class FailingFx final : public TRasterFx {
+public:
+  int computations = 0;
+  std::string getPluginId() const override { return "abort-probe"; }
+  const TPersistDeclaration *getDeclaration() const override { return nullptr; }
+  bool canHandle(const TRenderSettings &, double) override { return true; }
+  bool doGetBBox(double, TRectD &bounds, const TRenderSettings &) override {
+    bounds = TRectD(-8, -8, 8, 8);
+    return true;
+  }
+  std::string getAlias(double frame, const TRenderSettings &) const override {
+    return "abort-probe-" + std::to_string(int(frame) / 2);
+  }
+  void doCompute(TTile &tile, double frame, const TRenderSettings &) override {
+    ++computations;
+    if (frame == 12) throw TException("Injected FX failure");
+    tile.getRaster()->clear();
+  }
+};
+
+class RenderListener final : public MovieRenderer::Listener {
+public:
+  QEventLoop loop;
+  bool cancelAfterFirst = false;
+  int completed = 0, failures = 0, failedFrame = -1, terminal = 0;
+  MovieRenderer::CompletionStatus status =
+      MovieRenderer::CompletionStatus::Completed;
+  std::wstring frameError, error;
+
+  bool onFrameCompleted(int) override {
+    ++completed;
+    return !cancelAfterFirst;
+  }
+  bool onFrameFailed(int frame, TException &e) override {
+    ++failures;
+    failedFrame = frame;
+    frameError  = e.getMessage();
+    return true;  // The renderer must stop without a listener veto.
+  }
+  void onSequenceCompleted(const TFilePath &) override { ++terminal; }
+  void onSequenceFinished(const TFilePath &, MovieRenderer::CompletionStatus s,
+                          const std::wstring &message) override {
+    ++terminal;
+    status = s;
+    error  = message;
+    loop.quit();
+  }
+};
+
+void checkRenderStop(const QString &path, bool cancel) {
+  Probe probe;
+  currentProbe = &probe;
+  writeFile(path, "previous");
+  ToonzScene scene;
+  scene.getCurrentCamera()->setRes(TDimension(16, 16));
+  scene.getProperties()->getOutputProperties()->setRange(10, 15, 1);
+  RenderListener listener;
+  listener.cancelAfterFirst = cancel;
+  MovieRenderer renderer(&scene, TFilePath(path), 1, false);
+  renderer.addListener(&listener);
+  renderer.enablePrecomputing(false);
+  renderer.getTRenderer()->enableFrameStrips(false);
+  // Each window has two identical exposures. Save the first pair, fail the
+  // second once, and never start the third. No worker timing is assumed.
+  renderer.getTRenderer()->setOutputRasterBudget(2 * 16 * 16 * 4 * 2);
+  TFxPair roots;
+  auto *fx       = new FailingFx;
+  roots.m_frameA = fx;
+  for (int frame = 10; frame <= 15; ++frame) renderer.addFrame(frame, roots);
+  QTimer::singleShot(10000, &listener.loop, [] {
+    qFatal("MovieRenderer did not finish after a stop request");
+  });
+  renderer.start();
+  listener.loop.exec();
+  require(listener.terminal == 1, "missing or repeated terminal notification");
+  if (cancel) {
+    require(listener.status == MovieRenderer::CompletionStatus::Canceled &&
+                !listener.failures && listener.completed == 1 &&
+                probe.saves == 1,
+            "a user cancellation was lost or reported as a failure");
+  } else {
+    require(
+        fx->computations == 2 && listener.completed == 2 && probe.saves == 2,
+        "render continued after a failed computation");
+    require(listener.failures == 1 && listener.failedFrame == 12 &&
+                listener.frameError == L"Injected FX failure",
+            "wrong or repeated frame failure");
+    require(
+        listener.status == MovieRenderer::CompletionStatus::Failed &&
+            listener.error == listener.frameError,
+        "the FX error was replaced with cancellation or a secondary failure");
+  }
+  require(probe.interrupts == 1 && probe.abortCalls == 1 &&
+              probe.finalizeCalls == 0 && probe.destroyed == 1 &&
+              readFile(path) == "previous",
+          "failed FX render leaked a writer or published a partial movie");
+}
+
 void checkLifecycle(const QString &path, bool cancel, bool frameFailure,
                     bool encoderFailure) {
   Probe probe;
@@ -216,6 +328,11 @@ int main(int argc, char **argv) {
     legacyWriterClosesBeforeReturn(dir.filePath("legacy.avi"));
     TLevelWriter::define("apng", createProbeWriter, false);
     ffmpegReplacementKeepsCancelOwnership(dir.filePath("output.apng"));
+    TThread::init();
+    TSystem::hasMainLoop(true);
+    TRenderer::initialize();
+    checkRenderStop(dir.filePath("failure.apng"), false);
+    checkRenderStop(dir.filePath("canceled.apng"), true);
     TLevelWriter::define("mov", createProbeWriter, false);
     ffmpegReplacementKeepsCancelOwnership(dir.filePath("output.mov"));
     // This process-local flag follows the same native-MOV registration branch

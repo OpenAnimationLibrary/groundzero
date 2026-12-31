@@ -147,7 +147,8 @@ public:
   bool m_seqRequired;
   bool m_started = false;
   bool m_finished = false;
-  std::atomic<bool> m_canceled{false};
+  enum class StopReason { Running, Canceled, ComputationFailed };
+  std::atomic<StopReason> m_stopReason{StopReason::Running};
   std::wstring m_error;
 
 public:
@@ -185,8 +186,10 @@ public:
   int saveFrame(double frame, const FrameRasters &rasters);
   int outputFrame(double frame) const;
   void recordFailure(const std::wstring &error);
+  bool stopped() const { return m_stopReason != StopReason::Running; }
   void cancel();
   void requestCancel();
+  void interruptRendering();
   void abortWriters() noexcept;
   void drainFrames(const std::vector<double> &frames);
   std::string getRenderCacheId();
@@ -545,7 +548,7 @@ void MovieRenderer::Imp::doRenderRasterCompleted(const RenderData &renderData) {
 
   QMutexLocker locker(&m_mutex);
 
-  if (m_canceled || m_finished || renderData.m_frames.empty()) return;
+  if (stopped() || m_finished || renderData.m_frames.empty()) return;
   if (!m_levelUpdaterA)
     throw TException("Output writer is unavailable.");
 
@@ -620,7 +623,13 @@ void MovieRenderer::Imp::cancel() {
 }
 
 void MovieRenderer::Imp::requestCancel() {
-  m_canceled = true;
+  StopReason expected = StopReason::Running;
+  m_stopReason.compare_exchange_strong(expected, StopReason::Canceled);
+  // A repeated cancellation can reach a render queued after the first call.
+  interruptRendering();
+}
+
+void MovieRenderer::Imp::interruptRendering() {
   // This lock never covers frame saving/finalization. requestAbort() only sets
   // the writer's cancellation token, so it can interrupt a full pipe queue or
   // an encoder's nested event loop without destroying an active writer.
@@ -642,7 +651,7 @@ void MovieRenderer::Imp::drainFrames(const std::vector<double> &frames) {
       (Preferences::instance()->getFfmpegMultiThread() ? m_seqRequired
                                                        : m_movieType);
   size_t clusterIndex = 0;
-  while (!m_canceled && !m_finished) {
+  while (!stopped() && !m_finished) {
     double frame;
     MovieRenderQueue<FrameRasters>::Result result;
     if (requireSeq) {
@@ -671,8 +680,9 @@ void MovieRenderer::Imp::drainFrames(const std::vector<double> &frames) {
       if (--m_savingThreadsCount == 0) TStopWatch::global(0).stop();
     }
 
+    // An interrupted save must not replace the original FX diagnostic.
+    if (stopped()) break;
     if (result.failed) recordFailure(result.error);
-    if (m_canceled) break;
     bool keepRendering = true;
     TException error(result.error);
     for (MovieRenderer::Listener *listener : m_listeners) {
@@ -689,7 +699,7 @@ void MovieRenderer::Imp::drainFrames(const std::vector<double> &frames) {
 void MovieRenderer::Imp::doPreviewRasterCompleted(
     const RenderData &renderData) {
   QMutexLocker locker(&m_mutex);
-  if (m_canceled || m_finished || renderData.m_frames.empty()) return;
+  if (stopped() || m_finished || renderData.m_frames.empty()) return;
 
   const QString name = getPreviewName(m_renderSessionId);
   TRasterP ras = renderData.m_rasA->clone();
@@ -721,14 +731,27 @@ void MovieRenderer::Imp::doPreviewRasterCompleted(
 
 void MovieRenderer::Imp::onRenderFailure(const RenderData &renderData,
                                         TException &e) {
-  {
-    QMutexLocker locker(&m_mutex);
-    if (m_canceled || m_finished) return;
-    recordFailure(e.getMessage());
-    for (double frame : renderData.m_frames)
-      m_toBeSaved.fail(frame, e.getMessage());
-  }
-  drainFrames(renderData.m_frames);
+  // Active workers can report an abort after a direct TRenderer cancel.
+  // Startup and submission errors have no live worker cancellation token.
+  if (renderData.m_taskId != static_cast<unsigned long>(-1) &&
+      renderData.m_info.m_isCanceled &&
+      m_renderer.isAborted(renderData.m_renderId))
+    return;
+
+  // Claim the first error and interrupt any blocked writer before waiting for
+  // the queue lock. Only terminal cleanup may destroy active writers.
+  StopReason expected = StopReason::Running;
+  if (!m_stopReason.compare_exchange_strong(expected,
+                                            StopReason::ComputationFailed))
+    return;
+  interruptRendering();
+
+  QMutexLocker locker(&m_mutex);
+  recordFailure(e.getMessage());
+  m_toBeSaved.discardPending();
+  if (renderData.m_frames.empty()) return;
+  const int frame = outputFrame(renderData.m_frames.front());
+  for (auto listener : m_listeners) listener->onFrameFailed(frame, e);
 }
 
 //---------------------------------------------------------
@@ -738,8 +761,9 @@ void MovieRenderer::Imp::onRenderFinished(bool isCanceled) {
     QMutexLocker locker(&m_mutex);
     if (m_finished) return;
     m_finished = true;
-    if (isCanceled) m_canceled = true;
-    if (!m_canceled && !m_toBeSaved.complete())
+    // TRenderer also signals cancellation when we stop it after an FX error.
+    if (isCanceled && !stopped()) m_stopReason = StopReason::Canceled;
+    if (!stopped() && !m_toBeSaved.complete())
       recordFailure(L"Rendering ended before all requested frames were saved.");
     m_toBeSaved.discardPending();
   }
@@ -750,7 +774,7 @@ void MovieRenderer::Imp::onRenderFinished(bool isCanceled) {
   // cannot publish an otherwise successfully encoded partial movie.
   for (LevelUpdater *updater : {m_levelUpdaterA.get(), m_levelUpdaterB.get()}) {
     if (!updater) continue;
-    if (m_canceled || m_failure) {
+    if (stopped() || m_failure) {
       updater->abort();
       continue;
     }
@@ -771,7 +795,7 @@ void MovieRenderer::Imp::onRenderFinished(bool isCanceled) {
     m_cancelWriters.clear();
   }
 
-  if ((m_canceled || m_failure) && (m_cacheResults || m_preview)) {
+  if ((stopped() || m_failure) && (m_cacheResults || m_preview)) {
     const QString previewName = getPreviewName(m_renderSessionId);
     BoardSettings *board =
         m_scene->getProperties()->getOutputProperties()->getBoardSettings();
@@ -788,8 +812,10 @@ void MovieRenderer::Imp::onRenderFinished(bool isCanceled) {
 
   const TFilePath levelName = m_preview
       ? TFilePath(getPreviewName(m_renderSessionId).toStdWString()) : m_fp;
-  const CompletionStatus status = m_canceled ? CompletionStatus::Canceled
-      : m_failure ? CompletionStatus::Failed : CompletionStatus::Completed;
+  const CompletionStatus status = m_stopReason == StopReason::Canceled
+                                      ? CompletionStatus::Canceled
+                                  : m_failure ? CompletionStatus::Failed
+                                              : CompletionStatus::Completed;
   for (MovieRenderer::Listener *listener : m_listeners)
     listener->onSequenceFinished(levelName, status, m_error);
 
@@ -968,10 +994,10 @@ void MovieRenderer::start() {
                      });
     if (m_imp->m_framesToBeRendered.empty())
       m_imp->recordFailure(L"No frames were requested for rendering.");
-    else if (!m_imp->m_canceled)
+    else if (!m_imp->stopped())
       m_imp->prepareForStart();
 
-    if (!m_imp->m_failure && !m_imp->m_canceled) {
+    if (!m_imp->m_failure && !m_imp->stopped()) {
       {
         QMutexLocker locker(&m_imp->m_cancelMutex);
         for (LevelUpdater *updater : {m_imp->m_levelUpdaterA.get(),
