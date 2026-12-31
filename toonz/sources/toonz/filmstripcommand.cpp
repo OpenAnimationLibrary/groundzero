@@ -42,6 +42,9 @@
 #include "toonz/txsheet.h"
 #include "toonz/txshcell.h"
 #include "toonz/toonzscene.h"
+#include "toonz/levelproperties.h"
+#include "toonz/txshexrlevel.h"
+#include "toonz/dpiscale.h"
 #include "toonz/levelset.h"
 #include "toonz/txshleveltypes.h"
 
@@ -52,6 +55,10 @@
 
 // TnzCore includes
 #include "trop.h"
+#include "ttoonzimage.h"
+#include "trasterimage.h"
+#include "tvectorimage.h"
+#include "tpalette.h"
 
 // Qt includes
 #include <QApplication>
@@ -60,6 +67,7 @@
 // C++ includes
 #include <memory>
 #include <algorithm>
+#include <cmath>
 
 //=============================================================================
 
@@ -1432,6 +1440,233 @@ void FilmstripCmd::renumber(TXshSimpleLevel *sl, std::set<TFrameId> &frames,
 void FilmstripCmd::copy(TXshSimpleLevel *sl, std::set<TFrameId> &frames) {
   if (!sl || frames.empty()) return;
   copyFramesWithoutUndo(sl, frames);
+}
+
+bool FilmstripCmd::canCopyPasteFrameRange(TXshSimpleLevel *source) {
+  if (!source || source->isSubsequence()) return false;
+  const int type = source->getType();
+  // Dedicated EXR levels also report OVL, but rely on source parts and AOVs.
+  return type == PLI_XSHLEVEL || type == TZP_XSHLEVEL ||
+         (type == OVL_XSHLEVEL && !dynamic_cast<TXshExrLevel *>(source));
+}
+
+namespace {
+
+// Move the pixels themselves so placement survives a save/reload. The
+// drawing is already a private full-resolution copy.
+bool placeRangeImage(const TImageP &image, const TPointD &point) {
+  if (!image || !std::isfinite(point.x) || !std::isfinite(point.y))
+    return false;
+  if (TVectorImageP vector = image) {
+    const TRectD box = vector->getBBox();
+    if (!box.isEmpty()) {
+      const TPointD center((box.x0 + box.x1) * 0.5, (box.y0 + box.y1) * 0.5);
+      vector->transform(TTranslation(point - center));
+    }
+    return true;
+  }
+
+  TToonzImageP toonz      = image;
+  TRasterImageP fullColor = image;
+  TRasterP raster;
+  TRect savebox;
+  if (toonz) {
+    raster  = toonz->getRaster();
+    savebox = toonz->getSavebox();
+  } else if (fullColor) {
+    raster  = fullColor->getRaster();
+    savebox = fullColor->getSavebox();
+  }
+  if (!raster) return false;
+  const TRect bounds = raster->getBounds();
+  TPointD center;
+  if (!savebox.isEmpty())
+    center = TPointD((savebox.x0 + savebox.x1 - bounds.x1) * 0.5,
+                     (savebox.y0 + savebox.y1 - bounds.y1) * 0.5);
+
+  // Limit out-of-bounds drops to a fully clipped image before rounding.
+  const auto offset = [](double delta, int length) {
+    return int(std::lround(std::clamp(delta, -double(length), double(length))));
+  };
+  const TPoint shift(offset(point.x - center.x, raster->getLx()),
+                     offset(point.y - center.y, raster->getLy()));
+  TRasterP moved = raster->create();
+  moved->clear();
+  moved->copy(raster, shift);
+  moved->setLinear(raster->isLinear());
+  const TRect clipped = (savebox + shift) * bounds;
+  if (toonz) {
+    auto mask = toonz->inkMask();
+    for (auto &sample : mask) {
+      sample.x += shift.x;
+      sample.y += shift.y;
+    }
+    const auto outside = [&](const TToonzImage::MaskedInk &sample) {
+      return !bounds.contains(TPoint(sample.x, sample.y));
+    };
+    mask.erase(std::remove_if(mask.begin(), mask.end(), outside), mask.end());
+    toonz->setCMapped(TRasterCM32P(moved));
+    toonz->setInkMask(std::move(mask));
+    toonz->setOffset(TPoint());
+    toonz->setSavebox(clipped);
+  } else {
+    fullColor->setRaster(moved);
+    fullColor->setOffset(TPoint());
+    fullColor->setSavebox(clipped);
+  }
+  return true;
+}
+
+void notifyRangeChange() {
+  TApp *app = TApp::instance();
+  app->getCurrentScene()->setDirtyFlag(true);
+  app->getCurrentXsheet()->notifyXsheetChanged();
+  app->getCurrentScene()->notifyCastChange();
+}
+
+class CopyPasteFrameRangeUndo final : public TUndo {
+  TXshSimpleLevelP m_level;
+  TXsheetP m_xsheet;
+  TXshColumnP m_column;
+  int m_index;
+  int m_bytes;
+
+public:
+  CopyPasteFrameRangeUndo(TXshSimpleLevel *level, TXsheet *xsheet, int index,
+                          TINT64 bytes)
+      : m_level(level)
+      , m_xsheet(xsheet)
+      , m_column(xsheet->getColumn(index))
+      , m_index(index)
+      , m_bytes(clampSize(bytes + sizeof(*this))) {}
+
+  void undo() const override {
+    ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
+    if (!scene || scene != m_level->getScene() ||
+        m_xsheet->getColumn(m_index) != m_column.getPointer())
+      return;
+    m_xsheet->removeColumn(m_index);
+    m_xsheet->updateFrameCount();
+    TLevelSet *levels = scene->getLevelSet();
+    if (levels->getLevel(m_level->getName()) == m_level.getPointer() &&
+        !scene->getTopXsheet()->isLevelUsed(m_level.getPointer()))
+      levels->removeLevel(m_level.getPointer());
+    notifyRangeChange();
+  }
+
+  void redo() const override {
+    ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
+    if (!scene || scene != m_level->getScene()) return;
+    TLevelSet *levels = scene->getLevelSet();
+    TXshLevel *other  = levels->getLevel(m_level->getName());
+    if (other && other != m_level.getPointer()) return;
+    if (!other) levels->insertLevel(m_level.getPointer());
+    m_xsheet->insertColumn(m_index, m_column.getPointer());
+    m_xsheet->updateFrameCount();
+    notifyRangeChange();
+  }
+  int getSize() const override { return m_bytes; }
+  QString getHistoryString() override {
+    return QObject::tr("Copy Paste Frame Range (%1)")
+        .arg(QString::fromStdWString(m_level->getName()));
+  }
+  int getHistoryType() override { return HistoryType::FilmStrip; }
+};
+
+}  // namespace
+
+bool FilmstripCmd::copyPasteFrameRange(TXshSimpleLevel *source,
+                                       const std::set<TFrameId> &frames,
+                                       const TPointD &first,
+                                       const TPointD &last,
+                                       const std::wstring &levelName) {
+  TApp *app         = TApp::instance();
+  ToonzScene *scene = app->getCurrentScene()->getScene();
+  TXsheet *xsheet   = app->getCurrentXsheet()->getXsheet();
+  if (!canCopyPasteFrameRange(source) || frames.empty() || !scene || !xsheet ||
+      source->getScene() != scene || levelName.empty() ||
+      TUndoManager::manager()->isBusy())
+    return false;
+
+  // A visually empty column may be locked, keyed or named. Always append
+  // a fresh column and keep that exact column alive for redo.
+  const int column = xsheet->getColumnCount();
+  const int row    = app->getCurrentFrame()->isEditingLevel()
+                         ? 0
+                         : app->getCurrentFrame()->getFrame();
+  if (column >= TXsheet::maxColumnCount || row < 0 ||
+      row >= TXsheet::maxRowCount ||
+      frames.size() > size_t(TXsheet::maxRowCount - row))
+    return false;
+
+  const int count = int(frames.size());
+  TXshSimpleLevelP target;
+  TINT64 bytes = 0;
+  try {
+    // Prepare every drawing before changing the cast. A missing source
+    // frame must not silently turn into a blank exposure.
+    std::vector<TImageP> images;
+    images.reserve(count);
+    for (const auto &fid : frames) {
+      if (!source->isFid(fid)) return false;
+      const double t = count == 1 ? 0.0 : double(images.size()) / (count - 1);
+      const TAffine dpi = getDpiAffine(source, fid, true);
+      if (std::abs(dpi.det()) <= TConsts::epsilon) return false;
+      const TPointD position = dpi.inv() * (first * (1.0 - t) + last * t);
+      TImageP image =
+          source->getFullsampledFrameCopy(fid, ImageManager::dontPutInCache);
+      if (!placeRangeImage(image, position)) return false;
+      bytes += TUndo::getImageMemorySize(image.getPointer());
+      images.push_back(image);
+    }
+
+    LevelProperties *properties = source->getProperties();
+    const TDimension resolution = properties->getImageRes();
+    const TPointD dpi           = properties->getImageDpi();
+    TXshLevel *created =
+        scene->createNewLevel(source->getType(), levelName, resolution, dpi.x);
+    target = created ? created->getSimpleLevel() : nullptr;
+    if (!target) return false;
+    target->getProperties()->setImageRes(resolution);
+    target->getProperties()->setImageDpi(dpi);
+    target->getProperties()->setDpiPolicy(properties->getDpiPolicy());
+    target->getProperties()->setDpi(properties->getDpi());
+    target->set16BitChannelLevel(source->is16BitChannelLevel());
+    target->setFloatChannelLevel(source->isFloatChannelLevel());
+    if (source->getPalette()) {
+      TPaletteP palette = source->getPalette()->clone();
+      target->setPalette(palette.getPointer());
+      palette->setDirtyFlag(true);
+    }
+
+    std::vector<TXshCell> cells;
+    cells.reserve(count);
+    for (int i = 0; i < count; ++i) {
+      const TFrameId fid(i + 1);
+      target->setFrame(fid, images[i]);
+      cells.emplace_back(target.getPointer(), fid);
+    }
+    target->setDirtyFlag(true);
+    xsheet->insertColumn(column);
+    if (!xsheet->setCells(row, column, count, cells.data())) {
+      xsheet->removeColumn(column);
+      scene->getLevelSet()->removeLevel(target.getPointer());
+      return false;
+    }
+  } catch (...) {
+    if (target) {
+      if (xsheet->getColumnCount() > column) {
+        xsheet->removeColumn(column);
+        xsheet->updateFrameCount();
+      }
+      scene->getLevelSet()->removeLevel(target.getPointer());
+    }
+    return false;
+  }
+  TUndoManager::manager()->add(
+      new CopyPasteFrameRangeUndo(target.getPointer(), xsheet, column, bytes));
+  notifyRangeChange();
+  return true;
 }
 
 //=============================================================================

@@ -32,6 +32,8 @@
 
 // TnzTools includes
 #include "tools/strokeselection.h"
+#include "tools/toolhandle.h"
+#include "tools/tool.h"
 #include "tools/vectorimagesnapshot.h"
 #include "tools/vectormodalguard.h"
 
@@ -52,9 +54,11 @@
 #include "toonz/toonzscene.h"
 #include "toonz/levelset.h"
 #include "toonz/preferences.h"
+#include "toonz/namebuilder.h"
 
 // TnzCore includes
 #include "tpalette.h"
+#include "tsystem.h"
 #include "tvectorimage.h"
 
 // Qt includes
@@ -76,10 +80,22 @@
 #include <QDropEvent>
 #include <QTimer>
 #include <QPointer>
+#include <QGuiApplication>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <cmath>
 #include <QStyleOptionButton>
 #include <algorithm>
 
 namespace {
+bool rangeLevelNameInUse(ToonzScene *scene, int type,
+                         const std::wstring &name) {
+  TLevelSet *levels    = scene->getLevelSet();
+  const TFilePath path = scene->getDefaultLevelPath(type, name);
+  return levels->hasLevel(name) || levels->hasLevel(*scene, path) ||
+         TSystem::doesExistFileOrLevel(scene->decodeFilePath(path));
+}
+
 constexpr int cadmiumGutter = 20;
 
 class CadmiumReferencesUndo final : public TUndo {
@@ -240,6 +256,15 @@ FilmstripFrames::FilmstripFrames(QScrollArea *parent, Qt::WindowFlags flags)
   setMouseTracking(true);
 
   m_viewer = NULL;
+  TApp *app = TApp::instance();
+  connect(app->getCurrentScene(), &TSceneHandle::sceneSwitched, this,
+          &FilmstripFrames::cancelCopyPasteFrameRange);
+  connect(app->getCurrentXsheet(), &TXsheetHandle::xsheetSwitched, this,
+          &FilmstripFrames::cancelCopyPasteFrameRange);
+  connect(app->getCurrentFrame(), &TFrameHandle::frameTypeChanged, this,
+          &FilmstripFrames::cancelCopyPasteFrameRange);
+  connect(app->getCurrentFrame(), &TFrameHandle::frameSwitched, this,
+          &FilmstripFrames::cancelCopyPasteFrameRange);
 
   m_responsiveRenderTimer = new QTimer(this);
   m_responsiveRenderTimer->setSingleShot(true);
@@ -252,6 +277,7 @@ FilmstripFrames::FilmstripFrames(QScrollArea *parent, Qt::WindowFlags flags)
 //-----------------------------------------------------------------------------
 
 FilmstripFrames::~FilmstripFrames() {
+  cancelCopyPasteFrameRange();
   // The viewport survives takeWidget()/replacement. Remove its callback
   // before selection-detachment signals can synchronously reenter layout,
   // while every field used by updateIconLayout is still alive.
@@ -272,6 +298,7 @@ TXshSimpleLevel *FilmstripFrames::getLevel() const { return m_level; }
 
 void FilmstripFrames::setLevel(TXshSimpleLevel *level) {
   if (m_level == level) return;
+  cancelCopyPasteFrameRange();
 
   m_level = level;
   m_selection->selectNone();
@@ -295,6 +322,7 @@ void FilmstripFrames::setLevel(TXshSimpleLevel *level) {
 void FilmstripFrames::setActive(bool active) {
   if (m_isActive == active) return;
 
+  if (!active) cancelCopyPasteFrameRange();
   m_isActive = active;
   removeEventFilter(m_frameHeadGadget);
   if (m_isActive && m_level) installEventFilter(m_frameHeadGadget);
@@ -815,6 +843,7 @@ void FilmstripFrames::showEvent(QShowEvent *) {
 //-----------------------------------------------------------------------------
 
 void FilmstripFrames::hideEvent(QHideEvent *) {
+  cancelCopyPasteFrameRange();
   TApp *app = TApp::instance();
 
   // cambiamenti al livello
@@ -849,6 +878,7 @@ void FilmstripFrames::hideEvent(QHideEvent *) {
 void FilmstripFrames::getViewer() {
   bool viewerChanged = false;
   if (m_viewer != TApp::instance()->getActiveViewer()) {
+    cancelCopyPasteFrameRange();
     if (m_viewer) {
       disconnect(m_viewer, SIGNAL(onZoomChanged()), this, SLOT(update()));
       disconnect(m_viewer, SIGNAL(refreshNavi()), this, SLOT(update()));
@@ -1678,6 +1708,8 @@ void FilmstripFrames::contextMenuEvent(QContextMenuEvent *event) {
     menu->addAction(cm->getAction(MI_Cut));
   }
   menu->addAction(cm->getAction(MI_Copy));
+  if (!m_selection->isEmpty() && FilmstripCmd::canCopyPasteFrameRange(sl))
+    menu->addAction(cm->getAction(MI_CopyPasteFrameRange));
 
   if (!isSubsequenceLevel && !isReadOnly) {
     menu->addAction(cm->getAction(MI_Paste));
@@ -1731,6 +1763,150 @@ void FilmstripFrames::contextMenuEvent(QContextMenuEvent *event) {
           SLOT(responsiveThumbnailsToggled(bool)));
 
   menu->exec(event->globalPos());
+}
+
+//-----------------------------------------------------------------------------
+
+void FilmstripFrames::startCopyPasteFrameRange() {
+  cancelCopyPasteFrameRange();
+  TXshSimpleLevelP level = getLevel();
+  if (!FilmstripCmd::canCopyPasteFrameRange(level.getPointer()) ||
+      m_selection->isEmpty())
+    return;
+
+  getViewer();
+  if (!m_viewer || !m_viewer->isVisible() || m_viewer->is3DView() ||
+      !isCurrentContextLevel()) {
+    DVGui::warning(tr("Open the source level in a 2D viewer first."));
+    return;
+  }
+  ToonzScene *scene = level->getScene();
+  if (!scene || scene != TApp::instance()->getCurrentScene()->getScene())
+    return;
+
+  // Keep IDs only until placement. Cancelling a long range never loads its
+  // drawings, and an intervening edit invalidates the captured selection.
+  const auto frames     = m_selection->getSelectedFids();
+  const auto generation = TUndoManager::manager()->changeGeneration();
+  const int type        = level->getType();
+  std::wstring name     = level->getName() + L"_range";
+  if (rangeLevelNameInUse(scene, type, name)) {
+    NameModifier names(name);
+    do {
+      name = names.getNext();
+    } while (rangeLevelNameInUse(scene, type, name));
+
+    QPointer<FilmstripFrames> guard(this);
+    for (;;) {
+      bool accepted = false;
+      const QString input = QInputDialog::getText(
+          this, tr("Copy Paste Frame Range"), tr("New level name:"),
+          QLineEdit::Normal, QString::fromStdWString(name), &accepted);
+      if (!accepted || !guard || !isVisible() || !m_viewer ||
+          !isCurrentContextLevel() || getLevel() != level.getPointer() ||
+          TApp::instance()->getCurrentScene()->getScene() != scene ||
+          TUndoManager::manager()->changeGeneration() != generation)
+        return;
+      if (!isValidFileName(input) || input != input.trimmed() ||
+          input.endsWith('.') ||
+          isReservedFileName(input.section('.', 0, 0).toUpper())) {
+        DVGui::warning(tr("Enter a valid level filename."));
+      } else if (rangeLevelNameInUse(scene, type, input.toStdWString())) {
+        DVGui::warning(tr("That level name or filename already exists."));
+      } else {
+        name = input.toStdWString();
+        break;
+      }
+      if (!guard) return;
+    }
+  }
+  m_rangeLevelName  = name;
+  m_rangeLevel      = level;
+  m_rangeGeneration = generation;
+  m_rangeFids       = frames;
+  m_rangeViewer     = m_viewer;
+  // Escape also works before the first click, while the strip has focus.
+  qApp->installEventFilter(this);
+  m_rangeViewer->setCursor(Qt::CrossCursor);
+}
+
+void FilmstripFrames::cancelCopyPasteFrameRange() {
+  if (!m_rangeLevel) return;
+  if (qApp) qApp->removeEventFilter(this);
+  if (m_rangeViewer) m_rangeViewer->unsetCursor();
+  m_rangeViewer = nullptr;
+  m_rangeLevel  = nullptr;
+  m_rangeFids.clear();
+  m_rangeLevelName.clear();
+  m_rangeClicks  = 0;
+  m_rangePressed = false;
+}
+
+bool FilmstripFrames::eventFilter(QObject *watched, QEvent *event) {
+  if (!m_rangeLevel) return QFrame::eventFilter(watched, event);
+  const auto type = event->type();
+  SceneViewer *viewer = m_rangeViewer.data();
+  if (!viewer ||
+      (type == QEvent::ApplicationStateChange &&
+       QGuiApplication::applicationState() != Qt::ApplicationActive) ||
+      (watched == viewer && type == QEvent::Hide)) {
+    cancelCopyPasteFrameRange();
+    return false;
+  }
+  if ((type == QEvent::ShortcutOverride || type == QEvent::KeyPress) &&
+      static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
+    event->accept();
+    if (type == QEvent::KeyPress) cancelCopyPasteFrameRange();
+    return true;
+  }
+  if (watched != viewer) return QFrame::eventFilter(watched, event);
+  if (type == QEvent::MouseMove && m_rangePressed) return true;
+  if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonDblClick &&
+      type != QEvent::MouseButtonRelease)
+    return false;
+  const auto *mouse = static_cast<QMouseEvent *>(event);
+  if (mouse->button() != Qt::LeftButton) return false;
+
+  TApp *app = TApp::instance();
+  if (!isCurrentContextLevel() || getLevel() != m_rangeLevel.getPointer() ||
+      viewer->is3DView() ||
+      TUndoManager::manager()->changeGeneration() != m_rangeGeneration) {
+    cancelCopyPasteFrameRange();
+    return true;
+  }
+  if (type == QEvent::MouseButtonRelease) {
+    if (!m_rangePressed) return false;
+    m_rangePressed = false;
+    if (m_rangeClicks == 1 && m_rangeFids.size() > 1) return true;
+
+    // Release the event filter before publishing scene and level changes.
+    const auto level  = m_rangeLevel;
+    const auto frames = m_rangeFids;
+    const auto name   = m_rangeLevelName;
+    const auto first  = m_rangeFirstPoint;
+    const auto last   = m_rangeLastPoint;
+    cancelCopyPasteFrameRange();
+    if (!FilmstripCmd::copyPasteFrameRange(level.getPointer(), frames, first,
+                                           last, name))
+      DVGui::warning(tr("Unable to copy the frame range."));
+    return true;
+  }
+
+  TPointD point =
+      viewer->winToWorld(mouse->pos() * viewer->getDevPixRatio());
+  // In scene mode the new column has an identity stage transform.
+  if (app->getCurrentFrame()->isEditingLevel()) {
+    TTool *tool = app->getCurrentTool()->getTool();
+    if (!tool || std::abs(tool->getMatrix().det()) <= TConsts::epsilon) {
+      cancelCopyPasteFrameRange();
+      return true;
+    }
+    point = tool->getMatrix().inv() * point;
+  }
+  if (m_rangeClicks++ == 0) m_rangeFirstPoint = point;
+  m_rangeLastPoint = point;
+  m_rangePressed   = true;
+  return true;
 }
 
 //-----------------------------------------------------------------------------
@@ -1840,7 +2016,10 @@ void FilmstripFrames::onLevelChanged() {
 //-----------------------------------------------------------------------------
 
 void FilmstripFrames::onLevelSwitched(TXshLevel *) {
-  if (!isCurrentLevel()) return;
+  if (!isCurrentLevel()) {
+    cancelCopyPasteFrameRange();
+    return;
+  }
 
   if (m_isVertical)
     updateContentHeight(0);
@@ -2315,6 +2494,7 @@ void FilmstripFrames::inbetween() {
 //-----------------------------------------------------------------------------
 
 void FilmstripFrames::onViewerAboutToBeDestroyed() {
+  cancelCopyPasteFrameRange();
   if (m_viewer) {
     disconnect(m_viewer, SIGNAL(onZoomChanged()), this, SLOT(update()));
     disconnect(m_viewer, SIGNAL(refreshNavi()), this, SLOT(update()));

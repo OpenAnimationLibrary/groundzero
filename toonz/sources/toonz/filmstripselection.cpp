@@ -81,6 +81,10 @@ void TFilmstripSelection::enableCommands() {
       ((type == OVL_XSHLEVEL && path.getFrame() == TFrameId::NO_FRAME) ||
        (ri && ri->isScanBW()));
 
+  if (FilmstripCmd::canCopyPasteFrameRange(sl))
+    enableCommand(this, MI_CopyPasteFrameRange,
+                  &TFilmstripSelection::copyPasteFrameRange);
+
   if (doEnable && !isNotEditableFullColorLevel) {
     enableRepeatableCommand(this, MI_Cut, &TFilmstripSelection::cutFrames);
     enableRepeatableCommand(this, MI_Copy, &TFilmstripSelection::copyFrames);
@@ -257,6 +261,12 @@ void TFilmstripSelection::addFrames() {
 void TFilmstripSelection::copyFrames() {
   TXshSimpleLevel *sl = TApp::instance()->getCurrentLevel()->getSimpleLevel();
   if (sl) FilmstripCmd::copy(sl, m_selectedFrames);
+}
+
+void TFilmstripSelection::copyPasteFrameRange() {
+  if (isEmpty()) return;
+  if (auto *frames = dynamic_cast<FilmstripFrames *>(getView()))
+    frames->startCopyPasteFrameRange();
 }
 
 //-----------------------------------------------------------------------------
