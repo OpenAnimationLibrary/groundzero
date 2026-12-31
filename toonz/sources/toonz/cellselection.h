@@ -7,6 +7,7 @@
 #include "tgeometry.h"
 #include <set>
 #include <QList>
+#include <QString>
 
 class TimeStretchPopup;
 class ReframePopup;
@@ -105,7 +106,7 @@ public:
 
   static bool canCloneLevel(const TXshSimpleLevel *level);
   void cloneLevel();
-  bool cloneDrawings(bool entireLevels);
+  bool cloneDrawings(bool entireLevels, QString &error);
   void insertCells();
 
   void openTimeStretchPopup();

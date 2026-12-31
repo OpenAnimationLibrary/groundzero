@@ -706,8 +706,10 @@ void runCastVectorIntegrationTest(QMainWindow *window) {
       TCellSelection selection;
       selection.selectCells(0, 0, 1, 1);
       DialogDriver cancel([](QDialog *dialog) { dialog->reject(); });
+      QString error;
       require(
-          !selection.cloneDrawings(false) && !cancel.expired &&
+          !selection.cloneDrawings(false, error) && error.isEmpty() &&
+              !cancel.expired &&
               scene->getLevelSet()->getLevelCount() == levelCount &&
               TUndoManager::manager()->getCurrentHistoryIndex() == history &&
               nested->getColumn(2) == emptyColumn,
@@ -731,8 +733,10 @@ void runCastVectorIntegrationTest(QMainWindow *window) {
       });
       TCellSelection selection;
       selection.selectCells(0, 0, 1, 1);
+      QString error;
       require(
-          selection.cloneDrawings(true) && !driver.expired && choice == 3,
+          selection.cloneDrawings(true, error) && error.isEmpty() &&
+              !driver.expired && choice == 3,
           "Clone did not require a fresh name for Cast and on-disk conflicts");
       auto *created = nested->getCell(0, 2).getSimpleLevel();
       auto *column  = nested->getColumn(2);
@@ -901,22 +905,39 @@ void runCastVectorIntegrationTest(QMainWindow *window) {
     require(sourceX->setValue(6., 12.), "Cast/vector source key fixture failed");
     const int originalColumns = nested->getColumnCount();
     const int originalStageObjects = nested->getStageObjectTree()->getStageObjectCount();
-    {
-      DialogDriver driver([](QDialog *dialog) {
-        if (dialog->windowTitle() == "Clone Level")
-          dialog->accept();
-        else
-          dialog->reject();
+    // A missing drawing must reject the entire selection before prompting for
+    // names. Exercise both modes, including Shift's full-level expansion.
+    for (bool entireLevels : {true, false}) {
+      bool prompted = false;
+      DialogDriver driver([&](QDialog *dialog) {
+        prompted = true;
+        dialog->reject();
       });
       TCellSelection selection;
       selection.selectCells(0, 0, 2, 2);
-      require(!selection.cloneDrawings(true) && !driver.expired &&
-                  nested->getColumnCount() == originalColumns &&
-                  nested->getStageObjectTree()->getStageObjectCount() ==
-                      originalStageObjects &&
-                  scene->getLevelSet()->getLevelCount() == levelCount &&
-                  TUndoManager::manager()->getCurrentHistoryIndex() == history,
-              "Shift clone masked a missing drawing or left partial changes");
+      QString error;
+      require(!selection.cloneDrawings(entireLevels, error),
+              "Clone Cells accepted a missing drawing");
+      require(!prompted && !driver.expired,
+              "Clone Cells prompted before validating the selection");
+      require(error.contains("999") &&
+                  error.contains(QString::fromStdWString(level->getName())),
+              "Clone Cells did not identify the missing drawing and level");
+      require(nested->getColumnCount() == originalColumns,
+              "Rejected Clone Cells changed the column count");
+      require(nested->getStageObjectTree()->getStageObjectCount() ==
+                  originalStageObjects,
+              "Rejected Clone Cells changed the stage object count");
+      require(scene->getLevelSet()->getLevelCount() == levelCount,
+              "Rejected Clone Cells changed the Cast");
+      require(TUndoManager::manager()->getCurrentHistoryIndex() == history,
+              "Rejected Clone Cells changed undo history");
+      require(nested->getCell(0, 0) == TXshCell(level, TFrameId(1)) &&
+                  nested->getCell(1, 0) == TXshCell(level, TFrameId(999)) &&
+                  nested->getStageObject(TStageObjectId::ColumnId(0)) ==
+                      sourceStage &&
+                  sourceX->isKeyframe(6.) && sourceX->getValue(6.) == 12.,
+              "Rejected Clone Cells changed source cells or keys");
     }
     require(!MatchlineCommands::cloneLevels(range, "Cast_vector_missing_drawing") &&
                 nested->getColumnCount() == originalColumns &&

@@ -1528,7 +1528,8 @@ class CloneLevelUndo final : public TUndo {
 public:
   explicit CloneLevelUndo(TXsheet *sheet) : m_sheet(sheet) {}
 
-  bool prepare(const TCellSelection::Range &range, bool entireLevels);
+  bool prepare(const TCellSelection::Range &range, bool entireLevels,
+               QString &error);
   bool apply() const;
   void redo() const override {
     if (!apply())
@@ -1545,13 +1546,13 @@ public:
     QStringList names;
     for (const auto &level : m_levels)
       names << QString::fromStdWString(level->getName());
-    return QObject::tr("Clone %1").arg(names.join(", "));
+    return QObject::tr("Clone Cells %1").arg(names.join(", "));
   }
   int getHistoryType() override { return HistoryType::Xsheet; }
 };
 
 bool CloneLevelUndo::prepare(const TCellSelection::Range &range,
-                             bool entireLevels) {
+                             bool entireLevels, QString &error) {
   auto *scene           = m_sheet->getScene();
   const auto generation = m_sheet->columnGeneration();
   const auto history    = TUndoManager::manager()->changeGeneration();
@@ -1567,12 +1568,22 @@ bool CloneLevelUndo::prepare(const TCellSelection::Range &range,
       if (cell.isEmpty()) continue;
       auto *src = cell.getSimpleLevel();
       if (!TCellSelection::canCloneLevel(src)) {
-        DVGui::warning(QObject::tr(
-            "Select only vector, Toonz raster or raster drawings to clone."));
+        error = QObject::tr(
+            "Select only vector, Toonz raster or raster drawings to clone.");
+        return false;
+      }
+      // Check every exposure before asking for names. Shift's getFids() list
+      // cannot include missing drawings referenced by the Xsheet.
+      const auto &fid = cell.getFrameId();
+      if (!src->isFid(fid)) {
+        error =
+            QObject::tr("Drawing %1 is missing from %2. No levels were cloned.")
+                .arg(QString::number(fid.getNumber()) + fid.getLetter(),
+                     QString::fromStdWString(src->getName()));
         return false;
       }
       exposures.push_back({row, col, cell});
-      drawings[src].insert(cell.getFrameId());
+      drawings[src].insert(fid);
     }
   }
   if (drawings.empty()) return false;
@@ -1603,8 +1614,8 @@ bool CloneLevelUndo::prepare(const TCellSelection::Range &range,
           return false;
         path = path.withName(name.toStdWString());
         if (path.getWideName() != name.toStdWString() || name.endsWith('.')) {
-          DVGui::warning(QObject::tr(
-              "Enter a level name without a frame number or trailing dot."));
+          error = QObject::tr(
+              "Enter a level name without a frame number or trailing dot.");
           return false;
         }
         if (!nameInUse(path)) break;
@@ -1620,10 +1631,9 @@ bool CloneLevelUndo::prepare(const TCellSelection::Range &range,
     }
     auto level = cloneDrawingsForLevel(scene, src, path, entry.second);
     if (!level) {
-      DVGui::warning(
-          QObject::tr(
-              "Could not copy every drawing in %1. No levels were cloned.")
-              .arg(QString::fromStdWString(src->getName())));
+      error = QObject::tr(
+                  "Could not copy every drawing in %1. No levels were cloned.")
+                  .arg(QString::fromStdWString(src->getName()));
       return false;
     }
     clones.emplace(src, level.getPointer());
@@ -1716,24 +1726,28 @@ void CloneLevelUndo::undo() const {
 //-----------------------------------------------------------------------------
 
 void TCellSelection::cloneLevel() {
-  cloneDrawings(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier));
+  const bool entireLevels =
+      QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
+  QString error;
+  if (!cloneDrawings(entireLevels, error) && !error.isEmpty())
+    DVGui::warning(error);
 }
 
-bool TCellSelection::cloneDrawings(bool entireLevels) {
+bool TCellSelection::cloneDrawings(bool entireLevels, QString &error) {
+  error.clear();
   if (isEmpty() || m_range.m_r0 < 0 || m_range.m_c0 < 0) return false;
   auto *sheet = TApp::instance()->getCurrentXsheet()->getXsheet();
   if (!sheet || !sheet->getScene()) return false;
   auto undo        = std::make_unique<CloneLevelUndo>(sheet);
   const auto range = m_range;
   try {
-    if (!undo->prepare(range, entireLevels)) return false;
+    if (!undo->prepare(range, entireLevels, error)) return false;
   } catch (...) {
-    DVGui::warning(
-        QObject::tr("Could not read or copy the selected drawings."));
+    error = QObject::tr("Could not read or copy the selected drawings.");
     return false;
   }
   if (!undo->apply()) {
-    DVGui::warning(QObject::tr("Could not insert the cloned drawings."));
+    error = QObject::tr("Could not insert the cloned drawings.");
     return false;
   }
   TUndoManager::manager()->add(undo.release());
