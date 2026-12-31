@@ -1,6 +1,7 @@
 
 
 #include "mainwindow.h"
+#include "splashimage.h"
 #include "cadmiumruntime.h"
 #include "startuptiming.h"
 #include "mediacachepopup.h"
@@ -1154,14 +1155,12 @@ void MainWindow::onUpgradeTabPro() {}
 
 void MainWindow::onAbout() {
   DVGui::Dialog dialog(this, true);
-  QLabel* label  = new QLabel(&dialog);
-  QPixmap pixmap = QIcon(":Resources/splash.svg").pixmap(QSize(610, 344));
-  pixmap.setDevicePixelRatio(getDevicePixelRatio(this));
-  label->setPixmap(pixmap);
-
+  auto *label = new QLabel(&dialog);
+  label->setAlignment(Qt::AlignCenter);
   dialog.setWindowTitle(tr("About Groundzero"));
   dialog.setTopMargin(0);
   dialog.addWidget(label);
+  dialog.addLayout(SplashImage::controls(label));
   QHBoxLayout *hLay = new QHBoxLayout();
   {
     QString name = QString::fromStdString(TEnv::getApplicationFullName());

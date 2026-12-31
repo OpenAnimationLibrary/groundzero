@@ -2,6 +2,7 @@
 
 #include "toonzqt/uitranslations.h"
 #include "xshrowviewer.h"
+#include "splashimage.h"
 #include "xsheetviewer.h"
 #include "tapp.h"
 #include "toonz/tscenehandle.h"
@@ -36,6 +37,8 @@
 #include <QMouseEvent>
 #include <QContextMenuEvent>
 #include <QMenu>
+#include <QMessageBox>
+#include <QProgressDialog>
 #include <QToolTip>
 #include <QCheckBox>
 #include <QGridLayout>
@@ -1578,6 +1581,19 @@ void RowArea::contextMenuEvent(QContextMenuEvent *event) {
   QAction *previewThis = menu->addAction(tr("Preview This"));
   connect(previewThis, SIGNAL(triggered()), SLOT(onPreviewThis()));
 
+  // Right-clicking the ruler does not move the playhead. Name the frame
+  // explicitly and keep that same target for the lifetime of this menu.
+  const int frame = m_viewer->getCurrentRow();
+  auto *app       = TApp::instance();
+  auto *scene     = app->getCurrentScene()->getScene();
+  auto *sheet     = m_viewer->getXsheet();
+  auto *updateSplash =
+      menu->addAction(tr("Update Splash (Frame %1)").arg(frame + 1));
+  updateSplash->setEnabled(scene && sheet &&
+                           app->getCurrentFrame()->isEditingScene() &&
+                           !app->getCurrentFrame()->isPlaying() && frame >= 0 &&
+                           frame < scene->getFrameCount());
+
   menu->addSeparator();
 
   if (Preferences::instance()->isOnionSkinEnabled()) {
@@ -1633,7 +1649,42 @@ void RowArea::contextMenuEvent(QContextMenuEvent *event) {
   menu->addAction(cmdManager->getAction(MI_NextTaggedFrame));
   menu->addAction(cmdManager->getAction(MI_PrevTaggedFrame));
 
-  menu->exec(event->globalPos());
+  const bool update = menu->exec(event->globalPos()) == updateSplash;
+  menu->deleteLater();
+  if (!update || scene != app->getCurrentScene()->getScene() ||
+      sheet != m_viewer->getXsheet())
+    return;
+
+  QImage image;
+  {
+    QProgressDialog progress(
+        tr("Rendering frame %1 for the splash...").arg(frame + 1), QString(), 0,
+        0, this);
+    progress.setWindowModality(Qt::ApplicationModal);
+    progress.setCancelButton(nullptr);
+    progress.setMinimumDuration(0);
+    progress.show();
+    try {
+      image = SplashImage::renderFrame(scene, frame);
+    } catch (...) {
+      image = QImage();
+    }
+  }
+  if (scene != app->getCurrentScene()->getScene() ||
+      sheet != m_viewer->getXsheet())
+    return;
+  if (image.isNull()) {
+    QMessageBox::warning(this, tr("Update Splash"),
+                         tr("Could not render frame %1.").arg(frame + 1));
+  } else if (!SplashImage::storeFrame(image)) {
+    QMessageBox::warning(this, tr("Update Splash"),
+                         tr("Could not save the splash. Check that Stuff and "
+                            "your profile are writable."));
+  } else {
+    QToolTip::showText(event->globalPos(),
+                       tr("Splash updated from frame %1.").arg(frame + 1),
+                       this);
+  }
 }
 
 //-----------------------------------------------------------------------------

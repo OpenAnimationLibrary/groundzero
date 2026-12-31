@@ -9,6 +9,7 @@
 #include "automation_sandbox.h"
 #include "autosaverecovery.h"
 #include "mainwindow.h"
+#include "splashimage.h"
 #ifdef _WIN32
 #include "recorder/otdevrecorder.h"
 #endif
@@ -109,14 +110,12 @@
 #include <QAbstractEventDispatcher>
 #include <QAbstractNativeEventFilter>
 #include <QByteArray>
-#include <QSplashScreen>
 #include <QTimer>
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 #include <QGLPixelBuffer>
 #endif
 #include "languagemanager.h"
 #include "toonzqt/uitranslations.h"
-#include <QFileInfo>
 #include <QSettings>
 #include <QLibraryInfo>
 #include <QHash>
@@ -184,14 +183,9 @@ DV_IMPORT_API void initColorFx();
 
 //-----------------------------------------------------------------------------
 
-//! Inizializzaza l'Environment di Toonz
-/*! In particolare imposta la projectRoot e
-    la stuffDir, controlla se la directory di outputs esiste (e provvede a
-    crearla in caso contrario) verifica inoltre che stuffDir esista.
-*/
-static void initToonzEnv(QHash<QString, QString> &argPathValues,
-                         bool nativeIntegrationTest = false) {
-  StudioPalette::enable(true);
+// Resolve the active Stuff and profile paths before looking up the splash.
+// Leave all initialization that can create or sync files until after it shows.
+static void initToonzPaths(const QHash<QString, QString> &argPathValues) {
   TEnv::setRootVarName(rootVarName);
   TEnv::setSystemVarPrefix(systemVarPrefix);
 
@@ -203,6 +197,15 @@ static void initToonzEnv(QHash<QString, QString> &argPathValues,
               .arg(i.key()));
     ++i;
   }
+}
+
+//! Inizializzaza l'Environment di Toonz
+/*! In particolare imposta la projectRoot e
+    la stuffDir, controlla se la directory di outputs esiste (e provvede a
+    crearla in caso contrario) verifica inoltre che stuffDir esista.
+*/
+static void initToonzEnv(bool nativeIntegrationTest) {
+  StudioPalette::enable(true);
 
   TEnv::setApplicationFullName("OAL Groundzero " + TEnv::getApplicationVersion());
 
@@ -599,22 +602,9 @@ int main(int argc, char *argv[]) {
 
   TEnv::setApplicationFileName(argv[0]);
 
-  // splash screen (override with local file if present)
-  QString exeDir          = QCoreApplication::applicationDirPath();
-  QString localSplashPath = QDir(exeDir).filePath("splash.svg");
+  initToonzPaths(argumentPathValues);
+  QPixmap splashPixmap = SplashImage::current();
 
-  QPixmap splashPixmap;
-
-  if (QFileInfo(localSplashPath).exists() &&
-      QFileInfo(localSplashPath).isFile()) {
-    splashPixmap = QIcon(localSplashPath).pixmap(QSize(610, 344));
-    if (splashPixmap.isNull()) {
-      // fallback if loading fails
-      splashPixmap = QIcon(":Resources/splash.svg").pixmap(QSize(610, 344));
-    }
-  } else {
-    splashPixmap = QIcon(":Resources/splash.svg").pixmap(QSize(610, 344));
-  }
 #ifdef _WIN32
   QFont font("Segoe UI", -1);
 #else
@@ -624,8 +614,6 @@ int main(int argc, char *argv[]) {
   font.setWeight(QFont::Normal);
   a.setFont(font);
 
-  QString offsetStr("\n\n\n\n\n\n\n\n");
-
   TSystem::hasMainLoop(true);
 
   TMessageRepository::instance();
@@ -633,14 +621,13 @@ int main(int argc, char *argv[]) {
   bool isRunScript = (loadFilePath.getType() == "toonzscript");
 
   nativeUiCheckpoint("constructing and showing splash screen");
-  QSplashScreen splash(splashPixmap);
+  SplashImage::Screen splash(splashPixmap);
   if (!isRunScript) splash.show();
   nativeUiCheckpoint("processing first splash events");
   a.processEvents();
   nativeUiCheckpoint("first splash events completed");
 
-  splash.showMessage(offsetStr + "Initializing QGLFormat...", Qt::AlignCenter,
-                     Qt::white);
+  splash.showMessage("Initializing QGLFormat...");
   a.processEvents();
 
   // OpenGL
@@ -657,8 +644,7 @@ int main(int argc, char *argv[]) {
   glutInit(&argc, argv);
 #endif
 
-  splash.showMessage(offsetStr + "Initializing Toonz environment ...",
-                     Qt::AlignCenter, Qt::white);
+  splash.showMessage("Initializing Toonz environment ...");
   a.processEvents();
 
   // Install run out of contiguous memory callback
@@ -667,7 +653,7 @@ int main(int argc, char *argv[]) {
 
   // Toonz environment
   nativeUiCheckpoint("initializing Toonz environment");
-  initToonzEnv(argumentPathValues, nativeIntegrationTest);
+  initToonzEnv(nativeIntegrationTest);
   nativeUiCheckpoint("Toonz environment initialized");
   Preferences::instance();
   if (nativeIntegrationTest) {
@@ -751,8 +737,7 @@ int main(int argc, char *argv[]) {
   // DVDirModel must be instantiated after Version Control initialization...
   FolderListenerManager::instance()->addListener(DvDirModel::instance());
 
-  splash.showMessage(offsetStr + "Loading Translator ...", Qt::AlignCenter,
-                     Qt::white);
+  splash.showMessage("Loading Translator ...");
   a.processEvents();
 
   UiLanguageManager *languageManager = UiLanguageManager::instance();
@@ -782,8 +767,7 @@ int main(int argc, char *argv[]) {
   // This function has to be called after installTranslator().
   a.setLayoutDirection(Qt::LeftToRight);
 
-  splash.showMessage(offsetStr + "Loading styles ...", Qt::AlignCenter,
-                     Qt::white);
+  splash.showMessage("Loading styles ...");
   a.processEvents();
 
   // stile
@@ -791,14 +775,12 @@ int main(int argc, char *argv[]) {
 
   IconGenerator::setFilmstripIconSize(Preferences::instance()->getIconSize());
 
-  splash.showMessage(offsetStr + "Loading shaders ...", Qt::AlignCenter,
-                     Qt::white);
+  splash.showMessage("Loading shaders ...");
   a.processEvents();
 
   loadShaderInterfaces(ToonzFolder::getLibraryFolder() + TFilePath("shaders"));
 
-  splash.showMessage(offsetStr + "Initializing OpenToonz ...", Qt::AlignCenter,
-                     Qt::white);
+  splash.showMessage("Initializing OpenToonz ...");
   a.processEvents();
 
   // Initialize ThemeManager before TApp
@@ -820,8 +802,7 @@ int main(int argc, char *argv[]) {
   TApp::instance()->init();
   nativeUiCheckpoint("native TApp initialized");
 
-  splash.showMessage(offsetStr + "Loading Plugins...", Qt::AlignCenter,
-                     Qt::white);
+  splash.showMessage("Loading Plugins...");
   a.processEvents();
   /* poll the thread ends:
    絶対に必要なわけではないが PluginLoader は中で setup
@@ -833,8 +814,7 @@ int main(int argc, char *argv[]) {
     a.processEvents();
   }
 
-  splash.showMessage(offsetStr + "Creating main window ...", Qt::AlignCenter,
-                     Qt::white);
+  splash.showMessage("Creating main window ...");
   a.processEvents();
 
   /*-- Layoutファイル名をMainWindowのctorに渡す --*/
@@ -910,8 +890,7 @@ int main(int argc, char *argv[]) {
   QWindowsWindowFunctions::setWinTabEnabled(!useQtNativeWinInk);
 #endif
 
-  splash.showMessage(offsetStr + "Loading style sheet ...", Qt::AlignCenter,
-                     Qt::white);
+  splash.showMessage("Loading style sheet ...");
   a.processEvents();
 
   QString themeError;
@@ -925,11 +904,9 @@ int main(int argc, char *argv[]) {
   // w.setWindowTitle(QString::fromStdString(TEnv::getApplicationFullName()));
   w.changeWindowTitle();
   if (TEnv::getIsPortable()) {
-    splash.showMessage(offsetStr + "Starting OpenToonz Portable ...",
-                       Qt::AlignCenter, Qt::white);
+    splash.showMessage("Starting OpenToonz Portable ...");
   } else {
-    splash.showMessage(offsetStr + "Starting main window ...", Qt::AlignCenter,
-                       Qt::white);
+    splash.showMessage("Starting main window ...");
   }
   a.processEvents();
 

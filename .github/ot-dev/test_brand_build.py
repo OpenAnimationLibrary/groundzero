@@ -118,6 +118,25 @@ class BrandingTest(unittest.TestCase):
             with self.subTest(source=changed_source), self.assertRaises(ValueError):
                 brand_startup(changed_source, external_png=True)
 
+    def test_profile_splash_keeps_the_compiled_program_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "toonz/sources/toonz"
+            (source / "Resources").mkdir(parents=True)
+            (source / "mainwindow.cpp").write_text(TITLE_ANCHOR, encoding="utf-8")
+            startup = source / "main.cpp"
+            startup.write_text("QPixmap splashPixmap = SplashImage::current();", encoding="utf-8")
+            compiled = source / "Resources/splash.svg"
+            compiled.write_bytes(b"<svg><title>Groundzero</title></svg>")
+            expected = (startup.read_bytes(), compiled.read_bytes())
+            output = root / "package" / SPLASH_FILENAME
+            subprocess.run([sys.executable, str(Path(__file__).with_name("brand_build.py")),
+                            "--output", str(output), "--source-root", str(root),
+                            "--event-name", "push", "--ref-name", "edition",
+                            "--sha", "abcdef123456"], check=True, capture_output=True)
+            self.assertEqual((startup.read_bytes(), compiled.read_bytes()), expected)
+            self.assertIn("abcdef1", output.read_text(encoding="utf-8"))
+
     def test_cli_packages_replaceable_png_with_fixed_svg_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
