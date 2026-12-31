@@ -1,5 +1,9 @@
 # GroundZero
 
+<p align="center">
+  <img src="toonz/sources/toonz/Resources/splash.svg" width="610" alt="OpenToonz Groundzero splash with a glitched wordmark">
+</p>
+
 GroundZero is a 2D animation application by **Open Animation Library**, built on
 [OpenToonz](https://github.com/opentoonz/opentoonz). It keeps everything OpenToonz does and adds
 tools for drawing, rigging, timing, effects and export, plus a local MCP server that lets an AI
