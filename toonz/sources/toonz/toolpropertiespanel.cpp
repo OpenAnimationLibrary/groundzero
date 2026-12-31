@@ -1601,6 +1601,16 @@ void ToolPropertiesPanel::createAssistantsProperty() {
         bool value      = boolProp->getValue();
         QWidget *widget = createCheckBox(tr("Assistants"), value, propName);
         m_propertiesLayout->addWidget(widget);
+        if (auto *prop = dynamic_cast<TBoolProperty *>(
+                props->getProperty("Vector Guides"))) {
+          QWidget *guides = createCheckBox(tr("Vector Guides"),
+                                           prop->getValue(), prop->getName());
+          guides->setToolTip(
+              tr("Follow visible vector strokes in adjacent columns "
+                 "when no assistant or replicator is active."));
+          guides->setEnabled(value);
+          m_propertiesLayout->addWidget(guides);
+        }
         return;
       }
     }
@@ -6123,12 +6133,21 @@ void ToolPropertiesPanel::updateEraserOptionStates() {
 }
 
 void ToolPropertiesPanel::updateBrushOptionStates() {
-  if (m_currentToolType != QStringLiteral("brush")) return;
+  if (m_currentToolType != QStringLiteral("brush") &&
+      m_currentToolType != QStringLiteral("mypaint") &&
+      m_currentToolType != QStringLiteral("mypainttnz"))
+    return;
 
   TTool *tool = getCurrentTool();
   if (!tool) return;
   TPropertyGroup *props = tool->getProperties(0);
   if (!props) return;
+
+  if (auto *assistants =
+          dynamic_cast<TBoolProperty *>(props->getProperty("Assistants")))
+    if (auto *guides =
+            findPropertyWidget(m_propertiesContainer, "Vector Guides"))
+      guides->setEnabled(assistants->getValue());
 
   // Vector Brush: Draw Order is not used by the Paint Fills and Paint Behind
   // modes (index 0 is Normal). The other brushes have no "Paint:" option.
@@ -6727,7 +6746,7 @@ void ToolPropertiesPanel::updatePropertyValues() {
 
   if (m_currentToolType == QStringLiteral("eraser")) updateEraserOptionStates();
 
-  if (m_currentToolType == QStringLiteral("brush")) updateBrushOptionStates();
+  updateBrushOptionStates();
 
   if (m_currentToolType == "type") {
     updateToolOptionControlsIn(m_propertiesContainer);

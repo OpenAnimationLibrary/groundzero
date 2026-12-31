@@ -13,6 +13,7 @@ preset <custom>$
   Snap = 0$
   Sensitivity: = Low$
   Assistants = 1$
+  Vector Guides = 0$
   Auto Close = 0$
   Auto Group = 0$
   Auto Fill = 0$
@@ -37,6 +38,7 @@ preset Editor plain$
   Snap = 0$
   Sensitivity: = Low$
   Assistants = 1$
+  Vector Guides = 0$
   Auto Close = 0$
   Auto Group = 0$
   Auto Fill = 0$
@@ -61,6 +63,7 @@ preset Editor texture$
   Snap = 0$
   Sensitivity: = Low$
   Assistants = 1$
+  Vector Guides = 0$
   Auto Close = 0$
   Auto Group = 0$
   Auto Fill = 0$
@@ -85,6 +88,7 @@ preset Editor texture two$
   Snap = 0$
   Sensitivity: = Low$
   Assistants = 1$
+  Vector Guides = 0$
   Auto Close = 0$
   Auto Group = 0$
   Auto Fill = 0$
@@ -109,6 +113,7 @@ preset Older$
   Snap = 0$
   Sensitivity: = Low$
   Assistants = 1$
+  Vector Guides = 0$
   Auto Close = 0$
   Auto Group = 0$
   Auto Fill = 0$
@@ -133,6 +138,7 @@ preset Remove me$
   Snap = 0$
   Sensitivity: = Low$
   Assistants = 1$
+  Vector Guides = 0$
   Auto Close = 0$
   Auto Group = 0$
   Auto Fill = 0$
@@ -155,6 +161,7 @@ preset <custom>$
   Lock Alpha = 0$
   Pencil = 0$
   Assistants = 1$
+  Vector Guides = 0$
   Pressure = 1$
   Tip: = <round>$
   Preset: = <custom>$
@@ -170,6 +177,7 @@ preset Editor plain$
   Lock Alpha = 1$
   Pencil = 1$
   Assistants = 0$
+  Vector Guides = 0$
   Pressure = 0$
   Tip: = <round>$
   Preset: = Editor plain$
@@ -185,6 +193,7 @@ preset Editor texture$
   Lock Alpha = 1$
   Pencil = 1$
   Assistants = 0$
+  Vector Guides = 0$
   Pressure = 0$
   Tip: = <round>$
   Preset: = Editor texture$
@@ -200,6 +209,7 @@ preset Editor texture two$
   Lock Alpha = 1$
   Pencil = 1$
   Assistants = 0$
+  Vector Guides = 0$
   Pressure = 0$
   Tip: = <round>$
   Preset: = Editor texture two$
@@ -215,6 +225,7 @@ preset Older$
   Lock Alpha = 1$
   Pencil = 1$
   Assistants = 0$
+  Vector Guides = 0$
   Pressure = 0$
   Tip: = <round>$
   Preset: = Older$
@@ -230,6 +241,7 @@ preset Remove me$
   Lock Alpha = 1$
   Pencil = 1$
   Assistants = 0$
+  Vector Guides = 0$
   Pressure = 0$
   Tip: = <round>$
   Preset: = Remove me$
@@ -245,6 +257,7 @@ preset <custom>$
   Lock Alpha = 0$
   Pressure = 1$
   Assistants = 1$
+  Vector Guides = 0$
   Tip: = <round>$
   Preset: = <custom>$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
@@ -258,6 +271,7 @@ preset Editor plain$
   Lock Alpha = 1$
   Pressure = 0$
   Assistants = 0$
+  Vector Guides = 0$
   Tip: = <round>$
   Preset: = Editor plain$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
@@ -271,6 +285,7 @@ preset Editor texture$
   Lock Alpha = 1$
   Pressure = 0$
   Assistants = 0$
+  Vector Guides = 0$
   Tip: = <round>$
   Preset: = Editor texture$
   style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 1 0 0 0 1 ? 0 1 $
@@ -284,6 +299,7 @@ preset Editor texture two$
   Lock Alpha = 1$
   Pressure = 0$
   Assistants = 0$
+  Vector Guides = 0$
   Tip: = <round>$
   Preset: = Editor texture two$
   style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 2.5 0 0 0 1 ? 0 1 $
@@ -297,6 +313,7 @@ preset Older$
   Lock Alpha = 1$
   Pressure = 0$
   Assistants = 0$
+  Vector Guides = 0$
   Tip: = <round>$
   Preset: = Older$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
@@ -310,6 +327,7 @@ preset Remove me$
   Lock Alpha = 1$
   Pressure = 0$
   Assistants = 0$
+  Vector Guides = 0$
   Tip: = <round>$
   Preset: = Remove me$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
@@ -323,6 +341,7 @@ preset Zz cut short$
   Lock Alpha = 1$
   Pressure = 0$
   Assistants = 0$
+  Vector Guides = 0$
   Tip: = <round>$
   Preset: = Zz cut short$
   style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$

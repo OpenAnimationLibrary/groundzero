@@ -151,6 +151,7 @@ protected:
   TEnumProperty m_eraserMode;
   TBoolProperty m_modifierLockAlpha;
   TBoolProperty m_assistants;
+  TBoolProperty m_vectorGuides;
 
   double m_minThick, m_maxThick;
 

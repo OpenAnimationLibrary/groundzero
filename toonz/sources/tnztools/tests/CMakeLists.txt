@@ -37,6 +37,10 @@ add_executable(vectoralignment_test vectoralignment_test.cpp)
 target_include_directories(vectoralignment_test PRIVATE ../../include)
 add_test(NAME vectoralignment COMMAND vectoralignment_test)
 
+add_executable(vectorassistants_test vectorassistants_test.cpp)
+target_include_directories(vectorassistants_test PRIVATE ../../include)
+add_test(NAME ui_vector_assistants COMMAND vectorassistants_test)
+
 add_executable(widthprofile_test widthprofile_test.cpp)
 target_include_directories(widthprofile_test PRIVATE ../../include)
 add_test(NAME widthprofile COMMAND widthprofile_test)
@@ -90,7 +94,7 @@ if(TARGET tnzcore)
     # tgeometry.h imports explicitly instantiated geometry templates on
     # Windows. These tests still need the library even when a particular
     # optimizer happens to inline every use of a point or rectangle.
-    foreach(geometry_test vectoralignment_test bilineardeform_test
+    foreach(geometry_test vectoralignment_test vectorassistants_test bilineardeform_test
                           envelopelayout_test gradienthandles_test)
         target_link_libraries(${geometry_test} PRIVATE tnzcore)
     endforeach()

@@ -53,8 +53,14 @@ public:
   //! The assistants of the scene a tool works in, seen through its viewer.
   class DVAPI ToolSource final: public Source {
     TTool *m_tool;
+    bool m_vectorGuides = false;
+
   public:
     explicit ToolSource(TTool *tool): m_tool(tool) { }
+    static std::shared_ptr<const ToolSource> forBrush(
+        TTool *tool, bool assistants, bool vectorGuides,
+        TInputModifier::List &replicators);
+    TTool *vectorGuideTool() const { return m_vectorGuides ? m_tool : nullptr; }
     bool scanAssistants(
       const TPointD *positions,
       int positionsCount,
