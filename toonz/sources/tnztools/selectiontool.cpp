@@ -20,7 +20,7 @@
 using namespace ToolUtils;
 using namespace DragSelectionTool;
 
-TEnv::StringVar SelectionType("SelectionType", "Rectangular");
+TEnv::StringVar SelectionType("SelectionType", "Freehand");
 TEnv::IntVar SelectionScaleLink("SelectionScaleLink", 0);
 
 bool selectionScaleLinkIsEnabled() { return SelectionScaleLink != 0; }
