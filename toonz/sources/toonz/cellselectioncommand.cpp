@@ -9,19 +9,23 @@
 // Tnz6 includes
 #include "tapp.h"
 #include "duplicatepopup.h"
-#include "overwritepopup.h"
-#include "selectionutils.h"
 #include "columnselection.h"
 #include "reframepopup.h"
 #include "shapetweencommand.h"
 
 // TnzQt includes
+#include "toonzqt/dvdialog.h"
+#include "toonzqt/lineedit.h"
 #include "toonzqt/tselectionhandle.h"
 #include "toonzqt/gutil.h"
 #include "historytypes.h"
 
 // TnzLib includes
+#include "toonz/preferences.h"
 #include "toonz/txshcell.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshexrlevel.h"
+#include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/levelset.h"
 #include "toonz/tstageobject.h"
@@ -32,11 +36,11 @@
 #include "toonz/stageobjectutil.h"
 #include "toonz/hook.h"
 #include "toonz/levelproperties.h"
-#include "toonz/childstack.h"
 #include "toonz/tframehandle.h"
 #include "toonz/tcolumnhandle.h"
 
 // TnzCore includes
+#include "tconvert.h"
 #include "tsystem.h"
 #include "tundo.h"
 #include "tmsgcore.h"
@@ -44,15 +48,20 @@
 #include "tpalette.h"
 
 // Qt includes
+#include <QApplication>
 #include <QLabel>
 #include <QPushButton>
 #include <QMainWindow>
+#include <QStringList>
 
 // tcg includes
 #include "tcg/tcg_macros.h"
 
 // STD includes
+#include <algorithm>
 #include <ctime>
+#include <map>
+#include <vector>
 
 //*********************************************************************************
 //    Reverse Cells  command
@@ -1378,98 +1387,20 @@ void TCellSelection::setKeyframes() {
 //    Clone Level  command
 //*********************************************************************************
 
+bool TCellSelection::canCloneLevel(const TXshSimpleLevel *level) {
+  if (!level || level->getPath().isUneditable()) return false;
+  const int type = level->getType();
+  // Retained SVGs have their own level type. Retained EXRs expose their
+  // raster previews through the ordinary raster level type.
+  return type == PLI_XSHLEVEL || type == TZP_XSHLEVEL ||
+         (type == OVL_XSHLEVEL && !dynamic_cast<const TXshExrLevel *>(level));
+}
+
 namespace {
 
-class CloneLevelUndo final : public TUndo {
-  typedef std::map<TXshSimpleLevel *, TXshLevelP> InsertedLevelsMap;
-  typedef std::set<int> InsertedColumnsSet;
-
-  struct ExistsFunc;
-  class LevelNamePopup;
-
-private:
-  TCellSelection::Range m_range;
-
-  mutable InsertedLevelsMap m_insertedLevels;
-  mutable InsertedColumnsSet m_insertedColumns;
-  mutable bool m_clonedLevels;
-
-public:
-  mutable bool m_ok;
-
-public:
-  CloneLevelUndo(const TCellSelection::Range &range)
-      : m_range(range), m_clonedLevels(false), m_ok(false) {}
-
-  void redo() const override;
-  void undo() const override;
-
-  int getSize() const override {
-    return sizeof *this + (sizeof(TXshLevelP) + sizeof(TXshSimpleLevel *)) *
-                              m_insertedLevels.size();
-  }
-
-  QString getHistoryString() override {
-    if (m_insertedLevels.empty()) return QString();
-    QString str;
-    if (m_insertedLevels.size() == 1) {
-      str = UiTranslations::text(QObject::tr("Clone  Level : %1 > %2"))
-                .arg(QString::fromStdWString(
-                    m_insertedLevels.begin()->first->getName()))
-                .arg(QString::fromStdWString(
-                    m_insertedLevels.begin()->second->getName()));
-    } else {
-      str = QObject::tr("Clone  Levels : ");
-      std::map<TXshSimpleLevel *, TXshLevelP>::const_iterator it =
-          m_insertedLevels.begin();
-      for (; it != m_insertedLevels.end(); ++it) {
-        str += QString("%1 > %2, ")
-                   .arg(QString::fromStdWString(it->first->getName()))
-                   .arg(QString::fromStdWString(it->second->getName()));
-      }
-    }
-    return str;
-  }
-  int getHistoryType() override { return HistoryType::Xsheet; }
-
-private:
-  TXshSimpleLevel *cloneLevel(const TXshSimpleLevel *srcSl,
-                              const TFilePath &dstPath,
-                              const std::set<TFrameId> &frames) const;
-
-  bool chooseLevelName(TFilePath &fp) const;
-  bool chooseOverwrite(OverwriteDialog *dialog, TFilePath &dstPath,
-                       TXshSimpleLevel *&dstSl) const;
-
-  void cloneLevels() const;
-  void insertLevels() const;
-  void insertCells() const;
-};
-
-//-----------------------------------------------------------------------------
-
-struct CloneLevelUndo::ExistsFunc final : public OverwriteDialog::ExistsFunc {
-  ToonzScene *m_scene;
-
-public:
-  ExistsFunc(ToonzScene *scene) : m_scene(scene) {}
-
-  QString conflictString(const TFilePath &fp) const override {
-    return UiTranslations::text(OverwriteDialog::tr(
-               "Level \"%1\" already exists.\n\nWhat do you want to do?"))
-        .arg(QString::fromStdWString(fp.withoutParentDir().getWideString()));
-  }
-
-  bool operator()(const TFilePath &fp) const override {
-    return TSystem::doesExistFileOrLevel(fp) ||
-           m_scene->getLevelSet()->getLevel(*m_scene, fp);
-  }
-};
-
-//-----------------------------------------------------------------------------
-
-class CloneLevelUndo::LevelNamePopup final : public DVGui::Dialog {
+class LevelNamePopup final : public DVGui::Dialog {
   DVGui::LineEdit *m_name;
+  QLabel *m_label;
   QPushButton *m_ok, *m_cancel;
 
 public:
@@ -1481,9 +1412,9 @@ public:
 
     beginHLayout();
 
-    QLabel *label = new QLabel(
+    m_label = new QLabel(
         QObject::tr("Level Name:", "CloneLevelUndo::LevelNamePopup"));
-    addWidget(label);
+    addWidget(m_label);
 
     m_name = new DVGui::LineEdit;
     addWidget(m_name);
@@ -1502,274 +1433,282 @@ public:
     connect(m_cancel, SIGNAL(clicked()), this, SLOT(reject()));
   }
 
-  QString getName() const { return m_name->text(); }
+  QString getName() const { return m_name->text().trimmed(); }
+
+  void showConflict() {
+    m_label->setText(QObject::tr("That name is in use. Choose a new name."));
+    m_name->selectAll();
+    m_name->setFocus();
+  }
 };
 
 //-----------------------------------------------------------------------------
 
-TXshSimpleLevel *CloneLevelUndo::cloneLevel(
-    const TXshSimpleLevel *srcSl, const TFilePath &dstPath,
-    const std::set<TFrameId> &frames) const {
-  ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
+// Build the new drawings outside the Cast. A bad frame later in the range
+// must not leave earlier clones in the scene or shift any existing column.
+TXshSimpleLevelP cloneDrawingsForLevel(ToonzScene *scene, TXshSimpleLevel *src,
+                                       const TFilePath &path,
+                                       const std::set<TFrameId> &frames) {
+  const int type       = src->getType();
+  TXshSimpleLevelP dst = new TXshSimpleLevel(path.getWideName());
+  dst->setScene(scene);
+  dst->setType(type);
+  dst->setPath(scene->codeFilePath(path), true);
+  dst->clonePropertiesFrom(src);
+  *dst->getHookSet() = *src->getHookSet();
 
-  int levelType = srcSl->getType();
-  assert(levelType > 0);
-
-  const std::wstring &dstName = dstPath.getWideName();
-
-  TXshSimpleLevel *dstSl =
-      scene->createNewLevel(levelType, dstName)->getSimpleLevel();
-
-  assert(dstSl);
-  dstSl->setPath(scene->codeFilePath(dstPath));
-  dstSl->setName(dstName);
-  dstSl->clonePropertiesFrom(srcSl);
-  *dstSl->getHookSet() = *srcSl->getHookSet();
-
-  if (levelType == TZP_XSHLEVEL || levelType == PLI_XSHLEVEL) {
-    TPalette *palette = srcSl->getPalette();
-    assert(palette);
-
-    dstSl->setPalette(palette->clone());
-    dstSl->getPalette()->setDirtyFlag(true);
+  if (type == OVL_XSHLEVEL) {
+    dst->initializePalette();
+    dst->set16BitChannelLevel(src->is16BitChannelLevel());
+    dst->setFloatChannelLevel(src->isFloatChannelLevel());
+  } else {
+    if (!src->getPalette()) return {};
+    dst->setPalette(src->getPalette()->clone());
+    if (!dst->getPalette()) return {};
+    dst->getPalette()->setDirtyFlag(true);
   }
 
-  // The level clone shell was created. Now, clone the associated frames found
-  // in the selection
-  std::set<TFrameId>::const_iterator ft, fEnd(frames.end());
-  for (ft = frames.begin(); ft != fEnd; ++ft) {
-    const TFrameId &fid = *ft;
-
-    TImageP img = srcSl->getFullsampledFrame(*ft, ImageManager::dontPutInCache);
-    if (!img) continue;
-
-    dstSl->setFrame(*ft, img->cloneImage());
+  const auto expected = type == PLI_XSHLEVEL   ? TImage::VECTOR
+                        : type == TZP_XSHLEVEL ? TImage::TOONZ_RASTER
+                                               : TImage::RASTER;
+  UCHAR flags         = ImageManager::dontPutInCache;
+  if (src->is16BitChannelLevel()) flags |= ImageManager::is64bitEnabled;
+  if (src->isFloatChannelLevel()) flags |= ImageManager::isFloatEnabled;
+  for (const auto &fid : frames) {
+    TImageP image = src->getFullsampledFrame(fid, flags);
+    if (!image || image->getType() != expected) return {};
+    TImageP copy = image->cloneImage();
+    if (!copy || copy == image || copy->getType() != expected) return {};
+    dst->setFrame(fid, copy);
   }
-
-  dstSl->copyAuthoringMetadataFrom(srcSl);
-  dstSl->setDirtyFlag(true);
-
-  return dstSl;
+  dst->copyAuthoringMetadataFrom(src);
+  dst->setDirtyFlag(true);
+  return dst;
 }
 
-//-----------------------------------------------------------------------------
+class CloneLevelUndo final : public TUndo {
+  struct Column {
+    TXshColumnP data = TXshColumn::createEmpty(TXshColumn::eLevelType);
+    TStageObjectP stage;
+  };
 
-bool CloneLevelUndo::chooseLevelName(TFilePath &fp) const {
-  std::unique_ptr<LevelNamePopup> levelNamePopup(
-      new LevelNamePopup(fp.getWideName()));
-  if (levelNamePopup->exec() == QDialog::Accepted) {
-    const QString &levelName = levelNamePopup->getName();
+  TXsheetP m_sheet;
+  int m_first = 0;
+  std::vector<TXshSimpleLevelP> m_levels;
+  mutable std::vector<Column> m_columns;
+  mutable bool m_applied = false;
 
-    if (isValidFileName_message(levelName) &&
-        !isReservedFileName_message(levelName)) {
-      fp = fp.withName(levelName.toStdWString());
+  static bool destinationExists(const TFilePath &path) {
+    return TSystem::doesExistFileOrLevel(path) ||
+           TSystem::doesExistFileOrLevel(TXshSimpleLevel::getHookPath(path)) ||
+           (path.getType() == "tlv" &&
+            TSystem::doesExistFileOrLevel(path.withType("tpl")));
+  }
+
+  bool nameInUse(const TFilePath &path) const {
+    auto *scene = m_sheet->getScene();
+    auto *cast  = scene->getLevelSet();
+    if (cast->hasLevel(path.getWideName()) || cast->getLevel(*scene, path) ||
+        destinationExists(path))
       return true;
+    for (const auto &level : m_levels)
+      if (level->getName() == path.getWideName() ||
+          scene->decodeFilePath(level->getPath()) == path)
+        return true;
+    return false;
+  }
+
+  void notify() const {
+    TApp *app = TApp::instance();
+    app->getCurrentXsheet()->notifyXsheetChanged();
+    app->getCurrentScene()->setDirtyFlag(true);
+    app->getCurrentScene()->notifyCastChange();
+  }
+
+public:
+  explicit CloneLevelUndo(TXsheet *sheet) : m_sheet(sheet) {}
+
+  bool prepare(const TCellSelection::Range &range, bool entireLevels);
+  bool apply() const;
+  void redo() const override {
+    if (!apply())
+      DVGui::warning(QObject::tr("Could not restore the cloned drawings."));
+  }
+  void undo() const override;
+
+  int getSize() const override {
+    return sizeof(*this) + m_columns.size() * sizeof(Column) +
+           m_levels.size() * sizeof(TXshSimpleLevelP);
+  }
+
+  QString getHistoryString() override {
+    QStringList names;
+    for (const auto &level : m_levels)
+      names << QString::fromStdWString(level->getName());
+    return QObject::tr("Clone %1").arg(names.join(", "));
+  }
+  int getHistoryType() override { return HistoryType::Xsheet; }
+};
+
+bool CloneLevelUndo::prepare(const TCellSelection::Range &range,
+                             bool entireLevels) {
+  auto *scene           = m_sheet->getScene();
+  const auto generation = m_sheet->columnGeneration();
+  const auto history    = TUndoManager::manager()->changeGeneration();
+  struct Exposure {
+    int row, col;
+    TXshCell cell;
+  };
+  std::vector<Exposure> exposures;
+  std::map<TXshSimpleLevel *, std::set<TFrameId>> drawings;
+  for (int col = range.m_c0; col <= range.m_c1; ++col) {
+    for (int row = range.m_r0; row <= range.m_r1; ++row) {
+      const auto &cell = m_sheet->getCell(row, col);
+      if (cell.isEmpty()) continue;
+      auto *src = cell.getSimpleLevel();
+      if (!TCellSelection::canCloneLevel(src)) {
+        DVGui::warning(QObject::tr(
+            "Select only vector, Toonz raster or raster drawings to clone."));
+        return false;
+      }
+      exposures.push_back({row, col, cell});
+      drawings[src].insert(cell.getFrameId());
     }
   }
+  if (drawings.empty()) return false;
 
-  return false;
-}
+  std::map<TXshSimpleLevel *, TXshLevelP> clones;
+  for (auto &entry : drawings) {
+    auto *src         = entry.first;
+    const auto source = src->getPath();
+    auto path         = scene->decodeFilePath(
+                source.isEmpty() ? scene->getDefaultLevelPath(
+                                       src->getType(), src->getName() + L"_clone")
+                                 : source.withName(source.getWideName() + L"_clone"));
+    const bool conflict = nameInUse(path);
+    if (drawings.size() == 1 || conflict) {
+      LevelNamePopup popup(path.getWideName());
+      if (conflict) popup.showConflict();
+      for (;;) {
+        if (popup.exec() != QDialog::Accepted) return false;
+        const auto name = popup.getName();
+        if (!isValidFileName_message(name) ||
+            isReservedFileName_message(name.section('.', 0, 0).toUpper()))
+          return false;
+        auto *app = TApp::instance();
+        if (app->getCurrentScene()->getScene() != scene ||
+            app->getCurrentXsheet()->getXsheet() != m_sheet.getPointer() ||
+            m_sheet->columnGeneration() != generation ||
+            TUndoManager::manager()->changeGeneration() != history)
+          return false;
+        path = path.withName(name.toStdWString());
+        if (path.getWideName() != name.toStdWString() || name.endsWith('.')) {
+          DVGui::warning(QObject::tr(
+              "Enter a level name without a frame number or trailing dot."));
+          return false;
+        }
+        if (!nameInUse(path)) break;
+        popup.showConflict();
+      }
+    }
 
-//-----------------------------------------------------------------------------
-
-bool CloneLevelUndo::chooseOverwrite(OverwriteDialog *dialog,
-                                     TFilePath &dstPath,
-                                     TXshSimpleLevel *&dstSl) const {
-  ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
-  ExistsFunc exists(scene);
-
-  OverwriteDialog::Resolution acceptedRes = OverwriteDialog::ALL_RESOLUTIONS;
-
-  TXshLevel *xl = scene->getLevelSet()->getLevel(*scene, dstPath);
-  if (xl)
-    acceptedRes =
-        OverwriteDialog::Resolution(acceptedRes & ~OverwriteDialog::OVERWRITE);
-
-  // Apply user's decision
-  switch (dialog->execute(dstPath, exists, acceptedRes,
-                          OverwriteDialog::APPLY_TO_ALL_FLAG)) {
-  default:
-    return false;
-
-  case OverwriteDialog::KEEP_OLD:
-    // Load the level at the preferred clone path
-    if (!xl) xl = scene->loadLevel(dstPath);  // Hard load - from disk
-
-    assert(xl);
-    dstSl = xl->getSimpleLevel();
-    break;
-
-  case OverwriteDialog::OVERWRITE:
-    assert(!xl);
-    break;
-
-  case OverwriteDialog::RENAME:
-    break;
+    // Keep the selected IDs in the set so Shift never masks a missing drawing.
+    if (entireLevels) {
+      std::vector<TFrameId> fids;
+      src->getFids(fids);
+      entry.second.insert(fids.begin(), fids.end());
+    }
+    auto level = cloneDrawingsForLevel(scene, src, path, entry.second);
+    if (!level) {
+      DVGui::warning(
+          QObject::tr(
+              "Could not copy every drawing in %1. No levels were cloned.")
+              .arg(QString::fromStdWString(src->getName())));
+      return false;
+    }
+    clones.emplace(src, level.getPointer());
+    m_levels.push_back(level);
   }
 
+  // Explicitly own any missing columns between the sheet and the destination.
+  // Existing empty columns can have keys, locks and other authored settings.
+  m_first = std::min(m_sheet->getColumnCount(), range.m_c1 + 1);
+  m_columns.resize(range.m_c1 + range.getColCount() + 1 - m_first);
+  for (const auto &item : exposures) {
+    const auto &cell = item.cell;
+    if (m_sheet->getCell(item.row, item.col) != cell) return false;
+    auto &dst = m_columns[item.col + range.getColCount() - m_first];
+    if (!dst.data->getCellColumn()->setCell(
+            item.row,
+            TXshCell(clones.at(cell.getSimpleLevel()), cell.getFrameId())))
+      return false;
+  }
   return true;
 }
 
-//-----------------------------------------------------------------------------
-
-void CloneLevelUndo::cloneLevels() const {
-  TApp *app         = TApp::instance();
-  ToonzScene *scene = app->getCurrentScene()->getScene();
-  TXsheet *xsh      = app->getCurrentXsheet()->getXsheet();
-
-  // Retrieve the simple levels and associated frames in the specified range
-  typedef std::set<TFrameId> FramesSet;
-  typedef std::map<TXshSimpleLevel *, FramesSet> LevelsMap;
-
-  LevelsMap levels;
-  getSelectedFrames(*xsh, m_range.m_r0, m_range.m_c0, m_range.m_r1,
-                    m_range.m_c1, levels);
-
-  if (!levels.empty()) {
-    bool askCloneName = (levels.size() == 1);
-
-    // Now, try to clone every found level in the associated range
-    std::unique_ptr<OverwriteDialog> dialog;
-    ExistsFunc exists(scene);
-
-    LevelsMap::iterator lt, lEnd(levels.end());
-    for (lt = levels.begin(); lt != lEnd; ++lt) {
-      assert(lt->first && !lt->second.empty());
-
-      TXshSimpleLevel *srcSl = lt->first;
-      if (srcSl->getPath().isUneditable()) continue;
-
-      const TFilePath &srcPath = srcSl->getPath();
-
-      // Build the destination level data
-      TXshSimpleLevel *dstSl = 0;
-      TFilePath dstPath      = scene->decodeFilePath(
-          srcPath.withName(srcPath.getWideName() + L"_clone"));
-
-      // Ask user to suggest an appropriate level name
-      if (askCloneName && !chooseLevelName(dstPath)) continue;
-
-      // Get a unique level path
-      if (exists(dstPath)) {
-        // Ask user for action
-        if (!dialog.get()) dialog.reset(new OverwriteDialog);
-
-        if (!chooseOverwrite(dialog.get(), dstPath, dstSl)) continue;
-      }
-
-      // If the destination level was not retained from existing data, it must
-      // be created and cloned
-      if (!dstSl) dstSl = cloneLevel(srcSl, dstPath, lt->second);
-
-      assert(dstSl);
-      m_insertedLevels[srcSl] = dstSl;
+bool CloneLevelUndo::apply() const {
+  if (m_applied) return false;
+  auto *scene = m_sheet->getScene();
+  auto *cast  = scene->getLevelSet();
+  std::vector<TXshSimpleLevel *> pending;
+  int added    = 0;
+  int inserted = 0;
+  try {
+    // A later name dialog may have allowed a file to appear. A redo can
+    // legitimately encounter the clone's own saved file.
+    const bool firstRun = !m_columns.front().stage;
+    for (const auto &level : m_levels) {
+      auto *byName = cast->getLevel(level->getName());
+      auto *byPath = cast->getLevel(*scene, level->getPath());
+      if ((byName && byName != level.getPointer()) ||
+          (byPath && byPath != level.getPointer()) ||
+          (firstRun &&
+           destinationExists(scene->decodeFilePath(level->getPath()))))
+        return false;
+      if (!byName) pending.push_back(level.getPointer());
     }
-  }
-}
-
-//-----------------------------------------------------------------------------
-
-void CloneLevelUndo::insertLevels() const {
-  ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
-
-  InsertedLevelsMap::iterator lt, lEnd = m_insertedLevels.end();
-  for (lt = m_insertedLevels.begin(); lt != lEnd; ++lt)
-    scene->getLevelSet()->insertLevel(lt->second.getPointer());
-}
-
-//-----------------------------------------------------------------------------
-
-void CloneLevelUndo::insertCells() const {
-  TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
-
-  m_insertedColumns.clear();
-
-  // If necessary, insert blank columns AFTER the columns range.
-  // Remember the indices of inserted columns, too.
-  for (int c = 1; c <= m_range.getColCount(); ++c) {
-    int colIndex = m_range.m_c1 + c;
-    if (xsh->isColumnEmpty(
-            colIndex))  // If there already is a hole, no need to insert -
-      continue;         // we'll just use it.
-
-    xsh->insertColumn(colIndex);
-    m_insertedColumns.insert(colIndex);
-  }
-
-  // Now, re-traverse the selected range, and add corresponding cells
-  // in the destination range
-  for (int c = m_range.m_c0; c <= m_range.m_c1; ++c) {
-    for (int r = m_range.m_r0; r <= m_range.m_r1; ++r) {
-      const TXshCell &srcCell = xsh->getCell(r, c);
-      if (TXshSimpleLevel *srcSl = srcCell.getSimpleLevel()) {
-        std::map<TXshSimpleLevel *, TXshLevelP>::iterator lt =
-            m_insertedLevels.find(srcSl);
-        if (lt != m_insertedLevels.end()) {
-          TXshCell dstCell(lt->second, srcCell.getFrameId());
-          xsh->setCell(r, c + m_range.getColCount(), dstCell);
-        }
+    for (auto *level : pending) {
+      cast->insertLevel(level);
+      ++added;
+    }
+    for (auto &column : m_columns) {
+      const int col = m_first + inserted;
+      m_sheet->insertColumn(col, column.data.getPointer(),
+                            column.stage.getPointer());
+      ++inserted;
+      if (!column.stage) {
+        column.stage = m_sheet->getStageObject(TStageObjectId::ColumnId(col));
+        int first, last;
+        if (Preferences::instance()->isLinkColumnNameWithLevelEnabled() &&
+            column.data->getCellColumn()->getRange(first, last))
+          column.stage->setName(
+              ::to_string(m_sheet->getCell(first, col).m_level->getName()));
       }
     }
+  } catch (...) {
+    while (inserted) m_sheet->removeColumn(m_first + --inserted);
+    while (added) cast->removeLevel(pending[--added]);
+    return false;
   }
+  m_applied = true;
+  notify();
+  return true;
 }
-
-//-----------------------------------------------------------------------------
-
-void CloneLevelUndo::redo() const {
-  if (m_clonedLevels)
-    insertLevels();
-  else {
-    m_clonedLevels = true;
-    cloneLevels();
-  }
-
-  if (m_insertedLevels.empty()) return;
-
-  // Command succeeded, let's deal with the xsheet
-  m_ok = true;
-  insertCells();
-
-  // Finally, emit notifications
-  TApp *app = TApp::instance();
-
-  app->getCurrentXsheet()->notifyXsheetChanged();
-  app->getCurrentScene()->setDirtyFlag(true);
-  app->getCurrentScene()->notifyCastChange();
-}
-
-//-----------------------------------------------------------------------------
 
 void CloneLevelUndo::undo() const {
-  assert(!m_insertedLevels.empty());
-
-  TApp *app         = TApp::instance();
-  ToonzScene *scene = app->getCurrentScene()->getScene();
-
-  TXsheet *xsh    = scene->getXsheet();
-  TXsheet *topXsh = scene->getChildStack()->getTopXsheet();
-
-  // Erase inserted columns from the xsheet
-  for (int i = m_range.getColCount(); i > 0; --i) {
-    int index                        = m_range.m_c1 + i;
-    std::set<int>::const_iterator it = m_insertedColumns.find(index);
-    xsh->removeColumn(index);
-    if (it == m_insertedColumns.end()) xsh->insertColumn(index);
-  }
-
-  // Attempt removal of inserted columns from the cast
-  // NOTE: Cloned levels who were KEEP_OLD'd may have already been present in
-  // the cast
-
-  std::map<TXshSimpleLevel *, TXshLevelP>::const_iterator lt,
-      lEnd = m_insertedLevels.end();
-  for (lt = m_insertedLevels.begin(); lt != lEnd; ++lt) {
-    if (!topXsh->isLevelUsed(lt->second.getPointer()))
-      scene->getLevelSet()->removeLevel(lt->second.getPointer());
-  }
-
-  app->getCurrentXsheet()->notifyXsheetChanged();
-  app->getCurrentScene()->setDirtyFlag(true);
-  app->getCurrentScene()->notifyCastChange();
+  if (!m_applied) return;
+  auto *scene = m_sheet->getScene();
+  for (int i = int(m_columns.size()); i > 0; --i)
+    m_sheet->removeColumn(m_first + i - 1);
+  std::set<TXshLevel *> used;
+  scene->getTopXsheet()->getUsedLevels(used);
+  auto *cast = scene->getLevelSet();
+  for (const auto &level : m_levels)
+    if (!used.count(level.getPointer()) &&
+        cast->getLevel(level->getName()) == level.getPointer())
+      cast->removeLevel(level.getPointer());
+  m_applied = false;
+  notify();
 }
 
 }  // namespace
@@ -1777,9 +1716,28 @@ void CloneLevelUndo::undo() const {
 //-----------------------------------------------------------------------------
 
 void TCellSelection::cloneLevel() {
-  std::unique_ptr<CloneLevelUndo> undo(new CloneLevelUndo(m_range));
+  cloneDrawings(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier));
+}
 
-  if (undo->redo(), undo->m_ok) TUndoManager::manager()->add(undo.release());
+bool TCellSelection::cloneDrawings(bool entireLevels) {
+  if (isEmpty() || m_range.m_r0 < 0 || m_range.m_c0 < 0) return false;
+  auto *sheet = TApp::instance()->getCurrentXsheet()->getXsheet();
+  if (!sheet || !sheet->getScene()) return false;
+  auto undo        = std::make_unique<CloneLevelUndo>(sheet);
+  const auto range = m_range;
+  try {
+    if (!undo->prepare(range, entireLevels)) return false;
+  } catch (...) {
+    DVGui::warning(
+        QObject::tr("Could not read or copy the selected drawings."));
+    return false;
+  }
+  if (!undo->apply()) {
+    DVGui::warning(QObject::tr("Could not insert the cloned drawings."));
+    return false;
+  }
+  TUndoManager::manager()->add(undo.release());
+  return true;
 }
 
 //=============================================================================

@@ -24,6 +24,8 @@
 #include "toonz/txshchildlevel.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
+#include "toonz/txshexrlevel.h"
+#include "toonz/txshsvglevel.h"
 #include "toonz/txshlevelhandle.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
@@ -589,6 +591,13 @@ void runCastVectorIntegrationTest(QMainWindow *window) {
             "Cast/vector native Clone Level did not create one undoable clone");
     return TXshSimpleLevelP(result);
   };
+  {
+    TXshSimpleLevelP svg = new TXshSvgLevel, exr = new TXshExrLevel;
+    require(TCellSelection::canCloneLevel(level) &&
+                !TCellSelection::canCloneLevel(svg.getPointer()) &&
+                !TCellSelection::canCloneLevel(exr.getPointer()),
+            "Clone treated a retained source preview as an editable drawing");
+  }
   auto exact = clone(2, "Cast_vector_exact");
   const QString exactId = exact->getCastId();
   Origin copyOrigin = linkedForClones;
@@ -691,6 +700,85 @@ void runCastVectorIntegrationTest(QMainWindow *window) {
     Preferences::instance()->setValue(linkColumnNameWithLevel, true);
     app->getCurrentXsheet()->setXsheet(nested);
     emptyColumn->lock(true);
+    // Clone copies the held exposures once per distinct drawing. The Shift
+    // option also includes frame 5, without adding it to either exposure range.
+    {
+      TCellSelection selection;
+      selection.selectCells(0, 0, 1, 1);
+      DialogDriver cancel([](QDialog *dialog) { dialog->reject(); });
+      require(
+          !selection.cloneDrawings(false) && !cancel.expired &&
+              scene->getLevelSet()->getLevelCount() == levelCount &&
+              TUndoManager::manager()->getCurrentHistoryIndex() == history &&
+              nested->getColumn(2) == emptyColumn,
+          "Cancelling Clone changed the Cast, Xsheet or history");
+    }
+    {
+      const auto occupied = copied.withName(L"taken");
+      writeLevel(occupied.getQString(), 0., sourceProfile, .327);
+      const QStringList names{QString::fromStdWString(duplicate->getName()),
+                              "taken", "Cast_vector_shift"};
+      int choice = 0;
+      DialogDriver driver([&](QDialog *dialog) {
+        auto *edit = dialog->findChild<QLineEdit *>();
+        if (!edit || choice >= names.size() ||
+            dialog->windowTitle() != "Clone Level") {
+          dialog->reject();
+          return;
+        }
+        edit->setText(names.at(choice++));
+        dialog->accept();
+      });
+      TCellSelection selection;
+      selection.selectCells(0, 0, 1, 1);
+      require(
+          selection.cloneDrawings(true) && !driver.expired && choice == 3,
+          "Clone did not require a fresh name for Cast and on-disk conflicts");
+      auto *created = nested->getCell(0, 2).getSimpleLevel();
+      auto *column  = nested->getColumn(2);
+      auto *stage   = nested->getStageObject(TStageObjectId::ColumnId(2));
+      require(
+          created && created != level && created != duplicate &&
+              created->getName() == L"Cast_vector_shift" &&
+              created->getPalette() != level->getPalette() &&
+              image(created, 1).getPointer() != image(level, 1).getPointer(),
+          "Clone reused a name, level, drawing or palette");
+      expectDrawing(created, 5, 40., sourceProfile, .327);
+      expectMetadata(created, tags, storedHints);
+      app->getCurrentXsheet()->setXsheet(sheet);
+      auto checkInserted = [&] {
+        require(
+            nested->getColumn(2) == column &&
+                nested->getStageObject(TStageObjectId::ColumnId(2)) == stage &&
+                nested->getCell(0, 2) == TXshCell(created, TFrameId(1)) &&
+                nested->getCell(1, 2) == TXshCell(created, TFrameId(1)) &&
+                nested->getCell(1, 3) == TXshCell(created, TFrameId(3)) &&
+                nested->getCell(2, 2).isEmpty() &&
+                nested->getCell(2, 3).isEmpty() &&
+                nested->getColumn(4) == emptyColumn &&
+                emptyColumn->isLocked() &&
+                nested->getStageObject(TStageObjectId::ColumnId(4)) ==
+                    emptyStage &&
+                emptyX->isKeyframe(6.) && emptyX->getValue(6.) == 42. &&
+                nested->getColumn(5) == guardColumn &&
+                sheet->getCell(0, 0) == parentCell &&
+                scene->getLevelSet()->getLevelCount() == levelCount + 1,
+            "Clone changed holds, neighboring keys, locks or object identity");
+      };
+      checkInserted();
+      require(TUndoManager::manager()->undo() &&
+                  nested->getColumn(2) == emptyColumn &&
+                  emptyColumn->isLocked() &&
+                  nested->getColumn(3) == guardColumn &&
+                  nested->getStageObject(TStageObjectId::ColumnId(2)) ==
+                      emptyStage &&
+                  scene->getLevelSet()->getLevelCount() == levelCount,
+              "Clone undo did not restore the nested sheet");
+      require(TUndoManager::manager()->redo(), "Clone redo failed");
+      checkInserted();
+      require(TUndoManager::manager()->undo(), "Final Clone undo failed");
+      app->getCurrentXsheet()->setXsheet(nested);
+    }
     require(!MatchlineCommands::cloneLevels(range, "Cast_vector_locked_no_save") &&
                 scene->getLevelSet()->getLevelCount() == levelCount &&
                 TUndoManager::manager()->getCurrentHistoryIndex() == history &&
@@ -813,6 +901,23 @@ void runCastVectorIntegrationTest(QMainWindow *window) {
     require(sourceX->setValue(6., 12.), "Cast/vector source key fixture failed");
     const int originalColumns = nested->getColumnCount();
     const int originalStageObjects = nested->getStageObjectTree()->getStageObjectCount();
+    {
+      DialogDriver driver([](QDialog *dialog) {
+        if (dialog->windowTitle() == "Clone Level")
+          dialog->accept();
+        else
+          dialog->reject();
+      });
+      TCellSelection selection;
+      selection.selectCells(0, 0, 2, 2);
+      require(!selection.cloneDrawings(true) && !driver.expired &&
+                  nested->getColumnCount() == originalColumns &&
+                  nested->getStageObjectTree()->getStageObjectCount() ==
+                      originalStageObjects &&
+                  scene->getLevelSet()->getLevelCount() == levelCount &&
+                  TUndoManager::manager()->getCurrentHistoryIndex() == history,
+              "Shift clone masked a missing drawing or left partial changes");
+    }
     require(!MatchlineCommands::cloneLevels(range, "Cast_vector_missing_drawing") &&
                 nested->getColumnCount() == originalColumns &&
                 nested->getStageObjectTree()->getStageObjectCount() == originalStageObjects &&

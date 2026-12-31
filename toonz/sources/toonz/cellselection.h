@@ -103,7 +103,9 @@ public:
   void shiftKeyframesUp() { shiftKeyframes(-1); }
   void shiftKeyframesDown() { shiftKeyframes(1); }
 
+  static bool canCloneLevel(const TXshSimpleLevel *level);
   void cloneLevel();
+  bool cloneDrawings(bool entireLevels);
   void insertCells();
 
   void openTimeStretchPopup();

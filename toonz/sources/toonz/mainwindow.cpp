@@ -3027,8 +3027,9 @@ void MainWindow::defineActions() {
                         "duplicate_drawing");
   createMenuCellsAction(MI_Autorenumber, QT_TR_NOOP("&Autorenumber"), "",
                         "renumber");
-  createMenuCellsAction(MI_CloneLevel, QT_TR_NOOP("&Clone Cells"), "",
-                        "clone_cells");
+  createMenuCellsAction(MI_CloneLevel, QT_TR_NOOP("&Clone"), "", "clone_cells")
+      ->setToolTip(tr("Clone the selected drawings into new levels. Hold Shift "
+                      "to include all drawings in those levels."));
   createMenuCellsAction(MI_DrawingSubForward,
                         QT_TR_NOOP("Drawing Substitution Forward"), "W");
   createMenuCellsAction(MI_DrawingSubBackward,
