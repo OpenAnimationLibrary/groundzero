@@ -251,6 +251,79 @@ void inkMaskRoundTrip(const QDir &dir) {
           "unhide overwrote a newer ink edit");
 }
 
+void paletteBackupRotation(const QDir &dir) {
+  ToonzScene scene;
+  TProjectManager::instance()->initializeScene(&scene);
+  const auto path        = pathOf(dir.filePath("palette-rotation.tlv"));
+  const QString tpl      = path.withType("tpl").getQString();
+  const QString latest   = tpl + ".bak";
+  const QString previous = tpl + ".bak1";
+  TXshSimpleLevelP level = new TXshSimpleLevel(L"palette-rotation");
+  level->setScene(&scene);
+  level->setType(TZP_XSHLEVEL);
+  level->setPath(path, true);
+  level->setPalette(new TPalette);
+  level->getProperties()->setImageRes(TDimension(16, 16));
+  auto draw = [&](int x) {
+    TRasterCM32P raster(16, 16);
+    raster->clear();
+    raster->pixels(4)[x] = TPixelCM32(1, 0, 0);
+    TToonzImageP image(raster, raster->getBounds());
+    image->setDpi(72, 72);
+    level->setFrame(TFrameId(1), image);
+    level->setDirtyFlag(true);
+  };
+  auto recolor = [&](const TPixel32 &color) {
+    level->getPalette()->setStyle(1, color);
+    level->getPalette()->setDirtyFlag(true);
+  };
+
+  auto *prefs        = Preferences::instance();
+  const int keep     = prefs->getBackupKeepCount();
+  const bool enabled = prefs->isBackupEnabled();
+  prefs->setValue(backupKeepCount, 2, false);
+  prefs->setValue(backupEnabled, true, false);
+  draw(1);
+  recolor(TPixel32(15, 20, 25));
+  level->save();
+  const QByteArray first = bytesOf(tpl);
+  require(!first.isEmpty() && !QFile::exists(latest),
+          "first save made a spurious palette backup");
+
+  draw(2);
+  recolor(TPixel32(120, 30, 220));
+  level->save();
+  const QByteArray second = bytesOf(tpl);
+  require(
+      second != first && bytesOf(latest) == first && !QFile::exists(previous),
+      "combined save must back up the previous palette exactly once");
+
+  recolor(TPixel32(30, 220, 120));
+  level->save();
+  const QByteArray third = bytesOf(tpl);
+  auto checkHistory      = [&]() {
+    require(bytesOf(latest) == second && bytesOf(previous) == first,
+                 "unexpected palette backup rotation");
+  };
+  require(third != second, "palette-only save did not change the palette");
+  checkHistory();
+  draw(3);
+  level->save();
+  checkHistory();
+
+  recolor(TPixel32(220, 120, 30));
+  level->save(path, TFilePath(), false);
+  require(bytesOf(tpl) == third && level->getPalette()->getDirtyFlag(),
+          "save with palette overwrite off lost a pending edit");
+  checkHistory();
+  prefs->setValue(backupEnabled, false, false);
+  level->save();
+  require(bytesOf(tpl) != third, "saving with backups off skipped the edit");
+  checkHistory();
+  prefs->setValue(backupKeepCount, keep, false);
+  prefs->setValue(backupEnabled, enabled, false);
+}
+
 void paletteFailureAndRetry(const QDir &dir, bool studio) {
   ToonzScene scene;
   TProjectManager::instance()->initializeScene(&scene);
@@ -548,6 +621,8 @@ int main(int argc, char **argv) {
       phase = QString("TLV palette save (studio=%1)").arg(studio);
       paletteFailureAndRetry(dir, studio);
     }
+    phase = "TLV palette backup rotation";
+    paletteBackupRotation(dir);
     phase = "TLV Hidden and Invisible round trip";
     inkMaskRoundTrip(dir);
     phase = "palette style replacement ownership";
