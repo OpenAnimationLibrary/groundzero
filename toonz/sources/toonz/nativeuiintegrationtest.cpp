@@ -1885,6 +1885,7 @@ int runNativeUiIntegrationTest(QMainWindow *window) {
                 << rasterPasteError.toStdString() << std::endl;
       return 1;
     }
+    runFillSaveboxNativeChecks();
     QString vectorizerHandoffError;
     if (!runVectorizerHandoffIntegrationTest(&vectorizerHandoffError)) {
       std::cerr << "native-ui-integration: FAIL: vectorizer hand-off: "

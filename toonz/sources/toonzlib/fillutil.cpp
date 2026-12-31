@@ -175,12 +175,15 @@ AreaFiller::AreaFiller(const TRasterCM32P &ras, const TRaster32P &ref,
                        TPalette *palette)
     : m_ras(ras)
     , m_bounds(ras->getBounds())
-    , m_pixels(ras->pixels())
+    , m_pixels(nullptr)
     , m_wrap(ras->getWrap())
     , m_color(0)
     , m_palette(palette)
     , m_refRas(ref) {
+  // Keep the raster locked through the entire operation, including early
+  // returns when a narrow Savebox clips the fill to a degenerate rectangle.
   m_ras->lock();
+  m_pixels = m_ras->pixels();
 }
 
 //-----------------------------------------------------------------------------
@@ -218,9 +221,6 @@ void fillautoInks(TRasterCM32P &rin, TRect &rect, const TRasterCM32P &rbefore,
 bool AreaFiller::rectFill(const TRect &rect, int color, bool onlyUnfilled,
                           bool fillPaints, bool fillInks,
                           bool fillAllautoPaintLines) {
-  // Viene trattato il caso fillInks
-  /*- In case of FillInk only -*/
-  m_ras->lock();
   TRect r = m_bounds * rect;
 
   int dx = r.x1 - r.x0;
@@ -331,16 +331,11 @@ bool AreaFiller::rectFill(const TRect &rect, int color, bool onlyUnfilled,
     }
   }
 
-  m_ras->unlock();
-
   return true;
 }
 
 // The rectFill must be fast enough for Fill Check
 bool AreaFiller::rectFastFill(const TRect &rect, int color) {
-  // Viene trattato il caso fillInks
-  /*- In case of FillInk only -*/
-  m_ras->lock();
   TRect r = m_bounds * rect;
 
   int dx = r.x1 - r.x0;
@@ -421,7 +416,6 @@ bool AreaFiller::rectFastFill(const TRect &rect, int color) {
     fill(ras, params);
   }
 
-  m_ras->unlock();
   return true;
 }
 
@@ -532,7 +526,6 @@ void AreaFiller::strokeFill(const TRect &rect, TStroke *stroke, int color,
       }
     }
   }
-  m_ras->unlock();
 }
 
 const void AreaFiller::processPixel(TPixelCM32 &pix, const TPixelCM32 &bak,

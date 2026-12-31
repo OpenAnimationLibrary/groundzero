@@ -14,6 +14,7 @@
 #include "tools/tool.h"
 #include "tools/toolutils.h"
 #include "autofill.h"
+#include "setsaveboxtool.h"
 #include "toonz/fill.h"
 
 #include <QObject>
@@ -68,7 +69,7 @@ public:
   AreaFillTool(TTool *Parent);
   void draw();
   int pick(const TImageP &image, const TPointD &pos, const int frame, int mode);
-  void resetMulti();
+  void resetMulti(bool cancelGesture = false);
   void leftButtonDown(const TPointD &pos, const TMouseEvent &, TImage *img);
   void leftButtonDoubleClick(const TPointD &pos, const TMouseEvent &e);
   void leftButtonDrag(const TPointD &pos, const TMouseEvent &e);
@@ -129,6 +130,11 @@ class FillTool final : public QObject, public TTool {
   bool m_isAltPressed = false;
   bool m_restoreEmptyOnly;
   bool m_saveboxSignalConnected = false;
+  SetSaveboxTool m_setSaveboxTool;
+  bool m_editSavebox    = false;
+  bool m_saveboxGesture = false;
+
+  void setSaveboxEditMode(bool enabled);
 
 public:
   FillTool(int targetType);
@@ -161,6 +167,7 @@ public:
 
   void onActivate() override;
   void onDeactivate() override;
+  void addContextMenuItems(QMenu *menu) override;
 
   int getCursorId() const override;
 

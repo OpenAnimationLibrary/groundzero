@@ -2133,6 +2133,19 @@ FillToolOptionsBox::FillToolOptionsBox(QWidget *parent, TTool *tool,
       m_controls.value("Gap Close Distance:"));
   m_extendFill =
       dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Extend Fill"));
+  if (auto *savebox =
+          dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Savebox"))) {
+    savebox->setToolTip(
+        tr("Limit Fill to Savebox. Right-click for Savebox options.\n"
+           "Only pixels inside the Savebox are saved to disk."));
+    savebox->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(savebox, &QWidget::customContextMenuRequested, savebox,
+            [tool, savebox](const QPoint &pos) {
+              QMenu menu;
+              tool->addContextMenuItems(&menu);
+              menu.exec(savebox->mapToGlobal(pos));
+            });
+  }
 
   bool ret = connect(m_colorMode, SIGNAL(currentIndexChanged(int)), this,
                      SLOT(onColorModeChanged(int)));

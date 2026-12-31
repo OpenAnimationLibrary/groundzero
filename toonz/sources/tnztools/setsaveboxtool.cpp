@@ -6,11 +6,10 @@
 #include "tundo.h"
 #include "trop.h"
 #include "toonz/toonzimageutils.h"
-#include "toonz/txshlevelhandle.h"
+#include "toonz/imagemanager.h"
+#include "toonz/tframehandle.h"
 #include "toonz/txsheethandle.h"
-#include "toonz/ttileset.h"
 #include "toonz/txshsimplelevel.h"
-#include "toonz/preferences.h"
 #include "tools/toolutils.h"
 #include "tools/cursors.h"
 
@@ -20,41 +19,51 @@ using namespace ToolUtils;
 namespace {
 //-----------------------------------------------------------------------------
 
-class SetSaveboxUndo final : public TRasterUndo {
+TRectD editableBounds(const TToonzImageP &image) {
+  // Empty Savebox means the full raster is available for filling.
+  const TRect bounds = image->getSavebox().isEmpty()
+                           ? image->getRaster()->getBounds()
+                           : image->getSavebox();
+  return ToonzImageUtils::convertRasterToWorld(bounds, image);
+}
+
+void updateFrameInfo(TXshSimpleLevel *level, const TFrameId &fid,
+                     const TToonzImageP &image) {
+  level->setDirtyFlag(true);
+  if (auto *info = level->getFrameInfo(fid, true))
+    ImageBuilder::setImageInfo(*info, image.getPointer());
+}
+
+// Only the bounds change. Pixels outside the box and the reversible ink mask
+// must survive a resize, including when that resize is redone.
+class SetSaveboxUndo final : public TToolUndo {
   TRect m_modifiedSavebox;
   TRect m_originalSavebox;
+  bool m_fit;
 
-public:
-  SetSaveboxUndo(TTileSetCM32 *tileSet, const TRect &modifiedSavebox,
-                 const TRect &originalSavebox, TXshSimpleLevel *level,
-                 const TFrameId &frameId)
-      : TRasterUndo(tileSet, level, frameId, false, false, 0)
-      , m_modifiedSavebox(modifiedSavebox)
-      , m_originalSavebox(originalSavebox) {}
-
-  void redo() const override {
-    TToonzImageP ti = getImage();
-    if (!ti) return;
+  void apply(const TRect &savebox) const {
+    TToonzImageP image = m_level->getFrame(m_frameId, true);
+    if (!image) return;
+    image->setSavebox(savebox);
+    updateFrameInfo(m_level.getPointer(), m_frameId, image);
     TTool::getApplication()->getCurrentXsheet()->notifyXsheetChanged();
-    ti->getRaster()->clearOutside(m_modifiedSavebox);
-    ti->setSavebox(m_modifiedSavebox);
     notifyImageChanged();
   }
 
-  void undo() const override {
-    TRasterUndo::undo();
-    TToonzImageP ti = getImage();
-    if (!ti) return;
-    ti->setSavebox(m_originalSavebox);
-  }
+public:
+  SetSaveboxUndo(const TRect &modifiedSavebox, const TRect &originalSavebox,
+                 TXshSimpleLevel *level, const TFrameId &frameId, bool fit)
+      : TToolUndo(level, frameId)
+      , m_modifiedSavebox(modifiedSavebox)
+      , m_originalSavebox(originalSavebox)
+      , m_fit(fit) {}
 
-  int getSize() const override {
-    return TRasterUndo::getSize() + sizeof(this) + 100;
-  }
-
-  ~SetSaveboxUndo() {}
+  void redo() const override { apply(m_modifiedSavebox); }
+  void undo() const override { apply(m_originalSavebox); }
+  int getSize() const override { return sizeof(*this); }
 
   QString getHistoryString() override {
+    if (m_fit) return QObject::tr("Fit Savebox to Drawing");
     return UiTranslations::text(QObject::tr("Set Save Box : (X%1,Y%2,W%3,H%4)->(X%5,Y%6,W%7,H%8)"))
         .arg(QString::number(m_originalSavebox.x0))
         .arg(QString::number(m_originalSavebox.y0))
@@ -80,21 +89,32 @@ SetSaveboxTool::SetSaveboxTool(TTool *tool)
 
 //-----------------------------------------------------------------------------
 
-TToonzImage *SetSaveboxTool::getImage() {
-  TImageP image = m_tool->getImage(true);
-  if (!image) return 0;
-  TToonzImageP ti = TToonzImageP(image);
-  if (!ti) return 0;
-  return ti.getPointer();
+TToonzImageP SetSaveboxTool::getImage() const {
+  return TToonzImageP(m_tool->getImage(false, 1));
 }
 
 //-----------------------------------------------------------------------------
 
-int SetSaveboxTool::getDragType(const TPointD &pos) {
+bool SetSaveboxTool::canEdit() const {
+  const TXshCell cell = m_tool->getImageCell();
+  auto *level         = cell.getSimpleLevel();
+  if (!level || level->getType() != TZP_XSHLEVEL ||
+      !level->isFid(cell.getFrameId()) ||
+      level->isFrameReadOnly(cell.getFrameId()) || m_tool->isShapeTweenCell())
+    return false;
+  if (!m_tool->getApplication()->getCurrentFrame()->isEditingLevel() &&
+      m_tool->isColumnLocked(m_tool->getColumnIndex()))
+    return false;
+  m_tool->updateEnabled();
+  return m_tool->isEnabled();
+}
+
+//-----------------------------------------------------------------------------
+
+int SetSaveboxTool::getDragType(const TPointD &pos) const {
   TToonzImageP image = getImage();
   if (!image) return eNone;
-  TRectD bbox =
-      ToonzImageUtils::convertRasterToWorld(convert(image->getBBox()), image);
+  const TRectD bbox = editableBounds(image);
 
   int ret = 0;
   int dx  = std::min(fabs(bbox.x0 - pos.x), fabs(bbox.x1 - pos.x));
@@ -127,7 +147,7 @@ int SetSaveboxTool::getDragType(const TPointD &pos) {
 
 //-----------------------------------------------------------------------------
 
-int SetSaveboxTool::getCursorId(const TPointD &pos) {
+int SetSaveboxTool::getCursorId(const TPointD &pos) const {
   int dragType = getDragType(pos);
   switch (dragType) {
   case eMoveRect:
@@ -152,21 +172,29 @@ int SetSaveboxTool::getCursorId(const TPointD &pos) {
 
 //-----------------------------------------------------------------------------
 
+void SetSaveboxTool::cancel() {
+  m_modifiedRect = TRectD();
+  m_movementType = eNone;
+  m_dragCell     = TXshCell();
+}
+
+//-----------------------------------------------------------------------------
+
 void SetSaveboxTool::leftButtonDown(const TPointD &pos) {
+  cancel();
+  if (!canEdit()) return;
   TToonzImageP image = getImage();
   if (!image) return;
-  m_modifiedRect =
-      ToonzImageUtils::convertRasterToWorld(convert(image->getBBox()), image);
+  m_movementType = static_cast<Moviment>(getDragType(pos));
+  if (m_movementType == eNone) return;
+  m_modifiedRect = editableBounds(image);
+  m_dragCell     = m_tool->getImageCell();
   m_pos          = pos;
-  m_movementType = (SetSaveboxTool::Moviment)getDragType(pos);
 }
 
 //-----------------------------------------------------------------------------
 
 void SetSaveboxTool::leftButtonDrag(const TPointD &pos) {
-  TToonzImageP image = getImage();
-  if (!image) return;
-
   if (m_movementType == eNone) return;
   if (m_movementType == eMoveRect)
     m_modifiedRect = m_modifiedRect + (pos - m_pos);
@@ -182,31 +210,50 @@ void SetSaveboxTool::leftButtonDrag(const TPointD &pos) {
 //-----------------------------------------------------------------------------
 
 void SetSaveboxTool::leftButtonUp(const TPointD &pos) {
-  TToonzImageP image = getImage();
-  if (!image) return;
-  m_pos                  = TPointD();
-  TRectD originalSavebox = image->getBBox();
-  TRect savebox = ToonzImageUtils::convertWorldToRaster(m_modifiedRect, image);
-  if (savebox.isEmpty()) {
-    m_modifiedRect = TRectD();
-    return;
-  }
-  TRasterCM32P ras      = image->getRaster();
-  TTileSetCM32 *tileSet = new TTileSetCM32(ras->getSize());
-  tileSet->add(ras, image->getSavebox());
-  /*-- 以下を有効にすると、SaveBoxの外の絵のデータが失われる --*/
-  // ras->clearOutside(savebox);
-  // if(Preferences::instance()->isMinimizeSaveboxAfterEditing())
-  //	TRop::computeBBox(ras, savebox);
-  image->setSavebox(savebox);
+  if (m_movementType != eNone && m_dragCell == m_tool->getImageCell())
+    commit(false);
+  cancel();
+}
 
-  TXshSimpleLevel *level =
-      m_tool->getApplication()->getCurrentLevel()->getSimpleLevel();
+//-----------------------------------------------------------------------------
+
+void SetSaveboxTool::fitToDrawing() {
+  cancel();
+  commit(true);
+}
+
+//-----------------------------------------------------------------------------
+
+void SetSaveboxTool::commit(bool fit) {
+  if (!canEdit()) return;
+  TToonzImageP image = getImage();
+  if (!image || !image->getRaster()) return;
+  const TRect original = image->getSavebox();
+  TRect requested;
+  if (fit) {
+    TRop::computeBBox(image->getRaster(), requested);
+  } else {
+    if (m_modifiedRect == editableBounds(image)) return;
+    requested = ToonzImageUtils::convertWorldToRaster(m_modifiedRect, image) *
+                image->getRaster()->getBounds();
+    if (requested.isEmpty()) return;
+  }
+  if (requested == original) return;
+
+  const TXshCell cell = m_tool->getImageCell();
+  image               = cell.getImage(true);
+  if (!image) return;
+  image->setSavebox(requested);
+  // setSavebox also includes active Hidden and Invisible ink samples.
+  const TRect actual = image->getSavebox();
+  if (actual == original) return;
+
+  auto *level = cell.getSimpleLevel();
+  updateFrameInfo(level, cell.getFrameId(), image);
   TUndoManager::manager()->add(
-      new SetSaveboxUndo(tileSet, savebox, convert(originalSavebox), level,
-                         m_tool->getCurrentFid()));
-  m_modifiedRect = TRectD();
+      new SetSaveboxUndo(actual, original, level, cell.getFrameId(), fit));
   m_tool->notifyImageChanged();
+  m_tool->invalidate();
 }
 
 //-----------------------------------------------------------------------------
@@ -215,12 +262,9 @@ void SetSaveboxTool::draw() {
   TToonzImageP image = getImage();
   if (!image) return;
 
-  TRectD bbox;
-  if (m_modifiedRect == TRectD())
-    bbox =
-        ToonzImageUtils::convertRasterToWorld(convert(image->getBBox()), image);
-  else
-    bbox = m_modifiedRect;
+  TRectD bbox = m_movementType == eNone || m_dragCell != m_tool->getImageCell()
+                    ? editableBounds(image)
+                    : m_modifiedRect;
 
   bbox *= image->getSubsampling();
   drawRect(bbox, TPixel32(210, 210, 210), 0xF0F0, true);
