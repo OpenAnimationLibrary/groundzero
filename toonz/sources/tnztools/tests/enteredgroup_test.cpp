@@ -305,6 +305,52 @@ void insideCase(Fixture& f, int depth, const std::string& what,
   std::cout << "enteredgroup-test: " << label << " PASS" << std::endl;
 }
 
+// The selected group contains a subgroup and has an unselected sibling.
+// Flattening the entire drawing must also work without a selection.
+void recursiveUngroupCases(Fixture& f) {
+  const Node sibling = g({s(15), s(16)});
+  const Node child   = g({s(12), g({s(13), s(14)})});
+  const auto drawing = nest(2, g({s(10), s(11), child, sibling}));
+  const auto before  = build(f.palette, drawing);
+  const auto selected = build(
+      f.palette, nest(2, g({s(10), s(11), s(12), s(13), s(14), sibling})));
+  const auto flat = build(f.palette, {s(0), s(1), s(10), s(11), s(12), s(13),
+                                      s(14), s(15), s(16), s(20)});
+  auto* undo = TUndoManager::manager();
+  for (bool all : {false, true}) {
+    const auto image = show(f, drawing, 2, 10);
+    const auto& expected = all ? flat : selected;
+    const std::string name = all ? "Ungroup All in Drawing" : "Ungroup All";
+    if (all)
+      run(image, {}, &TGroupCommand::ungroupAll);
+    else
+      run(image, {12, 13, 14}, &TGroupCommand::ungroupSelectedAll);
+    for (int pass = 0; pass < 2; ++pass) {
+      requireStructure(image, expected, name);
+      if (all)
+        require(image->isInsideGroup() == 0, name + " kept a removed group");
+      else
+        requireEntered(image, 2, name);
+      undo->undo();
+      requireStructure(image, before, name + ", undone");
+      requireEntered(image, 2, name + ", undone");
+      undo->redo();
+    }
+    const auto path = f.directory + (all ? "/all.pli" : "/selected.pli");
+    requireStructure(saveAndLoad(image, path), expected, name + ", reloaded");
+  }
+
+  const auto image = show(f, drawing, 2, 10);
+  StrokeSelection partial;
+  partial.setImage(image);
+  partial.select(indexOf(image, 12), true);
+  undo->reset();
+  partial.getGroupCommand()->ungroupSelectedAll();
+  require(undo->getHistoryCount() == 0, "partial group added an undo step");
+  requireStructure(image, before, "partial group");
+  requireEntered(image, 2, "partial group");
+}
+
 // Ungrouping {14} would leave the entered group's own strokes 10 to 13 and 14
 // apart, which native code reorders: Ungroup is not offered and does nothing.
 void refusedUngroup(Fixture& f, int depth) {
@@ -451,6 +497,7 @@ int main(int argc, char* argv[]) {
                    g({s(10), s(11), s(12), s(13), g({s(14)})}));
         refusedUngroup(fixture, depth);
       }
+      recursiveUngroupCases(fixture);
       unchangedCases(fixture);
       gatherSelectionRaisesOrRefuses(fixture);
     } catch (const std::exception& error) {
