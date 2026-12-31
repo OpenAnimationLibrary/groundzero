@@ -26,6 +26,10 @@
 #include "tvectorrenderdata.h"
 #include "toonz/tpalettehandle.h"
 #include "toonz/toonzfolders.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tcamera.h"
+#include "toonz/txshcell.h"
 
 #include "toonzqt/selection.h"
 #include "toonzqt/imageutils.h"
@@ -47,9 +51,11 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGroupBox>
 #include <QIntValidator>
 #include <QMimeData>
 #include <QHBoxLayout>
@@ -59,6 +65,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPainter>
+#include <QPointF>
 #include <QScrollArea>
 #include <QTabWidget>
 #include <QPushButton>
@@ -71,7 +78,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <functional>
+#include <limits>
 #include <set>
 #include <utility>
 
@@ -242,6 +251,22 @@ public:
     values.setValue("EditorEnabled", m_enabled);
     values.endGroup();
     values.sync();
+  }
+
+  QPointF placement() const {
+    QSettings values(typeToolSettingsPath(), QSettings::IniFormat);
+    configureSettings(values);
+    values.beginGroup("Placement");
+    return QPointF(values.value("HorizontalOffsetPx", 0.0).toDouble(),
+                   values.value("VerticalOffsetPx", 0.0).toDouble());
+  }
+
+  void savePlacement(double horizontal, double vertical) const {
+    QSettings values(typeToolSettingsPath(), QSettings::IniFormat);
+    configureSettings(values);
+    values.beginGroup("Placement");
+    values.setValue("HorizontalOffsetPx", horizontal);
+    values.setValue("VerticalOffsetPx", vertical);
   }
 
   void setDraftSource(const QString &text) {
@@ -560,6 +585,10 @@ class TypeTool final : public TTool {
   bool m_isVertical;      // text orientation
 
   TUndo *m_undo;
+  TUndo *m_lastStampUndo            = nullptr;
+  TXshSimpleLevel *m_lastStampLevel = nullptr;
+  TFrameId m_lastStampFid;
+  std::uint64_t m_lastStampGeneration = 0;
   TypeToolTextHistory m_textHistory;
   TypeToolTextHistoryPopup *m_textHistoryPopup;
   TypeToolTextEntry m_formattedEntry;
@@ -624,6 +653,7 @@ public:
   void cursorRight();
   void deleteKey();
   void addTextToImage();
+  bool stampText(double horizontalPx, double verticalPx, bool replacePrevious);
   void addTextToVectorImage(const TVectorImageP &currentImage,
                             std::vector<const TVectorImage *> &images);
   void addTextToToonzImage(const TToonzImageP &currentImage);
@@ -715,6 +745,9 @@ class TypeToolTextHistoryPopup final : public DVGui::Dialog {
   QComboBox *m_formatCombo;
   QCheckBox *m_preserveLineBreaks;
   QPushButton *m_saveEntryButton;
+  QDoubleSpinBox *m_horizontalOffset;
+  QDoubleSpinBox *m_verticalOffset;
+  QPushButton *m_stampButton;
   QTimer *m_saveTimer;
   std::function<void(const QString &)> m_textChanged;
 
@@ -780,6 +813,7 @@ class TypeToolTextHistoryPopup final : public DVGui::Dialog {
     QSignalBlocker lineBreakBlocker(m_preserveLineBreaks);
     m_editor->setPlainText(resolvedEntry.source);
     m_saveEntryButton->setEnabled(!resolvedEntry.source.isEmpty());
+    m_stampButton->setEnabled(!resolvedEntry.source.trimmed().isEmpty());
     m_formatCombo->setCurrentIndex(
         resolvedEntry.format == TypeToolTextFormat::Markdown ? 1 : 0);
     m_preserveLineBreaks->setChecked(resolvedEntry.preserveSourceLineBreaks);
@@ -1003,6 +1037,9 @@ public:
       , m_preserveLineBreaks(
             new QCheckBox(tr("Preserve source line breaks for Markdown"), this))
       , m_saveEntryButton(new QPushButton(tr("Save to History"), this))
+      , m_horizontalOffset(new QDoubleSpinBox(this))
+      , m_verticalOffset(new QDoubleSpinBox(this))
+      , m_stampButton(new QPushButton(tr("Stamp"), this))
       , m_saveTimer(new QTimer(this))
       , m_textChanged(std::move(textChanged)) {
     setWindowTitle(tr("Type Tool Text History"));
@@ -1018,6 +1055,19 @@ public:
         new QIntValidator(1, 1000, m_fontSizeCombo));
     m_formatCombo->addItem(tr("Plain Text"));
     m_formatCombo->addItem(tr("Markdown"));
+
+    for (QDoubleSpinBox *offset : {m_horizontalOffset, m_verticalOffset}) {
+      offset->setDecimals(2);
+      offset->setRange(-100000.0, 100000.0);
+      offset->setSingleStep(1.0);
+      offset->setSuffix(tr(" px"));
+    }
+    const QPointF placement = m_history.placement();
+    m_horizontalOffset->setValue(placement.x());
+    m_verticalOffset->setValue(placement.y());
+    m_stampButton->setToolTip(
+        tr("Stamp text at the specified position. Hold Shift while clicking "
+           "to replace the last Stamp on this drawing."));
     QScrollArea *previewArea = new QScrollArea(this);
     previewArea->setWidget(m_preview);
     previewArea->setWidgetResizable(false);
@@ -1051,6 +1101,16 @@ public:
                    this);
     markdownNote->setWordWrap(true);
     layout->addWidget(markdownNote);
+
+    auto *placementGroup = new QGroupBox(tr("Precise Placement"), this);
+    auto *placementRow   = new QHBoxLayout(placementGroup);
+    placementRow->addWidget(new QLabel(tr("From left:"), placementGroup));
+    placementRow->addWidget(m_horizontalOffset);
+    placementRow->addWidget(new QLabel(tr("From top:"), placementGroup));
+    placementRow->addWidget(m_verticalOffset);
+    placementRow->addWidget(m_stampButton);
+    layout->addWidget(placementGroup);
+
     layout->addWidget(
         new QLabel(UiTranslations::text(tr("Recent Text (last %1)")).arg(cTextHistoryLimit), this));
     layout->addWidget(m_historyList, 1);
@@ -1087,7 +1147,23 @@ public:
             [this]() { m_history.saveDraft(); });
     connect(m_editor, &QPlainTextEdit::textChanged, this, [this]() {
       m_saveEntryButton->setEnabled(!m_editor->toPlainText().isEmpty());
+      m_stampButton->setEnabled(!m_editor->toPlainText().trimmed().isEmpty());
       scheduleDraftSave();
+    });
+    const auto savePlacement = [this]() {
+      m_history.savePlacement(m_horizontalOffset->value(),
+                              m_verticalOffset->value());
+    };
+    for (QDoubleSpinBox *offset : {m_horizontalOffset, m_verticalOffset})
+      connect(offset, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+              this, savePlacement);
+    connect(m_stampButton, &QPushButton::clicked, this, [this]() {
+      m_saveTimer->stop();
+      m_history.setDraft(editorEntry());
+      m_history.saveDraft();
+      m_tool->stampText(
+          m_horizontalOffset->value(), m_verticalOffset->value(),
+          bool(QApplication::keyboardModifiers() & Qt::ShiftModifier));
     });
     connect(
         m_formatCombo,
@@ -1155,6 +1231,7 @@ public:
     QSignalBlocker blocker(m_editor);
     m_editor->setPlainText(normalized);
     m_saveEntryButton->setEnabled(!normalized.isEmpty());
+    m_stampButton->setEnabled(!normalized.trimmed().isEmpty());
     m_history.setDraftSource(normalized);
     refreshTextPreview();
     m_saveTimer->start();
@@ -2142,6 +2219,8 @@ vi->transform( TRotation(m_startPoint,-90) );
     }
   }
 
+  // A fully off-canvas stamp must not create an empty replacement undo.
+  changedArea *= targetRaster->getBounds();
   if (!changedArea.isEmpty()) {
     TTileSetCM32 *beforeTiles = new TTileSetCM32(targetRaster->getSize());
     beforeTiles->add(targetRaster, changedArea);
@@ -2244,6 +2323,168 @@ void TypeTool::addTextToImage() {
   m_string.clear();
   m_cursorIndex = 0;
   m_textBox     = TRectD();
+}
+
+//---------------------------------------------------------
+
+bool TypeTool::stampText(double horizontalPx, double verticalPx,
+                         bool replacePrevious) {
+  const QString source = m_textHistory.draft().source;
+  if (!m_textHistoryEnabled.getValue() || !m_validFonts ||
+      source.trimmed().isEmpty())
+    return false;
+
+  constexpr auto exhausted = (std::numeric_limits<std::uint64_t>::max)();
+  TUndoManager *history    = TUndoManager::manager();
+  const TXshCell target    = getImageCell();
+  const auto editable      = [&]() {
+    if (history->isBusy() || history->changeGeneration() == exhausted ||
+        getApplication()->getCurrentTool()->getTool() != this ||
+        !target.getSimpleLevel() || getImageCell() != target ||
+        target.getSimpleLevel() !=
+            getApplication()->getCurrentLevel()->getSimpleLevel())
+      return false;
+    updateEnabled();
+    return isEnabled() && getImage(false);
+  };
+
+  // Stamping edits an existing drawing. touchImage() could create a level or
+  // split a hold before the text has even been validated.
+  if (!editable()) {
+    QMessageBox::warning(QApplication::activeWindow(), tr("Type Tool"),
+                         tr("Select an editable vector or Toonz Raster "
+                            "drawing before stamping."));
+    return false;
+  }
+
+  const auto mayReplace = [&]() {
+    return history->changeGeneration() == m_lastStampGeneration &&
+           m_lastStampUndo && target.getSimpleLevel() == m_lastStampLevel &&
+           target.getFrameId() == m_lastStampFid &&
+           history->getUndoItem(history->getCurrentHistoryIndex()) ==
+               m_lastStampUndo;
+  };
+  if (replacePrevious && !mayReplace()) {
+    QMessageBox::information(
+        QApplication::activeWindow(), tr("Type Tool"),
+        tr("Shift+Stamp can only replace the last Stamp on this drawing "
+           "if no edits, undo or redo operations have intervened."));
+    return false;
+  }
+
+  const TImageP image             = getImage(false);
+  const TVectorImageP vectorImage = image;
+  const TToonzImageP toonzImage   = image;
+  TPointD canvasTopLeft;
+  double pixelStepX = 1.0;
+  double pixelStepY = 1.0;
+  if (toonzImage) {
+    const TDimension size = toonzImage->getSize();
+    canvasTopLeft         = TPointD(-0.5 * size.lx, 0.5 * size.ly);
+  } else if (vectorImage) {
+    ToonzScene *scene     = getApplication()->getCurrentScene()->getScene();
+    const TCamera *camera = scene ? scene->getCurrentCamera() : nullptr;
+    if (!camera || camera->getRes().lx <= 0 || camera->getRes().ly <= 0) {
+      QMessageBox::warning(QApplication::activeWindow(), tr("Type Tool"),
+                           tr("The current camera has no valid resolution."));
+      return false;
+    }
+    const TRectD cameraRect = camera->getStageRect();
+    canvasTopLeft           = TPointD(cameraRect.x0, cameraRect.y1);
+    pixelStepX              = cameraRect.getLx() / camera->getRes().lx;
+    pixelStepY              = cameraRect.getLy() / camera->getRes().ly;
+  } else {
+    QMessageBox::warning(QApplication::activeWindow(), tr("Type Tool"),
+                         tr("The Type Tool supports stamping only on vector "
+                            "and Toonz Raster drawings."));
+    return false;
+  }
+
+  // Finishing a pending canvas preview can register a frame creation undo.
+  if (m_active) {
+    resetInputMethod();
+    stopEditing();
+  }
+  applyFontSettings(m_textHistory.draft().font);
+  if (!editable() || m_isLevelCreated || m_isFrameCreated ||
+      m_isLevelRenumbererd || (replacePrevious && !mayReplace()))
+    return false;
+
+  if (replacePrevious && !history->undo()) return false;
+  const auto generation      = history->changeGeneration();
+  const auto restorePrevious = [&]() {
+    // Never redo a different edit if a history callback changed the stack.
+    if (replacePrevious && !history->isBusy() &&
+        history->changeGeneration() == generation &&
+        generation == m_lastStampGeneration + 1 &&
+        history->getUndoItem(history->getCurrentHistoryIndex() + 1) ==
+            m_lastStampUndo &&
+        history->redo())
+      m_lastStampGeneration = history->changeGeneration();
+  };
+  if (!editable() ||
+      (replacePrevious && generation != m_lastStampGeneration + 1)) {
+    restorePrevious();
+    return false;
+  }
+
+  setSize(m_size.getValue());
+  m_string.clear();
+  m_cursorIndex = 0;
+  m_startPoint  = TPointD();
+  m_active      = true;
+  setTextFromHistory(source);
+  updateTextBox();
+
+  if (isFormattedText() && !m_formattedError.isEmpty()) {
+    const QString error = m_formattedError;
+    stopEditing();
+    restorePrevious();
+    QMessageBox::warning(QApplication::activeWindow(), tr("Type Tool"), error);
+    return false;
+  }
+
+  // Strip zoom-dependent padding and match the rotation used when committing
+  // native vertical glyphs to a vector image.
+  TRectD textBounds = m_textBox.enlarge(-cBorderSize * m_pixelSize);
+  if (vectorImage && !isFormattedText() && m_isVertical &&
+      TFontManager::instance()->hasVertical())
+    textBounds = TRotation(-90) * textBounds;
+  const TPointD textTopLeft(textBounds.x0, textBounds.y1);
+  TPointD requestedTopLeft = canvasTopLeft;
+  requestedTopLeft.x += horizontalPx * pixelStepX;
+  requestedTopLeft.y -= verticalPx * pixelStepY;
+  m_startPoint = requestedTopLeft - textTopLeft;
+  updateCharPositions();
+
+  if (!editable() || history->changeGeneration() != generation) {
+    stopEditing();
+    restorePrevious();
+    return false;
+  }
+
+  addTextToImage();
+  if (history->changeGeneration() == generation) {
+    stopEditing();
+    restorePrevious();
+    QMessageBox::information(QApplication::activeWindow(), tr("Type Tool"),
+                             tr("No drawable text was stamped."));
+    return false;
+  }
+
+  // A successful add can shrink the history when older items are evicted.
+  // The generation also prevents a stale pointer matching a reused address.
+  TUndo *item     = history->getUndoItem(history->getCurrentHistoryIndex());
+  m_lastStampUndo = nullptr;
+  if (history->changeGeneration() == generation + 1 &&
+      (dynamic_cast<UndoTypeTool *>(item) ||
+       dynamic_cast<RasterUndoTypeTool *>(item))) {
+    m_lastStampUndo       = item;
+    m_lastStampGeneration = history->changeGeneration();
+    m_lastStampLevel      = target.getSimpleLevel();
+    m_lastStampFid        = target.getFrameId();
+  }
+  return true;
 }
 
 //---------------------------------------------------------
