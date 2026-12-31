@@ -44,6 +44,13 @@
 #include "toonzqt/styleselection.h"
 #include "historytypes.h"
 
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <mutex>
+#include <unordered_set>
+#include <utility>
+
 using namespace ToolUtils;
 
 TEnv::IntVar FingerInvert("InknpaintFingerInvert", 0);
@@ -51,6 +58,9 @@ TEnv::DoubleVar FingerSize("InknpaintFingerSize", 10);
 TEnv::IntVar FingerMode("InknpaintFingerMode", 0);  
 TEnv::IntVar FingerPick("InknpaintFingerPick", 1);
 TEnv::IntVar FingerSelective("InknpaintFingerSelective", 1);
+TEnv::IntVar FingerThicknessStrength("FingerThicknessStrength", 40);
+TEnv::IntVar FingerThicknessContract("FingerThicknessContract", 0);
+TEnv::IntVar FingerStyleInfluence("FingerStyleInfluence", 0);
 
 //-----------------------------------------------------------------------------
 
@@ -59,6 +69,186 @@ const int BackgroundStyle = 0;
 //-----------------------------------------------------------------------------
 
 namespace {
+
+int nearestInkStyle(const TRasterCM32P &ras, const TPoint &center, int radius) {
+  std::lock_guard<TRaster> lock(*ras.getPointer());
+  const TRect bounds = ras->getBounds();
+  int style          = 0;
+  double best        = double(radius) * radius + 1;
+  for (int y = std::max(bounds.y0, center.y - radius);
+       y <= std::min(bounds.y1, center.y + radius); ++y) {
+    for (int x = std::max(bounds.x0, center.x - radius);
+         x <= std::min(bounds.x1, center.x + radius); ++x) {
+      const TPixelCM32 pixel = ras->pixels(y)[x];
+      if (pixel.getInk() <= 0 || pixel.getTone() == 255) continue;
+      const double dx       = x - center.x, dy = y - center.y;
+      const double distance = dx * dx + dy * dy;
+      if (distance < best) {
+        best  = distance;
+        style = pixel.getInk();
+        if (distance == 0) return style;
+      }
+    }
+  }
+  return style;
+}
+
+bool useSelectedStyle(int x, int y, int influence) {
+  // Ordered dithering is stable across dabs and undo/redo. TLV pixels have
+  // one ink index, so two palette styles cannot be mixed in a single pixel.
+  static const int threshold[4][4] = {
+      {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+  return influence > threshold[y & 3][x & 3] * 100 / 16;
+}
+
+long long pixelKey(int x, int y) {
+  return (static_cast<long long>(y) << 32) | static_cast<unsigned int>(x);
+}
+
+struct ThicknessSettings {
+  int radius, strength, sourceInk, selectedInk, styleInfluence;
+  bool contract;
+};
+
+// The press and redo both start with the same visible ink. Never use an
+// unrelated line of the selected style as the source of another expansion.
+struct ThicknessPass {
+  TRasterCM32P raster;
+  TToonzImage::InkMask mask;
+  std::unordered_set<long long> recolored;
+
+  explicit ThicknessPass(const TToonzImageP &image)
+      : raster(image->getRaster()), mask(image->inkMask()) {}
+
+  bool dab(const TPoint &center, const ThicknessSettings &settings,
+           TTileSaverCM32 *saver = nullptr) {
+    const int radius = settings.radius;
+    const int reach  = (settings.strength + 24) / 25;
+    TRect rect(center.x - radius - reach, center.y - radius - reach,
+               center.x + radius + reach, center.y + radius + reach);
+    rect = rect * raster->getBounds();
+    if (rect.isEmpty()) return false;
+
+    // Sample the boundary as it was before this dab, independent of scan order.
+    TRasterCM32P before = raster->extract(rect)->clone();
+    std::lock_guard<TRaster> srcLock(*before.getPointer());
+    std::lock_guard<TRaster> dstLock(*raster.getPointer());
+    auto isSource = [&](const TPixelCM32 &pixel, int x, int y) {
+      return !pixel.isPurePaint() &&
+             (pixel.getInk() == settings.sourceInk ||
+              (pixel.getInk() == settings.selectedInk &&
+               recolored.count(pixelKey(x, y))));
+    };
+    bool changed = false;
+    for (int y = std::max(rect.y0, center.y - radius);
+         y <= std::min(rect.y1, center.y + radius); ++y) {
+      for (int x = std::max(rect.x0, center.x - radius);
+           x <= std::min(rect.x1, center.x + radius); ++x) {
+        const double dx = x - center.x, dy = y - center.y;
+        if (dx * dx + dy * dy > double(radius) * radius) continue;
+        const TPixelCM32 old = before->pixels(y - rect.y0)[x - rect.x0];
+        if (!isSource(old, x, y)) {
+          if (settings.contract || !old.isPurePaint()) continue;
+          // Hidden and Invisible ink also have tone 255. Leave both reversible.
+          if (!mask.empty() &&
+              std::binary_search(mask.begin(), mask.end(),
+                                 TToonzImage::MaskedInk{x, y, 0, 0, false}))
+            continue;
+        }
+
+        const int tone  = old.getTone();
+        const int limit = settings.contract ? 255 : 0;
+        int target      = tone;
+        for (int oy = -reach; oy <= reach && target != limit; ++oy) {
+          const int ny = y + oy;
+          if (ny < rect.y0 || ny > rect.y1) continue;
+          const auto *row = before->pixels(ny - rect.y0);
+          for (int ox = -reach; ox <= reach; ++ox) {
+            if (ox * ox + oy * oy > reach * reach) continue;
+            const int nx = x + ox;
+            if (nx < rect.x0 || nx > rect.x1) continue;
+            const auto &neighbor = row[nx - rect.x0];
+            const bool ink       = isSource(neighbor, nx, ny);
+            if (settings.contract && !ink) {
+              target = 255;
+              break;
+            }
+            if (!settings.contract && ink)
+              target = std::min(target, (int)neighbor.getTone());
+          }
+        }
+        if (target == tone) continue;
+
+        // Save the original tiles only for dabs that actually affect ink.
+        if (!changed && saver) saver->save(rect);
+        changed = true;
+        const int step =
+            std::max(1, settings.strength * std::abs(target - tone) / 100);
+        const bool tint = settings.selectedInk > 0 &&
+                          settings.selectedInk != settings.sourceInk &&
+                          useSelectedStyle(x, y, settings.styleInfluence);
+        TPixelCM32 &dst = raster->pixels(y)[x];
+        dst.setInk(tint ? settings.selectedInk : settings.sourceInk);
+        dst.setTone(settings.contract ? tone + step : tone - step);
+        if (tint) recolored.insert(pixelKey(x, y));
+      }
+    }
+    return changed;
+  }
+};
+
+// Keep the source drawing alive until release, even if the user changes
+// the current frame, level, mode or palette during the drag.
+struct ThicknessStroke {
+  TXshSimpleLevelP level;
+  TToonzImageP drawing;
+  TFrameId fid;
+  ThicknessSettings settings;
+  ThicknessPass pass;
+  std::unique_ptr<TTileSetCM32> tiles;
+  TTileSaverCM32 saver;
+  TPoint last;
+  std::vector<TPoint> dabs;
+
+  ThicknessStroke(TXshSimpleLevel *sl, const TFrameId &frameId,
+                  const TToonzImageP &image, ThicknessSettings options)
+      : level(sl)
+      , drawing(image)
+      , fid(frameId)
+      , settings(options)
+      , pass(image)
+      , tiles(new TTileSetCM32(pass.raster->getSize()))
+      , saver(pass.raster, tiles.get()) {}
+};
+
+class FingerThicknessUndo final : public TRasterUndo {
+  std::vector<TPoint> m_dabs;
+  ThicknessSettings m_settings;
+
+public:
+  explicit FingerThicknessUndo(ThicknessStroke &stroke)
+      : TRasterUndo(stroke.tiles.release(), stroke.level.getPointer(),
+                    stroke.fid, false, false, 0)
+      , m_dabs(std::move(stroke.dabs))
+      , m_settings(stroke.settings) {}
+
+  void redo() const override {
+    TToonzImageP image = getImage();
+    if (!image || !image->getRaster()) return;
+    ThicknessPass pass(image);
+    for (const TPoint &dab : m_dabs) pass.dab(dab, m_settings);
+    ToolUtils::updateSaveBox(m_level, m_frameId);
+    TTool::getApplication()->getCurrentXsheet()->notifyXsheetChanged();
+    notifyImageChanged();
+  }
+  int getSize() const override {
+    const TINT64 extra = sizeof(*this) - sizeof(TRasterUndo) +
+                         m_dabs.capacity() * sizeof(TPoint);
+    return TUndo::clampSize(TRasterUndo::getSize() + extra);
+  }
+  QString getToolName() override { return QString("Finger Tool (Thickness)"); }
+  int getHistoryType() override { return HistoryType::FingerTool; }
+};
 
 class FingerUndo final : public TRasterUndo {
   std::vector<TThickPoint> m_points;
@@ -265,6 +455,10 @@ class FingerTool final : public TTool {
   TBoolProperty m_pick;
   TBoolProperty m_invert;
   TBoolProperty m_emptyOnly;
+  TIntProperty m_strength;
+  TBoolProperty m_contract;
+  TIntProperty m_styleInfluence;
+  std::unique_ptr<ThicknessStroke> m_thickness;
 
   TPropertyGroup m_prop;
   int m_cursor;
@@ -277,6 +471,7 @@ class FingerTool final : public TTool {
 
   /*-- 最初のクリックでStyleを切り替える --*/
   void pick(const TPointD &pos);
+  void addThicknessDabs(const TPointD &pos, bool first = false);
 
 public:
   FingerTool();
@@ -328,6 +523,9 @@ FingerTool::FingerTool()
     , m_pick("Pick", true)
     , m_invert("Invert", false)
     , m_emptyOnly("Empty Only", true)
+    , m_strength("Strength:", 1, 100, 40)
+    , m_contract("Contract", false)
+    , m_styleInfluence("Style Influence:", 0, 100, 0)
     , m_firstTime(true)
     , m_workingFrameId(TFrameId()) {
   bind(TTool::ToonzImage);
@@ -336,14 +534,20 @@ FingerTool::FingerTool()
   //ColorType
   m_mode.addValue(L"Line");
   m_mode.addValue(L"Area");
+  m_mode.addValue(L"Thickness");
   m_prop.bind(m_toolSize);
   m_prop.bind(m_mode);
   m_prop.bind(m_pick);
   m_prop.bind(m_invert);
   m_prop.bind(m_emptyOnly);
-  
+  m_prop.bind(m_strength);
+  m_prop.bind(m_contract);
+  m_prop.bind(m_styleInfluence);
+
   m_emptyOnly.setId("EmptyOnly");
   m_invert.setId("Invert");
+  m_contract.setId("Contract");
+  m_styleInfluence.setId("StyleInfluence");
 }
 
 //-----------------------------------------------------------------------------
@@ -351,9 +555,13 @@ FingerTool::FingerTool()
 void FingerTool::updateTranslation() {
   m_toolSize.setQStringName(tr("Size:"));
   m_mode.setQStringName(tr("Mode:"));
+  m_mode.setItemUIName(L"Thickness", tr("Thickness"));
   m_pick.setQStringName(tr("Pick"));
   m_invert.setQStringName(tr("Invert", NULL));
   m_emptyOnly.setQStringName(tr("Empty Only", NULL));
+  m_strength.setQStringName(tr("Strength:"));
+  m_contract.setQStringName(tr("Contract"));
+  m_styleInfluence.setQStringName(tr("Style Influence:"));
 }
 
 //-----------------------------------------------------------------------------
@@ -407,7 +615,7 @@ bool FingerTool::onPropertyChanged(std::string propertyName) {
   
   // Mode
   else if (propertyName == m_mode.getName()) {
-    FingerMode = (ColorType)(m_mode.getIndex());
+    FingerMode = m_mode.getIndex();
   }
 
   // Pick
@@ -422,6 +630,12 @@ bool FingerTool::onPropertyChanged(std::string propertyName) {
 
   else if (propertyName == m_emptyOnly.getName()) {
     FingerSelective = (int)(m_emptyOnly.getValue());
+  } else if (propertyName == m_strength.getName()) {
+    FingerThicknessStrength = m_strength.getValue();
+  } else if (propertyName == m_contract.getName()) {
+    FingerThicknessContract = m_contract.getValue() ? 1 : 0;
+  } else if (propertyName == m_styleInfluence.getName()) {
+    FingerStyleInfluence = m_styleInfluence.getValue();
   }
 
   return true;
@@ -430,8 +644,32 @@ bool FingerTool::onPropertyChanged(std::string propertyName) {
 //-----------------------------------------------------------------------------
 
 void FingerTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
-  if(m_pick.getValue())
-      pick(pos);
+  if (m_selecting) finishBrush();
+  if (m_mode.getValue() == L"Thickness") {
+    // Sample the source ink without changing the user's selected style.
+    TToonzImageP image  = TImageP(getImage(true));
+    TXshSimpleLevel *sl = getApplication()->getCurrentLevel()->getSimpleLevel();
+    const TFrameId fid  = getFrameId();
+    if (!image || !sl || !sl->isFid(fid)) return;
+    TRasterCM32P ras = image->getRaster();
+    if (!ras) return;
+    const int radius = std::max(1, m_toolSize.getValue() / 2);
+    const TPoint center(tround(pos.x + ras->getCenter().x),
+                        tround(pos.y + ras->getCenter().y));
+    const int source = nearestInkStyle(ras, center, radius);
+    if (!source) return;
+    const int style = getApplication()->getCurrentLevelStyleIndex();
+    ThicknessSettings settings{
+        radius, m_strength.getValue(), source,
+        style > TPixelCM32::getMaxInk() ? 0 : style,
+        m_styleInfluence.getValue(), m_contract.getValue()};
+    m_thickness.reset(new ThicknessStroke(sl, fid, image, settings));
+    m_selecting = true;
+    addThicknessDabs(pos, true);
+    return;
+  }
+
+  if (m_pick.getValue()) pick(pos);
 
   m_selecting = true;
   TImageP image(getImage(true));
@@ -465,6 +703,11 @@ void FingerTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
 void FingerTool::leftButtonDrag(const TPointD &pos, const TMouseEvent &e) {
   if (!m_selecting) return;
 
+  if (m_thickness) {
+    addThicknessDabs(pos);
+    return;
+  }
+
   m_brushPos = TPointD(tround(pos.x - 0.5), tround(pos.y - 0.5));
 
   if (TToonzImageP ri = TImageP(getImage(true))) {
@@ -489,9 +732,10 @@ void FingerTool::leftButtonUp(const TPointD &pos, const TMouseEvent &) {
 
   m_brushPos = TPointD(tround(pos.x - 0.5), tround(pos.y - 0.5));
 
+  const bool restoreStyle = !m_thickness && m_pick.getValue();
+  if (m_thickness) addThicknessDabs(pos);
   finishBrush();
-  if(m_pick.getValue())
-    getApplication()->setCurrentLevelStyleIndex(m_oldStyle);
+  if (restoreStyle) getApplication()->setCurrentLevelStyleIndex(m_oldStyle);
 }
 
 //-----------------------------------------------------------------------------
@@ -507,9 +751,13 @@ void FingerTool::onEnter() {
   if (m_firstTime) {
     m_invert.setValue(FingerInvert ? 1 : 0);
     m_toolSize.setValue(FingerSize);
-    m_mode.setIndex(FingerMode);
+    const int mode = FingerMode;
+    m_mode.setIndex(mode >= 0 && mode <= 2 ? mode : 0);
     m_pick.setValue(FingerPick ? 1 : 0);
     m_emptyOnly.setValue(FingerSelective ? 1 : 0);
+    m_strength.setValue(FingerThicknessStrength, true);
+    m_contract.setValue(FingerThicknessContract != 0);
+    m_styleInfluence.setValue(FingerStyleInfluence, true);
     m_firstTime = false;
   }
   double x = m_toolSize.getValue();
@@ -551,6 +799,21 @@ void FingerTool::onDeactivate() {
  * ドラッグ中にツールが切り替わった場合に備え、onDeactivateにもMouseReleaseと同じ処理を行う
  */
 void FingerTool::finishBrush() {
+  if (m_thickness) {
+    auto stroke = std::move(m_thickness);
+    m_selecting = false;
+    if (!stroke->dabs.empty() && stroke->level->isFid(stroke->fid)) {
+      TToonzImageP image = stroke->level->getFrame(stroke->fid, true);
+      if (image.getPointer() == stroke->drawing.getPointer() &&
+          image->getRaster().getPointer() == stroke->pass.raster.getPointer()) {
+        TUndoManager::manager()->add(new FingerThicknessUndo(*stroke));
+        ToolUtils::updateSaveBox(stroke->level, stroke->fid);
+        notifyImageChanged(stroke->fid, stroke->level.getPointer());
+      }
+    }
+    invalidate();
+    return;
+  }
   if (TToonzImageP ti = (TToonzImageP)getImage(true)) {
     if (m_rasterTrack) {
       int thickness = m_toolSize.getValue();
@@ -581,12 +844,39 @@ void FingerTool::finishBrush() {
       delete m_rasterTrack;
       m_rasterTrack = 0;
       delete m_tileSaver;
+      m_tileSaver = nullptr;
 
       /*-- 作業中fIdをリセット --*/
       m_workingFrameId = TFrameId();
     }
   }
   m_selecting = false;
+}
+
+void FingerTool::addThicknessDabs(const TPointD &pos, bool first) {
+  ThicknessStroke &stroke = *m_thickness;
+  if (!first) {
+    auto *sl = getApplication()->getCurrentLevel()->getSimpleLevel();
+    if (sl != stroke.level.getPointer() || getFrameId() != stroke.fid ||
+        getImage(false) != stroke.drawing.getPointer())
+      return;
+  }
+
+  const TPoint center = stroke.pass.raster->getCenter();
+  const TPoint target(tround(pos.x + center.x), tround(pos.y + center.y));
+  const TPoint start = first ? target : stroke.last;
+  const double dx    = target.x - start.x, dy = target.y - start.y;
+  const int spacing  = std::max(1, stroke.settings.radius / 2);
+  const int steps    = first ? 1 : (int)(std::hypot(dx, dy) / spacing);
+  for (int i = 1; i <= steps; ++i) {
+    const TPoint dab(tround(start.x + dx * i / steps),
+                     tround(start.y + dy * i / steps));
+    if (stroke.pass.dab(dab, stroke.settings, &stroke.saver))
+      stroke.dabs.push_back(dab);
+  }
+  if (steps) stroke.last = target;
+  m_brushPos = TPointD(tround(pos.x - 0.5), tround(pos.y - 0.5));
+  invalidate();
 }
 
 void FingerTool::pick(const TPointD &pos) {

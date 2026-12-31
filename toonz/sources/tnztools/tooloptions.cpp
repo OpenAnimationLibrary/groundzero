@@ -2598,23 +2598,32 @@ FingerToolOptionsBox::FingerToolOptionsBox(QWidget *parent, TTool *tool,
   m_colorMode  = dynamic_cast<ToolOptionCombo *>(m_controls.value("Mode:"));
   m_invertMode = dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Invert"));
   m_selectiveMode =
-      dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Selective"));
+      dynamic_cast<ToolOptionCheckbox *>(m_controls.value("Empty Only"));
 
-  bool ret = true;
   if (m_colorMode) {
-    ret = ret && connect(m_colorMode, SIGNAL(currentIndexChanged(int)), this,
-                         SLOT(onColorModeChanged(int)));
-    if (m_invertMode)
-      m_invertMode->setEnabled(m_colorMode->currentIndex() == 0);  // INK
-    if (m_selectiveMode)
-      m_selectiveMode->setEnabled(m_colorMode->currentIndex() == 1);  // PAINT
+    connect(m_colorMode, SIGNAL(currentIndexChanged(int)), this,
+            SLOT(onColorModeChanged(int)));
+    onColorModeChanged(m_colorMode->currentIndex());
   }
 }
 
 void FingerToolOptionsBox::onColorModeChanged(int i) {
+  auto show = [this](const char *name, bool visible) {
+    if (auto *widget = dynamic_cast<QWidget *>(control(name)))
+      widget->setVisible(visible);
+    if (auto *label = m_labels.value(name)) label->setVisible(visible);
+  };
+  const bool thickness = i == 2;
+  show("Strength:", thickness);
+  show("Contract", thickness);
+  show("Style Influence:", thickness);
+  show("Pick", !thickness);
+  show("Invert", !thickness);
+  show("Empty Only", !thickness);
   if (m_invertMode) m_invertMode->setEnabled(i == 0);
   if (m_selectiveMode) m_selectiveMode->setEnabled(i == 1);
 }
+
 //=============================================================================
 //
 // RulerToolOptionsBox
