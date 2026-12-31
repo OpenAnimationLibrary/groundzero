@@ -4,6 +4,7 @@
 
 #include "tiio_jpg.h"
 #include "tproperty.h"
+#include "tenv.h"
 
 #include <cwchar>
 #include <map>
@@ -166,7 +167,14 @@ Tiio::VectorWriter *Tiio::makeVectorWriter(std::string ext) {
 TPropertyGroup *Tiio::makeWriterProperties(std::string ext) {
   TPropertyGroup *prop = TiioTable::instance()->findWriterProperties(ext);
   if (!prop) return new TPropertyGroup();
-  return prop->clone();
+  TPropertyGroup *settings = prop->clone();
+  if (ext == "gif") {
+    static TEnv::IntVar gifOptimize("GifOptimize", 0);
+    if (auto *optimize =
+            dynamic_cast<TBoolProperty *>(settings->getProperty("Optimize")))
+      optimize->setValue(gifOptimize != 0);
+  }
+  return settings;
 }
 
 bool Tiio::selectBlackAndWhite(TEnumProperty *bitsPerPixel) {

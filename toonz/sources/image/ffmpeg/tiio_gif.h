@@ -43,7 +43,7 @@ private:
   int m_frameCount = 0, m_lx = 0, m_ly = 0;
   // double m_fps;
   int m_scale;
-  bool m_optimize = true;
+  bool m_optimize = false;
   bool m_looping  = true;
   int m_mode      = 0;
   int m_maxcolors = 256;
