@@ -4,6 +4,8 @@
 #include "menubarcommandids.h"
 #include "pane.h"
 #include "tapp.h"
+#include "tdoubleparam.h"
+#include <QDir>
 #include "toutputproperties.h"
 #include "tparamcontainer.h"
 #include "traster.h"
@@ -133,6 +135,7 @@ class VisualLutBrowser final : public QWidget {
       m_sourceDirty = true;
       m_source      = QImage();
       m_target      = nullptr;
+      m_grid->setActive(QString());
     }
     if (m_worker) m_worker->requestInterruption();
     m_pending = true;
@@ -152,9 +155,14 @@ class VisualLutBrowser final : public QWidget {
       m_status->setText(tr("Select a 3D LUT Bake FX with a connected Source."));
       return;
     }
+    TFilePathParamP file = TParamP(fx->getParams()->getParam("lutFile"));
+    m_grid->setActive(
+        file && !file->getValue().empty()
+            ? decodedFxPath(scene, TFilePath(file->getValue())).getQString()
+            : QString());
     if (m_grid->paths().isEmpty()) {
       m_status->setText(
-          tr("Choose LUT files to compare on the current frame."));
+          tr("Choose multiple LUTs with Ctrl or Shift, or add a folder."));
       return;
     }
     if (!m_source.isNull() && fx == m_target) {
@@ -197,32 +205,47 @@ class VisualLutBrowser final : public QWidget {
   void grade() {
     m_busy = true;
     m_status->setText(tr("Comparing LUTs…"));
+    const int frame = TApp::instance()->getCurrentFrame()->getFrame();
+    double strength = 1.0;
+    if (m_grid->matchIntensity->isChecked()) {
+      auto *fx = selectedBake();
+      if (!fx || fx != m_target) {
+        m_busy = false;
+        schedule(true);
+        return;
+      }
+      TDoubleParamP intensity =
+          TParamP(fx->getParams()->getParam("globalIntensity"));
+      if (intensity) strength = qBound(0.0, intensity->getValue(frame), 1.0);
+    }
     using Results = QVector<LutComparison::Result>;
     auto results  = std::make_shared<Results>();
     // At most one batch per panel, with one pending refresh. The worker owns
     // only immutable input pixels and filenames, never the scene or widgets.
-    auto *thread =
-        QThread::create([source = m_source, paths = m_grid->paths(), results] {
+    auto *thread = QThread::create(
+        [source = m_source, paths = m_grid->paths(), results, strength] {
           try {
-            *results = LutComparison::compare(source, paths);
+            *results = LutComparison::compare(source, paths, strength);
           } catch (...) {
             results->clear();
           }
         });
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    connect(thread, &QThread::finished, this, [this, results] {
+    connect(thread, &QThread::finished, this, [this, results, strength, frame] {
       m_busy = false;
       if (m_pending) {
         m_timer.start();
         return;
       }
-      m_grid->display(*results);
+      m_grid->display(*results, m_source);
       if (results->isEmpty())
         m_status->setText(tr("Could not prepare previews. Try Refresh."));
       else
-        m_status->setText(
-            tr("Frame %1 · FX input at full LUT strength")
-                .arg(TApp::instance()->getCurrentFrame()->getFrame() + 1));
+        m_status->setText((m_grid->matchIntensity->isChecked()
+                               ? tr("Frame %1 · FX intensity %2%")
+                               : tr("Frame %1 · Preview %2%"))
+                              .arg(frame + 1)
+                              .arg(strength * 100, 0, 'g', 4));
     });
     m_worker = thread;
     thread->start(QThread::LowPriority);
@@ -250,18 +273,35 @@ class VisualLutBrowser final : public QWidget {
         param, tr("LUT File"), app->getCurrentFx(),
         (decodedFxPath(scene, coded) == path ? coded : path).getQString());
     app->getCurrentScene()->setDirtyFlag(true);
+    schedule(false);
   }
 
-  void chooseFiles() {
-    auto paths = QFileDialog::getOpenFileNames(
-        this, tr("Choose LUTs to Compare"), QString(),
+  void chooseFiles(bool append) {
+    const auto paths = QFileDialog::getOpenFileNames(
+        this, append ? tr("Add LUTs") : tr("Choose LUTs to Compare"), QString(),
         tr("3D LUT files (*.cube *.3dl *.CUBE *.3DL)"));
     if (paths.isEmpty()) return;
-    if (paths.size() > 128) {
-      m_status->setText(tr("Choose at most 128 files at a time."));
+    if (append)
+      m_grid->addFiles(paths);
+    else
+      m_grid->setFiles(paths);
+  }
+
+  void addFolder() {
+    const auto folder =
+        QFileDialog::getExistingDirectory(this, tr("Add LUT Folder"));
+    if (folder.isEmpty()) return;
+    QDir dir(folder);
+    QStringList paths;
+    for (const auto &name : dir.entryList(QStringList{"*.cube", "*.3dl"},
+                                          QDir::Files | QDir::Readable,
+                                          QDir::Name | QDir::IgnoreCase))
+      paths.append(dir.absoluteFilePath(name));
+    if (paths.isEmpty()) {
+      m_status->setText(tr("No readable LUT files in this folder."));
       return;
     }
-    m_grid->setFiles(paths);
+    m_grid->addFiles(paths);
   }
 
 protected:
@@ -278,30 +318,40 @@ protected:
 
 public:
   explicit VisualLutBrowser(QWidget *parent) : QWidget(parent) {
-    auto *layout   = new QVBoxLayout(this);
-    auto *controls = new QHBoxLayout;
-    auto *choose   = new QPushButton(tr("Choose LUTs…"), this);
-    auto *reload   = new QPushButton(tr("Refresh"), this);
-    controls->addWidget(choose);
-    controls->addWidget(reload);
-    layout->addLayout(controls);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(3, 3, 3, 3);
+    layout->setSpacing(1);
+    m_grid       = new VisualLutGrid(this);
+    auto *choose = new QToolButton(this);
+    choose->setText(tr("LUTs"));
+    choose->setPopupMode(QToolButton::InstantPopup);
+    auto *files = new QMenu(choose);
+    choose->setMenu(files);
+    connect(files->addAction(tr("Choose LUTs… (replace list)")),
+            &QAction::triggered, this, [this] { chooseFiles(false); });
+    connect(files->addAction(tr("Add LUTs…")), &QAction::triggered, this,
+            [this] { chooseFiles(true); });
+    connect(files->addAction(tr("Add Folder…")), &QAction::triggered, this,
+            &VisualLutBrowser::addFolder);
+    auto *reload = new QToolButton(this);
+    reload->setText(tr("Refresh"));
+    m_grid->toolbar->insertWidget(0, choose);
+    m_grid->toolbar->addWidget(reload);
+    layout->addWidget(m_grid, 1);
     m_status = new QLabel(this);
     m_status->setWordWrap(true);
     layout->addWidget(m_status);
-    m_grid = new VisualLutGrid(this);
-    layout->addWidget(m_grid, 1);
     m_grid->changed   = [this] { schedule(false); };
     m_grid->applyLook = [this](const LutComparison::Result &result) {
       apply(result);
     };
-    connect(choose, &QPushButton::clicked, this,
-            &VisualLutBrowser::chooseFiles);
+
     m_timer.setSingleShot(true);
     m_timer.setInterval(90);
     connect(&m_timer, &QTimer::timeout, this, &VisualLutBrowser::refresh);
     const auto dirty = [this] { schedule(true); };
     auto *app        = TApp::instance();
-    connect(reload, &QPushButton::clicked, this, dirty);
+    connect(reload, &QToolButton::clicked, this, dirty);
     connect(app->getCurrentFrame(), &TFrameHandle::frameSwitched, this, dirty);
     connect(app->getCurrentFx(), &TFxHandle::fxSwitched, this, dirty);
     connect(app->getCurrentFx(), &TFxHandle::fxChanged, this, dirty);

@@ -693,7 +693,10 @@ bool StackedMenuBar::loadWindowsMenu(QMenu* menu, const QByteArray& layout) {
     return false;
 
   const bool standard = layout == WindowsMenu::standard();
-  if (!standard) ensureNewPanelActions(menu);
+  if (standard)
+    ensurePanelAction(menu, MI_OpenVisualLutBrowser);
+  else
+    ensureNewPanelActions(menu);
   QMenu* fx = WindowsMenu::section(menu, WindowsMenu::rendering);
   addExrInspector(fx ? fx : menu);
 

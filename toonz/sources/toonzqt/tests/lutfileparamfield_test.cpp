@@ -85,7 +85,14 @@ void testComparison() {
   const auto results  = LutComparison::compare(input, grid.paths());
   require(results.size() == 4 && input == original,
           "Input mutated or lost results");
-  grid.display(results);
+  const auto half   = LutComparison::compare(input, paths.mid(0, 1), 0.5);
+  const auto bypass = LutComparison::compare(input, paths.mid(0, 1), 0.0);
+  require(half.size() == 1 && bypass.size() == 1 &&
+              bypass[0].image == original &&
+              half[0].image.pixel(0, 0) == qRgba(64, 48, 100, 128) &&
+              half[0].image.pixel(1, 0) == 0,
+          "Intensity must blend without changing alpha");
+  grid.display(results, input);
   const QRgb expected[] = {qRgba(116, 48, 100, 128), qRgba(12, 80, 100, 128),
                            qRgba(12, 48, 28, 128), input.pixel(0, 0)};
   int applied           = -1;
@@ -112,6 +119,21 @@ void testComparison() {
   auto *first = layout->itemAtPosition(0, 0)->widget();
   first->findChild<QPushButton *>()->click();
   require(applied == 0, "Apply targeted the wrong LUT");
+  applied     = -1;
+  auto *thumb = first->findChild<QLabel *>();
+  require(thumb != nullptr, "Missing LUT thumbnail");
+  auto doubleClick = [thumb] {
+    QMouseEvent event(QEvent::MouseButtonDblClick, QPointF(2, 2), QPointF(2, 2),
+                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(thumb, &event);
+  };
+  grid.setActive(paths[0]);
+  doubleClick();
+  require(applied == -1 && !first->findChild<QPushButton *>()->isEnabled(),
+          "Current LUT must not be applied twice");
+  grid.setActive(QString());
+  doubleClick();
+  require(applied == 0, "Double click should use Apply");
   auto *selector = first->findChild<QComboBox *>();
   selector->setCurrentIndex(4);
   selector->activated(4);
@@ -129,6 +151,20 @@ void testComparison() {
   grid.setFiles({paths[0], paths[0], paths[1]});
   require(layout->count() == 2 && grid.paths() == paths.mid(0, 2),
           "Do not duplicate looks to fill empty slots");
+  grid.addFiles({paths[1], paths[2]});
+  require(grid.paths() == paths.mid(0, 3),
+          "Append must preserve existing looks and order");
+  auto *show = grid.findChild<QAction *>("showOriginal");
+  require(show && !show->isChecked() && !grid.matchIntensity->isChecked(),
+          "Default view must show only full-strength LUTs");
+  show->setChecked(true);
+  grid.display(LutComparison::compare(input, grid.paths()), input);
+  require(
+      layout->count() == 4 && grid.paths().size() == 3 &&
+          !layout->itemAtPosition(1, 1)->widget()->findChild<QPushButton *>(),
+      "Original must be a separate read-only comparison");
+  show->setChecked(false);
+  require(layout->count() == 3, "Original should release grid space");
 }
 
 void testBrowserCommit() {

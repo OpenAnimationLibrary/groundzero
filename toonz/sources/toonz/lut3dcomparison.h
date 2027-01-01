@@ -31,7 +31,8 @@ struct Result {
 
 // Match the Bake FX's nonlinear, straight RGB sampling and SDR clipping.
 // Each result owns its pixels. No candidate writes to the captured frame.
-inline QImage grade(const QImage &source, const Lut3D &lut) {
+inline QImage grade(const QImage &source, const Lut3D &lut,
+                    double intensity = 1.0) {
   QImage result = source.copy();
   for (int y = 0; y < result.height(); ++y) {
     auto *row = reinterpret_cast<QRgb *>(result.scanLine(y));
@@ -49,14 +50,20 @@ inline QImage grade(const QImage &source, const Lut3D &lut) {
       const auto channel = [a](float v) {
         return int(qBound(0.0f, v, 1.0f) * a + 0.5f);
       };
-      row[x] = qRgba(channel(r), channel(g), channel(b), a);
+      const auto blend = [intensity](int from, int to) {
+        return qRound(from + (to - from) * intensity);
+      };
+      row[x] = qRgba(blend(qRed(pixel), channel(r)),
+                     blend(qGreen(pixel), channel(g)),
+                     blend(qBlue(pixel), channel(b)), a);
     }
   }
   return result;
 }
 
 // Parse only visible slots, one table at a time, on the thumbnail worker.
-inline QVector<Result> compare(const QImage &source, const QStringList &paths) {
+inline QVector<Result> compare(const QImage &source, const QStringList &paths,
+                               double intensity = 1.0) {
   QVector<Result> results;
   for (const auto &path : paths) {
     if (results.size() >= MaxCount ||
@@ -72,7 +79,7 @@ inline QVector<Result> compare(const QImage &source, const QStringList &paths) {
       result.error = QObject::tr("Missing file or larger than 128 MiB.");
     else if (lut.load(path, &result.error)) {
       if (result.unchanged())
-        result.image = grade(source, lut);
+        result.image = grade(source, lut, intensity);
       else
         result.error = QObject::tr("File changed. Refresh to reload.");
     }
