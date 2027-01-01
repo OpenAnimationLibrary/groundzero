@@ -68,7 +68,7 @@ class DVAPI TSystemException final : public TException {
   TString m_msg;
 
 public:
-  TSystemException() {}
+  TSystemException() : m_err(-1) {}
   TSystemException(const TFilePath &, int);
   TSystemException(const TFilePath &, const std::string &);
   TSystemException(const TFilePath &, const std::wstring &);
