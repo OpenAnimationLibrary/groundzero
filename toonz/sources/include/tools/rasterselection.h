@@ -29,6 +29,7 @@
 #endif
 
 // forward declaration
+class QPainterPath;
 class TTileSetCM32;
 class StrokesData;
 class RasterImageData;
@@ -133,9 +134,11 @@ Can be different from getSelectionBound() after a free deform transformation. */
 
   void selectNone() override;
 
-  //! Take a rect in world coordinates and put it in the selection.
-  void select(const TRectD &rect);
-  void select(TStroke &stroke);
+  //! Combine closed areas in drawing coordinates before lifting any pixels.
+  enum class Operation { Add, Subtract, Intersect, Replace };
+  void select(const TRectD &rect, Operation op = Operation::Add);
+  void select(TStroke &stroke, Operation op = Operation::Add);
+  void combine(const QPainterPath &shape, Operation op);
   void selectAll();
   bool isEmpty() const override;
 
