@@ -1,5 +1,6 @@
 
 
+#include <vector>
 #include <openquicktime.h>
 #include <colormodels.h>
 
@@ -253,8 +254,7 @@ TImageP TImageReaderMov::load() {
   TThread::ScopedLock sl(m_lrm->m_mutex);
   int rc;
   TRaster32P ret(m_lrm->m_lx, m_lrm->m_ly);
-  unsigned char **data =
-      (unsigned char **)malloc(m_lrm->m_ly * sizeof(unsigned char *));
+  std::vector<unsigned char *> data(m_lrm->m_ly);
   for (int i = 0; i < m_lrm->m_ly; ++i) {
     unsigned char *ptr = (unsigned char *)ret->pixels(i);
     data[i]            = ptr;
@@ -274,13 +274,12 @@ TImageP TImageReaderMov::load() {
     frame = m_lrm->m_lastFrameDecoded;
 
   do {
-    rc = oqt_decode_video(m_lrm->m_fileMov, 0, cmodel, data);
+    rc = oqt_decode_video(m_lrm->m_fileMov, 0, cmodel, data.data());
     frame++;
   } while (frame != m_frameIndex);
 
   m_lrm->m_lastFrameDecoded = m_frameIndex;
   ret->yMirror();
-  free(data);
   return TRasterImageP(ret);
 }
 
