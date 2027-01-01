@@ -435,6 +435,7 @@ void Preferences::definePreferenceItems() {
          QMetaType::Bool, true);
   define(actualPixelViewOnSceneEditingMode, "actualPixelViewOnSceneEditingMode",
          QMetaType::Bool, false);
+  define(syncSceneAndLevelView, "syncSceneAndLevelView", QMetaType::Bool, true);
   define(showRasterImagesDarkenBlendedInViewer,
          "showRasterImagesDarkenBlendedInViewer", QMetaType::Bool, false);
   define(colourOverrideInViewer, "colourOverrideInViewer", QMetaType::Bool,

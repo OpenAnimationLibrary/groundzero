@@ -31,6 +31,7 @@ enum PreferencesItemId {
   functionEditorToggle,
   moveCurrentFrameByClickCellArea,
   actualPixelViewOnSceneEditingMode,
+  syncSceneAndLevelView,
   showRasterImagesDarkenBlendedInViewer,
   gpuCompositingInViewer,
   colourOverrideInViewer,
