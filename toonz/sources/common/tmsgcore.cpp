@@ -4,6 +4,7 @@
 #include <qlocalserver.h>
 #include <qlocalsocket.h>
 #include <QStringList>
+#include <QVariant>
 #include <QCoreApplication>
 
 #include <QTcpServer>
@@ -23,9 +24,9 @@ TMsgCore::TMsgCore() : m_tcpServer(0), m_clientSocket(0) {}
 
 void TMsgCore::OnNewConnection()  // server side
 {
-  QTcpSocket *socket;
-  if (m_tcpServer) socket = m_tcpServer->nextPendingConnection();
-  assert(socket);
+  if (!m_tcpServer) return;
+  QTcpSocket *socket = m_tcpServer->nextPendingConnection();
+  if (!socket) return;
 
   bool ret = connect(socket, SIGNAL(readyRead()), SLOT(OnReadyRead()));
   ret = ret && connect(socket, SIGNAL(disconnected()), SLOT(OnDisconnected()));
@@ -44,9 +45,10 @@ bool TMsgCore::openConnection()  // server side
 
   if (m_tcpServer != 0 && m_tcpServer->serverAddress() == QHostAddress::Any)
     return true;
-  if (m_tcpServer != 0) delete m_tcpServer;
-
-  m_tcpServer = new QTcpServer();
+  // Accepted sockets are children of the server.
+  m_sockets.clear();
+  delete m_tcpServer;
+  m_tcpServer = new QTcpServer(this);
   bool ret =
       connect(m_tcpServer, SIGNAL(newConnection()), SLOT(OnNewConnection()));
   // bool listen =
@@ -75,62 +77,43 @@ QString TMsgCore::getConnectionName()  // server side
 
 void TMsgCore::OnDisconnected()  // server side
 {
-  std::set<QTcpSocket *>::iterator it = m_sockets.begin();
-  while (it != m_sockets.end()) {
-    if ((*it)->state() != QTcpSocket::ConnectedState)
-      m_sockets.erase(it++);
-    else
-      it++;
-  }
-
-  // if (m_socketIn)
-  // delete m_socketIn;
-  // m_socketIn = 0;
+  auto *socket = qobject_cast<QTcpSocket *>(sender());
+  if (socket && m_sockets.erase(socket)) socket->deleteLater();
 }
 
 //------------------------------------------------------------------
 
 void TMsgCore::OnReadyRead()  // server side
 {
-  std::set<QTcpSocket *>::iterator it = m_sockets.begin();
-  for (; it != m_sockets.end(); it++)  // devo scorrerli tutti perche' non so da
-                                       // quale socket viene il messaggio...
-  {
-    if ((*it)->state() == QTcpSocket::ConnectedState &&
-        (*it)->bytesAvailable() > 0)
-      break;
-  }
-  if (it != m_sockets.end()) {
-    readFromSocket(*it);
-    OnReadyRead();
-  }
+  auto *socket = qobject_cast<QTcpSocket *>(sender());
+  if (socket && m_sockets.count(socket)) readFromSocket(socket);
 }
 
 //-------------------------------------------------
 
 void TMsgCore::readFromSocket(QTcpSocket *socket)  // server side
 {
-  static char data[1024];
-  static QString prevMessage;
+  char data[1024];
+  const QString prevMessage = socket->property("pendingMessage").toString();
   QString str;
   int byteread;
 
-  while ((byteread = socket->read(data, 1023)) != 0) {
+  while ((byteread = socket->read(data, 1023)) > 0) {
     data[byteread] = '\0';
     str += QString(data);
   }
   QString message = prevMessage + str;
-  prevMessage     = QString();
+  socket->setProperty("pendingMessage", QVariant());
   if (message.isEmpty()) return;
 
   int lastEnd   = message.lastIndexOf("#END");
   int lastbegin = message.lastIndexOf("#TMSG");
   if (lastbegin == -1 && lastEnd == -1) {
-    prevMessage = message;
+    socket->setProperty("pendingMessage", message);
     return;
   } else if (lastbegin != -1 && lastEnd != -1 && lastEnd < lastbegin) {
-    prevMessage = message.right(message.size() - lastbegin);
-    message.chop(lastbegin);
+    socket->setProperty("pendingMessage", message.mid(lastbegin));
+    message.truncate(lastbegin);
   }
 
   QStringList messages = message.split("#TMSG", Qt::SkipEmptyParts);
@@ -152,14 +135,9 @@ void TMsgCore::readFromSocket(QTcpSocket *socket)  // server side
 //------------------------------------------------------
 
 TMsgCore::~TMsgCore() {
-  if (m_tcpServer == 0 && m_clientSocket != 0)  // client side
-  {
-    // m_socketIn->waitForBytesWritten (-1);
-    //   m_clientSocket->disconnectFromServer();
-    // m_clientSocket->waitForDisconnected();
-    delete m_clientSocket;
-    m_clientSocket = 0;
-  }
+  m_sockets.clear();
+  delete m_tcpServer;
+  delete m_clientSocket;
 }
 
 //----------------------------------
@@ -190,6 +168,7 @@ bool TMsgCore::send(DVGui::MsgType type, const QString &message)  // client side
 
 void TMsgCore::connectTo(const QString &address)  // client side
 {
+  delete m_clientSocket;
   m_clientSocket = new QTcpSocket();
   m_clientSocket->connectToHost(
       address == "" ? QHostAddress::LocalHost : QHostAddress(address),
