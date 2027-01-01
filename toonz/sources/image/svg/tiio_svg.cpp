@@ -2243,7 +2243,7 @@ void TImageWriterSvg::save(const TImageP &img) {
     throw TImageException(this->getFilePath(), file.errorString().toStdString());
 
   QTextStream out(&file);
-  out.setRealNumberPrecision(1);
+  out.setRealNumberPrecision(4);
   out.setRealNumberNotation(QTextStream::FixedNotation);
 
   out << "<?xml version=\"1.0\"?>\n";
