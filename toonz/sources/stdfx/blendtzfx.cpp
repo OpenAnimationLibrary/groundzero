@@ -70,30 +70,12 @@ public:
   //-----------------------------------------------------------------------------
 
 private:
-  void getValues(const char *argv[], int argc, double frame) {
+  void getValues(SandorFxRenderData::Arguments &argv, int argc, double frame) {
     double values[6];
     values[2] = m_smoothness->getValue(frame);
     values[3] = m_amount->getValue(frame) * 0.5;
     values[4] = m_noBlending->getValue() ? 1.0 : 0.0;
-    convertParam(values, argv, argc);
-  }
-  //----------------------------------------------------------------------
-
-  char *strsave(const char *t) {
-    char *s;
-    s = (char *)malloc(strlen(t) + 1);
-    strcpy(s, t);
-    return s;
-  }
-
-  //-----------------------------------------------------------------------
-
-  void convertParam(double param[], const char *cParam[], int cParamLen) {
-    std::string app;
-    for (int i = 2; i < cParamLen - 1; i++) {
-      app       = std::to_string(param[i]);
-      cParam[i] = strsave(app.c_str());
-    }
+    for (int i = 2; i < argc - 1; i++) argv[i] = std::to_string(values[i]);
   }
 
   //-------------------------------------------------------------------------------
@@ -114,8 +96,8 @@ private:
   void buildBlendData(TRenderSettings &ri, double frame) {
     int shrink = tround((ri.m_shrinkX + ri.m_shrinkY) / 2.0);
     int argc   = 6;
-    const char *argv[6];
-    argv[0] = strsave(::to_string(m_colorIndex->getValue()).c_str());
+    SandorFxRenderData::Arguments argv;
+    argv[0] = ::to_string(m_colorIndex->getValue());
     argv[1] = argv[0];
     argv[5] = "1";
     getValues(argv, argc, frame);
