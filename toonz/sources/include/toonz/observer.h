@@ -101,7 +101,7 @@ public:
   TFrameId m_fid;
   TFrameChange(int frame, int oldFrame)
       : m_frame(frame), m_oldFrame(oldFrame), m_fid(0) {}
-  TFrameChange(const TFrameId &fid) : m_frame(-1), m_fid(fid) {}
+  TFrameChange(const TFrameId &fid) : m_frame(-1), m_oldFrame(-1), m_fid(fid) {}
 };
 typedef TChangeObserverT<TFrameChange> TFrameObserver;
 
