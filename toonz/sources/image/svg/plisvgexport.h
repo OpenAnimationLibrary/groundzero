@@ -45,7 +45,7 @@ inline QStringList outputPaths(QString base,
 }
 
 inline void writeDrawing(const TFilePath &path, const TFrameId &fid,
-                         TVectorImageP drawing, bool outline) {
+                         TVectorImageP drawing, bool outline, int qualityIndex = 0) {
   if (!drawing) throw TImageException(path, "Cannot read the vector drawing");
 
   // The native SVG writer skips empty images. Keep intentional blanks in
@@ -70,6 +70,12 @@ inline void writeDrawing(const TFilePath &path, const TFrameId &fid,
             : nullptr;
   if (!mode) throw TImageException(path, "The SVG writer is unavailable");
   mode->setValue(outline ? L"Outline" : L"Centerline");
+  if (outline) {
+    auto *quality = dynamic_cast<TEnumProperty *>(props->getProperty("Outline Quality"));
+    if (!quality) throw TImageException(path, "Missing SVG outline quality");
+    quality->setValue(qualityIndex == 2 ? L"Low" :
+                      qualityIndex == 1 ? L"Medium" : L"High");
+  }
   TImageWriterP frame = writer->getFrameWriter(fid);
   // A single drawing uses the exact filename confirmed in the save dialog.
   frame->setFilePath(path);
