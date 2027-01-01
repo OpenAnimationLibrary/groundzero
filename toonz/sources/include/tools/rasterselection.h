@@ -158,6 +158,7 @@ Can be different from getSelectionBound() after a free deform transformation. */
   bool keepInColumn(const TPointD &p00, const TPointD &p10, const TPointD &p01,
                     const TPointD &p11);
   //! Delete the floating image.
+  void fillSpace();
   void changeLineWeightRange(bool grow);
   void increaseLineWeight() { changeLineWeight(true); }
   void reduceLineWeight() { changeLineWeight(false); }

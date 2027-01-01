@@ -2,6 +2,8 @@
 
 #include "tools/rasterselection.h"
 #include <QPainterPath>
+#include <type_traits>
+#include "tcolorstyles.h"
 #include "rasterselectionrestore.h"
 #include "rasterselectionmask.h"
 #include "rasterselectionplacement.h"
@@ -869,6 +871,78 @@ std::vector<InkChange> applyLineWeight(const TRasterCM32P &ras,
 
   return changes;
 }
+
+// One undo item for every island. Store the original pixels and the chosen
+// fill value so redo does not depend on the current palette or selection.
+template <class Pixel>
+class SpaceFillUndo final : public TUndo {
+  struct Span {
+    int y, left, right;
+    size_t offset;
+  };
+  TXshSimpleLevelP m_level;
+  TFrameId m_fid;
+  Pixel m_fill;
+  std::vector<Span> m_spans;
+  std::vector<Pixel> m_before;
+
+  Pixel filled(Pixel p) const {
+    if constexpr (std::is_same_v<Pixel, TPixelCM32>) {
+      p.setPaint(m_fill.getPaint());
+      return p;
+    } else {
+      return m_fill;
+    }
+  }
+
+  void apply(bool forward) const {
+    auto image = m_level->getFrame(m_fid, true);
+    if (!image) return;
+    TRasterPT<Pixel> ras = getRaster(image);
+    if (!ras) return;
+    {
+      std::lock_guard<TRaster> lock(*ras.getPointer());
+      for (const auto &s : m_spans) {
+        if (s.y >= ras->getLy() || s.right > ras->getLx()) continue;
+        auto *row = ras->pixels(s.y);
+        for (int x = s.left; x < s.right; ++x) {
+          const auto &old = m_before[s.offset + (x - s.left)];
+          row[x] = forward ? filled(old) : old;
+        }
+      }
+    }
+    ToolUtils::updateSaveBox(m_level, m_fid);
+    auto tool = TTool::getApplication()->getCurrentTool()->getTool();
+    tool->notifyImageChanged(m_fid, m_level.getPointer());
+    tool->invalidate();
+  }
+
+public:
+  SpaceFillUndo(TXshSimpleLevel *level, const TFrameId &fid, Pixel fill)
+      : m_level(level), m_fid(fid), m_fill(fill) {}
+
+  bool capture(const TRasterPT<Pixel> &ras, const std::vector<TStroke> &strokes) {
+    std::lock_guard<TRaster> lock(*ras.getPointer());
+    compoundSpans(strokes, ras->getCenterD(), ras->getBounds(),
+                  [&](int y, int left, int right) {
+      const auto *row = ras->pixels(y);
+      while (left < right && row[left] == filled(row[left])) ++left;
+      if (left == right) return;
+      while (row[right - 1] == filled(row[right - 1])) --right;
+      m_spans.push_back({y, left, right, m_before.size()});
+      m_before.insert(m_before.end(), row + left, row + right);
+    });
+    return !m_spans.empty();
+  }
+
+  void undo() const override { apply(false); }
+  void redo() const override { apply(true); }
+  int getSize() const override {
+    return clampSize((TINT64)sizeof(*this) + m_before.capacity() * sizeof(Pixel) +
+                     m_spans.capacity() * sizeof(Span));
+  }
+  QString getHistoryString() override { return QObject::tr("Fill Selection Space"); }
+};
 
 class LineWeightUndo final : public TUndo {
   TXshSimpleLevelP m_level;
@@ -1953,6 +2027,39 @@ void RasterSelection::changeLineWeightRange(bool grow) {
                                    std::move(changes));
     undo->notify();
     TUndoManager::manager()->add(undo);
+  }
+}
+
+void RasterSelection::fillSpace() {
+  auto app = TTool::getApplication();
+  auto level = app->getCurrentLevel()->getSimpleLevel();
+  if (!level || !m_currentImage || isEmpty() || isFloating() ||
+      isTransformed() || !isEditable()) return;
+  const auto fid = app->getCurrentTool()->getTool()->getCurrentFid();
+  if (level->getFrame(fid, true).getPointer() != m_currentImage.getPointer())
+    return;
+  const int id = app->getCurrentLevelStyleIndex();
+  auto palette = level->getPalette();
+  if (!palette || id < 0 || id >= palette->getStyleCount()) return;
+
+  auto fill = [&](auto value) {
+    using Pixel = decltype(value);
+    TRasterPT<Pixel> ras = getRaster(m_currentImage);
+    if (!ras) return;
+    auto undo = std::make_unique<SpaceFillUndo<Pixel>>(level, fid, value);
+    if (!undo->capture(ras, m_strokes)) return;
+    undo->redo();
+    TUndoManager::manager()->add(undo.release());
+  };
+  if (TToonzImageP ti = (TToonzImageP)m_currentImage) {
+    if (id > TPixelCM32::getMaxPaint() || ti->getPalette() != palette) return;
+    fill(TPixelCM32(0, id, 255));
+  } else {
+    auto style = palette->getStyle(id);
+    if (!style || !style->hasMainColor()) return;
+    auto color = style->getMainColor();
+    premult(color);
+    fill(color);
   }
 }
 
