@@ -547,29 +547,27 @@ inline bool JunctionArea::solveJunctionPosition() {
 //    Calculate optimal joint heights
 //---------------------------------------
 
-// Globals
-
 namespace {
-const std::vector<EnteringSequence> *currEnterings;
-const std::vector<unsigned int> *heightIndicesPtr;
+struct HeightSearch {
+  const std::vector<EnteringSequence> &currEnterings;
+  const std::vector<unsigned int> &heightIndices;
+  std::vector<double> &optHeights;
+  double optMeanError;
+  bool checkCircles(const std::vector<double> &heights, double hMax) const;
+  void tryConfiguration(const std::vector<unsigned int> &bounds);
+};
 
-std::vector<double> *optHeights;
-double optMeanError;
-double hMax;
-}
-
-//--------------------------------------------------------------------------
-
-inline bool checkCircles(std::vector<double> &heights) {
+bool HeightSearch::checkCircles(const std::vector<double> &heights,
+                                double hMax) const {
   unsigned int i, j;
   double cos, sin, frac;
   TPointD vi, vj;
 
   // Execute test on angle-consecutive EnteringSequences couples
-  for (j = 0, i = currEnterings->size() - 1; j < currEnterings->size();
+  for (j = 0, i = currEnterings.size() - 1; j < currEnterings.size();
        i = j, ++j) {
-    vi = (*currEnterings)[i].m_direction;
-    vj = (*currEnterings)[j].m_direction;
+    vi = currEnterings[i].m_direction;
+    vj = currEnterings[j].m_direction;
 
     sin = cross(vi, vj);
 
@@ -594,48 +592,46 @@ inline bool checkCircles(std::vector<double> &heights) {
 
 //--------------------------------------------------------------------------
 
-inline void tryConfiguration(const std::vector<unsigned int> &bounds) {
-  std::vector<double> currHeights(currEnterings->size());
+void HeightSearch::tryConfiguration(const std::vector<unsigned int> &bounds) {
+  std::vector<double> currHeights(currEnterings.size());
   double mean, currMeanError = 0;
   unsigned int i, j, first, end;
 
   for (i = 0, first = 0; i <= bounds.size(); first = end, ++i) {
-    end = i < bounds.size() ? end = bounds[i] + 1 : currEnterings->size();
+    end = i < bounds.size() ? bounds[i] + 1 : currEnterings.size();
 
     // Calculate mean from first (included) to end (not included)
     for (j = first, mean = 0; j < end; ++j)
-      mean += (*currEnterings)[(*heightIndicesPtr)[j]].m_height;
+      mean += currEnterings[heightIndices[j]].m_height;
 
     mean /= end - first;
 
     // Check if the distance from extremities to mean is tolerable
-    if (std::max((*currEnterings)[(*heightIndicesPtr)[end - 1]].m_height - mean,
-                 mean - (*currEnterings)[(*heightIndicesPtr)[first]].m_height) >
+    if (std::max(currEnterings[heightIndices[end - 1]].m_height - mean,
+                 mean - currEnterings[heightIndices[first]].m_height) >
         hDiffMul * mean)
       return;
 
     // Calculate squared error to mean
     for (j = first; j < end; ++j)
-      currMeanError +=
-          sq((*currEnterings)[(*heightIndicesPtr)[j]].m_height - mean);
+      currMeanError += sq(currEnterings[heightIndices[j]].m_height - mean);
 
     // Set calculated currHeights
-    for (j = first; j < end; ++j) currHeights[(*heightIndicesPtr)[j]] = mean;
+    for (j = first; j < end; ++j) currHeights[heightIndices[j]] = mean;
   }
 
-  // Update current maximum height
-  hMax = mean;  // Global
-
   // If this configuration could be better than current, launch circle test
-  if (optHeights->empty() || currMeanError < optMeanError) {
-    if (checkCircles(currHeights)) {
-      (*optHeights) = currHeights;
+  if (optHeights.empty() || currMeanError < optMeanError) {
+    if (checkCircles(currHeights, mean)) {
+      optHeights    = currHeights;
       optMeanError  = currMeanError;
     }
   }
 }
 
 //--------------------------------------------------------------------------
+
+}  // namespace
 
 class hLess {
 public:
@@ -678,19 +674,16 @@ inline bool JunctionArea::makeHeights() {
   sort(heightOrderedIndices.begin(), heightOrderedIndices.end(),
        hLess(m_enteringSequences));
 
-  // Initialize globals/references
-  currEnterings    = &m_enteringSequences;
-  heightIndicesPtr = &heightOrderedIndices;
-
-  optMeanError = 0;
-  optHeights   = &optimalHeights;
+  if (m_enteringSequences.empty()) return false;
+  HeightSearch search{m_enteringSequences, heightOrderedIndices, optimalHeights,
+                      0.0};
 
   // Now build height-mean configurations and launch their tests
   n = m_enteringSequences.size();
 
   // The m=0 case is done first, apart
   rightIntervalBounds.resize(0);
-  tryConfiguration(rightIntervalBounds);
+  search.tryConfiguration(rightIntervalBounds);
   for (m = 1; m < n && optimalHeights.empty(); ++m) {
     // Initialize bounds
     rightIntervalBounds.resize(1);
@@ -701,7 +694,7 @@ inline bool JunctionArea::makeHeights() {
       while (rightIntervalBounds.size() < m)
         rightIntervalBounds.push_back(rightIntervalBounds.back() + 1);
 
-      tryConfiguration(rightIntervalBounds);
+      search.tryConfiguration(rightIntervalBounds);
 
       //'Advance' configuration: increment last index and pop those
       // exceeding valid size. If bounds gets empty, done all configs
