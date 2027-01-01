@@ -336,6 +336,7 @@ const TStageObjectId TStageObjectId::TableId(TABLE << StageObjectTypeShift);
 
 const TStageObjectId TStageObjectId::CameraId(int index) {
   assert(0 <= index && index <= StageObjectMaxIndex);
+  if (index < 0 || index > StageObjectMaxIndex) return NoneId;
   return TStageObjectId(CAMERA << StageObjectTypeShift | index);
 }
 
@@ -343,6 +344,7 @@ const TStageObjectId TStageObjectId::CameraId(int index) {
 
 const TStageObjectId TStageObjectId::PegbarId(int index) {
   assert(0 <= index && index <= StageObjectMaxIndex);
+  if (index < 0 || index > StageObjectMaxIndex) return NoneId;
   return TStageObjectId(PEGBAR << StageObjectTypeShift | index);
 }
 
@@ -350,6 +352,7 @@ const TStageObjectId TStageObjectId::PegbarId(int index) {
 
 const TStageObjectId TStageObjectId::ColumnId(int index) {
   assert(0 <= index && index <= StageObjectMaxIndex);
+  if (index < 0 || index > StageObjectMaxIndex) return NoneId;
   return TStageObjectId(COLUMN << StageObjectTypeShift | index);
 }
 
