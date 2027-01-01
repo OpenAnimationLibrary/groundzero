@@ -59,6 +59,7 @@
 #include "toonzqt/menubarcommand.h"
 #include "toonzqt/selection.h"
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <algorithm>
@@ -651,14 +652,13 @@ void exportPliSvg(TXshSimpleLevelP level, TFilePath source, TFrameId drawing) {
             : QObject::tr("SVG");
     const auto outlines    = QObject::tr("%1 - Outlines (*.svg)");
     const auto centerlines = QObject::tr("%1 - Centerlines (*.svg)");
-    // Match the native writer's editable centerline default.
-    QStringList filters{centerlines.arg(scope), outlines.arg(scope)};
+    QStringList filters{outlines.arg(scope), centerlines.arg(scope)};
     if (sequence &&
         std::find(fids.begin(), fids.end(), drawing) != fids.end()) {
       const QString single =
           QObject::tr("SVG drawing %1 only")
               .arg(QString::fromStdString(drawing.expand(TFrameId::NO_PAD)));
-      filters << centerlines.arg(single) << outlines.arg(single);
+      filters << outlines.arg(single) << centerlines.arg(single);
     }
 
     const QString suggested =
@@ -676,7 +676,17 @@ void exportPliSvg(TXshSimpleLevelP level, TFilePath source, TFrameId drawing) {
       return;
     }
     if (choice >= 2) fids = {drawing};
-    const bool outline = choice == 1 || choice == 3;
+    const bool outline = choice == 0 || choice == 2;
+    int qualityIndex = 0;
+    if (outline) {
+      const QStringList qualities{QObject::tr("High"), QObject::tr("Medium"),
+                                  QObject::tr("Low")};
+      bool ok = false;
+      const QString quality = QInputDialog::getItem(
+          parent, title, QObject::tr("Outline Quality"), qualities, 0, false, &ok);
+      if (!ok) return;
+      qualityIndex = qualities.indexOf(quality);
+    }
     const auto paths   = PliSvg::outputPaths(name, fids);
 
     // Check every output before writing, including collisions late in a
@@ -718,7 +728,7 @@ void exportPliSvg(TXshSimpleLevelP level, TFilePath source, TFrameId drawing) {
         if (frame) image = frame->load();
         if (image && info->getPalette()) image->setPalette(info->getPalette());
       }
-      PliSvg::writeDrawing(TFilePath(paths.at(i)), fid, image, outline);
+      PliSvg::writeDrawing(TFilePath(paths.at(i)), fid, image, outline, qualityIndex);
     }
   } catch (const TException &e) {
     DVGui::error(QString::fromStdWString(e.getMessage()));
