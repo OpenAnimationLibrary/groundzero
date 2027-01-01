@@ -15,6 +15,7 @@ using namespace tcg::bgl;
 
 // STD includes
 #include <queue>
+#include <vector>
 
 #include "ext/plastichandle.h"
 
@@ -111,7 +112,8 @@ bool buildDistances(float *distances, const TTextureMesh &mesh,
   int vCount = mesh.verticesCount();
 
   // Prepare the interpolation builder
-  UCHAR *colorMap = (UCHAR *)calloc(vCount, sizeof(UCHAR));
+  std::vector<UCHAR> colors(vCount, 0);
+  UCHAR *colorMap = colors.data();
   BFS_DistanceBuilder visitor(distances, colorMap);
 
   DistanceGreater gr(distances);
@@ -130,7 +132,6 @@ bool buildDistances(float *distances, const TTextureMesh &mesh,
   boost::breadth_first_visit((const Graph &)mesh, v2, verticesQueue, visitor,
                              colorMap);
 
-  free(colorMap);
   return true;
 }
 
@@ -140,6 +141,8 @@ void buildSO(double *so, const TTextureMesh &mesh,
              const std::vector<PlasticHandle> &handles, int *faceHints) {
   int v, vCount = mesh.verticesCount();
 
+  if (vCount == 0) return;
+
   // Build the interpolant function data
   const TRectD &bbox = mesh.getBBox();
 
@@ -147,8 +150,8 @@ void buildSO(double *so, const TTextureMesh &mesh,
   const double k = -log(val) / len;
 
   // Allocate / initialize arrays
-  float *distances = (float *)malloc(vCount * sizeof(float));
-  double *wSums    = (double *)calloc(vCount, sizeof(double));
+  std::vector<float> distances(vCount);
+  std::vector<double> wSums(vCount, 0.0);
 
   memset(so, 0, vCount * sizeof(double));
 
@@ -157,7 +160,7 @@ void buildSO(double *so, const TTextureMesh &mesh,
   for (h = 0; h != hCount; ++h) {
     const PlasticHandle &handle = handles[h];
 
-    if (!buildDistances(distances, mesh, handle.m_pos,
+    if (!buildDistances(distances.data(), mesh, handle.m_pos,
                         faceHints ? &faceHints[h] : 0))
       continue;
 
@@ -173,7 +176,4 @@ void buildSO(double *so, const TTextureMesh &mesh,
   for (v = 0; v != vCount; ++v)
     if (wSums[v] != 0.0) so[v] /= wSums[v];
 
-  // Cleanup
-  free(wSums);
-  free(distances);
 }

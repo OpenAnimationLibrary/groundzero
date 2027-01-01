@@ -1024,7 +1024,6 @@ DVAPI bool ToonzExt::straightCornersDetector(const TStroke *stroke,
 
 DVAPI bool ToonzExt::cornersDetector(const TStroke *stroke, int minDegree,
                                      std::vector<double> &corners) {
-  assert(stroke);
   if (!stroke) return false;
   assert(corners.empty());
   if (!corners.empty()) corners.clear();
@@ -1043,11 +1042,11 @@ DVAPI bool ToonzExt::cornersDetector(const TStroke *stroke, int minDegree,
 
   UINT chunkCount = stroke->getChunkCount();
 
+  if (chunkCount == 0) return false;
   quad1 = stroke->getChunk(0);
-  assert(quad1);
   if (!quad1) return false;
 
-  bool error = false, check = false;
+  bool check = false;
 
   std::set<double> internal_corners;
 
@@ -1063,6 +1062,7 @@ DVAPI bool ToonzExt::cornersDetector(const TStroke *stroke, int minDegree,
 
   for (UINT j = 1; j < chunkCount; j++) {
     quad2 = stroke->getChunk(j);
+    if (!quad2) return false;
     if (curveIsStraight(quad2, t)) {
       if (t != -1) {
         check = mapValueInStroke(stroke, quad2, t, t);
@@ -1070,9 +1070,6 @@ DVAPI bool ToonzExt::cornersDetector(const TStroke *stroke, int minDegree,
         if (check) internal_corners.insert(t);
       }
     }
-
-    assert(quad2);
-    if (!quad2) error = true;
 
     double tmp = stroke->getW(quad2->getP0());
 
@@ -1095,8 +1092,6 @@ DVAPI bool ToonzExt::cornersDetector(const TStroke *stroke, int minDegree,
     internal_corners.insert(0.0);
     internal_corners.insert(1.0);
   }
-
-  if (error) return false;
 
   std::copy(internal_corners.begin(), internal_corners.end(),
             std::back_inserter(corners));
