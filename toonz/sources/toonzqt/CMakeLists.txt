@@ -84,6 +84,7 @@ set(HEADERS
     docklayout.h
     functionpaneltools.h
     fxdata.h
+    lutfileparamfield.h
     palettedata.h
     plugin_parameter_storage.h
     plugin_fxnode_interface.h
@@ -157,6 +158,7 @@ set(SOURCES
     paletteviewer.cpp
     paletteviewergui.cpp
     paramfield.cpp
+    lutfileparamfield.cpp
     fontstyletranslation.cpp
     amcageeditor.cpp amcageeditor.h
     planeviewer.cpp
@@ -361,6 +363,11 @@ if(BUILD_RELIABILITY_TESTS)
 endif()
 
 if(BUILD_LUT3D_TESTS)
+    add_executable(ui_lutfileparamfield_test tests/lutfileparamfield_test.cpp)
+    target_link_libraries(ui_lutfileparamfield_test PRIVATE toonzqt toonzlib tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)
+    add_test(NAME ui_lutfileparamfield COMMAND ui_lutfileparamfield_test)
+    set_tests_properties(ui_lutfileparamfield PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(neuralstyle_editor_test tests/neuralstyle_editor_test.cpp)
     target_link_libraries(neuralstyle_editor_test PRIVATE toonzqt toonzlib tnzbase tnzcore
         Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets)

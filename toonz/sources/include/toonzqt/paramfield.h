@@ -685,14 +685,16 @@ signals:
 };
 };  // namespace component
 
-class DVAPI StringParamField final : public ParamField {
+class DVAPI StringParamField : public ParamField {
   Q_OBJECT
 
+protected:
   TStringParamP m_currentParam, m_actualParam;
   DVGui::LineEdit *m_textFld            = nullptr;
+
+private:
   component::MyTextEdit *m_multiTextFld = nullptr;
   SeExprEditor *m_seExprEditor          = nullptr;
-  bool m_lutFileControls                = false;
   bool m_glbFileControls                = false;
   bool m_amMaterialFileControls = false, m_amMaterialGroupControls = false;
   bool m_amDistortionCageControls       = false;
@@ -713,9 +715,6 @@ class DVAPI StringParamField final : public ParamField {
 public:
   StringParamField(QWidget *parent, QString name, const TStringParamP &param);
 
-  // File selection for the scene-owned LUT Bake parameter. Changes use the
-  // same undo and preview notifications as edits to the string field.
-  void enableLutFileControls();
   void enableColorMatchControls();
   void enableNeuralStyleControls();
 
@@ -739,7 +738,7 @@ public:
   QSize getPreferredSize() override {
     if (m_seExprEditor) return QSize(420, 330);
     if (m_amDistortionCageControls) return sizeHint();
-    if (m_lutFileControls || m_glbFileControls || m_amMaterialFileControls ||
+    if (m_glbFileControls || m_amMaterialFileControls ||
         m_amMaterialGroupControls || m_exrFileControls || m_exrChoiceControls)
       return sizeHint().expandedTo(QSize(260, 54));
     if (m_textFld)
@@ -748,7 +747,25 @@ public:
       return QSize(100, 80);
   }
 protected slots:
-  void onChange();
+  virtual void onChange();
+};
+
+//=============================================================================
+// FilePathParamField
+//-----------------------------------------------------------------------------
+
+class DVAPI FilePathParamField : public StringParamField {
+  Q_OBJECT
+
+public:
+  FilePathParamField(QWidget *parent, QString name,
+                     const TFilePathParamP &param);
+
+  void setPath(const QString &path);
+  QSize getPreferredSize() override { return QSize(260, 24); }
+
+protected:
+  QString resolvedPath(const QString &path) const;
 };
 
 //=============================================================================

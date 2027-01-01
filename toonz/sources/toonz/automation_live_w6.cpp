@@ -486,12 +486,10 @@ void requireNoLiveExpressionRewrite(SceneState& state,
 }
 
 bool writeOpaqueParameter(SnapshotWriter& writer, TParam& param) {
+  // File paths share TStringParam's wide-string storage.
   if (notAnimatable<std::wstring>(writer, param, [](const std::wstring& v) {
         return QString::fromStdWString(v);
       }))
-    return true;
-  if (notAnimatable<TFilePath>(
-          writer, param, [](const TFilePath& v) { return v.getQString(); }))
     return true;
   if (notAnimatable<double>(writer, param, [](const double& v) {
         return QString::number(finite(v), 'g', 17);
