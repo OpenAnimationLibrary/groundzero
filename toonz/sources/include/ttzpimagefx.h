@@ -14,6 +14,7 @@
 #include "toonz/palettetransform.h"
 
 // STD includes
+#include <array>
 #include <vector>
 #include <set>
 #include <string>
@@ -254,13 +255,14 @@ public:
   ArtAtContourParams m_contourParams;
   int m_border, m_shrink;
   int m_argc;
-  const char *m_argv[12];
+  using Arguments = std::array<std::string, 12>;
+  Arguments m_argv;
   TRectD m_controllerBBox;
   TRasterP m_controller;
   std::string m_controllerAlias;
 
 public:
-  SandorFxRenderData(Type type, int argc, const char *argv[], int border,
+  SandorFxRenderData(Type type, int argc, const Arguments &argv, int border,
                      int shrink, const TRectD &controllerBBox = TRectD(),
                      const TRasterP &controller = TRasterP());
 
