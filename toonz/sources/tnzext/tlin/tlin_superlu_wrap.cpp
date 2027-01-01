@@ -6,6 +6,8 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cstdlib>
+#include <new>
 
 #include "tlin/tlin_cblas_wrap.h"
 
@@ -417,7 +419,11 @@ void tlin::solve(SuperFactors *F, double *b, double *&x,
   SuperMatrix B, X;
   int rows = F->L->nrow;
 
-  if (!x) x = (double *)malloc(rows * sizeof(double));
+  if (rows == 0) return;
+  if (!x) {
+    x = static_cast<double *>(std::calloc(rows, sizeof(double)));
+    if (!x) throw std::bad_alloc();
+  }
 
   createD(B, rows, 1, rows, b);
   createD(X, rows, 1, rows, x);
@@ -447,7 +453,11 @@ void tlin::solve(SuperMatrix *A, double *b, double *&x,
   SuperMatrix B, X;
   int rows = A->nrow;
 
-  if (!x) x = (double *)malloc(rows * sizeof(double));
+  if (rows == 0) return;
+  if (!x) {
+    x = static_cast<double *>(std::calloc(rows, sizeof(double)));
+    if (!x) throw std::bad_alloc();
+  }
 
   createD(B, rows, 1, rows, b);
   createD(X, rows, 1, rows, x);
@@ -468,9 +478,10 @@ int sp_dgemv (char *, double, SuperMatrix *, double *,
                   int, double, double *, int);
 */
 
+  if (A->nrow == 0) return;
   if (!y) {
-    y = (double *)malloc(A->nrow * sizeof(double));
-    memset(y, 0, A->nrow * sizeof(double));
+    y = static_cast<double *>(std::calloc(A->nrow, sizeof(double)));
+    if (!y) throw std::bad_alloc();
   }
 
   SuperMatrix *_A = const_cast<SuperMatrix *>(A);
