@@ -76,18 +76,19 @@ def main():
             if built.returncode:
                 raise RuntimeError("Native scene preparation failed")
             scenes = stuff / "projects" / "acceptance" / "scenes"
-            # Check exact callbacks, including failures after a successful
+            # MovieRenderer stops on the first FX error. Check the exact
+            # single-worker prefix, including failures after a successful
             # frame and a requested range that starts past frame one. Error
             # animation deliberately renders its GUI fallback before the
             # separate headless failure boundary rejects the job.
             cases = (
                 ("valid", "valid", {1, 2}, set(), False, []),
-                ("syntax-error", "syntax-error", set(), {1, 2}, True, []),
-                ("runtime-error", "runtime-error", set(), {1, 2}, True, []),
-                ("runtime-first", "runtime-first", {2, 3}, {1}, True, []),
-                ("runtime-middle", "runtime-middle", {1, 3}, {2}, True, []),
+                ("syntax-error", "syntax-error", set(), {1}, True, []),
+                ("runtime-error", "runtime-error", set(), {1}, True, []),
+                ("runtime-first", "runtime-first", set(), {1}, True, []),
+                ("runtime-middle", "runtime-middle", {1}, {2}, True, []),
                 ("runtime-last", "runtime-last", {1, 2}, {3}, True, []),
-                ("runtime-range", "runtime-middle", {3}, {2}, True, ["-range", "2", "3"]),
+                ("runtime-range", "runtime-middle", set(), {2}, True, ["-range", "2", "3"]),
                 ("runtime-step", "runtime-middle", {1, 3}, set(), False, ["-step", "2"]),
                 ("animation-error", "animation-error", {1, 2}, set(), True, []),
                 ("unsupported-version", "unsupported-version", None, None, True, []),
@@ -97,7 +98,7 @@ def main():
                 ("surface-workers", "surface-valid", {1, 2, 3}, set(), False, []),
                 ("surface-static", "surface-static", {1, 2, 3}, set(), False, []),
                 ("surface-image-plane", "surface-image-plane", {1, 2, 3}, set(), False, []),
-                ("surface-runtime-middle", "surface-runtime-middle", {1, 3}, {2}, True, []),
+                ("surface-runtime-middle", "surface-runtime-middle", {1}, {2}, True, []),
                 ("surface-runtime-workers", "surface-runtime-middle", {1, 3}, {2}, True, []),
             )
             for name, scene_name, completed, failed, expects_error, options in cases:
@@ -130,10 +131,14 @@ def main():
                 if completed is not None:
                     pattern = re.compile(rf"[/\\]{re.escape(name)}\.(\d+)\.png (computed|failed)(?=:|\s*$)", re.MULTILINE)
                     events = Counter((int(frame), outcome) for frame, outcome in pattern.findall(rendered.stdout))
+                    if name == "surface-runtime-workers":
+                        # Other workers may finish either valid frame before cancellation.
+                        # Require unique callbacks and an exact match with saved images.
+                        completed = {frame for frame in completed if events[frame, "computed"]}
                     expected = Counter([(frame, "computed") for frame in completed] +
                                        [(frame, "failed") for frame in failed])
                     if events != expected:
-                        raise RuntimeError(f"Batch {name} misreported completed or failed frame numbers")
+                        raise RuntimeError(f"Batch {name} reported {events}, expected {expected}")
                     image_pattern = re.compile(rf"{re.escape(name)}\.(\d+)\.png")
                     written = {int(match.group(1)) for image in (directory / "output").iterdir()
                                if (match := image_pattern.fullmatch(image.name))}
