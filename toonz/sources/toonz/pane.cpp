@@ -40,6 +40,7 @@
 #include <QTextEdit>
 #include <QScreen>
 #include <QGlobalStatic>
+#include <QDebug>
 #include <memory>
 #include <utility>
 
@@ -1038,8 +1039,11 @@ TPanel *TPanelFactory::createPanel(QWidget *parent, const QString &panelType) {
 
   if (panelType.startsWith(QStringLiteral("Custom_"))) {
     QString customType = panelType.mid(7);
-    return CustomPanelManager::instance()->createCustomPanel(customType,
-                                                             parent);
+    auto *custom =
+        CustomPanelManager::instance()->createCustomPanel(customType, parent);
+    if (custom) return custom;
+
+    qWarning() << "Missing custom panel, using generic panel for" << panelType;
   }
 
   // Fallback: generic panel
