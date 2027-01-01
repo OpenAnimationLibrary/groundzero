@@ -35,6 +35,8 @@
 #include "toonz/onionskinmask.h"
 #include "toonz/tonionskinmaskhandle.h"
 #include <math.h>
+#include <memory>
+#include <utility>
 
 // For Qt translation support
 #include <QCoreApplication>
@@ -83,7 +85,7 @@ class HookTool final : public TTool {
   TPointD m_firstPos, m_lastPos;
   int m_hookId, m_hookSide;
   bool m_deselectArmed;
-  HookUndo *m_undo;
+  std::unique_ptr<HookUndo> m_undo;
   std::vector<OtherHook> m_otherHooks;
 
   TPropertyGroup m_prop;
@@ -103,7 +105,8 @@ class HookTool final : public TTool {
   TFrameId m_firstFrameId;
   int m_firstRow;
   int m_firstColumn;
-  Hook *m_currentHook;
+  TXshLevelP m_rangeLevel;
+  int m_rangeHookId = -1;
 
   void getOtherHooks(std::vector<OtherHook> &otherHooks);
   Hook *addHook(const TFrameId &fid, const TPointD &pos);
@@ -185,7 +188,6 @@ HookTool::HookTool()
     , m_hookId(-1)
     , m_hookSide(0)
     , m_deselectArmed(false)
-    , m_undo(0)
     , m_snappedActive("Snap", true)  // W_ToolOptions_Snapped
     , m_snappedPos()
     , m_snappedReason("")
@@ -197,8 +199,7 @@ HookTool::HookTool()
     , m_frameRange("Frame Range:")
     , m_firstClick(false)
     , m_firstRow(-1)
-    , m_firstColumn(-1)
-    , m_currentHook(0) {
+    , m_firstColumn(-1) {
   bind(TTool::CommonLevels);
   m_prop.bind(m_snappedActive);
   m_prop.bind(m_frameRange);
@@ -462,8 +463,11 @@ void HookTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
   m_buttonDown = true;
   m_snapped    = false;
 
-  TXshLevel *xl                          = app->getCurrentLevel()->getLevel();
-  if (xl && xl->getSimpleLevel()) m_undo = new HookUndo(xl->getSimpleLevel());
+  TXshLevel *xl = app->getCurrentLevel()->getLevel();
+  m_undo.reset();
+  m_hookSetChanged = false;
+  if (xl && xl->getSimpleLevel() && xl->getHookSet())
+    m_undo.reset(new HookUndo(xl));
   m_selection.setLevel(xl);
   m_firstPos = m_lastPos = pos;
   m_hookId = -1, m_hookSide = 0;
@@ -471,17 +475,23 @@ void HookTool::leftButtonDown(const TPointD &pos, const TMouseEvent &e) {
   bool picked = pick(m_hookId, m_hookSide, pos);
   if (m_frameRange.getIndex()) {
     m_selection.selectNone();
+    if (!xl || !xl->getSimpleLevel() || !xl->getHookSet() ||
+        xl->getSimpleLevel()->isReadOnly()) {
+      resetFrameRange();
+      return;
+    }
+    Hook *hit = picked ? xl->getHookSet()->getHook(m_hookId) : nullptr;
+    if (m_rangeLevel.getPointer() != xl) resetFrameRange();
     if (!m_firstClick) {
-      m_currentHook = picked && xl ? xl->getHookSet()->getHook(m_hookId) : 0;
-      m_firstPoint = m_currentHook ? m_currentHook->getAPos(getCurrentFid()) : pos;
+      m_rangeLevel   = xl;
+      m_rangeHookId  = hit ? hit->getId() : -1;
+      m_firstPoint   = hit ? hit->getAPos(getCurrentFid()) : pos;
       m_firstFrameId = getCurrentFid();
       m_firstRow = getFrame();
       m_firstColumn = getColumnIndex();
       m_firstClick = true;
     } else {
-      TPointD endPoint = pos;
-      if (picked)
-        endPoint = xl->getHookSet()->getHook(m_hookId)->getAPos(getCurrentFid());
+      TPointD endPoint = hit ? hit->getAPos(getCurrentFid()) : pos;
       applyFrameRange(endPoint, e.isShiftPressed());
     }
     m_pivotOffset = TPointD();
@@ -690,6 +700,7 @@ void HookTool::leftButtonUp(const TPointD &pos, const TMouseEvent &) {
   // event twice
   if (!m_buttonDown) return;
   m_buttonDown = false;
+  auto undo    = std::move(m_undo);
 
   // if I've moved the pivot hook I have to perform the actual movement in the
   // mouse up event
@@ -722,12 +733,7 @@ void HookTool::leftButtonUp(const TPointD &pos, const TMouseEvent &) {
     m_selection.unselect(m_hookId, 2);
   }
   m_deselectArmed = false;
-  if (m_undo && m_hookSetChanged)
-    TUndoManager::manager()->add(m_undo);
-  else {
-    delete m_undo;
-    m_undo = 0;
-  }
+  if (undo && m_hookSetChanged) TUndoManager::manager()->add(undo.release());
   m_hookSetChanged = false;
   m_pivotOffset    = TPointD();
 }
@@ -889,6 +895,7 @@ void HookTool::applyFrameRange(const TPointD &pos, bool shiftPressed) {
     TFrameId previousFid;
     bool hasPrevious = false;
     TXsheet *xsheet = app->getCurrentXsheet()->getXsheet();
+    if (!xsheet) return;
     for (int row = m_firstRow; row != lastRow + step; row += step) {
       TXshCell cell = xsheet->getCell(row, m_firstColumn);
       if (cell.isEmpty() || (hasPrevious && cell.getFrameId() == previousFid))
@@ -909,9 +916,20 @@ void HookTool::applyFrameRange(const TPointD &pos, bool shiftPressed) {
   }
   if (frames.empty()) return;
 
-  if (!m_currentHook)
-    m_currentHook = addHook(frames.front().second, m_firstPoint);
-  if (!m_currentHook) return;
+  // Undo replaces the hooks in a set. Keep the level alive and resolve the
+  // slot again after each frame change, which can notify observers.
+  TXshLevelP level = m_rangeLevel;
+  if (!level || !level->getHookSet()) return;
+  if (m_rangeHookId < 0) {
+    Hook *created = addHook(frames.front().second, m_firstPoint);
+    if (!created) return;
+    m_rangeHookId = created->getId();
+  }
+  const int hookId = m_rangeHookId;
+  if (!level->getHookSet()->getHook(hookId)) {
+    resetFrameRange();
+    return;
+  }
   TInbetween::TweenAlgorithm algorithm = TInbetween::LinearInterpolation;
   if (m_frameRange.getIndex() == 2)
     algorithm = TInbetween::EaseInInterpolation;
@@ -929,10 +947,16 @@ void HookTool::applyFrameRange(const TPointD &pos, bool shiftPressed) {
       app->getCurrentFrame()->setFrame(frames[index].first);
     else
       app->getCurrentFrame()->setFid(frames[index].second);
-    m_currentHook->setAPos(frames[index].second, point);
-    m_currentHook->setBPos(frames[index].second, point);
+    HookSet *hooks = level->getHookSet();
+    Hook *hook     = hooks ? hooks->getHook(hookId) : nullptr;
+    if (!hook || m_rangeLevel != level || m_rangeHookId != hookId) {
+      resetFrameRange();
+      return;
+    }
+    hook->setAPos(frames[index].second, point);
+    hook->setBPos(frames[index].second, point);
+    m_hookSetChanged = true;
   }
-  m_hookSetChanged = true;
 
   if (shiftPressed) {
     m_firstPoint = pos;
@@ -958,5 +982,6 @@ void HookTool::resetFrameRange() {
   m_firstFrameId = TFrameId();
   m_firstRow = -1;
   m_firstColumn = -1;
-  m_currentHook = 0;
+  m_rangeLevel   = TXshLevelP();
+  m_rangeHookId  = -1;
 }
