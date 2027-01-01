@@ -712,7 +712,6 @@ bool LevelCreatePopup::apply() {
   }
 
   if (lType == TZP_XSHLEVEL || lType == OVL_XSHLEVEL) {
-    // Written by Claude Opus 5.5; requires maintainer code review.
     // A failing save (e.g. missing lzocompress helper for Toonz Raster
     // levels, #7376) used to escape this slot and abort the application.
     // Keep the level in the scene and report the problem instead.
