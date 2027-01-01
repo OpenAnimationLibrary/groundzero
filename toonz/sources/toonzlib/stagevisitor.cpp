@@ -38,6 +38,8 @@
 #include "ttzpimagefx.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonz/svglevelloader.h"
+#include "toonz/txshsvglevel.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshcolumn.h"
 #include "toonz/txshcell.h"
@@ -1966,10 +1968,10 @@ void RasterPainter::onVectorImage(TVectorImage *vi,
  */
 void RasterPainter::onRasterImage(TRasterImage *ri,
                                   const Stage::Player &player) {
+  TAffine aff = m_viewAff * player.m_placement * player.m_dpiAff;
+  TRasterImageP detail = SvgLevel::resolve(player.m_sl, player.m_fid, aff);
+  if (detail) ri = detail.getPointer();
   TRasterP r = ri->getRaster();
-
-  TAffine aff;
-  aff = m_viewAff * player.m_placement * player.m_dpiAff;
 
   aff = TTranslation(m_dim.lx * 0.5, m_dim.ly * 0.5) * aff *
         TTranslation(-r->getCenterD() +
@@ -2025,7 +2027,7 @@ void RasterPainter::onRasterImage(TRasterImage *ri,
   if (showsColorEffect(player))
     m_nodes.back().m_colorEffect = player.m_colorEffect;
 
-  if (m_gpuCompositing && sl) {
+  if (m_gpuCompositing && sl && !detail) {
     m_nodes.back().m_imageId      = sl->getImageId(player.m_fid);
     m_nodes.back().m_gpuCacheable = isGpuCacheable(player);
   }
@@ -2249,6 +2251,9 @@ void OpenGlPainter::onRasterImage(TRasterImage *ri,
       m_paletteHasChanged)  // o.o! Raster images here - should never be
     assert(false);          // dealing with tlv stuff!
 
+  TAffine svgAff = m_viewAff * player.m_placement * player.m_dpiAff;
+  TRasterImageP detail = SvgLevel::resolve(player.m_sl, player.m_fid, svgAff);
+  if (detail) ri = detail.getPointer();
   bool premultiplied = tlvFlag;  // xD
   static std::vector<char>
       matteChan;  // Wtf this is criminal. Although probably this
@@ -2284,12 +2289,10 @@ void OpenGlPainter::onRasterImage(TRasterImage *ri,
     premultiplied = false;  // pfff
   }
 
-  TAffine aff = player.m_dpiAff;
-
   glPushAttrib(GL_ALL_ATTRIB_BITS);
   tglEnableBlending(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
-  GLRasterPainter::drawRaster(m_viewAff * player.m_placement * aff *
+  GLRasterPainter::drawRaster(svgAff *
                                   TTranslation(convert(ri->getOffset())),
                               ri, premultiplied);
 
