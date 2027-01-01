@@ -18,7 +18,6 @@ LineEdit::LineEdit(QWidget *parent, bool forbiddenSpecialChars)
 LineEdit::LineEdit(const QString &contents, QWidget *parent,
                    bool forbiddenSpecialChars)
     : QLineEdit(contents, parent)
-    , m_isReturnPressed(false)
     , m_forbiddenSpecialChars(forbiddenSpecialChars) {}
 
 //-----------------------------------------------------------------------------

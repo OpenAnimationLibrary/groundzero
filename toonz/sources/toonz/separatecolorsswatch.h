@@ -17,7 +17,7 @@ class SeparateSwatchArea : public QWidget {
   Q_OBJECT
   QPoint m_pos;
   SWATCH_TYPE m_type;
-  bool m_panning;
+  bool m_panning = false;
   SeparateSwatch* m_sw;
   TRaster32P m_r;
   TAffine getFinalAff();
