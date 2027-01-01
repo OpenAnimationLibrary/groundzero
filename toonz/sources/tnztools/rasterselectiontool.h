@@ -203,6 +203,7 @@ class RasterSelectionTool final : public SelectionTool {
   bool m_finishOnRelease = false;
   bool editingTransform() const;
   void finishTransform(bool apply, bool reset = false);
+  void addSelectionSpaceItems(QMenu *menu);
   void addLineWeightMenuItems(QMenu *menu);
 
   //! Used to deform bbox strokes.
