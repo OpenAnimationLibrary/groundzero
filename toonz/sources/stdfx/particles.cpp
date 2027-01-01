@@ -128,7 +128,7 @@ Particle::Particle(int g_lifetime, int seed, std::map<int, TTile *> porttiles,
          /*-  Speed Angleを明るさでコントロールする場合 -*/
          || (values.speeda_ctrl_val == it->first &&
              !values.speeda_use_gradient_val)) &&
-        it->second->getRaster()) {
+        it->second && it->second->getRaster()) {
       double tmpvalue;
       get_image_reference(it->second, values, tmpvalue, ParticlesFx::GRAY_REF);
       imagereferences[it->first] = tmpvalue;
@@ -535,10 +535,12 @@ void Particle::update_Scale(const particles_values &values,
 /*-----------------------------------------------------------------*/
 void Particle::get_image_reference(TTile *ctrl, const particles_values &values,
                                    double &imagereference, int type) {
+  imagereference = 0.0;
+  if (!ctrl) return;
   TRaster32P raster32 = ctrl->getRaster();
+  if (!raster32) return;
   TPointD tmp(x, y);
   tmp -= ctrl->m_pos;
-  imagereference = 0.0;
   raster32->lock();
   switch (type) {
   case ParticlesFx::GRAY_REF:
@@ -567,12 +569,13 @@ void Particle::get_image_reference(TTile *ctrl, const particles_values &values,
 /*-----------------------------------------------------------------*/
 void Particle::get_image_gravity(TTile *ctrl1, const particles_values &values,
                                  float &gx, float &gy) {
+  gx = gy = 0;
+  if (!ctrl1) return;
   TRaster64P raster64 = ctrl1->getRaster();
+  if (!raster64) return;
   TPointD tmp(x, y);
   tmp -= ctrl1->m_pos;
   int radius = 2;
-  gx         = 0;
-  gy         = 0;
   raster64->lock();
   if (raster64 && tmp.x >= radius && tmp.x < raster64->getLx() - radius &&
       tmp.y >= radius && tmp.y < raster64->getLy() - radius) {
@@ -607,6 +610,10 @@ void Particle::get_image_gravity(TTile *ctrl1, const particles_values &values,
 /*-----------------------------------------------------------------*/
 void Particle::get_image_reference(TTile *ctrl1, const particles_values &values,
                                    TPixel32 &color) {
+  if (!ctrl1) {
+    color = TPixel32::Transparent;
+    return;
+  }
   TRaster32P raster32 = ctrl1->getRaster();
   TPointD tmp(x, y);
   tmp -= ctrl1->m_pos;
@@ -654,7 +661,7 @@ void Particle::move(std::map<int, TTile *> porttiles,
          values.scalestep_ctrl_val == it->first ||
          values.randomx_ctrl_val == it->first ||
          values.randomy_ctrl_val == it->first) &&
-        it->second->getRaster()) {
+        it->second && it->second->getRaster()) {
       double tmpvalue;
       get_image_reference(it->second, values, tmpvalue, ParticlesFx::GRAY_REF);
       imagereferences[it->first] = tmpvalue;
@@ -811,6 +818,7 @@ double Particle::set_Opacity(std::map<int, TTile *> porttiles,
 /*-----------------------------------------------------------------*/
 // Whether the particle is on an opaque pixel of the collision image.
 bool Particle::collides(TTile *ctrl) const {
+  if (!ctrl) return false;
   TRaster32P raster32 = ctrl->getRaster();
   if (!raster32) return false;
   TPointD p(x, y);
