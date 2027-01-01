@@ -53,11 +53,9 @@ public:
   ~HooksData();
 
   HooksData *clone() const override;
-  void storeHookPositions(const std::vector<int> &ids);
-  void restoreHookPositions() const;
-
-  // Public method to check if there are stored hook positions
-  bool hasStoredHooks() const { return !m_hookPositions.empty(); }
+  bool storeHookPositions(const std::vector<int> &ids, const TFrameId &fid);
+  bool restoreHookPositions(const TXshLevelP &target,
+                            const TFrameId &fid) const;
 };
 
 //=============================================================================
@@ -72,6 +70,8 @@ public:
 class HookSelection final : public TSelection {
   TXshLevelP m_level;
   std::set<std::pair<int, int>> m_hooks;  // hookId, side : 1=A 2=B
+
+  void copyOrCut(bool cut);
 
 public:
   HookSelection();
