@@ -22,15 +22,15 @@
     "test:native": "vitest run src/native.test.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0"
+    "@modelcontextprotocol/server": "2.6.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
-    "@types/node": "22.20.6",
-    "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
-    "typescript": "7.0.2",
-    "vite": "8.3.8",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "22.20.8",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
     "vitest": "5.1.1"
   },
   "engines": {
