@@ -40,7 +40,8 @@ public:
   public:
     iterator(): pointer() { }
     iterator(const iterator &other): pointer(other.pointer) { }
-    explicit iterator(const reverse_iterator &other): pointer(other.pointer) { }
+    explicit iterator(const reverse_iterator &other)
+        : pointer(other.pointer ? other.pointer - 1 : nullptr) {}
 
     iterator& operator=(const iterator &other) const { pointer = other.pointer; return *this; }
 
@@ -70,11 +71,14 @@ public:
     const src_value_type *pointer;
     friend class TConstArrayWrapperT<value_type, src_value_type>;
 
+    friend class iterator;
+    // Store the forward base so rend() never forms a before-begin pointer.
     explicit reverse_iterator(const src_value_type *pointer): pointer(pointer) { }
   public:
     reverse_iterator(): pointer() { }
     reverse_iterator(const reverse_iterator &other): pointer(other.pointer) { }
-    explicit reverse_iterator(const iterator &other): pointer(other.pointer) { }
+    explicit reverse_iterator(const iterator &other)
+        : pointer(other.pointer ? other.pointer + 1 : nullptr) {}
 
     reverse_iterator& operator=(const reverse_iterator &other) const { pointer = other.pointer; return *this; }
 
@@ -95,8 +99,14 @@ public:
     reverse_iterator operator+=(ptrdiff_t diff) { pointer -= diff; return *this; }
     reverse_iterator operator-=(ptrdiff_t diff) { pointer += diff; return *this; }
 
-    const value_type* operator->() const { assert(pointer); return cast(pointer); }
-    const value_type& operator*()  const { assert(pointer); return *cast(pointer); }
+    const value_type *operator->() const {
+      assert(pointer);
+      return cast(pointer - 1);
+    }
+    const value_type &operator*() const {
+      assert(pointer);
+      return *cast(pointer - 1);
+    }
   };
 
 private:
@@ -129,11 +139,14 @@ public:
 
   void set(const src_value_type *data, size_t size) {
     assert((data != 0) == (size != 0));
-    if (!data) reset();
+    if (!data || !size) {
+      reset();
+      return;
+    }
     m_begin  = data;
     m_end    = data + size;
-    m_rbegin = m_end - 1;
-    m_rend   = m_begin - 1;
+    m_rbegin = m_end;
+    m_rend   = m_begin;
     m_size   = size;
   }
 
@@ -144,7 +157,7 @@ public:
     { set(other.m_begin, other.m_size); return *this; }
 
   size_t size() const { return m_size; }
-  bool empty() const { return m_size != 0; }
+  bool empty() const { return m_size == 0; }
 
   iterator begin() const
     { return iterator(m_begin); }
@@ -160,8 +173,10 @@ public:
     { return at(index); }
   const value_type& front() const
     { assert(!empty()); return *cast(m_begin); }
-  const value_type& back() const
-    { assert(!empty()); return *cast(m_rbegin); }
+  const value_type &back() const {
+    assert(!empty());
+    return *cast(m_end - 1);
+  }
 };
 
 #endif
