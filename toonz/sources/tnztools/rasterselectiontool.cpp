@@ -681,6 +681,16 @@ void RasterSelectionTool::addSelectionSpaceItems(QMenu *menu) {
                            tr("Could not save the Selection Space."));
   });
   save->setEnabled(!isSelectionEmpty());
+  auto *fill = spaces->addAction(tr("Fill Selection Space"), this, [this] {
+    m_rasterSelection.fillSpace();
+  });
+  TRaster32P rgba;
+  if (ri) rgba = ri->getRaster();
+  fill->setEnabled((ti || rgba) && !isSelectionEmpty() &&
+                   m_rasterSelection.isEditable());
+  fill->setToolTip(ti ? tr("Fill paint with the current style and preserve ink.")
+                      : tr("Replace selected pixels with the current style color."));
+  spaces->addSeparator();
   QSettings settings(QSettings::IniFormat, QSettings::UserScope, "Groundzero",
                      "SelectionSpaces");
   const auto names = spaceNames(settings);
