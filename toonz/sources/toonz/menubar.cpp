@@ -788,6 +788,11 @@ bool StackedMenuBar::readMenuRecursive(QXmlStreamReader &reader, QMenu *menu) {
   // Saved layouts can put Render in the File menu or a custom submenu.
   auto *commands        = CommandManager::instance();
   auto *renderTask      = commands->getAction(MI_RenderInTasks);
+  auto *archive         = commands->getAction(MI_ExportProductionArchive);
+  const int exportIndex =
+      actions.indexOf(commands->getAction(MI_ExportCurrentScene));
+  if (archive && exportIndex >= 0 && !actions.contains(archive))
+    menu->insertAction(actions.value(exportIndex + 1), archive);
   const int renderIndex = actions.indexOf(commands->getAction(MI_Render));
   if (renderTask && renderIndex >= 0 && !actions.contains(renderTask))
     menu->insertAction(actions.value(renderIndex + 1), renderTask);
@@ -1822,6 +1827,7 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   {
     addMenuItem(exportMenu, MI_ExportPDF);
     addMenuItem(exportMenu, MI_ExportCurrentScene);
+    addMenuItem(exportMenu, MI_ExportProductionArchive);
     addMenuItem(exportMenu, MI_SoundTrack);
     addMenuItem(exportMenu, MI_ExportXDTS);
     addMenuItem(exportMenu, MI_ExportSXF);
