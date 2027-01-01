@@ -1,6 +1,11 @@
 
 #include "tiio_sprite.h"
 #include "tsystem.h"
+#include "timage_io.h"
+#include "trop.h"
+#include <cstring>
+#include <algorithm>
+#include <QtCore/qscopeguard.h>
 #include "tsound.h"
 
 #include <QProcess>
@@ -74,21 +79,19 @@ TLevelWriterSprite::TLevelWriterSprite(const TFilePath &path,
 //-----------------------------------------------------------
 
 TLevelWriterSprite::~TLevelWriterSprite() {
+  if (m_images.empty()) return;
   int finalWidth    = m_right - m_left + 1;
   int finalHeight   = m_bottom - m_top + 1;
   int resizedWidth  = finalWidth * m_scale / 100;
   int resizedHeight = finalHeight * m_scale / 100;
-  for (QImage *image : m_images) {
-    QImage copy = image->copy(m_left, m_top, finalWidth, finalHeight);
+  for (const QImage &image : m_images) {
+    QImage copy = image.copy(m_left, m_top, finalWidth, finalHeight);
     if (m_scale != 100) {
       int width  = (copy.width() * m_scale) / 100;
       int height = (copy.height() * m_scale) / 100;
       copy       = copy.scaled(width, height);
     }
     m_imagesResized.push_back(copy);
-  }
-  for (QImage *image : m_images) {
-    delete image;
   }
   m_images.clear();
   int horizDim          = 1;
@@ -203,40 +206,39 @@ void TLevelWriterSprite::saveSoundTrack(TSoundTrack *st) {}
 //-----------------------------------------------------------
 
 void TLevelWriterSprite::save(const TImageP &img, int frameIndex) {
-  m_frameIndexOrder.push_back(frameIndex);
-  std::sort(m_frameIndexOrder.begin(), m_frameIndexOrder.end());
-  TRasterImageP tempImage(img);
-  TRasterImage *image = (TRasterImage *)tempImage->cloneImage();
+  TRasterImageP image(img);
+  if (!image || !image->getRaster() || image->getRaster()->isEmpty())
+    throw TImageException(m_path, "Cannot export an empty sprite frame");
 
-  m_lx           = image->getRaster()->getLx();
-  m_ly           = image->getRaster()->getLy();
-  int m_bpp      = image->getRaster()->getPixelSize();
-  int totalBytes = m_lx * m_ly * m_bpp;
-  image->getRaster()->yMirror();
+  TRaster32P raster = image->getRaster();
+  if (!raster) {
+    raster = TRaster32P(image->getRaster()->getSize());
+    TRop::convert(raster, image->getRaster());
+  }
+  QImage qi(raster->getLx(), raster->getLy(),
+            QImage::Format_ARGB32_Premultiplied);
+  if (qi.isNull())
+    throw TImageException(m_path, "Cannot allocate sprite frame");
+  {
+    raster->lock();
+    auto unlock = qScopeGuard([&] { raster->unlock(); });
+    for (int y = 0; y < qi.height(); ++y)
+      std::memcpy(qi.scanLine(y), raster->pixels(qi.height() - y - 1),
+                  size_t(qi.width()) * sizeof(TPixel32));
+  }
 
-  // lock raster to get data
-  image->getRaster()->lock();
-  void *buffin = image->getRaster()->getRawData();
-  assert(buffin);
-  void *buffer = malloc(totalBytes);
-  memcpy(buffer, buffin, totalBytes);
+  // Reserve both arrays before changing their shared ordering or trim bounds.
+  if (m_frameIndexOrder.size() == m_frameIndexOrder.capacity())
+    m_frameIndexOrder.reserve(m_frameIndexOrder.size() * 2 + 1);
+  if (m_images.size() == m_images.capacity())
+    m_images.reserve(m_images.size() * 2 + 1);
 
-  image->getRaster()->unlock();
-
-  // create QImage save format
-  QString m_intermediateFormat = "png";
-  QByteArray ba                = m_intermediateFormat.toUpper().toLatin1();
-  const char *format           = ba.data();
-
-  QImage *qi = new QImage((uint8_t *)buffer, m_lx, m_ly,
-                          QImage::Format_ARGB32_Premultiplied);
-
-  int l = qi->width(), r = 0, t = qi->height(), b = 0;
+  int l = qi.width(), r = 0, t = qi.height(), b = 0;
   if (m_trim) {
-    for (int y = 0; y < qi->height(); ++y) {
-      QRgb *row      = (QRgb *)qi->scanLine(y);
+    for (int y = 0; y < qi.height(); ++y) {
+      QRgb *row      = (QRgb *)qi.scanLine(y);
       bool rowFilled = false;
-      for (int x = 0; x < qi->width(); ++x) {
+      for (int x = 0; x < qi.width(); ++x) {
         if (qAlpha(row[x])) {
           rowFilled = true;
           r         = std::max(r, x);
@@ -253,9 +255,9 @@ void TLevelWriterSprite::save(const TImageP &img, int frameIndex) {
     }
   } else {
     l = 0;
-    r = qi->width() - 1;
+    r = qi.width() - 1;
     t = 0;
-    b = qi->height() - 1;
+    b = qi.height() - 1;
   }
   if (m_firstPass) {
     m_firstPass = false;
@@ -269,21 +271,11 @@ void TLevelWriterSprite::save(const TImageP &img, int frameIndex) {
     if (t < m_top) m_top = t;
     if (b > m_bottom) m_bottom = b;
   }
-  QImage *newQi = new QImage(m_lx, m_ly, QImage::Format_ARGB32_Premultiplied);
-  newQi->fill(qRgba(0, 0, 0, 0));
-  QPainter painter(newQi);
-  painter.drawImage(QPoint(0, 0), *qi);
-
-  // Make sure to order the images according to their frame index
-  // Not just what comes out first
-  std::vector<int>::iterator it;
-  it = find(m_frameIndexOrder.begin(), m_frameIndexOrder.end(), frameIndex);
-  int pos = std::distance(m_frameIndexOrder.begin(), it);
-
-  m_images.insert(m_images.begin() + pos, newQi);
-  delete image;
-  delete qi;
-  free(buffer);
+  auto it = std::lower_bound(m_frameIndexOrder.begin(), m_frameIndexOrder.end(),
+                             frameIndex);
+  auto pos = it - m_frameIndexOrder.begin();
+  m_frameIndexOrder.insert(it, frameIndex);
+  m_images.insert(m_images.begin() + pos, qi);
 }
 
 Tiio::SpriteWriterProperties::SpriteWriterProperties()
