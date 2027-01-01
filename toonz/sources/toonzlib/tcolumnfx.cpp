@@ -37,6 +37,8 @@
 #include "toonz/txshlevel.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonz/svglevelloader.h"
+#include "toonz/txshsvglevel.h"
 #include "toonz/txshpalettelevel.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/levelset.h"
@@ -1120,12 +1122,13 @@ bool TLevelColumnFx::canHandle(const TRenderSettings &info, double frame) {
 
   if (!m_levelColumn) return true;
 
-  TXshCell cell = m_levelColumn->getCell(m_levelColumn->getFirstRow());
+  TXshCell cell = m_levelColumn->getRemappedCell((int)frame);
   if (cell.isEmpty()) return true;
 
   TXshSimpleLevel *sl = cell.m_level->getSimpleLevel();
   if (!sl) return true;
 
+  if (dynamic_cast<TXshSvgLevel *>(sl) && info.m_data.empty()) return true;
   return (sl->getType() == PLI_XSHLEVEL &&
           !vectorMustApplyCmappedFx(info.m_data));
 }
@@ -1136,12 +1139,14 @@ TAffine TLevelColumnFx::handledAffine(const TRenderSettings &info,
                                       double frame) {
   if (!m_levelColumn) return TAffine();
 
-  TXshCell cell = m_levelColumn->getCell(m_levelColumn->getFirstRow());
+  TXshCell cell = m_levelColumn->getRemappedCell((int)frame);
   if (cell.isEmpty()) return TAffine();
 
   TXshSimpleLevel *sl = cell.m_level->getSimpleLevel();
   if (!sl) return TAffine();
 
+  if (dynamic_cast<TXshSvgLevel *>(sl) && info.m_data.empty())
+    return info.m_affine;
   if (sl->getType() == PLI_XSHLEVEL)
     return vectorMustApplyCmappedFx(info.m_data)
                ? TRasterFx::handledAffine(info, frame)
@@ -1227,6 +1232,7 @@ void TLevelColumnFx::doDryCompute(TRectD &rect, double frame,
   TXshSimpleLevel *sl = cell.m_level->getSimpleLevel();
   if (!sl) return;
 
+  if (dynamic_cast<TXshSvgLevel *>(sl) && info.m_data.empty()) return;
   // In case this is a vector level, the image is renderized quickly and
   // directly at the
   // correct resolution. Caching is disabled in such case, at the moment.
@@ -1310,6 +1316,16 @@ void TLevelColumnFx::doCompute(TTile &tile, double frame,
 
   TImageP img;
   TImageInfo imageInfo;
+
+  if (dynamic_cast<TXshSvgLevel *>(sl) && info.m_data.empty()) {
+    TRenderSettings adjusted(info);
+    TRasterImageP detail = SvgLevel::resolve(sl, fid, adjusted.m_affine, true);
+    if (!detail) throw TException("Unable to render retained SVG");
+    TRasterP source = detail->getRaster();
+    TTile input(source, TPointD(-0.5 * source->getLx(), -0.5 * source->getLy()));
+    TRasterFx::applyAffine(tile, input, adjusted);
+    return;
+  }
 
   // Now, fetch the image
   if (sl->getType() != PLI_XSHLEVEL) {

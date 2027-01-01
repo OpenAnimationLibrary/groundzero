@@ -34,10 +34,7 @@ namespace {
 constexpr qint64 kRasterBudgetBytes = 256LL * 1024LL * 1024LL;
 constexpr qint64 kBytesPerPixel     = 4;
 
-// Foundation checkpoint: begin above the SVG's intrinsic pixel-sized viewport
-// so ordinary Canvas viewing does not immediately magnify a low-resolution
-// raster. Later this fixed baseline will be replaced by the agreed
-// stage/view/Preview/render demand resolver and reusable resolution tiers.
+// Minimum density for ordinary display and stable level metadata.
 constexpr double kInitialRasterDensity = 2.0;
 
 struct SvgSourceFrame {
@@ -57,15 +54,15 @@ QSize rendererNaturalSize(const QSvgRenderer &renderer) {
                std::max(1, qRound(viewBox.height())));
 }
 
-QSize scaledRasterSize(const QSize &naturalSize) {
+QSize scaledRasterSize(const QSize &naturalSize, double factor = 1.0) {
   if (!naturalSize.isValid() || naturalSize.isEmpty()) return QSize();
 
   const qint64 requestedWidth = std::max<qint64>(
       1, static_cast<qint64>(
-             std::ceil(naturalSize.width() * kInitialRasterDensity)));
+             std::ceil(naturalSize.width() * kInitialRasterDensity * factor)));
   const qint64 requestedHeight = std::max<qint64>(
       1, static_cast<qint64>(
-             std::ceil(naturalSize.height() * kInitialRasterDensity)));
+             std::ceil(naturalSize.height() * kInitialRasterDensity * factor)));
 
   const long double pixels = static_cast<long double>(requestedWidth) *
                              static_cast<long double>(requestedHeight);
@@ -115,13 +112,20 @@ bool prepareRenderer(const TFilePath &path, QSvgRenderer &renderer,
          rasterSize.isValid() && !rasterSize.isEmpty();
 }
 
-TRasterImageP rasterize(const TFilePath &path, const TPointD &baseDpi) {
+TRasterImageP rasterize(const TFilePath &path, const TPointD &baseDpi,
+                        double factor = 1.0, TAffine *pixels = nullptr) {
   QSvgRenderer renderer;
   QSize naturalSize, rasterSize;
   double density = 1.0;
   if (!prepareRenderer(path, renderer, naturalSize, rasterSize, density))
     return TRasterImageP();
 
+  const QSize baseline = rasterSize;
+  if (pixels) {
+    rasterSize = scaledRasterSize(naturalSize, factor);
+    if (rasterSize.isEmpty()) return TRasterImageP();
+    density = rasterDensity(naturalSize, rasterSize);
+  }
   QImage image(rasterSize, QImage::Format_ARGB32_Premultiplied);
   if (image.isNull()) return TRasterImageP();
   image.fill(Qt::transparent);
@@ -151,6 +155,9 @@ TRasterImageP rasterize(const TFilePath &path, const TPointD &baseDpi) {
 
   TRasterImageP result(raster);
   result->setDpi(baseDpi.x * density, baseDpi.y * density);
+  if (pixels)
+    *pixels = *pixels * TScale(double(baseline.width()) / rasterSize.width(),
+                               double(baseline.height()) / rasterSize.height());
   return result;
 }
 
@@ -297,6 +304,31 @@ void throwReadOnlySource(const TFilePath &path) {
 }
 
 }  // namespace
+
+TRasterImageP resolve(TXshSimpleLevel *level, const TFrameId &fid,
+                      TAffine &pixels, bool requireImage) {
+  auto *svg = dynamic_cast<TXshSvgLevel *>(level);
+  if (!svg || !svg->getScene()) return TRasterImageP();
+  // Largest singular value covers rotation, nonuniform scaling and shear.
+  const double demand =
+      (std::hypot(pixels.a11 + pixels.a22, pixels.a21 - pixels.a12) +
+       std::hypot(pixels.a11 - pixels.a22, pixels.a21 + pixels.a12)) / 2;
+  if (!requireImage && demand <= 1.0) return TRasterImageP();
+  double factor = 1;
+  while (factor < demand && factor < 16384) factor *= 2;
+  TFilePath path = svg->getScene()->decodeFilePath(svg->getPath());
+  if (path.isLevelName()) {
+    path = path.withFrame(fid);
+    if (!TFileStatus(path).doesExist()) {
+      for (const auto &source : collectSourceFrames(svg->getScene(), svg->getPath()))
+        if (source.fid == fid) {
+          path = source.path;
+          break;
+        }
+    }
+  }
+  return rasterize(path, svg->getSourceDpi(), factor, &pixels);
+}
 
 bool restoreRetainedLevel(TXshSvgLevel *level) {
   if (!level || !level->getScene()) return false;

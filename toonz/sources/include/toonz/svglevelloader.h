@@ -1,6 +1,9 @@
 #pragma once
 
 #include "tcommon.h"
+#include "trasterimage.h"
+#include "tgeometry.h"
+class TXshSimpleLevel;
 #include "tfilepath.h"
 
 #include <string>
@@ -17,6 +20,9 @@ class TXshLevel;
 class TXshSvgLevel;
 
 namespace SvgLevel {
+// Adjust the pixel transform only when a replacement was obtained.
+SVGLEVEL_API TRasterImageP resolve(TXshSimpleLevel *level, const TFrameId &fid,
+                                   TAffine &pixels, bool requireImage = false);
 
 // Foundation-only retained SVG creation path.
 //
