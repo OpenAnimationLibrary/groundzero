@@ -600,7 +600,8 @@ int main(int argc, char *argv[]) {
   auto project = TProjectManager::instance()->loadSceneProject(srcName);
 
   if (!project) {
-    string err = "Couldn't find the project" + project->getName().getName();
+    const string err =
+        "Couldn't find the project for " + ::to_string(TFilePath(srcName));
     m_userLog.error(err);
     cerr << err << endl;
     return -2;
