@@ -3447,6 +3447,8 @@ void MainWindow::defineActions() {
   createMenuWindowsAction(MI_OpenOffsetLayers, QT_TR_NOOP("Offset Layers"), "",
                           "");
   createMenuWindowsAction(MI_OpenCommandPalette, QT_TR_NOOP("Command Palette"), "", "");
+  createMenuWindowsAction(MI_OpenVisualLutBrowser,
+                          QT_TR_NOOP("Visual LUT Browser"), "", "");
   createMenuWindowsAction(MI_OpenWidgetInspector, QT_TR_NOOP("Widget Inspector"), "", "");
   createMenuWindowsAction(MI_OpenRigLibrary, QT_TR_NOOP("Library"), "", "");
   createMenuWindowsAction(MI_OpenMotionPresets, QT_TR_NOOP("Motion Presets"),

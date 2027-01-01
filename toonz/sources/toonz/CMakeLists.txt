@@ -725,6 +725,7 @@ set(SOURCES
     xshrowviewer.cpp
     xshtoolbar.cpp
     liverendercontroller.cpp
+    visuallutbrowser.cpp
     ../glb/livegpu.cpp
     hybridsceneviewer.cpp
     sceneviewer.cpp
