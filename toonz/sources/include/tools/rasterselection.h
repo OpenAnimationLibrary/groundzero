@@ -30,6 +30,7 @@
 
 // forward declaration
 class QPainterPath;
+class QWidget;
 class TTileSetCM32;
 class StrokesData;
 class RasterImageData;
@@ -159,6 +160,7 @@ Can be different from getSelectionBound() after a free deform transformation. */
                     const TPointD &p11);
   //! Delete the floating image.
   void fillSpace();
+  static QWidget *createSpaceBrowser(QWidget *parent);
   void changeLineWeightRange(bool grow);
   void increaseLineWeight() { changeLineWeight(true); }
   void reduceLineWeight() { changeLineWeight(false); }
