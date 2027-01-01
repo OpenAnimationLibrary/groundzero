@@ -56,6 +56,15 @@
 #include "filebrowsermodel.h"
 
 // Qt includes
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#ifdef _WIN32
+#include <qt_windows.h>
+#else
+#include <unistd.h>
+#endif
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QComboBox>
@@ -68,6 +77,63 @@ using namespace DVGui;
 
 //=============================================================================
 namespace {
+bool occupied(const TFilePath &path) {
+  const QFileInfo info(path.getQString());
+  return info.exists() || info.isSymLink();
+}
+
+// Never replace an entry created between the dialog check and publication.
+// On POSIX the temporary directory owns the other link until cleanup.
+bool publishNewFile(const QString &source, const QString &destination) {
+#ifdef _WIN32
+  return MoveFileW(source.toStdWString().c_str(),
+                   destination.toStdWString().c_str()) != 0;
+#else
+  return ::link(QFile::encodeName(source).constData(),
+                QFile::encodeName(destination).constData()) == 0;
+#endif
+}
+
+void saveNewTlv(TXshSimpleLevel *sl, const TFilePath &target) {
+  const TFilePath palette = target.withNoFrame().withType("tpl");
+  QTemporaryDir staging(
+      QDir(target.getParentDir().getQString()).filePath(".new-level-XXXXXX"));
+  if (!staging.isValid())
+    throw TException(staging.errorString().toStdWString());
+
+  const TFilePath level(
+      staging.filePath(QFileInfo(target.getQString()).fileName()));
+  const TFilePath tpl = level.withNoFrame().withType("tpl");
+  try {
+    // Supply the staged path as oldFp too, so save cannot copy a late
+    // arrival at the final path into our private directory.
+    sl->save(level, level);
+    if (!QFileInfo(level.getQString()).isFile() ||
+        !QFileInfo(tpl.getQString()).isFile() || occupied(target) ||
+        !publishNewFile(tpl.getQString(), palette.getQString()))
+      throw TException(QObject::tr("Could not create the new level and palette "
+                                   "without replacing existing files.")
+                           .toStdWString());
+
+    // Publish the level last. Never roll back by deleting a public path:
+    // another process could already have replaced the palette.
+    if (!publishNewFile(level.getQString(), target.getQString()))
+      throw TException(
+          QObject::tr(
+              "Could not create the level. The new palette remains at %1.")
+              .arg(palette.getQString())
+              .toStdWString());
+  } catch (...) {
+    sl->setDirtyFlag(true);
+    if (sl->getPalette()) sl->getPalette()->setDirtyFlag(true);
+    throw;
+  }
+  sl->setRenumberTable();
+  sl->setDirtyFlag(false);
+  if (sl->getPalette()) sl->getPalette()->setDirtyFlag(false);
+  sl->setSourceExpectedOnDisk(true);
+}
+
 //-----------------------------------------------------------------------------
 
 //=============================================================================
@@ -372,6 +438,9 @@ bool LevelCreatePopup::levelExists(const std::wstring &levelName) {
                      .withParentDir(parentDir);
   TFilePath actualFp = scene->decodeFilePath(fp);
 
+  if (getLevelType() == TZP_XSHLEVEL &&
+      (occupied(actualFp) || occupied(actualFp.withNoFrame().withType("tpl"))))
+    return true;
   if (TSystem::doesExistFileOrLevel(actualFp)) {
     return true;
   }
@@ -569,6 +638,14 @@ bool LevelCreatePopup::apply() {
   }
 
   TFilePath actualFp = scene->decodeFilePath(fp);
+  if (lType == TZP_XSHLEVEL &&
+      (occupied(actualFp) || occupied(actualFp.withNoFrame().withType("tpl")))) {
+    error(
+        tr("A level or palette with this name already exists. Please choose a "
+           "different name."));
+    m_nameFld->selectAll();
+    return false;
+  }
   if (TSystem::doesExistFileOrLevel(actualFp)) {
     error(
         tr("The level name specified is already used: please choose a "
@@ -716,7 +793,10 @@ bool LevelCreatePopup::apply() {
     // levels, #7376) used to escape this slot and abort the application.
     // Keep the level in the scene and report the problem instead.
     try {
-      sl->save(fp);
+      if (lType == TZP_XSHLEVEL)
+        saveNewTlv(sl, actualFp);
+      else
+        sl->save(fp);
     } catch (const TException &e) {
       DVGui::warning(tr("The level %1 was created but could not be saved:\n%2")
                          .arg(toQString(fp))
