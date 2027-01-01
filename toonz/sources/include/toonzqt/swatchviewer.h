@@ -110,7 +110,7 @@ class DVAPI SwatchViewer final : public QWidget {
   TAffine m_fxAff;
   TAffine m_contentAff;
 
-  bool m_cameraMode;
+  bool m_cameraMode = false;
   TRect m_cameraRect;
 
   Qt::MouseButton m_mouseButton;
@@ -137,7 +137,7 @@ class DVAPI SwatchViewer final : public QWidget {
   TPoint m_firstPos;
   TRaster32P m_oldContent, m_curContent;
 
-  bool m_computing;
+  bool m_computing = false;
 
   bool m_touchActive                     = false;
   bool m_gestureActive                   = false;
