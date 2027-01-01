@@ -14,6 +14,13 @@ const std::string &degreeSign() {
   return sign;
 }
 const char *const degreeEscape = "\\u00b0";
+
+// Older scenes may supply the degree sign as Latin-1 or MacRoman.
+std::string sceneUnitName(const std::string &name) {
+  if (name == degreeSign() || name == "\xB0" || name == "\xA1")
+    return degreeEscape;
+  return name;
+}
 }  // namespace
 
 TDoubleKeyframe::TDoubleKeyframe(double frame, double value)
@@ -53,7 +60,7 @@ void TDoubleKeyframe::saveData(TOStream &os) const {
   // A similar-shape key has no unit in its body, which older editors read to
   // the end tag; an attribute they skip keeps the unit its text was written in
   if (m_type == SimilarShape && m_unitName != "")
-    attr["unit"] = m_unitName == degreeSign() ? degreeEscape : m_unitName;
+    attr["unit"] = sceneUnitName(m_unitName);
   const bool seExpr = m_expressionText.compare(0, 8, "seexpr1:") == 0 &&
                       (m_type == Expression || m_type == SimilarShape);
   const std::string expression = seExpr ? m_expressionText.substr(8)
@@ -77,7 +84,7 @@ void TDoubleKeyframe::saveData(TOStream &os) const {
     break;
   }
   std::string unitName = m_unitName != "" ? m_unitName : "default";
-  if (unitName == degreeSign()) unitName = degreeEscape;
+  unitName = sceneUnitName(unitName);
   switch (m_type) {
   case Constant:
   case Exponential:
