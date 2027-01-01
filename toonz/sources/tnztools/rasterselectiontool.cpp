@@ -5,6 +5,12 @@
 #include "vectorselectiontool.h"
 #include "toonzqt/menubarcommand.h"
 #include "toonzqt/selectioncommandids.h"
+#include <QLabel>
+#include <QListView>
+#include <QPainter>
+#include <QPushButton>
+#include <QStandardItemModel>
+#include <QVBoxLayout>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -644,52 +650,220 @@ QStringList spaceNames(QSettings &settings) {
   names.sort(Qt::CaseInsensitive);
   return names;
 }
+QIcon spaceThumbnail(const QPainterPath &path) {
+  QPixmap pixmap(192, 128);
+  pixmap.setDevicePixelRatio(2);
+  pixmap.fill(QColor("#25222d"));
+  const auto bounds = path.boundingRect();
+  if (!bounds.isEmpty()) {
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const double scale =
+        std::min(84.0 / bounds.width(), 52.0 / bounds.height());
+    painter.translate(48, 32);
+    painter.scale(scale, scale);
+    painter.translate(-bounds.center());
+    painter.fillPath(path, QColor("#c8a6ff"));
+  }
+  return QIcon(pixmap);
+}
+
+QStandardItemModel *spaceModel = nullptr;
+
+void refreshSpaces() {
+  if (!spaceModel) return;
+  QSettings storage(QSettings::IniFormat, QSettings::UserScope, "Groundzero",
+                    "SelectionSpaces");
+  spaceModel->clear();
+  for (const auto &name : spaceNames(storage)) {
+    const auto path = decodeSpace(storage.value(spaceKey(name)).toByteArray());
+    auto *item = new QStandardItem(spaceThumbnail(path), name);
+    item->setToolTip(path.isEmpty() ? QObject::tr("Invalid Selection Space")
+                                    : name);
+    item->setEditable(false);
+    spaceModel->appendRow(item);
+  }
+}
+
+bool deleteSpace(const QString &name) {
+  auto *parent = QApplication::activeWindow();
+  const auto title = QObject::tr("Delete Selection Space");
+  if (name.isEmpty() ||
+      QMessageBox::question(parent, title,
+                            QObject::tr("Delete this saved Selection Space?"),
+                            QMessageBox::Yes | QMessageBox::No,
+                            QMessageBox::No) != QMessageBox::Yes)
+    return false;
+  QSettings storage(QSettings::IniFormat, QSettings::UserScope, "Groundzero",
+                    "SelectionSpaces");
+  storage.remove(spaceKey(name));
+  storage.sync();
+  if (storage.status() != QSettings::NoError) {
+    QMessageBox::warning(parent, title,
+                         QObject::tr("Could not delete the Selection Space."));
+    return false;
+  }
+  refreshSpaces();
+  return true;
+}
 }  // namespace
 
-void RasterSelectionTool::addSelectionSpaceItems(QMenu *menu) {
+bool RasterSelectionTool::spacesAvailable() {
   if (m_dragTool || m_selecting || !m_polyline.empty() ||
       m_rasterSelection.isFloating() || m_rasterSelection.isTransformed() ||
       (m_setSaveboxTool && m_modifySavebox.getValue()))
-    return;
+    return false;
   TImageP image = getImage(false);
   TToonzImageP ti = image;
   TRasterImageP ri = image;
-  if (!ti && !ri) return;
+  return ti || ri;
+}
 
+void RasterSelectionTool::loadSpace(const QString &name,
+                                    RasterSelection::Operation op) {
+  if (!spacesAvailable()) return;
+  QSettings storage(QSettings::IniFormat, QSettings::UserScope, "Groundzero",
+                    "SelectionSpaces");
+  const auto path = decodeSpace(storage.value(spaceKey(name)).toByteArray());
+  if (path.isEmpty()) {
+    QMessageBox::warning(QApplication::activeWindow(),
+                         tr("Recall Selection Space"),
+                         tr("Could not read the Selection Space."));
+    return;
+  }
+  auto image = getImage(false);
+  m_rasterSelection.makeCurrent();
+  m_rasterSelection.setCurrentImage(image, TTool::getImageCell());
+  if (op == RasterSelection::Operation::Replace) m_rasterSelection.selectNone();
+  m_rasterSelection.setFrameId(getCurrentFid());
+  m_rasterSelection.combine(path, op);
+  computeBBox();
+  invalidate();
+}
+
+void RasterSelectionTool::saveSpace() {
+  const auto strokes = m_rasterSelection.getStrokes();
+  if (strokes.empty()) return;
+  auto *parent = QApplication::activeWindow();
+  const auto title = tr("Save Selection Space");
+  const auto name = QInputDialog::getText(parent, title, tr("Name:")).trimmed();
+  if (name.isEmpty()) return;
+  QSettings settings(QSettings::IniFormat, QSettings::UserScope, "Groundzero",
+                     "SelectionSpaces");
+  const auto key = spaceKey(name);
+  if (settings.contains(key) &&
+      QMessageBox::question(parent, title,
+                            tr("Replace the existing Selection Space?"),
+                            QMessageBox::Yes | QMessageBox::No,
+                            QMessageBox::No) != QMessageBox::Yes)
+    return;
+  settings.setValue(key, encodeSpace(strokes));
+  settings.sync();
+  if (settings.status() != QSettings::NoError)
+    QMessageBox::warning(parent, title,
+                         tr("Could not save the Selection Space."));
+  else
+    refreshSpaces();
+}
+
+QWidget *RasterSelection::createSpaceBrowser(QWidget *parent) {
+  auto *widget = new QWidget(parent);
+  auto *layout = new QVBoxLayout(widget);
+  layout->setContentsMargins(4, 4, 4, 4);
+  auto *bar = new QHBoxLayout;
+  auto *save = new QPushButton(QObject::tr("Save..."), widget);
+  auto *remove = new QPushButton(QObject::tr("Delete..."), widget);
+  bar->addWidget(save);
+  bar->addWidget(remove);
+  layout->addLayout(bar);
+  auto *view = new QListView(widget);
+  view->setViewMode(QListView::IconMode);
+  view->setMovement(QListView::Static);
+  view->setResizeMode(QListView::Adjust);
+  view->setIconSize(QSize(96, 64));
+  view->setGridSize(QSize(112, 96));
+  view->setTextElideMode(Qt::ElideMiddle);
+  if (!spaceModel) {
+    spaceModel = new QStandardItemModel(qApp);
+    refreshSpaces();
+  }
+  view->setModel(spaceModel);
+  layout->addWidget(view);
+  auto *hint = new QLabel(widget);
+  hint->setWordWrap(true);
+  layout->addWidget(hint);
+  auto update = [=] {
+    const bool empty = spaceModel->rowCount() == 0;
+    remove->setEnabled(view->currentIndex().isValid());
+    hint->setText(
+        empty
+            ? QObject::tr("Select an area on a raster drawing and click Save.")
+            : QObject::tr("Click to recall. Shift adds, Ctrl subtracts, "
+                          "Shift+Ctrl intersects."));
+  };
+  QObject::connect(spaceModel, &QAbstractItemModel::modelReset, widget, update);
+  QObject::connect(spaceModel, &QAbstractItemModel::rowsInserted, widget,
+                   update);
+  QObject::connect(view->selectionModel(), &QItemSelectionModel::currentChanged,
+                   widget, update);
+  update();
+
+  auto currentTool = [widget]() -> RasterSelectionTool * {
+    auto *tool = dynamic_cast<RasterSelectionTool *>(
+        TTool::getApplication()->getCurrentTool()->getTool());
+    if (tool && tool->spacesAvailable()) return tool;
+    QMessageBox::information(
+        widget, QObject::tr("Selection Spaces"),
+        QObject::tr("Use the Selection Tool on a raster drawing and finish any "
+                    "active transformation."));
+    return nullptr;
+  };
+  QObject::connect(save, &QPushButton::clicked, widget, [=] {
+    auto *tool = currentTool();
+    if (!tool) return;
+    if (tool->isSelectionEmpty())
+      QMessageBox::information(widget, QObject::tr("Selection Spaces"),
+                               QObject::tr("Select an area before saving."));
+    else
+      tool->saveSpace();
+  });
+  QObject::connect(remove, &QPushButton::clicked, widget, [view] {
+    deleteSpace(view->currentIndex().data().toString());
+  });
+  QObject::connect(
+      view, &QListView::clicked, widget, [=](const QModelIndex &index) {
+        const QString name = index.data().toString();
+        auto *tool = currentTool();
+        if (!tool || name.isEmpty()) return;
+        const auto keys = QApplication::keyboardModifiers();
+        const bool shift = keys.testFlag(Qt::ShiftModifier);
+        const bool ctrl = keys.testFlag(Qt::ControlModifier);
+        const auto op =
+            ctrl ? (shift ? Operation::Intersect : Operation::Subtract)
+                 : (shift ? Operation::Add : Operation::Replace);
+        tool->loadSpace(name, op);
+      });
+  return widget;
+}
+
+void RasterSelectionTool::addSelectionSpaceItems(QMenu *menu) {
+  if (!spacesAvailable()) return;
+  TImageP image = getImage(false);
+  TToonzImageP ti = image;
+  TRasterImageP ri = image;
   auto *spaces = menu->addMenu(tr("Selection Spaces"));
-  auto *save = spaces->addAction(tr("Save Selection Space..."), this, [this] {
-    const auto strokes = m_rasterSelection.getStrokes();
-    if (strokes.empty()) return;
-    auto *parent = QApplication::activeWindow();
-    const auto title = tr("Save Selection Space");
-    const auto name =
-        QInputDialog::getText(parent, title, tr("Name:")).trimmed();
-    if (name.isEmpty()) return;
-    QSettings settings(QSettings::IniFormat, QSettings::UserScope, "Groundzero",
-                       "SelectionSpaces");
-    const auto key = spaceKey(name);
-    if (settings.contains(key) &&
-        QMessageBox::question(parent, title,
-                              tr("Replace the existing Selection Space?"),
-                              QMessageBox::Yes | QMessageBox::No,
-                              QMessageBox::No) != QMessageBox::Yes)
-      return;
-    settings.setValue(key, encodeSpace(strokes));
-    settings.sync();
-    if (settings.status() != QSettings::NoError)
-      QMessageBox::warning(parent, title,
-                           tr("Could not save the Selection Space."));
-  });
+  auto *save = spaces->addAction(tr("Save Selection Space..."), this,
+                                 [this] { saveSpace(); });
   save->setEnabled(!isSelectionEmpty());
-  auto *fill = spaces->addAction(tr("Fill Selection Space"), this, [this] {
-    m_rasterSelection.fillSpace();
-  });
+  auto *fill = spaces->addAction(tr("Fill Selection Space"), this,
+                                 [this] { m_rasterSelection.fillSpace(); });
   TRaster32P rgba;
   if (ri) rgba = ri->getRaster();
   fill->setEnabled((ti || rgba) && !isSelectionEmpty() &&
                    m_rasterSelection.isEditable());
-  fill->setToolTip(ti ? tr("Fill paint with the current style and preserve ink.")
-                      : tr("Replace selected pixels with the current style color."));
+  fill->setToolTip(
+      ti ? tr("Fill paint with the current style and preserve ink.")
+         : tr("Replace selected pixels with the current style color."));
   spaces->addSeparator();
   QSettings settings(QSettings::IniFormat, QSettings::UserScope, "Groundzero",
                      "SelectionSpaces");
@@ -703,41 +877,10 @@ void RasterSelectionTool::addSelectionSpaceItems(QMenu *menu) {
           const auto name = QInputDialog::getItem(parent, title, tr("Name:"),
                                                   names, 0, false);
           if (name.isEmpty()) return;
-          QSettings storage(QSettings::IniFormat, QSettings::UserScope,
-                            "Groundzero", "SelectionSpaces");
-          const auto key = spaceKey(name);
-          if (remove) {
-            if (QMessageBox::question(parent, title,
-                                      tr("Delete this saved Selection Space?"),
-                                      QMessageBox::Yes | QMessageBox::No,
-                                      QMessageBox::No) != QMessageBox::Yes)
-              return;
-            storage.remove(key);
-            storage.sync();
-            if (storage.status() != QSettings::NoError)
-              QMessageBox::warning(parent, title,
-                                   tr("Could not delete the Selection Space."));
-            return;
-          }
-          const auto path = decodeSpace(storage.value(key).toByteArray());
-          if (path.isEmpty()) {
-            QMessageBox::warning(parent, title,
-                                 tr("Could not read the Selection Space."));
-            return;
-          }
-          auto image = getImage(false);
-          TToonzImageP ti = image;
-          TRasterImageP ri = image;
-          if ((!ti && !ri) || m_rasterSelection.isFloating() ||
-              m_rasterSelection.isTransformed())
-            return;
-          m_rasterSelection.makeCurrent();
-          m_rasterSelection.setCurrentImage(image, TTool::getImageCell());
-          m_rasterSelection.selectNone();
-          m_rasterSelection.setFrameId(getCurrentFid());
-          m_rasterSelection.combine(path, RasterSelection::Operation::Replace);
-          computeBBox();
-          invalidate();
+          if (remove)
+            deleteSpace(name);
+          else
+            loadSpace(name, RasterSelection::Operation::Replace);
         });
     action->setEnabled(!names.isEmpty());
   }

@@ -362,6 +362,7 @@ void ensureNewPanelActions(QMenu *windowsMenu) {
   ensurePanelAction(windowsMenu, MI_OpenMotionPresets);
   ensurePanelAction(windowsMenu, MI_OpenArtLayerManager);
   ensurePanelAction(windowsMenu, MI_OpenCommandPalette);
+  ensurePanelAction(windowsMenu, MI_OpenSelectionSpaces);
   ensurePanelAction(windowsMenu, MI_OpenVisualLutBrowser);
   ensurePanelAction(windowsMenu, MI_OpenWidgetInspector);
   ensurePanelAction(windowsMenu, MI_OpenSpacingChart);
@@ -693,9 +694,10 @@ bool StackedMenuBar::loadWindowsMenu(QMenu* menu, const QByteArray& layout) {
     return false;
 
   const bool standard = layout == WindowsMenu::standard();
-  if (standard)
+  if (standard) {
+    ensurePanelAction(menu, MI_OpenSelectionSpaces);
     ensurePanelAction(menu, MI_OpenVisualLutBrowser);
-  else
+  } else
     ensureNewPanelActions(menu);
   QMenu* fx = WindowsMenu::section(menu, WindowsMenu::rendering);
   addExrInspector(fx ? fx : menu);

@@ -216,6 +216,9 @@ class RasterSelectionTool final : public SelectionTool {
 
 public:
   RasterSelectionTool(int targetType);
+  bool spacesAvailable();
+  void saveSpace();
+  void loadSpace(const QString &name, RasterSelection::Operation op);
 
   void setBBox(const DragSelectionTool::FourPoints &points,
                int index = 0) override;
