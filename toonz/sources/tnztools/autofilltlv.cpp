@@ -6,6 +6,11 @@
 /* aggiornata il 20.8.98 per CM24 (W.T.) */
 
 #include "autofill.h"
+#include <climits>
+#include <deque>
+#include <memory>
+#include <vector>
+#include <stdexcept>
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -62,11 +67,36 @@ struct s_fabri_region {
 };
 
 struct s_fabri_region_list {
-  struct s_fabri_region *array;
-  int size, n, lx, ly;
+  std::vector<s_fabri_region> array;
+  // Region compaction copies list heads. Own nodes independently of the
+  // current indices and keep their addresses stable during a scan.
+  std::deque<vicine> neighbors;
+  int n = 0, lx = 0, ly = 0;
+
+  void reset() {
+    array.clear();
+    neighbors.clear();
+    n = lx = ly = 0;
+  }
+  vicine *newNeighbor() {
+    neighbors.emplace_back();
+    return &neighbors.back();
+  }
 };
 
-static struct s_fabri_region_list F_reference = {0, 0, 0}, F_work = {0, 0, 0};
+static s_fabri_region_list F_reference, F_work;
+
+using Probabilities = std::unique_ptr<int, decltype(&free)>;
+
+static Probabilities matchingStorage() {
+  // The three planes are indexed by signed int throughout the matcher.
+  if (F_work.n <= 0 || F_reference.n <= 0 ||
+      F_work.n > INT_MAX / 3 / F_reference.n)
+    return Probabilities(nullptr, &free);
+  return Probabilities(
+      static_cast<int *>(calloc(3 * F_work.n * F_reference.n, sizeof(int))),
+      &free);
+}
 
 static int F_ref_bx = 0;
 static int F_ref_by = 0;
@@ -90,7 +120,6 @@ static void rimuovi_tutti(int r1, struct s_fabri_region_list *rlst);
 static void fondi(struct s_fabri_region_list *rlst, int r1, int r2);
 static void assign_prob3(int prob[], int i, int j);
 static void find_best(int prob_vector[], int *col, int to);
-static void free_list(struct vicine **vic);
 static int somma_quadrati(int x, int y);
 
 /*---------------------------------------------------------------------------*/
@@ -111,17 +140,6 @@ void rect_autofill_learn(const TToonzImageP &imgToLearn, int x1, int y1, int x2,
   abx = aby = 0.0;
 
   TRasterCM32P ras = imgToLearn->getRaster();
-
-  if (F_reference.array) {
-    for (i = 0; i < F_reference.n; i++) free_list(&F_reference.array[i].vicini);
-    free(F_reference.array);
-  }
-
-  F_reference.array = 0;
-  F_reference.size  = 0;
-  F_reference.n     = 0;
-  F_reference.lx    = 0;
-  F_reference.ly    = 0;
 
   scan_fabri_regions(ras, &F_reference, 1, x1, y1, x2, y2);
 
@@ -154,7 +172,6 @@ bool rect_autofill_apply(const TToonzImageP &imgToApply, int x1, int y1, int x2,
   double abx, aby;
   int i, j;
   int tot_pix = 0;
-  int *prob_vector;
   int fro, to;
   int col;
   int valore;
@@ -164,7 +181,7 @@ bool rect_autofill_apply(const TToonzImageP &imgToApply, int x1, int y1, int x2,
 
   if ((x2 - x1) * (y2 - y1) < MIN_SIZE) return false;
 
-  if (F_reference.n <= 0 || F_reference.array == 0) return false;
+  if (F_reference.n <= 0 || F_reference.array.empty()) return false;
 
   pbx = pby = 0.0;
   abx = aby = 0.0;
@@ -172,18 +189,8 @@ bool rect_autofill_apply(const TToonzImageP &imgToApply, int x1, int y1, int x2,
   /* Resetta gli eventuali accoppiamenti fatti precedentemente */
   for (i = 0; i < F_reference.n; i++) F_reference.array[i].match = -1;
 
-  if (F_work.array) {
-    for (i = 0; i < F_work.n; i++) free_list(&F_work.array[i].vicini);
-    free(F_work.array);
-  }
-  F_work.array = 0;
-  F_work.size  = 0;
-  F_work.n     = 0;
-  F_work.lx    = 0;
-  F_work.ly    = 0;
-
   scan_fabri_regions(ras, &F_work, 1, x1, y1, x2, y2);
-  if (F_work.n <= 0 || F_work.array == 0) return false;
+  if (F_work.n <= 0 || F_work.array.empty()) return false;
 
   if (abs(F_work.lx * F_work.ly - F_reference.lx * F_reference.ly) >
       0.1 * (F_work.lx * F_work.ly + F_reference.lx * F_reference.ly))
@@ -201,7 +208,9 @@ bool rect_autofill_apply(const TToonzImageP &imgToApply, int x1, int y1, int x2,
   F_wor_bx = pbx / tot_pix;
   F_wor_by = pby / tot_pix;
 
-  prob_vector = (int *)calloc(3 * F_work.n * F_reference.n, sizeof(int));
+  auto storage     = matchingStorage();
+  int *prob_vector = storage.get();
+  if (!prob_vector) return false;
 
   for (i = 0; i < F_reference.n; i++)
     for (j = 0; j < F_work.n; j++) assign_prob3(prob_vector, i, j);
@@ -285,7 +294,6 @@ bool rect_autofill_apply(const TToonzImageP &imgToApply, int x1, int y1, int x2,
       }
     }
   }
-  free(prob_vector);
   return recomputeBBox;
 }
 
@@ -304,17 +312,6 @@ void autofill_learn(const TToonzImageP &imgToLearn)
   abx = aby = 0.0;
 
   TRasterCM32P ras = imgToLearn->getRaster();
-
-  if (F_reference.array) {
-    for (i = 0; i < F_reference.n; i++) free_list(&F_reference.array[i].vicini);
-    free(F_reference.array);
-  }
-
-  F_reference.array = 0;
-  F_reference.size  = 0;
-  F_reference.n     = 0;
-  F_reference.lx    = 0;
-  F_reference.ly    = 0;
 
   scan_fabri_regions(ras, &F_reference, 0, 0, 0, 0, 0);
 
@@ -346,14 +343,13 @@ bool autofill_apply(const TToonzImageP &imgToApply, bool selective,
   double abx, aby;
   int i, j;
   int tot_pix = 0;
-  int *prob_vector;
   int fro, to;
   int col;
   int valore;
   int padre;
   //  int  temp_prob, att_match;
 
-  if (F_reference.n <= 0 || F_reference.array == 0) return false;
+  if (F_reference.n <= 0 || F_reference.array.empty()) return false;
 
   pbx = pby = 0.0;
   abx = aby = 0.0;
@@ -363,17 +359,8 @@ bool autofill_apply(const TToonzImageP &imgToApply, bool selective,
   /* Resetta gli eventuali accoppiamenti fatti precedentemente */
   for (i = 0; i < F_reference.n; i++) F_reference.array[i].match = -1;
 
-  if (F_work.array) {
-    for (i = 0; i < F_work.n; i++) free_list(&F_work.array[i].vicini);
-    free(F_work.array);
-  }
-  F_work.array = 0;
-  F_work.size  = 0;
-  F_work.n     = 0;
-  F_work.lx    = 0;
-  F_work.ly    = 0;
-
   scan_fabri_regions(ras, &F_work, 0, 0, 0, 0, 0);
+  if (F_work.n <= 0) return false;
 
   if (abs(F_work.lx * F_work.ly - F_reference.lx * F_reference.ly) >
       0.1 * (F_work.lx * F_work.ly + F_reference.lx * F_reference.ly))
@@ -391,7 +378,9 @@ bool autofill_apply(const TToonzImageP &imgToApply, bool selective,
   F_wor_bx = pbx / tot_pix;
   F_wor_by = pby / tot_pix;
 
-  prob_vector = (int *)calloc(3 * F_work.n * F_reference.n, sizeof(int));
+  auto storage     = matchingStorage();
+  int *prob_vector = storage.get();
+  if (!prob_vector) return false;
 
   for (i = 0; i < F_reference.n; i++)
     for (j = 0; j < F_work.n; j++) assign_prob3(prob_vector, i, j);
@@ -475,7 +464,6 @@ bool autofill_apply(const TToonzImageP &imgToApply, bool selective,
       }
     }
   }
-  free(prob_vector);
   return recomputeBBox;
 }
 
@@ -488,8 +476,12 @@ bool autofill_apply(const TToonzImageP &imgToApply, bool selective,
 static void scan_fabri_regions(TRasterCM32P ras,
                                struct s_fabri_region_list *rlst, int mode,
                                int ex1, int ey1, int ex2, int ey2)
-/*---------------------------------------------------------------------------*/
-{
+    /*---------------------------------------------------------------------------*/
+    try {
+  rlst->reset();
+  if (!ras || ex1 < 0 || ey1 < 0 || ex2 < ex1 || ey2 < ey1 ||
+      ex2 >= ras->getLx() || ey2 >= ras->getLy())
+    return;
   int firstfree;
   TPixelCM32 *pix;
   int xa, xb;
@@ -497,8 +489,7 @@ static void scan_fabri_regions(TRasterCM32P ras,
   int dx, dy, i, j, h, n, tone, maxtone;
   int rold, rcur, nold, ncur;
   int precedente;
-  struct s_segm *row[2];
-  int *ultima_zona;
+  std::vector<s_segm> row[2];
   int region_id, region_old, keep, discard, vicina;
   bool border_tooX1, border_tooY1, border_tooX2, border_tooY2;
 
@@ -518,29 +509,15 @@ static void scan_fabri_regions(TRasterCM32P ras,
   rlst->lx = dx;
   rlst->ly = dy;
 
-  row[0]      = (struct s_segm *)calloc(dx, sizeof(struct s_segm));
-  row[1]      = (struct s_segm *)calloc(dx, sizeof(struct s_segm));
-  ultima_zona = (int *)calloc(dx, sizeof(int));
+  row[0].resize(dx);
+  row[1].resize(dx);
+  std::vector<int> ultima_zona(dx, -1);
   rold        = 1;
   rcur        = 0;
   nold = ncur = 0;
   vicina      = -1;
 
-  for (tmp = 0; tmp < dx; tmp++) ultima_zona[tmp] = -1;
-
-  /*.. Inizializza la struttura
-   * ...............................................*/
-  rlst->size  = 100;
-  rlst->array = (struct s_fabri_region *)calloc(rlst->size,
-                                                sizeof(struct s_fabri_region));
-  rlst->n   = 0;
   firstfree = -1;
-  for (tmp = 0; tmp < rlst->size; tmp++) {
-    rlst->array[tmp].vicini = NULL;
-    rlst->array[tmp].holes  = 0;
-  }
-  /*...........................................................................*/
-
   for (y = y1; y <= y2; y++) {
     vicina = -1;
     pix    = ras->pixels(y) + x1;
@@ -629,7 +606,6 @@ static void scan_fabri_regions(TRasterCM32P ras,
               /* AGGIUNGO discard AL POOL DEI LIBERI */
               rlst->array[discard].active   = 0;
               rlst->array[discard].nextfree = firstfree;
-              free_list(&rlst->array[discard].vicini);
               rlst->array[discard].vicini = NULL;
 
               firstfree = discard;
@@ -660,13 +636,8 @@ static void scan_fabri_regions(TRasterCM32P ras,
         } else {
           /* CREO UNA NUOVA REGIONE */
           if (firstfree < 0) {
-            if (rlst->n >= rlst->size) {
-              rlst->size += 50;
-              rlst->array = (struct s_fabri_region *)realloc(
-                  rlst->array, rlst->size * sizeof(struct s_fabri_region));
-              for (tmp = rlst->size - 1; tmp >= rlst->size - 50; tmp--)
-                rlst->array[tmp].vicini = NULL;
-            }
+            if (rlst->n == INT_MAX) throw std::length_error("Too many regions");
+            rlst->array.emplace_back();
             region_id = rlst->n++;
           } else {
             region_id = firstfree;
@@ -708,10 +679,7 @@ static void scan_fabri_regions(TRasterCM32P ras,
         /*-----------------------------------------------------*/
         aggiungi(vicina, region_id, rlst);
         vicina = region_id;
-        if (ncur >= dx - 1) {
-          printf("autofill: row overflow dx=%d\n", dx);
-          exit(1);
-        }
+        if (ncur >= dx) throw std::length_error("Too many row segments");
         row[rcur][ncur].xa     = xa;
         row[rcur][ncur].xb     = xb;
         row[rcur][ncur].region = region_id;
@@ -732,7 +700,7 @@ static void scan_fabri_regions(TRasterCM32P ras,
                                     (rlst->array[i].y2 < y2 || border_tooY2))) {
       if (n < i) {
         rlst->array[n]        = rlst->array[i];
-        rlst->array[n].vicini = rlst->array[i].vicini;
+        rlst->array[i].active = 0;
         rinomina(i, n, rlst->n, rlst);
         for (tmp                                      = 0; tmp < dx; tmp++)
           if (ultima_zona[tmp] == i) ultima_zona[tmp] = n;
@@ -746,9 +714,10 @@ static void scan_fabri_regions(TRasterCM32P ras,
       rimuovi_tutti(i, rlst);
   /* mostra_vicini(rlst); */
   rlst->n = n;
-  free(row[0]);
-  free(row[1]);
-  free(ultima_zona);
+} catch (const std::bad_alloc &) {
+  rlst->reset();
+} catch (const std::length_error &) {
+  rlst->reset();
 }
 /*- end of scan_fabri_regions --------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -779,14 +748,12 @@ static void rinomina(int regione1, int regione2, int num_regioni,
             if (old != NULL) {
               PRINTF("A%d %d \n", i, appo->region_id);
               old->next = appo->next;
-              free(appo);
               appo = old->next;
               /* mostra_vicini(rlst); */
             } else {
               PRINTF("B%d %d \n", i, appo->region_id);
               rlst->array[i].vicini = appo->next;
               appo1                 = *appo;
-              free(appo);
               appo = appo1.next;
             }
           else /* non ho ancora trovato */
@@ -829,7 +796,7 @@ static void aggiungi(int regione1, int regione2,
       while ((appo1 != NULL) && (appo1->region_id != regione2))
         appo1 = appo1->next;
       if (appo1 == NULL) {
-        appo1            = (struct vicine *)calloc(1, sizeof(struct vicine));
+        appo1                        = rlst->newNeighbor();
         appo1->next      = rlst->array[regione1].vicini;
         appo1->region_id = regione2;
         rlst->array[regione1].vicini = appo1;
@@ -841,7 +808,7 @@ static void aggiungi(int regione1, int regione2,
       while ((appo2 != NULL) && (appo2->region_id != regione1))
         appo2 = appo2->next;
       if (appo2 == NULL) {
-        appo2            = (struct vicine *)calloc(1, sizeof(struct vicine));
+        appo2                        = rlst->newNeighbor();
         appo2->next      = rlst->array[regione2].vicini;
         appo2->region_id = regione1;
         rlst->array[regione2].vicini = appo2;
@@ -871,7 +838,7 @@ static void fondi(struct s_fabri_region_list *rlst, int r1, int r2)
            (appo2->region_id != r1))
       appo1 = appo1->next;
     if (appo1 == NULL) {
-      appo3            = (struct vicine *)calloc(1, sizeof(struct vicine));
+      appo3                  = rlst->newNeighbor();
       appo3->next      = rlst->array[r1].vicini;
       appo3->region_id = appo2->region_id;
       rlst->array[r1].vicini = appo3;
@@ -930,15 +897,13 @@ static void rimuovi_tutti(int r1, struct s_fabri_region_list *rlst)
       appo = rlst->array[i].vicini;
       while (appo != NULL) {
         if (appo->region_id == r1) {
-          PRINTF("A%d %d\n", appo->region_id, old->region_id);
+          PRINTF("A%d\n", appo->region_id);
           if (old != NULL) {
             old->next = appo->next;
-            /* free(appo); */
             appo = old->next;
             /* mostra_vicini(rlst); */
           } else {
             rlst->array[i].vicini = appo->next;
-            /* free(appo); */
             appo = rlst->array[i].vicini;
           }
         } else /* region_id non e' region2 o regione 1 */
@@ -1078,16 +1043,7 @@ static void find_best(int prob[], int *col, int to)
 /*---------------------------------------------------------------------------*/
 /*  libera la memoria occupata da una lista                                  */
 /*...........................................................................*/
-static void free_list(struct vicine **vic)
-/*---------------------------------------------------------------------------*/
-{
-  if (*vic != NULL) {
-    free_list(&(*vic)->next);
-    free(*vic);
-    *vic = NULL;
-  }
-}
-/*- end of free_list --------------------------------------------------------*/
+
 /*---------------------------------------------------------------------------*/
 
 /*---------------------------------------------------------------------------*/
