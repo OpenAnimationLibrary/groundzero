@@ -665,8 +665,17 @@ void RasterSelectionTool::modifySelectionOnClick(TImageP image,
   updateAction(pos, e);
 
   m_firstPos = m_curPos = pos;
+  // Latch at the first vertex, including for multi-click polylines.
+  using Op = RasterSelection::Operation;
+  m_operation = Op::Add;
+  const bool combine =
+      e.isShiftPressed() ||
+      (e.isCtrlPressed() && (m_what == Inside || m_what == Outside));
   if (!m_rasterSelection.isEmpty() && !m_rasterSelection.isFloating() &&
-      e.isShiftPressed() && !m_rasterSelection.isTransformed()) {
+      combine && !m_rasterSelection.isTransformed()) {
+    if (e.isCtrlPressed())
+      m_operation = e.isShiftPressed() ? Op::Intersect : Op::Subtract;
+    m_what = ADD_SELECTION;
     m_selectingRect.empty();
     m_transformationCount = 0;
     m_selecting           = true;
@@ -857,13 +866,14 @@ void RasterSelectionTool::leftButtonUp(const TPointD &pos,
     if (m_strokeSelectionType.getValue() == RECT_SELECTION) {
       m_bboxs.push_back(m_selectingRect);
       m_rasterSelection.select(
-          TRectD(m_selectingRect.getP00(), m_selectingRect.getP11()));
+          TRectD(m_selectingRect.getP00(), m_selectingRect.getP11()),
+          m_operation);
       m_rasterSelection.setFrameId(getCurrentFid());
       m_selectingRect.empty();
     } else if (m_strokeSelectionType.getValue() == FREEHAND_SELECTION) {
       closeFreehand(pos);
       if (m_stroke->getControlPointCount() > 5) {
-        m_rasterSelection.select(*m_stroke);
+        m_rasterSelection.select(*m_stroke, m_operation);
         m_rasterSelection.setFrameId(getCurrentFid());
         m_rasterSelection.makeCurrent();
       }
@@ -887,7 +897,7 @@ void RasterSelectionTool::leftButtonDoubleClick(const TPointD &pos,
       !m_polyline.empty()) {
     closePolyline(pos);
     if (m_stroke) {
-      m_rasterSelection.select(*m_stroke);
+      m_rasterSelection.select(*m_stroke, m_operation);
       m_rasterSelection.setFrameId(getCurrentFid());
       m_rasterSelection.makeCurrent();
     }

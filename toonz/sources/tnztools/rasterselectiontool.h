@@ -191,6 +191,7 @@ class RasterSelectionTool final : public SelectionTool {
   Q_DECLARE_TR_FUNCTIONS(RasterSelectionTool)
 
   RasterSelection m_rasterSelection;
+  RasterSelection::Operation m_operation = RasterSelection::Operation::Add;
   int m_transformationCount;
 
   //! Used in ToonzRasterImage to switch from selection tool to modify savebox

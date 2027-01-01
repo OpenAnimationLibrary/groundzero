@@ -1,6 +1,7 @@
 
 
 #include "tools/rasterselection.h"
+#include <QPainterPath>
 #include "rasterselectionrestore.h"
 #include "rasterselectionmask.h"
 #include "rasterselectionplacement.h"
@@ -385,6 +386,92 @@ TRasterPT<PIXEL1> getImageFromStroke(TRasterPT<PIXEL2> ras,
 
 //-----------------------------------------------------------------------------
 
+// Curves are quadratic triples with a shared endpoint between chunks.
+QPainterPath selectionPath(const std::vector<TStroke> &strokes) {
+  QPainterPath path;
+  path.setFillRule(Qt::OddEvenFill);
+  for (const auto &stroke : strokes) {
+    if (stroke.getControlPointCount() < 3) continue;
+    auto first = stroke.getControlPoint(0);
+    path.moveTo(first.x, first.y);
+    for (int i = 2; i < stroke.getControlPointCount(); i += 2) {
+      auto c = stroke.getControlPoint(i - 1);
+      auto p = stroke.getControlPoint(i);
+      path.quadTo(c.x, c.y, p.x, p.y);
+    }
+    path.closeSubpath();
+  }
+  return path;
+}
+
+// Keep subpaths separate. Rewinding them into one polygon introduces
+// visible bridge segments between disconnected islands.
+std::vector<TStroke> selectionContours(const QPainterPath &path) {
+  std::vector<TStroke> result;
+  for (auto poly : path.simplified().toSubpathPolygons()) {
+    if (poly.size() < 3) continue;
+    if (!poly.isClosed()) poly.append(poly.first());
+    std::vector<TThickPoint> points;
+    TPointD prev(poly.first().x(), poly.first().y());
+    points.push_back(prev);
+    for (int i = 1; i < poly.size(); ++i) {
+      TPointD next(poly[i].x(), poly[i].y());
+      if (next == prev) continue;
+      points.push_back((next + prev) * 0.5);
+      points.push_back(next);
+      prev = next;
+    }
+    if (points.size() < 7) continue;
+    result.emplace_back();
+    result.back().reshape(points.data(), (int)points.size());
+    result.back().setSelfLoop(true);
+  }
+  return result;
+}
+
+// Visit half-open spans at pixel centers. Pair crossings across ALL
+// contours so that holes and islands agree for lifting, erasing and ink.
+template <typename Visit>
+void compoundSpans(const std::vector<TStroke> &strokes, const TPointD &center,
+                   TRect clip, Visit visit) {
+  if (clip.isEmpty()) return;
+  const auto path = selectionPath(strokes).translated(center.x, center.y);
+  const auto bounds = path.boundingRect();
+  const int top = std::max(clip.y0, tceil(bounds.top() - 0.5));
+  const int end = std::min(clip.y1 + 1, tceil(bounds.bottom() - 0.5));
+  if (end <= top) return;
+  std::vector<std::vector<double>> rows(end - top);
+  for (const auto &poly : path.toSubpathPolygons()) {
+    for (int i = 1; i < poly.size(); ++i) {
+      auto a = poly[i - 1], b = poly[i];
+      if (a.y() > b.y()) std::swap(a, b);
+      const int first = std::max(top, tceil(a.y() - 0.5));
+      const int last = std::min(end, tceil(b.y() - 0.5));
+      for (int y = first; y < last; ++y)
+        rows[y - top].push_back(a.x() + (y + 0.5 - a.y()) * (b.x() - a.x()) /
+                                            (b.y() - a.y()));
+    }
+  }
+  for (int y = top; y < end; ++y) {
+    auto &xs = rows[y - top];
+    std::sort(xs.begin(), xs.end());
+    for (size_t i = 1; i < xs.size(); i += 2) {
+      int left = std::max(clip.x0, tceil(xs[i - 1] - 0.5));
+      int right = std::min(clip.x1 + 1, tceil(xs[i] - 0.5));
+      if (left < right) visit(y, left, right);
+    }
+  }
+}
+
+template <class Pixel>
+Pixel liftedPixel(const Pixel &p) {
+  return p;
+}
+
+TPixel32 liftedPixel(const TPixelGR8 &p) {
+  return TPixel32(p.value, p.value, p.value, 255);
+}
+
 template <class PIXEL1, class PIXEL2>
 TRasterPT<PIXEL1> getImageFromSelection(TRasterPT<PIXEL2> &ras,
                                         RasterSelection &selection) {
@@ -395,7 +482,20 @@ TRasterPT<PIXEL1> getImageFromSelection(TRasterPT<PIXEL2> &ras,
   TRasterPT<PIXEL1> selectedRaster(rSelectionBound.getSize());
   selectedRaster->clear();
   std::vector<TStroke> strokes = selection.getStrokes();
-  TPoint startPosition         = rSelectionBound.getP00();
+  TPoint startPosition = rSelectionBound.getP00();
+  if (strokes.size() > 1) {
+    std::lock_guard<TRaster> src(*ras.getPointer());
+    std::lock_guard<TRaster> dst(*selectedRaster.getPointer());
+    compoundSpans(strokes, ras->getCenterD(), rSelectionBound,
+                  [&](int y, int left, int right) {
+                    auto *out = selectedRaster->pixels(y - startPosition.y);
+                    const auto *in = ras->pixels(y);
+                    for (int x = left; x < right; ++x)
+                      out[x - startPosition.x] = liftedPixel(in[x]);
+                  });
+    selection.setStartPosition(startPosition);
+    return selectedRaster;
+  }
   unsigned int i;
   for (i = 0; i < strokes.size(); i++) {
     TStroke stroke = strokes[i];
@@ -446,6 +546,15 @@ void deleteSelectionWithoutUndo(TRasterPT<PIXEL> &ras,
                                 const std::vector<TStroke> &strokes,
                                 PIXEL emptyValue) {
   if (!ras) return;
+  if (strokes.size() > 1) {
+    std::lock_guard<TRaster> lock(*ras.getPointer());
+    compoundSpans(strokes, ras->getCenterD(), ras->getBounds(),
+                  [&](int y, int left, int right) {
+                    auto *row = ras->pixels(y);
+                    std::fill(row + left, row + right, emptyValue);
+                  });
+    return;
+  }
   unsigned int i;
   for (i = 0; i < strokes.size(); i++) {
     TStroke s = strokes[i];
@@ -694,22 +803,29 @@ std::vector<InkChange> applyLineWeight(const TRasterCM32P &ras,
   auto index = [&](int x, int y) {
     return size_t(y - box.y0) * width + (x - box.x0);
   };
-  for (auto stroke : strokes) {
-    stroke.transform(TTranslation(ras->getCenterD()));
-    TVectorImage regions;
-    regions.addStroke(new TStroke(stroke));
-    regions.findRegions();
-    for (int r = 0; r < (int)regions.getRegionCount(); ++r) {
-      auto region = regions.getRegion(r);
-      auto bounds = region->getBBox();
-      for (int y = std::max(box.y0, tfloor(bounds.y0));
-           y <= std::min(box.y1, tceil(bounds.y1) - 1); ++y) {
-        std::vector<double> xs;
-        region->computeScanlineIntersections(y + 0.5, xs);
-        for (size_t j = 1; j < xs.size(); j += 2) {
-          int left  = std::max(box.x0, tceil(xs[j - 1] - 0.5));
-          int right = std::min(box.x1, tceil(xs[j] - 0.5) - 1);
-          for (int x = left; x <= right; ++x) mask[index(x, y)] = 1;
+  if (strokes.size() > 1) {
+    compoundSpans(strokes, ras->getCenterD(), box,
+                  [&](int y, int left, int right) {
+                    for (int x = left; x < right; ++x) mask[index(x, y)] = 1;
+                  });
+  } else {
+    for (auto stroke : strokes) {
+      stroke.transform(TTranslation(ras->getCenterD()));
+      TVectorImage regions;
+      regions.addStroke(new TStroke(stroke));
+      regions.findRegions();
+      for (int r = 0; r < (int)regions.getRegionCount(); ++r) {
+        auto region = regions.getRegion(r);
+        auto bounds = region->getBBox();
+        for (int y = std::max(box.y0, tfloor(bounds.y0));
+             y <= std::min(box.y1, tceil(bounds.y1) - 1); ++y) {
+          std::vector<double> xs;
+          region->computeScanlineIntersections(y + 0.5, xs);
+          for (size_t j = 1; j < xs.size(); j += 2) {
+            int left = std::max(box.x0, tceil(xs[j - 1] - 0.5));
+            int right = std::min(box.x1, tceil(xs[j] - 0.5) - 1);
+            for (int x = left; x <= right; ++x) mask[index(x, y)] = 1;
+          }
         }
       }
     }
@@ -1539,7 +1655,38 @@ void RasterSelection::selectNone() {
 
 //-----------------------------------------------------------------------------
 
-void RasterSelection::select(TStroke &stroke) {
+void RasterSelection::combine(const QPainterPath &shape, Operation op) {
+  if (!m_currentImage || isFloating() || isTransformed()) return;
+  const auto bounds = convertRasterToWorld(
+      getRaster(m_currentImage)->getBounds(), m_currentImage);
+  QPainterPath canvas;
+  canvas.addRect(bounds.x0, bounds.y0, bounds.getLx(), bounds.getLy());
+  auto result = shape.intersected(canvas);
+  const auto current = selectionPath(m_strokes);
+  switch (op) {
+    case Operation::Add:
+      result = current.united(result);
+      break;
+    case Operation::Subtract:
+      result = current.subtracted(result);
+      break;
+    case Operation::Intersect:
+      result = current.intersected(result);
+      break;
+    case Operation::Replace:
+      break;
+  }
+  m_strokes = selectionContours(result);
+  m_originalStrokes = m_strokes;
+  m_selectionBbox = getStrokesBound(m_strokes);
+  notify();
+}
+
+void RasterSelection::select(TStroke &stroke, Operation op) {
+  if (!m_strokes.empty()) {
+    combine(selectionPath({stroke}), op);
+    return;
+  }
   TRect box                 = getRaster(m_currentImage)->getBounds();
   TRectD rasterBbox         = convertRasterToWorld(box, m_currentImage);
   TStroke intersectedStroke = getIntersectedStroke(stroke, rasterBbox);
@@ -1551,7 +1698,14 @@ void RasterSelection::select(TStroke &stroke) {
 
 //-----------------------------------------------------------------------------
 
-void RasterSelection::select(const TRectD &rect) {
+void RasterSelection::select(const TRectD &rect, Operation op) {
+  if (!m_strokes.empty()) {
+    QPainterPath shape;
+    if (!rect.isEmpty())
+      shape.addRect(rect.x0, rect.y0, rect.getLx(), rect.getLy());
+    combine(shape, op);
+    return;
+  }
   assert(!!m_currentImage);
   TRectD r  = rect;
   TRect box = getRaster(m_currentImage)->getBounds();
