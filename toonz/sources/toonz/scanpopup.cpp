@@ -959,7 +959,8 @@ void MyScannerListener::onNextPaper() {
 
 void MyScannerListener::onAutomaticallyNextPaper() {
   assert(!m_isPreview);
-  assert(!!m_progressDialog);
+  // Empty-cell scans have no predefined frame list or progress dialog.
+  if (!m_progressDialog) return;
   int frameCount = m_scanList.getFrameCount();
   int step       = m_inc == -1 ? frameCount - m_current - 1 : m_current;
   if (step < frameCount) {
@@ -1013,11 +1014,10 @@ static void doScan() {
 
   int adHocRow = -1, adHocColumn = -1;
   if (scanList.getFrameCount() == 0 &&
-      (!TScanner::m_isWia || !getAdHocScanTarget(adHocRow, adHocColumn))) {
-    DVGui::warning(TScanner::m_isWia
-                       ? QObject::tr("Select one empty cell in an unlocked "
-                                     "level column for scanning.")
-                       : QObject::tr("There are no frames to scan."));
+      !getAdHocScanTarget(adHocRow, adHocColumn)) {
+    DVGui::warning(QObject::tr(
+        "Select one empty cell in an unlocked level column for "
+        "scanning."));
     return;
   }
 
@@ -1026,9 +1026,12 @@ static void doScan() {
 
     int rc = scanner->isDeviceAvailable();
     if (!rc) {
-      DVGui::warning(TScanner::m_isWia
-                         ? QObject::tr("WIA is not available.")
-                         : QObject::tr("TWAIN is not available."));
+      DVGui::warning(
+          TScanner::m_isWia
+              ? QObject::tr("WIA is not available.")
+              : (TScanner::m_isTwain
+                     ? QObject::tr("TWAIN is not available.")
+                     : QObject::tr("The scanner is not available.")));
       return;
     }
 
@@ -1042,6 +1045,7 @@ static void doScan() {
                                    ->getScanParameters();
       sp->adaptToCurrentScannerIfNeeded();
       int paperCount = scanList.getFrameCount();
+      if (paperCount == 0 && !TScanner::m_isWia) paperCount = 1;
       scanner->acquire(*sp, paperCount);
     }
 
