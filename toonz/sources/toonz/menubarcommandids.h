@@ -108,6 +108,7 @@
 #define MI_OpenToolbar "MI_OpenToolbar"
 #define MI_OpenCommandToolbar "MI_OpenCommandToolbar"
 #define MI_OpenCommandPalette "MI_OpenCommandPalette"
+#define MI_OpenVisualLutBrowser "MI_OpenVisualLutBrowser"
 #define MI_OpenWidgetInspector "MI_OpenWidgetInspector"
 #define MI_OpenToolOptionBar "MI_OpenToolOptionBar"
 #define MI_OpenLevelView "MI_OpenLevelView"

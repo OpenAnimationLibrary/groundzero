@@ -2834,6 +2834,17 @@ void FilePathParamField::setPath(const QString &path) {
   onChange();
 }
 
+void FilePathParamField::commitPath(const TFilePathParamP &param,
+                                    const QString &label, TFxHandle *handle,
+                                    const QString &codedPath) {
+  if (!param || param->getValue() == codedPath.toStdWString()) return;
+  auto *undo = new StringParamFieldUndo(TStringParamP(param.getPointer()),
+                                        label, handle, true);
+  param->setValue(codedPath.toStdWString());
+  TUndoManager::manager()->add(undo);
+  if (handle) handle->notifyFxChanged();
+}
+
 //=============================================================================
 // FontParamField
 //-----------------------------------------------------------------------------

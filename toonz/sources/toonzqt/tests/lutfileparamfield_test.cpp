@@ -1,3 +1,4 @@
+#include "../../toonz/visuallutgrid.h"
 #include "../lutfileparamfield.h"
 #include "tundo.h"
 
@@ -36,6 +37,120 @@ void testFieldFactory() {
               field->findChild<QLineEdit *>() &&
               field->findChildren<QPushButton *>().size() == 1,
           "A file parameter needs one generic Browse control");
+}
+
+void testComparison() {
+  QTemporaryDir dir;
+  require(dir.isValid(), "Cannot create a temporary comparison directory");
+  QStringList paths;
+  auto add = [&](const QString &name, const QByteArray &bytes) {
+    QFile file(dir.filePath(name));
+    require(
+        file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+        "Cannot create a comparison LUT");
+    paths.append(file.fileName());
+  };
+  // Invert each channel in turn. If results are chained, the second image
+  // will incorrectly retain inverted red and the identity will no longer match.
+  for (int channel = 0; channel < 3; ++channel) {
+    QByteArray cube("LUT_3D_SIZE 2\n");
+    for (int i = 0; i < 8; ++i) {
+      const int value = i ^ (1 << channel);
+      cube += QByteArray::number(value & 1) + " " +
+              QByteArray::number((value >> 1) & 1) + " " +
+              QByteArray::number((value >> 2) & 1) + "\n";
+    }
+    add(QString::number(channel) + ".cube", cube);
+  }
+  QByteArray identity("3DMESH\nMesh 1 16\n0 512 1023\n");
+  for (int r : {0, 32768, 65535})
+    for (int g : {0, 32768, 65535})
+      for (int b : {0, 32768, 65535})
+        identity += QByteArray::number(r) + " " + QByteArray::number(g) + " " +
+                    QByteArray::number(b) + "\n";
+  add("identity.3dl", identity);
+  add("broken.cube", "LUT_3D_SIZE 2\n");
+
+  VisualLutGrid grid;
+  grid.setFiles(paths);
+  auto *layout = grid.findChild<QGridLayout *>();
+  auto *count  = grid.findChild<QSpinBox *>();
+  require(layout && count && count->value() == 4 && layout->count() == 4 &&
+              grid.paths() == paths.mid(0, 4),
+          "Expected four distinct default results");
+  QImage input(2, 1, QImage::Format_ARGB32_Premultiplied);
+  input.setPixel(0, 0, qRgba(12, 48, 100, 128));
+  input.setPixel(1, 0, 0);
+  const auto original = input.copy();
+  const auto results  = LutComparison::compare(input, grid.paths());
+  require(results.size() == 4 && input == original,
+          "Input mutated or lost results");
+  grid.display(results);
+  const QRgb expected[] = {qRgba(116, 48, 100, 128), qRgba(12, 80, 100, 128),
+                           qRgba(12, 48, 28, 128), input.pixel(0, 0)};
+  int applied           = -1;
+  grid.applyLook        = [&](const LutComparison::Result &r) {
+    applied = paths.indexOf(r.path);
+  };
+  for (int i = 0; i < 4; ++i) {
+    const auto &image = results[i].image;
+    require(image.size() == input.size() && image.pixel(0, 0) == expected[i] &&
+                image.pixel(1, 0) == 0,
+            "Results must sample the same premultiplied source independently");
+    auto *item = layout->itemAtPosition(i / 2, i % 2);
+    require(item && item->widget() && !item->widget()->isHidden(),
+            "Missing visible 2 x 2 comparison cell");
+    auto *box    = item->widget();
+    auto *label  = box->findChild<QComboBox *>();
+    auto *button = box->findChild<QPushButton *>();
+    require(label && label->currentData().toString() == paths[i] &&
+                label->currentText().contains(QFileInfo(paths[i]).fileName()) &&
+                button && button->isEnabled(),
+            "Missing label or valid Apply control");
+    require(applied == -1, "Browsing must not apply a look");
+  }
+  auto *first = layout->itemAtPosition(0, 0)->widget();
+  first->findChild<QPushButton *>()->click();
+  require(applied == 0, "Apply targeted the wrong LUT");
+  auto *selector = first->findChild<QComboBox *>();
+  selector->setCurrentIndex(4);
+  selector->activated(4);
+  grid.display(LutComparison::compare(input, grid.paths()));
+  require(!first->findChild<QPushButton *>()->isEnabled() &&
+              !first->findChild<QLabel *>()->text().isEmpty() &&
+              layout->itemAtPosition(0, 1)
+                  ->widget()
+                  ->findChild<QPushButton *>()
+                  ->isEnabled(),
+          "Invalid LUT should only disable its own cell and report inline");
+  count->setValue(2);
+  require(layout->count() == 2, "Preview count change ignored");
+  count->setValue(4);
+  grid.setFiles({paths[0], paths[0], paths[1]});
+  require(layout->count() == 2 && grid.paths() == paths.mid(0, 2),
+          "Do not duplicate looks to fill empty slots");
+}
+
+void testBrowserCommit() {
+  auto *history = TUndoManager::manager();
+  history->reset();
+  history->setUndoMemorySize(1);
+  TFilePathParamP param(L"+extras/old.cube");
+  param->setName("lutFile");
+  TFxHandle handle;
+  int notifications = 0;
+  QObject::connect(&handle, &TFxHandle::fxChanged, [&] { ++notifications; });
+  const QString path = "$scenefolder/looks/new.3dl";
+  FilePathParamField::commitPath(param, "LUT File", &handle, path);
+  FilePathParamField::commitPath(param, "LUT File", &handle, path);
+  require(param->getValue() == path.toStdWString() && notifications == 1 &&
+              history->getHistoryCount() == 1,
+          "Applying a coded LUT must make one undoable change");
+  require(history->undo() && param->getValue() == L"+extras/old.cube" &&
+              history->redo() && param->getValue() == path.toStdWString() &&
+              notifications == 3,
+          "Undo and redo must preserve aliases and refresh FX settings");
+  history->reset();
 }
 
 void testLutEdits() {
@@ -118,6 +233,8 @@ int main(int argc, char **argv) {
   try {
     testFieldFactory();
     testLutEdits();
+    testComparison();
+    testBrowserCommit();
     return 0;
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

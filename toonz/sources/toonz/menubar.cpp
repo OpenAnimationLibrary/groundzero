@@ -362,6 +362,7 @@ void ensureNewPanelActions(QMenu *windowsMenu) {
   ensurePanelAction(windowsMenu, MI_OpenMotionPresets);
   ensurePanelAction(windowsMenu, MI_OpenArtLayerManager);
   ensurePanelAction(windowsMenu, MI_OpenCommandPalette);
+  ensurePanelAction(windowsMenu, MI_OpenVisualLutBrowser);
   ensurePanelAction(windowsMenu, MI_OpenWidgetInspector);
   ensurePanelAction(windowsMenu, MI_OpenSpacingChart);
 }

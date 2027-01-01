@@ -762,6 +762,10 @@ public:
                      const TFilePathParamP &param);
 
   void setPath(const QString &path);
+
+  // For validated paths from panels outside the FX Settings editor.
+  static void commitPath(const TFilePathParamP &param, const QString &label,
+                         TFxHandle *handle, const QString &codedPath);
   QSize getPreferredSize() override { return QSize(260, 24); }
 
 protected:

@@ -12,6 +12,36 @@ Render copies resolve scene and project aliases such as
 `$scenefolder/looks/dusk.cube` and `+extras/dusk.cube`. The LUT stays external.
 When sharing a scene, supply the file at a path each render computer can read.
 
+## Compare looks in the Visual LUT Browser
+
+1. Select a **3D LUT Bake** node with a connected **Source** in the FX
+   Schematic. Open **Windows > Visual LUT Browser**. Drag the title bar to
+   dock the panel.
+2. Click **Choose LUTs…** and select multiple local `.cube` or Lustre `.3dl`
+   files together. The first four different files appear in a labeled 2 × 2
+   grid. With fewer files the grid uses only the available entries.
+3. Set **Previews** from 1 to 6. Use the list above any image to replace that
+   look. Choosing a look already on screen swaps the two positions. Hover
+   over a name for its full path. Choosing another group replaces the list.
+4. Scrub to a different frame and pause for the thumbnails to update.
+   **Refresh** reloads the input and files after external edits. A bad file
+   shows an error in its cell. Hover for details or choose another look.
+5. Click **Apply to FX** under the desired image to change the selected
+   node's file in one undoable edit. Scene and project aliases are used
+   where available. Choosing files, comparing and scrubbing do not assign
+   a LUT or change monitor calibration.
+
+The panel captures the preview camera framing of the node's input once per
+source update. All looks start from that same image, even when the node
+already has a LUT. Thumbnails show full-strength looks on an 8-bit per
+channel nonlinear image, up to 384 pixels on its longest side. They exclude
+the node's Intensity blend, downstream effects and Viewer display calibration.
+Use Preview to judge the final composite. The browser accepts up to 128
+filenames per selection and files up to 128 MiB each. It loads only visible
+choices, one table at a time. No thumbnail or browser state is saved in
+the scene. Apply uses the existing Groundzero Bake FX parameter. Stock
+OpenToonz needs the same FX to reproduce the look.
+
 ## Comparing the look
 
 1. Preview the finished, opaque composition with its look LUT enabled in Preferences.
@@ -75,3 +105,13 @@ files, 8/16-bit and float processing, partial/zero alpha, bypass, SDR clipping,
 file-change cache invalidation, missing-file failure, concurrent tiles, Unicode
 paths, and FX serialization. It does not exercise interactive file dialogs or
 compare the OpenGL display to an actual output encode.
+
+The offscreen `ui_lutfileparamfield` regression also exercises the browser's
+default grid, independent channel inversions with partial alpha, a Lustre
+identity table, invalid choices, smaller selections and undoable coded paths.
+For an application check, start with an assigned nonidentity LUT and a
+moving subject. Compare four looks including an identity table, scrub the
+timeline and switch nodes during an update. Check that the identity follows
+the new node's input, all four frames align and no superseded image appears.
+Verify that only Apply changes the file, then undo, redo and reopen the
+saved scene to check relative paths.

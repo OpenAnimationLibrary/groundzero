@@ -69,7 +69,7 @@ which files open in both. The MCP server and Live Automation are described in
 - [3D Transformer and 3D Plane](transform3d_fx.md) and the [GLB Model FX](glb_model_fx.md).
 - [Particle caches](particle_cache.md), with an
   [example project](particlecache-examples/README.md).
-- [3D LUT Bake](lut_bake_fx.md).
+- [3D LUT Bake and Visual LUT Browser](lut_bake_fx.md).
 - [Reference Color Match and Neural Texture Style](reference_color_match.md).
 
 ## Files, import and export
