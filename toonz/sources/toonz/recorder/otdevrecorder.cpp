@@ -1,5 +1,7 @@
 #include "otdevrecorder.h"
 
+#include <QDynamicPropertyChangeEvent>
+
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -364,7 +366,7 @@ OtDevRecorder::OtDevRecorder(QMainWindow *window,
   m_panel->setFeatures(QDockWidget::DockWidgetClosable |
                        QDockWidget::DockWidgetMovable |
                        QDockWidget::DockWidgetFloatable);
-  m_panel->installEventFilter(this);
+  qApp->installEventFilter(this);
   auto *body = new QWidget(m_panel);
   body->setObjectName("OtDevSessionRecorder");
   auto *layout = new QHBoxLayout(body);
@@ -493,7 +495,7 @@ OtDevRecorder::OtDevRecorder(QMainWindow *window,
   });
   m_encoder.setStandardOutputFile(QProcess::nullDevice());
   connect(&m_encoder, &QProcess::started, this, [this] {
-    if (!m_enabled) {
+    if (!m_enabled || qApp->property("productionArchiveBusy").toBool()) {
       finishClip();
       return;
     }
@@ -508,6 +510,7 @@ OtDevRecorder::OtDevRecorder(QMainWindow *window,
   connect(
       &m_encoder, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
       this, [this](int code, QProcess::ExitStatus status) {
+        qApp->setProperty("productionArchiveRecorderPending", false);
         m_finishTimer.stop();
         const bool expected = m_finishing;
         m_finishing         = false;
@@ -974,7 +977,6 @@ void OtDevRecorder::selectRegion() {
   m_settingsAction->setChecked(false);
   if (m_enabled) setPaused(true);
   m_selecting = true;
-  qApp->installEventFilter(this);
   QApplication::setOverrideCursor(Qt::CrossCursor);
   updateStatus(QString());
 }
@@ -992,7 +994,6 @@ void OtDevRecorder::finishSelection(bool accept, bool updateControls) {
     }
   }
   m_selecting = false;
-  qApp->removeEventFilter(this);
   QApplication::restoreOverrideCursor();
   if (m_selectionWindow && QWidget::mouseGrabber() == m_selectionWindow)
     m_selectionWindow->releaseMouse();
@@ -1006,6 +1007,14 @@ void OtDevRecorder::finishSelection(bool accept, bool updateControls) {
 }
 
 bool OtDevRecorder::eventFilter(QObject *watched, QEvent *event) {
+  if (watched == qApp && event->type() == QEvent::DynamicPropertyChange &&
+      static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() ==
+          "productionArchiveBusy" &&
+      qApp->property("productionArchiveBusy").toBool()) {
+    qApp->setProperty("productionArchiveRecorderPending",
+                      m_encoder.state() != QProcess::NotRunning);
+    finishClip();
+  }
   if (watched == m_panel && event->type() == QEvent::Close) {
     setPanelVisible(false);
     return false;
@@ -1104,6 +1113,7 @@ bool OtDevRecorder::captureAllowed() const {
 }
 
 void OtDevRecorder::tick() {
+  if (qApp->property("productionArchiveBusy").toBool()) return;
   if (!m_enabled || m_finishing || m_paused || m_selecting) return;
   if (!regionAvailable()) {
     updateStatus(tr("Recording paused (selected window unavailable)"),
