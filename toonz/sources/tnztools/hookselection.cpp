@@ -14,6 +14,42 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <memory>
+#include "toonz/txsheet.h"
+#include "toonz/tframehandle.h"
+
+namespace {
+TTool *currentTool() {
+  auto *app    = TTool::getApplication();
+  auto *handle = app ? app->getCurrentTool() : nullptr;
+  return handle ? handle->getTool() : nullptr;
+}
+
+void invalidateHooks() {
+  auto *app    = TTool::getApplication();
+  auto *handle = app ? app->getCurrentXsheet() : nullptr;
+  auto *sheet  = handle ? handle->getXsheet() : nullptr;
+  if (sheet && sheet->getStageObjectTree())
+    sheet->getStageObjectTree()->invalidateAll();
+}
+
+TXshLevelP hookTarget(TFrameId &fid) {
+  auto *app   = TTool::getApplication();
+  TTool *tool = currentTool();
+  if (!app || !tool || !app->getCurrentLevel() || !app->getCurrentFrame())
+    return TXshLevelP();
+  if (!app->getCurrentFrame()->isEditingLevel() &&
+      (!app->getCurrentColumn() || !app->getCurrentXsheet() ||
+       !app->getCurrentXsheet()->getXsheet()))
+    return TXshLevelP();
+
+  auto *level = app->getCurrentLevel()->getSimpleLevel();
+  if (!level || level->isReadOnly() || !level->getHookSet())
+    return TXshLevelP();
+  fid = tool->getCurrentFid();
+  return TXshLevelP(level);
+}
+}  // namespace
 
 //=============================================================================
 //
@@ -46,12 +82,8 @@ void HookUndo::assignHookSet(const HookSet &src) const {
   assert(hookSet);
   if (hookSet) *hookSet = src;
 
-  TTool::getApplication()
-      ->getCurrentXsheet()
-      ->getXsheet()
-      ->getStageObjectTree()
-      ->invalidateAll();
-  TTool *tool = TTool::getApplication()->getCurrentTool()->getTool();
+  invalidateHooks();
+  TTool *tool = currentTool();
   if (tool) {
     tool->updateMatrix();
     tool->invalidate();
@@ -92,52 +124,34 @@ HooksData *HooksData::clone() const {
 
 //---------------------------------------------------------------------------
 
-void HooksData::storeHookPositions(const std::vector<int> &ids) {
-  if (ids.empty()) return;
-  TTool::Application *app = TTool::getApplication();
-  TXshLevelP level        = app->getCurrentLevel()->getLevel();
-  assert(level == m_level);
-  if (level != m_level || !m_level || m_level->getSimpleLevel()->isReadOnly())
-    return;
-  HookSet *hookSet = m_level->getHookSet();
-  if (!hookSet) return;
-
-  TFrameId fid = app->getCurrentTool()->getTool()->getCurrentFid();
-  int i, idsSize = ids.size();
+bool HooksData::storeHookPositions(const std::vector<int> &ids,
+                                   const TFrameId &fid) {
   m_hookPositions.clear();
-  for (i = 0; i < idsSize; i++) {
-    Hook *hook = hookSet->getHook(ids[i]);
-    assert(hook);
-    if (!hook) continue;
-    TPointD aPos = hook->getAPos(fid);
-    TPointD bPos = hook->getBPos(fid);
-    m_hookPositions.push_back(HookPosition(ids[i], aPos, bPos));
+  HookSet *hooks = m_level ? m_level->getHookSet() : nullptr;
+  if (!hooks || ids.empty()) return false;
+  for (int id : ids) {
+    Hook *hook = hooks->getHook(id);
+    if (!hook || hook->isEmpty()) return false;
+    m_hookPositions.emplace_back(id, hook->getAPos(fid), hook->getBPos(fid));
   }
+  return true;
 }
 
 //---------------------------------------------------------------------------
 
-void HooksData::restoreHookPositions() const {
-  if (m_hookPositions.empty()) return;
-  TTool::Application *app = TTool::getApplication();
-  TXshLevelP level        = app->getCurrentLevel()->getLevel();
-  assert(level == m_level);
-  if (level != m_level || !m_level || m_level->getSimpleLevel()->isReadOnly())
-    return;
-  HookSet *hookSet = m_level->getHookSet();
-  if (!hookSet) return;
-
-  TFrameId fid = app->getCurrentTool()->getTool()->getCurrentFid();
-  int i, posSize = m_hookPositions.size();
-
-  for (i = 0; i < posSize; i++) {
-    HookPosition hookPos = m_hookPositions[i];
-    Hook *hook           = hookSet->getHook(hookPos.m_id);
-    assert(hook);
-    if (!hook) continue;
-    hook->setAPos(fid, hookPos.m_aPos);
-    hook->setBPos(fid, hookPos.m_bPos);
+bool HooksData::restoreHookPositions(const TXshLevelP &target,
+                                     const TFrameId &fid) const {
+  if (!target || target != m_level || m_hookPositions.empty()) return false;
+  HookSet *hooks = target->getHookSet();
+  if (!hooks) return false;
+  for (const auto &pos : m_hookPositions)
+    if (!hooks->getHook(pos.m_id)) return false;
+  for (const auto &pos : m_hookPositions) {
+    Hook *hook = hooks->getHook(pos.m_id);
+    hook->setAPos(fid, pos.m_aPos);
+    hook->setBPos(fid, pos.m_bPos);
   }
+  return true;
 }
 
 //===========================================================================
@@ -190,7 +204,9 @@ bool HookSelection::isEmpty() const { return m_hooks.empty(); }
 //---------------------------------------------------------------------------
 
 HookSet *HookSelection::getHookSet() const {
-  TXshLevel *xl = TTool::getApplication()->getCurrentLevel()->getLevel();
+  auto *app = TTool::getApplication();
+  if (!app || !app->getCurrentLevel()) return nullptr;
+  TXshLevel *xl = app->getCurrentLevel()->getLevel();
   if (!xl) return 0;
   return xl->getHookSet();
 }
@@ -218,18 +234,11 @@ void HookSelection::enableCommands() {
 //---------------------------------------------------------------------------
 
 void HookSelection::deleteSelectedHooks() {
-  TTool::Application *app = TTool::getApplication();
-  TTool *tool             = app->getCurrentTool()->getTool();
-  if (!app) return;
-  TXshLevel *xl = app->getCurrentLevel()->getLevel();
-  if (!xl || !xl->getSimpleLevel() || xl->getSimpleLevel()->isReadOnly())
-    return;
-
-  HookSet *hookSet = xl->getHookSet();
-  if (!hookSet) return;
-
-  HookUndo *undo = new HookUndo(xl->getSimpleLevel());
-  TFrameId fid   = tool->getCurrentFid();
+  TFrameId fid;
+  TXshLevelP level = hookTarget(fid);
+  if (!level || level != m_level || isEmpty()) return;
+  HookSet *hookSet = level->getHookSet();
+  std::unique_ptr<HookUndo> undo(new HookUndo(level));
 
   for (int i = 0; i < hookSet->getHookCount(); i++) {
     Hook *hook = hookSet->getHook(i);
@@ -241,86 +250,53 @@ void HookSelection::deleteSelectedHooks() {
     else if (isSelected(i, 1))
       hook->setAPos(fid, hook->getBPos(fid));
   }
-  TUndoManager::manager()->add(undo);
-  app->getCurrentXsheet()->getXsheet()->getStageObjectTree()->invalidateAll();
-  tool->invalidate();
+  TUndoManager::manager()->add(undo.release());
+  invalidateHooks();
+  if (auto *tool = currentTool()) tool->invalidate();
 }
 
 //---------------------------------------------------------------------------
 
-void HookSelection::copySelectedHooks() {
+void HookSelection::copySelectedHooks() { copyOrCut(false); }
+
+void HookSelection::cutSelectedHooks() { copyOrCut(true); }
+
+void HookSelection::copyOrCut(bool cut) {
   if (isEmpty()) return;
+  TFrameId fid;
+  TXshLevelP level = hookTarget(fid);
+  if (!level || level != m_level) return;
+
   std::vector<int> ids;
-  std::set<std::pair<int, int>>::iterator it;
-  for (it = m_hooks.begin(); it != m_hooks.end(); it++) {
-    if (std::find(ids.begin(), ids.end(), it->first) == ids.end())
-      ids.push_back(it->first);
+  for (const auto &entry : m_hooks)
+    if (ids.empty() || ids.back() != entry.first) ids.push_back(entry.first);
+
+  // Validate every slot before erasing any frames or replacing the clipboard.
+  std::unique_ptr<HooksData> data(new HooksData(level));
+  if (!data->storeHookPositions(ids, fid)) return;
+  if (cut) {
+    std::unique_ptr<HookUndo> undo(new HookUndo(level));
+    for (int id : ids) level->getHookSet()->getHook(id)->eraseFrame(fid);
+    TUndoManager::manager()->add(undo.release());
   }
-
-  TXshLevel *xl   = TTool::getApplication()->getCurrentLevel()->getLevel();
-  HooksData *data = new HooksData(xl);
-  data->storeHookPositions(ids);
-  QApplication::clipboard()->setMimeData(data);
-}
-
-//---------------------------------------------------------------------------
-
-void HookSelection::cutSelectedHooks() {
-  copySelectedHooks();
-  TTool::Application *app = TTool::getApplication();
-  if (!app) return;
-
-  TXshLevel *xl = app->getCurrentLevel()->getLevel();
-  if (!xl) return;
-
-  HookSet *hookSet = xl->getHookSet();
-  if (!hookSet) return;
-
-  TUndo *undo = new HookUndo(xl);
-  std::set<std::pair<int, int>>::iterator it;
-
-  for (it = m_hooks.begin(); it != m_hooks.end(); ++it) {
-    Hook *hook = hookSet->getHook(it->first);
-    if (!hook) {
-      // Delete the undo object if a hook is null to prevent memory leak
-      delete undo;
-      return;
-    }
-    TFrameId fid = app->getCurrentTool()->getTool()->getCurrentFid();
-    hook->eraseFrame(fid);
+  QApplication::clipboard()->setMimeData(data.release());
+  if (cut) {
+    if (auto *tool = currentTool()) tool->invalidate();
   }
-  TUndoManager::manager()->add(undo);
-  app->getCurrentTool()->getTool()->invalidate();
 }
 
 //---------------------------------------------------------------------------
 
 void HookSelection::pasteSelectedHooks() {
-  const QMimeData *data      = QApplication::clipboard()->mimeData();
-  const HooksData *hooksData = dynamic_cast<const HooksData *>(data);
-  if (!hooksData) return;
+  TFrameId fid;
+  TXshLevelP level = hookTarget(fid);
+  if (!level) return;
+  const auto *data =
+      dynamic_cast<const HooksData *>(QApplication::clipboard()->mimeData());
+  if (!data) return;
 
-  TTool::Application *app = TTool::getApplication();
-  if (!app) return;
-
-  TXshLevel *xl = app->getCurrentLevel()->getLevel();
-  if (!xl) return;
-
-  // Check if hooks can be restored before creating undo
-  TXshLevelP level = app->getCurrentLevel()->getLevel();
-  if (!level || level->getSimpleLevel()->isReadOnly()) return;
-
-  HookSet *hookSet = level->getHookSet();
-  if (!hookSet) return;
-
-  // Check if there are hooks to restore using the public method
-  if (!hooksData->hasStoredHooks()) {
-    return;  // Nothing to restore
-  }
-
-  TUndo *undo = new HookUndo(xl);
-
-  hooksData->restoreHookPositions();
-  TUndoManager::manager()->add(undo);
-  app->getCurrentTool()->getTool()->invalidate();
+  std::unique_ptr<HookUndo> undo(new HookUndo(level));
+  if (!data->restoreHookPositions(level, fid)) return;
+  TUndoManager::manager()->add(undo.release());
+  if (auto *tool = currentTool()) tool->invalidate();
 }

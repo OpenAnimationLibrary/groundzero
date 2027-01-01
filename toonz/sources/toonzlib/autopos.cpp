@@ -4,6 +4,8 @@
 #include "cleanupcommon.h"
 
 #include <sstream>
+#include <climits>
+#include <cstdint>
 
 using namespace CleanupTypes;
 
@@ -418,14 +420,19 @@ static STACK_INFO *Stack    = 0;
 static int Stack_alloc_size = 0;
 static int Stack_size       = 0;
 
-#define CREATE_STACK                                                           \
-  {                                                                            \
-    assert(!Stack);                                                            \
-    Stack_alloc_size = 65500;                                                  \
-    Stack_size       = 0;                                                      \
-    Stack = (STACK_INFO *)malloc(Stack_alloc_size * sizeof(STACK_INFO));       \
-    if (!Stack) return false;                                                  \
-  }
+static bool stackFailed = false;
+
+static bool growStack() {
+  if (Stack_alloc_size > INT_MAX - 65500) return false;
+  const int capacity = Stack_alloc_size + 65500;
+  if (size_t(capacity) > SIZE_MAX / sizeof(STACK_INFO)) return false;
+  auto *grown =
+      static_cast<STACK_INFO *>(realloc(Stack, capacity * sizeof(STACK_INFO)));
+  if (!grown) return false;
+  Stack            = grown;
+  Stack_alloc_size = capacity;
+  return true;
+}
 
 #define DESTROY_STACK                                                          \
   {                                                                            \
@@ -439,11 +446,9 @@ static int Stack_size       = 0;
 
 #define PUSH_ONTO_STACK(RET, X, Y, I, J, BIT, PTR)                             \
   {                                                                            \
-    if (Stack_size >= Stack_alloc_size) {                                      \
-      Stack_alloc_size += 65500;                                               \
-      Stack =                                                                  \
-          (STACK_INFO *)realloc(Stack, Stack_alloc_size * sizeof(STACK_INFO)); \
-      if (!Stack) return;                                                      \
+    if (Stack_size >= Stack_alloc_size && !growStack()) {                      \
+      stackFailed = true;                                                      \
+      return;                                                                  \
     }                                                                          \
     Stack[Stack_size].ret = (RET);                                             \
     Stack[Stack_size].x   = (X);                                               \
@@ -577,7 +582,8 @@ static int find_dots_bw(const TRasterP &img, int strip_width,
   Max_level = max_area * 6 / 5;
 #endif
 
-  CREATE_STACK
+  stackFailed = false;
+  if (!growStack()) goto end_loop;
   for (j = 1, y = y0; y <= ylast; j++, y++) {
     bit  = 7 - (x0 & 7);
     byte = buffer + (x0 >> 3) + y * Pix_ystep;
@@ -593,6 +599,10 @@ static int find_dots_bw(const TRasterP &img, int strip_width,
         Level = 0;
 #endif
         visit_bw(i, j, x, y, bit, byte);
+        if (stackFailed) {
+          n_dots = 0;
+          goto end_loop;
+        }
         dot_lx = Xmax - Xmin + 1;
         dot_ly = Ymax - Ymin + 1;
         if (Npix < max_area * 3 / 2 && dot_lx > 3 && dot_lx < (xsize >> 1) &&
@@ -708,7 +718,8 @@ static int find_dots_gr8(const TRasterGR8P &img, int strip_width,
   img->lock();
 
   buffer = (UCHAR *)img->getRawData();
-  CREATE_STACK
+  stackFailed = false;
+  if (!growStack()) goto end_loop;
   for (j = 1, y = y0; y <= ylast; j++, y++)
     for (i = 1, x = x0, pix = buffer + x0 + y * Pix_ystep; x <= xlast;
          i++, x++, pix++)
@@ -723,6 +734,10 @@ static int find_dots_gr8(const TRasterGR8P &img, int strip_width,
         Level = 0;
 #endif
         visit_gr8(i, j, x, y, pix);
+        if (stackFailed) {
+          n_dots = 0;
+          goto end_loop;
+        }
         dot_lx = Xmax - Xmin + 1;
         dot_ly = Ymax - Ymin + 1;
         if (Npix < max_area * 3 / 2 && dot_lx > 3 && dot_lx < (xsize >> 1) &&
@@ -832,7 +847,8 @@ static int find_dots_rgb(const TRaster32P &img, int strip_width,
   Max_level = max_area * 6 / 5;
 #endif
 
-  CREATE_STACK
+  stackFailed = false;
+  if (!growStack()) goto end_loop;
   for (j = 1, y = y0; y <= ylast; j++, y++)
     for (i = 1, x = x0, pix = buffer + x0 + y * Pix_ystep; x <= xlast;
          i++, x++, pix++)
@@ -847,6 +863,10 @@ static int find_dots_rgb(const TRaster32P &img, int strip_width,
         Level = 0;
 #endif
         visit_rgb(i, j, x, y, pix);
+        if (stackFailed) {
+          n_dots = 0;
+          goto end_loop;
+        }
         dot_lx = Xmax - Xmin + 1;
         dot_ly = Ymax - Ymin + 1;
         if (Npix < max_area * 3 / 2 && dot_lx > 3 && dot_lx < (xsize >> 1) &&
@@ -1250,6 +1270,7 @@ bool get_image_rotation_and_center(const TRasterP &img, int strip_width,
   int max_area, min_area;
 
   *p_ang = 0.0;
+  if (!ref || ref_dot < 3) return false;
 
   if (Debug_flag) {
     for (i = 0; i < ref_dot; i++) {
@@ -1362,12 +1383,13 @@ static bool compare_dots(DOT const dots[], int ndots, DOT reference[],
 
   /* questa funz e' indipendente da posizione e orientamento dei dots */
 
-  if (ndots < 1 || ref_dot < 1) {
+  if (ndots < 3 || ref_dot < 3) {
     goto error;
   }
 
   /* controllo quanti dots sono realmente buoni per il confronto */
   dot_ok = (bool *)calloc(ndots, sizeof(bool));
+  if (!dot_ok) goto error;
   found  = 0;
 
   for (i = 0; i < ndots; i++) {
@@ -1387,6 +1409,7 @@ static bool compare_dots(DOT const dots[], int ndots, DOT reference[],
   }
 
   ref_dis = (float *)calloc(ref_dot, sizeof(float));
+  if (!ref_dis) goto error;
 
   /* calcolo le distanze di riferimento e la tolleranza stessa */
 
@@ -1442,7 +1465,7 @@ static bool compare_dots(DOT const dots[], int ndots, DOT reference[],
     }
   }
 
-  if (Debug_flag) {
+  if (Debug_flag && i_ok >= 0) {
     printf("Ho trovato v = %f su %f per %d %d %d \n", v, vmin, i_ok, j_ok,
            k_ok);
     printf("----  Dot <%d>  ----\n", i_ok);

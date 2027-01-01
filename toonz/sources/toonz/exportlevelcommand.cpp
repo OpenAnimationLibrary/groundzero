@@ -712,6 +712,31 @@ void exportPliSvg(TXshSimpleLevelP level, TFilePath source, TFrameId drawing) {
         return;
     }
 
+    // Check the entire selection before committing any drawing.
+    bool allowRaster = false;
+    for (const auto &checkId : fids) {
+      TVectorImageP check;
+      if (level) {
+        check = level->getFullsampledFrame(checkId, ImageManager::dontPutInCache);
+      } else {
+        TImageReaderP frame = reader->getFrameReader(checkId);
+        if (frame) check = frame->load();
+      }
+      if (!check) throw TImageException(source, "Cannot read SVG export drawing");
+      for (int j = 0; j < check->getStrokeCount(); ++j) {
+        if (check->getStroke(j)->getOpacityProfile().empty()) continue;
+        allowRaster = QMessageBox::question(
+            parent, title,
+            QObject::tr("Vector-only export cannot preserve varying stroke opacity. "
+                        "Allow embedded PNG images for affected strokes in this export? "
+                        "Choose No to cancel without writing files."),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+        if (!allowRaster) return;
+        break;
+      }
+      if (allowRaster) break;
+    }
+
     QProgressDialog progress(QObject::tr("Exporting SVG drawings..."),
                              QObject::tr("Cancel"), 0, paths.size(), parent);
     progress.setWindowModality(Qt::ApplicationModal);
@@ -727,6 +752,11 @@ void exportPliSvg(TXshSimpleLevelP level, TFilePath source, TFrameId drawing) {
         TImageReaderP frame = reader->getFrameReader(fid);
         if (frame) image = frame->load();
         if (image && info->getPalette()) image->setPalette(info->getPalette());
+      }
+      if (!allowRaster && image) {
+        for (int j = 0; j < image->getStrokeCount(); ++j)
+          if (!image->getStroke(j)->getOpacityProfile().empty())
+            throw TImageException(source, "Drawing changed during vector-only export");
       }
       PliSvg::writeDrawing(TFilePath(paths.at(i)), fid, image, outline, qualityIndex);
     }

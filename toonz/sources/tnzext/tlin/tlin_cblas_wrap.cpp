@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <memory>
+#include <cstdlib>
+#include <new>
 #include <cstring>
 
 #if defined(_MSC_VER) && (_MSC_VER >= 1900)
@@ -88,9 +90,10 @@ NOTE:
 Returns alpha*A*x + beta*y.    Output is stored in y.
 */
 
+  if (rows == 0) return;
   if (!y) {
-    y = (double *)malloc(rows * sizeof(double));
-    memset(y, 0, rows * sizeof(double));
+    y = static_cast<double *>(std::calloc(rows, sizeof(double)));
+    if (!y) throw std::bad_alloc();
   }
 
   double *_A = const_cast<double *>(A);

@@ -792,7 +792,8 @@ void TXshSoundColumn::setXsheet(TXsheet *xsheet) {
   TXshColumn::setXsheet(xsheet);
   // Expressions in the volume curve use the xsheet's grammar, like the stage
   // object channels
-  if (xsheet) xsheet->getStageObjectTree()->setGrammar(m_volumeCurve);
+  if (!xsheet) return;
+  xsheet->getStageObjectTree()->setGrammar(m_volumeCurve);
   ToonzScene *scene = xsheet->getScene();
   if (!scene || m_levels.empty()) return;
 

@@ -288,7 +288,7 @@ private:
 
   QPoint m_naviRectPos;
   QPointF m_icon2ViewerRatio;
-  bool m_isNavigatorPanning;
+  bool m_isNavigatorPanning = false;
 };
 
 //=============================================================================

@@ -8,6 +8,8 @@
 #include "../toonz/menubarcommandids.h"
 
 #include <QPainter>
+#include <QtCore/qscopeguard.h>
+#include <atomic>
 #include <QMouseEvent>
 #include <QGestureEvent>
 #include <QResizeEvent>
@@ -231,7 +233,7 @@ double getQuantizedZoomFactor(double zf, bool forward) {
 
 //-----------------------------------------------------------------------------
 
-bool suspendedRendering = false;  // Global vars for swatch rendering suspension
+std::atomic<bool> suspendedRendering{false};
 QEventLoop *waitingLoop = 0;
 int submittedTasks      = 0;
 
@@ -527,7 +529,7 @@ void SwatchViewer::updateRaster() {
   else
     m_raster->fill(TPixel32(127, 127, 127));
 
-  if (m_cameraMode && !m_cameraRect.isEmpty()) {
+  if (m_content && m_cameraMode && !m_cameraRect.isEmpty()) {
     TPointD p0(m_cameraRect.x0, m_cameraRect.y0);
     TPointD p1(m_cameraRect.x1, m_cameraRect.y1);
     TPointD center(width() * 0.5, height() * 0.5);
@@ -1040,6 +1042,7 @@ SwatchViewer::ContentRender::ContentRender(TRasterFx *fx, int frame,
     , m_frame(frame)
     , m_size(size)
     , m_aff(viewer->m_aff)
+    , m_renderer(viewer->m_renderer)
     , m_viewer(viewer)
     , m_started(false) {
   // Is there a less complicated way...?
@@ -1083,18 +1086,18 @@ void SwatchViewer::ContentRender::run() {
 
   TPassiveCacheManager::instance()->setContextName(renderId, "S");
 
-  m_viewer->m_renderer.install(renderId);
-  m_viewer->m_renderer.declareRenderStart(renderId);
-  m_viewer->m_renderer.declareFrameStart(m_frame);
+  // The worker may outlive the widget. Only GUI callbacks access m_viewer.
+  m_renderer.install(renderId);
+  auto uninstall = qScopeGuard([&] { m_renderer.uninstall(); });
+  m_renderer.declareRenderStart(renderId);
+  auto endRender = qScopeGuard([&] { m_renderer.declareRenderEnd(renderId); });
+  m_renderer.declareFrameStart(m_frame);
+  auto endFrame = qScopeGuard([&] { m_renderer.declareFrameEnd(m_frame); });
 
   TTile tile;
   m_fx->allocateAndCompute(tile, -0.5 * TPointD(m_size.lx, m_size.ly), m_size,
                            0, (double)m_frame, m_info);
   m_raster = tile.getRaster();
-
-  m_viewer->m_renderer.declareFrameEnd(m_frame);
-  m_viewer->m_renderer.declareRenderEnd(renderId);
-  m_viewer->m_renderer.uninstall();
 }
 
 //-----------------------------------------------------------------------------
@@ -1104,7 +1107,8 @@ int SwatchViewer::ContentRender::taskLoad() { return 100; }
 //-----------------------------------------------------------------------------
 
 void SwatchViewer::ContentRender::onStarted(TThread::RunnableP task) {
-  m_started             = true;
+  m_started = true;
+  if (!m_viewer) return;
   m_viewer->m_computing = true;
   m_viewer->update();
 }
@@ -1112,9 +1116,11 @@ void SwatchViewer::ContentRender::onStarted(TThread::RunnableP task) {
 //-----------------------------------------------------------------------------
 
 void SwatchViewer::ContentRender::onFinished(TThread::RunnableP task) {
-  m_viewer->m_computing = false;
-
-  m_viewer->setContent(m_raster, m_aff);
+  if (m_viewer) {
+    m_viewer->m_computing = false;
+    m_viewer->setContent(m_raster, m_aff);
+  }
+  // Suspended rendering must drain even if the viewer has closed.
   if ((--submittedTasks == 0) && waitingLoop) waitingLoop->quit();
 }
 

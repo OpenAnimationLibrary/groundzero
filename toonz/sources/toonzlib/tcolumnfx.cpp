@@ -121,17 +121,6 @@ void setMaxMatte(TRasterP r) {
 
 //---------------------------------------------------------------------------------------------------------
 
-char *strsave(const char *t) {
-  char *s;
-  s = (char *)malloc(
-      strlen(t) +
-      1);  // I'm almost sure that this malloc is LEAKED! Please, check that !
-  strcpy(s, t);
-  return s;
-}
-
-//-------------------------------------------------------------------
-
 inline TRect myConvert(const TRectD &r) {
   return TRect(tfloor(r.x0), tfloor(r.y0), tceil(r.x1), tceil(r.y1));
 }
@@ -396,7 +385,7 @@ static int getEnlargement(const std::vector<TRasterFxRenderDataP> &fxs,
         // such case,
         // we have to enlarge the bbox proportionally to the amount param.
         std::vector<std::string> items;
-        std::string indexes = std::string(sandorData->m_argv[0]);
+        std::string indexes = sandorData->m_argv[0];
         parseIndexes(indexes, items);
         PaletteFilterFxRenderData paletteFilterData;
         insertIndexes(items, &paletteFilterData);
@@ -664,8 +653,7 @@ static TImageP applyCmappedFx(TToonzImageP &ti,
     if (sandorData && sandorData->m_type == BlendTz) {
       BlendParam param;
 
-      param.intensity =
-          std::stod(std::string(sandorData->m_argv[3])) * scale * dpi;
+      param.intensity      = std::stod(sandorData->m_argv[3]) * scale * dpi;
       param.smoothness     = sandorData->m_blendParams.m_smoothness;
       param.stopAtCountour = sandorData->m_blendParams.m_noBlending;
 
@@ -673,7 +661,7 @@ static TImageP applyCmappedFx(TToonzImageP &ti,
 
       // Build the color indexes
       std::vector<std::string> items;
-      std::string indexes = std::string(sandorData->m_argv[0]);
+      std::string indexes = sandorData->m_argv[0];
       parseIndexes(indexes, items);
       PaletteFilterFxRenderData paletteFilterData;
       insertIndexes(items, &paletteFilterData);
@@ -708,7 +696,7 @@ static TImageP applyCmappedFx(TToonzImageP &ti,
         // Apply a palette filter in order to keep only the colors specified in
         // the sandor argv
         std::vector<std::string> items;
-        std::string indexes = std::string(sandorData->m_argv[0]);
+        std::string indexes = sandorData->m_argv[0];
         parseIndexes(indexes, items);
         PaletteFilterFxRenderData paletteFilterData;
         insertIndexes(items, &paletteFilterData);
@@ -765,18 +753,18 @@ static TImageP applyCmappedFx(TToonzImageP &ti,
       case OutBorder: {
         if (sandorData->m_type == OutBorder && !firstSandorFx) continue;
 
-        const char *argv[12];
-        memcpy(argv, sandorData->m_argv, 12 * sizeof(const char *));
+        auto args = sandorData->m_argv;
 
-        double thickness =
-            std::stod(std::string(sandorData->m_argv[7])) * scale * dpi;
-        argv[7] = strsave(std::to_string(thickness).c_str());
+        double thickness = std::stod(sandorData->m_argv[7]) * scale * dpi;
+        args[7]          = std::to_string(thickness);
 
         // Rasterized vector groups and native Toonz Raster levels both use
         // CM32 here. Only vector outlines need the thin-stroke correction.
         const bool preserveThinLines =
             fromVector && sandorData->m_type == OutBorder &&
             sandorData->m_callParams.m_preserveThinVectorLines;
+        const char *argv[12] = {};
+        for (size_t i = 0; i < args.size(); ++i) argv[i] = args[i].c_str();
         calligraph(oldRasterIn, oldRasterOut, sandorData->m_border,
                    sandorData->m_argc, argv, sandorData->m_shrink,
                    sandorData->m_type == OutBorder, preserveThinLines);
@@ -784,22 +772,20 @@ static TImageP applyCmappedFx(TToonzImageP &ti,
         break;
       }
       case ArtAtContour: {
-        const char *argv[12];
-        memcpy(argv, sandorData->m_argv, 12 * sizeof(const char *));
+        auto args = sandorData->m_argv;
 
-        double distance =
-            std::stod(std::string(sandorData->m_argv[6])) * scale * dpi;
-        argv[6]  = strsave(std::to_string(distance).c_str());
-        distance = std::stod(std::string(sandorData->m_argv[7])) * scale * dpi;
-        argv[7]  = strsave(std::to_string(distance).c_str());
-        double density =
-            std::stod(std::string(sandorData->m_argv[8])) / sq(scale * dpi);
-        argv[8] = strsave(std::to_string(density).c_str());
-        double size =
-            std::stod(std::string(sandorData->m_argv[1])) * scale * dpi;
-        argv[1] = strsave(std::to_string(size).c_str());
-        size    = std::stod(std::string(sandorData->m_argv[2])) * scale * dpi;
-        argv[2] = strsave(std::to_string(size).c_str());
+        double distance = std::stod(sandorData->m_argv[6]) * scale * dpi;
+        args[6]         = std::to_string(distance);
+        distance        = std::stod(sandorData->m_argv[7]) * scale * dpi;
+        args[7]         = std::to_string(distance);
+        double density  = std::stod(sandorData->m_argv[8]) / sq(scale * dpi);
+        args[8]         = std::to_string(density);
+        double size     = std::stod(sandorData->m_argv[1]) * scale * dpi;
+        args[1]         = std::to_string(size);
+        size            = std::stod(sandorData->m_argv[2]) * scale * dpi;
+        args[2]         = std::to_string(size);
+        const char *argv[12] = {};
+        for (size_t i = 0; i < args.size(); ++i) argv[i] = args[i].c_str();
         RASTER *imgContour =
             TRop::convertRaster50to46(sandorData->m_controller, 0);
         patternmap(oldRasterIn, oldRasterOut, sandorData->m_border,

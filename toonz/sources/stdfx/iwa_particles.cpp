@@ -67,7 +67,7 @@ Iwa_Particle::Iwa_Particle(
          /*- When controlling Speed Angle by brightness -*/
          || (values.speeda_ctrl_val == it->first &&
              !values.speeda_use_gradient_val)) &&
-        it->second->getRaster()) {
+        it->second && it->second->getRaster()) {
       float tmpvalue;
       get_image_reference(it->second, values, tmpvalue,
                           Iwa_TiledParticlesFx::GRAY_REF);
@@ -517,11 +517,12 @@ void Iwa_Particle::update_Scale(const particles_values &values,
 void Iwa_Particle::get_image_reference(TTile *ctrl,
                                        const particles_values &values,
                                        float &imagereference, int type) {
+  imagereference = 0.0;
+  if (!ctrl) return;
   TRaster32P raster32 = ctrl->getRaster();
   TRaster64P raster64 = ctrl->getRaster();
   TPointD tmp(x, y);
   tmp -= ctrl->m_pos;
-  imagereference = 0.0;
 
   if (raster32)
     raster32->lock();
@@ -572,13 +573,14 @@ void Iwa_Particle::get_image_reference(TTile *ctrl,
 float Iwa_Particle::get_image_gravity(TTile *ctrl1,
                                       const particles_values &values, float &gx,
                                       float &gy) {
+  gx = gy = 0;
+  if (!ctrl1) return 0.0f;
   TRaster32P raster32 = ctrl1->getRaster();
   TRaster64P raster64 = ctrl1->getRaster();
   TPointD tmp(x, y);
   tmp -= ctrl1->m_pos;
   int radius = 2;
-  gx         = 0;
-  gy         = 0;
+  if (!raster32 && !raster64) return 0.0f;
 
   float norm = 1.0f;
 
@@ -655,15 +657,15 @@ float Iwa_Particle::get_image_gravity(TTile *ctrl1,
 
 bool Iwa_Particle::get_image_curl(TTile *ctrl1, const particles_values &values,
                                   float &cx, float &cy) {
+  cx = cy = 0;
+  if (!ctrl1) return false;
   TRaster32P raster32 = ctrl1->getRaster();
   TRaster64P raster64 = ctrl1->getRaster();
   TPointD tmp(x, y);
   tmp -= ctrl1->m_pos;
   int radius = 4;
-  cx         = 0;
-  cy         = 0;
 
-  bool ret;
+  bool ret = false;
 
   if (raster32) {
     raster32->lock();
@@ -706,6 +708,10 @@ bool Iwa_Particle::get_image_curl(TTile *ctrl1, const particles_values &values,
 void Iwa_Particle::get_image_reference(TTile *ctrl1,
                                        const particles_values &values,
                                        TPixel32 &color) {
+  if (!ctrl1) {
+    color = TPixel32::Transparent;
+    return;
+  }
   TRaster32P raster32 = ctrl1->getRaster();
   TRaster64P raster64 = ctrl1->getRaster();
 
@@ -733,6 +739,7 @@ void Iwa_Particle::get_base_image_texture(TTile *ctrl1,
                                           TRasterP texRaster,
                                           const TRectD &texBBox,
                                           const TRenderSettings &ri) {
+  if (!ctrl1 || !texRaster) return;
   /*- Move base image according to particle's initial position -*/
   TPointD pos(initial_x, initial_y);
   pos = ri.m_affine * pos;
@@ -744,12 +751,13 @@ void Iwa_Particle::get_base_image_texture(TTile *ctrl1,
   TRaster32P baseRas32 = ctrl1->getRaster();
   TRaster64P baseRas64 = ctrl1->getRaster();
   if (baseRas32) {
+    TRaster32P texRas32 = texRaster;
+    if (!texRas32) return;
     baseRas32->lock();
 
     /*- Prepare raster of same size as particle -*/
     TRaster32P kirinukiBaseRas(texRaster->getSize());
     kirinukiBaseRas->lock();
-    TRaster32P texRas32 = texRaster;
     texRas32->lock();
     /*- quickput there -*/
     TRop::quickPut(kirinukiBaseRas, baseRas32, M);
@@ -775,12 +783,13 @@ void Iwa_Particle::get_base_image_texture(TTile *ctrl1,
     baseRas32->unlock();
     texRas32->unlock();
   } else if (baseRas64) {
+    TRaster64P texRas64 = texRaster;
+    if (!texRas64) return;
     baseRas64->lock();
 
     /*- Prepare raster of same size as particle -*/
     TRaster64P kirinukiBaseRas(texRaster->getSize());
     kirinukiBaseRas->lock();
-    TRaster64P texRas64 = texRaster;
     texRas64->lock();
     /*- quickput there -*/
     TRop::quickPut(kirinukiBaseRas, baseRas64, M);
@@ -815,6 +824,7 @@ void Iwa_Particle::get_base_image_color(TTile *ctrl1,
                                         TRasterP texRaster,
                                         const TRectD &texBBox,
                                         const TRenderSettings &ri) {
+  if (!ctrl1 || !texRaster) return;
   /*- First, pick color -*/
   TPixel32 color;
   TRaster32P baseRas32 = ctrl1->getRaster();
@@ -956,7 +966,7 @@ void Iwa_Particle::move(std::map<int, TTile *> porttiles,
          values.scalestep_ctrl_val == it->first ||
          values.randomx_ctrl_val == it->first ||
          values.randomy_ctrl_val == it->first) &&
-        it->second->getRaster()) {
+        it->second && it->second->getRaster()) {
       float tmpvalue;
       get_image_reference(it->second, values, tmpvalue,
                           Iwa_TiledParticlesFx::GRAY_REF);

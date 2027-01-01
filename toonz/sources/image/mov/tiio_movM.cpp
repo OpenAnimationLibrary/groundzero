@@ -3,6 +3,7 @@
 #ifndef __LP64__
 
 #include <iostream>
+#include <QByteArray>
 
 #include "texception.h"
 #include "tsound.h"
@@ -740,9 +741,9 @@ TLevelWriterMov::TLevelWriterMov(const TFilePath &path, TPropertyGroup *winfo)
   }
 
   QString qStr     = QString::fromStdWString(m_path.getWideString());
-  const char *pStr = qStr.toUtf8().data();
+  const QByteArray pathBytes = qStr.toUtf8();
 
-  if (!getFSSpecFromPosixPath(pStr, &fspec, true)) {
+  if (!getFSSpecFromPosixPath(pathBytes.constData(), &fspec, true)) {
     m_IOError = QTUnableToOpenFile;
     throw TImageException(m_path, buildQTErrorString(m_IOError));
   }
@@ -1025,7 +1026,8 @@ TLevelWriterMov::~TLevelWriterMov() {
 /**************************************************************************************/
 #ifdef PROVA3GP
   QString qStr        = QString::fromStdWString(m_path.getWideString());
-  char *inputFileName = qStr.toUtf8().data();
+  QByteArray inputBytes = qStr.toUtf8();
+  char *inputFileName   = inputBytes.data();
 
   OSType movieType = FOUR_CHAR_CODE('3gpp');
   OSType creator   = 'TVOD';
@@ -1112,10 +1114,9 @@ TLevelReaderMov::TLevelReaderMov(const TFilePath &path)
   }
 
   QString qStr = QString::fromStdWString(m_path.getWideString());
-  char *pStr = qStr.toUtf8().data();
+  const QByteArray pathBytes = qStr.toUtf8();
 
-  getFSSpecFromPosixPath(pStr, &fspec, false);
-  pStr = 0;
+  getFSSpecFromPosixPath(pathBytes.constData(), &fspec, false);
 
   if ((err = OpenMovieFile(&fspec, &m_refNum, fsRdPerm))) {
     m_IOError = QTUnableToOpenFile;

@@ -2131,7 +2131,7 @@ static void clear_image_region_buffer_24(ULONG *buffer, int x0, int y0,
     memcpy(buffer, tmp, bytes);
     buffer += wrap_x;
   }
-  delete tmp;
+  delete[] tmp;
 }
 
 /*---------------------------------------------------------------------------*/

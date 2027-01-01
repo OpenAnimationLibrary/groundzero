@@ -58,7 +58,7 @@ public:
 class ScreenBoard::ScreenWidget final : public QWidget {
   QList<ScreenBoard::Drawing *>
       m_drawings;        //!< Drawings intersecting the screen
-  bool m_mouseOnScreen;  //!< Whether the mouse is inside this screen
+  bool m_mouseOnScreen = false;  //!< Whether the mouse is inside this screen
 
 public:
   ScreenWidget(QWidget *parent = 0, bool grabbing = false)

@@ -31,7 +31,7 @@ namespace DVGui {
 class DVAPI LineEdit : public QLineEdit {
   Q_OBJECT
 
-  bool m_isReturnPressed;
+  bool m_isReturnPressed = false;
   bool m_forbiddenSpecialChars;
   bool m_mouseDragEditing = false;
 

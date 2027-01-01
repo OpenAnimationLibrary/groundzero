@@ -652,8 +652,9 @@ TRenderer::TRenderer(const TRenderer &r) : m_imp(r.m_imp) {
 //---------------------------------------------------------
 
 void TRenderer::operator=(const TRenderer &r) {
-  m_imp = r.m_imp;
-  if (m_imp) m_imp->addRef();
+  if (m_imp == r.m_imp) return;
+  TRenderer replacement(r);
+  std::swap(m_imp, replacement.m_imp);
 }
 
 //---------------------------------------------------------

@@ -9,6 +9,7 @@
 
 #include "tcommon.h"
 #include <QWidget>
+#include <QPointer>
 #include "tfx.h"
 #include "tparamset.h"
 #include "trenderer.h"
@@ -158,7 +159,8 @@ public:
     int m_frame;
     TDimension m_size;
     TAffine m_aff;
-    SwatchViewer *m_viewer;
+    TRenderer m_renderer;
+    QPointer<SwatchViewer> m_viewer;
     bool m_started;
 
     TRenderSettings m_info;

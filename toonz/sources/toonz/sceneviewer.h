@@ -184,7 +184,7 @@ class SceneViewer : public TToolViewer, public Previewer::Listener {
   } m_current3DDevice;
 
   bool m_isLocator;
-  bool m_isStyleShortcutSwitchable;
+  bool m_isStyleShortcutSwitchable = false;
 
   bool m_isBusyOnTabletMove;
 

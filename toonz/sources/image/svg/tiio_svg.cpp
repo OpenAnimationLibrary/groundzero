@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <math.h>
 #include <memory>
+#include <QtCore/qscopeguard.h>
+#include <climits>
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
@@ -41,7 +43,6 @@ namespace  // svg_parser
 
 struct NSVGpath {
   float *svgPts;
-  float *pts;   // Cubic bezier points: x0,y0, [cpx1,cpx1,cpx2,cpy2,x1,y1], ...
   int npts;     // Total number of bezier points.
   char closed;  // Flag indicating if shapes should be treated as closed.
   struct NSVGpath *next;  // Pointer to next path, or NULL if last element.
@@ -236,6 +237,7 @@ struct NSVGParser {
   float *pts;
   int npts;
   int cpts;
+  bool allocationFailed;
   struct NSVGpath *plist;
   struct NSVGimage *image;
   char pathFlag;
@@ -369,7 +371,6 @@ void nsvg__deletePaths(struct NSVGpath *path) {
   while (path) {
     struct NSVGpath *next = path->next;
     if (path->svgPts != NULL) free(path->svgPts);
-    if (path->pts != NULL) free(path->pts);
     free(path);
     path = next;
   }
@@ -400,10 +401,21 @@ void nsvg__deleteParser(struct NSVGParser *p) {
 void nsvg__resetPath(struct NSVGParser *p) { p->npts = 0; }
 
 void nsvg__addPoint(struct NSVGParser *p, float x, float y) {
-  if (p->npts + 1 > p->cpts) {
-    p->cpts = p->cpts ? p->cpts * 2 : 8;
-    p->pts  = (float *)realloc(p->pts, p->cpts * 2 * sizeof(float));
-    if (!p->pts) return;
+  if (p->allocationFailed) return;
+  if (p->npts == p->cpts) {
+    if (p->cpts > INT_MAX / (4 * int(sizeof(float)))) {
+      p->allocationFailed = true;
+      return;
+    }
+    const int capacity = p->cpts ? p->cpts * 2 : 8;
+    auto *points =
+        static_cast<float *>(realloc(p->pts, capacity * 2 * sizeof(float)));
+    if (!points) {
+      p->allocationFailed = true;
+      return;
+    }
+    p->pts  = points;
+    p->cpts = capacity;
   }
   p->pts[p->npts * 2 + 0] = x;
   p->pts[p->npts * 2 + 1] = y;
@@ -504,10 +516,11 @@ void nsvg__addPath(struct NSVGParser *p, char closed) {
   struct NSVGpath *path   = NULL;
   int i;
 
-  if (p->npts == 0) return;
+  if (p->allocationFailed || p->npts == 0) return;
 
   if (closed) nsvg__lineTo(p, p->pts[0], p->pts[1]);
 
+  if (p->allocationFailed) return;
   path = (struct NSVGpath *)malloc(sizeof(struct NSVGpath));
   if (path == NULL) goto error;
   memset(path, 0, sizeof(struct NSVGpath));
@@ -525,9 +538,9 @@ void nsvg__addPath(struct NSVGParser *p, char closed) {
   return;
 
 error:
+  p->allocationFailed = true;
   if (path != NULL) {
     if (path->svgPts != NULL) free(path->svgPts);
-    if (path->pts != NULL) free(path->pts);
     free(path);
   }
 }
@@ -1818,6 +1831,10 @@ struct NSVGimage *nsvgParse(char *input) {
 
   nsvg__parseXML(input, nsvg__startElement, nsvg__endElement, nsvg__content, p);
 
+  if (p->allocationFailed) {
+    nsvg__deleteParser(p);
+    return nullptr;
+  }
   ret      = p->image;
   p->image = NULL;
 
@@ -2322,16 +2339,16 @@ int findColor(TPalette *plt, unsigned int _color) {
 
 TStroke *buildStroke(NSVGpath *path, float *xform, float width, int lineCap,
                      int lineJoin, float miterLimit, bool autoclose) {
-  assert((path->npts - 1) % 3 == 0);
-
-  path->pts = (float *)malloc(path->npts * 2 * sizeof(float));
+  if (!path || !path->svgPts || path->npts < 1 || (path->npts - 1) % 3 != 0)
+    return nullptr;
+  std::vector<float> transformed(size_t(path->npts) * 2);
 
   // Transform path.
   for (int i = 0; i < path->npts; ++i)
-    nsvg__xformPoint(&path->pts[i * 2], &path->pts[i * 2 + 1],
+    nsvg__xformPoint(&transformed[i * 2], &transformed[i * 2 + 1],
                      path->svgPts[i * 2], path->svgPts[i * 2 + 1], xform);
 
-  TThickPoint p0 = TThickPoint(path->pts[0], -path->pts[1], width);
+  TThickPoint p0 = TThickPoint(transformed[0], -transformed[1], width);
   std::vector<TThickPoint> points;
 
   points.push_back(p0);
@@ -2339,13 +2356,17 @@ TStroke *buildStroke(NSVGpath *path, float *xform, float width, int lineCap,
   int npts = path->npts + (path->closed ? -3 : 0);
   for (int i = 1; i < npts; i += 3) {
     std::vector<TThickQuadratic *> chunkArray;
+    auto cleanup = qScopeGuard([&] {
+      for (auto *chunk : chunkArray) delete chunk;
+    });
 
     computeQuadraticsFromCubic(
-        p0, TThickPoint(path->pts[2 * i], -path->pts[2 * i + 1], width),
-        TThickPoint(path->pts[2 * i + 2], -path->pts[2 * i + 3], width),
-        TThickPoint(path->pts[2 * i + 4], -path->pts[2 * i + 5], width), 0.01,
-        chunkArray);
+        p0, TThickPoint(transformed[2 * i], -transformed[2 * i + 1], width),
+        TThickPoint(transformed[2 * i + 2], -transformed[2 * i + 3], width),
+        TThickPoint(transformed[2 * i + 4], -transformed[2 * i + 5], width),
+        0.01, chunkArray);
 
+    if (chunkArray.empty()) return nullptr;
     for (int j = 0; j < chunkArray.size(); j++) {
       points.push_back(chunkArray[j]->getP1());
       points.push_back(chunkArray[j]->getP2());
@@ -2405,10 +2426,11 @@ TImageP TImageReaderSvg::load() {
       nsvgParseFromFile(m_path.getQString().toStdString().c_str());
   if (!svgImg) return TImageP();
 
-  TPalette *plt = m_level->getPalette();
-  assert(plt);
+  auto releaseImage = qScopeGuard([&] { nsvgDelete(svgImg); });
+  TPalette *plt     = m_level ? m_level->getPalette() : nullptr;
+  if (!plt) return TImageP();
 
-  TVectorImage *vimage = new TVectorImage();
+  TVectorImageP vimage = new TVectorImage();
   vimage->setPalette(plt);
 
   for (NSVGshape *shape = svgImg->shapes; shape; shape = shape->next) {
@@ -2497,10 +2519,7 @@ vimage->insertImage(vapp, indexes);*/
       (svgImg->height > 0 ? svgImg->height : vimage->getBBox().getLy()) * 0.5;
   vimage->transform(TTranslation(-dx, dy));
 
-  nsvgDelete(svgImg);
-  // if (m_level)
-  // m_level->setPalette(plt);
-  return TImageP(vimage);
+  return TImageP(vimage.getPointer());
 }
 
 //-----------------------------------------------------
@@ -2516,28 +2535,29 @@ TImageReaderP TLevelReaderSvg::getFrameReader(TFrameId fid) {
 //-----------------------------------------------------
 
 TLevelP TLevelReaderSvg::loadInfo() {
-  m_level             = TLevelReader::loadInfo();
+  m_level = TLevelReader::loadInfo();
+  if (!m_level) return TLevelP();
   for (auto it = m_level->begin(); it != m_level->end(); ++it)
     rejectRasterizedOpacityVectorImport(m_path.withFrame(it->first));
-  TPalette *plt       = new TPalette();
+  TPaletteP plt       = new TPalette();
   TLevel::Iterator it = m_level->begin();
 
   for (; it != m_level->end(); ++it) {
     NSVGimage *svgImg = nsvgParseFromFile(
         m_path.withFrame(it->first).getQString().toStdString().c_str());
     if (!svgImg) continue;
+    auto releaseImage = qScopeGuard([&] { nsvgDelete(svgImg); });
 
     for (NSVGshape *shape = svgImg->shapes; shape; shape = shape->next) {
       if (!shape->hasStrokeNone)
-        addColorToPalette(plt, shape->strokeColor);
+        addColorToPalette(plt.getPointer(), shape->strokeColor);
 
       if (!shape->hasFillNone)
-        addColorToPalette(plt, shape->fillColor);
+        addColorToPalette(plt.getPointer(), shape->fillColor);
     }
 
-    nsvgDelete(svgImg);
   }
 
-  m_level->setPalette(plt);
+  m_level->setPalette(plt.getPointer());
   return m_level;
 }
