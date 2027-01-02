@@ -212,6 +212,7 @@ void vectorMaskSceneRange(TTool *tool, const TMouseEvent &mouse) {
   enumProperty(tool, "Frame Range:", L"Off");
   undo->reset();
   app->getCurrentTool()->setTool("T_Eraser");
+  tool = app->getCurrentTool()->getTool();
   enumProperty(tool, "Type:", L"Segment");
   enumProperty(tool, "Frame Range:", L"Linear");
   cross(4, 0.);
@@ -240,8 +241,15 @@ void vectorMaskGestures(TTool *tool, const TVectorImageP &image,
   require(mode && mode->getValue() == L"Delete", "Eraser must start in Delete");
   auto before = image->clone();
   handle->setTool("T_HideLine");
-  require(handle->getTool() == tool && mode->getValue() != L"Delete",
-          "legacy Hide Line selected the wrong tool or a destructive mode");
+  auto *eraser = tool;
+  auto *eraseMode = mode;
+  tool = handle->getTool();
+  require(tool && tool != eraser && tool->getName() == "T_HideLine",
+          "K must select the dedicated Hide Line tool");
+  mode = dynamic_cast<TEnumProperty *>(
+      tool->getProperties(0)->getProperty("EraseMode:"));
+  require(mode && mode->getValue() != L"Delete",
+          "Hide Line started in a destructive mode");
   enumProperty(tool, "EraseMode:", L"Invisible");
   enumProperty(tool, "Type:", L"Segment");
   enumProperty(tool, "Frame Range:", L"Off");
@@ -310,13 +318,16 @@ void vectorMaskGestures(TTool *tool, const TVectorImageP &image,
   }
   handle->setTool("T_Eraser");
   require(
-      mode->getValue() == L"Delete" &&
-          tool->getProperties(0)->getProperty("Type:")->getValueAsString() ==
+      handle->getTool() == eraser && eraseMode->getValue() == L"Delete" &&
+          eraser->getProperties(0)->getProperty("Type:")->getValueAsString() ==
               "Normal",
       "Eraser did not restore the Delete settings");
+  enumProperty(eraser, "EraseMode:", L"Invisible");
+  handle->notifyToolChanged();
   handle->setTool("T_HideLine");
-  require(mode->getValue() == L"Hidden", "K lost the last reversible mode");
-  require(handle->getRequestedToolName() == "T_Eraser" &&
+  require(handle->getTool() == tool && mode->getValue() == L"Hidden",
+          "E changed the last reversible mode of K");
+  require(handle->getRequestedToolName() == "T_HideLine" &&
               handle->getToolEntryForRestore() == "T_HideLine",
           "temporary tool restoration would silently return to Delete");
   boolProperty(tool, "Unhide", true);

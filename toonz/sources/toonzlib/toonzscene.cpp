@@ -1693,8 +1693,12 @@ TFilePath ToonzScene::getDefaultLevelPath(int levelType,
   case OVL_XSHLEVEL: {
     QString rasterLevelType = Preferences::instance()->getDefRasterFormat();
     TFrameId tmplFId        = getProperties()->formatTemplateFIdForInput();
-    levelPath = TFilePath(levelName + L"." + rasterLevelType.toStdWString())
-                    .withFrame(tmplFId);
+    // Attach the frame template before inserting the literal level name.
+    // Otherwise withFrame can strip a suffix like "_1" or "-2", making
+    // successive candidates in createNewLevel resolve to the same path.
+    levelPath = TFilePath(L"level." + rasterLevelType.toStdWString())
+                    .withFrame(tmplFId)
+                    .withName(levelName);
   } break;
   case PLI_XSHLEVEL:
     levelPath = TFilePath(levelName).withType("pli");
