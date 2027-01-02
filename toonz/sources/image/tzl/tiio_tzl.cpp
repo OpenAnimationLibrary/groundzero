@@ -2268,23 +2268,20 @@ TImageP TImageReaderTzl::load14() {
     // TPixelCM32 bgColorRect(1,0,100);
 
     TDimension imgSize(iconLx, iconLy);
-    if (!TRect(imgSize).contains(
-            savebox))  // for this 'if', see comment in createIcon method. vinz
-      savebox = savebox * TRect(imgSize);
-    // if(!TRect(imgSize).contains(savebox)) throw TException("Loading tlv: bad
-    // icon savebox size.");
-
-    if (imgSize != savebox.getSize()) {
+    // Keep the embedded thumbnail at its advertised size, even when
+    // rounding or malformed metadata disagrees with the cropped raster.
+    const TPoint origin = savebox.getP00();
+    savebox = savebox * TRect(imgSize);
+    if (ras->getSize() != imgSize) {
       TRasterCM32P fullRas(imgSize);
-      TPixelCM32 bgColor;
-
-      fullRas->fillOutside(savebox, bgColor);
-
-      // fullRas->extractT(rect)->fill(bgColorRect);
-      // assert(savebox.getSize() == ras->getSize());
-      if (savebox.getSize() != ras->getSize())
-        throw TException("Loading tlv: bad icon savebox size.");
-      fullRas->extractT(savebox)->copy(ras);
+      fullRas->clear();
+      if (!savebox.isEmpty()) {
+        savebox = savebox * TRect(origin, ras->getSize());
+        if (!savebox.isEmpty()) {
+          TRect source(savebox.getP00() - origin, savebox.getSize());
+          fullRas->extractT(savebox)->copy(ras->extract(source));
+        }
+      }
       ras = fullRas;
     }
 
