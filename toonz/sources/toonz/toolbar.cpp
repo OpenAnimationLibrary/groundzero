@@ -63,6 +63,7 @@ const struct {
                     {T_PaintBrush, false},
                     {"Separator_2", false},
                     {T_Eraser, false},
+                    {T_HideLine, false},
                     {T_Tape, false},
                     {T_Finger, false},
                     {T_GradientTransform, true},
@@ -214,7 +215,8 @@ void rememberFile(const QString &path) {
   auto files = prefs.value("recent").toStringList();
   files.removeAll(path);
   files.prepend(path);
-  prefs.setValue("recent", files.mid(0, 10));
+  while (files.size() > 10) files.removeLast();
+  prefs.setValue("recent", files);
 }
 
 QStringList importRows(QWidget *parent, QString &path) {
