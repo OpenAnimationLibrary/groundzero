@@ -978,10 +978,14 @@ TFilePath TFilePath::withFrame(const TFrameId &frame,
       return TFilePath(m_path + ::to_wstring(ch + frame.expand(format)));
   }
 
-  int k = rfindFrameSep(str, j, m_underscoreFormatAllowed);
+  // Only image sequences use '-' and '_' as frame separators. Otherwise
+  // withNoFrame() would turn level-1.tlv into level.tlv and lose its palette.
+  const bool isSequence = !isFfmpegType() && checkForSeqNum(type);
+  int k = isSequence ? rfindFrameSep(str, j, m_underscoreFormatAllowed)
+                     : (int)str.substr(0, j).rfind(L'.');
 
   bool hasValidFrameNum = false;
-  if (!isFfmpegType() && checkForSeqNum(type)) {
+  if (isSequence) {
     if (isNumbers(str, k, j))
       hasValidFrameNum = true;
     else
