@@ -1253,6 +1253,12 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME opaque_scene_data COMMAND opaque_scene_data_test)
     set_tests_properties(opaque_scene_data PROPERTIES TIMEOUT 60 LABELS regression)
 
+    add_executable(xsheet_empty_cells_test toonzlib/tests/xsheet_empty_cells_test.cpp)
+    target_link_libraries(xsheet_empty_cells_test PRIVATE
+        toonzlib tnzext tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME xsheet_empty_cells COMMAND xsheet_empty_cells_test)
+    set_tests_properties(xsheet_empty_cells PROPERTIES TIMEOUT 60 LABELS regression)
+
     # A sub-xsheet saved without an <output> entry loads with a default output
     # node and builds its FX tree instead of crashing
     add_executable(subxsheet_output_test toonzlib/tests/subxsheet_output_test.cpp)
