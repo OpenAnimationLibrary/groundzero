@@ -157,7 +157,7 @@ class DVAPI TFilePath {
   struct TFilePathInfo {
     QString parentDir;  // with slash
     QString levelName;
-    QChar sepChar;  // either "." or "_", or "#" (indicates no separator)
+    QChar sepChar;  // ".", "_" or "-", or "#" (indicates no separator)
     TFrameId fId;
     QString extension;
   };
