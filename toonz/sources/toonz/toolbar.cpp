@@ -15,6 +15,8 @@
 #include <QMessageBox>
 #include <QSaveFile>
 #include <QSet>
+#include <QSettings>
+#include <QFileInfo>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include "tapp.h"
@@ -206,6 +208,17 @@ void applyRows(Toolbar *bar, const QStringList &rows, bool reset = false) {
       QMetaObject::invokeMethod(toolbar, "updateToolbar");
 }
 
+QString recentPath() { return personalPath() + ".recent.ini"; }
+
+void rememberFile(const QString &path) {
+  QSettings prefs(recentPath(), QSettings::IniFormat);
+  auto files = prefs.value("recent").toStringList();
+  files.removeAll(path);
+  files.prepend(path);
+  while (files.size() > 10) files.removeLast();
+  prefs.setValue("recent", files);
+}
+
 QStringList importRows(QWidget *parent, QString &path) {
   QString file = QFileDialog::getOpenFileName(
       parent, Toolbar::tr("Load Toolset"), {}, Toolbar::tr("Toolsets (*.toolset)"));
@@ -217,6 +230,7 @@ QStringList importRows(QWidget *parent, QString &path) {
                          Toolbar::tr("Invalid or unsupported toolset."));
   else {
     path = file;
+    rememberFile(file);
     if (!missing.isEmpty())
       QMessageBox::warning(parent, Toolbar::tr("Unavailable tools skipped"),
                            missing.join(", "));
@@ -238,7 +252,10 @@ void exportRows(QWidget *parent, const QStringList &rows, QString &path,
               Toolbar::tr("Replace %1?").arg(file)) != QMessageBox::Yes) return;
     }
   }
-  if (writeRows(file, rows)) path = file;
+  if (writeRows(file, rows)) {
+    path = file;
+    rememberFile(file);
+  }
   else QMessageBox::warning(parent, Toolbar::tr("Save Toolset"),
                             Toolbar::tr("Cannot write %1").arg(file));
 }
@@ -394,8 +411,62 @@ void editToolbar(Toolbar *bar) {
   QMetaObject::invokeMethod(bar, "updateToolbar");
 }
 
+void addToolsets(QMenu &menu, Toolbar *bar) {
+  auto presets = menu.addMenu(Toolbar::tr("Toolsets"));
+  auto tools = availableTools();
+  auto add = [=](QString name, QStringList ids) {
+    QStringList rows;
+    for (const auto &id : ids)
+      if (tools.contains(id)) rows << id;
+    if (rows.isEmpty()) return;
+    presets->addAction(name, [bar, rows] {
+      activeFile(bar).clear();
+      applyRows(bar, rows);
+    });
+  };
+  presets->addAction(Toolbar::tr("Default"), [bar] {
+    activeFile(bar).clear();
+    applyRows(bar, factoryRows(), true);
+  });
+  add(Toolbar::tr("Minimal"), {T_Selection, T_Brush, T_Eraser, T_Hand, T_Zoom});
+  add(Toolbar::tr("Sketching"), {T_Selection, T_Brush, T_Eraser, T_Geometric,
+                                T_RGBPicker, T_Rotate, T_Hand, T_Zoom});
+  add(Toolbar::tr("Inking"), {T_Selection, T_Brush, T_Geometric, T_Eraser,
+                             T_HideLine, T_Tape, T_Cutter, T_Rotate, T_Hand, T_Zoom});
+  add(Toolbar::tr("Painting"), {T_Selection, T_Fill, T_PaintBrush, T_Brush,
+                               T_StylePicker, T_RGBPicker, T_Tape, T_Hand, T_Zoom});
+  add(Toolbar::tr("Vector"), {T_Selection, T_Brush, T_Geometric, T_ControlPointEditor,
+                             T_Pinch, T_Pump, T_Magnet, T_Bender, T_Iron, T_Cutter,
+                             T_LassoCutter, T_Tape, T_Hand, T_Zoom});
+  add(Toolbar::tr("Animation"), {T_Edit, T_Selection, T_Skeleton, T_Tracker,
+                                T_Hook, T_Plastic, T_Hand, T_Zoom});
+  add(Toolbar::tr("3D"), {T_Edit, T_Selection, T_AMBones, T_Hand, T_Rotate, T_Zoom});
+  add(Toolbar::tr("All Tools"), tools.keys());
+  QSettings prefs(recentPath(), QSettings::IniFormat);
+  auto recent = prefs.value("recent").toStringList();
+  if (!recent.isEmpty()) presets->addSeparator();
+  for (const auto &file : recent) {
+    auto action = presets->addAction(QFileInfo(file).completeBaseName(), [bar, file] {
+      QStringList missing;
+      auto rows = readRows(file, missing);
+      if (rows.isEmpty()) {
+        QMessageBox::warning(bar, Toolbar::tr("Cannot load toolset"), file);
+        return;
+      }
+      if (!missing.isEmpty())
+        QMessageBox::warning(bar, Toolbar::tr("Unavailable tools skipped"),
+                             missing.join(", "));
+      activeFile(bar) = file;
+      rememberFile(file);
+      applyRows(bar, rows);
+    });
+    action->setStatusTip(file);
+  }
+}
+
 void toolbarMenu(Toolbar *bar, QPoint pos) {
   QMenu menu(bar);
+  addToolsets(menu, bar);
   menu.addAction(Toolbar::tr("Customize Toolbar..."), [bar] { editToolbar(bar); });
   auto &path = activeFile(bar);
   menu.addAction(Toolbar::tr("Load Toolset..."), [bar, &path] {
