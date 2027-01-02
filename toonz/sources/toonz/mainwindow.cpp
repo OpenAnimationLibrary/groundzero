@@ -3727,8 +3727,7 @@ void MainWindow::defineActions() {
   createToolAction(T_PaintBrush, "paintbrush", QT_TR_NOOP("Paint Brush Tool"),
                    "");
   createToolAction(T_Eraser, "eraser", QT_TR_NOOP("Eraser Tool"), "E");
-  createAction(T_HideLine, QT_TR_NOOP("Eraser Tool - Hide Line"), "K",
-               ToolCommandType, "hide_line");
+  createToolAction(T_HideLine, "hide_line", QT_TR_NOOP("Hide Line Tool"), "K");
   createToolAction(T_Tape, "tape", QT_TR_NOOP("Tape Tool"), "T");
   createToolAction(T_StylePicker, "stylepicker",
                    QT_TR_NOOP("Style Picker Tool"), "I");
@@ -3872,28 +3871,28 @@ void MainWindow::defineActions() {
 
   /*-- Hide Line tool + type/mode/unhide switching shortcuts --*/
   createAction(MI_HideLineNextType,
-               QT_TR_NOOP("Eraser Tool - Hide Line - Next Type"), "",
+               QT_TR_NOOP("Hide Line Tool - Next Type"), "",
                ToolCommandType);
   createAction(MI_HideLineNormal,
-               QT_TR_NOOP("Eraser Tool - Hide Line - Normal"), "",
+               QT_TR_NOOP("Hide Line Tool - Normal"), "",
                ToolCommandType);
   createAction(MI_HideLineSegment,
-               QT_TR_NOOP("Eraser Tool - Hide Line - Segment"), "",
+               QT_TR_NOOP("Hide Line Tool - Segment"), "",
                ToolCommandType);
   createAction(MI_HideLineFreehand,
-               QT_TR_NOOP("Eraser Tool - Hide Line - Freehand"), "",
+               QT_TR_NOOP("Hide Line Tool - Freehand"), "",
                ToolCommandType);
   createAction(MI_HideLineNextMode,
-               QT_TR_NOOP("Eraser Tool - Hide Line - Next Mode"), "",
+               QT_TR_NOOP("Hide Line Tool - Next Mode"), "",
                ToolCommandType);
   createAction(MI_HideLineInvisible,
-               QT_TR_NOOP("Eraser Tool - Hide Line - Mode: Invisible"), "",
+               QT_TR_NOOP("Hide Line Tool - Mode: Invisible"), "",
                ToolCommandType);
   createAction(MI_HideLineHidden,
-               QT_TR_NOOP("Eraser Tool - Hide Line - Mode: Hidden"), "",
+               QT_TR_NOOP("Hide Line Tool - Mode: Hidden"), "",
                ToolCommandType);
   createAction(MI_HideLineToggleUnhide,
-               QT_TR_NOOP("Eraser Tool - Hide Line - Toggle Unhide"), "",
+               QT_TR_NOOP("Hide Line Tool - Toggle Unhide"), "",
                ToolCommandType);
 
   /*-- Tape tool + type/mode switching shortcuts --*/

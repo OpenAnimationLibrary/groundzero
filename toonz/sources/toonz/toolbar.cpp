@@ -1,6 +1,15 @@
 
 
 #include "toolbar.h"
+#include "toonz/toonzfolders.h"
+#include <QApplication>
+#include <QFileDialog>
+#include <QMenu>
+#include <QMessageBox>
+#include <QSaveFile>
+#include <QSet>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include "tapp.h"
 #include "pane.h"
 #include "floatingpanelcommand.h"
@@ -45,6 +54,7 @@ const struct {
                     {T_PaintBrush, false},
                     {"Separator_2", false},
                     {T_Eraser, false},
+                    {T_HideLine, false},
                     {T_Tape, false},
                     {T_Finger, false},
                     {T_GradientTransform, true},
@@ -72,6 +82,180 @@ const struct {
                     {T_Rotate, true},
                     {T_Hand, false},
                     {0, false}};
+
+// A leading '+' marks an expanded-only row. An empty id is a separator.
+QStringList factoryRows() {
+  QStringList rows;
+  for (const auto &entry : buttonLayout) {
+    if (!entry.toolName) break;
+    QString id = QString::fromLatin1(entry.toolName);
+    if (id.startsWith("Separator")) id.clear();
+    rows << (entry.collapsible ? "+" + id : id);
+  }
+  return rows;
+}
+
+QString rowId(const QString &row) {
+  return row.startsWith('+') ? row.mid(1) : row;
+}
+
+QMap<QString, QAction *> availableTools() {
+  QMap<QString, QAction *> tools;
+  auto manager = CommandManager::instance();
+  std::vector<QAction *> actions;
+  manager->getActions(ToolCommandType, actions);
+  for (auto action : actions) {
+    QString id = QString::fromStdString(manager->getIdFromAction(action));
+    if (action->isVisible() && id.startsWith("T_") &&
+        id != T_ZoomView && id != T_HandView && id != T_RotateView)
+      tools.insert(id, action);
+  }
+  return tools;
+}
+
+QStringList readRows(const QString &path, QStringList &missing) {
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024) return {};
+  QXmlStreamReader xml(&file);
+  if (!xml.readNextStartElement() || xml.name().toString() != "toolset" ||
+      xml.attributes().value("version").toString() != "1") return {};
+  const auto known = availableTools();
+  QStringList rows;
+  QSet<QString> seen;
+  while (xml.readNextStartElement()) {
+    if (rows.size() >= 512) return {};
+    QString id;
+    if (xml.name().toString() == "tool") {
+      id = xml.attributes().value("id").toString();
+      if (id.isEmpty()) return {};
+    } else if (xml.name().toString() != "separator") return {};
+    QString flag = xml.attributes().value("collapsible").toString();
+    if (!flag.isEmpty() && flag != "true" && flag != "false") return {};
+    if (!xml.readElementText().trimmed().isEmpty()) return {};
+    if (!id.isEmpty()) {
+      if (!known.contains(id)) {
+        missing << id;
+        continue;
+      }
+      if (seen.contains(id)) continue;
+      seen.insert(id);
+    }
+    rows << (flag == "true" ? "+" + id : id);
+  }
+  while (!xml.atEnd()) xml.readNext();
+  if (xml.hasError() || seen.isEmpty()) return {};
+  return rows;
+}
+
+bool writeRows(const QString &path, const QStringList &rows) {
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly)) return false;
+  QXmlStreamWriter xml(&file);
+  xml.setAutoFormatting(true);
+  xml.writeStartDocument();
+  xml.writeStartElement("toolset");
+  xml.writeAttribute("version", "1");
+  for (const auto &row : rows) {
+    QString id = rowId(row);
+    xml.writeEmptyElement(id.isEmpty() ? "separator" : "tool");
+    if (!id.isEmpty()) xml.writeAttribute("id", id);
+    if (row.startsWith('+')) xml.writeAttribute("collapsible", "true");
+  }
+  xml.writeEndElement();
+  xml.writeEndDocument();
+  return !xml.hasError() && file.commit();
+}
+
+QString personalPath() {
+  return QString::fromStdWString(
+      (ToonzFolder::getMyModuleDir() + TFilePath("toolbar.xml")).getWideString());
+}
+
+QStringList &primaryRows() {
+  static QStringList rows = [] {
+    QStringList missing;
+    auto saved = readRows(personalPath(), missing);
+    return saved.isEmpty() ? factoryRows() : saved;
+  }();
+  return rows;
+}
+
+QStringList currentRows(Toolbar *) { return primaryRows(); }
+
+void applyRows(Toolbar *bar, const QStringList &rows, bool reset = false) {
+  QString path = personalPath();
+  if (reset ? (QFile::exists(path) && !QFile::remove(path))
+            : !writeRows(path, rows)) {
+    QMessageBox::warning(bar, Toolbar::tr("Toolbar"),
+                         Toolbar::tr("Cannot update %1").arg(path));
+    return;
+  }
+  primaryRows() = rows;
+  for (auto widget : QApplication::allWidgets())
+    if (auto toolbar = qobject_cast<Toolbar *>(widget))
+      QMetaObject::invokeMethod(toolbar, "updateToolbar");
+}
+
+QStringList importRows(QWidget *parent, QString &path) {
+  QString file = QFileDialog::getOpenFileName(
+      parent, Toolbar::tr("Load Toolset"), {}, Toolbar::tr("Toolsets (*.toolset)"));
+  if (file.isEmpty()) return {};
+  QStringList missing;
+  auto rows = readRows(file, missing);
+  if (rows.isEmpty())
+    QMessageBox::warning(parent, Toolbar::tr("Load Toolset"),
+                         Toolbar::tr("Invalid or unsupported toolset."));
+  else {
+    path = file;
+    if (!missing.isEmpty())
+      QMessageBox::warning(parent, Toolbar::tr("Unavailable tools skipped"),
+                           missing.join(", "));
+  }
+  return rows;
+}
+
+void exportRows(QWidget *parent, const QStringList &rows, QString &path,
+                bool saveAs) {
+  QString file = path;
+  if (saveAs || file.isEmpty()) {
+    file = QFileDialog::getSaveFileName(parent, Toolbar::tr("Save Toolset As"),
+                                        file, Toolbar::tr("Toolsets (*.toolset)"));
+    if (file.isEmpty()) return;
+    if (!file.endsWith(".toolset", Qt::CaseInsensitive)) {
+      file += ".toolset";
+      if (QFile::exists(file) &&
+          QMessageBox::question(parent, Toolbar::tr("Save Toolset"),
+              Toolbar::tr("Replace %1?").arg(file)) != QMessageBox::Yes) return;
+    }
+  }
+  if (writeRows(file, rows)) path = file;
+  else QMessageBox::warning(parent, Toolbar::tr("Save Toolset"),
+                            Toolbar::tr("Cannot write %1").arg(file));
+}
+
+QString &activeFile(Toolbar *) {
+  static QString path;
+  return path;
+}
+
+void toolbarMenu(Toolbar *bar, QPoint pos) {
+  QMenu menu(bar);
+  auto &path = activeFile(bar);
+  menu.addAction(Toolbar::tr("Load Toolset..."), [bar, &path] {
+    auto rows = importRows(bar, path);
+    if (!rows.isEmpty()) applyRows(bar, rows);
+  });
+  for (bool saveAs : {false, true})
+    menu.addAction(saveAs ? Toolbar::tr("Save Toolset As...")
+                          : Toolbar::tr("Save Toolset"), [bar, &path, saveAs] {
+      exportRows(bar, currentRows(bar), path, saveAs);
+    });
+  menu.addAction(Toolbar::tr("Reset to Default"), [bar, &path] {
+    path.clear();
+    applyRows(bar, factoryRows(), true);
+  });
+  menu.exec(bar->mapToGlobal(pos));
+}
 }  // namespace
 //=============================================================================
 // Toolbar
@@ -82,6 +266,9 @@ Toolbar::Toolbar(QWidget *parent, bool isVertical)
   // Fondamentale per lo style sheet
   setObjectName("toolBar");
 
+  setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(this, &QWidget::customContextMenuRequested, this,
+          [this](QPoint pos) { toolbarMenu(this, pos); });
   setMovable(false);
   if (isVertical)
     setOrientation(Qt::Vertical);
@@ -177,44 +364,42 @@ void Toolbar::updateToolbar() {
     break;
   }
 
-  // Hide action for now
-  for (int idx = 0; buttonLayout[idx].toolName; idx++) {
-    if (QAction *action = m_toolbarList[buttonLayout[idx].toolName])
-      removeAction(action);
-  }
-
-  removeAction(m_expandAction);
+  for (auto action : actions()) removeAction(action);
 
   int levelBasedDisplay = Preferences::instance()->getLevelBasedToolsDisplay();
 
   bool actionEnabled     = false;
   ToolHandle *toolHandle = TApp::instance()->getCurrentTool();
 
-  for (int idx = 0; buttonLayout[idx].toolName; idx++) {
-    TTool *tool = TTool::getTool(buttonLayout[idx].toolName, targetType);
+  int separator = 0;
+  for (const auto &row : currentRows(this)) {
+    bool isCollapsed = row.startsWith('+') && !m_isExpanded;
+    const auto id = rowId(row).toStdString();
+    bool isSeparator = id.empty();
+    TTool *tool = isSeparator ? nullptr : TTool::getTool(id.c_str(), targetType);
     if (tool) tool->updateEnabled(rowIndex, colIndex);
-    bool isSeparator = !strncmp(buttonLayout[idx].toolName, "Separator", 9);
     bool enable =
         !levelBasedDisplay ? true : (!tool ? actionEnabled : tool->isEnabled());
 
     // Plastic tool should always be available so you can create a mesh
-    if (!enable && !strncmp(buttonLayout[idx].toolName, T_Plastic, 9) &&
+    if (!enable && id == T_Plastic &&
         (m_toolbarLevel & LEVELCOLUMN_XSHLEVEL))
       enable = true;
 
-    if (!m_isExpanded && buttonLayout[idx].collapsible) continue;
+    if (isCollapsed) continue;
 
     // addSeparator() creates an action owned by this toolbar. Sharing that
     // pointer across rooms left a dangling action when a workflow retired it.
-    QAction *&action = m_toolbarList[buttonLayout[idx].toolName];
+    QAction *&action = m_toolbarList[isSeparator ? "Separator_" + std::to_string(++separator) : id];
     if (!action) {
       if (isSeparator)
         action = addSeparator();
       else
         action =
-            CommandManager::instance()->getAction(buttonLayout[idx].toolName);
+            CommandManager::instance()->getAction(id.c_str());
     }
 
+    if (!action) continue;
     if (levelBasedDisplay != 2)
       action->setEnabled(enable);
     else if (!enable)
@@ -263,6 +448,7 @@ bool Toolbar::addAction(QAction *act) {
 //-----------------------------------------------------------------------------
 
 void Toolbar::showEvent(QShowEvent *e) {
+  updateToolbar();
   TColumnHandle *columnHandle = TApp::instance()->getCurrentColumn();
   connect(columnHandle, SIGNAL(columnIndexSwitched()), this,
           SLOT(updateToolbar()));

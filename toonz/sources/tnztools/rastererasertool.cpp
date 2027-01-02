@@ -81,14 +81,36 @@ using namespace ToolUtils;
 #define EASE_OUT_INTERPOLATION L"Ease Out"
 #define EASE_IN_OUT_INTERPOLATION L"Ease In/Out"
 
-TEnv::DoubleVar EraseSize("InknpaintEraseSize", 10);
-TEnv::StringVar EraseType("InknpaintEraseType", "Normal");
-TEnv::IntVar EraseSelective("InknpaintEraseSelective", 0);
-TEnv::IntVar EraseInvert("InknpaintEraseInvert", 0);
-TEnv::IntVar EraseRange("InknpaintEraseRange", 0);
-TEnv::StringVar EraseColorType("InknpaintEraseColorType", "Lines");
-TEnv::DoubleVar EraseHardness("EraseHardness", 100);
-TEnv::IntVar ErasePencil("InknpaintErasePencil", 0);
+namespace {
+struct RasterErasePrefs {
+  TEnv::DoubleVar size;
+  TEnv::StringVar type;
+  TEnv::IntVar selective;
+  TEnv::IntVar invert;
+  TEnv::IntVar range;
+  TEnv::StringVar colorType;
+  TEnv::DoubleVar hardness;
+  TEnv::IntVar pencil;
+};
+RasterErasePrefs erasePrefs{
+    {"InknpaintEraseSize", 10},
+    {"InknpaintEraseType", "Normal"},
+    {"InknpaintEraseSelective", 0},
+    {"InknpaintEraseInvert", 0},
+    {"InknpaintEraseRange", 0},
+    {"InknpaintEraseColorType", "Lines"},
+    {"EraseHardness", 100},
+    {"InknpaintErasePencil", 0}};
+RasterErasePrefs hidePrefs{
+    {"InknpaintRasterHideLineSize", 10},
+    {"InknpaintRasterHideLineType", "Normal"},
+    {"InknpaintRasterHideLineSelective", 0},
+    {"InknpaintRasterHideLineInvert", 0},
+    {"InknpaintRasterHideLineRange", 0},
+    {"InknpaintRasterHideLineColorType", "Lines"},
+    {"InknpaintRasterHideLineHardness", 100},
+    {"InknpaintRasterHideLinePencil", 0}};
+}  // namespace
 
 namespace {
 
@@ -858,7 +880,8 @@ private:
   QMetaObject::Connection m_saveboxPreferenceConnection;
 };
 
-EraserTool inkPaintEraserTool("T_Eraser");
+EraserTool inkPaintEraserTool(T_Eraser);
+EraserTool inkPaintHideLineTool(T_HideLine);
 
 //==================================================================================================
 //
@@ -890,7 +913,7 @@ EraserTool::EraserTool(std::string name)
     , m_firstTime(true)
     , m_workingFrameId(TFrameId())
     , m_isLeftButtonPressed(false) {
-  bind(TTool::ToonzImage, T_HideLine);
+  bind(TTool::ToonzImage);
 
   m_eraseMode.addValue(L"Delete");
   m_eraseMode.addValue(L"Hidden");
@@ -950,10 +973,12 @@ void EraserTool::updateTranslation() {
   m_eraseType.setItemUIName(SEGMENTERASE, tr("Segment"));
 
   m_eraseMode.setQStringName(tr("Mode:"));
-  m_eraseMode.setItemUIName(L"Delete", tr("Delete"));
+  m_eraseMode.setItemUIName(
+      L"Delete", getName() == T_HideLine ? tr("Delete (destructive)") : tr("Delete"));
   m_eraseMode.setItemUIName(L"Hidden", tr("Hidden"));
   m_eraseMode.setItemUIName(L"Invisible", tr("Invisible"));
-  m_eraseMode.setItemToolTip(L"Delete", tr("Remove the affected ink"));
+  m_eraseMode.setItemToolTip(
+      L"Delete", tr("Remove ink. Use Undo to recover it. Unhide cannot restore deleted ink."));
   m_eraseMode.setItemToolTip(L"Hidden", tr("Fill-through"));
   m_eraseMode.setItemToolTip(L"Invisible", tr("Fill-block"));
   m_unhide.setQStringName(tr("Unhide"));
@@ -1781,6 +1806,7 @@ void EraserTool::leftButtonDoubleClick(const TPointD &pos,
 //----------------------------------------------------------------------
 
 bool EraserTool::onPropertyChanged(std::string propertyName) {
+  auto &prefs = getName() == T_HideLine ? hidePrefs : erasePrefs;
   const bool masking = segmentAction() != SegmentAction::Delete;
   if (propertyName == m_eraseMode.getName() ||
       propertyName == m_unhide.getName() ||
@@ -1798,8 +1824,10 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
     if (!masking) m_unhide.setValue(false);
     if (auto *app = TTool::getApplication())
       app->getCurrentTool()->notifyToolCursorTypeChanged();
-    m_eraseType.setValue(masking ? SEGMENTERASE
-                                 : ::to_wstring(EraseType.getValue()));
+    if (masking || getName() == T_HideLine)
+      m_eraseType.setValue(SEGMENTERASE);
+    else
+      m_eraseType.setValue(::to_wstring(prefs.type.getValue()));
   } else if (propertyName == m_eraseType.getName()) {
     if (masking) {
       m_eraseType.setValue(SEGMENTERASE);
@@ -1808,12 +1836,12 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
     /*--- When switched to polyline, clear previous polyline selection ---*/
     if (m_eraseType.getValue() == POLYLINEERASE && !m_polyline.empty())
       m_polyline.clear();
-    EraseType = ::to_string(m_eraseType.getValue());
+    prefs.type = ::to_string(m_eraseType.getValue());
     invalidate();
   }
 
   else if (propertyName == m_toolSize.getName()) {
-    EraseSize     = m_toolSize.getValue();
+    prefs.size     = m_toolSize.getValue();
     m_cleanerSize = m_toolSize.getValue();
 
     m_brushPad = ToolUtils::getBrushPad(m_toolSize.getValue(),
@@ -1821,27 +1849,27 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
   }
 
   else if (propertyName == m_invertOption.getName())
-    EraseInvert = m_invertOption.getValue();
+    prefs.invert = m_invertOption.getValue();
 
   else if (propertyName == m_currentStyle.getName())
-    EraseSelective = m_currentStyle.getValue();
+    prefs.selective = m_currentStyle.getValue();
 
   else if (propertyName == m_multi.getName()) {
-    EraseRange = m_multi.getIndex();
+    prefs.range = m_multi.getIndex();
   }
 
   else if (propertyName == m_pencil.getName()) {
-    ErasePencil = m_pencil.getValue();
+    prefs.pencil = m_pencil.getValue();
   }
 
   else if (propertyName == m_colorType.getName()) {
-    EraseColorType = ::to_string(m_colorType.getValue());
+    prefs.colorType = ::to_string(m_colorType.getValue());
     /*-- Emit SIGNAL for Cursor update in ColorModel --*/
     TTool::getApplication()->getCurrentTool()->notifyToolChanged();
   }
 
   else if (propertyName == m_hardness.getName()) {
-    EraseHardness = m_hardness.getValue();
+    prefs.hardness = m_hardness.getValue();
     m_brushPad    = ToolUtils::getBrushPad(m_toolSize.getValue(),
                                            m_hardness.getValue() * 0.01);
   }
@@ -1858,8 +1886,8 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
       propertyName == m_toolSize.getName()) {
     m_brushPad = ToolUtils::getBrushPad(m_toolSize.getValue(),
                                         m_hardness.getValue() * 0.01);
-    TRectD rect(m_brushPos - TPointD(EraseSize + 2, EraseSize + 2),
-                m_brushPos + TPointD(EraseSize + 2, EraseSize + 2));
+    TRectD rect(m_brushPos - TPointD(prefs.size + 2, prefs.size + 2),
+                m_brushPos + TPointD(prefs.size + 2, prefs.size + 2));
     invalidate(rect);
   }
 
@@ -1916,19 +1944,20 @@ void EraserTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
 //----------------------------------------------------------------------
 
 void EraserTool::onEnter() {
+  auto &prefs = getName() == T_HideLine ? hidePrefs : erasePrefs;
   TToonzImageP ti(getImage(false));
   if (!ti) return;
   if (m_firstTime) {
-    m_toolSize.setValue(EraseSize);
+    m_toolSize.setValue(prefs.size);
     m_eraseType.setValue(segmentAction() == SegmentAction::Delete
-                             ? ::to_wstring(EraseType.getValue())
+                             ? ::to_wstring(prefs.type.getValue())
                              : SEGMENTERASE);
-    m_currentStyle.setValue(EraseSelective ? 1 : 0);
-    m_invertOption.setValue(EraseInvert ? 1 : 0);
-    m_colorType.setValue(::to_wstring(EraseColorType.getValue()));
-    m_multi.setIndex(EraseRange);
-    m_hardness.setValue(EraseHardness);
-    m_pencil.setValue(ErasePencil);
+    m_currentStyle.setValue(prefs.selective ? 1 : 0);
+    m_invertOption.setValue(prefs.invert ? 1 : 0);
+    m_colorType.setValue(::to_wstring(prefs.colorType.getValue()));
+    m_multi.setIndex(prefs.range);
+    m_hardness.setValue(prefs.hardness);
+    m_pencil.setValue(prefs.pencil);
     m_firstTime = false;
   }
   double x = m_toolSize.getValue();

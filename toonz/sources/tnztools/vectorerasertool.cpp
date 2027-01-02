@@ -46,11 +46,27 @@
 
 using namespace ToolUtils;
 
-TEnv::DoubleVar EraseVectorSize("InknpaintEraseVectorSize", 10);
-TEnv::StringVar EraseVectorType("InknpaintEraseVectorType", "Normal");
-TEnv::IntVar EraseVectorSelective("InknpaintEraseVectorSelective", 0);
-TEnv::IntVar EraseVectorInvert("InknpaintEraseVectorInvert", 0);
-TEnv::IntVar EraseVectorRange("InknpaintEraseVectorRange", 0);
+namespace {
+struct VectorDeletePrefs {
+  TEnv::DoubleVar size;
+  TEnv::StringVar type;
+  TEnv::IntVar selective;
+  TEnv::IntVar invert;
+  TEnv::IntVar range;
+};
+VectorDeletePrefs erasePrefs{
+    {"InknpaintEraseVectorSize", 10},
+    {"InknpaintEraseVectorType", "Normal"},
+    {"InknpaintEraseVectorSelective", 0},
+    {"InknpaintEraseVectorInvert", 0},
+    {"InknpaintEraseVectorRange", 0}};
+VectorDeletePrefs hidePrefs{
+    {"InknpaintHideLineDeleteSize", 10},
+    {"InknpaintHideLineDeleteType", "Normal"},
+    {"InknpaintHideLineDeleteSelective", 0},
+    {"InknpaintHideLineDeleteInvert", 0},
+    {"InknpaintHideLineDeleteRange", 0}};
+}  // namespace
 
 //=============================================================================
 // Eraser Tool
@@ -270,7 +286,7 @@ class EraserTool final : public TTool {
   Q_DECLARE_TR_FUNCTIONS(EraserTool)
 
 public:
-  EraserTool();
+  explicit EraserTool(const std::string &name);
   ~EraserTool();
 
   ToolType getToolType() const override { return TTool::LevelWriteTool; }
@@ -391,14 +407,14 @@ private:
   void multiErase(TStroke *stroke, const TMouseEvent &e,
                   EraseFunction eraseFunction);
 
-} eraserTool;
+} eraserTool(T_Eraser), hideLineTool(T_HideLine);
 
 //=============================================================================
 //  EraserTool implementation
 //-----------------------------------------------------------------------------
 
-EraserTool::EraserTool()
-    : TTool(T_Eraser)
+EraserTool::EraserTool(const std::string &name)
+    : TTool(name)
     , m_eraseMode("EraseMode:")
     , m_eraseType("Type:")              // "W_ToolOptions_Erasetype"
     , m_toolSize("Size:", 1, 1000, 10)  // "W_ToolOptions_EraserToolSize"
@@ -413,7 +429,7 @@ EraserTool::EraserTool()
     , m_thick(5)
     , m_active(false)
     , m_firstTime(true) {
-  bind(TTool::VectorImage, T_HideLine);
+  bind(TTool::VectorImage);
 
   m_prop.bind(m_eraseMode);
   m_eraseMode.setId("EraseMode");
@@ -472,8 +488,10 @@ EraserTool::~EraserTool() {
 
 void EraserTool::updateTranslation() {
   m_masks->updateTranslation();
-  m_eraseMode.setItemUIName(L"Delete", tr("Delete"));
-  m_eraseMode.setItemToolTip(L"Delete", tr("Remove the affected ink"));
+  m_eraseMode.setItemUIName(
+      L"Delete", getName() == T_HideLine ? tr("Delete (destructive)") : tr("Delete"));
+  m_eraseMode.setItemToolTip(
+      L"Delete", tr("Remove ink. Use Undo to recover it. Unhide cannot restore deleted ink."));
   m_toolSize.setQStringName(tr("Size:"));
   m_selective.setQStringName(tr("Selective"));
   m_invertOption.setQStringName(tr("Invert"));
@@ -899,6 +917,8 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
     }
     m_track.clear();
   } else if (m_eraseType.getValue() == SEGMENT_ERASE) {
+    // A fast flick can end beyond the last delivered drag event.
+    freehandDrag(pos);
     double error = (30.0 / 11) * sqrt(getPixelSize() * getPixelSize());
     delete m_stroke;
     m_stroke = m_track.isEmpty() ? nullptr : m_track.makeStroke(error);
@@ -996,9 +1016,11 @@ void EraserTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
 //----------------------------------------------------------------------
 
 bool EraserTool::onPropertyChanged(std::string propertyName) {
+  auto &prefs = getName() == T_HideLine ? hidePrefs : erasePrefs;
   if (propertyName == m_eraseMode.getName()) {
     const bool masking = m_eraseMode.getValue() != L"Delete";
     if (masking != m_masking) {
+      const bool segment = m_eraseType.getValue() == SEGMENT_ERASE;
       // Finish a live brush stroke in its original mode. Never reinterpret
       // unfinished guides, polyline points or a release in the other mode.
       onDeactivate();
@@ -1013,6 +1035,8 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
         m_firstTime = true;
         onEnter();
       }
+      // Changing the result must not turn a segment gesture into a brush.
+      if (segment) m_eraseType.setValue(SEGMENT_ERASE);
     } else if (m_masking)
       m_masks->onPropertyChanged(propertyName);
     getApplication()->getCurrentTool()->notifyToolCursorTypeChanged();
@@ -1033,11 +1057,11 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
     return true;
   }
   if (m_masking) return m_masks->onPropertyChanged(propertyName);
-  EraseVectorType          = ::to_string(m_eraseType.getValue());
-  EraseVectorSize          = m_toolSize.getValue();
-  EraseVectorSelective     = m_selective.getValue();
-  EraseVectorInvert        = m_invertOption.getValue();
-  EraseVectorRange         = m_multi.getIndex();
+  prefs.type          = ::to_string(m_eraseType.getValue());
+  prefs.size          = m_toolSize.getValue();
+  prefs.selective     = m_selective.getValue();
+  prefs.invert        = m_invertOption.getValue();
+  prefs.range         = m_multi.getIndex();
 
   double x = m_toolSize.getValue();
 
@@ -1058,13 +1082,14 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
 //-----------------------------------------------------------------------------
 
 void EraserTool::onEnter() {
+  auto &prefs = getName() == T_HideLine ? hidePrefs : erasePrefs;
   if (m_masking) return;
   if (m_firstTime) {
-    m_toolSize.setValue(EraseVectorSize);
-    m_eraseType.setValue(::to_wstring(EraseVectorType.getValue()));
-    m_selective.setValue(EraseVectorSelective ? 1 : 0);
-    m_invertOption.setValue(EraseVectorInvert ? 1 : 0);
-    m_multi.setIndex(EraseVectorRange);
+    m_toolSize.setValue(prefs.size);
+    m_eraseType.setValue(::to_wstring(prefs.type.getValue()));
+    m_selective.setValue(prefs.selective ? 1 : 0);
+    m_invertOption.setValue(prefs.invert ? 1 : 0);
+    m_multi.setIndex(prefs.range);
     m_firstTime = false;
   }
 
