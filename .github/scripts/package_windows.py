@@ -11,6 +11,7 @@ import zipfile
 REQUIRED = {
     "opentoonz.exe", "tcleanup.exe", "tcomposer.exe", "tconverter.exe",
     "tfarmcontroller.exe", "tfarmserver.exe", "lzocompress.exe", "lzodecompress.exe",
+    "otlut.exe",
 }
 PROGRAMS = REQUIRED | {"seexpr-calc.exe", "seexpr-graph.exe"}
 # Workers and encoders are deployed by later steps, at these exact paths.

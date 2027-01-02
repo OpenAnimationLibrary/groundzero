@@ -135,6 +135,15 @@ GIT_SOURCES = {
 # package and how the application uses it. A GPL component also gets a paragraph that names
 # the licence and the exact source (component_notes).
 NOTES = {
+    "otlut": (
+        "The OTLUT core is linked into the editor's palette-to-LUT generator "
+        "and the bundled otlut command-line helper. The integrated source "
+        "and local changes are in thirdparty/otlut in " + REPOSITORY_URL,
+    ),
+    "stb_image": (
+        "stb_image is compiled into the otlut helper for image-pair input. "
+        "The MIT licence alternative is used.",
+    ),
     "lzo": (
         "LZO is compiled into the programs listed for this entry and into no other file of this "
         "package. The application starts them as separate programs and passes data through their "
@@ -216,6 +225,21 @@ class Prebuilt:
 
 
 STATIC = (
+    Prebuilt(
+        "OTLUT",
+        "abb684e8af7c1ed712eaed6b5ac986d5af039999",
+        "BSD-3-Clause",
+        "https://github.com/OpenAnimationLibrary/otlut/tree/abb684e8af7c1ed712eaed6b5ac986d5af039999",
+        ("thirdparty/otlut/LICENSE",),
+        folder="otlut",
+    ),
+    Prebuilt(
+        "stb_image",
+        "2.30",
+        "MIT",
+        "https://github.com/nothings/stb/tree/31c1ad37456438565541f4919958214b6e762fb4",
+        ("thirdparty/otlut/STB-LICENSE",),
+    ),
     Prebuilt(
         "kiss_fft",
         "131.1.0",

@@ -108,7 +108,13 @@ class RenderProgressNativeChecks final {
     const QStringList files =
         QDir(directory).entryList({prefix + "*.png"}, QDir::Files, QDir::Name);
     require(files.size() == expected.size(),
-            "render progress fixture produced the wrong number of outputs");
+            qPrintable(QString("render progress fixture %1: expected %2 outputs, "
+                               "found %3; PNGs: %4")
+                           .arg(prefix)
+                           .arg(expected.size())
+                           .arg(files.size())
+                           .arg(QDir(directory).entryList({"*.png"}, QDir::Files)
+                                    .join(", "))));
     QList<QRgb> actual;
     for (const QString& file : files) {
       const QImage image(QDir(directory).filePath(file));

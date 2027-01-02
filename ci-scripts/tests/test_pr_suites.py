@@ -32,6 +32,19 @@ class PullRequestSuites(unittest.TestCase):
             with self.subTest(paths=paths):
                 self.assertEqual(platforms(paths), expected)
 
+    def test_otlut_changes_reuse_native_tests(self):
+        for path in ("thirdparty/otlut/src/palette_fit.cpp",
+                     "toonz/sources/otlut/tests/test_lut_task.cpp",
+                     "toonz/sources/toonzqt/lutgenerator.cpp"):
+            with self.subTest(path=path):
+                suites = select([path])
+                self.assertIn("otlut", suites)
+                self.assertIn("linux", platforms([path]))
+                for platform in ("linux", "macos", "windows"):
+                    self.assertIn("-DBUILD_OTLUT_TESTS=ON", flags(suites, platform))
+        self.assertNotIn("OTLUT", flags({"ui"}, "windows"))
+        self.assertIn("OTLUT", flags(None, "linux"))
+
     def test_only_full_manual_or_release_dispatch_enables_all_targets(self):
         for event, baseline in [("push", False), ("workflow_dispatch", True)]:
             suites = build_plan(event, "", baseline)

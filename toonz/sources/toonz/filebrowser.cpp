@@ -1,3 +1,4 @@
+#include "toonzqt/lutgenerator.h"
 
 
 #include "toonzqt/uitranslations.h"
@@ -1157,38 +1158,11 @@ void FileBrowser::createLutFromImagePair() {
                       .toStdWString());
   }
 
-  QStringList arguments;
-  arguments << "--source" << sourcePathString << "--target" << targetPath
-            << "--output" << outputPath.getQString() << "--size" << "33";
-
-  QProcess process;
-  ThirdParty::runOtlut(process, arguments);
-
-  if (!process.waitForStarted(5000)) {
-    DVGui::error(tr("Could not start OTLUT."));
+  QString processOutput;
+  if (!generateLutFromImagePair(this, sourcePathString, targetPath,
+                                outputPath.getQString(), 33, &processOutput))
     return;
-  }
 
-  // A partial LUT must not stay in the library, where it would be listed
-  if (ProcessProgress::wait(process, tr("Creating the 3D LUT..."), this) !=
-      ProcessProgress::Finished) {
-    QFile::remove(outputPath.getQString());
-    return;
-  }
-
-  if (process.exitStatus() != QProcess::NormalExit ||
-      process.exitCode() != 0) {
-    QFile::remove(outputPath.getQString());
-    QString errorText =
-        QString::fromUtf8(process.readAllStandardError()).trimmed();
-    if (errorText.isEmpty())
-      errorText = UiTranslations::text(tr("OTLUT exited with code %1.")).arg(process.exitCode());
-    DVGui::error(tr("OTLUT could not create the LUT.\n") + errorText);
-    return;
-  }
-
-  const QString processOutput =
-      QString::fromUtf8(process.readAllStandardOutput()).trimmed();
   QString successMessage =
       UiTranslations::text(tr("3D LUT created successfully:\n%1\n\nSource:\n%2\n\nTarget:\n%3"))
           .arg(outputPath.getQString(), sourcePathString, targetPath);

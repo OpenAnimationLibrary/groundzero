@@ -1204,6 +1204,13 @@ if(BUILD_ENV_APPLE)
         COMMENT "Creating qss directory"
     )
 
+    add_custom_command(TARGET OpenToonz POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:otlut> $<TARGET_FILE_DIR:OpenToonz>
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/../../thirdparty/otlut/LICENSE $<TARGET_FILE_DIR:OpenToonz>/OTLUT-LICENSE.txt
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/../../thirdparty/otlut/STB-LICENSE $<TARGET_FILE_DIR:OpenToonz>/STB-LICENSE.txt
+        COMMENT "Bundling OTLUT and license notices"
+    )
+
     # REMOVED: The duplicate RPATH commands were merged at the top of if(BUILD_ENV_APPLE)
 endif()
 
@@ -1990,3 +1997,5 @@ endif()
 # The application directly consumes both geometry services. Explicit targets
 # also propagate their headers when macOS links toonzlib by its file path.
 target_link_libraries(OpenToonz otglb otam otexrdocument)
+
+add_dependencies(OpenToonz otlut)

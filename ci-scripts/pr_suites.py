@@ -39,6 +39,7 @@ RULES = {
     "autopatch": r"autopatch",
     "fxrender": r"fxrender|/tvrender/|/trasterfx|/tfx\.",
     "lut": r"lut3d|3dlut",
+    "otlut": r"(^|/)otlut(/|\.yml$)|lutgenerator",
 }
 
 # Keys are also used in the workflow conditions. Test hooks for native MCP
@@ -47,6 +48,7 @@ FLAGS = {
     "native": "UI_PORT", "ui": "UI_PORT", "mcp": "UI_PORT", "external": "EXTERNAL_FX",
     "cel": "CELFX", "seexpr": "SEEXPR", "cadmium": "CADMIUM",
     "particle": "PARTICLE_CACHE LUT3D", "neural": "LUT3D", "lut": "LUT3D",
+    "otlut": "OTLUT",
     "reliability": "RELIABILITY", "deformer": "DEFORMER",
     "autopatch": "AUTOPATCH", "stream": "STREAM", "fxrender": "FXRENDER",
     "ffmpeg": "FFMPEG", "exr": "EXR", "psd": "PSD",
@@ -57,7 +59,7 @@ FLAGS = {
 REGRESSION = {"external", "reliability", "deformer", "autopatch", "stream",
               "fxrender", "ffmpeg", "exr", "psd", "castworkflow", "amfx"}
 LINUX = {"linux", "mcp", "external", "glb", "repeat", "plugin", "pureref",
-         "style", "wiki", "notes", "neural", "seexpr", "lut"}
+         "style", "wiki", "notes", "neural", "seexpr", "lut", "otlut"}
 
 
 # Platform selection is separate from test selection. In particular, editing a
@@ -176,7 +178,7 @@ def select(paths):
 
 def flags(suites, platform):
     if suites is None:  # Full qualification (release or manual).
-        targets = set("UI_PORT LUT3D PARTICLE_CACHE RELIABILITY DEFORMER AUTOPATCH "
+        targets = set("UI_PORT LUT3D OTLUT PARTICLE_CACHE RELIABILITY DEFORMER AUTOPATCH "
                       "STREAM SCENEBENCH FXRENDER FFMPEG PSD EXR SEEXPR CADMIUM CELFX".split())
     else:
         targets = {flag for key in suites for flag in FLAGS.get(key, "").split()}
