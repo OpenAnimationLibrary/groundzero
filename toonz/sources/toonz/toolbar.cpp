@@ -1,6 +1,10 @@
 
 
 #include "toolbar.h"
+#include "mainwindow.h"
+#include "saveloadqsettings.h"
+#include "toonzqt/uitranslations.h"
+#include <QInputDialog>
 #include "toonz/toonzfolders.h"
 #include <functional>
 #include <QDialog>
@@ -189,12 +193,87 @@ QStringList &primaryRows() {
   return rows;
 }
 
+
+class ToolsetPanel final : public QWidget, public SaveLoadQSettings {
+public:
+  TPanel *panel;
+  QStringList rows;
+  QString path;
+  Toolbar *bar;
+
+  explicit ToolsetPanel(TPanel *owner)
+      : QWidget(owner), panel(owner), rows(primaryRows()), bar(new Toolbar(this)) {
+    auto box = new QVBoxLayout(this);
+    box->setContentsMargins(0, 0, 0, 0);
+    box->addWidget(bar);
+    bar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+  }
+
+  void configure(const QString &name, bool horizontal) {
+    UiTranslations::setLiteral(panel, "windowTitle", name);
+    bar->setOrientation(horizontal ? Qt::Horizontal : Qt::Vertical);
+    QMetaObject::invokeMethod(bar, "updateToolbar");
+  }
+
+  void save(QSettings &settings) const override {
+    // popups.ini is shared by type. Only room panes own a named layout.
+    if (!settings.group().startsWith("room/")) return;
+    settings.setValue("toolsetName", panel->windowTitle());
+    settings.setValue("toolsetRows", rows);
+    settings.setValue("horizontal", bar->orientation() == Qt::Horizontal);
+    auto button = bar->findChild<QToolButton *>("expandButton");
+    if (button) settings.setValue("expanded", button->isChecked());
+  }
+
+  void load(QSettings &settings) override {
+    if (!settings.contains("toolsetName")) return;
+    QStringList restored;
+    const auto known = availableTools();
+    QSet<QString> seen;
+    const auto saved = settings.value("toolsetRows").toStringList();
+    for (const auto &row : saved) {
+      auto id = rowId(row);
+      if (!id.isEmpty()) {
+        if (!known.contains(id) || seen.contains(id)) continue;
+        seen.insert(id);
+      }
+      restored << row;
+    }
+    if (!seen.isEmpty() && restored.size() <= 512) rows = restored;
+    configure(settings.value("toolsetName").toString(),
+              settings.value("horizontal").toBool());
+    auto button = bar->findChild<QToolButton *>("expandButton");
+    if (button) button->setChecked(settings.value("expanded", true).toBool());
+  }
+};
+
+class ToolsetFactory final : public TPanelFactory {
+public:
+  ToolsetFactory() : TPanelFactory("NamedToolBar") {}
+  void initialize(TPanel *panel) override {
+    panel->setWidget(new ToolsetPanel(panel));
+    panel->setIsMaximizable(false);
+    panel->allowMultipleInstances(true);
+  }
+} toolsetFactory;
+
+ToolsetPanel *namedPanel(Toolbar *bar) {
+  return dynamic_cast<ToolsetPanel *>(bar->parentWidget());
+}
+
 QStringList currentRows(Toolbar *bar) {
   auto preview = bar->property("previewRows").toStringList();
-  return preview.isEmpty() ? primaryRows() : preview;
+  if (!preview.isEmpty()) return preview;
+  if (auto named = namedPanel(bar)) return named->rows;
+  return primaryRows();
 }
 
 void applyRows(Toolbar *bar, const QStringList &rows, bool reset = false) {
+  if (auto named = namedPanel(bar)) {
+    named->rows = rows;
+    QMetaObject::invokeMethod(bar, "updateToolbar");
+    return;
+  }
   QString path = personalPath();
   if (reset ? (QFile::exists(path) && !QFile::remove(path))
             : !writeRows(path, rows)) {
@@ -260,7 +339,8 @@ void exportRows(QWidget *parent, const QStringList &rows, QString &path,
                             Toolbar::tr("Cannot write %1").arg(file));
 }
 
-QString &activeFile(Toolbar *) {
+QString &activeFile(Toolbar *bar) {
+  if (auto named = namedPanel(bar)) return named->path;
   static QString path;
   return path;
 }
@@ -466,6 +546,45 @@ void addToolsets(QMenu &menu, Toolbar *bar) {
 
 void toolbarMenu(Toolbar *bar, QPoint pos) {
   QMenu menu(bar);
+  menu.addAction(Toolbar::tr("New Toolbar..."), [bar] {
+    auto name = QInputDialog::getText(bar, Toolbar::tr("New Toolbar"),
+                                      Toolbar::tr("Name")).trimmed();
+    auto room = TApp::instance()->getCurrentRoom();
+    if (name.isEmpty() || !room) return;
+    auto panel = TPanelFactory::createPanel(room, "NamedToolBar");
+    auto named = dynamic_cast<ToolsetPanel *>(panel->widget());
+    if (!named) {
+      panel->deleteLater();
+      return;
+    }
+    named->rows = currentRows(bar);
+    named->configure(name, bar->orientation() == Qt::Horizontal);
+    panel->setFloating(true);
+    panel->resize(bar->orientation() == Qt::Horizontal ? QSize(480, 70)
+                                                      : QSize(110, 480));
+    panel->show();
+    panel->raise();
+  });
+  if (auto named = namedPanel(bar)) {
+    menu.addAction(Toolbar::tr("Rename Toolbar..."), [named] {
+      auto name = QInputDialog::getText(named, Toolbar::tr("Rename Toolbar"),
+          Toolbar::tr("Name"), QLineEdit::Normal, named->panel->windowTitle()).trimmed();
+      if (!name.isEmpty())
+        named->configure(name, named->bar->orientation() == Qt::Horizontal);
+    });
+    auto horizontal = menu.addAction(Toolbar::tr("Horizontal"));
+    horizontal->setCheckable(true);
+    horizontal->setChecked(bar->orientation() == Qt::Horizontal);
+    QObject::connect(horizontal, &QAction::triggered, named, [named](bool on) {
+      named->configure(named->panel->windowTitle(), on);
+      if (named->panel->isFloating())
+        named->panel->resize(named->panel->size().transposed());
+    });
+    menu.addAction(Toolbar::tr("Remove Toolbar"), [named] {
+      named->panel->dismissFloatingPanel();
+    });
+  }
+  menu.addSeparator();
   addToolsets(menu, bar);
   menu.addAction(Toolbar::tr("Customize Toolbar..."), [bar] { editToolbar(bar); });
   auto &path = activeFile(bar);
@@ -657,7 +776,7 @@ void Toolbar::updateToolbar() {
 
 void Toolbar::setIsExpanded(bool expand) {
   m_isExpanded       = expand;
-  ShowAllToolsToggle = (expand) ? 1 : 0;
+  if (!namedPanel(this)) ShowAllToolsToggle = (expand) ? 1 : 0;
   updateToolbar();
 }
 
