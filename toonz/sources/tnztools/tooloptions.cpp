@@ -3528,7 +3528,7 @@ void ToolOptions::onToolSwitched() {
               new FullColorFillToolOptionsBox(0, tool, currPalette, currTool);
         else
           panel = new FillToolOptionsBox(0, tool, currPalette, currTool);
-      } else if (tool->getName() == T_Eraser)
+      } else if (tool->getName() == T_Eraser || tool->getName() == T_HideLine)
         panel = new EraserToolOptionsBox(0, tool, currPalette, currTool);
       else if (tool->getName() == T_Tape)
         panel = new TapeToolOptionsBox(0, tool, currPalette, currTool);

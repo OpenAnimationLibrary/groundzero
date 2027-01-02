@@ -21,7 +21,8 @@ namespace {
 TEnv::StringVar lastMaskMode("InknpaintHideLineMode", "Invisible");
 
 TEnumProperty *eraseMode(TTool *tool) {
-  if (!tool || tool->getName() != T_Eraser) return nullptr;
+  if (!tool || (tool->getName() != T_Eraser &&
+                tool->getName() != T_HideLine)) return nullptr;
   TPropertyGroup *props = tool->getProperties(0);
   return props ? dynamic_cast<TEnumProperty *>(props->getProperty("EraseMode:"))
                : nullptr;
@@ -59,7 +60,8 @@ ToolHandle::ToolHandle()
     , m_toolIsBusy(false) {
   connect(this, &ToolHandle::toolChanged, this, [this] {
     TEnumProperty *mode = eraseMode(m_tool);
-    if (mode && mode->getValue() != L"Delete" &&
+    if (mode && m_tool->getName() == T_HideLine &&
+        mode->getValue() != L"Delete" &&
         mode->getValueAsString() != lastMaskMode.getValue())
       lastMaskMode = mode->getValueAsString();
   });
@@ -76,14 +78,10 @@ TTool *ToolHandle::getTool() const { return m_tool; }
 //-----------------------------------------------------------------------------
 
 void ToolHandle::setTool(QString name) {
-  // Resolve the legacy alias first. It is deliberately unbound for full-color
-  // raster, so switching levels with a mask active selects the disabled tool.
   TTool *tool = TTool::getTool(name.toStdString(),
                                (TTool::ToolTargetType)m_toolTargetType);
-  const QString requested =
-      name == T_HideLine && eraseMode(tool) ? QString(T_Eraser) : name;
-  const bool toolNameChanged = m_toolName != requested;
-  m_oldToolName = m_toolName = requested;
+  const bool toolNameChanged = m_toolName != name;
+  m_oldToolName = m_toolName = name;
   if (tool == m_tool) {
     // Different requested tools can share the same placeholder instance.
     // Refresh the UI without reactivating an already active tool.
