@@ -11,6 +11,7 @@
   \brief    Contains string identifiers for Tnz6 commands.
 */
 
+#define MI_DeleteHiddenSegments "MI_DeleteHiddenSegments"
 #define MI_NewScene "MI_NewScene"
 #define MI_LoadScene "MI_LoadScene"
 #define MI_ReloadScene "MI_ReloadScene"
