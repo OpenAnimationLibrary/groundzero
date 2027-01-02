@@ -1218,6 +1218,7 @@ public:
 
     if (m_hideType.getValue() == SEGMENT_HIDE) {
       if (m_stroke) delete m_stroke;
+      dragFreehandTrack(pos);
       m_stroke = makeTrackStroke(false);
 
       if (m_stroke && useFrameRange() && isFrameRangeType()) {

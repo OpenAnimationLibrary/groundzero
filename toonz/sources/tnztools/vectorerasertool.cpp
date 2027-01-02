@@ -270,7 +270,7 @@ class EraserTool final : public TTool {
   Q_DECLARE_TR_FUNCTIONS(EraserTool)
 
 public:
-  EraserTool();
+  explicit EraserTool(const std::string &name);
   ~EraserTool();
 
   ToolType getToolType() const override { return TTool::LevelWriteTool; }
@@ -391,14 +391,14 @@ private:
   void multiErase(TStroke *stroke, const TMouseEvent &e,
                   EraseFunction eraseFunction);
 
-} eraserTool;
+} eraserTool(T_Eraser), hideLineTool(T_HideLine);
 
 //=============================================================================
 //  EraserTool implementation
 //-----------------------------------------------------------------------------
 
-EraserTool::EraserTool()
-    : TTool(T_Eraser)
+EraserTool::EraserTool(const std::string &name)
+    : TTool(name)
     , m_eraseMode("EraseMode:")
     , m_eraseType("Type:")              // "W_ToolOptions_Erasetype"
     , m_toolSize("Size:", 1, 1000, 10)  // "W_ToolOptions_EraserToolSize"
@@ -413,7 +413,7 @@ EraserTool::EraserTool()
     , m_thick(5)
     , m_active(false)
     , m_firstTime(true) {
-  bind(TTool::VectorImage, T_HideLine);
+  bind(TTool::VectorImage);
 
   m_prop.bind(m_eraseMode);
   m_eraseMode.setId("EraseMode");
@@ -899,6 +899,8 @@ void EraserTool::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
     }
     m_track.clear();
   } else if (m_eraseType.getValue() == SEGMENT_ERASE) {
+    // A fast flick can end beyond the last delivered drag event.
+    freehandDrag(pos);
     double error = (30.0 / 11) * sqrt(getPixelSize() * getPixelSize());
     delete m_stroke;
     m_stroke = m_track.isEmpty() ? nullptr : m_track.makeStroke(error);
@@ -999,6 +1001,7 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
   if (propertyName == m_eraseMode.getName()) {
     const bool masking = m_eraseMode.getValue() != L"Delete";
     if (masking != m_masking) {
+      const bool segment = m_eraseType.getValue() == SEGMENT_ERASE;
       // Finish a live brush stroke in its original mode. Never reinterpret
       // unfinished guides, polyline points or a release in the other mode.
       onDeactivate();
@@ -1013,6 +1016,8 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
         m_firstTime = true;
         onEnter();
       }
+      // Changing the result must not turn a segment gesture into a brush.
+      if (segment) m_eraseType.setValue(SEGMENT_ERASE);
     } else if (m_masking)
       m_masks->onPropertyChanged(propertyName);
     getApplication()->getCurrentTool()->notifyToolCursorTypeChanged();

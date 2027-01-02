@@ -858,7 +858,8 @@ private:
   QMetaObject::Connection m_saveboxPreferenceConnection;
 };
 
-EraserTool inkPaintEraserTool("T_Eraser");
+EraserTool inkPaintEraserTool(T_Eraser);
+EraserTool inkPaintHideLineTool(T_HideLine);
 
 //==================================================================================================
 //
@@ -890,7 +891,7 @@ EraserTool::EraserTool(std::string name)
     , m_firstTime(true)
     , m_workingFrameId(TFrameId())
     , m_isLeftButtonPressed(false) {
-  bind(TTool::ToonzImage, T_HideLine);
+  bind(TTool::ToonzImage);
 
   m_eraseMode.addValue(L"Delete");
   m_eraseMode.addValue(L"Hidden");
@@ -1798,8 +1799,10 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
     if (!masking) m_unhide.setValue(false);
     if (auto *app = TTool::getApplication())
       app->getCurrentTool()->notifyToolCursorTypeChanged();
-    m_eraseType.setValue(masking ? SEGMENTERASE
-                                 : ::to_wstring(EraseType.getValue()));
+    if (masking || getName() == T_HideLine)
+      m_eraseType.setValue(SEGMENTERASE);
+    else
+      m_eraseType.setValue(::to_wstring(EraseType.getValue()));
   } else if (propertyName == m_eraseType.getName()) {
     if (masking) {
       m_eraseType.setValue(SEGMENTERASE);
