@@ -1,3 +1,4 @@
+#include "toonzqt/dvdialog.h"
 #include "levelsettingsundo.h"
 
 #include "toonzqt/uitranslations.h"
@@ -34,8 +35,15 @@ void LevelSettingsUndo::setName(const QString name) const {
 void LevelSettingsUndo::setPath(const TFilePath path) const {
   TXshSoundLevelP sdl = m_xl->getSoundLevel();
   if (sdl) {
+    const TFilePath oldPath = sdl->getPath();
     sdl->setPath(path);
-    sdl->loadSoundTrack();
+    try {
+      sdl->loadSoundTrack();
+    } catch (TException &e) {
+      sdl->setPath(oldPath);
+      DVGui::error(QString::fromStdWString(e.getMessage()));
+      return;
+    }
     TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
     TApp::instance()->getCurrentXsheet()->notifyXsheetSoundChanged();
     return;
