@@ -379,15 +379,16 @@ void BoolWorker::doCheck(bool checked) {
   }
 
   // A saved Unhide shortcut must never leave the user in Delete mode.
-  if (m_property->getId() == "Unhide" && m_tool->getName() == T_Eraser) {
+  if (m_property->getId() == "Unhide" &&
+      (m_tool->getName() == T_Eraser || m_tool->getName() == T_HideLine)) {
     auto* mode = dynamic_cast<TEnumProperty*>(
         m_tool->getProperties(0)->getProperty("EraseMode:"));
     if (!mode) return;
     if (mode->getValue() == L"Delete") {
-      TApp::instance()->getCurrentTool()->setTool(T_HideLine);
-      if (TApp::instance()->getCurrentTool()->getTool() != m_tool ||
-          mode->getValue() == L"Delete")
-        return;
+      // Keep this action bound to the active tool's own Unhide property.
+      mode->setValue(L"Invisible");
+      m_tool->onPropertyChanged(mode->getName());
+      TApp::instance()->getCurrentTool()->notifyToolChanged();
       checked = true;
     }
     m_action->setChecked(checked);
@@ -411,7 +412,8 @@ void BoolWorker::syncActionState() {
 
 namespace {
 TEnumProperty* currentMaskMode(TTool* tool) {
-  if (!tool || tool->getName() != T_Eraser) return nullptr;
+  if (!tool || (tool->getName() != T_Eraser &&
+                tool->getName() != T_HideLine)) return nullptr;
   TPropertyGroup* props = tool->getProperties(0);
   auto* mode =
       props ? dynamic_cast<TEnumProperty*>(props->getProperty("EraseMode:"))
@@ -490,7 +492,8 @@ void ToolOptionsShortcutInvoker::initialize() {
   auto* handle = TApp::instance()->getCurrentTool();
   connect(handle, &ToolHandle::toolChanged, this, [this, handle] {
     auto* tool = handle->getTool();
-    if (!tool || tool->getName() != T_Eraser) return;
+    if (!tool || (tool->getName() != T_Eraser &&
+                tool->getName() != T_HideLine)) return;
     // A profile switch can change Unhide without changing the active tool.
     for (auto* worker : m_checkProps.values(tool)) worker->syncActionState();
   });
@@ -1178,7 +1181,9 @@ namespace {
 // cycle through Delete or trigger the raster Lines/Areas property named Mode.
 TTool* activateHide() {
   ToolHandle* handle = TApp::instance()->getCurrentTool();
-  if (!currentMaskMode(handle->getTool())) handle->setTool(T_HideLine);
+  if (handle->getRequestedToolName() != T_HideLine ||
+      !currentMaskMode(handle->getTool()))
+    handle->setTool(T_HideLine);
   return currentMaskMode(handle->getTool()) ? handle->getTool() : nullptr;
 }
 
@@ -1198,7 +1203,9 @@ void setHideOption(const char* name, const std::wstring& value) {
 }  // namespace
 
 void ToolOptionsShortcutInvoker::toggleHideLineNextType() {
-  if (currentMaskMode(TApp::instance()->getCurrentTool()->getTool()))
+  auto* handle = TApp::instance()->getCurrentTool();
+  if (handle->getRequestedToolName() == T_HideLine &&
+      currentMaskMode(handle->getTool()))
     CommandManager::instance()->getAction("A_ToolOption_Type")->trigger();
   else
     activateHide();

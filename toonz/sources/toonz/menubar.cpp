@@ -1029,6 +1029,7 @@ QMenuBar *StackedMenuBar::createPltEditMenuBar() {
   addMenuItem(toolsMenu, T_Type);
   toolsMenu->addSeparator();
   addMenuItem(toolsMenu, T_Eraser);
+  addMenuItem(toolsMenu, T_HideLine);
   QMenu *moreToolsMenu = toolsMenu->addMenu(tr("More Tools"));
   UiTranslations::bind(moreToolsMenu, "title", "StackedMenuBar",
                        QStringLiteral("More Tools"));
@@ -1249,6 +1250,7 @@ QMenuBar *StackedMenuBar::createInknPaintMenuBar() {
   addMenuItem(toolsMenu, T_Type);
   toolsMenu->addSeparator();
   addMenuItem(toolsMenu, T_Eraser);
+  addMenuItem(toolsMenu, T_HideLine);
   toolsMenu->addSeparator();
   QMenu *moreToolsMenu = toolsMenu->addMenu(tr("More Tools"));
   UiTranslations::bind(moreToolsMenu, "title", "StackedMenuBar",
