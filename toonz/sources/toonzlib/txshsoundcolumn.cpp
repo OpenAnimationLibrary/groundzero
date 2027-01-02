@@ -15,6 +15,8 @@
 #include "toonz/preferences.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include <QAudioFormat>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -1059,7 +1061,16 @@ TSoundTrackP TXshSoundColumn::getOverallSoundTrack(int fromFrame, int toFrame,
 
   if (levelsCount == 0) return 0;
 
-  if (fps == -1) fps = m_levels[0]->getSoundLevel()->getFrameRate();
+  if (fps == -1) {
+    for (auto *level : m_levels) {
+      if (!level || !level->getSoundLevel() ||
+          !level->getSoundLevel()->getSoundTrack())
+        continue;
+      fps = level->getSoundLevel()->getFrameRate();
+      break;
+    }
+  }
+  if (!std::isfinite(fps) || fps <= 0) return TSoundTrackP();
   if (fromFrame == -1) fromFrame = getFirstRow();
   if (toFrame == -1) toFrame = getMaxFrame();
 
@@ -1069,6 +1080,7 @@ TSoundTrackP TXshSoundColumn::getOverallSoundTrack(int fromFrame, int toFrame,
     int bitsPerSample = 8;
     int channels      = 1;
     for (int i = 0; i < levelsCount; i++) {
+      if (!m_levels.at(i) || !m_levels.at(i)->getSoundLevel()) continue;
       TXshSoundLevel *soundLevel = m_levels.at(i)->getSoundLevel();
       TSoundTrackP soundTrack    = soundLevel->getSoundTrack();
       if (soundTrack.getPointer() == 0) continue;
@@ -1205,7 +1217,16 @@ TSoundTrackP TXshSoundColumn::getOfflineSoundTrack(int fromFrame, int toFrame,
 
   if (levelsCount == 0) return 0;
 
-  if (fps == -1) fps = m_levels[0]->getSoundLevel()->getFrameRate();
+  if (fps == -1) {
+    for (auto *level : m_levels) {
+      if (!level || !level->getSoundLevel() ||
+          !level->getSoundLevel()->getSoundTrack())
+        continue;
+      fps = level->getSoundLevel()->getFrameRate();
+      break;
+    }
+  }
+  if (!std::isfinite(fps) || fps <= 0) return TSoundTrackP();
   if (fromFrame == -1) fromFrame = getFirstRow();
   if (toFrame == -1) toFrame = getMaxFrame();
 
@@ -1213,10 +1234,13 @@ TSoundTrackP TXshSoundColumn::getOfflineSoundTrack(int fromFrame, int toFrame,
   double samplePerFrame = format.m_sampleRate / fps;
 
   // In seconds
-  double duration = double(toFrame - fromFrame) / fps;
+  double duration = (double(toFrame) - fromFrame) / fps;
 
   // Seconds to Sample  (it is more accurate than using sampleCount
   double dsamp = duration * format.m_sampleRate;
+  if (!std::isfinite(dsamp) || dsamp <= 0 ||
+      dsamp > (std::numeric_limits<TINT32>::max)())
+    return TSoundTrackP();
   TINT32 lsamp = (TINT32)dsamp;
   if ((double)lsamp < dsamp - TConsts::epsilon) lsamp++;
 
@@ -1225,13 +1249,16 @@ TSoundTrackP TXshSoundColumn::getOfflineSoundTrack(int fromFrame, int toFrame,
   try {
     overallSoundTrack = TSoundTrack::create(format, lsamp);
   } catch (TSoundDeviceException &) {
+    return TSoundTrackP();
   }
+  if (!overallSoundTrack) return TSoundTrackP();
 
   // Blank the whole track
   overallSoundTrack->blank(0, lsamp);
 
   for (int i = 0; i < levelsCount; i++) {
     ColumnLevel *l             = m_levels.at(i);
+    if (!l || !l->getSoundLevel()) continue;
     TXshSoundLevel *soundLevel = l->getSoundLevel();
 
     // Check if the soundtrack is inside the frame Range.
@@ -1252,6 +1279,7 @@ TSoundTrackP TXshSoundColumn::getOfflineSoundTrack(int fromFrame, int toFrame,
     TSoundTrackP soundTrack =
         s->getFormat() == format ? s : TSop::convert(s, format);
 
+    if (!soundTrack) continue;
     int s0delta = 0;
     if (fromFrame > levelStartFrame) s0delta = fromFrame - levelStartFrame;
 
@@ -1264,6 +1292,7 @@ TSoundTrackP TXshSoundColumn::getOfflineSoundTrack(int fromFrame, int toFrame,
 
     if (s1 > 0 && s1 >= s0) {
       soundTrack = soundTrack->extract(s0, s1);
+      if (!soundTrack) continue;
       overallSoundTrack->copy(
           soundTrack, int((levelStartFrame - fromFrame) * samplePerFrame));
     }
@@ -1292,25 +1321,25 @@ TSoundTrackP TXshSoundColumn::mixingTogetherOffline(
 TSoundTrackP TXshSoundColumn::mixColumns(
     const std::vector<TXshSoundColumn*>& vect, int fromFrame, int toFrame,
     double fps, bool offline) {
-  int offset       = 0xffff;
-  long sampleCount = 0;
-  std::vector<TSoundTrackP> tracks;
   TSoundTrackP mix;
-
-  int size = vect.size(), i = 0;
-
-  ColumnLevel *l = vect[0]->getColumnLevel(0);
-  if (!l)        // May happen if the sound level is not
-    return mix;  // correctly loaded from disk
-
-  TXshSoundLevel *soundLevel = l->getSoundLevel();
-  assert(soundLevel);
-
+  TXshSoundLevel *soundLevel = nullptr;
+  for (auto *column : vect) {
+    if (!column || column->isEmpty() || column->getVolume() == 0) continue;
+    for (auto *level : column->m_levels) {
+      if (level && level->getSoundLevel() &&
+          level->getSoundLevel()->getSoundTrack()) {
+        soundLevel = level->getSoundLevel();
+        break;
+      }
+    }
+    if (soundLevel) break;
+  }
+  if (!soundLevel) return mix;
   if (fps == -1) fps = soundLevel->getFrameRate();
+  if (!std::isfinite(fps) || fps <= 0) return mix;
   if (fromFrame == -1) fromFrame = 0;
   if (toFrame == -1) toFrame = getXsheet()->getFrameCount();
 
-  if (!soundLevel->getSoundTrack()) return mix;
   TSoundTrackFormat format = soundLevel->getSoundTrack()->getFormat();
 
   // A column's sound over the range, scaled by its volume curve if animated
@@ -1324,25 +1353,18 @@ TSoundTrackP TXshSoundColumn::mixColumns(
     return track;
   };
 
-  TXshSoundColumn *c = 0;
-  int j;
-  for (j = 0; j < size; ++j) {
-    TXshSoundColumn *oldC = c;
-    c                     = vect[j];
-    if (j == 0) {
-      mix = columnTrack(c);
-      TSoundTrackP mixedTrack =
-          TSoundTrack::create(mix->getFormat(), mix->getSampleCount());
-      mix = TSop::mix(mixedTrack, mix, 1.0, c->getVolume());
-      continue;
+  for (auto *column : vect) {
+    if (!column || column->isEmpty() || column->getVolume() == 0) continue;
+    TSoundTrackP track = columnTrack(column);
+    if (!track) continue;
+    if (!mix) {
+      mix = TSoundTrack::create(track->getFormat(), track->getSampleCount());
+      if (!mix) return TSoundTrackP();
     }
-    assert(oldC);
-    if (c->getVolume() == 0 || c->isEmpty()) {
-      c = oldC;
-      continue;
-    }
-    mix = TSop::mix(mix, columnTrack(c), 1.0, c->getVolume());
+    mix = TSop::mix(mix, track, 1.0, column->getVolume());
+    if (!mix) return TSoundTrackP();
   }
+  if (!mix) return mix;
 
   // Per ora perche mov vuole solo 16 bit
   TSoundTrackFormat fmt = mix->getFormat();
