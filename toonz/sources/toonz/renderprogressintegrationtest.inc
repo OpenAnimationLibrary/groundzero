@@ -126,7 +126,8 @@ class RenderProgressNativeChecks final {
     auto* output = scene->getProperties()->getOutputProperties();
     for (int cycle = 0; cycle < 8; ++cycle) {
       EventDeadline nestedEvents;
-      const QString name = QString("normal-%1").arg(cycle);
+      // A trailing hyphen and digits would be parsed as a frame number.
+      const QString name = QString("normalCycle%1").arg(cycle);
       output->setPath(outputPath(directory, name));
       require(renderCommand.init(false),
               "normal render fixture did not initialize");
@@ -261,12 +262,20 @@ class RenderProgressNativeChecks final {
   }
 
   static void checkMultimedia(ToonzScene* scene, const QString& directory) {
+    // Fail promptly if the second column's generated level name would
+    // repeatedly resolve to the first column's path.
+    const auto path = [&](const wchar_t* name) {
+      return scene->getDefaultLevelPath(OVL_XSHLEVEL, name);
+    };
+    require(path(L"RenderProgress") != path(L"RenderProgress_1") &&
+                path(L"RenderProgress-1") != path(L"RenderProgress-2"),
+            "raster level names lost their numeric suffix");
     addColumn(scene, 1, TPixel32::Red);
     auto* output = scene->getProperties()->getOutputProperties();
     output->setMultimediaRendering(MultimediaRenderer::COLUMNS);
     for (int cycle = 0; cycle < 4; ++cycle) {
       EventDeadline nestedEvents;
-      const QString name = QString("multimedia-%1").arg(cycle);
+      const QString name = QString("multimediaCycle%1").arg(cycle);
       output->setPath(outputPath(directory, name));
       require(renderCommand.init(false),
               "multimedia fixture did not initialize");
