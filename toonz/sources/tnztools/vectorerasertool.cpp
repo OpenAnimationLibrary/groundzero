@@ -7,7 +7,7 @@
 #include "tools/cursors.h"
 #include "tools/artlayer.h"
 #include "tools/vectoreraserbuilder.h"
-#include "vectorsegment.h"
+#include "vectorsegmentdeletion.h"
 #include "vectorerasermasks.h"
 #include "tools/toolcommandids.h"
 #include <memory>
@@ -1214,51 +1214,24 @@ void EraserTool::eraseSegments(const TVectorImageP vi, TStroke *eraseStroke) {
   m_segmentChanged = true;
 }
 
-// Convert the union of touched intervals to retained intervals exactly once.
-// Validate against the original geometry before altering any drawing.
 bool EraserTool::prepareSegmentSplits(
     const TVectorImageP &image, std::vector<StrokeSegmentRanges> &targets) {
   try {
-    for (auto &target : targets) {
-      std::sort(target.ranges.begin(), target.ranges.end());
-      target.ranges = VectorSegment::complement(target.ranges);
-      if (!target.ranges.empty())
-        image->validateStrokeSplit(target.strokeIndex, target.ranges);
-    }
+    VectorSegment::prepare(image, targets);
+    return true;
   } catch (const std::exception &error) {
     m_editRejected = true;
     DVGui::warning(QString::fromUtf8(error.what()));
     return false;
   }
-  return true;
 }
 
 void EraserTool::applySegmentSplits(
     const TVectorImageP &image, const std::vector<StrokeSegmentRanges> &splits,
     TXshSimpleLevel *level, const TFrameId &fid) {
-  auto *undo = new UndoEraser(level, fid);
-  // Split from the right so pending indices stay valid. Record the actual
-  // piece counts, including any joined seam on a self-loop.
-  std::vector<int> counts(splits.size(), 0);
-  for (int i = static_cast<int>(splits.size()) - 1; i >= 0; --i) {
-    const int index = splits[i].strokeIndex;
-    undo->addOldStroke(index, image->getVIStroke(index));
-    if (splits[i].ranges.empty()) {
-      image->deleteStroke(index);
-    } else {
-      const int before = image->getStrokeCount();
-      image->splitStroke(index, splits[i].ranges);
-      counts[i] = static_cast<int>(image->getStrokeCount()) - before + 1;
-    }
-  }
-  int offset = 0;
-  for (size_t i = 0; i < splits.size(); ++i) {
-    const int start = splits[i].strokeIndex + offset;
-    for (int j = 0; j < counts[i]; ++j)
-      undo->addNewStroke(start + j, image->getVIStroke(start + j));
-    offset += counts[i] - 1;
-  }
-  TUndoManager::manager()->add(undo);
+  auto undo = std::make_unique<UndoEraser>(level, fid);
+  VectorSegment::apply(image, splits, undo.get());
+  TUndoManager::manager()->add(undo.release());
 }
 
 void EraserTool::eraseSegmentRange(const TXshSimpleLevelP &level,
