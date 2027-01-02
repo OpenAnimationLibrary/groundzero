@@ -565,6 +565,11 @@ jobs:
         python3 ci-scripts/report_cel_tests.py toonz/build/cel-tests-output.txt
         --outcome "$CEL_TEST_OUTCOME"
 
+    - name: Test OTLUT generator and native reader
+      if: ${{ (contains(inputs.suites, ',otlut,') || (github.event_name == 'workflow_dispatch' && !inputs.baseline_only)) && !cancelled() && steps.native_targets.outcome == 'success' }}
+      timeout-minutes: 5
+      run: ctest --test-dir toonz/build --output-on-failure --no-tests=error -R '^otlut_'
+
     - name: Test LUT parser and raster effect
       if: ${{ contains(inputs.suites, ',lut,') && !cancelled() && steps.native_targets.outcome == 'success' }}
       run: ctest --test-dir toonz/build --output-on-failure --no-tests=error -R '^lut3dbake$'

@@ -287,6 +287,11 @@ jobs:
             --output-junit "$evidence/path-authority.xml" -R '^mcp_path_authority$' \
             2>&1 | tee "$evidence/path-authority.txt"
 
+      - name: Test OTLUT generator and native reader
+        if: ${{ (contains(inputs.suites, ',otlut,') || (github.event_name == 'workflow_dispatch' && !inputs.baseline_only)) && !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: ctest --test-dir toonz/build --output-on-failure --no-tests=error -R '^otlut_'
+
       - name: Preserve compiled objects
         if: ${{ always() && steps.compiler_cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

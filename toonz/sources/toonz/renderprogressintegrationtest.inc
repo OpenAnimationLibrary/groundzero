@@ -108,7 +108,13 @@ class RenderProgressNativeChecks final {
     const QStringList files =
         QDir(directory).entryList({prefix + "*.png"}, QDir::Files, QDir::Name);
     require(files.size() == expected.size(),
-            "render progress fixture produced the wrong number of outputs");
+            qPrintable(QString("render progress fixture %1: expected %2 outputs, "
+                               "found %3; PNGs: %4")
+                           .arg(prefix)
+                           .arg(expected.size())
+                           .arg(files.size())
+                           .arg(QDir(directory).entryList({"*.png"}, QDir::Files)
+                                    .join(", "))));
     QList<QRgb> actual;
     for (const QString& file : files) {
       const QImage image(QDir(directory).filePath(file));
@@ -126,7 +132,8 @@ class RenderProgressNativeChecks final {
     auto* output = scene->getProperties()->getOutputProperties();
     for (int cycle = 0; cycle < 8; ++cycle) {
       EventDeadline nestedEvents;
-      const QString name = QString("normal-%1").arg(cycle);
+      // A trailing hyphen-number is a frame suffix, not part of a level name.
+      const QString name = QString("normal-%1-output").arg(cycle);
       output->setPath(outputPath(directory, name));
       require(renderCommand.init(false),
               "normal render fixture did not initialize");
@@ -266,7 +273,7 @@ class RenderProgressNativeChecks final {
     output->setMultimediaRendering(MultimediaRenderer::COLUMNS);
     for (int cycle = 0; cycle < 4; ++cycle) {
       EventDeadline nestedEvents;
-      const QString name = QString("multimedia-%1").arg(cycle);
+      const QString name = QString("multimedia-%1-output").arg(cycle);
       output->setPath(outputPath(directory, name));
       require(renderCommand.init(false),
               "multimedia fixture did not initialize");

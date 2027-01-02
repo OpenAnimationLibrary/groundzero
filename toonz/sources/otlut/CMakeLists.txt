@@ -33,7 +33,13 @@ install(FILES "${CMAKE_CURRENT_LIST_DIR}/../../../thirdparty/otlut/LICENSE"
 install(FILES "${CMAKE_CURRENT_LIST_DIR}/../../../thirdparty/otlut/STB-LICENSE"
     DESTINATION share/opentoonz/licenses)
 
-option(OTLUT_BUILD_TESTS "Build OTLUT numerical and CLI regression tests" ${BUILD_RELIABILITY_TESTS})
+# The standalone workflow uses OTLUT_BUILD_TESTS directly. In the full
+# application the focused PR plan can enable BUILD_OTLUT_TESTS independently.
+set(OTLUT_TESTS_DEFAULT OFF)
+if(BUILD_OTLUT_TESTS OR BUILD_TESTS)
+    set(OTLUT_TESTS_DEFAULT ON)
+endif()
+option(OTLUT_BUILD_TESTS "Build OTLUT numerical and CLI regression tests" ${OTLUT_TESTS_DEFAULT})
 if(OTLUT_BUILD_TESTS)
     enable_testing()
     add_executable(otlut_tests tests/test_lut_writer.cpp tests/test_lut_fit.cpp

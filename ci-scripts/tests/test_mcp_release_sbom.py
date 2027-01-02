@@ -1008,6 +1008,19 @@ class TableTests(unittest.TestCase):
         self.assertEqual(excused - folders, set(), "an excuse for a folder that is not there")
         self.assertEqual(listed & excused, set())
 
+    def test_otlut_and_its_image_decoder_have_separate_notices(self) -> None:
+        entries = {item.name: item for item in libraries.STATIC}
+        for name, license_id, license_path in (
+            ("OTLUT", "BSD-3-Clause", "thirdparty/otlut/LICENSE"),
+            ("stb_image", "MIT", "thirdparty/otlut/STB-LICENSE"),
+        ):
+            with self.subTest(name=name):
+                item = entries[name]
+                self.assertEqual(item.license, license_id)
+                self.assertEqual(item.texts, (license_path,))
+                self.assertEqual(set(item.platforms), {"macos", "windows"})
+                self.assertTrue((REPOSITORY / license_path).is_file())
+
     def test_the_licence_of_the_windows_ffmpeg_build_is_accepted_and_is_the_gpl(self) -> None:
         self.assertIsNone(components.license_problem(libraries.WINDOWS_FFMPEG_LICENSE))
         self.assertTrue(components.is_only_gpl(libraries.WINDOWS_FFMPEG_LICENSE))

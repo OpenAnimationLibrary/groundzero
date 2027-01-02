@@ -1,6 +1,7 @@
 """The maintenance routing must reject product or workflow execution changes."""
 
 import json
+import re
 import sys
 import unittest
 from copy import deepcopy
@@ -39,6 +40,26 @@ def lock_fixture():
             "rolldown@1.2.19": {},
         },
     }
+
+
+def bump_tool_in_lock(lock: str, name: str, old: str, new: str) -> str:
+    """Update a tool and references to it without changing coincidental versions.
+
+    A version can belong to a completely unrelated runtime package. Change
+    package identities, dependency edges and the tool's own importer fields,
+    including peer references in snapshot keys. Keep other packages intact.
+    """
+    package = re.escape(name)
+    version = re.escape(old)
+    key = rf"(?:'{package}'|{package})"
+    lock = re.sub(rf"(?<![\w/@.-])({package}@){version}(?![\w.-])",
+                  lambda match: match[1] + new, lock)
+    lock = re.sub(rf"(?m)^([ \t]+{key}:[ \t]+){version}(?=\(|[ \t]*$)",
+                  lambda match: match[1] + new, lock)
+    return re.sub(
+        rf"(?m)^([ \t]+{key}:\n[ \t]+specifier: ){version}"
+        rf"(\n[ \t]+version: ){version}(?=\(|[ \t]*$)",
+        lambda match: match[1] + new + match[2] + new, lock)
 
 
 class MaintenanceScope(unittest.TestCase):
@@ -98,18 +119,35 @@ class MaintenanceScope(unittest.TestCase):
             new = old.replace("1.0.0", "1.0.1")
             self.assertFalse(qualifies({"tools/mcp/package.json": (old, new)}))
 
+    def test_tool_bump_preserves_unrelated_runtime_at_same_version(self):
+        lock = """  typescript:
+    specifier: 7.1.2
+    version: 7.1.2
+  typescript@7.1.2: {}
+  cross-spawn@7.1.2: {}
+    typescript: 7.1.2
+    cross-spawn: 7.1.2
+"""
+        changed = bump_tool_in_lock(lock, "typescript", "7.1.2", "7.1.3")
+        self.assertIn("typescript@7.1.3", changed)
+        self.assertIn("specifier: 7.1.3", changed)
+        self.assertIn("version: 7.1.3", changed)
+        self.assertIn("typescript: 7.1.3", changed)
+        self.assertIn("cross-spawn@7.1.2", changed)
+        self.assertIn("cross-spawn: 7.1.2", changed)
+
     def test_real_repository_grouped_tool_update_uses_focused_checks(self):
         root = Path(__file__).resolve().parents[2]
         package = json.loads((root / "tools/mcp/package.json").read_text())
         lock = (root / "tools/mcp/pnpm-lock.yaml").read_text()
         updated = deepcopy(package)
         new_lock = lock
-        for name in DEV_TOOLS:
+        for name in sorted(DEV_TOOLS):
             old = package["devDependencies"][name]
             major, minor, patch_version = map(int, old.split("."))
             new = f"{major}.{minor}.{patch_version + 1}"
             updated["devDependencies"][name] = new
-            new_lock = new_lock.replace(old, new)
+            new_lock = bump_tool_in_lock(new_lock, name, old, new)
         changes = {
             "tools/mcp/package.json": (json.dumps(package), json.dumps(updated)),
             "tools/mcp/pnpm-lock.yaml": (lock, new_lock),

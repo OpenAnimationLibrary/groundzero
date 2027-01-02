@@ -644,6 +644,15 @@ jobs:
             2>&1 | Tee-Object -FilePath "$evidence/path-authority.txt"
           exit $LASTEXITCODE
 
+      - name: Test OTLUT generator and native reader
+        if: ${{ (contains(inputs.suites, ',otlut,') || (github.event_name == 'workflow_dispatch' && !inputs.baseline_only)) && !cancelled() && steps.package.outcome == 'success' }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\toonz\build\Opentoonz;$env:QT_PATH\bin;$env:PATH"
+          ctest --test-dir toonz/build -C RelWithDebInfo --output-on-failure --no-tests=error -R '^otlut_'
+          exit $LASTEXITCODE
+
       - name: Install optional Cadmium worker
         if: ${{ github.event_name != 'push' && (!inputs.baseline_only || contains(inputs.suites, ',cadmium,')) && needs.CadmiumRuntime.result == 'success' && !cancelled() && steps.package.outcome == 'success' }}
         id: install_worker

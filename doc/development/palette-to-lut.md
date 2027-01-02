@@ -169,7 +169,9 @@ When built inside OpenToonz with Qt, an additional production-reader test checks
 palette, identity and asymmetric transforms in `.cube` and `.3dl` formats.
 The Qt task test verifies error recovery and repeated generation followed by
 nested dialog event loops, with no polling of a consumed future.
-Groundzero registers these checks with the reliability test suite; standalone CI covers Windows, Linux and macOS.
+Groundzero's focused PR checks enable `BUILD_OTLUT_TESTS=ON` and run these
+checks in the existing native build jobs. The standalone three-platform CI
+workflow is available for manual dispatch.
 
 Manual application checks: verify both context-menu locations, referenced Studio
 palettes, unsaved edits, per-style key overrides, small-screen table scrolling,

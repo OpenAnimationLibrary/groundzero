@@ -1,15 +1,6 @@
 name: OTLUT generator tests
 on:
-  pull_request:
-    paths:
-      - 'thirdparty/otlut/**'
-      - 'toonz/sources/otlut/**'
-      - '.github/workflows/otlut.yml'
-  push:
-    paths:
-      - 'thirdparty/otlut/**'
-      - 'toonz/sources/otlut/**'
-      - '.github/workflows/otlut.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
