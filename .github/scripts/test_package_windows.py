@@ -20,6 +20,7 @@ class WindowsPackageTests(unittest.TestCase):
         self.programs = {
             "OpenToonz.exe", "tcleanup.exe", "tcomposer.exe", "tconverter.exe",
             "tfarmcontroller.exe", "tfarmserver.exe", "lzocompress.exe", "lzodecompress.exe",
+            "otlut.exe",
         }
         for name in self.programs:
             (self.source / name).write_bytes(b"runtime")

@@ -582,6 +582,8 @@ jobs:
           REM Keep native test drivers in RelWithDebInfo for CTest.
           python ..\..\.github\scripts\package_windows.py stage RelWithDebInfo Opentoonz || exit /b 1
           xcopy /Y /E /I licenses Opentoonz\licenses || exit /b 1
+          copy /Y ..\..\thirdparty\otlut\LICENSE Opentoonz\licenses\OTLUT-LICENSE.txt || exit /b 1
+          copy /Y ..\..\thirdparty\otlut\STB-LICENSE Opentoonz\licenses\STB-LICENSE.txt || exit /b 1
           REM Preserve dependency licenses, copyright notices and authors.
           xcopy /Y /E /I ..\..\thirdparty\libmypaint\license Opentoonz\licenses\libmypaint-dependencies || exit /b 1
           REM Copy required DLLs for proper functionality

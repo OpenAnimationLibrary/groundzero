@@ -1359,6 +1359,7 @@ endif()
 
 add_subdirectory(image)
 add_subdirectory(exr)
+add_subdirectory(otlut)
 add_subdirectory(toonzqt)
 add_subdirectory(tnztools)
 if(BUILD_RELIABILITY_TESTS)

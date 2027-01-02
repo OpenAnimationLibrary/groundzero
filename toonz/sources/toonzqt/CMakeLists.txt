@@ -79,6 +79,9 @@ set(MOC_HEADERS
 )
 
 set(HEADERS
+    ../include/toonzqt/lutgenerator.h
+    lutgeneratorwait.h
+    ../include/toonzqt/processprogress.h
     ${MOC_HEADERS}
     ../include/tools/cursormanager.h
     docklayout.h
@@ -116,6 +119,7 @@ set(HEADERS
 )
 
 set(SOURCES
+    lutgenerator.cpp
     colormatcheditor.cpp
     neuralstyleeditor.cpp
 
@@ -281,7 +285,7 @@ elseif(BUILD_ENV_UNIXLIKE)
     endif()
 endif()
 
-target_link_libraries(toonzqt otam otglb Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} Qt${QT_VERSION_MAJOR}::Svg ${EXTRA_LIBS} ${GL_LIB})
+target_link_libraries(toonzqt otam otglb otlut_core Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB} Qt${QT_VERSION_MAJOR}::Svg ${EXTRA_LIBS} ${GL_LIB})
 
 if(BUILD_UI_PORT_TESTS)
     # Preserve Style Editor and theme/icon source lines in native crash
