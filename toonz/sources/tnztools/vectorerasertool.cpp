@@ -46,11 +46,27 @@
 
 using namespace ToolUtils;
 
-TEnv::DoubleVar EraseVectorSize("InknpaintEraseVectorSize", 10);
-TEnv::StringVar EraseVectorType("InknpaintEraseVectorType", "Normal");
-TEnv::IntVar EraseVectorSelective("InknpaintEraseVectorSelective", 0);
-TEnv::IntVar EraseVectorInvert("InknpaintEraseVectorInvert", 0);
-TEnv::IntVar EraseVectorRange("InknpaintEraseVectorRange", 0);
+namespace {
+struct VectorDeletePrefs {
+  TEnv::DoubleVar size;
+  TEnv::StringVar type;
+  TEnv::IntVar selective;
+  TEnv::IntVar invert;
+  TEnv::IntVar range;
+};
+VectorDeletePrefs erasePrefs{
+    {"InknpaintEraseVectorSize", 10},
+    {"InknpaintEraseVectorType", "Normal"},
+    {"InknpaintEraseVectorSelective", 0},
+    {"InknpaintEraseVectorInvert", 0},
+    {"InknpaintEraseVectorRange", 0}};
+VectorDeletePrefs hidePrefs{
+    {"InknpaintHideLineDeleteSize", 10},
+    {"InknpaintHideLineDeleteType", "Normal"},
+    {"InknpaintHideLineDeleteSelective", 0},
+    {"InknpaintHideLineDeleteInvert", 0},
+    {"InknpaintHideLineDeleteRange", 0}};
+}  // namespace
 
 //=============================================================================
 // Eraser Tool
@@ -472,8 +488,10 @@ EraserTool::~EraserTool() {
 
 void EraserTool::updateTranslation() {
   m_masks->updateTranslation();
-  m_eraseMode.setItemUIName(L"Delete", tr("Delete"));
-  m_eraseMode.setItemToolTip(L"Delete", tr("Remove the affected ink"));
+  m_eraseMode.setItemUIName(
+      L"Delete", getName() == T_HideLine ? tr("Delete (destructive)") : tr("Delete"));
+  m_eraseMode.setItemToolTip(
+      L"Delete", tr("Remove ink. Use Undo to recover it. Unhide cannot restore deleted ink."));
   m_toolSize.setQStringName(tr("Size:"));
   m_selective.setQStringName(tr("Selective"));
   m_invertOption.setQStringName(tr("Invert"));
@@ -998,6 +1016,7 @@ void EraserTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
 //----------------------------------------------------------------------
 
 bool EraserTool::onPropertyChanged(std::string propertyName) {
+  auto &prefs = getName() == T_HideLine ? hidePrefs : erasePrefs;
   if (propertyName == m_eraseMode.getName()) {
     const bool masking = m_eraseMode.getValue() != L"Delete";
     if (masking != m_masking) {
@@ -1038,11 +1057,11 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
     return true;
   }
   if (m_masking) return m_masks->onPropertyChanged(propertyName);
-  EraseVectorType          = ::to_string(m_eraseType.getValue());
-  EraseVectorSize          = m_toolSize.getValue();
-  EraseVectorSelective     = m_selective.getValue();
-  EraseVectorInvert        = m_invertOption.getValue();
-  EraseVectorRange         = m_multi.getIndex();
+  prefs.type          = ::to_string(m_eraseType.getValue());
+  prefs.size          = m_toolSize.getValue();
+  prefs.selective     = m_selective.getValue();
+  prefs.invert        = m_invertOption.getValue();
+  prefs.range         = m_multi.getIndex();
 
   double x = m_toolSize.getValue();
 
@@ -1063,13 +1082,14 @@ bool EraserTool::onPropertyChanged(std::string propertyName) {
 //-----------------------------------------------------------------------------
 
 void EraserTool::onEnter() {
+  auto &prefs = getName() == T_HideLine ? hidePrefs : erasePrefs;
   if (m_masking) return;
   if (m_firstTime) {
-    m_toolSize.setValue(EraseVectorSize);
-    m_eraseType.setValue(::to_wstring(EraseVectorType.getValue()));
-    m_selective.setValue(EraseVectorSelective ? 1 : 0);
-    m_invertOption.setValue(EraseVectorInvert ? 1 : 0);
-    m_multi.setIndex(EraseVectorRange);
+    m_toolSize.setValue(prefs.size);
+    m_eraseType.setValue(::to_wstring(prefs.type.getValue()));
+    m_selective.setValue(prefs.selective ? 1 : 0);
+    m_invertOption.setValue(prefs.invert ? 1 : 0);
+    m_multi.setIndex(prefs.range);
     m_firstTime = false;
   }
 

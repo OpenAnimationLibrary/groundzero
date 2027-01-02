@@ -60,7 +60,8 @@ ToolHandle::ToolHandle()
     , m_toolIsBusy(false) {
   connect(this, &ToolHandle::toolChanged, this, [this] {
     TEnumProperty *mode = eraseMode(m_tool);
-    if (mode && mode->getValue() != L"Delete" &&
+    if (mode && m_tool->getName() == T_HideLine &&
+        mode->getValue() != L"Delete" &&
         mode->getValueAsString() != lastMaskMode.getValue())
       lastMaskMode = mode->getValueAsString();
   });
