@@ -2,6 +2,13 @@
 
 #include "toolbar.h"
 #include "toonz/toonzfolders.h"
+#include <functional>
+#include <QDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
+#include <QTimer>
 #include <QApplication>
 #include <QFileDialog>
 #include <QMenu>
@@ -179,7 +186,10 @@ QStringList &primaryRows() {
   return rows;
 }
 
-QStringList currentRows(Toolbar *) { return primaryRows(); }
+QStringList currentRows(Toolbar *bar) {
+  auto preview = bar->property("previewRows").toStringList();
+  return preview.isEmpty() ? primaryRows() : preview;
+}
 
 void applyRows(Toolbar *bar, const QStringList &rows, bool reset = false) {
   QString path = personalPath();
@@ -237,8 +247,155 @@ QString &activeFile(Toolbar *) {
   return path;
 }
 
+
+void editToolbar(Toolbar *bar) {
+  QDialog dialog(bar);
+  dialog.setWindowTitle(Toolbar::tr("Customize Toolbar"));
+  dialog.resize(620, 520);
+  QVBoxLayout layout(&dialog);
+  QLineEdit search;
+  search.setPlaceholderText(Toolbar::tr("Search available tools"));
+  layout.addWidget(&search);
+  QHBoxLayout lists;
+  layout.addLayout(&lists, 1);
+  QListWidget source, target;
+  lists.addWidget(&source);
+  QVBoxLayout controls;
+  lists.addLayout(&controls);
+  lists.addWidget(&target);
+  source.setDragDropMode(QAbstractItemView::DragOnly);
+  source.setDefaultDropAction(Qt::CopyAction);
+  target.setDragDropMode(QAbstractItemView::DragDrop);
+  target.setDefaultDropAction(Qt::MoveAction);
+  target.setDragDropOverwriteMode(false);
+  target.setEditTriggers(QAbstractItemView::NoEditTriggers);
+  layout.addWidget(new QLabel(Toolbar::tr("Checked items appear only when expanded.")));
+  const auto tools = availableTools();
+  auto append = [&](QListWidget &list, const QString &row) {
+    auto id = rowId(row);
+    auto action = tools.value(id);
+    auto item = new QListWidgetItem(
+        action ? action->icon() : QIcon(),
+        action ? action->text().remove('&') : Toolbar::tr("Separator"), &list);
+    item->setData(Qt::UserRole, id);
+    item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled |
+                   Qt::ItemIsUserCheckable);
+    if (&list == &target)
+      item->setCheckState(row.startsWith('+') ? Qt::Checked : Qt::Unchecked);
+  };
+  for (auto it = tools.begin(); it != tools.end(); ++it) append(source, it.key());
+  source.sortItems();
+  append(source, QString());
+  QObject::connect(&search, &QLineEdit::textChanged, &dialog, [&](QString text) {
+    for (int i = 0; i < source.count(); ++i)
+      source.item(i)->setHidden(!source.item(i)->text().contains(text, Qt::CaseInsensitive));
+  });
+  auto populate = [&](const QStringList &rows) {
+    target.clear();
+    for (const auto &row : rows) append(target, row);
+  };
+  populate(currentRows(bar));
+  auto collect = [&] {
+    QStringList rows;
+    QSet<QString> seen;
+    for (int i = 0; i < target.count(); ++i) {
+      auto item = target.item(i);
+      auto id = item->data(Qt::UserRole).toString();
+      if (!id.isEmpty() && (!tools.contains(id) || seen.contains(id))) continue;
+      if (!id.isEmpty()) seen.insert(id);
+      rows << (item->checkState() == Qt::Checked ? "+" + id : id);
+    }
+    if (seen.isEmpty() || rows.size() > 512) rows.clear();
+    return rows;
+  };
+  auto button = [&](QBoxLayout &box, QString label, std::function<void()> fn) {
+    auto b = new QPushButton(label);
+    b->setAutoDefault(false);
+    box.addWidget(b);
+    QObject::connect(b, &QPushButton::clicked, &dialog, fn);
+  };
+  auto add = [&] {
+    if (auto item = source.currentItem()) {
+      auto id = item->data(Qt::UserRole).toString();
+      if (!id.isEmpty() && collect().contains(id)) return;
+      append(target, id);
+      target.setCurrentRow(target.count() - 1);
+    }
+  };
+  auto remove = [&] { delete target.takeItem(target.currentRow()); };
+  controls.addStretch();
+  button(controls, Toolbar::tr("Add"), add);
+  button(controls, Toolbar::tr("Remove"), remove);
+  for (int delta : {-1, 1})
+    button(controls, delta < 0 ? Toolbar::tr("Up") : Toolbar::tr("Down"), [&, delta] {
+      int index = target.currentRow(), next = index + delta;
+      if (index < 0 || next < 0 || next >= target.count()) return;
+      target.insertItem(next, target.takeItem(index));
+      target.setCurrentRow(next);
+    });
+  controls.addStretch();
+  QObject::connect(&source, &QListWidget::itemDoubleClicked, &dialog, add);
+  QObject::connect(&target, &QListWidget::itemDoubleClicked, &dialog, remove);
+  QString path = activeFile(bar);
+  QHBoxLayout footer;
+  layout.addLayout(&footer);
+  button(footer, Toolbar::tr("Reset"), [&] { path.clear(); populate(factoryRows()); });
+  button(footer, Toolbar::tr("Load..."), [&] {
+    auto rows = importRows(&dialog, path);
+    if (!rows.isEmpty()) populate(rows);
+  });
+  auto valid = [&] {
+    if (!collect().isEmpty()) return true;
+    QMessageBox::warning(&dialog, dialog.windowTitle(),
+                         Toolbar::tr("Include a tool and at most 512 rows."));
+    return false;
+  };
+  for (bool as : {false, true})
+    button(footer, as ? Toolbar::tr("Save As...") : Toolbar::tr("Save"), [&, as] {
+      if (valid()) exportRows(&dialog, collect(), path, as);
+    });
+  footer.addStretch();
+  button(footer, Toolbar::tr("Apply"), [&] {
+    if (valid()) {
+      populate(collect());
+      bar->setProperty("previewRows", collect());
+      QMetaObject::invokeMethod(bar, "updateToolbar");
+    }
+  });
+  button(footer, Toolbar::tr("OK"), [&] { if (valid()) dialog.accept(); });
+  button(footer, Toolbar::tr("Cancel"), [&] { dialog.reject(); });
+  auto preview = [&] {
+    auto rows = collect();
+    for (int i = 0; i < target.count(); ++i) {
+      auto item = target.item(i);
+      if (!item->data(Qt::CheckStateRole).isValid()) item->setCheckState(Qt::Unchecked);
+    }
+    if (rows.isEmpty()) return;
+    bar->setProperty("previewRows", rows);
+    QMetaObject::invokeMethod(bar, "updateToolbar");
+  };
+  QTimer timer;
+  timer.setSingleShot(true);
+  QObject::connect(&timer, &QTimer::timeout, &dialog, preview);
+  auto changed = [&] { timer.start(0); };
+  auto model = target.model();
+  QObject::connect(model, &QAbstractItemModel::rowsInserted, &timer, changed);
+  QObject::connect(model, &QAbstractItemModel::rowsMoved, &timer, changed);
+  QObject::connect(model, &QAbstractItemModel::rowsRemoved, &timer, changed);
+  QObject::connect(model, &QAbstractItemModel::dataChanged, &timer, changed);
+  bool accepted = dialog.exec() == QDialog::Accepted;
+  timer.stop();
+  bar->setProperty("previewRows", QVariant());
+  if (accepted) {
+    activeFile(bar) = path;
+    applyRows(bar, collect(), collect() == factoryRows());
+  }
+  QMetaObject::invokeMethod(bar, "updateToolbar");
+}
+
 void toolbarMenu(Toolbar *bar, QPoint pos) {
   QMenu menu(bar);
+  menu.addAction(Toolbar::tr("Customize Toolbar..."), [bar] { editToolbar(bar); });
   auto &path = activeFile(bar);
   menu.addAction(Toolbar::tr("Load Toolset..."), [bar, &path] {
     auto rows = importRows(bar, path);
