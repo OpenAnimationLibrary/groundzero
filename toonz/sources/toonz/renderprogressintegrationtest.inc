@@ -126,7 +126,8 @@ class RenderProgressNativeChecks final {
     auto* output = scene->getProperties()->getOutputProperties();
     for (int cycle = 0; cycle < 8; ++cycle) {
       EventDeadline nestedEvents;
-      const QString name = QString("normal-%1").arg(cycle);
+      // A trailing hyphen and digits would be parsed as a frame number.
+      const QString name = QString("normalCycle%1").arg(cycle);
       output->setPath(outputPath(directory, name));
       require(renderCommand.init(false),
               "normal render fixture did not initialize");
@@ -266,7 +267,7 @@ class RenderProgressNativeChecks final {
     output->setMultimediaRendering(MultimediaRenderer::COLUMNS);
     for (int cycle = 0; cycle < 4; ++cycle) {
       EventDeadline nestedEvents;
-      const QString name = QString("multimedia-%1").arg(cycle);
+      const QString name = QString("multimediaCycle%1").arg(cycle);
       output->setPath(outputPath(directory, name));
       require(renderCommand.init(false),
               "multimedia fixture did not initialize");
