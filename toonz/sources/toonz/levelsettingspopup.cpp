@@ -864,7 +864,14 @@ void LevelSettingsPopup::onPathChanged() {
       TFilePath oldPath = sdl->getPath();
       if (oldPath == newPath) return;
       sdl->setPath(newPath);
-      sdl->loadSoundTrack();
+      try {
+        sdl->loadSoundTrack();
+      } catch (TException &e) {
+        sdl->setPath(oldPath);
+        error(QString::fromStdWString(e.getMessage()));
+        updateLevelSettings();
+        return;
+      }
       TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
       TApp::instance()->getCurrentXsheet()->notifyXsheetSoundChanged();
       TUndoManager::manager()->add(
