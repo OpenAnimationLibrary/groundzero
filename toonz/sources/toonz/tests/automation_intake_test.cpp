@@ -304,6 +304,18 @@ void testSequenceNames() {
 
 // Probe IP-1: which paddings the native dotted level path names exactly.
 void testNativeSequencePath() {
+  for (const auto* name : {L"level-1.tlv", L"level_2.tlv", L"ink-test.tlv",
+                           L"old_scene.pli"}) {
+    const TFilePath path(name);
+    require(path.withNoFrame() == path, "preserve literal level suffixes");
+  }
+  require(TFilePath(L"level-1.tlv").withNoFrame().withType("tpl") ==
+              TFilePath(L"level-1.tpl"),
+          "TLV palette keeps the full level name");
+  require(TFilePath(L"shot-0006.png").withFrame(TFrameId(7, QString(), 4)) ==
+              TFilePath(L"shot-0007.png"),
+          "preserve hyphenated image sequences");
+
   const TFilePath level(L"/sources/shot..png");
   const struct {
     int number;
@@ -353,10 +365,18 @@ void testSvgWriter() {
   require(text.contains("<path") && !text.contains("<image"),
           "solid strokes are written as vector paths");
   require(text.contains("fill:rgb(10,20,30)"), "the style colour is kept");
-  const QString data = QString::fromUtf8(text.mid(text.indexOf("d=\"")));
-  require(data.contains(QRegularExpression("\\d\\.\\d")) &&
-              !data.contains(QRegularExpression("\\.\\d\\d")),
-          "path coordinates are written with one decimal");
+  const QString svg = QString::fromUtf8(text);
+  const QRegularExpression pathData(R"svg(\sd="([^"]+)")svg");
+  const QRegularExpression coordinate(R"(-?\d+\.\d{4}(?=[,\s]|$))");
+  auto paths = pathData.globalMatch(svg);
+  require(paths.hasNext(), "the SVG contains path coordinates");
+  while (paths.hasNext()) {
+    QString data = paths.next().captured(1);
+    require(data.contains(coordinate), "the path contains a coordinate");
+    data.remove(coordinate);
+    require(!data.contains(QRegularExpression(R"(\d)")),
+            "all path coordinates use four decimal places");
+  }
 }
 
 }  // namespace
