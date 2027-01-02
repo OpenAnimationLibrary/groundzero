@@ -3,6 +3,7 @@
 #include "tools/toolutils.h"
 #include "tools/artlayer.h"
 #include "tools/tool.h"
+#include "tools/toolcommandids.h"
 #include "vectorerasermasks.h"
 #include "toonzqt/imageutils.h"
 
@@ -37,15 +38,36 @@
 
 using namespace ToolUtils;
 
-TEnv::StringVar HideLineType("InknpaintHideLineType", "Segment");
-TEnv::IntVar HideLineSelective("InknpaintHideLineSelective", 0);
-TEnv::IntVar HideLineUnhide("InknpaintHideLineUnhide", 0);
-TEnv::IntVar HideLineRange("InknpaintHideLineRange", 0);
-TEnv::IntVar HideLineLasso("InknpaintHideLineLasso", 0);
-TEnv::IntVar HideLineFollowInk("InknpaintHideLineFollowInk", 0);
-TEnv::StringVar HideLineInterpolation("InknpaintHideLineInterpolation",
-                                      "Linear");
-TEnv::DoubleVar HideLineSize("InknpaintHideLineSize", 10);
+namespace {
+struct VectorMaskPrefs {
+  TEnv::StringVar type;
+  TEnv::IntVar selective;
+  TEnv::IntVar unhide;
+  TEnv::IntVar range;
+  TEnv::IntVar lasso;
+  TEnv::IntVar followInk;
+  TEnv::StringVar interpolation;
+  TEnv::DoubleVar size;
+};
+VectorMaskPrefs erasePrefs{
+    {"InknpaintEraserMaskType", "Segment"},
+    {"InknpaintEraserMaskSelective", 0},
+    {"InknpaintEraserMaskUnhide", 0},
+    {"InknpaintEraserMaskRange", 0},
+    {"InknpaintEraserMaskLasso", 0},
+    {"InknpaintEraserMaskFollowInk", 0},
+    {"InknpaintEraserMaskInterpolation", "Linear"},
+    {"InknpaintEraserMaskSize", 10}};
+VectorMaskPrefs hidePrefs{
+    {"InknpaintHideLineType", "Segment"},
+    {"InknpaintHideLineSelective", 0},
+    {"InknpaintHideLineUnhide", 0},
+    {"InknpaintHideLineRange", 0},
+    {"InknpaintHideLineLasso", 0},
+    {"InknpaintHideLineFollowInk", 0},
+    {"InknpaintHideLineInterpolation", "Linear"},
+    {"InknpaintHideLineSize", 10}};
+}  // namespace
 
 namespace {
 
@@ -243,18 +265,19 @@ class HideLineTool final : public VectorEraserMasks {
   bool useFrameRange() const { return m_interpolation.getIndex() > 0; }
 
   void loadMaskSettings() {
-    m_toolSize.setValue(HideLineSize, true);
-    std::wstring type = ::to_wstring(HideLineType.getValue());
+    auto &prefs = m_tool.getName() == T_HideLine ? hidePrefs : erasePrefs;
+    m_toolSize.setValue(prefs.size, true);
+    std::wstring type = ::to_wstring(prefs.type.getValue());
     if (type == L"Lasso") type = NORMAL_HIDE;
     if (type != NORMAL_HIDE && type != FREEHAND_HIDE) type = SEGMENT_HIDE;
     m_hideType.setValue(type);
-    m_unhide.setValue(HideLineUnhide != 0);
-    m_selective.setValue(HideLineSelective != 0);
-    m_lasso.setValue(HideLineLasso != 0);
-    m_followInk.setValue(HideLineFollowInk != 0);
-    auto ease = ::to_wstring(HideLineInterpolation.getValue());
+    m_unhide.setValue(prefs.unhide != 0);
+    m_selective.setValue(prefs.selective != 0);
+    m_lasso.setValue(prefs.lasso != 0);
+    m_followInk.setValue(prefs.followInk != 0);
+    auto ease = ::to_wstring(prefs.interpolation.getValue());
     if (!m_interpolation.isValue(ease)) ease = LINEAR_INTERPOLATION;
-    m_interpolation.setValue(HideLineRange ? ease : L"Off");
+    m_interpolation.setValue(prefs.range ? ease : L"Off");
   }
 
   bool hasPendingRange() const { return !m_startRangeGuides.empty(); }
@@ -953,6 +976,7 @@ public:
   }
 
   bool onPropertyChanged(std::string propertyName) override {
+    auto &prefs = m_tool.getName() == T_HideLine ? hidePrefs : erasePrefs;
     if (m_active && propertyName != m_toolSize.getName() &&
         propertyName != m_followInk.getName())
       onDeactivate();
@@ -962,15 +986,15 @@ public:
     // Presets and shortcuts may bypass the disabled combo entries.
     if (!isFrameRangeType()) m_hideType.setValue(SEGMENT_HIDE);
 
-    HideLineSize          = m_toolSize.getValue();
-    HideLineType          = ::to_string(m_hideType.getValue());
-    HideLineSelective     = m_selective.getValue();
-    HideLineUnhide        = m_unhide.getValue();
-    HideLineLasso         = m_lasso.getValue();
-    HideLineFollowInk     = m_followInk.getValue();
-    HideLineRange         = useFrameRange();
+    prefs.size          = m_toolSize.getValue();
+    prefs.type          = ::to_string(m_hideType.getValue());
+    prefs.selective     = m_selective.getValue();
+    prefs.unhide        = m_unhide.getValue();
+    prefs.lasso         = m_lasso.getValue();
+    prefs.followInk     = m_followInk.getValue();
+    prefs.range         = useFrameRange();
     if (useFrameRange())
-      HideLineInterpolation = ::to_string(m_interpolation.getValue());
+      prefs.interpolation = ::to_string(m_interpolation.getValue());
     updateBrushSize();
     m_tool.invalidate();
     return true;
@@ -1218,6 +1242,7 @@ public:
 
     if (m_hideType.getValue() == SEGMENT_HIDE) {
       if (m_stroke) delete m_stroke;
+      dragFreehandTrack(pos);
       m_stroke = makeTrackStroke(false);
 
       if (m_stroke && useFrameRange() && isFrameRangeType()) {
