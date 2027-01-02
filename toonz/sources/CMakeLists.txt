@@ -1152,6 +1152,13 @@ if(BUILD_RELIABILITY_TESTS)
     set_tests_properties(tcodec_lzo PROPERTIES TIMEOUT 120 LABELS regression)
     # A vector drawing keeps its stroke order and group tree through a PLI
     # save and load, also after a merge into an entered group
+    add_executable(svg_parser_regression image/tests/svg_parser_regression.cpp)
+    target_link_libraries(svg_parser_regression PRIVATE tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    foreach(svg_case normal id width height rgb-first rgb-second)
+        add_test(NAME svg_parser_${svg_case} COMMAND svg_parser_regression ${svg_case})
+        set_tests_properties(svg_parser_${svg_case} PROPERTIES TIMEOUT 30 LABELS regression)
+    endforeach()
+
     add_executable(groupstrokeorder_test image/tests/groupstrokeorder_test.cpp)
     target_link_libraries(groupstrokeorder_test PRIVATE image tnzcore Qt${QT_VERSION_MAJOR}::Core)
     add_test(NAME groupstrokeorder COMMAND groupstrokeorder_test)

@@ -4,6 +4,11 @@
 #include <stdlib.h>
 #include <math.h>
 #include <memory>
+#include <cstdio>
+#include <cstdint>
+#include "tstroke.h"
+
+#ifndef OT_SVG_PARSER_TEST
 #include <QtCore/qscopeguard.h>
 #include <climits>
 #include <stdexcept>
@@ -26,12 +31,11 @@
 
 #include "tiio_svg.h"
 #include "tvectorimage.h"
-#include "tstroke.h"
 #include "tstrokeoutline.h"
 #include "tregion.h"
 #include "tcurves.h"
 #include "tpalette.h"
-#include "tstroke.h"
+#endif
 
 //=------------------------------------------------------------------------------------------------------------------------------
 //=------------------------------------------------------------------------------------------------------------------------------
@@ -1724,7 +1728,7 @@ void nsvg__parseSVG(struct NSVGParser *p, const char **attr) {
         sscanf(attr[i + 1], "%f%7s", &w, units);
         if (strcmp(units, "%") != 0) {
           p->image->width = w;
-          strcpy(p->image->wunits, units);
+          snprintf(p->image->wunits, sizeof(p->image->wunits), "%s", units);
         }
       } else if (strcmp(attr[i], "height") == 0) {
         float h;
@@ -1734,7 +1738,7 @@ void nsvg__parseSVG(struct NSVGParser *p, const char **attr) {
         sscanf(attr[i + 1], "%f%7s", &h, units);
         if (strcmp(units, "%") != 0) {
           p->image->height = h;
-          strcpy(p->image->hunits, units);
+          snprintf(p->image->hunits, sizeof(p->image->hunits), "%s", units);
         }
       } else if (strcmp(attr[i], "viewBox") == 0) {
         float x, y, w, h;
@@ -1882,6 +1886,8 @@ error:
 }
 
 }  // namespace svg_parser
+
+#ifndef OT_SVG_PARSER_TEST
 
 //=------------------------------------------------------------------------------------------------------------------------------
 //=------------------------------------------------------------------------------------------------------------------------------
@@ -2561,3 +2567,4 @@ TLevelP TLevelReaderSvg::loadInfo() {
   m_level->setPalette(plt.getPointer());
   return m_level;
 }
+#endif  // OT_SVG_PARSER_TEST
