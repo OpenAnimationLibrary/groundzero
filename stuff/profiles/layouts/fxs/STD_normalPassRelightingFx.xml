@@ -1,0 +1,29 @@
+<fxlayout>
+  <page name="Lighting">
+    <label>"Connect a normal map to Normal. Leave Source empty to see the lighting on a white surface."</label>
+    <separator label="Directional Light"/>
+    <control>lightColor</control>
+    <control>lightIntensity</control>
+    <control>lightAzimuth</control>
+    <control>lightElevation</control>
+    <separator label="Surface Response"/>
+    <control>ambient</control>
+    <control>diffuse</control>
+    <control>specular</control>
+    <control>shininess</control>
+  </page>
+  <page name="Normal Input">
+    <label>"Use Unsigned RGB for encoded PNG or TIFF maps and Signed XYZ for floating-point EXR normal passes. Choose Raw Data when extracting EXR normals."</label>
+    <control>normalEncoding</control>
+    <control>normalStrength</control>
+    <separator label="View-Space Convention"/>
+    <label>"In view space, +X points right, +Y points up and +Z points toward you. Flip axes to match your map."</label>
+    <control>flipX</control>
+    <control>flipY</control>
+    <control>flipZ</control>
+  </page>
+  <page name="Output">
+    <label>"Relit Source preserves the source alpha. Lighting Only isolates the illumination. Normal Preview shows the decoded directions."</label>
+    <control>outputMode</control>
+  </page>
+</fxlayout>

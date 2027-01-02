@@ -162,6 +162,7 @@ set(SOURCES
     motionblurfx.cpp
     multitonefx.cpp
     noisefx.cpp
+    normalpassrelightingfx.cpp
     nothingfx.cpp
     openexraovfx.cpp
     exrpassfx.cpp
@@ -862,6 +863,14 @@ if(BUILD_CELFX_TESTS)
     add_test(NAME celfx_starglow_ui COMMAND starglow_ui_test ${CMAKE_CURRENT_SOURCE_DIR}/../../../stuff/profiles/layouts/fxs/STD_starGlowFx.xml)
     set_tests_properties(celfx_starglow_ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
     add_dependencies(celfx_tests starglow_test starglow_ui_test)
+endif()
+
+if(BUILD_CELFX_TESTS)
+    add_executable(normalpassrelightingfx_test tests/normalpassrelightingfx_test.cpp)
+    target_link_libraries(normalpassrelightingfx_test Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${TNZLIBS} ${PTHREAD_LIBRARY})
+    add_test(NAME celfx_normalpassrelighting COMMAND normalpassrelightingfx_test)
+    set_tests_properties(celfx_normalpassrelighting PROPERTIES TIMEOUT 60)
+    add_dependencies(celfx_tests normalpassrelightingfx_test)
 endif()
 
 # Native particle cache playback, scene resources and simulation bake regressions.

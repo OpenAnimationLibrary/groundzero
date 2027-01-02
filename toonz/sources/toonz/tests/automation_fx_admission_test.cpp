@@ -237,6 +237,7 @@ const std::map<std::string, std::set<std::string>>& deliberateClasses() {
         "STD_multipleModelsFx",
         "STD_naru_LazyBrushFx",
         "STD_noiseFx",
+        "STD_normalPassRelightingFx",
         "STD_pointLightFx",
         "STD_premultiplyFx",
         "STD_radialBlurFx",
