@@ -921,6 +921,18 @@ void ToolPropertiesPanel::refreshProperties() {
     }
   }
 
+  auto *activeTool = getCurrentTool();
+  if (toolId == T_HideLine && activeTool &&
+      (activeTool->getTargetType() & TTool::VectorImage)) {
+    auto *cleanup = new QPushButton(tr("Delete Hidden Segments"), m_propertiesContainer);
+    cleanup->setFocusPolicy(Qt::NoFocus);
+    cleanup->setToolTip(tr("Delete hidden vector segments and keep Invisible boundaries."));
+    connect(cleanup, &QPushButton::clicked, cleanup, [] {
+      CommandManager::instance()->execute(MI_DeleteHiddenSegments);
+    });
+    m_propertiesLayout->addWidget(cleanup);
+  }
+
   if (propertyWidgetCount() == 0) showEmptyPropertiesHint(toolId);
 
   attachAllPropertySyncListeners();

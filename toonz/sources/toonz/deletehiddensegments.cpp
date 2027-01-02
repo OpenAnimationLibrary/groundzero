@@ -16,6 +16,9 @@
 #include "../tnztools/vectorsegmentdeletion.h"
 #include "../tnztools/vectorhiddencuts.h"
 
+#include <QApplication>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QMutexLocker>
 #include <QObject>
 #include <cmath>
@@ -140,6 +143,22 @@ public:
   }
 };
 
+bool confirmCleanup(bool selected, int count) {
+  QMessageBox box(QMessageBox::Warning, commandName(),
+                  selected ? QObject::tr("Delete hidden segments from the selected strokes?")
+                           : QObject::tr("Delete hidden segments from the current drawing?"),
+                  QMessageBox::Cancel, QApplication::activeWindow());
+  box.setInformativeText(QObject::tr(
+      "Affected strokes: %1. Invisible segments will be kept.\n"
+      "Unhide cannot restore deleted geometry. Use Undo to recover it.")
+                             .arg(count));
+  auto *remove = box.addButton(QObject::tr("Delete"), QMessageBox::DestructiveRole);
+  box.setDefaultButton(QMessageBox::Cancel);
+  box.setEscapeButton(QMessageBox::Cancel);
+  box.exec();
+  return box.clickedButton() == remove;
+}
+
 class DeleteHiddenSegments final : public MenuItemHandler {
 public:
   DeleteHiddenSegments() : MenuItemHandler(MI_DeleteHiddenSegments) {}
@@ -162,10 +181,8 @@ public:
     if (selected && selection->getImage() != image) return;
 
     try {
-      std::vector<ToolUtils::StrokeSegmentRanges> plan;
-      TVectorImageP before;
-      {
-        QMutexLocker lock(image->getMutex());
+      auto collect = [&]() {
+        std::vector<ToolUtils::StrokeSegmentRanges> plan;
         ArtLayer::Filter filter(*image);
         for (int i = 0; i < int(image->getStrokeCount()); ++i) {
           if ((selected && !selection->isSelected(i)) || !filter.isEditable(i) ||
@@ -175,7 +192,35 @@ public:
                                                 THideLineMode::Hidden);
           if (!cuts.empty()) plan.push_back({i, std::move(cuts)});
         }
-        if (plan.empty()) return;
+        return plan;
+      };
+      std::vector<ToolUtils::StrokeSegmentRanges> plan;
+      {
+        QMutexLocker lock(image->getMutex());
+        plan = collect();
+      }
+      if (plan.empty() || !confirmCleanup(selected, int(plan.size()))) return;
+
+      // The modal dialog runs an event loop. Never use a stale target or
+      // broaden a selected operation to the whole drawing after it closes.
+      if (app->getCurrentTool()->getTool() != tool ||
+          app->getCurrentLevel()->getSimpleLevel() != level ||
+          app->getCurrentFrame()->isPlaying() || TTool::isShapeTweenCell() ||
+          tool->getCurrentFid() != fid || TSelection::getCurrent() != current ||
+          TTool::getImage(false) != image.getPointer() ||
+          !StrokeSelection().isEditable() ||
+          (selection && (selected != !selection->isEmpty() ||
+                         (selected && selection->getImage() != image))))
+        return;
+      TVectorImageP before;
+      {
+        QMutexLocker lock(image->getMutex());
+        const auto fresh = collect();
+        if (fresh.size() != plan.size()) return;
+        for (std::size_t i = 0; i < plan.size(); ++i)
+          if (fresh[i].strokeIndex != plan[i].strokeIndex ||
+              fresh[i].ranges != plan[i].ranges)
+            return;
         before = image->cloneWithGroupContext();
       }
       const Paint original = paint(before);

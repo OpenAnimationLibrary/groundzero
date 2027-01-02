@@ -2543,6 +2543,16 @@ EraserToolOptionsBox::EraserToolOptionsBox(QWidget *parent, TTool *tool,
     : ToolOptionsBox(parent) {
   ToolOptionControlBuilder builder(this, tool, pltHandle, toolHandle);
   tool->getProperties(0)->accept(builder);
+  if (tool->getName() == T_HideLine &&
+      (tool->getTargetType() & TTool::VectorImage)) {
+    auto *cleanup = new QPushButton(tr("Delete Hidden Segments"), this);
+    cleanup->setFocusPolicy(Qt::NoFocus);
+    cleanup->setToolTip(tr("Delete hidden vector segments and keep Invisible boundaries."));
+    connect(cleanup, &QPushButton::clicked, cleanup, [] {
+      CommandManager::instance()->execute(MI_DeleteHiddenSegments);
+    });
+    hLayout()->addWidget(cleanup);
+  }
   hLayout()->addStretch(1);
   updateStatus();
 }
@@ -3528,7 +3538,7 @@ void ToolOptions::onToolSwitched() {
               new FullColorFillToolOptionsBox(0, tool, currPalette, currTool);
         else
           panel = new FillToolOptionsBox(0, tool, currPalette, currTool);
-      } else if (tool->getName() == T_Eraser)
+      } else if (tool->getName() == T_Eraser || tool->getName() == T_HideLine)
         panel = new EraserToolOptionsBox(0, tool, currPalette, currTool);
       else if (tool->getName() == T_Tape)
         panel = new TapeToolOptionsBox(0, tool, currPalette, currTool);
