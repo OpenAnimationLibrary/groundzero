@@ -262,6 +262,14 @@ class RenderProgressNativeChecks final {
   }
 
   static void checkMultimedia(ToonzScene* scene, const QString& directory) {
+    // Fail promptly if the second column's generated level name would
+    // repeatedly resolve to the first column's path.
+    const auto path = [&](const wchar_t* name) {
+      return scene->getDefaultLevelPath(OVL_XSHLEVEL, name);
+    };
+    require(path(L"RenderProgress") != path(L"RenderProgress_1") &&
+                path(L"RenderProgress-1") != path(L"RenderProgress-2"),
+            "raster level names lost their numeric suffix");
     addColumn(scene, 1, TPixel32::Red);
     auto* output = scene->getProperties()->getOutputProperties();
     output->setMultimediaRendering(MultimediaRenderer::COLUMNS);
