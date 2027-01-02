@@ -2,6 +2,7 @@
 
 #include "toonz/txshsoundlevel.h"
 #include "tsound_io.h"
+#include <cmath>
 #include "toonz/toonzscene.h"
 #include "toonz/sceneproperties.h"
 #include "toonz/txshleveltypes.h"
@@ -37,7 +38,7 @@ TXshSoundLevel::~TXshSoundLevel() {}
 
 TXshSoundLevel *TXshSoundLevel::clone() const {
   TXshSoundLevel *sound = new TXshSoundLevel();
-  sound->setSoundTrack(m_soundTrack->clone());
+  if (m_soundTrack) sound->setSoundTrack(m_soundTrack->clone());
   sound->m_duration        = m_duration;
   sound->m_path            = m_path;
   sound->m_samplePerFrame  = m_samplePerFrame;
@@ -82,7 +83,10 @@ void TXshSoundLevel::loadSoundTrack(const TFilePath &fileName) {
   TSoundTrackP st;
   try {
     TFilePath path(fileName);
-    if (!TSoundTrackReader::load(path, st) || !st || st->getSampleCount() <= 0)
+    if (!TSoundTrackReader::load(path, st) || !st ||
+        st->getSampleCount() <= 0 || st->getSampleRate() == 0 ||
+        st->getChannelCount() == 0 || !std::isfinite(st->getDuration()) ||
+        st->getDuration() <= 0)
       throw TException("The file contains no readable audio samples.");
   } catch (TException &e) {
     throw TException(fileName.getWideString() + L": " + e.getMessage());
@@ -158,7 +162,8 @@ void TXshSoundLevel::computeValuesFor(const Orientation *o) {
 
   if (frameHeight == 0) frameHeight = 1;
   values.clear();
-  if (!m_soundTrack) {
+  if (!m_soundTrack || !std::isfinite(m_fps) || m_fps <= 0 ||
+      m_soundTrack->getSampleRate() == 0) {
     m_frameSoundCount = 0;
     m_samplePerFrame  = 0;
     return;
