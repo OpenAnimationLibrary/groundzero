@@ -2543,7 +2543,16 @@ EraserToolOptionsBox::EraserToolOptionsBox(QWidget *parent, TTool *tool,
     : ToolOptionsBox(parent) {
   ToolOptionControlBuilder builder(this, tool, pltHandle, toolHandle);
   tool->getProperties(0)->accept(builder);
-  if (tool->getName() == T_HideLine &&
+  if (tool->getName() == T_HideLine) {
+    auto *warning = new QLabel(tr("Destructive: Delete"), this);
+    warning->setObjectName("hideLineDeleteWarning");
+    warning->setStyleSheet("background-color: #932f25; color: white; "
+                           "font-weight: bold; padding: 2px 5px;");
+    warning->setToolTip(tr("Deleted ink cannot be restored with Unhide. Use Undo."));
+    warning->hide();
+    hLayout()->addWidget(warning);
+  }
+  if ((tool->getName() == T_Eraser || tool->getName() == T_HideLine) &&
       (tool->getTargetType() & TTool::VectorImage)) {
     auto *cleanup = new QPushButton(tr("Delete Hidden Segments"), this);
     cleanup->setFocusPolicy(Qt::NoFocus);
@@ -2582,6 +2591,8 @@ void EraserToolOptionsBox::updateStatus() {
   auto *target = combo("Mode:");
   if (!type) return;
   const bool masking = mode && mode->getProperty()->getValue() != L"Delete";
+  if (auto *warning = findChild<QLabel *>("hideLineDeleteWarning"))
+    warning->setVisible(mode && !masking);
   const bool normal  = type->getProperty()->getValue() == L"Normal";
   const bool segment = type->getProperty()->getValue() == L"Segment";
   const bool areas   = target && target->getProperty()->getValue() == L"Areas";

@@ -576,7 +576,7 @@ QString ToolPropertiesPanel::detectCurrentToolType() {
   if (toolId == T_Type) return "type";
   if (toolId == T_EditAssistants) return "assistant";
   if (toolId == T_Eraser) return "eraser";
-  if (toolId == T_HideLine) return "hide_line";
+  if (toolId == T_HideLine) return "eraser";
   if (toolId == T_Geometric) return "geometric";
   if (toolId == T_Selection) return "selection";
   if (toolId == T_Edit) return "edit";
@@ -617,6 +617,7 @@ QString ToolPropertiesPanel::displayNameForToolId(const QString &toolId) const {
   if (toolId == T_Type) return tr("Type tool");
   if (toolId == T_EditAssistants) return tr("Edit Assistants tool");
   if (toolId == T_Eraser) return tr("Eraser tool");
+  if (toolId == T_HideLine) return tr("Hide Line tool");
   if (toolId == T_Selection) return tr("Selection tool");
   if (toolId == T_Geometric) return tr("Geometric tool");
   if (toolId == T_Edit) return tr("Animate tool");
@@ -922,7 +923,7 @@ void ToolPropertiesPanel::refreshProperties() {
   }
 
   auto *activeTool = getCurrentTool();
-  if (toolId == T_HideLine && activeTool &&
+  if ((toolId == T_HideLine || toolId == T_Eraser) && activeTool &&
       (activeTool->getTargetType() & TTool::VectorImage)) {
     auto *cleanup = new QPushButton(tr("Delete Hidden Segments"), m_propertiesContainer);
     cleanup->setFocusPolicy(Qt::NoFocus);
@@ -6100,6 +6101,10 @@ void ToolPropertiesPanel::updateEraserOptionStates() {
   auto *pencil =
       dynamic_cast<TBoolProperty *>(props->getProperty("Pencil Mode"));
   const bool masking = operation && operation->getValue() != L"Delete";
+  if (m_currentToolId == T_HideLine)
+    m_toolNameLabel->setText(operation && !masking
+                                 ? tr("Hide Line — Delete (destructive)")
+                                 : displayNameForToolId(m_currentToolId));
   const bool normal  = type->getValue() == L"Normal";
   const bool segment = type->getValue() == L"Segment";
   const bool areas   = target && target->getValue() == L"Areas";
